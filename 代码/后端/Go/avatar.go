@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 type AvatarProfile struct {
@@ -69,6 +70,9 @@ func avatarResultUser(u User, p AvatarProfile) map[string]any {
 
 func (a *App) avatarDirectoryRoutes(h func(string, func(http.ResponseWriter, *http.Request) error), internal func(func(http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request) error) {
 	h("POST /api/me/avatar", a.publishAvatar)
+	h("GET /api/me/avatar/history", a.avatarHistory)
+	h("PUT /api/me/avatar/history/{id}", a.selectAvatarHistory)
+	h("DELETE /api/me/avatar/history/{id}", a.deleteAvatarHistory)
 	h("GET /api/me/avatar/operations/{id}", func(w http.ResponseWriter, r *http.Request) error {
 		u, e := a.current(r)
 		if e != nil {
@@ -313,7 +317,17 @@ func (a *App) avatarAccess(w http.ResponseWriter, r *http.Request) error {
 	}
 	var owner string
 	if e := a.DB.QueryRow(r.Context(), `SELECT user_id::text FROM directory.profiles WHERE avatar_object_id=$1 OR avatar_thumbnail_id=$1`, q.ObjectID).Scan(&owner); e != nil {
-		return fail(404, "AVATAR_UNAVAILABLE", "Avatar unavailable")
+		if e != pgx.ErrNoRows {
+			return e
+		}
+		allowed, err := a.canReadOwnAvatarHistory(r.Context(), q.UserID, strings.ToLower(q.ObjectID))
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return fail(404, "AVATAR_UNAVAILABLE", "Avatar unavailable")
+		}
+		owner = q.UserID
 	}
 	var users any
 	if e := a.rpc(r.Context(), "identity", "/internal/users", map[string]any{"ids": []string{owner}}, &users); e != nil {

@@ -9,29 +9,65 @@ import Foundation
 import JobsIMCore
 import JobsIMTransport
 
+enum IMProfileEdit {
+    static func fields(_ record: IMJSON) -> [String: IMJSON] {
+        return normalize(Dictionary(uniqueKeysWithValues: ["username", "displayName", "signature", "birthday", "address"].map {
+            ($0, .string(record[$0].text))
+        }))
+    }
+
+    static func normalize(_ fields: [String: IMJSON]) -> [String: IMJSON] {
+        return fields.reduce(into: [:]) { result, field in
+            switch field.key {
+            case "username", "displayName", "birthday", "address":
+                result[field.key] = .string(field.value.text.trimmingCharacters(in: .whitespacesAndNewlines))
+            case "signature":
+                result[field.key] = .string(field.value.text)
+            default:
+                break
+            }
+        }
+    }
+
+    static func intentChanges(_ record: IMJSON) -> [String: IMJSON] {
+        if case .object(let changes) = record["changes"] {
+            return normalize(changes)
+        }
+        // Manual-save intents already on disk contained all fields.
+        return fields(record)
+    }
+}
+
 extension IMSession {
-    func updateOwnProfile(username: String,
-                          displayName: String,
-                          signature: String? = nil) async throws -> IMJSON {
+    func updateOwnProfile(changes requested: [String: IMJSON]) async throws {
         guard !profileMutationInProgress, !authentication.loggingOut else {
             throw IMAPIError(
                 status: 409, code: "ACCOUNT_OPERATION_BUSY", message: IMStrings.text("accountOperationBusy"))
         }
-        let name = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let display = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bio = signature ?? user["signature"].text
-        guard name.range(of: "^[a-z0-9_]{3,32}$", options: .regularExpression) != nil,
-            !display.isEmpty, display.utf8.count <= 200, bio.unicodeScalars.count <= 200
+        let changes = IMProfileEdit.normalize(requested)
+        let name = changes["username"]?.text
+        let display = changes["displayName"]?.text
+        let bio = changes["signature"]?.text
+        let birthday = changes["birthday"]?.text
+        let address = changes["address"]?.text
+        guard !changes.isEmpty,
+            name.map({ $0.range(of: "^[A-Za-z0-9_]{3,32}$", options: .regularExpression) != nil }) ?? true,
+            display.map({ !$0.isEmpty && $0.utf8.count <= 200 }) ?? true,
+            bio.map({ $0.unicodeScalars.count <= 200 }) ?? true,
+            birthday.map({ $0.isEmpty || $0.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil }) ?? true,
+            address.map({ $0.unicodeScalars.count <= 200 }) ?? true
         else {
             throw SessionError.invalidInstance
         }
         let ns = namespace
         if demo {
-            user = user.setting("username", .string(name))
-                .setting("displayName", .string(display)).setting("signature", .string(bio))
-            try store.save([user], collection: "demo-profile", namespace: ns)
+            let result = changes.reduce(user) { profile, field in
+                profile.setting(field.key, field.value)
+            }
+            try store.save([result], collection: "demo-profile", namespace: ns)
+            user = result
             changed?()
-            return user
+            return
         }
         guard let pair = currentCredentialPair else {
             throw SessionError.noInstance
@@ -44,8 +80,7 @@ extension IMSession {
         let pending = try store.list(collection, namespace: ns).first {
             $0["id"].text == "own-profile"
         }
-        if let pending, pending["username"].text != name || pending["displayName"].text != display
-            || pending["signature"].text != bio {
+        if let pending, IMProfileEdit.intentChanges(pending) != changes {
             throw IMAPIError(
                 status: 409, code: "PROFILE_ORIGINAL_PENDING", message: IMStrings.text("accountOperationBusy")
             )
@@ -54,8 +89,7 @@ extension IMSession {
             pending
             ?? .object([
                 "id": .string("own-profile"), "requestId": .string(UUID().uuidString),
-                "username": .string(name), "expectedUsername": .string(user["username"].text),
-                "displayName": .string(display), "signature": .string(bio),
+                "changes": .object(changes), "expectedUsername": .string(user["username"].text),
                 "familyId": .string(pair.familyID),
                 "state": .string("prepared"),
             ])
@@ -68,12 +102,12 @@ extension IMSession {
                 throw SessionError.noInstance
             }
         }
-        if intent["expectedUsername"].text != name, intent["state"].text != "renamed" {
+        if let name, intent["expectedUsername"].text != name, intent["state"].text != "renamed" {
             do {
                 let result = try await action(
                     "me/username", method: "PATCH",
                     body: [
-                        "username": intent["username"], "expectedUsername": intent["expectedUsername"],
+                        "username": .string(name), "expectedUsername": intent["expectedUsername"],
                         "requestId": intent["requestId"],
                     ])
                 try current()
@@ -85,7 +119,7 @@ extension IMSession {
                 if result["current"] != .bool(true) {
                     try store.remove("own-profile", collection: collection, namespace: ns)
                     changed?()
-                    return user
+                    throw profileSaveConflict()
                 }
                 intent = intent.setting("state", .string("renamed"))
                 try store.save([intent], collection: collection, namespace: ns)
@@ -105,10 +139,10 @@ extension IMSession {
             }
         }
         try current()
-        if user["displayName"].text != display || user["signature"].text != bio {
-            let value = try await action("me", method: "PATCH",
-                                         body: ["displayName": intent["displayName"],
-                                                "signature": intent["signature"]])
+        let currentFields = IMProfileEdit.fields(user)
+        let body = changes.filter { $0.key != "username" && currentFields[$0.key] != $0.value }
+        if !body.isEmpty {
+            let value = try await action("me", method: "PATCH", body: body)
             try current()
             guard value["id"].text == pair.userID else {
                 throw SessionError.invalidInstance
@@ -123,6 +157,13 @@ extension IMSession {
         try authentication.updateCurrentUser(verified)
         try store.remove("own-profile", collection: collection, namespace: ns)
         changed?()
-        return user
+        let confirmed = IMProfileEdit.fields(verified)
+        guard changes.allSatisfy({ confirmed[$0.key] == $0.value }) else {
+            throw profileSaveConflict()
+        }
+    }
+
+    private func profileSaveConflict() -> IMAPIError {
+        return IMAPIError(status: 409, code: "PROFILE_SAVE_CONFLICT", message: IMStrings.text("profileSaveConflict"))
     }
 }

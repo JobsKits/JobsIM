@@ -19,6 +19,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     var window: UIWindow?
     private lazy var demoOverlay = IMDemoEnvironmentOverlay.make()
+    private var serverCheck: Task<Void, Never>?
 
     func application(
         _ application: UIApplication,
@@ -31,6 +32,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             .byTitleCor(IMUI.foreground)
             .byTitleFont(JobsFont.systemFont(ofSize: 18, weight: .semibold))
         #if DEBUG
+            IMCrashDiagnostics.shared.start()
             let arguments = ProcessInfo.processInfo.arguments
             // UI测试仅选择已由真实API建立、凭据已进Keychain的隔离连接档案。
             if let index = arguments.firstIndex(of: "--ui-test-profile"),
@@ -131,7 +133,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             let root = IMRootVC()
             if let current = window.rootViewController as? IMRootVC {
                 root.preferredIndex = current.selectedIndex
-                root.restoresSettings = (current.selectedViewController as? UINavigationController)?.topViewController is IMSettingsVC
+                let visible = (current.selectedViewController as? UINavigationController)?.topViewController
+                root.restoresSettings = visible is IMSettingsVC || visible is IMLanguageSettingsVC
             }
             window.byRootViewController(root)
         } else {
@@ -143,10 +146,34 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         }
     }
 
+    func checkServerConfiguration() {
+        serverCheck?.cancel()
+        serverCheck = Task { [weak self] in
+            let session = IMSession.shared
+            await session.checkServerConfiguration()
+            // A connectivity check must leave an authenticated user's cached conversation accessible.
+            guard !Task.isCancelled, session.token == nil, session.serverConfigurationNeedsAttention,
+                let root = self?.window?.rootViewController else { return }
+            let navigation = (root as? UINavigationController)
+                ?? ((root as? IMRootVC)?.selectedViewController as? UINavigationController)
+            guard let navigation,
+                !navigation.viewControllers.contains(where: { $0 is IMSettingsVC || $0 is IMAuthSettingsVC })
+            else { return }
+            navigation.pushViewController(IMSettingsVC(), animated: false)
+        }
+    }
+
     func refreshDemoOverlay() {
         guard let window else {
             return
         }
         demoOverlay.attach(to: window, visible: IMSession.shared.isDemonstrationEnvironment)
+    }
+
+    func setDemoOverlayBottomObstruction(_ view: UIView?) {
+        guard IMSession.shared.isDemonstrationEnvironment else {
+            return
+        }
+        demoOverlay.avoidBottomObstruction(view)
     }
 }

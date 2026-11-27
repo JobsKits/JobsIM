@@ -13,6 +13,7 @@
   - [2.1、悟空放在图中的位置](#wukong-classification)
   - [2.2、OpenIM 的定位与可学习的同步机制](#openim-reference)
   - [2.3、基础首次连接：先认准实例，再登录](#first-instance-connection)
+  - [2.4、弱网下的消息投递、重连与补缺](#weak-network-message-flow)
 - [三、去中心化 IM：再看消息由谁接力](#decentralized-im)
   - [3.1、不同运营方的服务器互通：联邦](#federated-chat)
   - [3.2、中继转送：选择由谁暂存密文](#relay-chat)
@@ -46,6 +47,7 @@
 | [一、一级分类](#im-categories) | 中心化与去中心化，按控制权理解 |
 | [二、中心化、悟空与 OpenIM](#centralized-im) | 单机或多台服务器都可能属于同一个中心，以及可学习的同步机制 |
 | [基础首次连接](#first-instance-connection) | 从可信部署终端核对实例与 TLS，再提交账号凭据 |
+| [弱网消息投递](#weak-network-message-flow) | 区分实时提示、重连补拉、可靠收讫和用户已读 |
 | [三、去中心化的不同实现](#decentralized-im) | 不同服务器互通、中继转送、设备互联 |
 | [四、附近蓝牙与 Wi-Fi](#nearby-chat) | 没有互联网时的附近聊天，以及离线等待 |
 | [五、后端业务架构的差异](#responsibility-boundaries) | 账号、同步、删除、管理与备灾分别由谁负责 |
@@ -176,6 +178,51 @@ sequenceDiagram
 ```
 
 更换实例必须重新核对并隔离本地数据、待发队列和会话，不把旧实例的令牌发往新地址。证书轮换和信任更新也走受控核对；基础单入口的普通重连只连接已确认实例，不静默扩大为多入口轮询。完整定义见[连接与 TLS 信任合同](../IM需求明细表.md/IM需求明细表.md#instance-connection-contract)，后续入口组见[第七节](#advanced-entry-pool)。
+
+### 2.4、<span id="weak-network-message-flow">弱网下的消息投递、重连与补缺</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+一次 TCP 读取可能只有半条消息，也可能同时读到多条。旧 IM 移动端用长度包头界定每条消息，iOS 尝试把暂时读不全的字节留待下次拼接，Android 分别读满固定头和声明的正文。JobsIM 的 WSS 库按 WebSocket 消息边界接收完整通知。每条通知只提示有变化，接收端按上次耐久游标从 HTTPS 取得缺失的消息与删除事实。合格设备在补拉并保存成功后才能确认收讫。下图以服务端已提交的发送为例。[TCP 分段规则](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.7) · [WebSocket 分片规则](https://www.rfc-editor.org/rfc/rfc6455.html#section-5.4)
+
+```mermaid
+sequenceDiagram
+    participant A as 发送端
+    participant S as JobsIM 服务端
+    participant B as 接收端
+    A->>A: 先保存原发送意图
+    A->>S: 发出带稳定消息ID的原请求
+    S->>S: 完成原消息和同步事件的耐久提交
+    alt 原请求结果到达
+        S-->>A: 已接受
+    else 请求已经发出但结果未到达
+        A->>A: 保留原单并标记结果未知
+        A->>S: 恢复后先查询原ID
+        S-->>A: 返回原请求已接受
+        Note over A,S: 查不到原结果仍待核对<br/>原资格有效并由用户明确操作才可重试原请求
+    end
+    alt 接收端在线且及时收到提示
+        S-->>B: WSS提示同步有变化
+    else 断网 提示遗漏或接收过慢
+        B->>B: 回前台或受控重连后调度补拉
+    end
+    B->>S: 带上次耐久游标请求权限过滤的增量
+    alt 原游标仍有效
+        S-->>B: 返回缺失事件
+    else 游标过期或恢复代际变化
+        S-->>B: 依权限返回完整快照与新边界
+    end
+    alt 持久事务保存内容 删除事实与连续游标成功
+        opt 本设备具备对应收讫资格
+            B->>S: 发送本次持久收讫
+        end
+        opt 用户实际阅读
+            B->>S: 另记阅读状态
+        end
+    else 缺页或持久化失败
+        B->>B: 保持原游标并等待补齐
+    end
+```
+
+并发重复提示可合并，接收端收到新提示仍从已保存位置补齐。若接收端满盘或持久化失败，游标停在原位置。重连保持已确认实例，恢复代际变化或旧游标到期须依权威快照重建。厂商通知属于标段 II，仍只唤醒同步。图示是标段 I 的回归目标，当前实现与完整设备验证以资产盘点和验收记录为准。见[后端弱网交付合同](../IM后端架构表.md/IM后端架构表.md#weak-network-delivery-architecture)。
 
 ## 三、<span id="decentralized-im">去中心化 IM：再看消息由谁接力</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

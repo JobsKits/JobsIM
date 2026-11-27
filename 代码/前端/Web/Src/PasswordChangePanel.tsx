@@ -25,7 +25,7 @@ export default function PasswordChangePanel({ context, enabled, administrator, l
   };
   const load = async (source: PasswordChangeActions, account: string) => {
     const values = await source.rows();
-    if (source.context.isCurrent()) setRows(values.filter(row => row.username === account.toLowerCase().trim()));
+    if (source.context.isCurrent()) setRows(values.filter(row => row.username === account.trim()));
   };
   const errorLabel = (error: unknown) => error instanceof ApiError && error.status === 429 ? "limited"
     : error instanceof SyncProtocolError && error.code === "PASSWORD_CHANGE_PROOF_INVALID" ? "invalid" : "failed";

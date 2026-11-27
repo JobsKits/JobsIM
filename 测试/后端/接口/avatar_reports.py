@@ -5,7 +5,7 @@ step-up governance checks without printing credentials or authenticator codes.
 """
 import argparse,base64,concurrent.futures,hashlib,hmac,json,os,pathlib,secrets,ssl,struct,subprocess,time,urllib.error,urllib.request,uuid,zlib
 
-parser=argparse.ArgumentParser();parser.add_argument('--environment-file',required=True);parser.add_argument('--admin-fixture');args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--environment-file',required=True);parser.add_argument('--admin-fixture');parser.add_argument('--video-fixture');args=parser.parse_args()
 info=json.loads(pathlib.Path(args.environment_file).read_text());base=info['serverURL'];ctx=ssl.create_default_context(cafile=info['caPath']);checks=0;tokens=[]
 def call(method,path,body=None,token=None,expect=200,raw=None,headers=None):
  global checks
@@ -63,11 +63,55 @@ try:
  cancelled=str(uuid.uuid4());upload(at,b'not an image',user['profileVersion'],cancelled,400)
  assert call('GET','/api/me/avatar/operations/'+cancelled,token=at)['status']=='cancelled';assert call('GET','/api/me',token=at)['avatarURL']==url
  second=upload(at,png((20,50,230)),user['profileVersion']);assert second['current'] and second['user']['avatarURL']!=url
- original=call('GET','/api/me/avatar/operations/'+operation,token=at);assert original['status']=='applied' and not original['current'] and original['result']==first['result'];binary(url,at,404)
+ original=call('GET','/api/me/avatar/operations/'+operation,token=at);assert original['status']=='applied' and not original['current'] and original['result']==first['result']
+ history_path='/api/me/avatar/history'
+ old_id=first['result']['avatarId']
+ second_id=second['result']['avatarId']
+ history=call('GET',history_path,token=at)['items']
+ assert [item['id'] for item in history]==[second_id,old_id]
+ assert history[0]['current'] and not history[1]['current'] and history[1]['avatarThumbnailURL']==thumbnail
+ assert call('GET',history_path,token=ct)['items']==[]
+ assert binary(url,at)[0]==data and binary(thumbnail,at)[0]==tiny
+ binary(url,ct,404);binary(thumbnail,ct,404)
+ assert call('PUT',history_path+'/'+old_id,{'expectedVersion':second['user']['profileVersion']},at)=={'selected':True}
+ assert call('PUT',history_path+'/'+old_id,{'expectedVersion':second['user']['profileVersion']},at)=={'selected':True}
+ first_again=call('GET','/api/me',token=at);assert first_again['avatarURL']==url
+ assert call('GET',history_path,token=at)['items'][0]['id']==old_id
+ assert binary(url,ct)[0]==data
+ call('PUT',history_path+'/'+second_id,{'expectedVersion':second['user']['profileVersion']},at,409)
+ other_profile=call('GET','/api/me',token=ct)
+ call('PUT',history_path+'/'+second_id,{'expectedVersion':other_profile['profileVersion']},ct,404)
+ assert call('PUT',history_path+'/'+second_id,{'expectedVersion':first_again['profileVersion']},at)=={'selected':True}
+ call('DELETE',history_path+'/'+old_id,token=ct,expect=404)
+ assert call('DELETE',history_path+'/'+old_id,token=at)=={'deleted':True}
+ assert call('DELETE',history_path+'/'+old_id,token=at)=={'deleted':True}
+ assert [item['id'] for item in call('GET',history_path,token=at)['items']]==[second_id]
+ binary(url,at,404);binary(thumbnail,at,404)
+ assert upload(at,png((220,40,30)),version,operation)['current'] is False
  call('GET','/api/me/avatar/operations/'+operation,token=bt,expect=404)
- parallel_id=str(uuid.uuid4());parallel_version=second['user']['profileVersion']
+ parallel_id=str(uuid.uuid4());parallel_version=call('GET','/api/me',token=at)['profileVersion']
  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:parallel=list(pool.map(lambda _:upload(at,png((30,180,70)),parallel_version,parallel_id),range(4)))
  assert all(x['status']=='applied' and x['result']==parallel[0]['result'] for x in parallel),'Concurrent retries must share the original successful publication'
+ current_id=parallel[0]['result']['avatarId']
+ assert call('DELETE',history_path+'/'+current_id,token=at)=={'deleted':True}
+ assert not call('GET','/api/me',token=at).get('avatarURL')
+ history=call('GET',history_path,token=at)['items']
+ assert [item['id'] for item in history]==[second_id] and not history[0]['current']
+ binary(parallel[0]['user']['avatarURL'],at,404)
+ if args.video_fixture:
+  video=pathlib.Path(args.video_fixture).read_bytes();poster=png((30,60,200));prefix=b'JIMV1'+struct.pack('>I',len(poster))+poster
+  version=call('GET','/api/me',token=at)['profileVersion']
+  assert b'vide' in video
+  upload(at,prefix+video.replace(b'vide',b'soun',1),version,expect=400)
+  moving=upload(at,prefix+video,version);assert moving['current']
+  avatar=moving['user'];movie_id=moving['result']['avatarId']
+  assert binary(avatar['avatarURL'],at)==(video,'video/mp4')
+  assert jpeg_size(binary(avatar['avatarThumbnailURL'],at)[0])==(128,128)
+  assert call('GET',history_path,token=at)['items'][0]['contentType']=='video/mp4'
+  assert call('PUT',history_path+'/'+second_id,{'expectedVersion':avatar['profileVersion']},at)=={'selected':True}
+  binary(avatar['avatarURL'],ct,404)
+  assert call('DELETE',history_path+'/'+movie_id,token=at)=={'deleted':True}
+  binary(avatar['avatarURL'],at,404)
  # Report only a currently authorized live source. No chat body is copied into the governance record.
  msg=call('POST','/api/conversations/'+group['id']+'/messages',{'clientMsgId':str(uuid.uuid4()),'type':'text','text':'explicit selected source','restoreEpoch':boot['restoreEpoch'],'sendAdmission':group['sendAdmission']},at)
  report_body={'targetType':'message','targetId':msg['id'],'reason':'User-selected report reason','requestId':str(uuid.uuid4())};report=call('POST','/api/reports',report_body,ct);assert call('POST','/api/reports',report_body,ct)['id']==report['id']
@@ -90,7 +134,7 @@ try:
   call('PATCH','/api/admin/reports/'+report['id'],dict(mutation,state='dismissed'),token,403)
   changed=call('PATCH','/api/admin/reports/'+report['id'],mutation,token);assert changed['state']=='reviewed' and changed['version']!='1';assert call('PATCH','/api/admin/reports/'+report['id'],mutation,token)==changed
   record=call('GET','/api/admin/report-operations/'+request,token=token);assert record['state']=='completed' and record['result']==changed;admin_checked=True
- report={'status':'passed','httpAssertions':checks,'canonicalJPEGOutputs':True,'avatarACL':True,'avatarOriginalResultSurvivesReplacement':True,'invalidImagePreservesOldAvatar':True,'chatMediaCannotBypassAvatarACL':True,'reportSourceAuthorization':True,'reportsDoNotCopyChatBodies':True,'adminStepUpGovernance':admin_checked,'scope':'avatar and minimal report integration only; evidence uploads, appeals, group avatars and full I remain unaccepted'}
+ report={'status':'passed','httpAssertions':checks,'canonicalJPEGOutputs':True,'avatarACL':True,'avatarOriginalResultSurvivesReplacement':True,'ownerOnlyAvatarHistoryAndDelete':True,'invalidImagePreservesOldAvatar':True,'chatMediaCannotBypassAvatarACL':True,'reportSourceAuthorization':True,'reportsDoNotCopyChatBodies':True,'adminStepUpGovernance':admin_checked,'scope':'avatar and minimal report integration only; evidence uploads, appeals, group avatars and full I remain unaccepted'}
  print(json.dumps(report))
 finally:
  for token in tokens:

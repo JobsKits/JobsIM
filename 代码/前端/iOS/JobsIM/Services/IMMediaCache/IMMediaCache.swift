@@ -59,28 +59,32 @@ enum IMMediaCache {
         return !IMForwardService.isForward(message) && error.status == 0 && message["deleted"] != .bool(true)
             && message["contentUnavailable"] != .bool(true)
     }
+
+    static func cachedVoiceFile(_ message: IMJSON, namespace: IMNamespace) -> URL? {
+        let session = IMSession.shared
+        guard session.token != nil, !session.demo, message["type"].text == "audio", !IMForwardService.isForward(message),
+              let file = try? ordinaryFileURL(message, namespace: namespace),
+              FileManager.default.fileExists(atPath: file.path),
+              let latest = try? session.store.list("messages:" + message["conversationId"].text, namespace: namespace)
+                  .first(where: { $0["id"] == message["id"] }),
+              latest["attachmentId"] == message["attachmentId"], latest["deleted"] != .bool(true),
+              latest["contentUnavailable"] != .bool(true) else {
+            return nil
+        }
+        return file
+    }
+
     static func file(_ message: IMJSON, namespace: IMNamespace) async throws -> URL {
         let session = IMSession.shared
         if IMForwardService.isForward(message) {
             return try await forwardFile(message, namespace: namespace)
         }
+        let file = try ordinaryFileURL(message, namespace: namespace)
         let id = message["attachmentId"].text
-        let messageID = message["id"].text
-        guard session.namespace == namespace, message["deleted"] != .bool(true),
-            message["contentUnavailable"] != .bool(true),
-            messageID.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
-            id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil
-        else {
-            throw IMAPIError(
-                status: 403, code: "MEDIA_UNAVAILABLE", message: IMStrings.text("contentUnavailable"))
-        }
-        let folder = try directory(namespace)
-        let file = folder.appendingPathComponent(
-            messageID + "-" + id + "-" + URL(fileURLWithPath: message["text"].text).lastPathComponent)
         guard !session.demo, session.api != nil, session.token != nil else {
             throw IMSession.SessionError.noInstance
         }
-        let pending = folder.appendingPathComponent(UUID().uuidString + ".download")
+        let pending = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".download")
         defer {
             try? FileManager.default.removeItem(at: pending)
         }
@@ -128,6 +132,20 @@ enum IMMediaCache {
             }
             return file
         }
+    }
+
+    private static func ordinaryFileURL(_ message: IMJSON, namespace: IMNamespace) throws -> URL {
+        let id = message["attachmentId"].text
+        let messageID = message["id"].text
+        guard IMSession.shared.namespace == namespace, message["deleted"] != .bool(true),
+              message["contentUnavailable"] != .bool(true),
+              messageID.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
+              id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil else {
+            throw IMAPIError(status: 403, code: "MEDIA_UNAVAILABLE", message: IMStrings.text("contentUnavailable"))
+        }
+        let folder = try directory(namespace)
+        let name = URL(fileURLWithPath: message["text"].text).lastPathComponent
+        return folder.appendingPathComponent(messageID + "-" + id + "-" + name)
     }
 
     private static func forwardFile(_ message: IMJSON, namespace: IMNamespace) async throws -> URL {

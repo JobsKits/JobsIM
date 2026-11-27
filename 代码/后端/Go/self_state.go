@@ -8,7 +8,7 @@ func selfStatePublicPath(path string) bool {
 		return false
 	}
 	switch parts[2] {
-	case "read", "read-results", "view", "view-results", "draft", "draft-results":
+	case "read", "read-results", "read-sharing", "read-receipts", "view", "view-results", "draft", "draft-results":
 		return true
 	}
 	return false

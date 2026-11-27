@@ -51,7 +51,9 @@ jobsimd --service=all --addr 127.0.0.1:8443 \
   --web-dir /构建后的Web目录
 ```
 
-`JOBS_IM_PUBLIC_URL`指定浏览器实际同源HTTPS入口，不能用API内部地址替代；Web静态产物只由gateway托管。`--web-dir`也可由`JOBS_IM_WEB_DIR`传入，支持SPA回退但不列目录、不开放隐藏文件／越界符号链接／未允许扩展；未知API保持JSON错误。TLS验证保持开启；受控本地CA须由客户端核对并单独信任，不静默安装系统全局CA。`--insecure-loopback`仅接受显式回环IP，用于本机测试，不能用于远程原生联调。
+`JOBS_IM_PUBLIC_URL`指定浏览器实际同源HTTPS入口，不能用API内部地址替代；Web静态产物只由gateway托管。`--web-dir`也可由`JOBS_IM_WEB_DIR`传入，支持SPA回退但不列目录、不开放隐藏文件／越界符号链接／未允许扩展；未知API保持JSON错误。网关本地调试须提供证书和私钥，内部角色继续监听回环 HTTP。受控本地 CA 须由客户端核对并单独信任。 [浏览器信任](../../../部署/README.md#local-browser-trust)
+
+注册和密码登录默认至少 15 个 Unicode 码点。受控本地联调可显式传入 `--local-test-registration`，服务只在 HTTPS 发布地址与监听地址指向同一个回环或私有本地地址及端口时允许注册和密码登录使用最少 4 个码点。公开域名或正式入口按 15，恢复及更换密码也按 15。下限由 [bootstrap](./接口契约/README.md) 发布，在服务器端执行。
 
 同步基础依赖是本机自托管[**NATS JetStream**](https://docs.nats.io/nats-concepts/jetstream)，采用[官方nats-server v2.15.3发行包](https://github.com/nats-io/nats-server/releases/tag/v2.15.3)及同版SHA256SUMS校验。先通过私有配置文件启动回环broker，持久store_dir放实例运行数据目录，不能放易清理Caches；Unix的server私有配置和后端tokenfile均0600且归当前用户；WindowsOS由真实owner／DACL限制为当前用户、SYSTEM及Administrators，不用FileMode假装权限。两份文件保存同一个随机token，不能把token写argv／URL／日志。后端读取`JOBS_IM_NATS_URL`与`JOBS_IM_NATS_TOKEN_FILE`，环境只传无秘密URL和文件路径。基本配置文件存储单副本、stream 7天／256MiB；worker精确核验既有配置，冲突拒绝不覆盖。`--service=all`增加独立sync角色；未配置总线时同步flags为false且接口503，不借HTTP补偿冒称已交付NATS。现三平台部署入口的预检／托管接入由部署模块单独验证。
 

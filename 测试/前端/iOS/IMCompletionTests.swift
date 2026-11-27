@@ -17,6 +17,50 @@ import XCTest
 
 @MainActor
 final class IMCompletionTests: XCTestCase {
+    func testFriendSearchProfileKeepsCustomLabelsInDarkMode() throws {
+        let person = IMJSON.object([
+            "id": .string(UUID().uuidString),
+            "username": .string("jobsgo"),
+            "displayName": .string("JobsGO"),
+        ])
+        let controller = IMFriendSearchVC(scope: .contacts, people: [person])
+        controller.overrideUserInterfaceStyle = .dark
+        controller.loadViewIfNeeded()
+        let table = try XCTUnwrap(controller.content.subviews.compactMap { $0 as? UITableView }.first)
+        let cell = controller.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0))
+        XCTAssertNil(cell.contentConfiguration)
+        let labels = cell.contentView.subviews.compactMap { $0 as? UILabel }
+        XCTAssertTrue(labels.contains { $0.text == "JobsGO" && !$0.isHidden })
+        XCTAssertTrue(labels.contains { $0.text == "@jobsgo" && !$0.isHidden })
+    }
+
+    func testRegistrationPasswordUsesServerUnicodeLimits() {
+        XCTAssertEqual(IMAuthVC.passwordViolation(String(repeating: "a", count: 14)), "authPasswordTooShort")
+        XCTAssertNil(IMAuthVC.passwordViolation(String(repeating: "a", count: 15)))
+        XCTAssertNil(IMAuthVC.passwordViolation(String(repeating: "🧷", count: 128)))
+        XCTAssertEqual(IMAuthVC.passwordViolation(String(repeating: "🧷", count: 129)), "authPasswordTooLong")
+        XCTAssertEqual(IMAuthVC.passwordViolation(String(repeating: "e\u{301}", count: 14)), "authPasswordTooShort")
+        XCTAssertNil(IMAuthVC.passwordViolation(String(repeating: "e\u{301}", count: 15)))
+        let localMinimum = IMSession.passwordMinimum(from: .object(["registrationPasswordMinimum": .number(4)]))
+        XCTAssertEqual(IMAuthVC.passwordViolation("abc", minimum: localMinimum), "authPasswordTooShort")
+        XCTAssertNil(IMAuthVC.passwordViolation("abc1", minimum: localMinimum))
+        XCTAssertNil(IMAuthVC.passwordViolation(String(repeating: "e\u{301}", count: 4), minimum: localMinimum))
+        XCTAssertEqual(IMSession.passwordMinimum(from: .null), 15)
+        XCTAssertEqual(IMSession.passwordMinimum(from: .object(["registrationPasswordMinimum": .number(1)])), 15)
+    }
+
+    func testServerDraftUsesHTTPSAndCertificateURLRequiresItsExactPath() {
+        XCTAssertEqual(IMSession.serverAddress(from: "http://"), "")
+        XCTAssertEqual(IMSession.serverAddress(from: " Http://192.168.1.15:9443/ "), "https://192.168.1.15:9443")
+        XCTAssertEqual(IMSession.serverAddress(from: "example.com:443"), "https://example.com:443")
+        XCTAssertEqual(IMRemoteCertificate.downloadURL(from: "example.ngrok.app")?.absoluteString,
+                       "https://example.ngrok.app/ca.crt")
+        XCTAssertNil(IMRemoteCertificate.downloadURL(from: "http://example.ngrok.app"))
+        XCTAssertNil(IMRemoteCertificate.downloadURL(from: "https://example.ngrok.app/api/health"))
+        XCTAssertNil(IMRemoteCertificate.downloadURL(from: "https://user@example.ngrok.app"))
+        XCTAssertNil(IMRemoteCertificate.downloadURL(from: "https://example.ngrok.app/ca.crt?token=value"))
+    }
+
     func testLocalExportRedactsBodiesAndSeparatesAccounts() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -239,6 +283,29 @@ final class IMCompletionTests: XCTestCase {
         IMMediaCache.purge(messageID: message["id"].text, namespace: ns)
         XCTAssertFalse(FileManager.default.fileExists(atPath: online.path))
     }
+    func testAvatarDecodesStaticPNGAndTimedGIF() throws {
+        let png = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Avatar", withExtension: "data"))
+        let still = try XCTUnwrap(UIImage.makeAvatar(contentsOfFile: png.path, maxPixelSize: 120))
+        XCTAssertNil(still.images)
+
+        // Two solid frames with 200 ms and 300 ms delays.
+        let base64 = "R0lGODdhAwADAKIAAAAAAAAA//8AAP///wAAAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQFFAAEACwAAAAAAwADAAADAyi6mwAh+QQFHgAEACwAAAAAAwADAAADAxi6mwA7"
+        let gif = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: gif)
+        }
+        try XCTUnwrap(Data(base64Encoded: base64)).write(to: gif)
+        let animation = try XCTUnwrap(UIImage.makeAvatar(contentsOfFile: gif.path, maxPixelSize: 120))
+        let frames = try XCTUnwrap(animation.images)
+        XCTAssertEqual(animation.duration, 0.5, accuracy: 0.001)
+        XCTAssertEqual(frames.count, 5)
+        let colors = try frames.map { try XCTUnwrap($0.pngData()) }
+        let first = try XCTUnwrap(colors.first)
+        let last = try XCTUnwrap(colors.last)
+        XCTAssertNotEqual(first, last)
+        XCTAssertEqual(colors, [first, first, last, last, last])
+    }
+
     func testAvatarReuseClearsOmittedProfilesAndDeniedACL() async throws {
         let api = try IMIntegrationFixture.client()
         let owner = try await IMIntegrationFixture.register(api)

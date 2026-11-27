@@ -47,10 +47,12 @@ import { ReceiptCoordinator, ReceiptCoordinatorPorts, ReceiptCandidate, ReceiptC
 import relationalStore from '@ohos.data.relationalStore';
 import pasteboard from '@ohos.pasteboard';
 import { Strings } from '../Data/Strings';
+import { DeploymentAddress } from '../Data/DeploymentAddress';
 import { User, Conversation, Message, Bootstrap, AuthResult, ConversationList, MessageList, LookupPage, UserList, Codes, Isolation, MediaResult, ContactRequest, ContactsResult, GroupMember, MemberList, ReopenResult, PendingOperation, Rules, DraftState, AuthContext, SessionPointer, DeviceSession, SessionList, AvatarPending, AvatarOperation, Report, ReportList, ReportDraft, Reaction, ConversationDraft, Announcement, AnnouncementIntent, AnnouncementMutation, AnnouncementOperation, AuthConnection, AuthPorts, AuthStateEntry, CredentialPair, ApiFailure } from '../Data/Models';
 
 interface SelfOperationItem { id: string; kind: string; state: string; reason: string; }
 interface SelfDraftItem { conversation: string; title: string; writable: boolean; }
+interface FrontendBuildReceipt { url: string; deploymentId: string; caPem?: string; }
 
 @Entry
 @Component
@@ -154,6 +156,12 @@ struct Index {
   @State dark: boolean = false;
   @State base: string = 'https://localhost:9443';
   @State connectionAddress: string = '';
+  @State recentServerAddresses: string[] = [];
+  private frontendBuild?: FrontendBuildReceipt;
+  private connectionAddressEdited: boolean = false;
+  private connectionFormVersion: number = 0;
+  @State importingConnectionAddress: boolean = false;
+  @State connectionAddressImportError: boolean = false;
   @State expectedId: string = '';
   @State caPem: string = '';
   @State caFingerprint: string = '';
@@ -258,12 +266,19 @@ struct Index {
       this.prefs = await preferences.getPreferences(context, { name: 'JobsIM.settings' });
       this.language = await this.prefs.get('language', 'zh-Hans') as string;
       this.base = await this.prefs.get('base', this.base) as string;
-      this.connectionAddress = this.base;
       this.deploymentId = await this.prefs.get('deploymentId', '') as string;
       this.restoreEpoch = await this.prefs.get('restoreEpoch', '1') as string;
       this.caPath = await this.prefs.get('caPath', '') as string;
       this.caFingerprint = await this.prefs.get('caFingerprint', '') as string;
       this.expectedId = this.deploymentId;
+      try {
+        const content = context.resourceManager.getRawFileContentSync('jobsim-frontend-build.json');
+        this.frontendBuild = JSON.parse(util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(content)) as FrontendBuildReceipt;
+      } catch (_) {
+        // Standalone packages can omit the deployment receipt.
+      }
+      this.recentServerAddresses = this.loadServerAddresses(await this.prefs.get('serverAddressHistory', '[]') as string);
+      if (!this.connectionAddressEdited) { this.fillConnectionDraft(); }
       this.profile = await this.prefs.get('profile', '') as string;
       if (this.profile.length === 0) { this.profile = util.generateRandomUUID(true); }
       this.theme = await this.prefs.get('theme', 'system') as string;
@@ -825,8 +840,85 @@ struct Index {
     context.getApplicationContext().setColorMode(mode);
     this.dark = value === 'dark' || (value === 'system' && context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
   }
+  private loadServerAddresses(json: string): string[] {
+    const result: string[] = [];
+    try {
+      const addresses = JSON.parse(json) as string[];
+      for (const address of addresses) {
+        try {
+          const origin = DeploymentAddress.connectionDraft(address);
+          if (address === origin && !result.includes(origin)) { result.push(origin); }
+          if (result.length === 8) { break; }
+        } catch (_) {
+          // A damaged preference entry has no place in the verified list.
+        }
+      }
+    } catch (_) {
+      return [];
+    }
+    return result;
+  }
+  private fillConnectionDraft(): void {
+    const saved = this.prefs?.getSync('base', '') as string | undefined;
+    if (saved && saved.trim().length > 0) {
+      this.connectionAddress = saved;
+      return;
+    }
+    this.connectionAddress = this.frontendBuild?.url ?? '';
+    this.expectedId = this.frontendBuild?.deploymentId ?? '';
+    this.caPem = this.frontendBuild?.caPem ?? '';
+    this.caFingerprint = '';
+  }
+  private openConnectionForm(): void {
+    if (this.page === 'connect') { return; }
+    this.connectionFormVersion++;
+    this.connectionAddressEdited = false;
+    this.connectionAddressImportError = false;
+    this.fillConnectionDraft();
+    this.page = 'connect';
+  }
+  private editConnectionAddress(value: string): void {
+    this.connectionAddressEdited = true;
+    this.connectionAddress = value;
+    this.connectionAddressImportError = false;
+  }
+  private async importDeploymentAddress(): Promise<void> {
+    if (this.busy || this.importingConnectionAddress) { return; }
+    const version = this.connectionFormVersion;
+    this.importingConnectionAddress = true;
+    try {
+      const context = getContext(this) as common.UIAbilityContext;
+      const options = new picker.DocumentSelectOptions();
+      options.maxSelectNumber = 1;
+      options.fileSuffixFilters = ['.json'];
+      const selected = await new picker.DocumentViewPicker(context).select(options);
+      if (selected.length === 0 || this.page !== 'connect' || version !== this.connectionFormVersion) { return; }
+      if (selected.length !== 1) { throw new Error('INVALID_DEPLOYMENT_FILE'); }
+      const file = await fs.open(selected[0], fs.OpenMode.READ_ONLY);
+      let address: string;
+      try {
+        const stat = await fs.stat(file.fd);
+        if (!stat.isFile() || stat.size <= 0 || stat.size > DeploymentAddress.maxBytes) {
+          throw new Error('INVALID_DEPLOYMENT_FILE');
+        }
+        const bytes = new ArrayBuffer(stat.size);
+        if (await fs.read(file.fd, bytes) !== bytes.byteLength || await fs.read(file.fd, new ArrayBuffer(1)) !== 0) {
+          throw new Error('INVALID_DEPLOYMENT_FILE');
+        }
+        const text = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(bytes));
+        address = DeploymentAddress.parse(text);
+      } finally {
+        await fs.close(file);
+      }
+      if (this.page === 'connect' && version === this.connectionFormVersion) { this.editConnectionAddress(address); }
+    } catch (_) {
+      if (this.page === 'connect' && version === this.connectionFormVersion) { this.connectionAddressImportError = true; }
+    } finally {
+      this.importingConnectionAddress = false;
+    }
+  }
   private async connect(): Promise<void> {
-    const base = Isolation.endpoint(this.connectionAddress);
+    const base = DeploymentAddress.connectionDraft(this.connectionAddress);
     if (this.expectedId.length === 0) { throw new Error(this.t('expected')); }
     let caPath = '';
     if (this.caPem.length > 0) {
@@ -855,6 +947,8 @@ struct Index {
     this.base = base; this.deploymentId = result.deploymentId; this.caPath = caPath; this.applyFeatures(result);
     this.token = ''; this.userId = ''; this.conversations = []; this.rows = []; this.conversation = undefined; this.demo = false;
     await this.saveSetting('base', base); await this.saveSetting('deploymentId', this.deploymentId); await this.saveSetting('profile', this.profile); await this.saveSetting('restoreEpoch', this.restoreEpoch); await this.saveSetting('caPath', caPath); await this.saveSetting('caFingerprint', this.caFingerprint);
+    this.recentServerAddresses = [base, ...this.recentServerAddresses.filter((address: string) => address !== base)].slice(0, 8);
+    await this.saveSetting('serverAddressHistory', JSON.stringify(this.recentServerAddresses));
     this.info = result.name + ' · ' + result.deploymentId; this.page = 'chats';
   }
   private async verifyEpoch(): Promise<void> {
@@ -870,10 +964,10 @@ struct Index {
     }
   }
   private async authenticate(explicitNew: boolean = false): Promise<void> {
-    if (this.deploymentId.length === 0) { this.page = 'connect'; return; }
+    if (this.deploymentId.length === 0) { this.openConnectionForm(); return; }
     await this.verifyEpoch(); await this.verifySavedCA();
     const auth = this.ensureAuth();
-    const requestKey = 'authRequest:' + this.mode + ':' + this.username.toLowerCase();
+    const requestKey = 'authRequest:' + this.mode + ':' + this.username;
     let requestId = explicitNew ? '' : await this.prefs?.get(requestKey, '') as string;
     if (!requestId) { requestId = util.generateRandomUUID(true); await this.saveSetting(requestKey, requestId); }
     if (this.mode === 'recover') {
@@ -1720,7 +1814,7 @@ struct Index {
       this.action('continue', () => this.run(async () => this.authenticate()))
       if (this.mode === 'login') { this.action('authVerifyAgain', () => this.confirmChange('authVerifyAgain', async () => this.authenticate(true), this.t('authVerifyExplanation'))) }
       Text(this.t('authUnknownHelp')).fontColor(this.foreground()).fontSize(14 * this.fontScale)
-      this.action('connect', () => this.page = 'connect')
+      this.action('connect', () => this.openConnectionForm())
       this.action('demo', () => this.run(async () => this.preview()))
     }.padding(24).width('100%')
   }
@@ -1728,9 +1822,33 @@ struct Index {
     Column({ space: 16 }) {
       Text(this.t('connect')).fontSize(28 * this.fontScale).fontColor(this.foreground())
       Text(this.t('connectionHelp')).fontColor(this.foreground())
-      TextInput({ placeholder: this.t('server'), text: this.connectionAddress }).height(52).onChange((value: string) => this.connectionAddress = value)
+      Row({ space: 8 }) {
+        TextInput({ placeholder: this.t('server'), text: this.connectionAddress })
+          .layoutWeight(1).height(52).enabled(!this.importingConnectionAddress)
+          .onFocus(() => { if (!this.connectionAddress.length) { this.editConnectionAddress('http://'); } })
+          .onChange((value: string) => this.editConnectionAddress(value))
+        Button(this.t('clearServerAddress')).type(ButtonType.Normal).height(48)
+          .fontSize(14 * this.fontScale).backgroundColor(this.bubble()).fontColor(this.foreground())
+          .enabled(!this.busy && !this.importingConnectionAddress && this.connectionAddress.length > 0)
+          .onClick(() => this.editConnectionAddress(''))
+      }.width('100%')
+      Button(this.t('importDeploymentAddress')).type(ButtonType.Normal).height(48)
+        .fontSize(14 * this.fontScale).backgroundColor(this.bubble()).fontColor(this.foreground())
+        .enabled(!this.busy && !this.importingConnectionAddress).onClick(() => this.importDeploymentAddress())
+      if (this.connectionAddressImportError) {
+        Text(this.t('deploymentAddressImportFailed')).fontColor(this.foreground()).fontSize(14 * this.fontScale)
+      }
+      ForEach(this.recentServerAddresses, (address: string) => {
+        Button(address).type(ButtonType.Normal).height(48)
+          .fontSize(14 * this.fontScale).backgroundColor(this.bubble()).fontColor(this.foreground())
+          .enabled(!this.busy && !this.importingConnectionAddress)
+          .onClick(() => this.editConnectionAddress(address))
+      }, (address: string) => address)
       TextInput({ placeholder: this.t('expected'), text: this.expectedId }).height(52).onChange((value: string) => this.expectedId = value)
-      this.action('connect', () => this.run(async () => this.connect()))
+      Button(this.t('connect')).type(ButtonType.Normal).borderRadius(10).height(48)
+        .fontSize(14 * this.fontScale).backgroundColor('#287C66').fontColor('#FFFFFF')
+        .enabled(!this.busy && !this.importingConnectionAddress && this.connectionAddress.trim().length > 'http://'.length)
+        .onClick(() => this.run(async () => this.connect()))
       Text(this.t('trustHelp')).fontColor(this.foreground())
       TextArea({ placeholder: this.t('ca') + ' (PEM)', text: this.caPem }).height(100).onChange((value: string) => this.caPem = value)
       TextInput({ placeholder: this.t('fingerprint'), text: this.caFingerprint }).height(52).onChange((value: string) => this.caFingerprint = value)
@@ -2319,7 +2437,7 @@ struct Index {
   }
   build() {
     Column() {
-      Row() { Text('JobsIM').fontSize(25).fontWeight(FontWeight.Bold).fontColor(this.foreground()).layoutWeight(1); Button(this.t('connect')).height(48).type(ButtonType.Normal).backgroundColor(this.bubble()).fontColor(this.foreground()).onClick(() => this.page = 'connect') }.padding({ left: 20, right: 20, top: 12, bottom: 12 }).width('100%')
+      Row() { Text('JobsIM').fontSize(25).fontWeight(FontWeight.Bold).fontColor(this.foreground()).layoutWeight(1); Button(this.t('connect')).height(48).type(ButtonType.Normal).backgroundColor(this.bubble()).fontColor(this.foreground()).onClick(() => this.openConnectionForm()) }.padding({ left: 20, right: 20, top: 12, bottom: 12 }).width('100%')
       if (this.busy) { LoadingProgress().width(28).height(28).color('#287C66') }
       if (this.demo || this.offline) { Text(this.t(this.demo ? 'demoNote' : 'offline')).fontSize(13 * this.fontScale).fontColor(this.foreground()).padding(12).width('100%').backgroundColor(this.bubble()) }
       if (this.info.length > 0) { Text(this.info).fontSize(13 * this.fontScale).fontColor(this.foreground()).padding(8).width('100%') }

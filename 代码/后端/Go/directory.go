@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 )
 
 func pairKey(a, b string) string { v := []string{a, b}; sort.Strings(v); return strings.Join(v, ":") }
@@ -115,8 +116,10 @@ func (a *App) directoryRoutes(h func(string, func(http.ResponseWriter, *http.Req
 		return rows.Err()
 	}))
 	h("GET /api/contacts", a.contacts)
+	h("POST /internal/contact-verification/access", internal(a.contactVerificationAccess))
 	h("GET /api/contacts/{userId}/relationship", a.contactRelationship)
 	h("POST /api/contacts/requests", a.contactRequest)
+	h("DELETE /api/contacts/requests/{id}", a.deleteIncomingContactRequest)
 	h("POST /api/contacts/requests/{id}/accept", func(w http.ResponseWriter, r *http.Request) error { return a.resolveContact(w, r, true) })
 	h("POST /api/contacts/requests/{id}/reject", func(w http.ResponseWriter, r *http.Request) error { return a.resolveContact(w, r, false) })
 	h("DELETE /api/contacts/{userId}", a.removeContact)
@@ -154,25 +157,65 @@ func (a *App) contacts(w http.ResponseWriter, r *http.Request) error {
 	if users.Items == nil {
 		users.Items = []User{}
 	}
-	rows, e = a.DB.Query(r.Context(), `SELECT r.id::text,r.requester_id::text,r.recipient_id::text,r.state,
+	signatures := map[string]string{}
+	if len(users.Items) > 0 {
+		rows, e = a.DB.Query(r.Context(), `SELECT p.user_id::text,p.signature
+			FROM directory.profiles p JOIN directory.contacts c ON c.peer_id=p.user_id
+			WHERE c.owner_id=$1 AND c.state='friend' AND p.user_id=ANY($2::uuid[])
+			AND NOT EXISTS(SELECT 1 FROM directory.blocks b WHERE
+			 (b.owner_id=$1 AND b.peer_id=p.user_id) OR (b.owner_id=p.user_id AND b.peer_id=$1))`, u.ID, ids)
+		if e != nil {
+			return e
+		}
+		for rows.Next() {
+			var id, signature string
+			if e = rows.Scan(&id, &signature); e != nil {
+				rows.Close()
+				return e
+			}
+			signatures[id] = signature
+		}
+		rows.Close()
+		if e = rows.Err(); e != nil {
+			return e
+		}
+	}
+	rows, e = a.DB.Query(r.Context(), `SELECT r.id::text,r.requester_id::text,r.recipient_id::text,r.state,r.created_at,
+ r.verification_text,COALESCE(r.verification_attachment::text,''),r.verification_attachment_name,r.verification_attachment_type,
+ (r.state<>'removed' AND (r.requester_id=$1 OR NOT EXISTS(SELECT 1 FROM directory.blocks b WHERE (b.owner_id=$1 AND b.peer_id=r.requester_id) OR (b.owner_id=r.requester_id AND b.peer_id=$1)))),
  (r.requester_id=$1 OR (NOT EXISTS(SELECT 1 FROM directory.blocks b WHERE(b.owner_id=$1 AND b.peer_id=r.requester_id)OR(b.owner_id=r.requester_id AND b.peer_id=$1)) AND (EXISTS(SELECT 1 FROM directory.contacts c WHERE c.owner_id=$1 AND c.peer_id=r.requester_id AND c.state='friend') OR(r.recipient_id=$1 AND r.state='pending' AND EXISTS(SELECT 1 FROM directory.contacts c WHERE c.owner_id=r.recipient_id AND c.peer_id=r.requester_id AND c.request_gate='open' AND c.request_generation=r.generation))))),
  (r.requester_id=$1 OR EXISTS(SELECT 1 FROM directory.contacts c WHERE c.owner_id=$1 AND c.peer_id=r.requester_id AND c.state='friend'))
- FROM directory.contact_requests r WHERE r.recipient_id=$1 OR r.requester_id=$1 ORDER BY r.created_at DESC LIMIT 100`, u.ID)
+ FROM directory.contact_requests r WHERE r.requester_id=$1 OR (r.recipient_id=$1 AND r.recipient_deleted_at IS NULL)
+ ORDER BY r.created_at DESC LIMIT 100`, u.ID)
 	if e != nil {
 		return e
 	}
 	requests := []map[string]any{}
 	eligible := map[string]bool{}
+	nameEligible := map[string]bool{}
 	avatarAllowed := map[string]bool{}
 	for rows.Next() {
-		var id, from, to, state string
-		var visible, avatar bool
-		if e = rows.Scan(&id, &from, &to, &state, &visible, &avatar); e != nil {
+		var id, from, to, state, text, attachment, name, contentType string
+		var created time.Time
+		var canRead, visible, avatar bool
+		if e = rows.Scan(&id, &from, &to, &state, &created, &text, &attachment, &name, &contentType, &canRead, &visible, &avatar); e != nil {
 			rows.Close()
 			return e
 		}
-		requests = append(requests, map[string]any{"id": id, "requesterId": from, "recipientId": to, "state": state})
-		if visible {
+		request := map[string]any{"id": id, "requesterId": from, "recipientId": to, "state": state, "createdAt": created}
+		if canRead {
+			nameEligible[from] = true
+			if text != "" {
+				request["verificationText"] = text
+			}
+			if attachment != "" {
+				request["verificationAttachmentId"] = attachment
+				request["verificationAttachmentName"] = name
+				request["verificationAttachmentType"] = contentType
+			}
+		}
+		requests = append(requests, request)
+		if visible && canRead {
 			eligible[from] = true
 			avatarAllowed[from] = avatarAllowed[from] || avatar
 		}
@@ -182,7 +225,7 @@ func (a *App) contacts(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	requesterIDs := []string{}
-	for id := range eligible {
+	for id := range nameEligible {
 		requesterIDs = append(requesterIDs, id)
 	}
 	var profiles struct {
@@ -194,7 +237,12 @@ func (a *App) contacts(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	byID := map[string]User{}
+	usernames := map[string]string{}
 	for _, profile := range profiles.Items {
+		usernames[profile.ID] = profile.Username
+		if !eligible[profile.ID] {
+			continue
+		}
 		profile.Admin = false
 		profile.DeviceID = ""
 		profile.RestoreEpoch = ""
@@ -214,14 +262,22 @@ func (a *App) contacts(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, request := range requests {
 		id, _ := request["requesterId"].(string)
-		if profile, ok := byID[id]; ok {
-			request["requester"] = profile
+		if request["state"] != "removed" {
+			if name := usernames[id]; name != "" {
+				request["requesterName"] = name
+			}
+			if profile, ok := byID[id]; ok {
+				request["requester"] = profile
+			}
 		}
 	}
 	for i := range users.Items {
 		if users.Items[i].State != "" && users.Items[i].State != "active" {
 			users.Items[i].AvatarURL = ""
 			users.Items[i].AvatarThumbnailURL = ""
+			users.Items[i].Signature = ""
+		} else {
+			users.Items[i].Signature = signatures[users.Items[i].ID]
 		}
 	}
 	respond(w, 200, map[string]any{"items": users.Items, "requests": requests})
@@ -235,6 +291,8 @@ func (a *App) contactRequest(w http.ResponseWriter, r *http.Request) error {
 	var q struct {
 		UserID    string `json:"userId"`
 		RequestID string `json:"requestId"`
+		ProfileCode string `json:"profileCode,omitempty"`
+		contactVerificationInput
 	}
 	if e = decode(r, &q); e != nil {
 		return e
@@ -242,6 +300,11 @@ func (a *App) contactRequest(w http.ResponseWriter, r *http.Request) error {
 	if u.ID == q.UserID {
 		return fail(400, "SELF_CONTACT", "Cannot add yourself")
 	}
+	text, e := q.contactVerificationInput.text()
+	if e != nil {
+		return e
+	}
+	q.Attachment = strings.ToLower(q.Attachment)
 	if q.RequestID == "" {
 		q.RequestID = newID()
 	}
@@ -275,12 +338,12 @@ func (a *App) contactRequest(w http.ResponseWriter, r *http.Request) error {
 	if e = tx.QueryRow(r.Context(), `SELECT request_gate,state,request_generation FROM directory.contacts WHERE owner_id=$1 AND peer_id=$2 FOR UPDATE`, q.UserID, u.ID).Scan(&gate, &state, &gen); e != nil {
 		return e
 	}
-	var priorID, priorPeer, priorState string
+	var priorID, priorPeer, priorState, priorText, priorAttachment string
 	var priorGeneration int64
-	lookup := tx.QueryRow(r.Context(), `SELECT id::text,recipient_id::text,state,generation FROM directory.contact_requests WHERE requester_id=$1 AND request_id=$2`, u.ID, q.RequestID).Scan(&priorID, &priorPeer, &priorState, &priorGeneration)
+	lookup := tx.QueryRow(r.Context(), `SELECT id::text,recipient_id::text,state,generation,verification_text,COALESCE(verification_attachment::text,'') FROM directory.contact_requests WHERE requester_id=$1 AND request_id=$2`, u.ID, q.RequestID).Scan(&priorID, &priorPeer, &priorState, &priorGeneration, &priorText, &priorAttachment)
 	if lookup == nil {
-		if priorPeer != q.UserID {
-			return fail(409, "IDEMPOTENCY_CONFLICT", "Original contact request targeted another peer")
+		if priorPeer != q.UserID || priorText != text || priorAttachment != q.Attachment {
+			return fail(409, "IDEMPOTENCY_CONFLICT", "Original contact request has a different peer or verification")
 		}
 		if blocked || priorGeneration != gen || priorState != "pending" && !(priorState == "accepted" && state == "friend") {
 			return fail(409, "REQUEST_STALE", "The old request is settled or revoked; a new explicit requestId is required")
@@ -298,12 +361,35 @@ func (a *App) contactRequest(w http.ResponseWriter, r *http.Request) error {
 		respond(w, 200, map[string]string{"state": "accepted"})
 		return nil
 	}
+	allowed, e := profileDiscoveryAllowed(r.Context(), tx, q.UserID)
+	if e != nil {
+		return e
+	}
+	if q.ProfileCode != "" {
+		code, decodeErr := a.openProfileCode(q.ProfileCode, "contact", u.RestoreEpoch)
+		if decodeErr != nil {
+			return decodeErr
+		}
+		if code.Owner != q.UserID {
+			return fail(403, "PROFILE_CODE_UNAVAILABLE", "QR code belongs to another profile")
+		}
+	} else if !allowed {
+		return usernameDiscoveryDenied()
+	}
 	var id string
 	e = tx.QueryRow(r.Context(), `SELECT id::text FROM directory.contact_requests WHERE requester_id=$1 AND recipient_id=$2 AND state='pending' AND generation=$3`, u.ID, q.UserID, gen).Scan(&id)
 	if e == nil {
 		return fail(409, "CONTACT_REQUEST_PENDING", "An application is already pending; reload its original request")
 	}
 	if e == pgx.ErrNoRows {
+		var media contactVerificationMedia
+		if q.Attachment != "" {
+			if e = a.rpc(r.Context(), "media", "/internal/contact-verification/object", map[string]string{
+				"objectId": q.Attachment, "ownerId": u.ID,
+			}, &media); e != nil {
+				return e
+			}
+		}
 		if e = contactRequestRate(r.Context(), tx, u.ID, q.UserID); e != nil {
 			return e
 		}
@@ -313,7 +399,18 @@ func (a *App) contactRequest(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		id = newID()
-		_, e = tx.Exec(r.Context(), `INSERT INTO directory.contact_requests(id,request_id,requester_id,recipient_id,state,generation) VALUES($1,$2,$3,$4,'pending',$5)`, id, q.RequestID, u.ID, q.UserID, gen)
+		tag, err := tx.Exec(r.Context(), `INSERT INTO directory.contact_requests
+			(id,request_id,requester_id,recipient_id,state,generation,verification_text,verification_attachment,verification_attachment_name,verification_attachment_type)
+			VALUES($1,$2,$3,$4,'pending',$5,$6,NULLIF($7,'')::uuid,$8,$9)
+			ON CONFLICT (verification_attachment) WHERE verification_attachment IS NOT NULL DO NOTHING`,
+			id, q.RequestID, u.ID, q.UserID, gen, text, q.Attachment, media.Name, media.ContentType)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return fail(409, "CONTACT_VERIFICATION_ALREADY_USED", "Use a separate photo or video for a new request")
+		}
+		e = nil
 	}
 	if e != nil {
 		return e

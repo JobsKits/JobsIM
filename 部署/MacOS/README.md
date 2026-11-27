@@ -8,8 +8,11 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [一、当前交付与入口](#entry)
+  - [1.1、学术服务平台的独立 Debug 接入](#host-chat-debug-deployment)
 - [二、环境与外置资源](#environment)
 - [三、首次连接与生命周期](#connection)
+  - [3.1、同一 Wi-Fi 真机调试](#wifi-device-debug)
+  - [3.2、二维码、信任与退出](#connection-lifecycle)
 - [四、加密备份与恢复边界](#backup)
 - [五、自托管 NATS JetStream](#nats)
 
@@ -20,35 +23,48 @@
 
 此入口在普通用户下原生构建[**Go**](https://go.dev/)与WebDist，创建两个物理独立的 [**PostgreSQL**](https://www.postgresql.org/)18 集群：业务集群内按 identity、directory、conversation、message、media、control、sync 分七库七用户；journal 位于第二集群。网关同源提供 HTTPS 与 WebDist。当前是可运行开发切片，不能作为生产容量、完整管理后台、强保护或 RPO0 验收。
 
-- [双击部署（快捷入口）](./【MacOS】双击部署（快捷入口）.command)：自述确认后经fzf选择本地部署或服务器模式；关闭运行终端将结束本轮服务和两集群。
+- [双击部署（快捷入口）](./【MacOS】双击部署（快捷入口）.command)：自述确认后经fzf选择本地调试或正式上线；关闭运行终端将结束本轮服务和两集群。
 - [双击反部署（快捷入口）](./【MacOS】双击反部署（快捷入口）.command)：先选择仅停止保留或进入清理，再选择默认备份／显式清零，最后独立回车确认。
-- [Deployment部署源码](./Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command)与[Undeployment反部署源码](./Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command)各自内嵌生命周期，不依赖外置状态函数库；动作包括 `check / plan / status / run / undeploy / backup / stop`。
+- [Deployment部署源码](./Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command)与[Undeployment反部署源码](./Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command)各自内嵌生命周期，不依赖外置状态函数库；动作包括 `check / plan / status / run / sync-iphone / undeploy / backup / stop`。
 - [代码地图](./代码地图/README.md)、[测试与实际记录](../../测试/部署/MacOS/README.md)、[后端契约](../../代码/后端/Go/接口契约/README.md)。
 
 ```sh
 ./Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command --check
 ./【MacOS】双击部署（快捷入口）.command
+'./Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command' sync-iphone
 ./【MacOS】双击反部署（快捷入口）.command
 ```
 
 `check / plan / status` 不联网、不运行工具探针，不创建实例、生成密钥、安装工具或启停资源。`--mode`只供只读计划，正常部署由fzf选择。`--yes`仅跳过普通开场，不能跳部署模式、公开范围或最终清理确认；`--state`指定源码外私密目录，路径含空格可用，目录及祖先不能为链接，不接管陌生非空目录。`stop --no-backup`是仅停保留的运维动作，不代表清理。
 
+### 1.1、<span id="host-chat-debug-deployment">学术服务平台的独立 Debug 接入</span>
+
+学术服务平台在部署时选择 JobsIM 工程路径，并以 `host-run --yes --state <独立绝对目录>` 调用该项目的 [MacOS 部署主入口](./Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command)。自动接入只绑定 `https://127.0.0.1:<端口>`，使用独立业务数据库、journal 数据库和 NATS。首次运行自动挑选可用端口。操作者也可通过 `JOBS_IM_HTTPS_PORT`、`JOBS_IM_PG_PORT`、`JOBS_IM_JOURNAL_PORT`、`JOBS_IM_INTERNAL_PORT`、`JOBS_IM_NATS_PORT` 指定端口。重启同一调试实例沿用其已保存端口，换端口时使用另一独立 `--state`。部署复用本机受管工具，待当前 Web 组件经严格 TLS 和字节核验后才宣布就绪。
+
+JobsIM 在标记后的专用实例内生成并配对 `customer`、`customer2` 与 `admin` 的合成聊天账号。凭据存放在该实例的私有目录。`host-chat-ready.json` 为模式 `0600` 的运行期交接文件，包含 `url`、`caFile`、`bearer`、`deploymentId`。宿主后端以专用 CA 验证 JobsIM HTTPS，浏览器和 iOS 模拟器只使用宿主自己的服务地址。关闭宿主运行终端时回收本轮 JobsIM 进程和交接收据，数据库与 CA 随独立实例保留。
+
+正式上线独立运行正常 JobsIM HTTPS 实例，通过 `JOBS_IM_HOST_CHAT_CONFIG` 配置真实专用账号，学术服务平台按正式域名和服务端凭据连接。 [服务契约](../../代码/后端/Go/接口契约/README.md#host-chat-implementation)
+
 ## 二、<span id="environment">环境与外置资源</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-基础工具包括nc、[**Go**](https://go.dev/)1.27、[**PostgreSQL**](https://www.postgresql.org/)18完整bin、[**Node.js**](https://nodejs.org/)／npm、支持CMS AES256-GCM的[**OpenSSL**](https://openssl.org/)、curl与lsof。正常部署查询官方元数据，核对Go、[**fzf**](https://github.com/junegunn/fzf)、Node、[**NATS**](https://nats.io/)及数据库稳定目标，明确选择临时穿透后另核[**cloudflared**](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)；版本和所需功能都通过才复用。选择器缺失可按[引导锁](../deploy-tools.lock.tsv)校验准备，最终采用仍重新查目标。业务依赖仅用外置清单副本报告更新，超时明确标检查未完成并按原锁构建，不批量升级源码依赖。没有可验证原生数据库包时要求合格候选，不自动跨主版本迁移既有集群。
+基础工具包括nc、[**Go**](https://go.dev/)（兼容下限取本轮构建所需模块的 `go.mod` 声明）、[**PostgreSQL**](https://www.postgresql.org/)18完整bin、[**Node.js**](https://nodejs.org/)／npm、支持CMS AES256-GCM的[**OpenSSL**](https://openssl.org/)、curl与lsof。正常部署查询官方元数据，核对Go、[**fzf**](https://github.com/junegunn/fzf)、Node、[**NATS**](https://nats.io/)及数据库稳定目标，明确选择临时穿透后另核[**cloudflared**](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)；版本和所需功能都通过才复用。选择器缺失可按[引导锁](../deploy-tools.lock.tsv)校验准备，最终采用仍重新查目标。业务依赖仅用外置清单副本报告更新，超时明确标检查未完成并按原锁构建，不批量升级源码依赖。没有可验证原生数据库包时要求合格候选，不自动跨主版本迁移既有集群。
 
 工具从用户机器工具区、显式路径与PATH发现，健康共享工具保留；必要下载校验摘要后进入本轮私有会话，不调用Homebrew／sudo或更改系统安装、证书信任及Go全局配置。可指定 `JOBS_IM_GO`、`JOBS_IM_PG_BIN`、`JOBS_IM_OPENSSL`、`JOBS_IM_FZF_BIN`、`JOBS_IM_CLOUDFLARED_BIN`；显式候选不合格则保留报错，不静默换用。Web依赖须已准备，缺失时构建失败并回收本轮进程，不自动 `npm install`。诊断目录由运行终端显示，取消可能保留本轮诊断与已核验引导缓存。
+
+`JOBS_IM_NODE` 可指定 Node 可执行文件。未指定时，按当前 PATH、JobsIM 的受管工具目录和 Homebrew 的稳定 `opt/node` 入口发现候选，实际执行 Node 和 npm 探针。选中符合官方目标的候选后，仅将其目录加入本轮部署和子进程的 PATH。所有自动候选均不合格时，才获取并校验本轮官方归档。下载保留目标卷 4 GiB 空间，传输失败后重新核对。空间不足或下载目标写入失败时直接结束重试，诊断路径见本轮输出。
+
+部署脚本用 `-buildvcs=false` 编译依赖解析器和后端，并在可扫码的范围编译离线二维码工具。这些构建省略 [**Git**](https://git-scm.com/) 版本信息，避免采集工作区状态时触发仓库的 Markdown 目录过滤器。依赖检查与各编译阶段显示名称和已用时间。支持原地刷新的交互终端约每秒更新同一行，子命令输出后继续计时。阶段成功或失败时显示实际用时和结果。按 `Ctrl+C` 清除进度行并沿用原中断流程。重定向与纯文本终端仍显示正常业务输出和阶段起止。`deploy.log` 的计时记录保留阶段开始、结束及实际结果，子命令输出沿用各自的诊断路径。
 
 默认 state 是用户 Application Support 下由实际项目路径哈希区分的独立实例目录，不进入源码。`Application/` 存部署身份、应用秘密和媒体；`MainDatabase/`、`JournalDatabase/` 存物理数据库；`TLS/` 存实例 CA 与服务端密钥；`Secrets/` 存操作员／域数据库密码；`Processes/`、`owner`、`receipt.txt` 为归属与进程收据；`Logs/` 为本实例日志。文件使用私密 umask，实例目录700。不得把这些文件提交到 Git 或回显。
 
 | 可配置变量 | 默认／含义 |
 | --- | --- |
 | `JOBS_IM_DEPLOY_STATE` | 外置实例目录，命令行 `--state` 优先 |
-| `JOBS_IM_HTTPS_PORT` | 9443，网关只绑定127.0.0.1 |
+| `JOBS_IM_HTTPS_PORT` | 9443。真机联调绑定 Mac Wi-Fi 的私有 IPv4，其他标准模式绑定 `127.0.0.1` |
 | `JOBS_IM_PG_PORT` / `JOBS_IM_JOURNAL_PORT` | 16543 / 16544，数据库只绑定127.0.0.1 |
 | `JOBS_IM_INTERNAL_PORT` | 18101，按Go源码动态发现角色，当前连续九个内部端口 |
 | `JOBS_IM_PUBLIC_HOST` | 本地证书SAN主机；服务器模式从显式HTTPS origin取得主机，仍只监听回环 |
-| `JOBS_IM_PUBLIC_URL` | 服务器模式必须明确提供HTTPS origin；本地Quick取得真实网址后绑定实际BFF Origin |
+| `JOBS_IM_PUBLIC_URL` | 服务器模式须明确提供 HTTPS origin。本地真机联调由脚本生成 Wi-Fi HTTPS 地址，临时穿透采用实际 Quick 地址 |
 | `JOBS_IM_TLS_CERT` / `JOBS_IM_TLS_KEY` / `JOBS_IM_TLS_CA` | 服务器模式的真实SAN证书、匹配私钥和信任链，不覆盖不匹配的旧TLS |
 | `JOBS_IM_BACKUP_DIR` | `~/Documents/JobsIMBackups/实例名`，必须位于 state 之外 |
 | `JOBS_IM_RECOVERY_DIR` | state 同级 RecoveryKeys/实例名，必须与数据、加密归档分开保管 |
@@ -57,15 +73,36 @@
 
 同项目重开前先加密备份，再在相同数据上启动，保留部署身份；不会重置密码、覆盖已有 CA 或静默接管未知数据库。源码路径从脚本自身解析，无启动工作目录要求。移动项目会改变默认实例定位；需要继续旧实例时显式指定原 `--state`，核对归属后受控迁移，不能手改归属收据冒充接管。
 
+MacOS 实例原点收据 `.Deployment/origin` 核对当前用户、实例路径以及卷 UUID 和 inode。同卷、同目录的设备编号变化不影响新格式收据。旧格式收据在下一次确认操作并持有实例事务锁后核对原实例。旧设备编号变化时，再核对已绑定的部署 ID 和登记的全部顶层资源。校验通过才更新原点格式，原资源登记保留。`check`、`plan`、`status` 不迁移收据。校验失败时停止操作并保留现场。
+
 ## 三、<span id="connection">首次连接与生命周期</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-启动输出用户URL、deploymentId、信任信息及不含口令/令牌的 `connection.json`；管理网页尚未交付，不编造后台URL。本地模式默认仅本机，不准备cloudflared；可选择临时穿透并独立回车确认公开范围，严格核本机HTTPS，再用本实例CA校验Quick origin；取得真实网址后重启同一本轮Go绑定实际PublicURL，PG、NATS和实例身份不重新初始化。公网健康未通过不报告公网成功；穿透工具、连接失败或晚退时撤销旧公网URL/二维码，严格把同一本轮Go绑定回loopback Origin，保持本机服务。菜单提供重试（重新确认公开）、诊断和停止，不降TLS或重建数据。Quick描述使用系统信任，私有origin指纹另列 `originCaSha256`，不冒充公网证书根。服务器模式不建穿透，需要明确URL及SAN证书/私钥/CA；解析、反向代理、防火墙和公网可达性由部署方配置，本机健康不代替生产验收。
+健康检查通过后输出用户 URL、deploymentId、信任信息及本轮公开连接描述 `connection.json` 的实际路径。该文件提供地址和公开实例信息，口令和令牌仍由原有凭据储存管理。
 
-[离线二维码编码器](../公共组件/地址二维码/README.md)在本机生成HTML／SVG／PNG与终端显示，不调用外部二维码服务。终端实际尺寸从TTY读取；足够时用黑白背景方格显示完整二维码，先留屏供查看，按回车再打开网页菜单。窗口过窄／过矮或`NO_COLOR`／纯文本终端无法保证黑白极性时，自动用本机预览打开本轮自己生成的PNG；URL和HTML始终保留，不修改全局配色。后台fzf菜单可反复打开用户地址和扫码页，Esc收起菜单、回车重开；浏览器或二维码失败保留完整URL，业务继续。二维码在地址失效与退出时过期，回环地址明确仅本机，不能用手机访问127.0.0.1。非TTY不等待输入、不自动打开图片。
+「本地调试」使用当前 Wi-Fi 的私有 IPv4，手机及模拟器复制终端打印的实际 HTTPS 地址与端口，或用菜单打开用户网页。回环用于内部服务。实体 iPhone 见[同一 Wi-Fi 真机调试](#wifi-device-debug)。
+
+临时穿透需独立回车确认公开范围，严格核本机HTTPS，再用本实例CA校验Quick origin；取得真实网址后重启同一本轮Go绑定实际PublicURL，PG、NATS和实例身份不重新初始化。公网健康未通过不报告公网成功；穿透工具、连接失败或晚退时撤销旧公网URL/二维码，重新核对本轮 Go 的局域网 origin，保持已就绪的同网服务。菜单提供重试（重新确认公开）、诊断和停止，不降TLS或重建数据。Quick描述使用系统信任，私有origin指纹另列 `originCaSha256`，不冒充公网证书根。正式上线使用明确的域名、带端口的 HTTPS origin、匹配私钥与公有 CA 证书，并沿用既有确认。解析、反向代理、防火墙和公网可达性由部署方配置，本机健康不代替生产验收。
+
+完成部署并通过健康检查后，按终端打印的本轮 `frontend-build.json` 设置 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 再构建前端。已经安装的手机应用仍可通过本轮 `connection.json` 导入连接地址。终端字号可用已有缩放功能调整。可显式确认启用仅提供公开 CA 的 ngrok 辅助入口，证书指纹仍以可信部署终端为准。
+
+默认本地调试沿用当前工作树的原实例目录。正式上线默认使用该目录旁的 `-server` 实例目录，可显式指定状态路径。对指定正式实例执行维护或反部署时，用终端打印的实例路径作为 `--state`。
+
+### 3.1、<span id="wifi-device-debug">同一 Wi-Fi 真机调试</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+- 让 Mac 和 iPhone 接入同一 Wi-Fi。双击部署入口，选择「本地调试（同一 Wi-Fi 真机）」和所需的证书交付方式。脚本在接管既有服务前检查 Mac Wi-Fi 的私有 IPv4。健康检查通过后，复制终端显示的 HTTPS 地址。支持样式的终端把前端使用的地址整段红色加粗。Apple Terminal 或 xterm 宽度足够时另显示双倍字高，二维码使用同一个地址。
+- 部署成功后，终端显示本轮 `connection.json`、公开 `ca.crt` 的实际路径和局域网下载 URL，并打印 CA 的完整 SHA256 指纹及六位「iOS Debug 同 Wi-Fi 证书联调码」。唯一已配对的实体 iPhone 和目标 JobsIM 文件容器可用时，脚本会尝试在 iPhone 的 JobsIM 文件区写入 `部署地址.json` 和 `信任证书.crt`，结果与目录见终端。两份新文件都从手机读回并核对后，脚本才尝试用已安装的 `ios-deploy` 逐个清理能确认归属的旧交付，工具从 PATH 或当前 Flutter SDK 缓存查找。旧目录须符合脚本生成格式且只含一对标准旧文件，连接收据与公开 CA 均须读回验证。旧目录清空后才可移除。根目录旧 `connection.json` 须和本轮描述逐字节一致。工具缺失、无法核实或清理失败时，终端报告保留或未完成。浏览器已经信任签发 CA 时，可使用终端上现有网关的 HTTPS 下载链接。首次尚无信任时，从部署机按所列路径取两份公开文件，经设备文件传输保存到手机。
+- 保持同 Wi-Fi 部署终端开启。iPhone 稍后连接、重连或 JobsIM 安装／重装后，后台会按间隔核对并补送缺失资料。当前容器内已经核对一致的资料可直接使用。也可用运行终端菜单的「重新发送 iPhone 联调文件」。对仍在运行的既有同网实例，可在另一个终端运行新版部署入口的 `sync-iphone`，通过收据和 HTTPS 核验后补送，当前服务继续运行。
+- 在 iPhone 的 JobsIM 登录页点右上角齿轮，打开「服务器连接」，在「导入部署地址」选择直传的 `部署地址.json` 或下载的 `connection.json`，也可手工填入终端的 HTTPS 地址。在「实例专用证书信任」选择直传的 `信任证书.crt` 或下载的 `ca.crt`。iOS Debug 的同网私有 IPv4 HTTPS 地址带明确端口时，可以输入终端六位调试校验码，也可以输入完整 SHA256 指纹。按原流程核对并确认实例信任，再点「验证并连接」。如系统请求访问本地网络，允许 JobsIM 访问。
+- 如需用 Safari，先传入并手动安装同一公开 CA 证书，再在「设置」→「通用」→「关于本机」→「证书信任设置」中为该证书开启完全信任。JobsIM App 使用上一条的实例专用信任。 [Apple 的手动证书信任指引](https://support.apple.com/zh-cn/102390)
+- 局域网仅开放这一个 Wi-Fi 地址的 HTTPS 网关。数据库、NATS、内部 Go 角色仍在回环，临时穿透由独立模式控制。当前 IP 已在有效证书的 SAN 中时复用证书，缺少该 IP 时用原 CA 和服务端密钥签发本轮临时证书，原实例数据、CA 和基准 TLS 文件保留。Wi-Fi 地址变化时重新启动局域网模式并导入新一轮的连接文件，或手工填写新日志中的地址。
+
+### 3.2、<span id="connection-lifecycle">二维码、信任与退出</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+Wi-Fi 真机调试、有效的临时穿透和配置了真实地址的服务器模式使用[离线二维码编码器](../公共组件/地址二维码/README.md)。部署就绪后在当前终端显示二维码，扫码后按回车进入网页菜单。终端空间不足时可放大窗口，在运行菜单选择「在终端显示二维码」。完整 URL 仍可直接复制，本轮 HTML、SVG 和 PNG 文件可按需手动打开。菜单可打开用户地址。Esc 收起菜单，回车重开。浏览器或二维码失败时保留完整 URL，业务继续。地址失效或退出时旧二维码过期。非交互模式直接输出 URL 与结果。
 
 部署／反部署选择与运行中的网页菜单均使用终端备用屏全屏绘制；调整窗口尺寸时只重绘菜单，退出选择后归还原终端屏幕。Esc只收起网页菜单，回车重开；Ctrl+C由菜单明确传回中断标记，再沿原控制器收尾本轮资源，不能把选择器的普通取消误当停止。既有工具先以只读过滤校验全屏和按键动作能力，不升级机器上的fzf。菜单缩放、选择和中断的限定证据见[专项报告](../../项目相关报告/测试/部署/MacOS/20261118-终端菜单缩放/README.md)。
 
-已打开的部署控制器不会重新载入修改后的脚本；Esc收起再回车仍使用该会话内的原函数。源码修正从下一次正常启动生效，本操作不会自动重启当前服务。旧会话画面残留时可先Esc收起，再使用Terminal的⌘K清屏，回车重开；这仅清理当前显示，继续缩放仍可能出现旧表现。暂停菜单并非Shell提示符，不要向其中输入`clear`当作命令执行。
+已打开的部署控制器不会重新载入修改后的脚本；Esc收起再回车仍使用该会话内的原函数。后台补送和新增菜单入口随下一次正常部署启动生效。可从另一个终端执行新版 `sync-iphone` 给已运行的同网实例补送。旧会话画面残留时可先Esc收起，再使用Terminal的⌘K清屏，回车重开；这仅清理当前显示，继续缩放仍可能出现旧表现。暂停菜单并非Shell提示符，不要向其中输入`clear`当作命令执行。
 
 由可信部署终端取得并核对 CA／指纹，原生端只在对应连接档案内信任该 CA，仍校验 SAN、主机名与有效期。Web 必须按目标系统／浏览器受控信任本地 CA，或改用公信 HTTPS；未信任即阻断，不能绕过证书警告。脚本不修改系统全局信任。自签 CA 私钥属于本实例维护者，CA 公钥可交给客户端核对；反部署后需由维护者按受控记录手动清理曾安装的浏览器／系统信任，不自动删除机器全局证书。
 
@@ -83,7 +120,7 @@ TLS 首次生成先写实例内私有 `.TLS-pending.*` 目录，补齐 CA 的签
 
 只删除原点标为本实例新建且身份相符的业务库、程序、媒体及运行资源。独立 `JournalDatabase`、`Application/instance.json`及其父目录、`Secrets`、`TLS`、外置备份、恢复私钥和归属审计默认保留；销毁独立恢复事实及匹配钥须另行授权，backup／clear都不能扩大到此范围。清理成功仍报告 `partial`，不称完整还原部署前环境；复用或未知资源保留，缺有效原点的旧部署不能追认清理资格。
 
-持本实例事务锁，仅停PID/启动时间/命令与物理集群身份相符的进程。冷态快照核设备/inode、文件SHA和目录全集，链接、未知顶层及并发变更阻断；只逐项unlink/rmdir，不递归清空state。断点在 `.Deployment/undeploy`，续跑只处理原计划，不能重备份或重新初始化扩大范围。部署发现断点或受保护遗留即拒绝新建业务库。只有匹配当前实例的本机reference才移除，共享工具、源码及用户全局信任不处理。
+持本实例事务锁，仅停PID/启动时间/命令与物理集群身份相符的进程。新建的冷态快照核卷 UUID 与 inode、文件SHA和目录全集，链接、未知顶层及并发变更阻断；只逐项unlink/rmdir，不递归清空state。断点在 `.Deployment/undeploy`，续跑只处理原计划，不能重备份或重新初始化扩大范围。已有旧版反部署快照保留原校验条件，设备编号不匹配时暂停，保留尚未清理的资源。部署发现断点或受保护遗留即拒绝新建业务库。只有匹配当前实例的本机reference才移除，共享工具、源码及用户全局信任不处理。
 
 governance占用第八个内部端口（base+7），其独占schema映射到identity数据库并纳入identity.dump，不额外建同名数据库。Go安全恢复工具的单业务库演练不覆盖多业务库聚合恢复，当前没有跨库自动恢复向导。
 

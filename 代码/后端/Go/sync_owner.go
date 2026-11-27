@@ -129,7 +129,7 @@ func (a *App) syncCaptureSQL(ctx context.Context, owner, user string) (string, [
 	case "auth":
 		return `SELECT 'account'::text kind,id,id subject,NULL::uuid conversation,NULL::uuid target,'active'::text state FROM auth.users WHERE id=$1 UNION ALL SELECT 'devices',id,id,NULL::uuid,NULL::uuid,'active' FROM auth.users WHERE id=$1`, args, nil
 	case "directory":
-		return `SELECT 'profile'::text kind,user_id id,user_id subject,NULL::uuid conversation,NULL::uuid target,'active'::text state FROM directory.profiles WHERE user_id=$1 UNION ALL SELECT kind,$1::uuid,$1::uuid,NULL::uuid,NULL::uuid,'active' FROM (VALUES ('contacts'),('relationship')) k(kind) UNION ALL SELECT 'contact_request',id,requester_id,NULL::uuid,recipient_id,'active' FROM directory.contact_requests WHERE requester_id=$1 OR recipient_id=$1`, args, nil
+		return `SELECT 'profile'::text kind,user_id id,user_id subject,NULL::uuid conversation,NULL::uuid target,'active'::text state FROM directory.profiles WHERE user_id=$1 UNION ALL SELECT kind,$1::uuid,$1::uuid,NULL::uuid,NULL::uuid,'active' FROM (VALUES ('contacts'),('relationship')) k(kind) UNION ALL SELECT 'contact_request',id,requester_id,NULL::uuid,recipient_id,'active' FROM directory.contact_requests WHERE requester_id=$1 OR (recipient_id=$1 AND recipient_deleted_at IS NULL)`, args, nil
 	case "conversation":
 		return `SELECT k.kind,c.id,NULL::uuid subject,c.id conversation,NULL::uuid target,'active'::text state FROM conversation.conversations c JOIN conversation.members m ON m.conversation_id=c.id CROSS JOIN (VALUES('conversation'::text),('announcement'::text)) k(kind) WHERE m.user_id=$1 AND m.state='active' AND m.export_pending_operation_id IS NULL AND (k.kind='conversation' OR c.kind='group') AND (c.state IN('active','owner_unavailable') OR c.state='dissolved' AND k.kind='conversation')`, args, nil
 	case "message":
@@ -330,7 +330,16 @@ func (a *App) syncHydrateOnce(r *http.Request, user string, ref syncRef) (syncPr
 	case "contact_request":
 		var requester, recipient, state, generation string
 		var created time.Time
-		e = a.DB.QueryRow(r.Context(), `SELECT requester_id::text,recipient_id::text,state,generation::text,created_at FROM directory.contact_requests WHERE id=$1 AND (requester_id=$2 OR recipient_id=$2)`, ref.ID, user).Scan(&requester, &recipient, &state, &generation, &created)
+		var deletedForRecipient bool
+		e = a.DB.QueryRow(r.Context(), `SELECT requester_id::text,recipient_id::text,state,generation::text,created_at,
+			recipient_id=$2 AND recipient_deleted_at IS NOT NULL FROM directory.contact_requests
+			WHERE id=$1 AND (requester_id=$2 OR recipient_id=$2)`, ref.ID, user).Scan(&requester, &recipient, &state, &generation, &created, &deletedForRecipient)
+		if e == nil && deletedForRecipient {
+			// Use the existing body-bearing projection state so older clients can
+			// advance their cursor without keeping the incoming relationship fields.
+			v.Object = map[string]any{"id": ref.ID, "state": "removed"}
+			break
+		}
 		v.Object = map[string]any{"id": ref.ID, "requesterId": requester, "recipientId": recipient, "state": state, "generation": generation, "createdAt": created}
 	case "conversation":
 		if _, e = a.member(r.Context(), user, ref.ID); e == nil {

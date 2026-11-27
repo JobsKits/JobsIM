@@ -41,12 +41,38 @@ stage_source() {
     rsync -a --exclude=build --exclude=.hvigor --exclude=node_modules --exclude=oh_modules --exclude=Dist --exclude=ohosTest "$HARMONY_PROJECT/" "$BUILD_PROJECT/"
     cp -R "$PROJECT_ROOT/测试/前端/HarmonyOS/OhosTest" "$BUILD_PROJECT/entry/src/ohosTest"
     # Only relative imports change in the temporary copy of Jobs-owned tests.
-    "$NODE" - "$BUILD_PROJECT" <<'JS'
+    "$NODE" - "$BUILD_PROJECT" <<'JS' || return $?
 const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const root=process.argv[2];
 const manifest=[];
+const receiptPath=process.env.JOBS_IM_FRONTEND_BUILD_RECEIPT;
+if(!receiptPath && process.env.JOBS_IM_ALLOW_UNCONFIGURED_BUILD!=='1'){
+  throw new Error('Deploy JobsIM first and set JOBS_IM_FRONTEND_BUILD_RECEIPT to its frontend-build.json.');
+}
+if(receiptPath){
+  const {mode,url,deploymentId}=JSON.parse(fs.readFileSync(receiptPath,'utf8'));
+  const match=typeof url==='string' && /^https:\/\/(?:\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+):([0-9]{1,5})$/.exec(url);
+  if((mode!=='debug' && mode!=='online') || !match || url.trim()!==url ||
+      !new URL(url).hostname || Number(match[1])<1 ||
+      typeof deploymentId!=='string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(deploymentId) ||
+      deploymentId.trim()!==deploymentId){
+    throw new Error('JOBS_IM_FRONTEND_BUILD_RECEIPT must contain a public deployment receipt with an explicit HTTPS port.');
+  }
+  const receipt={mode,url,deploymentId};
+  const caPath=process.env.JOBS_IM_FRONTEND_PUBLIC_CA_FILE;
+  if(mode==='debug' && caPath){
+    const ca=fs.readFileSync(caPath);
+    if(ca.byteLength>65536)throw new Error('JobsIM public CA exceeds the size limit.');
+    const certificate=new crypto.X509Certificate(ca);
+    if(!certificate.ca)throw new Error('JobsIM build certificate must be a public CA.');
+    receipt.caPem=certificate.toString();
+  }
+  const raw=path.join(root,'entry/src/main/resources/rawfile');
+  fs.mkdirSync(raw,{recursive:true});
+  fs.writeFileSync(path.join(raw,'jobsim-frontend-build.json'),JSON.stringify(receipt)+'\n');
+}
 function walk(dir){
   for(const item of fs.readdirSync(dir,{withFileTypes:true})){
     const file=path.join(dir,item.name);
@@ -126,7 +152,9 @@ run_tests() {
         build|test-build)
             find_tools || return $?
             local target=default; [[ "$mode" != test-build ]] || target=ohosTest
-            build_hap "$target" || return $?
+            local allow_unconfigured="${JOBS_IM_ALLOW_UNCONFIGURED_BUILD:-}"
+            [[ "$mode" != test-build ]] || allow_unconfigured=1
+            JOBS_IM_ALLOW_UNCONFIGURED_BUILD="$allow_unconfigured" build_hap "$target" || return $?
             local -a packages; packages=("$BUILD_PROJECT"/entry/build/**/outputs/**/*.hap(.N))
             (( ${#packages} > 0 )) || { print -u2 '构建未产生HAP，不标通过。'; return 2; }
             mkdir -p "$HARMONY_PROJECT/Dist"
@@ -135,7 +163,7 @@ run_tests() {
         emulator|device)
             find_tools || return $?
             choose_device "$mode" || return $?
-            build_hap ohosTest || return $?
+            JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1 build_hap ohosTest || return $?
             local test_hap="$BUILD_PROJECT/entry/build/default/outputs/ohosTest/entry-ohosTest-signed.hap"
             [[ -f "$test_hap" ]] || { print -u2 '未生成已签名测试HAP；在DevEco配置本目标开发签名，不安装未签名包。'; return 2; }
             "$HDC" -t "$TARGET" install -r "$test_hap" || return $?

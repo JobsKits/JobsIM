@@ -40,7 +40,7 @@ object OwnPasswordRules {
         val row = OwnPasswordIntent(value.getString("id"), value.getString("profile"), value.getString("origin"), value.getString("deployment"), value.getString("epoch"),
             value.getString("user"), value.getString("username"), value.getString("device"), value.getString("family"), value.getString("namespace"), value.getString("created"), value.getInt("attempts"), value.getString("state"), value.getString("result"))
         listOf(row.id, row.deployment, row.user, row.device, row.family).forEach { SyncWire.id(it) }
-        require(row.profile.isNotEmpty() && row.namespace.isNotEmpty() && row.username.matches(Regex("[a-z0-9_]{3,32}")) &&
+        require(row.profile.isNotEmpty() && row.namespace.isNotEmpty() && row.username.matches(Regex("[A-Za-z0-9_]{3,32}")) &&
             row.epoch.matches(Regex("[1-9][0-9]*")) && row.attempts >= 0 && row.state in setOf("unsent", "unknown", "pending", "changed", "retired", "rejected"))
         Instant.parse(row.created)
         if (row.result.isNotEmpty()) result(JSONObject(row.result), row)

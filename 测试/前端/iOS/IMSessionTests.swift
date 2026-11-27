@@ -8,12 +8,32 @@
 import XCTest
 import UIKit
 
+import JobsByUIKit
 import JobsIMCore
 import JobsIMTransport
 @testable import JobsIM
 
 @MainActor
 final class IMSessionTests: XCTestCase {
+    func testLogoEmptyButtonStartsTheInstalledPullRefresh() async throws {
+        let table = UITableView.make()
+        let refreshed = expectation(description: "The installed pull-down handler runs")
+        IMUI.installPullRefresh(on: table) { [weak table] in
+            refreshed.fulfill()
+            table?.pullDownStop()
+        }
+        let empty = IMUI.emptyButton {
+            table.pullDownStart()
+        }
+        let brand = try XCTUnwrap(UIImage.make(named: "Logo"))
+        let image = try XCTUnwrap(empty.configuration?.image ?? empty.image(for: .normal))
+        XCTAssertEqual(image.size, brand.size)
+        XCTAssertEqual(image.renderingMode, .alwaysOriginal)
+        XCTAssertEqual(empty.accessibilityIdentifier, "empty.state")
+        empty.performTap()
+        await fulfillment(of: [refreshed], timeout: 3)
+    }
+
     func testDirectChatTitleUsesAuthorizedPeerEvenWhenConversationHasNoTitle() {
         let current = "11111111-1111-4111-8111-111111111111"
         let peer = "22222222-2222-4222-8222-222222222222"

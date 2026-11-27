@@ -7,7 +7,7 @@ export type PasswordChangeIntent = PasswordChangeIdentity & { requestId: string;
 export type PasswordChangeProof = { currentPassword: string; newPassword: string; otp?: string };
 export function passwordChangeFailure(code = "PASSWORD_CHANGE_PROTOCOL_INVALID"): never { throw new SyncProtocolError(code); }
 export function passwordChangeIdentity(identity: PasswordChangeIdentity, scope: string) {
-  if (!identity || identity.scopeId !== scope || !/^[a-z0-9_]{3,32}$/.test(identity.username)) passwordChangeFailure("PASSWORD_CHANGE_CONTEXT_CHANGED");
+  if (!identity || identity.scopeId !== scope || !/^[A-Za-z0-9_]{3,32}$/.test(identity.username)) passwordChangeFailure("PASSWORD_CHANGE_CONTEXT_CHANGED");
   for (const value of [identity.scopeId, identity.userId, identity.deviceId, identity.familyId]) syncID(value);
   if (syncCounter(identity.epoch) === "0" || identity.namespace !== [location.origin, scope, identity.userId, "personal", identity.epoch, identity.deviceId].join("|")) passwordChangeFailure("PASSWORD_CHANGE_CONTEXT_CHANGED");
 }

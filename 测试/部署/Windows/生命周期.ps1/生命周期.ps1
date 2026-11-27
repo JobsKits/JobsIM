@@ -18,7 +18,8 @@ $fixtureBase=if($IsWindows){[IO.Path]::GetTempPath()}else{Join-Path $HOME 'Libra
 $fixture=Join-Path $fixtureBase ('JobsIM-Windows-Undo-'+[Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($fixture)|Out-Null
 $results=[Collections.Generic.List[object]]::new()
-$script:Origin=$null;$script:Lock=$null;$script:FzfExecutable='';$script:Mode='local';$script:PublicURL='https://127.0.0.1:9443';$script:HttpsPort=9443;$script:RepoId='host-fixture';$script:ToolArch='amd64';$script:DatabaseURLs=@{};$script:Roles=@('identity','directory','conversation','message','media','control','sync','journal');$script:DataChoice='clear'
+$script:QrTerminalPresented=$false
+$script:DeploymentProgress=$null;$script:Origin=$null;$script:Lock=$null;$script:NgrokCaShare=$false;$script:BindAddress='127.0.0.1';$script:FzfExecutable='';$script:Mode='local';$script:PublicURL='https://127.0.0.1:9443';$script:HttpsPort=9443;$script:RepoId='host-fixture';$script:ToolArch='amd64';$script:DatabaseURLs=@{};$script:Roles=@('identity','directory','conversation','message','media','control','sync','journal');$script:DataChoice='clear'
 # Explicit host shims replace only Windows SID/ACL and process probes, not resource/undo/backup decisions.
 function Get-CurrentOwnerSID{return 'HOST-FIXTURE-SID'}
 # Actual host inode/uid/link metadata stands in for Windows FILE_ID_INFO/SID, which is never executed here.
@@ -145,9 +146,10 @@ Test-Case 'exclusive transaction lock rejects a concurrent writer' {
     try{Assert-Rejected {$second=[IO.File]::Open($LockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None);$second.Dispose()}}
     finally{$Lock.Dispose();$script:Lock=$null}
 }
-Test-Case 'server configuration rejects credential/path/port confusion and accepts explicit HTTPS origin' {
-    foreach($address in @('http://im.example.test:9443','https://user:secret@im.example.test:9443','https://im.example.test:9443/path','https://im.example.test:9443?token=x','https://127.0.0.1:9443','https://im.example.test:443')){Assert-Rejected {Assert-ServerURL $address}}
+Test-Case 'server configuration rejects credential and path confusion and preserves the external HTTPS port' {
+    foreach($address in @('http://im.example.test:9443','https://user:secret@im.example.test:9443','https://im.example.test:9443/path','https://im.example.test:9443?token=x','https://127.0.0.1:9443','https://im.example.test:0','https://im.example.test:65536')){Assert-Rejected {Assert-ServerURL $address}}
     Assert-True ((Assert-ServerURL 'https://im.example.test:9443').Host -ceq 'im.example.test') 'Valid explicit server origin refused.'
+    Assert-True ((Assert-ServerURL 'https://im.example.test:443').Port -eq 443) 'Valid external reverse proxy port refused.'
 }
 Test-Case 'asset wire contract rejects forged checksum and foreign release source' {
     Assert-Rejected {Convert-AssetRow "fzf`twindows`tamd64`t0.74.0`tfzf.zip`tbad`thttps://github.com/junegunn/fzf/releases/download/v0.74.0/fzf.zip`tzip" 'fzf'}
@@ -271,9 +273,10 @@ Test-Case 'Quick tunnel launch has empty session config and explicit trusted ori
         [IO.File]::WriteAllText($log,'https://host-fixture.trycloudflare.com')
         return [pscustomobject]@{Id=999999;StartTime=[DateTime]::UtcNow;HasExited=$false}
     }
+    $script:BindAddress='192.168.50.77'
     $url=Start-QuickTunnel
     Assert-True ($url -ceq 'https://host-fixture.trycloudflare.com') 'Tunnel did not use the current log address.'
-    Assert-True ('--origin-ca-pool' -in $captured -and '--origin-server-name' -in $captured -and 'localhost' -in $captured) 'Missing origin CA/SAN verification.'
+    Assert-True ('--origin-ca-pool' -in $captured -and '--origin-server-name' -in $captured -and '--protocol' -in $captured -and 'http2' -in $captured -and '192.168.50.77' -in $captured -and 'https://192.168.50.77:9443' -in $captured) 'Missing origin CA/SAN verification.'
     Assert-True ('--no-tls-verify' -notin $captured) 'Tunnel verification was bypassed.'
     Assert-True ((Get-Content -LiteralPath (Join-Path $State 'Secrets/quick-session.yml') -Raw).Trim() -ceq '{}') 'Existing tunnel account config leaked into session.'
     $script:TunnelProcess=$null
@@ -401,41 +404,74 @@ Test-Case 'backup completeness requires broker plus all eight dump/list pairs an
     [IO.File]::WriteAllLines($manifest,($required+@('journal.dump')));Assert-Rejected {Assert-BackupManifest $manifest $required}
     [IO.File]::WriteAllLines($manifest,($required+@('../outside')));Assert-Rejected {Assert-BackupManifest $manifest $required}
 }
-Test-Case 'local mode defaults to loopback without public confirmation or cloudflared preparation' {
-    New-FixtureState 'loopback-default';$script:Mode='';$script:ExplicitState=$true;$script:selectionCount=0;$script:ActiveBackend=$null;$script:TunnelProcess=$null
+Test-Case 'local mode selects LAN without public confirmation or cloudflared preparation' {
+    New-FixtureState 'lan-default';$script:Mode='';$script:ExplicitState=$true;$script:selectionCount=0;$script:ActiveBackend=$null;$script:TunnelProcess=$null
     function Test-ToolCandidate([string]$Path,[string]$ToolName,[string]$Target=''){return $true}
     function Install-VerifiedTool($Asset){throw 'Local menu must not download in this explicit host fixture.'}
+    function Get-WifiPrivateIPv4 { return '192.168.50.7' }
     function Select-KeyboardChoice([string[]]$Items,[string]$Header){
         $script:selectionCount++
         if($selectionCount -eq 1){return 'local'}
-        Assert-True ($Items[0].StartsWith('loopback|')) 'Public access was the default.'
-        return 'loopback'
+        if($selectionCount -eq 2){return '192.168.50.7'}
+        Assert-True ($Items[0].StartsWith('lan|')) 'LAN-only delivery was not the default.'
+        return 'lan'
     }
     Select-RunMode
-    Assert-True ($Mode -ceq 'local' -and $AccessMode -ceq 'loopback' -and $selectionCount -eq 2) 'Loopback selection required public setup.'
+    Assert-True ($Mode -ceq 'local' -and $AccessMode -ceq 'lan' -and $selectionCount -eq 3 -and !$NgrokCaShare -and $PublicURL -ceq 'https://192.168.50.7:9443') 'LAN selection required optional public setup.'
     $script:ToolArch='amd64'
 }
+Test-Case 'frontend receipt requires exact instance identity and explicit verified endpoint port' {
+    New-FixtureState 'frontend-build-receipt'
+    [IO.Directory]::CreateDirectory((Join-Path $State 'Logs')) | Out-Null
+    $id='5a0fe267-2362-413e-b85b-6b73b3ebd9fd'
+    Write-PrivateJson (Join-Path $State 'Application/instance.json') @{deploymentId=$id}
+    Assert-Rejected { Write-FrontendBuildReceipt ([pscustomobject]@{deploymentId='1a0fe267-2362-413e-b85b-6b73b3ebd9fd'}) }
+    $receipt=Join-Path $State 'frontend-build.json'
+    Assert-True (!(Test-Path -LiteralPath $receipt)) 'Mismatched instance published build input.'
+    $script:Mode='local';$script:PublicURL='https://192.168.50.7:9443'
+    Write-FrontendBuildReceipt ([pscustomobject]@{deploymentId=$id})
+    $debug=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+    Assert-True ($debug.mode -ceq 'debug' -and $debug.url -ceq $PublicURL) 'LAN origin was lost.'
+    $script:Mode='server';$script:PublicURL='https://chat.example.test'
+    Write-FrontendBuildReceipt ([pscustomobject]@{deploymentId=$id})
+    $online=Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+    Assert-True ($online.mode -ceq 'online' -and $online.url -ceq 'https://chat.example.test:443') 'Valid public default port was lost.'
+    $output=Get-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Raw
+    Assert-True ($output.Contains('部署方式：正式上线') -and !$output.Contains([string][char]27)) 'Build log is not complete plain text.'
+    $script:Mode='local';$script:AccessMode='loopback';$script:PublicURL='https://127.0.0.1:9443'
+}
 Test-Case 'Quick start failure and late exit recover strict local origin while explicit retry can publish a new public origin' {
-    New-FixtureState 'quick-recover';$script:Mode='local';$script:AccessMode='loopback';$script:Cloudflared='fixture-tool';$script:PublicURL='https://127.0.0.1:9443';$script:BackendArguments=@('fixture-only');$script:BackendEnvironment=@{};$script:ExpectedDeploymentId='fixture-deployment';$script:CaFingerprint='fixture-origin-ca';$script:TunnelProcess=$null;$script:ActiveBackend=[pscustomobject]@{HasExited=$false;ExitCode=0};$script:RecoveringTunnel=$false
+    New-FixtureState 'quick-recover';[IO.Directory]::CreateDirectory((Join-Path $State 'Logs'))|Out-Null;$script:Mode='local';$script:AccessMode='lan';$script:BindAddress='192.168.50.7';$script:Cloudflared='fixture-tool';$script:PublicURL='https://192.168.50.7:9443';$script:BackendArguments=@('fixture-only');$script:BackendEnvironment=@{};$script:ExpectedDeploymentId='fixture-deployment';$script:CaFingerprint='fixture-origin-ca';$script:TunnelProcess=$null;$script:ActiveBackend=[pscustomobject]@{HasExited=$false;ExitCode=0};$script:RecoveringTunnel=$false
     Write-PrivateJson (Join-Path $State 'bootstrap.json') @{deploymentId='fixture-deployment';protocolVersion='1'}
     $script:strictChecks=0;$script:qrRetired=0
     function Stop-Tunnel{}
-    function Invoke-Capture([string]$Exe,[string[]]$Arguments,[int]$Seconds=30){return [pscustomobject]@{code=0;text='origin-ca-pool origin-server-name'}}
+    function Select-KeyboardChoice([string[]]$Options,[string]$Header){return 'public'}
+    function Assert-PublicOrigin([string]$Origin,[string]$Id){Assert-True ($Id -ceq 'fixture-deployment') 'Wrong deployment checked.'}
+    function Invoke-Capture([string]$Exe,[string[]]$Arguments,[int]$Seconds=30){return [pscustomobject]@{code=0;text='origin-ca-pool origin-server-name no-autoupdate protocol'}}
+    $script:Curl='fixture-curl';$script:RunId='quick-resume-fixture';$script:HealthResolve=@()
     function Start-BackendProcess([string[]]$Arguments,[hashtable]$Environment){Write-PrivateJson (Join-Path $State 'bootstrap.json') @{deploymentId='fixture-deployment';protocolVersion='1'};return [pscustomobject]@{HasExited=$false;ExitCode=0}}
     function Wait-BackendReady($Server,[bool]$Public=$false){$script:strictChecks++}
     function New-AccessQR{}
     function Expire-AccessQR{$script:qrRetired++}
-    function Start-QuickTunnel{throw 'explicit injected network/start failure'}
-    Assert-True (!(Try-EnableQuick)) 'Failed public setup was reported successful.'
-    Assert-True ($AccessMode -ceq 'loopback' -and $PublicURL -ceq 'https://127.0.0.1:9443' -and !$ActiveBackend.HasExited) 'Healthy local service was discarded.'
+    $script:tunnelLaunches=0
+    function Test-CloudflareNetwork { return $false }
+    function Start-QuickTunnel { $script:tunnelLaunches++; throw 'explicit injected start failure' }
+    Assert-True (!(Try-EnableQuick) -and $tunnelLaunches -eq 0) 'Failed network preflight reached launch.'
+    function Test-CloudflareNetwork { return $true }
+    Assert-True (!(Try-EnableQuick) -and $tunnelLaunches -eq 1) 'Failed public setup was reported successful.'
+    Assert-True ($AccessMode -ceq 'lan' -and $PublicURL -ceq 'https://192.168.50.7:9443' -and !$ActiveBackend.HasExited) 'Healthy LAN service was discarded.'
     function Start-QuickTunnel{return 'https://fresh-fixture.trycloudflare.com'}
-    Assert-True (Try-EnableQuick) 'Explicit successful retry did not publish.'
+    $published=@(Try-EnableQuick 6>&1)
+    Assert-True ($published[-1] -eq $true -and ($published -join ' ').Contains('「导入部署地址」')) 'Explicit successful retry did not publish the phone import guidance.'
     Assert-True ($BackendEnvironment.JOBS_IM_PUBLIC_URL -ceq 'https://fresh-fixture.trycloudflare.com') 'BFF origin did not follow its real public URL.'
     $public=Get-Content -LiteralPath (Join-Path $State 'connection.json') -Raw|ConvertFrom-Json
-    Assert-True ($public.tlsTrust -ceq 'system') 'Public descriptor used private-origin trust.'
-    $script:TunnelProcess=[pscustomobject]@{HasExited=$true};Recover-TunnelToLocal 'explicit late-exit fixture'
+    Assert-True ($public.tlsTrust -ceq 'system' -and $public.url -ceq $PublicURL) 'Public descriptor used private-origin trust or a stale URL.'
+    $script:TunnelProcess=[pscustomobject]@{HasExited=$true}
+    $recovered=@(Recover-TunnelToLocal 'explicit late-exit fixture' 6>&1)
+    $recoveredText=$recovered -join ' '
+    Assert-True ($recoveredText.Contains((Join-Path $State 'connection.json')) -and $recoveredText.Contains('「导入部署地址」')) 'LAN recovery lost the descriptor path or phone import.'
     $local=Get-Content -LiteralPath (Join-Path $State 'connection.json') -Raw|ConvertFrom-Json
-    Assert-True ($AccessMode -ceq 'loopback' -and $local.caSha256 -ceq 'fixture-origin-ca' -and !$ActiveBackend.HasExited -and $strictChecks -ge 3 -and $qrRetired -ge 3) 'Late failure did not retire public access and retain strict local service.'
+    Assert-True ($AccessMode -ceq 'lan' -and $local.caSha256 -ceq 'fixture-origin-ca' -and !$ActiveBackend.HasExited -and $strictChecks -ge 3 -and $qrRetired -ge 3) 'Late failure did not retire public access and retain strict local service.'
     Assert-True ((Get-Content -LiteralPath (Join-Path $State 'Application/message.txt') -Raw) -ceq 'fixture-message') 'Origin switching changed message data.'
 }
 Test-Case 'a stop request fences a late restart only for its exact host PID and start time' {
@@ -456,6 +492,296 @@ Test-Case 'disk reserve accepts only actual additional bytes above four GiB and 
     Assert-Rejected {Assert-DiskBudget $State ([long]::MaxValue)}
     $script:fakeFree=4L*1024*1024*1024-1L
     Assert-Rejected {Assert-DiskBudget $State 0}
+}
+Test-Case 'Windows internal loopback skips encoder and QR menu even if a stale page path exists' {
+    New-FixtureState 'loopback-without-qr'
+    $script:Mode='local';$script:AccessMode='loopback';$script:PublicURL='https://127.0.0.1:9443'
+    $script:QrBinary='';$script:QrPage='fixture-old-page';$script:TunnelProcess=$null
+    function Invoke-Tool { throw 'Loopback unexpectedly called an external tool.' }
+    function Select-KeyboardChoice([string[]]$Items,[string]$Header) {
+        Assert-True ($Items[0].StartsWith('public|') -and !($Items -match '^qr\|')) 'Loopback menu has an invalid item.'
+        return 'stop'
+    }
+    New-AccessQR
+    Wait-InstanceSession ([pscustomobject]@{HasExited=$false})
+    Assert-True (!$QrBinary -and !(Test-Path -LiteralPath (Join-Path $State 'AccessQR'))) 'Loopback staged a QR binary or page.'
+    $script:AccessMode='quick';$script:PublicURL='https://fixture.trycloudflare.com'
+    Assert-True (Test-AccessQR) 'Valid Quick origin lost its QR eligibility.'
+}
+Test-Case 'Windows QR menu redisplays the current origin without opening a viewer or rebuilding' {
+    New-FixtureState 'terminal-qr'
+    $script:Mode='local';$script:AccessMode='lan';$script:PublicURL='https://192.168.50.77:9443'
+    $script:QrBinary='';$script:QrPage='';$script:TunnelProcess=$null;$script:Go='fixture-go'
+    $invocations=[Collections.Generic.List[object]]::new()
+    $viewerCalls=[Collections.Generic.List[object]]::new()
+    $server=[pscustomobject]@{HasExited=$false;ExitCode=0}
+    $lines="访问地址：$PublicURL`n离线文件：01.png`n"
+    function Invoke-Tool([string]$Exe,[string[]]$Arguments,[hashtable]$Environment,[switch]$CaptureUtf8) {
+        $invocations.Add([pscustomobject]@{Exe=$Exe;Arguments=$Arguments;Capture=$CaptureUtf8.IsPresent})
+        if ($CaptureUtf8) {
+            [IO.File]::WriteAllText((Join-Path $Arguments[1] 'index.html'),'fixture page')
+            return $lines
+        }
+    }
+    function Start-Process { $viewerCalls.Add($args) }
+    function Select-KeyboardChoice([string[]]$Items,[string]$Header) {
+        Assert-True ($Items -contains 'qr|在终端重新显示二维码') 'QR menu does not offer terminal redisplay.'
+        $server.HasExited=$true
+        return 'qr'
+    }
+    $originalTerm=$env:TERM
+    try {
+        $env:TERM='dumb'
+        New-AccessQR
+        # Exercise the same menu selection even if this fixture is run in a console.
+        $script:QrTerminalPresented=$false
+        Wait-InstanceSession $server
+    } finally {
+        $env:TERM=$originalTerm
+    }
+    Assert-True ($viewerCalls.Count -eq 0) 'The QR action opened an external viewer.'
+    Assert-True ($invocations.Count -eq 3 -and !$invocations[0].Capture -and $invocations[0].Arguments -contains 'build') 'The encoder was never built or rebuilt on redisplay.'
+    foreach ($render in $invocations[1],$invocations[2]) {
+        $widthIndex=[Array]::IndexOf($render.Arguments,'--terminal-width')
+        Assert-True ($render.Exe -ceq $QrBinary -and $render.Capture -and $widthIndex -ge 0 -and $render.Arguments -notcontains '--ansi') 'Dumb terminal requested ANSI or did not capture UTF-8.'
+        if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
+            Assert-True ($render.Arguments[$widthIndex+1] -ceq '0') 'Redirected terminal requested a visual frame.'
+        }
+        Assert-True (($render.Arguments -match ('\|'+[regex]::Escape($PublicURL)+'$')).Count -eq 1) 'QR rendering did not use the active origin.'
+    }
+    Assert-True ((Test-Path -LiteralPath $QrPage) -and [IO.File]::ReadAllText((Join-Path $State 'AccessQR/terminal-output.txt')) -ceq $lines) 'The offline file and plain terminal record were not preserved.'
+}
+Test-Case 'Windows LAN chooses and logs an explicit Wi-Fi IP before offering separately confirmed Quick' {
+    New-FixtureState 'lan-guidance'
+    $script:Mode='local';$script:PublicURL='https://127.0.0.1:9443';$script:BindAddress='127.0.0.1';$script:AccessMode='loopback'
+    $script:CaFingerprint='FIXTURE-ONLY';$script:QrPage='';$script:TunnelProcess=$null
+    [IO.Directory]::CreateDirectory((Join-Path $State 'Logs'))|Out-Null
+    function Get-WifiPrivateIPv4 { return '192.168.50.77' }
+    function Select-KeyboardChoice([string[]]$Items,[string]$Header) {
+        if ($Items[0].StartsWith('192.168.50.77|')) { return '192.168.50.77' }
+        if ($Items[0].StartsWith('lan|')) { return 'lan' }
+        Assert-True (($Items -match '^retry\|') -and !($Items -match '^qr\|') -and $Header.Contains('connection.json')) 'LAN menu lost guidance, separate tunnel operation, or exposed a nonexistent QR page.'
+        return 'stop'
+    }
+    Select-LocalAccess
+    Assert-True ($AccessMode -eq 'lan' -and $BindAddress -eq '192.168.50.77' -and $PublicURL -eq 'https://192.168.50.77:9443' -and (Test-AccessQR)) 'LAN did not use the selected address.'
+    Wait-InstanceSession ([pscustomobject]@{HasExited=$false})
+    Write-PhoneSetup
+    $log=Get-Content -LiteralPath (Join-Path $State 'Logs/phone-setup.log') -Raw
+    Assert-True ($log.Contains($PublicURL) -and $log.Contains((Join-Path $State 'TLS/ca.crt')) -and $log.Contains((Join-Path $State 'connection.json')) -and $log.Contains('「导入部署地址」') -and $log.Contains($CaFingerprint) -and !$log.Contains([char]27)) 'Phone setup failed to preserve plain actual URL and CA identity.'
+    function Get-WifiPrivateIPv4 { return }
+    Assert-Rejected { Select-LocalAccess }
+}
+Test-Case 'Windows LAN publishes one fresh handoff and probes both strict HTTPS files before advertising' {
+    New-FixtureState 'lan-file-handoff'
+    $script:Mode='local';$script:AccessMode='lan';$script:PublicURL='https://192.168.50.77:9443'
+    $script:ExpectedDeploymentId='fixture-deployment';$script:CaFingerprint='FIXTURE-ONLY'
+    $script:HealthResolve=@();$script:Curl='fixture curl';$script:RunId=[Guid]::NewGuid().ToString('N')
+    $script:HandoffProbes=[Collections.Generic.List[string]]::new();$script:HandoffAvailable=$true
+    foreach ($folder in 'Bin','Tools','Logs') { [IO.Directory]::CreateDirectory((Join-Path $State $folder))|Out-Null }
+    [IO.File]::WriteAllText((Join-Path $State 'Bin/JobsIMd.exe'),'fixture; never executed')
+    $descriptor=Join-Path $State 'connection.json'
+    [IO.File]::WriteAllText($descriptor,'{"url":"https://stale.example"}')
+    Write-PrivateJson (Join-Path $State 'bootstrap.json') @{deploymentId=$ExpectedDeploymentId;protocolVersion='1'}
+    function Start-ConsoleProcess([string]$Executable,[string[]]$Arguments,[string]$Directory,[hashtable]$Environment) {
+        $script:HandoffLaunchEnvironment=$Environment
+        return (Get-Process -Id $PID)
+    }
+    function New-AccessQR {}
+    function Expire-AccessQR {}
+    function Invoke-Capture([string]$Exe,[string[]]$Arguments,[int]$Seconds=30) {
+        $script:HandoffProbes.Add($Arguments[-1])
+        Assert-True ($Exe -eq $Curl -and $Seconds -eq 6 -and $Arguments -contains '--cacert' -and
+            $Arguments -contains (Join-Path $State 'TLS/ca.crt') -and $Arguments -notcontains '--insecure') 'LAN handoff probe did not retain strict CA verification.'
+        Assert-True ((Get-FileHash -LiteralPath (Get-LanHandoffFile)).Hash -ceq (Get-FileHash -LiteralPath $descriptor).Hash) 'Gateway was probed before the current exact descriptor was published.'
+        return [pscustomobject]@{code=$(if($script:HandoffAvailable){0}else{22});text='fixture HTTP response'}
+    }
+    $caller=@{JOBS_IM_LAN_CONNECTION_FILE='/untrusted/caller-override';JOBS_IM_PUBLIC_URL=$PublicURL}
+    $process=Start-BackendProcess @('--fixture') $caller
+    $process.Dispose()
+    $handoff=Get-LanHandoffFile
+    Assert-True ([IO.Path]::IsPathFullyQualified($handoff) -and $script:HandoffLaunchEnvironment.JOBS_IM_LAN_CONNECTION_FILE -ceq $handoff -and
+        $caller.JOBS_IM_LAN_CONNECTION_FILE -ceq '/untrusted/caller-override' -and !(Test-Path -LiteralPath $handoff)) 'LAN gateway inherited or exposed a stale descriptor at startup.'
+    $out=Publish-CurrentConnection 6>&1
+    $log=Get-Content -LiteralPath (Join-Path $State 'Logs/phone-setup.log') -Raw
+    Assert-True (($script:HandoffProbes -join ',') -ceq "$PublicURL/api/deployment/connection.json,$PublicURL/api/deployment/ca.crt" -and
+        $log.Contains("$PublicURL/api/deployment/connection.json") -and $log.Contains("$PublicURL/api/deployment/ca.crt") -and
+        $log.Contains($descriptor) -and $log.Contains((Join-Path $State 'TLS/ca.crt')) -and !$log.Contains([char]27)) 'Verified download or direct transfer guidance was incomplete.'
+    Assert-True ((Get-Content -LiteralPath $handoff -Raw|ConvertFrom-Json).url -ceq $PublicURL) 'The download retained a stale address.'
+    Remove-LanHandoff
+    Assert-True (!(Test-Path -LiteralPath (Split-Path $handoff -Parent)) -and (Test-Path -LiteralPath $descriptor)) 'Session cleanup touched persistent state or left the live handoff file.'
+    $script:RunId=[Guid]::NewGuid().ToString('N');$script:HandoffAvailable=$false
+    $process=Start-BackendProcess @('--fixture') $caller
+    $process.Dispose()
+    $fallback=(Publish-CurrentConnection 6>&1) -join ' '
+    Assert-True ($fallback.Contains('本轮 HTTPS 文件下载未就绪') -and $fallback.Contains($descriptor) -and
+        $fallback.Contains((Join-Path $State 'TLS/ca.crt')) -and !$fallback.Contains('/api/deployment/')) 'An unready download did not leave direct two-file transfer available.'
+    Remove-LanHandoff
+    foreach ($route in 'loopback','quick','server') {
+        $script:Mode=if($route -eq 'server'){'server'}else{'local'}
+        $script:AccessMode=$route
+        $process=Start-BackendProcess @('--fixture') $caller
+        $process.Dispose()
+        Assert-True (!$script:HandoffLaunchEnvironment.ContainsKey('JOBS_IM_LAN_CONNECTION_FILE')) 'A non-LAN launch received a file download override.'
+    }
+}
+Test-Case 'Windows LAN issues a strict SAN certificate and leaves original TLS unchanged' {
+    New-FixtureState 'lan-certificate'
+    $script:Mode='local';$script:AccessMode='loopback';$script:BindAddress='127.0.0.1';$script:LanTLSDirectory=''
+    function Get-FreeDiskBytes([string]$Path){ return 8L*1024*1024*1024 }
+    $script:OpenSSL=if($env:JOBS_IM_OPENSSL){$env:JOBS_IM_OPENSSL}else{(Get-Command openssl -CommandType Application|Select-Object -First 1).Source}
+    $tls=Join-Path $State 'TLS'
+    [IO.Directory]::CreateDirectory($tls)|Out-Null
+    Prepare-TLS
+    $proof=@(Get-ChildItem -LiteralPath $tls -File | Sort-Object Name | Get-FileHash | ForEach-Object Hash)
+    $script:AccessMode='lan';$script:BindAddress='192.168.50.77'
+    $leaf=Resolve-BackendCertificate
+    Assert-True ($leaf -ceq (Join-Path $LanTLSDirectory 'server.crt')) 'LAN leaf overwrote original TLS.'
+    Invoke-Tool $OpenSSL @('verify','-x509_strict','-purpose','sslserver','-verify_ip',$BindAddress,'-CAfile',(Join-Path $tls 'ca.crt'),$leaf)
+    Remove-SessionCertificate
+    $after=@(Get-ChildItem -LiteralPath $tls -File | Sort-Object Name | Get-FileHash | ForEach-Object Hash)
+    Assert-True (($proof -join ',') -ceq ($after -join ',') -and !(Test-Path -LiteralPath $leaf)) 'Original TLS changed or session leaf remained.'
+}
+# Model the ConsoleHost cell contract without writing to the test runner's screen.
+function New-FixtureProgressConsole {
+    $ui=[pscustomobject]@{
+        BufferSize=[Management.Automation.Host.Size]::new(100,20)
+        WindowSize=[Management.Automation.Host.Size]::new(100,20)
+        CursorPosition=[Management.Automation.Host.Coordinates]::new(0,0)
+        Rows=@{}
+        Reservations=0
+        Updates=0
+        Clears=0
+    }
+    $ui | Add-Member ScriptMethod PutLine {
+        param([int]$Row,[string]$Line)
+        $cells=[Collections.Generic.List[Management.Automation.Host.BufferCell]]::new()
+        foreach ($char in $Line.ToCharArray()) {
+            $wide=([int]$char -gt 127)
+            $kind=if ($wide) {'Leading'} else {'Complete'}
+            $cells.Add([Management.Automation.Host.BufferCell]::new($char,'Gray','Black',$kind))
+            if ($wide) { $cells.Add([Management.Automation.Host.BufferCell]::new([char]0,'Gray','Black','Trailing')) }
+        }
+        $this.Rows[$Row]=$cells
+    }
+    $ui | Add-Member ScriptMethod GetBufferContents {
+        param($Area)
+        $result=[Management.Automation.Host.BufferCell[,]]::new(1,$Area.Right-$Area.Left+1)
+        $row=$this.Rows[$Area.Top]
+        for ($index=$Area.Left;$index -le $Area.Right;$index++) {
+            $result[0,($index-$Area.Left)]=if ($row -and $row.Count -gt $index) { $row[$index] } else { [Management.Automation.Host.BufferCell]::new(' ','Gray','Black','Complete') }
+        }
+        return ,$result
+    }
+    $ui | Add-Member ScriptMethod SetBufferContents {
+        param($Location,$Contents)
+        if ($Location -is [Management.Automation.Host.Rectangle]) {
+            $this.Rows.Remove($Location.Top)
+            $this.Clears++
+        } else {
+            for ($column=0;$column -lt $Contents.GetLength(1);$column++) { $this.Rows[$Location.Y][$Location.X+$column]=$Contents[0,$column] }
+            $this.Updates++
+        }
+    }
+    return $ui
+}
+# Reserve a row and advance the cursor so test logs exercise the original log positions.
+function Write-FixtureProgressLine($Console,[string]$Line) {
+    $Console.PutLine($Console.CursorPosition.Y,$Line)
+    $Console.Reservations++
+    $Console.CursorPosition=[Management.Automation.Host.Coordinates]::new(0,($Console.CursorPosition.Y+1))
+}
+Test-Case 'Windows deployment timer updates only its row and preserves captured compiler output and failures' {
+    $console=New-FixtureProgressConsole
+    function Write-DeploymentProgressLine([string]$Line) { Write-FixtureProgressLine $console $Line }
+    function Assert-DiskBudget([string]$Path,[long]$Additional=0) { }
+    Start-DeploymentProgress
+    $script:DeploymentProgress.Console=$console
+    $transition=Set-DeploymentPhase '编译 Go 后端' 6>&1
+    Assert-True (($transition -join '|') -match '^部署阶段｜准备部署工具｜完成，用时 \d{2}:\d{2}:\d{2}\|部署阶段｜编译 Go 后端｜开始$') 'Stage transition did not log both boundaries.'
+    Update-DeploymentProgress
+    Assert-True (!$console.Reservations) 'A subsecond tick was emitted.'
+    try {
+        $exe=[Environment]::ProcessPath
+        $output=Invoke-Tool $exe @('-NoLogo','-NoProfile','-NonInteractive','-Command','Start-Sleep -Milliseconds 2250; Write-Output "fixture compiler output"') @{} '' $Repo 6>&1
+        Assert-True ($console.Reservations -eq 1 -and $console.Updates -ge 1 -and $script:DeploymentProgress.Anchor -match '00:00:0[2-9].*编译 Go 后端') 'Missing consecutive elapsed ticks on a single row.'
+        Assert-True ([string]$output -ceq 'fixture compiler output') 'Compiler output changed.'
+        $console.PutLine(1,'actual background log')
+        $console.CursorPosition=[Management.Automation.Host.Coordinates]::new(0,2)
+        $output=Invoke-Capture $exe @('-NoLogo','-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 2; Write-Output "failed capture"; exit 23') 10
+        Assert-True ($output.code -eq 23 -and $output.text -ceq 'failed capture') 'Capture lost its output or exit code.'
+        $output=Invoke-Capture $exe @('-NoLogo','-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 10') 1
+        Assert-True ($output.code -eq 75 -and $output.text -ceq 'query timed out') 'Capture changed its timeout result.'
+        $reported=$null
+        try { Invoke-Tool $exe @('-NoLogo','-NoProfile','-NonInteractive','-Command','Start-Sleep -Milliseconds 1150; exit 24') @{} '' $Repo }
+        catch { $reported=$_.Exception.Message }
+        Assert-True ($reported -match '退出码24') 'Build failure lost the real exit code.'
+    } finally { $final=Complete-DeploymentProgress '部署失败' 6>&1 }
+    $savedLog=-join $console.Rows[1].Character
+    Assert-True ($savedLog -ceq 'actual background log' -and $console.CursorPosition.Y -eq 2 -and $console.Clears -eq 1 -and !$console.Rows.ContainsKey(0)) 'Clearing or redraw changed the log row or cursor.'
+    Assert-True ($final.Count -eq 2 -and [string]$final[0] -match '^部署阶段｜编译 Go 后端｜部署失败，用时 \d{2}:\d{2}:\d{2}$' -and [string]$final[1] -match '^部署失败｜总耗时 \d{2}:\d{2}:\d{2}$' -and !$script:DeploymentProgress) 'Final result or timer release failed.'
+}
+Test-Case 'Windows ignores a stale or resized progress row and retains all later logs' {
+    foreach ($condition in 'log replacement','resize') {
+        $console=New-FixtureProgressConsole
+        function Write-DeploymentProgressLine([string]$Line) { Write-FixtureProgressLine $console $Line }
+        Start-DeploymentProgress
+        $script:DeploymentProgress.Console=$console
+        $script:DeploymentProgress.PhaseStart=[TimeSpan]::FromSeconds(-1)
+        Update-DeploymentProgress
+        Assert-True ($console.Reservations -eq 1 -and $script:DeploymentProgress.Console) 'Fixture failed to reserve an anchored progress row.'
+        if ($condition -eq 'log replacement') { $console.PutLine(0,'log after console scroll') }
+        else { $console.WindowSize=[Management.Automation.Host.Size]::new(80,20) }
+        $script:DeploymentProgress.PhaseStart=[TimeSpan]::FromSeconds(-2)
+        Update-DeploymentProgress
+        Assert-True (!$script:DeploymentProgress.Console -and $console.Updates -eq 0) 'A stale or resized timer row was touched.'
+        Complete-DeploymentProgress '部署已取消'
+        Assert-True ($console.Reservations -eq 1 -and $console.Clears -eq 0) 'Fallback erased a stale row or drew a replacement.'
+    }
+}
+Test-Case 'Windows HTTPS readiness leaves the same reserved timer row through captured retries' {
+    $console=New-FixtureProgressConsole
+    function Write-DeploymentProgressLine([string]$Line) { Write-FixtureProgressLine $console $Line }
+    $script:ReadinessAttempts=0
+    $script:HealthResolve=@()
+    $script:Curl='fixtures only'
+    function Invoke-Tool([string]$Exe,[string[]]$Arguments,[hashtable]$Environment,[string]$OutputFile) {
+        $script:ReadinessAttempts++
+        Assert-True ($OutputFile.EndsWith('bootstrap.json') -and $Arguments -contains '--cacert') 'Readiness probe lost its strict captured output.'
+        if ($script:ReadinessAttempts -eq 1) { throw 'Synthetic listener startup delay.' }
+    }
+    Start-DeploymentProgress
+    Set-DeploymentPhase '启动服务并验证 HTTPS'
+    $script:DeploymentProgress.Console=$console
+    $script:DeploymentProgress.PhaseStart=[TimeSpan]::FromSeconds(-2)
+    try {
+        Wait-BackendReady ([pscustomobject]@{HasExited=$false})
+        Assert-True ($script:ReadinessAttempts -eq 2 -and $console.Reservations -eq 1 -and $console.Clears -eq 0) 'Readiness split its progress row across retries.'
+    } finally { Complete-DeploymentProgress '部署就绪' }
+    Assert-True ($console.Clears -eq 1) 'Readiness left a stale progress row.'
+}
+Test-Case 'Windows plain output retains stage records without touching the console buffer' {
+    function Test-JobsEnterChoiceColor {return $false}
+    function Write-DeploymentProgressLine {throw 'Plain output wrote a terminal-only progress frame.'}
+    foreach ($condition in 'redirected','unsupported','narrow') {
+        $start=Start-DeploymentProgress 6>&1
+        Assert-True ([string]$start -ceq '部署阶段｜准备部署工具｜开始') 'Plain output missed the stage start.'
+        Assert-True (!$script:DeploymentProgress.Console) 'Redirected host enabled dynamic output.'
+        if ($condition -ne 'redirected') {
+            $console=New-FixtureProgressConsole
+            if ($condition -eq 'unsupported') {
+                $console | Add-Member ScriptMethod GetBufferContents {throw 'No screen buffers in this host.'} -Force
+            } else { $console.WindowSize=[Management.Automation.Host.Size]::new(20,20) }
+            $script:DeploymentProgress.Console=$console
+        }
+        $script:DeploymentProgress.PhaseStart=[TimeSpan]::FromSeconds(-2)
+        try {
+            Update-DeploymentProgress
+            Assert-True (!$script:DeploymentProgress.Console) 'An unusable screen buffer did not fall back to plain output.'
+        } finally {$final=Complete-DeploymentProgress '部署就绪' 6>&1}
+        Assert-True ($final.Count -eq 2 -and [string]$final[0] -match '^部署阶段｜准备部署工具｜完成，用时 \d{2}:\d{2}:\d{2}$' -and [string]$final[1] -match '^部署就绪｜总耗时 \d{2}:\d{2}:\d{2}$') 'Plain output missed the stage and round outcomes.'
+    }
+    Assert-True ((Format-DeploymentElapsed ([TimeSpan]::FromSeconds(90063))) -ceq '25:01:03') 'Elapsed display wrapped after 24 hours.'
 }
 $summary=[pscustomobject]@{scope='host-isolated PowerShell functions; Windows SID/ACL/process explicitly shimmed; real host inode/uid/link metadata substitutes Windows file identity';passed=@($results|Where-Object{$_.status -eq 'passed'}).Count;failed=@($results|Where-Object{$_.status -eq 'failed'}).Count;cases=$results.ToArray();windowsNativeExecuted=$false;fixture=$fixture}
 if($ReportDirectory){[IO.Directory]::CreateDirectory($ReportDirectory)|Out-Null;[IO.File]::WriteAllText((Join-Path $ReportDirectory 'summary.json'),($summary|ConvertTo-Json -Depth 8))}

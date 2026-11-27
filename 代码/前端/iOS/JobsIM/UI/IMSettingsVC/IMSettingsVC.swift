@@ -5,9 +5,9 @@
 //  Created by Jobs on 2026年11月14日，星期六.
 //
 
+import GKNavigationBarSwift
 import JobsByUIKit
 import JobsIMCore
-import JobsIMTransport
 import JobsSwiftBaseDefines
 import JobsSwiftDSL
 import SnapKit
@@ -15,28 +15,167 @@ import UIKit
 import UserNotifications
 
 @MainActor
-final class IMSettingsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
+final class IMSettingsVC: IMBaseVC,
+                          UITableViewDataSource,
+                          UITableViewDelegate {
 
-    private let sections = [
-        ["connection"], ["theme", "language", "font", "selfState"],
-        ["notifications", "devices", "recoveryCodes", "passwordChange", "accountDeletion", "joinGroup", "dataExport", "personalMigration", "receiptTitle", "backup", "myReports"], ["logout"],
+    enum Scope {
+        case general, data, account
+
+        var titleKey: String {
+            switch self {
+            /// 应用级设置和工具分组。
+            case .general:
+                return "settings"
+            /// 本人数据的导出和迁移。
+            case .data:
+                return "settingsDataTools"
+            /// 本人身份的恢复、密码和注销。
+            case .account:
+                return "settingsAccountSecurity"
+            }
+        }
+    }
+
+    private enum PrivacyPreference: String, CaseIterable {
+        case usernameSearchAllowed, joinGroup
+
+        func read() async throws -> Bool {
+            switch self {
+            /// 从目录服务读取允许通过用户名接洽的状态。
+            case .usernameSearchAllowed:
+                return try await IMProfileDiscoveryService().usernameSearchAllowed()
+            /// 从会话服务读取进群前的主动确认要求。
+            case .joinGroup:
+                return try await IMGroupInviteConfirmation.get()
+            }
+        }
+
+        func write(_ enabled: Bool) async throws -> Bool {
+            switch self {
+            /// 只应用服务器已确认的用户名搜索偏好。
+            case .usernameSearchAllowed:
+                return try await IMProfileDiscoveryService().setUsernameSearchAllowed(enabled)
+            /// 只应用服务器已确认的群邀请偏好。
+            case .joinGroup:
+                return try await IMGroupInviteConfirmation.set(enabled)
+            }
+        }
+    }
+
+    static let themePreferenceDidChange = Notification.Name("JobsIM.themePreferenceDidChange")
+    private static let themes = ["system", "light", "dark"]
+    private let onConnectionChanged: (() -> Void)?
+    private let scope: Scope
+    private var collapsedGroups: Set<String> = []
+    private var privacyValues: [PrivacyPreference: Bool] = [:]
+    private var privacyRequests: [PrivacyPreference: Task<Void, Never>] = [:]
+    private var changingPrivacy = Set<PrivacyPreference>()
+    private var changingNotifications = false
+    private var changingDemo = false
+    private var locationEnabled: Bool?
+    private var locationRequest: Task<Void, Never>?
+    private var changingLocation = false
+    private var sections: [(title: String, rows: [String])] = []
+    private var notificationNoticeTask: Task<Void, Never>?
+    private var notificationNoticeID = UUID()
+    private lazy var notificationNotice = UIView.jobsMake {
+        $0.byBackgroundColor(IMUI.greenFill)
+            .byCornerRadius(12)
+            .byHidden(true)
+            .byUserInteractionEnabled(false)
+            .byAccessibilityIdentifier("settings.notificationNotice")
+    }
+    private lazy var notificationNoticeText = IMUI.label("", style: .subheadline, color: JobsCor.white)
+        .byNumberOfLines(0)
+    private var currentTheme: String {
+        let saved = UserDefaults.standard.string(forKey: "theme") ?? "system"
+        return Self.themes.contains(saved) ? saved : "system"
+    }
+    private let icons = [
+        "theme": "circle.lefthalf.filled", "language": "globe", "font": "textformat.size",
+        "notifications": "bell", "notificationPreview": "eye", "devices": "laptopcomputer.and.iphone",
+        "settingsDataTools": "externaldrive", "settingsAccountSecurity": "lock.shield", "cloudDraft": "doc.text",
+        "usernameSearchAllowed": "magnifyingglass",
+        "recoveryCodes": "key", "passwordChange": "lock.rotation", "accountDeletion": "person.crop.circle.badge.minus",
+        "joinGroup": "person.2", "dataExport": "square.and.arrow.up", "personalMigration": "arrow.left.arrow.right",
+        "receiptTitle": "doc.text", "backup": "externaldrive", "myReports": "flag", "shareLocation": "location",
+        "connection": "network", "settingsServerAddress": "network", "authDemoMode": "person.crop.rectangle",
+        "crashReports": "waveform.path.ecg.rectangle",
     ]
     private lazy var table = UITableView.make(style: .insetGrouped)
         .byDelegate(self)
         .byDataSource(self)
         .byBackgroundColor(IMUI.background)
+        .byAccessibilityIdentifier("settings.list")
+
+    init(scope: Scope = .general, onConnectionChanged: (() -> Void)? = nil) {
+        self.scope = scope
+        self.onConnectionChanged = onConnectionChanged
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
     override func viewDidLoad() {
-        screenTitle = IMStrings.text("settings")
+        screenTitle = IMStrings.text(scope.titleKey)
         super.viewDidLoad()
         table.byAddTo(content) { [unowned self] make in
             make.edges.equalToSuperview()
         }
+        notificationNotice.byAddTo(view) { [unowned self] make in
+            make.top.equalTo(self.view.safeAreaLayoutGuide.snp.top).offset(8)
+            make.leading.trailing.equalToSuperview().inset(16)
+        }
+        notificationNoticeText.byAddTo(notificationNotice) { make in
+            make.edges.equalToSuperview().inset(12)
+        }
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(reloadLocalization),
+                                               name: IMStrings.languageDidChange,
+                                               object: nil)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(reloadRows),
+                                               name: IMSession.serverConfigurationDidChange,
+                                               object: nil)
+        reloadRows()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        table.byReloadData()
+        reloadRows()
+        if scope == .general {
+            refreshLocation()
+            refreshPrivacyPreferences()
+            refreshNotificationAuthorization()
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        guard scope == .general, isMovingFromParent, let root = tabBarController as? IMRootVC else {
+            return
+        }
+        let refreshHome: () -> Void = { [weak root] in
+            if root?.representsCurrentSession == false {
+                IMSession.shared.changed?()
+            }
+        }
+        if let transitionCoordinator {
+            transitionCoordinator.animate(alongsideTransition: nil) { context in
+                if !context.isCancelled {
+                    refreshHome()
+                }
+            }
+        } else {
+            DispatchQueue.main.async(execute: refreshHome)
+        }
+    }
+
+    override func syncProjectionChanged() {
+        reloadRows()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -53,154 +192,136 @@ final class IMSettingsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        sections[section].count
+        let group = sections[section]
+        return collapsedGroups.contains(group.title) ? 0 : group.rows.count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        section == 0 ? session.user.firstText("displayName", "username") : nil
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard scope == .general else {
+            return nil
+        }
+        let group = sections[section].title
+        let collapsed = collapsedGroups.contains(group)
+        let header = IMUI.button(IMStrings.text(group)) { [weak self] in
+            self?.toggleGroup(group)
+        }.byImage(UIImage.make(symbol: collapsed ? "chevron.down" : "chevron.up"))
+            .byImagePlacement(.trailing, padding: 8)
+            .byContentHorizontalAlignment(.leading)
+            .byAccessibilityIdentifier("settings.group." + group)
+        header.accessibilityValue = IMStrings.text(collapsed ? "settingsCollapsed" : "settingsExpanded")
+        return header
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        return scope == .general ? 44 : 12
+    }
+
+    private func toggleGroup(_ group: String) {
+        guard let index = sections.firstIndex(where: { $0.title == group }) else {
+            return
+        }
+        if !collapsedGroups.insert(group).inserted {
+            collapsedGroups.remove(group)
+        }
+        table.reloadSections(IndexSet(integer: index), with: UIAccessibility.isReduceMotionEnabled ? .none : .automatic)
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let key = sections[indexPath.section][indexPath.row]
-        let cell = UITableViewCell.make(style: .value1, reuseIdentifier: nil)
+        let key = sections[indexPath.section].rows[indexPath.row]
+        let isDemo = key == "authDemoMode"
+        let isLocation = key == "shareLocation"
+        let privacy = PrivacyPreference(rawValue: key)
+        let isNotification = key == "notifications" || key == "notificationPreview"
+        let cell = UITableViewCell.make(style: isDemo || isLocation ? .subtitle : .value1, reuseIdentifier: nil)
         var detail = ""
-        if key == "connection" {
-            detail = session.demo ? "" : session.baseURL?.host ?? ""
+        if key == "connection" || key == "settingsServerAddress" {
+            detail = session.demo ? "" : session.baseURL?.absoluteString ?? ""
         } else if key == "theme" {
-            detail = IMStrings.text(UserDefaults.standard.string(forKey: "theme") ?? "system")
+            detail = IMStrings.text(currentTheme)
         } else if key == "language" {
-            detail =
-                IMStrings.languages.first {
-                    $0.0 == (UserDefaults.standard.string(forKey: "language") ?? "zh-Hans")
-                }?.1 ?? ""
+            detail = IMStrings.languageName
         } else if key == "font" {
             let value = UserDefaults.standard.integer(forKey: "fontScale")
             detail = IMStrings.text(value == 4 ? "large" : value == -2 ? "small" : "standard")
+        } else if key == "notifications" {
+            detail = IMStrings.text(IMNotifications.shared.enabled(namespace: session.namespace) ? "on" : "off")
+        } else if key == "notificationPreview" {
+            detail = IMStrings.text(UserDefaults.standard.bool(forKey: notificationPreviewKey) ? "on" : "off")
+        } else if isDemo {
+            detail = IMStrings.text(changingDemo ? "demoStarting" : "authDemoHint")
+        } else if isLocation {
+            detail = IMStrings.text("shareLocationHint")
         }
+        let titleKey = ["theme": "settingsTheme", "language": "settingsLanguage"][key] ?? key
+        let label = IMStrings.text(titleKey)
         IMUI.cellTheme(cell)
-            .byText(IMStrings.text(key))
+            .byText(label)
             .bySecondaryText(detail)
-            .byIMThemeAccessoryType(.disclosureIndicator)
+            .byIMThemeAccessoryType(isDemo || isLocation || isNotification || privacy != nil || key == "theme"
+                ? .none : .disclosureIndicator)
             .byAccessibilityIdentifier("settings." + key)
+        if let symbol = icons[key] {
+            cell.byImage(UIImage.make(symbol: symbol))
+                .byImageView {
+                    $0.byTintColor(key == "accountDeletion" ? IMAccountDeletionVC.destructiveColor : IMUI.green)
+                }
+        }
+        if key == "accountDeletion" {
+            cell.textLabel?.byTextColor(IMAccountDeletionVC.destructiveColor)
+        }
+        if key == "theme" || key == "language" || isNotification {
+            cell.accessibilityLabel = label
+            cell.accessibilityValue = detail
+            cell.accessibilityTraits.insert(.button)
+        }
+        if isDemo {
+            cell.detailTextLabel?.byNumberOfLines(0)
+            cell.bySelectionStyle(.none)
+                .byAccessoryView(makeDemoSwitch())
+        }
+        if isLocation {
+            cell.detailTextLabel?.byNumberOfLines(0)
+            cell.bySelectionStyle(.none)
+                .byAccessoryView(makeLocationSwitch())
+        }
+        if let privacy {
+            cell.bySelectionStyle(.none).byAccessoryView(makePrivacySwitch(privacy))
+        }
         return cell
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        let key = sections[indexPath.section][indexPath.row]
+        let key = sections[indexPath.section].rows[indexPath.row]
         if key == "theme" {
-            choose(
-                key,
-                choices: ["system", "light", "dark"].map {
-                    ($0, IMStrings.text($0))
-                }
-            ) { value in
-                UserDefaults.standard.set(value, forKey: "theme")
-            }
+            advanceTheme()
         } else if key == "language" {
-            choose(key, choices: IMStrings.languages) { value in
-                UserDefaults.standard.set(value, forKey: "language")
-            }
+            navigationController?.pushViewController(IMLanguageSettingsVC(), animated: true)
+        } else if key == "authDemoMode" || key == "shareLocation" || PrivacyPreference(rawValue: key) != nil {
+            return
         } else if key == "font" {
-            choose(
-                key,
-                choices: [
-                    ("-2", IMStrings.text("small")), ("0", IMStrings.text("standard")),
-                    ("4", IMStrings.text("large")),
-                ] + (session.personalStatesEnabled ? [("retry", IMStrings.text("retryOriginalState"))] : []),
-                refreshImmediately: !session.personalStatesEnabled
-            ) { value in
-                if self.session.personalStatesEnabled {
-                    let namespace = self.session.namespace
-                    let family = self.session.currentCredentialPair?.familyID
-                    Task { [weak self] in
-                        guard let self, self.session.namespace == namespace,
-                            self.session.currentCredentialPair?.familyID == family
-                        else {
-                            return
-                        }
-                        do {
-                            let presets = ["-2": "small", "0": "standard", "4": "large"]
-                            if value == "retry" {
-                                try await self.session.retryPersonalState("me/preferences")
-                            } else {
-                                try await self.session.setFontPreference(presets[value] ?? "standard")
-                            }
-                        } catch {
-                            self.session.lastError = error.localizedDescription
-                            IMUI.alert(self, message: error.localizedDescription)
-                        }
-                    }
-                } else {
-                    UserDefaults.standard.set(Int(value) ?? 0, forKey: "fontScale")
-                }
-            }
-        } else if key == "selfState" {
-            guard session.personalStatesEnabled else {
-                IMUI.alert(self, message: IMStrings.text("connectionNeeded"))
-                return
-            }
-            navigationController?.pushViewController(IMPersonalStateVC(), animated: true)
-        } else if key == "logout" {
-            if session.isDemonstrationEnvironment {
-                session.leaveDemonstrationEnvironment()
-                return
-            }
-            perform { [weak self] in
-                guard let self else { return }
-                let wasDemo = self.session.demo
-                await self.session.logout()
-                if !wasDemo && self.session.token != nil {
-                    throw IMAPIError(
-                        status: 0, code: "LOCAL_LOGOUT_NOT_SAVED", message: IMStrings.text("connectionNeeded")
-                    )
-                }
-            }
-        } else if key == "connection" {
-            if session.isDemonstrationEnvironment {
-                session.leaveDemonstrationEnvironment()
-                return
-            }
-            present(UINavigationController.make(IMAuthVC()), animated: true)
+            showFontSizes()
+        } else if key == "settingsDataTools" {
+            navigationController?.pushViewController(IMSettingsVC(scope: .data), animated: true)
+        } else if key == "settingsAccountSecurity" {
+            navigationController?.pushViewController(IMSettingsVC(scope: .account), animated: true)
+        } else if key == "cloudDraft" {
+            navigationController?.pushViewController(IMCloudDraftsVC(), animated: true)
+        } else if key == "connection" || key == "settingsServerAddress" {
+            openConnectionSettings()
         } else if key == "notifications" {
-            let ns = session.namespace
-            let sheet = UIAlertController.make(
-                title: IMStrings.text("notifications"), message: IMStrings.text("notificationPrivacy"),
-                style: .actionSheet)
-            sheet.addAction(
-                UIAlertAction.make(
-                    IMStrings.text("notificationEnabled") + " · "
-                        + IMStrings.text(IMNotifications.shared.enabled(namespace: ns) ? "on" : "off")
-                ) { [weak self] in
-                    self?.perform {
-                        if IMNotifications.shared.enabled(namespace: ns) {
-                            UserDefaults.standard.set(false, forKey: "notifications:" + ns.key)
-                        } else {
-                            try await IMNotifications.shared.request(namespace: ns)
-                        }
-                    }
-                })
-            sheet.addAction(
-                UIAlertAction.make(
-                    IMStrings.text("notificationPreview") + " · "
-                        + IMStrings.text(
-                            UserDefaults.standard.bool(forKey: "notificationPreview:" + ns.key) ? "on" : "off"
-                        )
-                ) {
-                    let key = "notificationPreview:" + ns.key
-                    UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: key), forKey: key)
-                })
-            sheet.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
-            sheet.popoverPresentationController?.sourceView = view
-            present(sheet, animated: true)
+            changeNotifications()
+        } else if key == "notificationPreview" {
+            let enabled = !UserDefaults.standard.bool(forKey: notificationPreviewKey)
+            UserDefaults.standard.set(enabled, forKey: notificationPreviewKey)
+            reloadRows()
+            showNotificationNotice(notificationStatus("notificationPreview", enabled: enabled))
+        } else if key == "crashReports" {
+        #if DEBUG
+            navigationController?.pushViewController(IMCrashDiagnosticsVC(), animated: true)
+        #endif
         } else if key == "myReports" {
             navigationController?.pushViewController(IMReportVC(), animated: true)
-        } else if key == "joinGroup" {
-            guard !session.demo, session.currentCredentialPair != nil else {
-                IMUI.alert(self, message: IMStrings.text("connectionNeeded"))
-                return
-            }
-            navigationController?.pushViewController(IMGroupGovernanceVC(), animated: true)
         } else if key == "passwordChange" {
             guard !session.demo, let pair = session.currentCredentialPair else {
                 IMUI.alert(self, message: IMStrings.text("connectionNeeded"))
@@ -231,31 +352,13 @@ final class IMSettingsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                 return
             }
             navigationController?.pushViewController(IMReceiptVC(), animated: true)
-        } else if key == "avatar" {
-            navigationController?.pushViewController(IMAvatarVC(), animated: true)
         } else if key == "backup" {
             exportHistory()
         } else if key == "recoveryCodes" {
-            IMUI.prompt(self, title: IMStrings.text("password"), secure: true) { [weak self] password in
-                self?.perform {
-                    guard let self else {
-                        return
-                    }
-                    let ns = self.session.namespace
-                    let result = try await self.session.action(
-                        "auth/recovery-codes",
-                        body: ["password": .string(password), "requestId": .string(UUID().uuidString)])
-                    guard self.session.namespace == ns else { return }
-                    let codes = result["codes"].list.map {
-                        $0.text
-                    }.joined(separator: "\n")
-                    IMUI.alert(
-                        self, title: IMStrings.text("recoveryCodes"),
-                        message: codes.isEmpty
-                            ? IMStrings.text("codesUnavailable")
-                            : IMStrings.text("recoveryWarning") + "\n\n" + codes)
-                }
+            let explanation = IMRecoveryMaterialsIntroVC { [weak self] in
+                self?.navigationController?.pushViewController(IMRecoveryMaterialsVC(), animated: true)
             }
+            present(explanation, animated: true)
         } else if key == "devices" {
             navigationController?.pushViewController(IMDevicesVC(), animated: true)
         } else {
@@ -281,23 +384,369 @@ final class IMSettingsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
     }
 
-    private func choose(_ key: String, choices: [(String, String)], refreshImmediately: Bool = true,
-                        save: @escaping (String) -> Void) {
-        let sheet = UIAlertController.make(title: IMStrings.text(key), message: nil, style: .actionSheet)
-        for option in choices {
-            sheet.addAction(
-                UIAlertAction.make(option.1) { [weak self] in
-                    save(option.0)
-                    // A cloud write must acquire its captured owner before any root replacement.
-                    if refreshImmediately {
-                        self?.table.byReloadData()
-                        self?.session.changed?()
-                    }
-                })
+    @objc private func reloadRows() {
+        if scope == .data {
+            var rows = ["dataExport", "personalMigration", "backup"]
+            if session.personalStatesEnabled,
+                let drafts = try? IMPersonalStateService().retainedDraftConversationIDs(), !drafts.isEmpty {
+                rows.append("cloudDraft")
+            }
+            sections = [(scope.titleKey, rows)]
+            table.byReloadData()
+            return
         }
-        sheet.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
-        sheet.popoverPresentationController?.sourceView = view
+        if scope == .account {
+            sections = [(scope.titleKey, ["recoveryCodes", "passwordChange", "accountDeletion"])]
+            table.byReloadData()
+            return
+        }
+        let needsConnection = session.serverConfigurationNeedsAttention
+        let signedIn = session.demo || session.token != nil
+        var basic = ["theme", "language", "font"]
+        if signedIn {
+            basic += ["notifications", "notificationPreview"]
+        }
+        sections = [("settingsBasic", basic)]
+        if signedIn {
+            sections += [("settingsPrivacyGroup", ["shareLocation", "usernameSearchAllowed", "joinGroup"]),
+                         ("settingsAccountGroup", ["devices", "settingsAccountSecurity", "myReports"]),
+                         ("settingsStorageGroup", ["settingsDataTools"])]
+        }
+        if needsConnection && !signedIn {
+            sections.append(("authSettings", ["connection"]))
+        }
+        #if DEBUG
+            var debugRows: [String] = []
+            if needsConnection {
+                debugRows.append("authDemoMode")
+                if signedIn {
+                    debugRows.append("connection")
+                }
+            } else {
+                debugRows.append("settingsServerAddress")
+            }
+            if signedIn {
+                debugRows.append("receiptTitle")
+            }
+            debugRows.append("crashReports")
+            sections.append(("settingsDebug", debugRows))
+        #endif
+        table.byReloadData()
+    }
+
+    private func makePrivacySwitch(_ preference: PrivacyPreference) -> UISwitch {
+        let value = privacyValues[preference]
+        return UISwitch.jobsMake { control in
+            control.byOn(value == true)
+                .byOnTintColor(IMUI.greenFill)
+                .byEnabled(value != nil && !changingPrivacy.contains(preference))
+                .byAccessibilityLabel(IMStrings.text(preference.rawValue))
+                .byAccessibilityIdentifier("settings.switch." + preference.rawValue)
+                .byAddAction(for: .valueChanged) { [weak self] sender in
+                    self?.changePrivacy(preference, enabled: sender.isOn)
+                }
+        }
+    }
+
+    private func refreshPrivacyPreferences() {
+        let family = session.currentCredentialPair?.familyID
+        guard session.demo || family != nil else {
+            return
+        }
+        let namespace = session.namespace
+        let available: [PrivacyPreference] = session.demo ? [.usernameSearchAllowed] : PrivacyPreference.allCases
+        for preference in available where !changingPrivacy.contains(preference) {
+            privacyRequests[preference]?.cancel()
+            privacyRequests[preference] = Task { [weak self] in
+                let value = try? await preference.read()
+                guard let self, !Task.isCancelled, self.session.namespace == namespace,
+                      self.session.currentCredentialPair?.familyID == family else {
+                    return
+                }
+                self.privacyValues[preference] = value
+                self.reloadRows()
+            }
+        }
+    }
+
+    private func changePrivacy(_ preference: PrivacyPreference, enabled: Bool) {
+        let family = session.currentCredentialPair?.familyID
+        guard (session.demo && preference == .usernameSearchAllowed || family != nil),
+              changingPrivacy.insert(preference).inserted else {
+            return
+        }
+        let namespace = session.namespace
+        privacyRequests[preference]?.cancel()
+        reloadRows()
+        privacyRequests[preference] = Task { [weak self] in
+            guard let self else {
+                return
+            }
+            defer {
+                self.changingPrivacy.remove(preference)
+                self.reloadRows()
+            }
+            do {
+                let value = try await preference.write(enabled)
+                guard self.session.namespace == namespace,
+                      self.session.currentCredentialPair?.familyID == family else {
+                    return
+                }
+                self.privacyValues[preference] = value
+            } catch {
+                guard self.session.namespace == namespace, self.session.currentCredentialPair?.familyID == family,
+                      self.viewIfLoaded?.window != nil else {
+                    return
+                }
+                IMUI.alert(self, message: error.localizedDescription)
+            }
+        }
+    }
+
+    private func makeLocationSwitch() -> UISwitch {
+        return UISwitch.jobsMake { control in
+            control.byOn(locationEnabled == true)
+                .byOnTintColor(IMUI.greenFill)
+                .byEnabled(!changingLocation)
+                .byAccessibilityLabel(IMStrings.text("shareLocation"))
+                .byAccessibilityIdentifier("settings.locationSwitch")
+                .byAddAction(for: .valueChanged) { [weak self] sender in
+                    self?.changeLocation(sender.isOn)
+                }
+        }
+    }
+
+    private func refreshLocation() {
+        guard !session.demo, session.token != nil, !changingLocation else {
+            return
+        }
+        locationRequest?.cancel()
+        locationRequest = Task { [weak self] in
+            guard let enabled = try? await IMLocationService().ownLocationEnabled(), !Task.isCancelled else {
+                return
+            }
+            self?.locationEnabled = enabled
+            self?.reloadRows()
+        }
+    }
+
+    private func changeLocation(_ enabled: Bool) {
+        guard !changingLocation else {
+            return
+        }
+        locationRequest?.cancel()
+        changingLocation = true
+        reloadRows()
+        let namespace = session.namespace
+        let family = session.currentCredentialPair?.familyID
+        locationRequest = Task { [weak self] in
+            do {
+                try await IMLocationService().setSharing(enabled)
+                guard let self, self.session.namespace == namespace, self.session.currentCredentialPair?.familyID == family else {
+                    return
+                }
+                self.locationEnabled = enabled
+            } catch {
+                guard let self, self.session.namespace == namespace, self.session.currentCredentialPair?.familyID == family else {
+                    return
+                }
+                if !(error is CancellationError), self.viewIfLoaded?.window != nil {
+                    IMUI.alert(self, message: error.localizedDescription)
+                }
+            }
+            self?.changingLocation = false
+            self?.reloadRows()
+        }
+    }
+
+    @objc private func reloadLocalization() {
+        screenTitle = IMStrings.text(scope.titleKey)
+        gk_navTitle = screenTitle
+        reloadRows()
+    }
+
+    private func advanceTheme() {
+        let modes = Self.themes
+        let index = modes.firstIndex(of: currentTheme) ?? 0
+        let choice = modes[(index + 1) % modes.count]
+        UserDefaults.standard.set(choice, forKey: "theme")
+        table.byReloadData()
+        NotificationCenter.default.post(name: Self.themePreferenceDidChange, object: nil, userInfo: ["theme": choice])
+        session.changed?()
+    }
+
+    private func openConnectionSettings() {
+        guard !changingDemo else {
+            return
+        }
+        let controller = IMAuthSettingsVC { [weak self] in
+            self?.connectionChanged()
+        }
+        navigationController?.pushViewController(controller, animated: true)
+    }
+
+    private func connectionChanged() {
+        onConnectionChanged?()
+        reloadRows()
+    }
+
+    private func makeDemoSwitch() -> UISwitch {
+        return UISwitch.jobsMake { control in
+            control.byOn(session.isDemonstrationEnvironment)
+                .byOnTintColor(IMUI.greenFill)
+                .byEnabled(!changingDemo)
+                .byAccessibilityLabel(IMStrings.text("authDemoMode"))
+                .byAccessibilityIdentifier("auth.settings.demo")
+                .byAddAction(for: .valueChanged) { [weak self] sender in
+                    self?.changeDemo(sender.isOn)
+                }
+        }
+    }
+
+    private func changeDemo(_ enabled: Bool) {
+        guard !changingDemo else {
+            return
+        }
+        changingDemo = true
+        reloadRows()
+        perform { [weak self] in
+            guard let self else {
+                return
+            }
+            defer {
+                self.changingDemo = false
+                self.reloadRows()
+            }
+            try await IMDemoEnvironmentService.shared.setEnabled(enabled)
+            self.connectionChanged()
+        }
+    }
+
+    private func showFontSizes() {
+        let namespace = session.namespace
+        let family = session.currentCredentialPair?.familyID
+        let usesCloudPreferences = session.personalStatesEnabled
+        let sheet = IMFontSizeSheetVC(allowsRetry: usesCloudPreferences) { [weak self] preset in
+            guard let self, self.session.namespace == namespace,
+                  self.session.currentCredentialPair?.familyID == family else {
+                throw IMSession.SessionError.noInstance
+            }
+            if usesCloudPreferences {
+                if let preset {
+                    try await self.session.setFontPreference(preset)
+                } else {
+                    try await self.session.retryPersonalState("me/preferences")
+                }
+            } else if let preset, let scale = IMFontSizeSheetVC.presets.first(where: { $0.key == preset })?.scale {
+                UserDefaults.standard.set(scale, forKey: "fontScale")
+            }
+            self.reloadRows()
+        }
         present(sheet, animated: true)
+    }
+
+    private var notificationPreviewKey: String {
+        return "notificationPreview:" + session.namespace.key
+    }
+
+    private func refreshNotificationAuthorization() {
+        let namespace = session.namespace
+        guard !session.demo, IMNotifications.shared.enabled(namespace: namespace) else {
+            return
+        }
+        Task { [weak self] in
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            guard let self, self.session.namespace == namespace, !self.changingNotifications,
+                  status == .denied || status == .notDetermined else {
+                return
+            }
+            UserDefaults.standard.set(false, forKey: "notifications:" + namespace.key)
+            self.reloadRows()
+        }
+    }
+
+    private func changeNotifications() {
+        guard !changingNotifications else {
+            return
+        }
+        changingNotifications = true
+        let namespace = session.namespace
+        let enabled = !IMNotifications.shared.enabled(namespace: namespace)
+        Task { [weak self] in
+            guard let self else {
+                return
+            }
+            defer {
+                self.changingNotifications = false
+            }
+            do {
+                if enabled, !self.session.demo {
+                    try await IMNotifications.shared.request(namespace: namespace, withoutPrompt: true)
+                } else {
+                    UserDefaults.standard.set(enabled, forKey: "notifications:" + namespace.key)
+                    if !enabled {
+                        IMNotifications.shared.clearAll(namespace: namespace)
+                    }
+                }
+            } catch {
+                guard self.session.namespace == namespace else {
+                    return
+                }
+                self.showNotificationNotice(self.notificationStatus("notifications", enabled: false))
+                return
+            }
+            guard self.session.namespace == namespace else {
+                return
+            }
+            self.reloadRows()
+            let actualValue = IMNotifications.shared.enabled(namespace: namespace)
+            self.showNotificationNotice(self.notificationStatus("notifications", enabled: actualValue))
+        }
+    }
+
+    private func notificationStatus(_ key: String, enabled: Bool) -> String {
+        return IMStrings.text(key) + " · " + IMStrings.text(enabled ? "on" : "off")
+    }
+
+    private func showNotificationNotice(_ message: String) {
+        guard view.window != nil else {
+            return
+        }
+        notificationNoticeTask?.cancel()
+        let noticeID = UUID()
+        notificationNoticeID = noticeID
+        notificationNoticeText.byText(message)
+        notificationNotice.byHidden(false)
+        view.byLayoutIfNeeded()
+        let offset = CGAffineTransform(translationX: 0, y: -(notificationNotice.bounds.height + 8))
+        let animate = !UIAccessibility.isReduceMotionEnabled
+        if animate {
+            notificationNotice.byTransform(offset).byAlpha(0)
+            UIView.jobsAnimateWithOptions(0.23, options: [.curveEaseOut, .beginFromCurrentState]) {
+                self.notificationNotice.byTransform(.identity).byAlpha(1)
+            }
+        } else {
+            notificationNotice.byTransform(.identity).byAlpha(1)
+        }
+        UIAccessibility.post(notification: .announcement, argument: message)
+        notificationNoticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, !Task.isCancelled, self.notificationNoticeID == noticeID else {
+                return
+            }
+            if animate {
+                UIView.jobsAnimateWithOptions(0.18, options: [.curveEaseIn, .beginFromCurrentState]) {
+                    self.notificationNotice.byTransform(offset).byAlpha(0)
+                } completion: { [weak self] _ in
+                    guard let self, self.notificationNoticeID == noticeID else {
+                        return
+                    }
+                    self.notificationNotice.byHidden(true)
+                }
+            } else {
+                self.notificationNotice.byHidden(true)
+            }
+        }
     }
 
     private func exportHistory() {

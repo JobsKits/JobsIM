@@ -9,8 +9,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -23,6 +25,28 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+// Keep the test policy confined to the directly advertised local endpoint.
+func localRegistrationAllowed(address, publicURL string) bool {
+	host, port, err := net.SplitHostPort(address)
+	listener := net.ParseIP(host)
+	if err != nil || listener == nil || !(listener.IsLoopback() || listener.IsPrivate()) {
+		return false
+	}
+	origin, err := url.Parse(publicURL)
+	if err != nil || origin.Scheme != "https" || origin.User != nil || origin.RawQuery != "" || origin.Fragment != "" ||
+		(origin.Path != "" && origin.Path != "/") {
+		return false
+	}
+	originPort := origin.Port()
+	if originPort == "" {
+		originPort = "443"
+	}
+	originIP := net.ParseIP(origin.Hostname())
+	return originPort == port && (listener.Equal(originIP) ||
+		(listener.IsLoopback() && strings.EqualFold(origin.Hostname(), "localhost")))
+}
+
 func run() error {
 	exports := flag.Bool("experimental-exports", false, "Controlled export protocol validation only; not full I data export")
 	cooldownDefault := 7
@@ -42,24 +66,24 @@ func run() error {
 	state := flag.String("state-dir", os.Getenv("JOBS_IM_STATE_DIR"), "External private instance data directory")
 	cert := flag.String("tls-cert", os.Getenv("JOBS_IM_TLS_CERT"), "TLS certificate")
 	key := flag.String("tls-key", os.Getenv("JOBS_IM_TLS_KEY"), "TLS private key")
-	insecure := flag.Bool("insecure-loopback", false, "Development HTTP, loopback only")
+	localRegistration := flag.Bool("local-test-registration", false, "Enable short test registrations on a direct loopback or private endpoint")
+	hostChatDebug := flag.Bool("host-chat-debug", false, "Seed a marked isolated loopback Debug host chat instance")
 	flag.Parse()
-	if *insecure {
-		host, _, e := net.SplitHostPort(*addr)
-		if e != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
-			return fmt.Errorf("development HTTP requires explicit loopback IP")
-		}
-	} else if (*role == "gateway" || *role == "all") && (*cert == "" || *key == "") {
-		return fmt.Errorf("TLS certificate/key required; local development may explicitly use --insecure-loopback")
+	if *hostChatDebug && (*role != "all" || *state == "" || !*localRegistration) {
+		return fmt.Errorf("host chat debug requires an explicit instance, TLS and all roles")
+	}
+	if (*role == "gateway" || *role == "all") && (*cert == "" || *key == "") {
+		return fmt.Errorf("TLS certificate and key are required for the HTTPS gateway")
 	}
 	public := os.Getenv("JOBS_IM_PUBLIC_URL")
 	if public == "" {
-		scheme := "https"
-		if *insecure {
-			scheme = "http"
-		}
-		public = scheme + "://" + *addr
+		public = "https://" + *addr
 	}
+	origin, err := url.Parse(public)
+	if err != nil || origin.Scheme != "https" || origin.Host == "" {
+		return fmt.Errorf("JOBS_IM_PUBLIC_URL must use HTTPS")
+	}
+	shortRegistration := *localRegistration && localRegistrationAllowed(*addr, public)
 	urls := map[string]string{}
 	roles := []string{"identity", "directory", "conversation", "message", "media", "control", "journal", "governance", "sync"}
 	for i, r := range roles {
@@ -69,12 +93,23 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	cfg, e := jobsim.PrepareConfig(jobsim.Config{AccountDeletionCooldownDays: deletionCooldown, ReceiptProfiles: profiles, ExperimentalExports: *exports, JournalDatabaseURL: os.Getenv("JOBS_IM_JOURNAL_DATABASE_URL"), WebDir: *webDir, DatabaseURL: os.Getenv("JOBS_IM_DATABASE_URL"), StateDir: *state, Name: os.Getenv("JOBS_IM_NAME"), PublicURL: public, InsecureLoopback: *insecure, RoleURLs: urls})
+	hostChat, e := jobsim.LoadHostChatConfig(os.Getenv("JOBS_IM_HOST_CHAT_CONFIG"))
+	if e != nil {
+		return e
+	}
+	contactDelivery, e := jobsim.LoadContactBindingDelivery(os.Getenv("JOBS_IM_CONTACT_BINDING_DELIVERY_FILE"))
+	if e != nil {
+		return e
+	}
+	cfg, e := jobsim.PrepareConfig(jobsim.Config{ContactBindingDelivery: contactDelivery, AccountDeletionCooldownDays: deletionCooldown, HostChat: hostChat, ReceiptProfiles: profiles, ExperimentalExports: *exports, JournalDatabaseURL: os.Getenv("JOBS_IM_JOURNAL_DATABASE_URL"), WebDir: *webDir, DatabaseURL: os.Getenv("JOBS_IM_DATABASE_URL"), StateDir: *state, Name: os.Getenv("JOBS_IM_NAME"), PublicURL: public, LocalTestRegistration: shortRegistration, RoleURLs: urls})
 	if e != nil {
 		return e
 	}
 	cfg.NATSURL = os.Getenv("JOBS_IM_NATS_URL")
 	cfg.NATSTokenFile = os.Getenv("JOBS_IM_NATS_TOKEN_FILE")
+	if public == "https://"+*addr {
+		cfg.LANConnectionFile = os.Getenv("JOBS_IM_LAN_CONNECTION_FILE")
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	selected := []string{*role}
@@ -102,6 +137,12 @@ func run() error {
 			}
 		}
 		roleConfig := cfg
+		if r == "gateway" && *hostChatDebug {
+			roleConfig.HostChat, e = jobsim.PrepareHostChatDebug(ctx, cfg, *addr, filepath.Join(filepath.Dir(*cert), "ca.crt"))
+			if e != nil {
+				return e
+			}
+		}
 		if d := os.Getenv("JOBS_IM_" + strings.ToUpper(r) + "_DATABASE_URL"); d != "" && r != "journal" {
 			roleConfig.DatabaseURL = d
 		}
@@ -126,7 +167,7 @@ func run() error {
 		}
 		go func(s *http.Server, l net.Listener, gateway bool) {
 			var err error
-			if gateway && !*insecure {
+			if gateway {
 				err = s.ServeTLS(l, *cert, *key)
 			} else {
 				err = s.Serve(l)
@@ -137,6 +178,9 @@ func run() error {
 		}(srv, listener, r == "gateway")
 	}
 	for _, app := range apps {
+		if os.Getenv("JOBS_IM_NGROK_CA_SHARE") == "1" {
+			app.StartLANCertificateSharing(ctx)
+		}
 		app.StartSyncWorkers(ctx)
 		app.StartReceiptDeliveryWorkers(ctx)
 		app.StartRetentionWorkers(ctx)

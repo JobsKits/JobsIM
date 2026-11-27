@@ -29,7 +29,7 @@ final class IMAccountDeletionService {
 
     init(session: IMSession = .shared, username: String, request: Request? = nil) {
         self.session = session
-        self.username = username.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         self.profile = session.profile
         self.deployment = session.deployment
         self.requestOverride = request
@@ -64,7 +64,7 @@ final class IMAccountDeletionService {
     private func requireContext() throws {
         guard !Task.isCancelled, !session.demo, session.profile == profile, session.deployment == deployment,
             UUID(uuidString: deployment) != nil, !profile.isEmpty,
-            username.range(of: "^[a-z0-9_]{3,32}$", options: .regularExpression) != nil else {
+            username.range(of: "^[A-Za-z0-9_]{3,32}$", options: .regularExpression) != nil else {
             throw IMSession.SessionError.noInstance
         }
     }

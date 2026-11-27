@@ -253,7 +253,7 @@ final class IMPersonalStateService {
         return values.filter { value in
             let view = value["personalView"]
             if filter == 3 {
-                return view["archived"] == .bool(true)
+                return view["archived"] == .bool(true) && view["hidden"] != .bool(true)
             }
             if filter == 4 {
                 return view["hidden"] == .bool(true)

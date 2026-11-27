@@ -14,13 +14,133 @@ import JobsIMTransport
 final class IMSession {
 
     static let shared = IMSession()
+    static let serverConfigurationDidChange = Notification.Name("JobsIM.serverConfigurationDidChange")
+    static let registrationPasswordPolicyDidChange = Notification.Name("JobsIM.registrationPasswordPolicyDidChange")
+    static let productionPasswordMinimum = 15
     let store: IMLocalStore
     var api: IMAPIClient?
     var baseURL: URL?
     var profile = ""
     var deployment = ""
     var restoreEpoch = "1"
-    var user: IMJSON = .null
+    private var serverConfigurationUnavailable = false
+    private(set) var registrationPasswordMinimum = IMSession.productionPasswordMinimum {
+        didSet {
+            guard registrationPasswordMinimum != oldValue else { return }
+            NotificationCenter.default.post(name: Self.registrationPasswordPolicyDidChange, object: nil)
+        }
+    }
+
+    static func passwordMinimum(from descriptor: IMJSON) -> Int {
+        descriptor["registrationPasswordMinimum"] == .number(4) ? 4 : productionPasswordMinimum
+    }
+
+    func resetRegistrationPasswordPolicy() {
+        registrationPasswordMinimum = Self.productionPasswordMinimum
+    }
+
+    var serverConfigurationNeedsAttention: Bool {
+        !demo && !isDemonstrationEnvironment && (baseURL == nil || serverConfigurationUnavailable)
+    }
+
+    var serverAddressHistory: [String] {
+        let defaults = UserDefaults.standard
+        let values = defaults.stringArray(forKey: "verifiedServerAddressHistory") ?? []
+        let confirmed = !isDemonstrationEnvironment && !(defaults.string(forKey: "instanceProfile") ?? "").isEmpty
+            && !(defaults.string(forKey: "instanceDeployment") ?? "").isEmpty
+        let current = confirmed ? [defaults.string(forKey: "instanceURL")].compactMap { $0 } : []
+        var history: [String] = []
+        for address in current + values {
+            guard let parsed = URLComponents(string: address), parsed.scheme == "https", parsed.host != nil,
+                ["", "/"].contains(parsed.path), parsed.port.map({ (1...65535).contains($0) }) ?? true,
+                parsed.user == nil, parsed.password == nil, parsed.query == nil, parsed.fragment == nil,
+                !history.contains(address) else { continue }
+            history.append(address)
+            if history.count == 12 { break }
+        }
+        return history
+    }
+
+    static func serverAddress(from draft: String) -> String {
+        let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value.lowercased() != "http://", value.lowercased() != "https://" else {
+            return ""
+        }
+        let supplied = value.contains("://") ? value : "https://" + value
+        guard var parts = URLComponents(string: supplied) else { return supplied }
+        if parts.scheme?.lowercased() == "http" || parts.scheme?.lowercased() == "https" {
+            parts.scheme = "https"
+            if parts.path == "/" { parts.path = "" }
+        }
+        return parts.string ?? supplied
+    }
+
+    func checkServerConfiguration() async {
+        guard !demo else { return }
+        let savedAddress = baseURL?.absoluteString
+        let savedDeployment = deployment
+        if let savedAddress {
+            let previouslyNeededAttention = serverConfigurationNeedsAttention
+            defer { notifyServerConfigurationChange(from: previouslyNeededAttention) }
+            do {
+                let descriptor = try await connect(savedAddress)
+                let id = descriptor.firstText("deploymentId", "deployment_id", "id")
+                guard baseURL?.absoluteString == savedAddress, deployment == savedDeployment,
+                    !Task.isCancelled else { return }
+                let deploymentMatches = !savedDeployment.isEmpty && id == savedDeployment
+                if !isDemonstrationEnvironment {
+                    serverConfigurationUnavailable = !savedDeployment.isEmpty && !deploymentMatches
+                }
+                registrationPasswordMinimum = deploymentMatches
+                    ? Self.passwordMinimum(from: descriptor) : Self.productionPasswordMinimum
+            } catch {
+                guard baseURL?.absoluteString == savedAddress, deployment == savedDeployment,
+                    !Task.isCancelled else { return }
+                if !isDemonstrationEnvironment {
+                    serverConfigurationUnavailable = true
+                }
+                resetRegistrationPasswordPolicy()
+            }
+            return
+        }
+        guard let bundled = IMDeploymentConfiguration.bundled() else { return }
+        do {
+            let trust = try bundled.bundledTrust()
+            let descriptor = try await connectionDescriptor(bundled.url, trust: trust)
+            let id = descriptor.firstText("deploymentId", "deployment_id", "id")
+            guard baseURL == nil, !demo, !isDemonstrationEnvironment, !Task.isCancelled,
+                UUID(uuidString: id) == bundled.deploymentId else { return }
+            if let trust { try IMTrustStore.shared.save(trust) }
+            useInstance(descriptor)
+        } catch {
+            guard baseURL == nil, !Task.isCancelled else { return }
+            serverConfigurationUnavailable = true
+        }
+    }
+
+    private func notifyServerConfigurationChange(from previous: Bool) {
+        if previous != serverConfigurationNeedsAttention {
+            NotificationCenter.default.post(name: Self.serverConfigurationDidChange, object: nil)
+        }
+    }
+    var user: IMJSON = .null {
+        didSet {
+            ownProfilePresentation.confirmedUserChanged(from: oldValue)
+        }
+    }
+    private(set) lazy var ownProfilePresentation = IMOwnProfilePresentation(session: self)
+
+    var displayedUser: IMJSON {
+        return ownProfilePresentation.displayedUser
+    }
+
+    func ownProfileVersionAccepts(_ incoming: IMJSON) -> Bool {
+        guard let current = Int64(user["profileVersion"].text),
+              let proposed = Int64(incoming["profileVersion"].text) else {
+            return true
+        }
+        return proposed >= current
+    }
     var demo = false
     var token: String?
     var credentialPair: IMCredentialPair?
@@ -32,6 +152,7 @@ final class IMSession {
     var formalUser: IMJSON = .null
     var formalToken: String?
     private var authoritative: IMAuthoritativeSync?
+    private var authoritativeFamily: String?
     private var forwardViews: [String: IMJSON] = [:]
     private var syncObservers: [UUID: @MainActor () -> Void] = [:]
     private var selfStateBusy = Set<String>()
@@ -55,26 +176,62 @@ final class IMSession {
         }
     }
 
-    func cachedMessages(_ conversation: String) -> [IMJSON] {
-        return visibleMessages(conversation, namespace: namespace)
+    private func permitsCachedHistory(in expected: IMNamespace) -> Bool {
+        guard namespace == expected else {
+            return false
+        }
+        if demo {
+            return true
+        }
+        guard let pair = currentCredentialPair, pair.permitsCachedHistory(at: Date()),
+            let state = try? store.syncStateIfPresent(namespace: expected),
+            state["restriction"].text.isEmpty,
+            state["scopeId"].text == expected.deploymentID,
+            state["principalId"].text == expected.account,
+            state["sourceContextId"].text == expected.sourceContextID,
+            state["deviceId"].text == expected.deviceID,
+            state["restoreEpoch"].text == expected.restoreEpoch
+        else {
+            return false
+        }
+        return true
     }
 
-    func synchronizeAuthoritatively() async {
+    func cachedMessages(_ conversation: String) -> [IMJSON] {
         let ns = namespace
-        guard !demo, currentCredentialPair != nil, token != nil else {
-            return
+        guard permitsCachedHistory(in: ns),
+            demo || (try? store.list("conversations", namespace: ns))?.contains(where: { $0["id"].text == conversation }) == true
+        else {
+            return []
         }
-        if authoritative?.namespace != ns {
+        return visibleMessages(conversation, namespace: ns)
+    }
+
+    @discardableResult
+    func synchronizeAuthoritatively() async -> Bool {
+        let ns = namespace
+        guard let pair = currentCredentialPair else {
+            return false
+        }
+        let family = pair.familyID
+        guard pair.permitsCachedHistory(at: Date()) else {
+            invalidateAuthentication(namespace: ns, token: pair.accessToken)
+            return false
+        }
+        if authoritative?.namespace != ns || authoritativeFamily != family {
             authoritative?.cancel()
             forwardViews.removeAll()
+            authoritativeFamily = family
             authoritative = IMAuthoritativeSync(
                 store: store, namespace: ns,
                 request: { [weak self] path, method, body in
-                    guard let self else { throw SessionError.noInstance }
-                    return try await self.action(path, method: method, body: body)
+                    guard let self, ownsSynchronization(namespace: ns, family: family) else {
+                        throw SessionError.noInstance
+                    }
+                    return try await self.action(path, method: method, body: body, synchronizationFamily: family)
                 },
                 isCurrent: { [weak self] in
-                    return self?.namespace == ns && self?.token != nil && self?.demo == false
+                    return self?.ownsSynchronization(namespace: ns, family: family) == true
                 },
                 didRestrict: { [weak self] in
                     self?.forwardViews.removeAll()
@@ -87,9 +244,17 @@ final class IMSession {
                     return self?.activeConversation
                 })
         }
+        guard let driver = authoritative else {
+            return false
+        }
+        let lifecycle = driver.lifecycleID
         do {
-            try await authoritative?.run()
-            guard namespace == ns, token != nil else { return }
+            try await driver.run()
+            guard authoritative === driver, driver.lifecycleID == lifecycle,
+                ownsSynchronization(namespace: ns, family: family),
+                !Task.isCancelled else {
+                return false
+            }
             let ids = try store.syncGlobalIDs(namespace: ns)
             if personalStatesEnabled,
                 let preference = try store.list("self:preferences", namespace: ns).first {
@@ -126,19 +291,43 @@ final class IMSession {
             }
             lastError = nil
             notifySync()
+            if ownProfilePresentation.currentSelection != nil {
+                Task { [weak self] in
+                    guard self?.ownsSynchronization(namespace: ns, family: family) == true else {
+                        return
+                    }
+                    try? await IMAvatarService().submitSelectedHistoryEntry()
+                }
+            }
+            return true
         } catch {
-            if namespace == ns {
+            if authoritative === driver, driver.lifecycleID == lifecycle,
+                ownsSynchronization(namespace: ns, family: family), !Task.isCancelled {
                 forwardViews.removeAll()
                 lastError = error.localizedDescription
             }
+            return false
+        }
+    }
+
+    func pauseAuthoritativeSync() {
+        authoritative?.pause()
+        if !forwardViews.isEmpty {
+            forwardViews.removeAll()
+            notifySync()
         }
     }
 
     func stopAuthoritativeSync() {
         authoritative?.cancel()
         authoritative = nil
+        authoritativeFamily = nil
         forwardViews.removeAll()
         locallyObserved.removeAll()
+    }
+
+    func ownsSynchronization(namespace expected: IMNamespace, family: String) -> Bool {
+        return currentCredentialPair?.familyID == family && namespace == expected
     }
 
     func retainedConversations() -> [IMJSON] {
@@ -170,12 +359,18 @@ final class IMSession {
     }
 
     private func visibleMessages(_ id: String, namespace expected: IMNamespace) -> [IMJSON] {
-        return ((try? store.list("messages:" + id, namespace: expected)) ?? []).map { value in
+        let cached = (try? store.list("messages:" + id, namespace: expected)) ?? []
+        return IMChatHistoryCutoff.removeDeleted(cached, conversation: id, namespace: expected).map { value in
             guard value["deleted"] != .bool(true), let view = forwardViews[expected.key + ":" + value["id"].text],
                 view["version"] == value["version"], view["forwardProjectionGeneration"] == value["forwardProjectionGeneration"]
             else { return value }
             return view
         }
+    }
+
+    func deleteMessageForSelf(_ value: IMJSON, conversation: String, namespace expected: IMNamespace) throws {
+        try IMChatHistoryCutoff.deleteForSelf(value, conversation: conversation, namespace: expected)
+        notifySync()
     }
 
     var namespace: IMNamespace {
@@ -236,6 +431,9 @@ final class IMSession {
             }
             do {
                 try authentication.restore()
+                if let pair = currentCredentialPair, !pair.permitsCachedHistory(at: Date()) {
+                    invalidateAuthentication(namespace: pair.namespace, token: pair.accessToken)
+                }
             } catch {
                 token = nil
                 credentialPair = nil
@@ -257,7 +455,13 @@ final class IMSession {
     }
 
     func connect(_ address: String) async throws -> IMJSON {
-        guard let url = URL(string: address), url.user == nil, url.password == nil, url.query == nil,
+        try await connectionDescriptor(address, trust: IMTrustStore.shared.certificate(for: address))
+    }
+
+    private func connectionDescriptor(_ address: String, trust: IMInstanceCertificate?) async throws -> IMJSON {
+        guard let url = URL(string: address), let host = url.host, !host.isEmpty,
+            url.port.map({ (1...65535).contains($0) }) ?? true,
+            url.user == nil, url.password == nil, url.query == nil,
             url.fragment == nil
         else {
             throw SessionError.invalidURL
@@ -271,23 +475,25 @@ final class IMSession {
         guard permitted else {
             throw SessionError.invalidURL
         }
-        let client = IMAPIClient(
-            baseURL: Self.apiURL(url), certificate: IMTrustStore.shared.certificate(for: url.absoluteString))
+        let client = IMAPIClient(baseURL: Self.apiURL(url), certificate: trust)
         let descriptor = try await client.request("bootstrap")
         let id = descriptor.firstText("deploymentId", "deployment_id", "id")
         guard !id.isEmpty else {
             throw SessionError.invalidInstance
         }
-        return descriptor.setting("verifiedURL", .string(url.absoluteString)).setting(
-            "trustFingerprint",
-            .string(IMTrustStore.shared.certificate(for: url.absoluteString)?.fingerprint ?? "system"))
+        return descriptor.setting("verifiedURL", .string(url.absoluteString))
+            .setting("trustFingerprint", .string(trust?.fingerprint ?? "system"))
     }
 
-    func useInstance(_ descriptor: IMJSON) {
+    func useInstance(_ descriptor: IMJSON, recordHistory: Bool = true) {
         stopAuthoritativeSync()
         guard !demo else {
             return
         }
+        let previouslyNeededAttention = serverConfigurationNeedsAttention
+        defer { notifyServerConfigurationChange(from: previouslyNeededAttention) }
+        serverConfigurationUnavailable = false
+        let previousAddresses = recordHistory ? serverAddressHistory : []
         let address = descriptor["verifiedURL"].text
         let id = descriptor.firstText("deploymentId", "deployment_id", "id")
         let fingerprint = descriptor["trustFingerprint"].text
@@ -303,6 +509,7 @@ final class IMSession {
         }
         baseURL = URL(string: address)
         deployment = id
+        registrationPasswordMinimum = Self.passwordMinimum(from: descriptor)
         let epoch = descriptor["restoreEpoch"].text
         if !epoch.isEmpty {
             restoreEpoch = epoch
@@ -317,6 +524,10 @@ final class IMSession {
         UserDefaults.standard.set(profile, forKey: "instanceProfile")
         UserDefaults.standard.set(id, forKey: "instanceDeployment")
         UserDefaults.standard.set(fingerprint, forKey: "instanceTrustFingerprint")
+        if recordHistory, let baseURL, baseURL.scheme == "https", ["", "/"].contains(baseURL.path) {
+            let addresses = [address] + previousAddresses.filter { $0 != address }
+            UserDefaults.standard.set(Array(addresses.prefix(12)), forKey: "verifiedServerAddressHistory")
+        }
         resumeLocalAccountErasure()
         if switched {
             changed?()
@@ -431,7 +642,7 @@ final class IMSession {
 
     func invalidateAuthentication(
         namespace expected: IMNamespace, token expectedToken: String?,
-        preserveCredentialPair: Bool = false
+        preserveCredentialPair: Bool = false, forgetRememberedLogin: Bool = false
     ) {
         guard namespace == expected, let expectedToken, token == expectedToken, !demo else { return }
         stopAuthoritativeSync()
@@ -439,6 +650,10 @@ final class IMSession {
         UserDefaults.standard.set(true, forKey: "loggedOut:" + profile + ":" + user["id"].text)
         if !preserveCredentialPair {
             try? IMKeychain.write(nil, key: profile + ":" + user["id"].text)
+        }
+        if forgetRememberedLogin {
+            try? IMRememberedLoginStore.shared.forget(for: profile, userID: expected.account,
+                                                     legacyUsername: user["username"].text)
         }
         token = nil
         credentialPair = nil
@@ -496,7 +711,7 @@ final class IMSession {
         if !demo, synchronize {
             await synchronizeAuthoritatively()
         }
-        guard namespace == ns else { return [] }
+        guard permitsCachedHistory(in: ns) else { return [] }
         let values = (try? store.list("conversations", namespace: ns)) ?? []
         var profiles: [String: IMJSON] = [:]
         for value in values where value["kind"].text == "direct" {
@@ -532,14 +747,25 @@ final class IMSession {
                 }
             }
         }
-        guard namespace == ns else {
+        return projectCachedConversations(in: ns, profiles: profiles, serverCounts: serverCounts)
+    }
+
+    func cachedConversationSnapshot() -> [IMJSON] {
+        return projectCachedConversations(in: namespace)
+    }
+
+    private func projectCachedConversations(
+        in ns: IMNamespace, profiles: [String: IMJSON] = [:], serverCounts: [String: IMJSON] = [:]
+    ) -> [IMJSON] {
+        guard permitsCachedHistory(in: ns) else {
             return []
         }
         let currentValues = (try? store.list("conversations", namespace: ns)) ?? []
         return currentValues.map { value in
             let id = value["id"].text
             let unread = (try? store.list("unread:" + id, namespace: namespace))?.count ?? 0
-            let last = (try? store.list("messages:" + id, namespace: namespace))?.last
+            let messages = (try? store.list("messages:" + id, namespace: ns)) ?? []
+            let last = IMChatHistoryCutoff.removeDeleted(messages, conversation: id, namespace: ns).last
             var item = value.setting("unreadCount", .number(Decimal(unread)))
             if personalStatesEnabled {
                 item = item.setting("unreadCount", serverCounts[id] ?? .string(unread > 0 ? "~" + String(unread) : ""))
@@ -551,25 +777,44 @@ final class IMSession {
                     }
                 }
             }
-            if let peer = profiles[id] {
+            if value["kind"].text == "self" {
+                let ownProfile = displayedUser
+                let name = ownProfile.firstText("displayName", "username")
+                if !name.isEmpty {
+                    item = item.setting("title", .string(name))
+                        .setting("peer", ownProfile)
+                }
+            } else if value["kind"].text == "direct",
+                let peer = profiles[id] ?? (try? store.list("conversations/" + id + "/members", namespace: ns))?
+                    .first(where: { $0["id"] != user["id"] })
+            {
                 item = item.setting("avatarURL", peer["avatarURL"]).setting(
                     "avatarThumbnailURL", peer["avatarThumbnailURL"])
+                    .setting("peer", peer)
                 item = item.setting("title", .string(peer.firstText("displayName", "username")))
             }
             if let last {
                 item = item.setting(
                     "lastMessage", last["deleted"] == .bool(true) ? .string("") : last["text"])
+            } else if !messages.isEmpty {
+                item = item.setting("lastMessage", .string(""))
             }
             return item
         }
     }
 
     func markLocalRead(_ conversation: String) {
-        if let state = try? store.syncStateIfPresent(namespace: namespace), state["schemaVersion"] == .string("2") {
+        let current = namespace
+        if let state = try? store.syncStateIfPresent(namespace: current), state["schemaVersion"] == .string("2") {
             return
         }
-        try? store.replace([], collection: "unread:" + conversation, namespace: namespace)
-        IMNotifications.shared.clear(conversation: conversation, namespace: namespace)
+        let collection = "unread:" + conversation
+        let hadUnread = (try? store.list(collection, namespace: current).isEmpty) == false
+        let cleared = (try? store.replace([], collection: collection, namespace: current)) != nil
+        IMNotifications.shared.clear(conversation: conversation, namespace: current)
+        if hadUnread && cleared {
+            notifySync()
+        }
     }
 
     var personalStatesEnabled: Bool {
@@ -801,15 +1046,20 @@ final class IMSession {
         return rows.map { profiles[$0["id"].text] ?? $0 }
     }
 
-    func action(_ path: String, method: String = "POST", body: [String: IMJSON] = [:]) async throws -> IMJSON
+    func action(
+        _ path: String, method: String = "POST", body: [String: IMJSON] = [:], synchronizationFamily: String? = nil
+    ) async throws -> IMJSON
     {
         guard !demo else {
             return try demoAction(path, method: method, body: body)
         }
         let selfStatePath = path == "me/preferences" || path == "me/preferences-results"
             || path.hasPrefix("conversations/") && ["/read", "/read-results", "/view", "/view-results", "/draft", "/draft-results"].contains(where: { path.hasSuffix($0) })
-        return try await authorized(requiredFeature: selfStatePath ? "sync_self_state" : nil,
-                                    additionalFeature: path.hasSuffix("/draft") || path.hasSuffix("/draft-results") ? "cloud_drafts" : nil) { api, token in
+        return try await authorized(
+            requiredFeature: selfStatePath ? "sync_self_state" : nil,
+            additionalFeature: path.hasSuffix("/draft") || path.hasSuffix("/draft-results") ? "cloud_drafts" : nil,
+            synchronizationFamily: synchronizationFamily
+        ) { api, token in
             return try await api.request(path, method: method, body: body, token: token)
         }
     }
@@ -838,20 +1088,30 @@ final class IMSession {
     }
 
     func authorized<T>(requiredFeature: String? = nil, additionalFeature: String? = nil,
+                       synchronizationFamily: String? = nil,
                        _ operation: @MainActor (IMAPIClient, String) async throws -> T) async throws -> T {
         let ns = namespace
-        let descriptor = try await verifyRestoreEpoch()
+        func ownsOperation() -> Bool {
+            guard let synchronizationFamily else {
+                return namespace == ns
+            }
+            return !Task.isCancelled && ownsSynchronization(namespace: ns, family: synchronizationFamily)
+        }
+        guard ownsOperation() else { throw SessionError.noInstance }
+        let descriptor = try await verifyRestoreEpoch(synchronizationFamily: synchronizationFamily)
+        guard ownsOperation() else { throw SessionError.noInstance }
         if [requiredFeature, additionalFeature].compactMap({ $0 }).contains(where: { descriptor["features"][$0] != .bool(true) }) {
             if namespace == ns {
                 try? store.syncRestrict(namespace: ns, reason: "SYNC_CAPABILITY_REQUIRED")
             }
             try IMSyncProtocol.refuse("SYNC_CAPABILITY_REQUIRED")
         }
-        try await authentication.preflight(descriptor)
-        guard namespace == ns, let api, let requestToken = token else { throw SessionError.noInstance }
+        try await authentication.preflight(descriptor, synchronizationFamily: synchronizationFamily)
+        guard ownsOperation(), let api, let requestToken = token else { throw SessionError.noInstance }
         func invoke(_ accessToken: String) async throws -> T {
+            guard ownsOperation() else { throw SessionError.noInstance }
             let value = try await operation(api, accessToken)
-            guard namespace == ns else { throw SessionError.noInstance }
+            guard ownsOperation() else { throw SessionError.noInstance }
             if let pair = currentCredentialPair, try accountOperationBlocked(pair) {
                 throw SessionError.noInstance
             }
@@ -860,26 +1120,30 @@ final class IMSession {
         do {
             return try await invoke(requestToken)
         } catch {
+            guard synchronizationFamily == nil || ownsOperation() else { throw SessionError.noInstance }
             if let failure = error as? IMAPIError, failure.status == 401 {
                 if failure.code == "ACCESS_EXPIRED", descriptor["features"]["auth_refresh"] == .bool(true) {
                     let next = try await authentication.refresh(rejectedToken: requestToken)
-                    guard namespace == ns else { throw SessionError.noInstance }
+                    guard ownsOperation() else { throw SessionError.noInstance }
                     do { return try await invoke(next) } catch {
-                        if (error as? IMAPIError)?.status == 401 {
-                            invalidateAuthentication(namespace: ns, token: next)
+                        if let denied = error as? IMAPIError, denied.status == 401 {
+                            invalidateAuthentication(namespace: ns, token: next,
+                                                     forgetRememberedLogin: denied.code == "UNAUTHORIZED")
                         }
                         throw error
                     }
                 }
                 if let current = currentCredentialPair, current.accessToken != requestToken, namespace == ns {
                     do { return try await invoke(current.accessToken) } catch {
-                        if (error as? IMAPIError)?.status == 401 {
-                            invalidateAuthentication(namespace: ns, token: current.accessToken)
+                        if let denied = error as? IMAPIError, denied.status == 401 {
+                            invalidateAuthentication(namespace: ns, token: current.accessToken,
+                                                     forgetRememberedLogin: denied.code == "UNAUTHORIZED")
                         }
                         throw error
                     }
                 }
-                invalidateAuthentication(namespace: ns, token: requestToken)
+                invalidateAuthentication(namespace: ns, token: requestToken,
+                                         forgetRememberedLogin: failure.code == "UNAUTHORIZED")
             }
             throw error
         }
@@ -1078,7 +1342,7 @@ final class IMSession {
     }
 
     @discardableResult
-    func verifyRestoreEpoch() async throws -> IMJSON {
+    func verifyRestoreEpoch(synchronizationFamily: String? = nil) async throws -> IMJSON {
         #if DEBUG
             if ProcessInfo.processInfo.environment["JOBS_IM_SYNC_INJECTED_TESTS"] == "1" {
                 throw IMAPIError(status: 0, code: "TEST_TRANSPORT_DISABLED", message: "Injected synchronization tests")
@@ -1086,9 +1350,20 @@ final class IMSession {
         #endif
         guard !demo, let api else { return .null }
         let ns = namespace
+        if let synchronizationFamily, Task.isCancelled || !ownsSynchronization(namespace: ns, family: synchronizationFamily) {
+            throw SessionError.noInstance
+        }
         let descriptor = try await api.request("bootstrap")
         guard namespace == ns else { throw SessionError.noInstance }
+        if let synchronizationFamily {
+            guard !Task.isCancelled, self.api === api,
+                ownsSynchronization(namespace: ns, family: synchronizationFamily)
+            else {
+                throw SessionError.noInstance
+            }
+        }
         guard !deployment.isEmpty, descriptor["deploymentId"].text == deployment else {
+            registrationPasswordMinimum = Self.productionPasswordMinimum
             invalidateAuthentication(namespace: ns, token: token)
             throw IMAPIError(
                 status: 409, code: "DEPLOYMENT_CHANGED", message: IMStrings.text("connectionNeeded"))
@@ -1112,15 +1387,18 @@ final class IMSession {
             throw IMAPIError(
                 status: 409, code: "RESTORE_EPOCH_CHANGED", message: IMStrings.text("connectionNeeded"))
         }
+        registrationPasswordMinimum = Self.passwordMinimum(from: descriptor)
         return descriptor
     }
 
-    func messageHistory(_ id: String) async -> [IMJSON] {
+    func messageHistory(_ id: String, synchronize: Bool = true) async -> [IMJSON] {
         let ns = namespace
         if demo {
             return (try? store.list("messages:" + id, namespace: ns)) ?? []
         }
-        await synchronizeAuthoritatively()
+        if synchronize {
+            await synchronizeAuthoritatively()
+        }
         guard namespace == ns else {
             return []
         }
@@ -1171,6 +1449,7 @@ final class IMSession {
             .object([
                 "id": .string("m2"), "senderId": .string("demo-jobs"), "text": .string("是的。让消息回到人与人之间。"),
                 "type": .string("text"), "status": .string("demo"),
+                "demoPeerRead": .bool(true),
                 "createdAt": .string("2026-11-14T08:21:00Z"),
             ]),
             .object([

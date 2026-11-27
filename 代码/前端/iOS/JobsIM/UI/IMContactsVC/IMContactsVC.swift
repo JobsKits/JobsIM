@@ -5,6 +5,7 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
+import GKNavigationBarSwift
 import JobsByUIKit
 import JobsIMCore
 import JobsSwiftBaseDefines
@@ -13,14 +14,30 @@ import SnapKit
 import UIKit
 
 @MainActor
-final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate {
+final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate,
+    UIGestureRecognizerDelegate
+{
     enum Mode {
         case contacts, groups, starred
+    }
+    private struct DestinationRow {
+        let button: UIButton
+        let title: UILabel
+        let tile: UIView
+        let icon: UIImageView
     }
     private let mode: Mode
     private let boundNamespace = IMSession.shared.namespace
     private var people: [IMJSON] = []
     private var groups: [String: [IMJSON]] = [:]
+    private var destinationCounts = [0, 0, 0]
+    private var contactLeading: CGFloat = 12
+    private var destinationLeading: Constraint?
+    private lazy var contactsNavigationTitle = IMRootVC.makeNavigationTitle(
+        screenTitle, symbol: IMRootVC.contactsSymbol, font: gk_navTitleFont)
+    private let destinations = [
+        ("newFriends", "person.badge.plus"), ("groupChats", "person.2"), ("starredFriends", "star"),
+    ]
     private let indexTitles =
         ["🌟"]
         + "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map {
@@ -49,41 +66,53 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
             self?.applyFilter()
         },
         didFinish: { [weak self] in
-            self?.table.refreshControl?.endRefreshing()
+            self?.table.pullDownStop()
         })
     private lazy var table = UITableView.make().byDelegate(self).byDataSource(self)
         .byRowHeight(UITableView.automaticDimension).byEstimatedRowHeight(90)
         .byBackgroundColor(IMUI.background).byKeyboardDismissMode(.interactive)
-        .bySectionIndexColor(IMUI.green).bySectionIndexBackgroundColor(IMUI.background)
+        .byAccessibilityIdentifier("contacts.list")
+    private lazy var sectionIndex = IMContactSectionIndex(keys: indexTitles) { [weak self] index in
+        guard let self else {
+            return
+        }
+        let section = index + self.contactSectionOffset
+        guard !self.rows(in: section).isEmpty else {
+            return
+        }
+        self.view.byEndEditing(true)
+        self.table.scrollToRow(at: IndexPath(row: 0, section: section), at: .top, animated: false)
+    }
     private lazy var search = UISearchBar.jobsMake {
-        bar in
-        bar.byPlaceholder(IMStrings.text("searchContacts")).byDelegate(self)
+        let placeholder = IMStrings.text("searchContacts")
+        $0.bySearchBarStyle(.minimal)
+            .byBackgroundColor(JobsCor.clear)
+            .byPlaceholder(placeholder)
+            .byDelegate(self)
+        $0.searchTextField.byAttributedPlaceholder(
+            .make(string: placeholder, attributes: [.foregroundColor: IMUI.secondary]))
     }
-    private lazy var searchShortcut = IMUI.button("") { [weak self] in
-        self?.openSearch()
-    }
-    .byImage("magnifyingglass".sysImg).byAccessibilityLabel(IMStrings.text("searchContacts"))
-    .byHidden(true)
     private lazy var header = UIView.jobsMake {
-        view in
-        view.byBackgroundColor(IMUI.background)
-    }
-    private lazy var toolbar = UIStackView.jobsMake {
-        row in
-        row.byAxis(.horizontal).bySpacing(8).byAlignment(.center)
-    }
-    private lazy var spacer = UIView.jobsMake {
-        _ in
+        $0.byBackgroundColor(IMUI.background)
     }
     private lazy var add = IMUI.button("") { [weak self] in
-        self?.navigationController?.pushViewController(IMAddFriendVC(), animated: true)
-    }.byImage("person.badge.plus".sysImg).byAccessibilityLabel(IMStrings.text("addFriend"))
-    private lazy var headerStack = IMUI.stack(spacing: 0)
-    private var destinationButtons: [UIButton] = []
-    private lazy var refreshControl = UIRefreshControl.jobsMake {
-        control in
-        control.addTarget(self, action: #selector(reloadContacts), for: .valueChanged)
+        guard let self else {
+            return
+        }
+        self.view.byEndEditing(true)
+        self.navigationController?.pushViewController(IMAddFriendVC(), animated: true)
     }
+    .byImage("person.badge.plus".sysImg)
+    .byAccessibilityLabel(IMStrings.text("addFriend"))
+    .byAccessibilityIdentifier("contacts.addFriend")
+    private lazy var headerStack = IMUI.stack(spacing: 8)
+    private var destinationRows: [DestinationRow] = []
+    private lazy var dismissSearchTap = UITapGestureRecognizer.byConfig {
+        [weak self] (_: UITapGestureRecognizer) in
+        self?.view.byEndEditing(true)
+    }
+    .byDelegate(self)
+    .byCancelsTouchesInView(false)
 
     init(mode: Mode = .contacts) {
         self.mode = mode
@@ -97,67 +126,117 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
     override func viewDidLoad() {
         screenTitle = IMStrings.text(
             mode == .groups ? "groupChats" : mode == .starred ? "starredFriends" : "contacts")
-        hidesScreenHeader = mode == .contacts
+        if mode == .contacts {
+            rightActions = [add]
+        }
         super.viewDidLoad()
         if mode == .contacts {
-            toolbar.byAddArrangedSubviews([spacer, searchShortcut, add]).byAddTo(content) {
-                make in
-                make.top.equalToSuperview()
-                make.leading.trailing.equalToSuperview().inset(16)
-                make.height.equalTo(44)
-            }
-            for button in [searchShortcut, add] {
-                button.snp.makeConstraints {
-                    $0.width.height.equalTo(44)
-                }
-            }
+            IMRootVC.installNavigationTitle(contactsNavigationTitle, on: self)
+        }
+        search.byAddTo(content) { make in
+            make.top.equalToSuperview()
+            make.leading.equalToSuperview().inset(4)
+            make.trailing.equalToSuperview().inset(12)
+            make.height.greaterThanOrEqualTo(56)
         }
         table.byAddTo(content) {
             make in
             make.leading.trailing.bottom.equalToSuperview()
-            if self.mode == .contacts {
-                make.top.equalTo(self.toolbar.snp.bottom)
-            } else {
-                make.top.equalToSuperview()
-            }
+            make.top.equalTo(self.search.snp.bottom)
+        }
+        sectionIndex.byAddTo(content) { make in
+            make.trailing.equalToSuperview().inset(3)
+            make.centerY.equalTo(self.table)
+            make.top.greaterThanOrEqualTo(self.table).offset(3)
+            make.bottom.lessThanOrEqualTo(self.table).inset(3)
+            make.height.equalTo(448).priority(999)
+            make.width.equalTo(26)
         }
         table.register(IMConversationCell.self, forCellReuseIdentifier: "contact")
-        headerStack.byAddArrangedSubview(search)
-        search.snp.makeConstraints {
-            $0.height.equalTo(56)
-        }
         if mode == .contacts {
-            for (key, icon, destination) in [
-                ("newFriends", "person.badge.plus", 0), ("groupChats", "person.2", 1),
-                ("starredFriends", "star", 2),
-            ] {
-                let button = IMUI.button(IMStrings.text(key)) { [weak self] in
-                    self?.openDestination(destination)
+            for (index, destination) in destinations.enumerated() {
+                let row = makeDestinationRow(index, key: destination.0, symbol: destination.1)
+                destinationRows.append(row)
+                headerStack.byAddArrangedSubview(row.button)
+            }
+            headerStack.byAddTo(header) { [unowned self] make in
+                make.top.equalToSuperview().offset(4)
+                make.bottom.equalToSuperview().inset(10)
+                make.trailing.equalToSuperview().inset(32)
+                self.destinationLeading = make.leading.equalToSuperview().offset(self.contactLeading).constraint
+            }
+            table.byTableHeaderView(header)
+            table.jobs_emptyAutoDisabled = true
+            applyFilter()
+        } else {
+            table.byEmptyButtonProvider { [weak self] in
+                IMUI.emptyButton {
+                    self?.table.pullDownStart()
                 }
-                .byImage(icon.sysImg).byContentHorizontalAlignment(.leading)
-                button.snp.makeConstraints {
-                    $0.height.greaterThanOrEqualTo(52)
-                }
-                destinationButtons.append(button)
-                headerStack.byAddArrangedSubview(button)
             }
         }
-        headerStack.byAddTo(header) {
-            $0.edges.equalToSuperview().inset(12)
+        IMUI.installPullRefresh(on: table) { [weak self] in
+            self?.reloadContacts()
         }
-        table.byTableHeaderView(header)
-        table.byEmptyButtonProvider { [weak self] in
-            IMUI.emptyButton {
-                self?.reloadContacts()
-            }
-        }
-        table.byRefreshControl(refreshControl)
+        view.jobs_addGestureRetView(dismissSearchTap)
     }
+
+    private func makeDestinationRow(_ index: Int, key: String, symbol: String) -> DestinationRow {
+        let button = IMUI.button("") { [weak self] in
+            self?.openDestination(index)
+        }
+        .byAccessibilityIdentifier("contacts." + key)
+        let tile = UIView.jobsMake {
+            $0.byBackgroundColor(IMUI.selection)
+                .byCornerRadius(10)
+                .byUserInteractionEnabled(false)
+                .byAddTo(button) { make in
+                    make.leading.equalToSuperview()
+                    make.centerY.equalToSuperview()
+                    make.size.equalTo(40)
+                    make.top.greaterThanOrEqualToSuperview().offset(4)
+                }
+        }
+        let icon = UIImageView.jobsMake {
+            $0.byImage(symbol.sysImg)
+                .byContentMode(.scaleAspectFit)
+                .byAddTo(tile) { make in
+                    make.center.equalToSuperview()
+                    make.size.equalTo(30)
+                }
+        }
+        let title = IMUI.label(IMStrings.text(key), style: .headline)
+            .byUserInteractionEnabled(false)
+            .byAddTo(button) { make in
+                make.leading.equalTo(tile.snp.trailing).offset(12)
+                make.trailing.equalToSuperview()
+                make.centerY.equalToSuperview()
+                make.top.greaterThanOrEqualToSuperview().offset(4)
+            }
+        return DestinationRow(button: button, title: title, tile: tile, icon: icon)
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let height = CGFloat(mode == .contacts ? 236 : 80)
-        if header.frame.width != table.bounds.width || header.frame.height != height {
-            header.byFrame(CGRect(x: 0, y: 0, width: table.bounds.width, height: height))
+        if search.searchTextField.bounds.width > 0 {
+            let leading = search.searchTextField.convert(search.searchTextField.bounds, to: content).minX
+            if leading >= 0, abs(leading - contactLeading) > 0.5 {
+                contactLeading = leading
+                destinationLeading?.update(offset: leading)
+                for case let cell as IMConversationCell in table.visibleCells {
+                    cell.setContactInsets(leading: leading, trailing: 34)
+                }
+            }
+        }
+        guard mode == .contacts, table.bounds.width > 0 else {
+            return
+        }
+        let width = table.bounds.width
+        let height = ceil(header.systemLayoutSizeFitting(
+            CGSize(width: width, height: 0), withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel).height)
+        if header.frame.width != width || header.frame.height != height {
+            header.byFrame(CGRect(x: 0, y: 0, width: width, height: height))
             table.byTableHeaderView(header)
         }
     }
@@ -169,12 +248,23 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
         super.viewWillAppear(animated)
         reloadContacts()
     }
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        view.byEndEditing(true)
+    }
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         refresh.cancel()
     }
     override func syncProjectionChanged() {
         refresh.projectionChanged()
+    }
+
+    func refreshIdentity() {
+        guard isViewLoaded, session.namespace == boundNamespace else {
+            return
+        }
+        applyFilter()
     }
 
     @objc private func reloadContacts() {
@@ -186,6 +276,7 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
         let visible = people.filter {
             item in
             (mode != .starred || stars.contains(item["id"].text))
+                && (mode == .groups || item["id"] != session.user["id"])
                 && (query.isEmpty
                     || item.firstText("displayName", "title", "username").localizedCaseInsensitiveContains(
                         query))
@@ -200,11 +291,40 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
                     $1.firstText("displayName", "title", "username")) == .orderedAscending
             }
         }
+        if mode == .contacts {
+            updateDestinationCounts(stars: stars)
+        }
+        sectionIndex.updateAvailable(Set(indexTitles.indices.filter { groups[indexTitles[$0]]?.isEmpty == false }))
         guard table.window != nil else {
             return
         }
         table.reloadData()
-        table.byReloadEmptyViewAuto()
+        if mode != .contacts {
+            table.byReloadEmptyViewAuto()
+        }
+    }
+    private func updateDestinationCounts(stars: Set<String>) {
+        let conversations = (try? session.store.list("conversations", namespace: boundNamespace)) ?? []
+        let requests = (try? session.store.list("contact-requests", namespace: boundNamespace)) ?? []
+        destinationCounts = [
+            IMContactRequestsVC.incoming(requests, user: session.user, namespace: boundNamespace).count,
+            conversations.filter { $0["kind"].text == "group" }.count,
+            people.filter { $0["id"] != session.user["id"] && stars.contains($0["id"].text) }.count,
+        ]
+        let language = IMStrings.effectiveLanguage
+        let locale = Locale(identifier: language)
+        for (index, row) in destinationRows.enumerated() {
+            let count = destinationCounts[index]
+            let formatted = count.formatted(.number.locale(locale))
+            let suffix = language.hasPrefix("zh") ? "（" + formatted + "）" : " (" + formatted + ")"
+            let text = IMStrings.text(destinations[index].0) + suffix
+            row.button.byAccessibilityLabel(text)
+                .byEnabled(count > 0)
+            row.title.byText(text)
+                .byTextColor(count > 0 ? IMUI.foreground : IMUI.secondary)
+            row.tile.byBackgroundColor(count > 0 ? IMUI.greenFill : IMUI.selection)
+            row.icon.byTintColor(count > 0 ? JobsCor.white : IMUI.secondary)
+        }
     }
     static func sectionKey(_ name: String) -> String {
         guard let first = name.unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(first),
@@ -222,17 +342,18 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
         return String(scalar)
     }
     private func openDestination(_ index: Int) {
+        view.byEndEditing(true)
+        guard session.namespace == boundNamespace, destinationCounts[index] > 0 else {
+            return
+        }
         let controller: UIViewController =
             index == 0 ? IMContactRequestsVC() : IMContactsVC(mode: index == 1 ? .groups : .starred)
         controller.hidesBottomBarWhenPushed = true
         navigationController?.pushViewController(controller, animated: true)
     }
-    private func openSearch() {
-        navigationController?.pushViewController(IMContactSearchVC(people: people), animated: true)
-    }
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        searchShortcut.byHidden(
-            table.contentOffset.y + table.adjustedContentInset.top < search.frame.maxY + 12)
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        let insideSearch = touch.view?.isDescendant(of: search) ?? false
+        return search.searchTextField.isFirstResponder && !insideSearch
     }
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
         applyFilter()
@@ -241,28 +362,55 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
         view.byEndEditing(true)
     }
     func numberOfSections(in tableView: UITableView) -> Int {
-        indexTitles.count
-    }
-    func sectionIndexTitles(for tableView: UITableView) -> [String]? {
-        indexTitles
-    }
-    func tableView(_ tableView: UITableView, sectionForSectionIndexTitle title: String, at index: Int) -> Int
-    {
-        index
+        indexTitles.count + contactSectionOffset
     }
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        groups[indexTitles[section]]?.isEmpty == false ? indexTitles[section] : nil
+        let index = section - contactSectionOffset
+        guard indexTitles.indices.contains(index), !rows(in: section).isEmpty else {
+            return nil
+        }
+        return indexTitles[index]
     }
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        groups[indexTitles[section]]?.count ?? 0
+        rows(in: section).count
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === table, scrollView.isDragging || scrollView.isDecelerating,
+              let first = table.indexPathsForVisibleRows?.min() else {
+            return
+        }
+        sectionIndex.showSelection(first.section - contactSectionOffset)
+    }
+    private var contactSectionOffset: Int {
+        mode == .contacts ? 1 : 0
+    }
+    private var ownContact: IMJSON {
+        session.namespace == boundNamespace ? session.displayedUser : .null
+    }
+    private func rows(in section: Int) -> [IMJSON] {
+        if mode == .contacts && section == 0 {
+            let own = ownContact
+            return own["id"].text.isEmpty ? [] : [own]
+        }
+        let index = section - contactSectionOffset
+        guard indexTitles.indices.contains(index) else {
+            return []
+        }
+        return groups[indexTitles[index]] ?? []
     }
     private func item(at index: IndexPath) -> IMJSON {
-        groups[indexTitles[index.section]]![index.row]
+        rows(in: index.section)[index.row]
     }
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell =
             tableView.dequeueReusableCell(withIdentifier: "contact", for: indexPath) as! IMConversationCell
-        cell.configure(item(at: indexPath))
+        let item = item(at: indexPath)
+        cell.configure(item, contactSignature: mode != .groups)
+        cell.setContactInsets(leading: contactLeading, trailing: 34)
+        if mode == .contacts && indexPath.section == 0 {
+            cell.byAccessibilityIdentifier("contacts.self")
+        }
         // This cell owns its labels; default content configuration would replace them.
         cell.byBackgroundColor(IMUI.background)
             .bySelectedBackgroundView(UIView.jobsMake {
@@ -271,6 +419,7 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
         return cell
     }
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        view.byEndEditing(true)
         tableView.deselectRow(at: indexPath, animated: true)
         guard session.namespace == boundNamespace else {
             return
@@ -300,6 +449,9 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
             return nil
         }
         let person = item(at: indexPath)
+        guard person["id"] != session.user["id"] else {
+            return nil
+        }
         let action = UIContextualAction.makeContactRemoval {
             [weak self] completion in
             guard let self, self.session.namespace == self.boundNamespace else {

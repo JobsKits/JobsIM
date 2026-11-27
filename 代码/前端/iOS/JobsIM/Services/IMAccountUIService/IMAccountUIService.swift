@@ -10,6 +10,8 @@ import JobsIMCore
 import JobsIMTransport
 
 extension IMSession {
+    private static let accountAvatarCollection = "account-switch-avatar"
+
     var savedAccountChoices: [IMJSON] {
         let bindings = (try? authentication.savedAccountBindings()) ?? []
         return bindings.compactMap { binding in
@@ -18,11 +20,32 @@ extension IMSession {
                 return nil
             }
             let value = !demo && user["id"].text == userID ? user : binding["user"]
+            let namespace = IMNamespace(
+                profile: binding["profile"].text, account: userID, demo: false,
+                restoreEpoch: binding["restoreEpoch"].text, deploymentID: binding["deploymentId"].text,
+                sourceContextID: binding["sourceContextId"].text, deviceID: binding["deviceId"].text)
+            let cache = binding["restoreEpoch"].text == restoreEpoch
+                ? (try? store.list(Self.accountAvatarCollection, namespace: namespace))?.first : nil
+            let path = value.firstText("avatarThumbnailURL", "avatarURL")
+            let thumbnail = !path.isEmpty && cache?["path"].text == path ? cache?["image"] : nil
             return value.setting("userId", .string(userID))
                 .setting("id", .string(profile + ":" + userID))
+                .setting("localAccountAvatar", thumbnail ?? .null)
         }.sorted {
             $0.firstText("displayName", "username") < $1.firstText("displayName", "username")
         }
+    }
+
+    func rememberAccountAvatar(_ image: Data, path: String, namespace: IMNamespace) {
+        guard currentCredentialPair?.namespace == namespace,
+            user.firstText("avatarThumbnailURL", "avatarURL") == path, image.count <= 160_000
+        else {
+            return
+        }
+        // Retain only the authenticated owner's recent thumbnail in that account's ordinary local store.
+        try? store.save([
+            .object(["id": .string("own"), "path": .string(path), "image": .string(image.base64EncodedString())])
+        ], collection: Self.accountAvatarCollection, namespace: namespace)
     }
 
     func beginAccountSwitch() {
@@ -112,6 +135,7 @@ extension IMSession {
             if currentCredentialPair != nil {
                 try authentication.updateCurrentUser(value)
                 changed?()
+                return displayedUser
             }
             return value
         }
@@ -151,23 +175,24 @@ extension IMSession {
         return try await action("contacts/" + userID + "/relationship", method: "GET")
     }
 
-    func directConversation(user person: IMJSON) async throws -> IMJSON {
+    func directConversation(user person: IMJSON, viaUsername: Bool = false) async throws -> IMJSON {
         let ns = namespace
         let userID = person["id"].text
+        let ownConversation = userID == user["id"].text
         guard !userID.isEmpty else {
             throw SessionError.invalidInstance
         }
         if demo {
-            let id = userID == user["id"].text ? "notes" : userID
+            let id = ownConversation ? "notes" : userID
             if let existing = try store.list("conversations", namespace: ns).first(where: {
                 $0["id"].text == id
             }) {
                 return existing.setting("peer", person)
             }
             let value = IMJSON.object([
-                "id": .string(id), "kind": .string(userID == user["id"].text ? "self" : "direct"),
+                "id": .string(id), "kind": .string(ownConversation ? "self" : "direct"),
                 "title": .string(person.firstText("displayName", "username")), "peer": person,
-                "members": .array([user, person]),
+                "members": .array(ownConversation ? [user] : [user, person]),
             ])
             try store.save([value], collection: "conversations", namespace: ns)
             return value
@@ -175,8 +200,11 @@ extension IMSession {
         guard UUID(uuidString: userID) != nil else {
             throw SessionError.invalidInstance
         }
-        if let existing = try store.list("conversations", namespace: ns).first(where: {
-            $0["kind"].text == "direct"
+        if !viaUsername, let existing = try store.list("conversations", namespace: ns).first(where: {
+            if ownConversation {
+                return $0["kind"].text == "self"
+            }
+            return $0["kind"].text == "direct"
                 && ($0["peer"]["id"].text == userID || $0["peerId"].text == userID
                     || $0["members"].list.contains {
                         $0["id"].text == userID || $0["userId"].text == userID
@@ -184,7 +212,8 @@ extension IMSession {
         }) {
             return existing.setting("peer", person)
         }
-        let key = "direct:" + userID
+        // Older pending self-chat operations were stored under this key.
+        let key = (viaUsername ? "direct-username:" : "direct:") + userID
         let pending = try store.list("conversation-open-outbox", namespace: ns).first {
             $0["id"].text == key
         }
@@ -192,13 +221,17 @@ extension IMSession {
             pending
             ?? .object([
                 "id": .string(key), "requestId": .string(UUID().uuidString),
-                "kind": .string(userID == user["id"].text ? "self" : "direct"),
-                "memberIds": .array([.string(userID)]),
+                "kind": .string(ownConversation ? "self" : "direct"),
+                "memberIds": .array(ownConversation ? [] : [.string(userID)]),
             ])
         try store.save([operation], collection: "conversation-open-outbox", namespace: ns)
-        let value = try await action("conversations", body: operation.fields.filter {
+        var request = operation.fields.filter {
             $0.key != "id"
-        })
+        }
+        if viaUsername {
+            request["viaUsername"] = .bool(true)
+        }
+        let value = try await action("conversations", body: request)
         guard namespace == ns, !value["id"].text.isEmpty else {
             throw SessionError.noInstance
         }

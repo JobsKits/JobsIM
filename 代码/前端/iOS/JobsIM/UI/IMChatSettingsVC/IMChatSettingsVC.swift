@@ -18,6 +18,9 @@ final class IMChatSettingsVC: IMBaseVC {
     private let conversationID: String
     private let recoverDrafts: (() -> Void)?
     private var relationship: IMJSON = .null
+    private var isOwnChat: Bool {
+        user["id"] == session.user["id"]
+    }
     private lazy var scroll = UIScrollView.jobsMake {
         view in
         view.byAlwaysBounceVertical(true)
@@ -73,10 +76,13 @@ final class IMChatSettingsVC: IMBaseVC {
         scroll.byAddTo(content) {
             $0.edges.equalToSuperview()
         }
-        for button in [star, block, remove] {
-            button.byEnabled(false)
+        stack.byAddArrangedSubview(profile)
+        if !isOwnChat {
+            for button in [star, block, remove] {
+                button.byEnabled(false)
+            }
+            stack.byAddArrangedSubviews([star, block, remove, report, reload])
         }
-        stack.byAddArrangedSubviews([profile, star, block, remove, report, reload])
         if recoverDrafts != nil {
             stack.byAddArrangedSubview(recover)
         }
@@ -92,7 +98,9 @@ final class IMChatSettingsVC: IMBaseVC {
     }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        reloadRelationship()
+        if !isOwnChat {
+            reloadRelationship()
+        }
     }
     private func reloadRelationship() {
         let original = session.namespace

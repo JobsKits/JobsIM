@@ -15,7 +15,7 @@ export type DeletionCredential = { password?: string; recoveryCode?: string; otp
 export type DataRightsProof = { proof: string; deletionId: string; requestVersion: string; purpose: "query" | "cancel"; expiresAt: string; restoreEpoch: string };
 export function deletionFailure(code = "ACCOUNT_DELETION_PROTOCOL_INVALID"): never { throw new SyncProtocolError(code); }
 export const deletionNonce = (value: unknown): value is string => typeof value === "string" && value.length >= 8 && value.length <= 128 && !/[\r\n\0]/.test(value);
-export function deletionUsername(value: string) { const name = value.trim().toLowerCase(); if (!/^[a-z0-9_]{3,32}$/.test(name)) deletionFailure("ACCOUNT_DELETION_PROOF_INVALID"); return name; }
+export function deletionUsername(value: string) { const name = value.trim(); if (!/^[A-Za-z0-9_]{3,32}$/.test(name)) deletionFailure("ACCOUNT_DELETION_PROOF_INVALID"); return name; }
 export function deletionCredential(raw: DeletionCredential, original = false): DeletionCredential {
   const password = raw.password?.normalize("NFC"), recoveryCode = raw.recoveryCode, otp = raw.otp;
   if (!!password === !!recoveryCode || original && !password || password && new TextEncoder().encode(password).length > 512 || recoveryCode && recoveryCode.length > 128 || otp && !/^\d{6}$/.test(otp)) deletionFailure("ACCOUNT_DELETION_PROOF_INVALID");

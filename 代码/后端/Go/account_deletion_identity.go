@@ -247,9 +247,14 @@ func (a *App) identityDeletionStageInternal(w http.ResponseWriter, r *http.Reque
 		return fail(409, "DELETION_NOT_QUALIFIED", "Identity no longer owns this deletion")
 	}
 	if g.State == "completed" {
+		if err = clearAccountContactBindings(r.Context(), tx, d.User); err != nil {
+			return err
+		}
+		if err = clearAccountProfileContactDetails(r.Context(), tx, d.User); err != nil {
+			return err
+		}
 		for _, sql := range []string{
 			`UPDATE auth.users SET password_hash='',display_name='',admin=false,state='tombstoned',recovery_state='recovery_required' WHERE id=$1`,
-			`DELETE FROM auth.contact_bindings WHERE user_id=$1`,
 			`UPDATE auth.recovery_code_batches SET active=false WHERE user_id=$1`,
 			`UPDATE auth.mfa_factors SET secret_ciphertext=decode('','hex'),revoked_at=COALESCE(revoked_at,now()) WHERE user_id=$1`,
 			`UPDATE auth.password_changes SET replacement_hash_ciphertext=decode('','hex'),state=CASE WHEN state IN('prepared','committed') THEN 'retired' ELSE state END WHERE user_id=$1`,

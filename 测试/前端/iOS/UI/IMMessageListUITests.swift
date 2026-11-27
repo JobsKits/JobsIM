@@ -10,6 +10,71 @@ import XCTest
 @MainActor
 final class IMMessageListUITests: XCTestCase {
 
+    func testNativeColdOfflineHistoryUsesPreviouslyAuthenticatedProfile() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let run = environment["JOBS_IM_SELF_STATE_RUN"], UUID(uuidString: run) != nil else {
+            throw XCTSkip("An isolated HTTPS fixture must authenticate and synchronize before this test.")
+        }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-profile", "s2-" + run, "--language", "zh-Hans", "--theme", "light"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "0"
+        app.launch()
+        defer { app.terminate() }
+
+        let messages = app.tabBars.buttons["消息"]
+        XCTAssertTrue(messages.waitForExistence(timeout: 8))
+        messages.tap()
+        let conversation = app.tables.cells.matching(NSPredicate(format: "label CONTAINS %@", "Native S2 controls")).firstMatch
+        XCTAssertTrue(conversation.waitForExistence(timeout: 5))
+        let failedNote = app.staticTexts["messages.connectionStatus"]
+        let failed = NSPredicate(format: "label == %@", "连接失败")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: failed, object: failedNote)], timeout: 18), .completed)
+        XCTAssertTrue(app.buttons["messages.retryConnection"].isHittable)
+        conversation.tap()
+
+        let persistentMessage = app.staticTexts["Visible iOS S2 source"]
+        XCTAssertTrue(persistentMessage.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["chat.connectionStatus"].label, "连接失败")
+        app.buttons["chat.retryConnection"].tap()
+        let connecting = NSPredicate(format: "label == %@", "连接中…")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: connecting, object: app.staticTexts["chat.connectionStatus"])], timeout: 5), .completed)
+        XCTAssertTrue(persistentMessage.isHittable)
+        if environment["JOBS_IM_EXPECT_RECONNECT"] == "1" {
+            print("COLD_HISTORY_RETRY_CONFIRMED")
+            XCTAssertTrue(app.staticTexts["chat.connectionStatus"].waitForNonExistence(timeout: 45))
+            XCTAssertTrue(persistentMessage.isHittable)
+        }
+    }
+
+    func testDemoChatRetainsHistoryAcrossBackgroundAndReturn() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "dark"]
+        app.launch()
+        defer { app.terminate() }
+
+        let conversation = app.tables.cells["conversation.lin"]
+        XCTAssertTrue(conversation.waitForExistence(timeout: 10))
+        conversation.tap()
+        let message = app.staticTexts["那就沿着河边慢慢走吧。"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(message.isHittable)
+        let messagePosition = message.frame.midY
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(message.isHittable)
+
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        XCTAssertTrue(app.textFields["写一条消息…"].waitForExistence(timeout: 5))
+        XCTAssertTrue(message.isHittable)
+        XCTAssertEqual(message.frame.midY, messagePosition, accuracy: 3)
+    }
+
     func testSavedPaginationAndExactSearchSource() {
         continueAfterFailure = false
         let app = XCUIApplication()

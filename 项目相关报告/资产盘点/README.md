@@ -8,11 +8,24 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
-- [一、五端当前基线](#jobs-toc-heading-2)
-- [二、默认值、存储与生命周期](#jobs-toc-heading-3)
-- [三、功能入口与跨端行为盘点](#jobs-toc-heading-4)
+  - [2026-11-26 iOS 首页、设置与资料](#ios-home-settings-profile-20261126)
+  - [2026-11-26 iOS 联系人、资料与聊天交互](#ios-contact-chat-refinement-20261126)
+  - [2026-11-27 基础版 iOS 交互与调试入口](#ios-foundation-ux-20261127)
+  - [2026-11-27 基础版 iOS 聊天时间线、恢复与导航](#ios-chat-timeline-20261127)
+  - [2026-11-27 基础版 iOS 离线访问、档案和设置](#ios-offline-profile-settings-20261127)
+  - [2026-11-27 基础版 iOS 联系人、头像和 Tab](#ios-contacts-avatar-tabs-20261127)
+  - [2026-11-27 基础版 iOS 消息、档案与头像一致性](#ios-profile-contact-avatar-20261127)
+  - [2026-11-27 基础版 iOS 聊天输入栏与面板](#ios-chat-composer-panels-20261127)
+  - [2026-11-27 基础版 iOS 档案、消息与语音调整](#ios-polish-voice-20261127)
+  - [2026-11-27 iOS 语音硬件与运行时诊断](#ios-audio-hardware-lifecycle-20261127)
+  - [2026-11-27 iOS 档案、导航图标与隐藏会话](#ios-profile-tabs-hidden-assets-20261127)
+- [一、五端当前基线](#jobs-toc-heading-13)
+- [二、默认值、存储与生命周期](#jobs-toc-heading-14)
+- [三、功能入口与跨端行为盘点](#jobs-toc-heading-15)
+  - [3.1、前台实时同步与弱网恢复](#foreground-live-sync)
+  - [3.2、学术服务平台接入基线](#host-chat-inventory)
 - [四、第一阶段最短补齐切片](#phase-one-slices)
-- [五、平台验证缺口与维护规则](#jobs-toc-heading-6)
+- [五、平台验证缺口与维护规则](#jobs-toc-heading-19)
 
 </details>
 <!-- jobs-toc:end -->
@@ -29,6 +42,8 @@
 
 当前部署与 Web 视口优先读取[部署需求对照](../测试/部署/20261118-成对部署反部署/README.md)及[手机 H5 验证](../测试/前端/Web/20261118-H5适配/README.md)。此前源码与证据按各自冻结输入解释。
 
+<span id="ios-oc-jobsim-layout"></span>独立 iOS 工程的「消息」与聊天页采用 Jobs 自有 Objective-C Demo 的布局。消息列表使用紧凑会话行、单行摘要、右侧时间和从文字列起始的分割线，通过原生下拉控件重新同步。聊天页显示居中会话名、发送者、左右气泡、时间及底部输入区。三 Tab 的导航、搜索／过滤、附件和已保存草稿沿用产品入口。正式账号从会话投影和获权成员资料读取内容，Debug 的 `--demo` 沿用独立样例空间。
+
 iOS认证默认背景已随包放入[AuthBackground.jpg](../../代码/前端/iOS/JobsIM/Resource/AuthMedia/AuthBackground.jpg)，James Wheeler的2017年[Pexels原片](https://www.pexels.com/photo/lake-and-mountain-417074/)，来源及CC0记录见[Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Pexels-james-wheeler-417074.jpg)。iconfont未找到适用整幅背景后采用该可追溯照片；JPEG 4226×2847、SHA1 `68404a772e167a8232dfa6489760206b9b3dfcf1`与原件一致，已查看主体。运行本地ImageIO最长边1600缩采样，不请求外链；源码支持打包视频但本次未交付或实播视频。
 
 MacOS部署／反部署选择器与后台网页菜单使用备用屏全屏重绘；Esc收起、回车重开保留服务，Ctrl+C显式传中断标记并沿原控制器收尾。界面状态只属当前控制器进程，不持久化；旧运行会话不会热载入新函数。[菜单缩放专项](../测试/部署/MacOS/20261118-终端菜单缩放/README.md)已验两份入口14组真实PTY／resize与按键，终端图形拖拽仍待核；未重启用户服务，也未重跑数据库部署集成。
@@ -39,19 +54,35 @@ MacOS部署／反部署选择器与后台网页菜单使用备用屏全屏重绘
 
 | 端／入口 | 当前行为、默认与生命周期 | 持久化／差异与源码 | 实际验证及待核 |
 | --- | --- | --- | --- |
+| Web／CLI 与运行入口的本地 HTTPS | 六系统本地部署继续发布实际局域网 HTTPS。宿主隔离调试、Web 开发与预览使用回环 HTTPS。CLI 使用 HTTPS 连接。 | 部署实例复用工程外公开 CA，浏览器信任由用户导入。Web 开发／预览重用实例服务证书或指定回环证书。 [信任及操作](../../部署/README.md#local-browser-trust) · [Web 配置](../../代码/前端/Web/vite.config.ts) · [网关入口](../../代码/后端/Go/cmd/jobsimd/main.go) · [CLI 入口](../../代码/前端/CLI/cmd/jobsim/main.go) | MacOS 上以临时 CA 严格验证 Vite 开发／预览及 HTTPS 代理，请求普通 HTTP 和缺证书配置被拒。Go 网关及 CLI 编译并核对 HTTP 拒绝。MacOS／Linux Shell 和 Windows PowerShell 通过语法检查。各目标机手动导入浏览器信任及同网真机操作另验。 |
 | iOS当前UI→认证／三Tab | 无有效会话进AppDoor，联系人／消息／当前账户三Tab；收藏／设置归中心。默认图片背景、18／14／12pt层级、居中标题、描边输入、双密码眼睛、毛玻璃中卡与实色侧栏；右上齿轮推独立登录设置 | [AuthVC](../../代码/前端/iOS/JobsIM/UI/IMAuthVC/README.md)／[AuthSettingsVC](../../代码/前端/iOS/JobsIM/UI/IMAuthSettingsVC/README.md)；记住默认关闭，仅真实登录且原profile／UID／username匹配后Keychain保存，取消即忘记、不自动提交；completed注销按UID清理历史用户名记录，旧无UID记录只兼容原注销单的已核用户名，其它账户保留；换连接清旧输入／OTP／请求签名，演示密码仅RAM。视频离页／后台／减少动态效果暂停 | [unit5](../测试/前端/iOS/20261118-UI整改/Shared/unit-tests-5.log)118／118 PASS；[UI20](../测试/前端/iOS/20261118-UI整改/Shared/ui-tests-20.log)同候选4／4 PASS，覆盖当前卡片禁手滑／眼睛与记住按钮44pt／Next键盘、独立设置与浮标退出。旧UI16十方法独立保留；device-build-9已构建验签、手机断连安装未成；机上device-build-7安装启动与60.284秒同PID证据保留；视频实播／完整真机操作待核 |
+| 注册校验与 iOS 全局设置 | 注册时显示并校验现行密码规则，输入过程中更新反馈。iOS 设置保留分组，独立进入主题及语言。当无可信实例或预检失败时提供登录设置、服务器连接和演示入口，确认健康后隐藏登录设置区。已登录基本设置的服务器地址仅 Debug 可见。 | 主题及语言沿用既有本地偏好和画面更新。注册反馈在受控认证流程内显示，iOS 使用移植自本人 Demo 的 [JobsDialogBox](../../代码/前端/iOS/JobsIM/UI/Factories/JobsDialogBox/JobsDialogBox.swift)，相关入口见 [AuthVC](../../代码/前端/iOS/JobsIM/UI/IMAuthVC/README.md)、[SettingsVC](../../代码/前端/iOS/JobsIM/UI/IMSettingsVC/IMSettingsVC.swift)及[语言页](../../代码/前端/iOS/JobsIM/UI/IMLanguageSettingsVC/IMLanguageSettingsVC.swift)。 | iOS App 构建及隔离 iPhone 17 Pro 模拟器的密码、HTTPS 规范化 XCTest 2/2 和界面测试 4/4。已核对独立主题与语言、英语返回标题及重启保持。实体设备另行验收。 |
+| 前端先部署后构建、连接地址与历史 | 原生已存地址优先，未保存时取本轮构建公开收据。无有效初值时空白聚焦出现可编辑的 `http://`。验证使用严格 HTTPS，已成功验证和确认的实际地址去重最近优先，历史与导入只回填草稿。Web 保持 API、会话及历史按页面来源隔离。 | 正常构建校验含显式端口的公开 `frontend-build.json`，隔离入口可显式放行。公开 CA 仅用于支持的局域网调试包，原有 CA、指纹和实例检查继续生效。见 [iOS](../../代码/前端/iOS/Scripts/EmbedDeployment.rb)、[Android](../../代码/前端/Android/app/build.gradle.kts)、[HarmonyOS](../../测试/前端/HarmonyOS/运行测试.command/运行测试.command)、[Web](../../代码/前端/Web/Scripts/FrontendBuildReceipt.mjs)。 | iOS 构建阶段复验缺收据、真实 HTTPS 显式端口、Debug 公开 CA、Release 拒绝 Debug 收据和夹带私钥拒绝。隔离 iOS 模拟器核对空草稿聚焦与清除、已配置地址恢复，以及旧候选使用本人 Demo 的 JobsDialogBox 回填历史地址。当前 iOS 历史触发见服务器连接表单布局。Android 构建 Debug APK，JVM 55/55，校验 Gradle 前置门禁、显式放行及 Release 无调试 CA。在独立 API 37 模拟器确认构建地址与公开 CA 指纹、空白聚焦、经临时 ADB 转发执行严格 HTTPS 实例检查、只保存实际 HTTPS 地址及点选回填。HarmonyOS 生成带公开 CA 的无签名 HAP，核验只含所需字段，线上收据快照未带入 CA。现有入口和直接 Hvigor 构建均核对无收据拒绝及显式放行。Web TypeScript、生产构建及实际 Chrome 夹具通过，覆盖空白聚焦、严格 HTTPS 目标、同源启动、失败不记入历史、回填及站点隔离。HarmonyOS 设备交互及各端实体设备仍待单独验证。 |
+| CLI 消费健康部署收据 | 正常构建读取公开收据，可附局域网 Debug 公开 CA。运行时使用内置地址时比对严格 TLS 后的部署 ID，仍可显式指定服务器。 | [CLI 构建入口](../../代码/前端/CLI/Scripts/Build.py/README.md)，独立开发可显式生成无预填地址的包。 | 本机隔离 HTTPS 验证内置地址、错误身份拒绝及 CA 范围，Go 回归通过 137 项，2 项专用环境用例跳过。 |
+| 六系统先部署并输出端口，证书专用可选辅助 | 本地调试用可达的私有局域网，回环用于内部服务，正式上线采用公信 HTTPS。健康后明确输出目标 HTTPS 与公开前端构建收据。证书辅助穿透需独立确认，只发布当前公开 CA，Cloudflare 业务穿透在健康成功后另行确认。 | 前端配置来自本次部署结果，详见[部署入口](../../部署/README.md)。公开 CA 隔离入口与同源资源网关位于 [Go 后端](../../代码/后端/Go)，关闭会话时回收当前辅助入口。 | Go 56 个测试文件通过，覆盖证书专用路由和后端同源边界。MacOS 配对安全夹具 94/94、四个 Linux 发行版脚本的宿主隔离夹具 110/110、Windows 的宿主 PowerShell 生命周期测试 47/47。配对源通过 12/12 检查。真实 Vite 构建核对 Debug 和上线两个公开收据及归档内容。 MacOS 实际同网隔离部署通过，验证严格 TLS、构建收据、两个静态资源、双账号注册及互通、停止保留。MacOS 正式路径的隔离域名、HTTPS 和双账号链路通过，完整反部署及断点续跑在夹具等待上限内未完成。iOS 真机架构 Debug 使用该收据完成签名构建，核对包内中文地址与公开 CA。终端大字及各降级分支通过 20 项 PTY／重定向检查，Windows 图形终端的实际字形待核对。实际 ngrok／Cloudflare 外部入口未开通，本轮外部端到端及各目标机部署按平台实际证据补记。 |
+| 登录设置与离线入口 → 服务器连接 | 历史候选的原生连接页显示已存地址或空白。可手填，或通过「导入部署地址」取 `connection.json` 中合法的 HTTPS origin `url`。输入框后的「清除」清空当前草稿，保持到下一次编辑或导入。Web 旧候选在无可用 HTTPS origin 时采用固定回环初值。 | [iOS](../../代码/前端/iOS/JobsIM/UI/IMAuthSettingsVC/IMAuthSettingsVC.swift)／[Android](../../代码/前端/Android/app/src/main/java/com/jobs/im/MainActivity.kt)／[HarmonyOS](../../代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)／[Web](../../代码/前端/Web/Src/App.tsx)。导入与清除只操作可编辑草稿，已绑定地址、实例身份和 CA 信任由原验证与确认步骤管理。Web 提交打开目标站点，网页 API 与会话使用当前页面同源。现行行为见前两行。 | Android APK 构建及 55 项 JVM 通过，隔离 API 37 模拟器在飞行模式用系统文件选择器核对有效导入、非法 HTTP／路径、超 64 KiB、取消保留草稿、清除及已存地址／部署 ID／CA 保留。HarmonyOS 应用及测试 HAP 已构建，18 项主机解析断言通过，URL 实现使用替身，签名与设备操作待验。iOS 工作区应用及 XCTest 已构建，隔离 iPhone 18 Pro／iOS 27.2 模拟器通过 [系统文件导入专项](../../测试/前端/iOS/README.md#deployment-address-import-fixture) 1/1，核对首份导入、HTTP 拒绝保留草稿、第二份导入更新主机和端口、重开恢复已存地址。另两项模拟器用例通过空白初值、手工编辑／清除及重开恢复。Web 既有 TypeScript／Vite 构建与 Chrome 夹具覆盖表单、同源 bootstrap 及整页跳转。 |
+| iOS → 服务器连接表单布局 | 登录设置与基础设置共用表单。「导入部署地址」在输入框前。地址输入框点按时有历史才显示，独立下拉箭头已移除。右侧「清除」有前景图标及主题背景。「更多设置」默认收起，伸缩展开后上排等大并列两个证书导入操作，下排单独为移除实例信任。「验证并连接」在页面最后。点按输入区域外收起键盘，同时响应被点按的按钮。 | [连接控制器](../../代码/前端/iOS/JobsIM/UI/IMAuthSettingsVC/IMAuthSettingsVC.swift)及[用法](../../代码/前端/iOS/JobsIM/UI/IMAuthSettingsVC/README.md)。展开状态属于当前页面。清除、导入及选择历史只更新草稿。地址和历史在实例验证并确认后保存，证书按原实例信任流程管理。 | iPhone 13／iOS 27.2 隔离模拟器构建通过。原生 UI 通过中英及深浅外观的更多设置、两个等大证书入口、连接置底、空白／已存地址、输入框触发历史及选择回填。该轮日志未发现相关自动布局约束警告。系统文件选择器首次未定位 Files 元素。预热 Files 后，原生复验通过两个有效文件导入、非法文件保留草稿和重开保留实例绑定。合计 6 项定向 UI 均取得通过证据，另有 1 项注册下限单元测试通过。实体 iPhone 待验。 |
+| 六系统部署发布本轮连接文件 | 严格健康检查通过后，终端显示实际 `connection.json` 路径。部署切换或回退后，文件的 `url` 随重新验真的地址更新。局域网提示可把公开文件传给手机，并单独处理实例 CA。 | [六系统入口](../../部署/README.md#systems)。文件在所选实例目录，保存公开地址与实例信息。连接信任及服务生命周期沿原部署和原生验证流程。 | [MacOS 配对夹具](../../测试/部署/MacOS/反部署安全.mjs/README.md) 78/78，[Windows PowerShell 宿主夹具](../../测试/部署/Windows/生命周期.ps1/README.md) 45/45。[Linux](../../测试/部署/Linux/验证入口.mjs/README.md)在 MacOS 宿主通过 101 项常规检查和另 6 项 Bash 5 伪终端用例。既有 Mac 局域网实例曾通过 CA、IP SAN 与健康接口的实际检查，本轮只读校对其 `connection.json` 地址。本轮脚本的实际部署与实体手机接入待验。 |
+| 六系统同 Wi-Fi 交付连接文件与公开 CA | 显式选择同 Wi-Fi 模式并通过严格健康检查后，现有 HTTPS 网关发布本轮 `connection.json` 与公开 `ca.crt`。终端打印完整下载 URL、本机文件路径及 CA SHA256 指纹。MacOS 还可尝试向唯一符合条件的已配对 iPhone 直传 `部署地址.json` 与 `信任证书.crt`。 | [Go 网关](../../代码/后端/Go/lan_connection.go)、[六系统部署入口](../../部署/README.md#systems)及[MacOS 同网操作](../../部署/MacOS/README.md#wifi-device-debug)。下载随该局域网实例运行。首次浏览器尚无信任时，从部署机按终端路径取两份公开文件。手机导入地址和专用 CA 后主动核对指纹并验证。 | 隔离 Go HTTPS 网关实测发布门禁、两条下载及公开 CA 内容，55 个 Go 测试文件通过。MacOS 两份脚本各通过 39 项安全夹具和 12 项直传分支检查。此前的直传辅助函数实测向已配对实体 iPhone 写入并读回两份公开文件。Linux Bash 108/108、Windows PowerShell 46/46 均为 MacOS 宿主隔离检查。Windows 与 Linux 的目标机部署，以及实体 iPhone 的浏览器下载、应用内导入及连接待验。 |
+| MacOS iPhone 直传旧件清理 | 两份中文名的新文件复制并读回验真后，尝试用已装 `ios-deploy` 逐个移除本实例可核对的旧交付。 | [MacOS 同网说明](../../部署/MacOS/README.md#wifi-device-debug)。旧文件对须来自脚本生成目录并通过连接收据与 CA 核对，旧目录清空后才可移除。根目录旧 `connection.json` 须逐字节等于本轮实例描述才清理。工具、归属或内容核对失败时保留并报告。 | 两份中文名文件此前已在已配对实体 iPhone 上写入并读回核对。成对脚本的完整隔离检查 82/82，含最终清理定向检查 4/4，覆盖两个旧文件的精确路径读回与保留分支。实体设备清理、App 重装后的文件状态及完整再部署待验。 |
+| MacOS 同网运行时补送 iPhone 资料 | App 晚安装／重装或设备晚连／重连时，当前同网会话后台核对并补送缺失资料。运行菜单和 `sync-iphone` 可主动请求补送。 | [MacOS 同网说明](../../部署/MacOS/README.md#wifi-device-debug)。补送任务由本轮控制器管理，保持后端运行。相同当前容器中内容已核对的资料直接复用。 | 修前实测旧会话有成功直传记录，App 重装后当前文件容器为空。MacOS 成对脚本全套隔离检查 88/88，源码输入一致，最终补送专项 16/16，覆盖容器替换、菜单及独立动作。独立动作实际检查进程归属，严格 HTTPS 探针使用替身。已有网关停止时，实体环境中的 `sync-iphone` 实际拒绝发送。实体 iPhone 重连或重装后收到补送仍待验。 |
+| MacOS 同网 iOS 调试证书校验码 | Mac 终端同时显示完整 SHA256 和六位局域网调试校验码。iOS Debug 在用户选择 CA 文件且地址为带明确端口的私有 IPv4 HTTPS origin 时可用短码。 | [iOS 登录设置](../../代码/前端/iOS/JobsIM/UI/IMAuthSettingsVC/README.md)及[MacOS 同网说明](../../部署/MacOS/README.md#wifi-device-debug)。确认页显示完整 SHA256，调试信任按 origin 单独保存完整指纹。Debug 采用该 origin 明确保存的调试记录，随后以完整指纹确认会改用正式记录并清除调试记录。Release 使用正式档案。TLS 与实例验证沿原流程。 | 宿主 Swift Debug 与优化 Release 的信任逻辑检查通过，覆盖错误码和旧调试档案隔离。iOS 27.2 独立模拟器定向 XCTest 在 Debug 和优化 Release 各通过 2/2。Release 仅通过本轮构建参数排除两个依赖 Debug 专用接口的既有测试源文件。iPhoneOS Debug 设备包构建及严格深度验签通过，已核对包内六位码提示及描述文件覆盖当前配对手机。实体设备安装和联调待验。 |
 | iOS认证卡片／设置当前交互合同 | 卡片禁用户上下拖动／惯性回弹，保键盘程序避让；实色侧轨18pt、登录／注册副说明统一Jobs荣誉出品；记住圆／眼睛视觉18～20pt、触控至少44×44pt；客户端无OTP自选，验证码仅服务端挑战驱动；重新验证在登录设置，卡片不放技术恢复／帮助展开 | [AuthVC](../../代码/前端/iOS/JobsIM/UI/IMAuthVC/README.md)／[AuthSettingsVC](../../代码/前端/iOS/JobsIM/UI/IMAuthSettingsVC/README.md)；无新增密码落盘或自动提交；原证明可用时内部核对，缺失时由设置唯一重新验证按未决类型进入IMPasswordChangeVC／IMAccountDeletionVC的verificationOnly模式（默认false，正常账户操作不变），人话验证身份／继续、只check原结果，原绑定／nonce和身份围栏保持、404不自动新建，切连接清挑战 | 冻结build-31及118单元通过，含5项MFA契约反例；UI20同候选4／4中Auth方法覆盖禁手滑、图标44pt触控、用户名→密码→确认密码Next与键盘可见性、唯一设置入口。退出注册、材料真实画布及真实Mac登录亦通过；[附件](../测试/前端/iOS/20261118-UI整改/Shared/ui-tests-20-attachments/manifest.json)已导出。UI20深浅登录／注册、玻璃／输入边框／小图标／Jobs荣誉出品和唯一设置入口已目视核对；禁手滑／Next／44pt来自交互断言。真实管理员MFA及未决改密／注销验证链UI仍待核，不能以按钮存在替代；UI19触控高失败原件保留 |
-| iOS联系人→聊天／资料／草稿 | 滚动搜索、新朋友／群／星标、🌟A～Z#，独立添加／搜索；点人直聊隐藏Tab、非输入点击收键盘，长按头像进获权资料；消息按本人／类型提供编辑与撤回 | IMContactsVC／IMChatVC／[消息服务](../../代码/前端/iOS/JobsIM/Services/IMMessageEditingService/IMMessageEditingService.swift)；星标默认空，contact-stars按namespace保存；保存的是原输入草稿并可恢复，撤回原文只RAM回填；未知撤回固定ID／版本 | build-22的UI16同候选10／10中覆盖三Tab／键盘、block保好友／删除取消、长按头像、撤回保存／恢复草稿、主题返回；真实Mac联系人与昵称聊天恢复、聊天隐藏Tab／浮标退出通过。真实索引全边界、全部权限操作／长翻译及完整iPhone交互仍按专项待核；UI11～15原失败保留 |
+| iOS → 登录输入显隐与收键盘 | 密码及确认密码默认掩码，闭眼表示掩码，睁眼表示明文。专用演示预填沿既有明文展示。点按输入区域外收起键盘，与按钮响应同次完成。 | [认证控制器](../../代码/前端/iOS/JobsIM/UI/IMAuthVC/IMAuthVC.swift)及[认证用法](../../代码/前端/iOS/JobsIM/UI/IMAuthVC/README.md)。显隐与焦点为页面交互状态，密码保留方式沿用原凭据流程。 | iPhone 13／iOS 27.2 隔离模拟器中，[认证 UI](../../测试/前端/iOS/UI/IMUITests.swift)复验通过，覆盖标题区域收起键盘、密码显隐、记住密码触控及 Next／Done。首次断言把 44 pt 控件读成 43.99999999999994，复验按子像素容差比较。实体 iPhone 待验。 |
+| 注册 → 受控本地与正式密码下限 | 注册默认至少 15 个 Unicode 标量，只有服务端显式允许的受控本地测试或专用演示实例允许 4。iOS 只采用验真实例启动信息宣告的下限，缺声明时按 15。恢复、更换密码及公网注册、密码登录使用 15。 | [iOS 认证](../../代码/前端/iOS/JobsIM/UI/IMAuthVC/IMAuthVC.swift)、[Go 服务端](../../代码/后端/Go)及[密码合同](../../需求/IM需求明细表.md/IM需求明细表.md#local-account-contract)。在原密码规范和实例认证流程上校验，账号凭据仍按现行哈希、Keychain 与实例范围处理。 | 真实严格 HTTPS 和隔离 PostgreSQL 验证本地声明 4、3 被拒、4 可注册及登录。切回默认策略后声明 15，拒绝 4 的注册及登录，15 的注册成功。Go 全量测试命令通过，启动门禁覆盖回环、局域网和演示允许，公网或发布地址不匹配时维持 15。iOS 注册输入的 Unicode 和服务端长度下限测试在隔离模拟器通过。六系统成对脚本通过宿主语法检查，其它目标系统的真实部署及公网链路待验。 |
+| iOS联系人→聊天／资料／草稿 | 固定搜索紧贴导航栏，添加朋友在导航栏右上。保留新的朋友、群聊、星标朋友与 🌟A～Z# 索引。点联系人进入独占聊天，点输入区域外收键盘，长按头像打开获权资料。消息按本人和类型提供编辑与撤回。 | IMContactsVC／IMChatVC／[消息服务](../../代码/前端/iOS/JobsIM/Services/IMMessageEditingService/IMMessageEditingService.swift)。星标默认空，`contact-stars` 按命名空间保存。保存的是可恢复的原输入草稿，撤回原文只在内存回填，未知撤回固定原 ID 和版本。 | 历史 build-22 的 UI16 同候选 10/10，覆盖三 Tab、键盘、拉黑仍保留好友、删除取消、长按头像、撤回及恢复草稿、主题返回。历史隔离 Mac 实例通过联系人与昵称聊天恢复、聊天隐藏 Tab 及浮标退出。旧 UI11～15 失败保留各自范围。新导航、搜索和焦点以[本轮盘点](#ios-contact-chat-refinement-20261126)为准。 |
+| iOS 消息→会话列表／聊天→用户头像 | 既有消息 Tab 打开会话列表，默认显示全部会话。下拉触发原同步。点会话进入聊天独占页，录入区随键盘避让。头像默认显示随包 Logo，获权后读取静态图或多帧 GIF，原图失败时尝试静态缩略图 | [会话列表](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift)／[会话行](../../代码/前端/iOS/JobsIM/UI/IMConversationCell/IMConversationCell.swift)／[聊天页](../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift)／[消息行](../../代码/前端/iOS/JobsIM/UI/IMMessageCell/IMMessageCell.swift)／[头像视图](../../代码/前端/iOS/JobsIM/UI/IMAvatarView/IMAvatarView.swift)。界面调整沿用现有主题、业务存储和鉴权。GIF 随窗口及应用活动状态启停，减少动态效果时显示首帧，复用或账号切换隔离旧图 | 2026-11-25 使用 Xcode 27.2 构建并在 iPhone 17／iOS 27.2 模拟器安装。`OCJobsIMLayout-Acceptance.xcresult` 中四项通过，覆盖[浅深色消息列表及下拉、聊天标题和输入区、键盘收起、长按头像](../../测试/前端/iOS/UI/IMUITests.swift)以及[静态 PNG 和 GIF 帧时长解码](../../测试/前端/iOS/IMCompletionTests.swift)。真机和正式环境的 GIF 上传到播放链路待验。 |
 | iOS联系人同步→权威快照／刷新 | 同步通知合并刷新，不取消正在执行的自身请求；snapshot不可安装仍严格拒绝，以新请求ID正常重试并兼容旧磁盘不可安装状态，不把redacted数据当完整联系人 | [IMContactsRefresh](../../代码/前端/iOS/JobsIM/Services/IMContactsRefresh/IMContactsRefresh.swift)／[IMSession](../../代码/前端/iOS/JobsIM/Services/IMSession/IMSession.swift)与IMAuthoritativeSync；刷新任务随页面生命周期取消，迟到结果仍按namespace／家族围栏；持久原快照状态只在权威安装条件满足后推进 | 后端snapshot最小SQL已过有效修前红→绿及真实schema2 9请求/page17 installable与两好友核验；客户端6同步／2标题方法随当前118单元通过，UI20真实Mac联系人、消息和昵称单聊再次通过；旧113／UI16按原冻结范围保留。严格不可安装门禁保留，既有30方法不冒称SQL后全部重跑；全部历史规模／断电场景未外推 |
 | iOS账户／举报材料 | 切换保原账号凭据／数据，目标当前GET me核验后发布；只上传显式选择，10文件／50消息、图片20MiB／视频64MiB，未知沿原单 | IMAccountUIService／IMReportCompositionService；选择悬置标志、非秘密绑定及Keychain整对分管；ReportDrafts／ReportOutbox按namespace私有，固定8字段上传，注销按登记空间精确清理拒晚写 | 后端资料／GIF／控制面／HTTPS限[各冻结切片](../测试/前端/iOS/20261118-资料与原生演示/Backend/README.md)，snapshot增量另列。UI20系统选图私有副本、可见MIME／大小、实际预览渲染／完成、滑删／重选及本地演示提交通过；正式官方后台真实上传／未知结果恢复全链不以本地模拟成功替代。Web42浏览器组／16协议保持其原输入 |
 | iOS举报材料→私有预览 | 系统选中后先在回调有效期内复制至私有目录；材料行按字体最小88pt避免文件名／MIME／大小裁剪，原生QuickLook置于IMBaseVC导航并提供明确完成按钮 | [Composer](../../代码/前端/iOS/JobsIM/UI/IMReportComposerVC/IMReportComposerVC.swift)／[MediaPreviewVC](../../代码/前端/iOS/JobsIM/UI/IMReportComposerVC/IMReportMediaPreviewVC.swift)；仅所选私有原件，完成返回不提交／不删除，namespace／floor围栏和原单责任保持 | [UI20](../测试/前端/iOS/20261118-UI整改/Shared/ui-tests-20.log)同候选4／4中材料方法PASS：实际PHPicker私有副本、文件名／MIME／大小、真实预览画布、横排完成、滑删／重选与本地演示提交，见[附件](../测试/前端/iOS/20261118-UI整改/Shared/ui-tests-20-attachments/manifest.json)。旧UI16保留原容器／操作证据，不充当真实官方受理或视频格式全覆盖 |
-| iOS档案→头像设置 | 点本人头像进入设置，去静态头像／refresh重复按钮；显示实际注册时间、UID、邮箱／手机号状态，可改昵称／签名，保存最末；他人仅获权字段只读 | [ProfileVC](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)／IMProfileEditingService／IMAvatarService与IMAvatarLoader；UID／createdAt不由客户端改，contactBindings四态不造验证，签名≤200码点；静态／GIF主件、静态预览、帧预算及授权缓存隔离，namespace／family变化拒旧回包 | UI16本人资料／头像设置入口／统一空态及保存按钮完整可见边界通过；后端专项真实下载Go DecodeAll已验GIF帧／延时／loop／512主件，见[资料专项](../测试/前端/iOS/20261118-资料与原生演示/Backend/README.md)。完整iPhone头像上传／播放、实际编辑资料的全生命周期仍需另验 |
+| iOS 档案与头像设置 | 档案显示实际注册时间、UID、邮箱及手机号绑定状态。可编辑用户名、昵称和签名，确认离页后自动提交。他人档案只显示获权的只读字段。头像与设置入口在个人中心首页。 | [ProfileVC](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)／IMProfileEditingService／IMAvatarService 与 IMAvatarLoader。UID 与创建时间由服务端决定，绑定四态按授权值显示，签名最多 200 个码点。静态图、GIF 主件与缩略图沿用帧预算及鉴权，命名空间或认证家族变化拒绝旧回包。 | 历史 UI16 核对了当时的资料头像入口、统一空态及底部保存按钮。现行离页自动保存见[上一轮盘点](#ios-contact-chat-refinement-20261126)，入口调整见[本轮盘点](#ios-personal-avatar-history-20261126)。[资料专项](../测试/前端/iOS/20261118-资料与原生演示/Backend/README.md) |
 | iOS全动态列表→统一空态／三主题 | 共用UIButton，图片在上、主标题／副标题竖排，点原位重载；所有标准cell与选中态、导航四态／状态栏／返回更多按有效明暗主题 | [IMUI](../../代码/前端/iOS/JobsIM/UI/IMUI/IMUI.swift)／IMEmptyStateCell／IMBaseVC及App-local导航工厂；无新持久设置，沿既有light／dark／system；页面最终显示及trait变化重施，防模板迟到浅色；14处provider同入口 | build-22的UI16同候选10／10覆盖白天／黑夜／跟随系统反复切换、返回个人中心、空态点击及档案边界；此前实际PNG复核确认导航和cell黑白混搭消失。全部新控件已统一公共入口，长翻译／系统辅助字号／其它运行时组合不由这一轮推定通过 |
+| iOS 共用 GK 导航→默认返回 | IMBaseVC 和聊天、群页面使用共用导航入口。iOS 26 起，默认返回及共用主题按钮不显示系统共享玻璃背景，产品标题、语言与自定义动作仍沿用原配置。默认行为随导航项创建生效，无新增持久化 | [IMBaseVC](../../代码/前端/iOS/JobsIM/UI/IMBaseVC/IMBaseVC.swift)／[依赖清单](../../代码/前端/iOS/Podfile.deps) 直接指向 Swift 基础工程 JobsByUIKit | 已核源码与实际依赖路径，JobsByUIKit 模拟器目标构建通过，产品实际界面待验 |
 | iOS登录设置→Mac独立演示／浮标退出 | 默认不开演示；开关确保启动当前Mac专用原生服务／Web与种子非管理员数据，验真后明文预填、用户点登录；界面仅一个可拖环境浮标，点回登录且不自动恢复正式账户 | [Demo服务](../../代码/前端/iOS/JobsIM/Services/IMDemoEnvironmentService/IMDemoEnvironmentService.swift)／IMDemoEnvironmentOverlay及Mac有限控制面；公开描述仅地址／CA，密码只RAM候选、不落普通缓存；专属部署／CA／库与原队列隔离。启动等待核原userID／token／family、档案与操作代次，期间切正式登录则拒迟到启用；浮标位置本轮RAM，旋转／键盘时限可见区；退出悬置当前选择、只恢复连接信息，保正式Keychain与Outbox，不远程清库 | Mac独立双物理PG／NATS／Web、严格CA／同host／部署及普通seed见[后端专项](../测试/前端/iOS/20261118-资料与原生演示/Backend/README.md)；UI20真实Mac开关／明文预填／普通API登录／小林单聊／隐藏Tab／单浮标退出通过。为模拟器连接真实Mac，不冒称iPhone完整网络或GIF播放；UI14／15失败与UI16旧通过保留 |
 | AI查询→项目根.codegraph | 用现有官方CodeGraph构建当前自有源码索引；原README代码地图只作人工职责导航。无常驻watch／daemon，重建为显式动作 | 根codegraph.json及被Git忽略的.codegraph；排除第三方、生成／构建、历史副本和秘密，保留本人测试。索引可重建不存业务状态 | [机器索引报告](../测试/工具/20261118-CodeGraph/README.md)：真实符号／路径／调用查询与最终源码新鲜度分列；Shell／PowerShell不支持，中文测试分类有工具限制，不据no tests found判工程无测试 |
 | iOS工程→磁盘同步目录／iPhone运行 | JobsIM蓝色同步文件夹对应App／Resource／Services／UI；生成器保留既有Pods集成及用户设置。iphoneos启用签名，模拟器设置按SDK隔离 | project.pbxproj／GenerateProject.rb；保持Bundle ID／既有团队，复用有效证书和设备描述文件；正常升级安装，不卸载／不清App数据，无新增业务持久偏好 | [最新成品记录](../测试/前端/iOS/20261118-UI整改/Shared/device-build-9-product.json)对应build-31的185输入0漂移，成品/device-build-9为105文件／56367357字节，构建与strict验签通过；[安装尝试](../测试/前端/iOS/20261118-UI整改/Shared/device-build-9-install.json)因设备断连报CoreDevice 4016，未标安装／启动成功。机上仍为已安装／普通启动的device-build-7，[间隔60.284秒同PID](../测试/前端/iOS/20261118-UI整改/Shared/device-build-7-stability.json)证据保留；完整真机业务另验。旧78Swift／device-build-5保留，模型树不充当Xcode GUI目视 |
 | Web桌面／手机H5入口 | 同一前端与API；触控单栏及返回、横竖屏／安全区、短视口紧凑输入，至少32px可滚动消息区；发送、附件、录音及演示标识保留。捏合保布局，读取按真实可见交集裁剪 | [viewport钩子](../../代码/前端/Web/Src/useVisibleViewport.ts)／[App](../../代码/前端/Web/Src/App.tsx)／[样式](../../代码/前端/Web/Src/styles.css)：监听随挂载建立／卸载清理，仅临时CSS及DOM状态；十语／三主题／字号既有偏好和身份／消息持久协议不变 | [H5固定输入](../测试/前端/Web/20261118-H5适配/README.md)：52触控模拟、22self-state、桌面8及TS／构建通过；原5失败、阅读区2失败及置顶遮挡1失败保留；极短视口实际消息整行的可见范围／遮挡另有门禁。230px为显式夹具，不是物理键盘；真机／麦克风／安全区／真实API待验 |
-| 部署终端→二维码／网页菜单 | 读取当前终端列／行能力；足尺寸用可靠黑白背景格绘码，扫码停留后回车进入fzf；不足或无可靠ANSI时直接打开本轮本地PNG，保留URL／HTML和仅本机标签；非交互输入不等待 | 公共Go二维码及Mac／Linux／Windows调用；只改会话显示，二维码随地址更新／退出失效，不创建业务偏好、不公开本机实例或修改终端Profile | [当前二维码专项](../测试/部署/20261118-终端二维码/README.md)：18真实MacPTY组及Menlo深浅背景逐字解码；Linux／Windows调用与语法分列，原16绿／长URL字体失败保留，不用前轮PNG证明终端显示或真机公网可达 |
+| 部署终端→二维码／网页菜单 | 局域网和有效公网地址在当前终端显示。按实时宽高选用黑白整模块、紧凑半块或无 ANSI 字符图。空间不足给出所需尺寸、完整 URL 与离线备份路径，放大后可在运行菜单重绘。离线备份由用户手动打开，非交互输出仅保留可复制地址与路径 | [公共 Go 编码器](../../部署/公共组件/地址二维码/README.md)及 [六平台部署与反部署入口](../../部署/README.md#systems)，对应 macOS 的 `render_im_qr`、Linux 的 `render_access_qr` 和 Windows 的 `Show-AccessQR`。本轮地址生效后生成，地址变化时重新生成，退出后离线页标记失效。回环只提供本机地址，离线文件按本轮地址写入部署管理的 `AccessQR` 目录 | [2026-11-26 终端二维码验证](../测试/部署/20261118-终端二维码/README.md#terminal-qr-20261126)记录隔离夹具、各平台通过范围及待验项。macOS PTY 24/24，Linux 定向 13/13，Windows 主机隔离 48/48。Linux／Windows 原生终端、实体手机扫码和公网可达性待实测 |
 | 六系统部署／反部署 | MacOS、Windows、Ubuntu、Debian、RockyLinux、AlibabaCloudLinux各有Deployment／Undeployment及成对快捷入口；默认本机，公网另确认。反部署先选保留／清空，清空默认加密备份并独立确认，仅处理可证明归属及未变化的自建文件／进程 | [部署](../../部署/README.md)：原生Go／PostgreSQL双物理集群／NATS，Node仅构建；origin记录created／reused、身份及文件快照，journal／Application/instance.json／Secrets／TLS及原恢复材料默认保留，保护触发时部分完成而非全机恢复 | [本轮对照](../测试/部署/20261118-成对部署反部署/README.md)分别登记Mac实际受控实例、Linux隔离host及Windows主机函数；目标Linux／Windows、全机恢复、独立操作者与真机扫码未验。旧停服／备份测试不能替代反部署符合性 |
 | Web首屏／身份切换、附件失败 | 等待认证锁期间取消由既有report处理；旧身份仍拒绝迟到请求。默认明确发送及原单恢复不变 | [App](../../代码/前端/Web/Src/App.tsx)／[附件事务](../../代码/前端/Web/Src/AttachmentSendStore.ts)：strict IDB失败保原拒绝，仅容忍已结束事务的二次abort；没有新增偏好或持久状态 | [当前回归](../测试/回归/20261118-全项目回归/README.md)：pageerror门禁修前3异常、修后41浏览器组通过，原QuotaExceededError完整保留；真实HTTPS／完整互通另验 |
 | HarmonyOS群设置→成员列表 | 十语成员列表与未知用户占位按当前语言显示；既有语言／主题默认及生命周期保持 | [Strings](../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Strings.ets)增加成员列表十语键，[Index](../../代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)复用unavailableUser；没有新增持久状态 | [当前回归](../测试/回归/20261118-全项目回归/README.md)：认证原44过／1失败→45全过，八host及双HAP；未签名／无设备，不冒充原生显示已验 |
@@ -67,6 +98,14 @@ MacOS部署／反部署选择器与后台网页菜单使用备用屏全屏重绘
 | Web 聊天录音／消息播放续点 | 默认不采集；显式开始、停止预览、另行发送；后台、设备中断及原身份／会话变化停止track。音视频倍速与本地已听／续点，不替代服务端已读；十语三主题 | [录音控制器](../../代码/前端/Web/Src/AudioRecorderController.ts)／[面板](../../代码/前端/Web/Src/AudioRecorderPanel.tsx)、[播放](../../代码/前端/Web/Src/MessagePlayback.tsx)；续点仅白名单metadata，固定namespace／消息／CV／真实字节SHA，最多256；global同严格IDB事务清理所有同scope含archive，forward／演示不持久续点 | [初始16MiB固定候选](../测试/前端/Web/20261117-Web基础音频/README.md)：22纯规则／19 Chrome组、global6／原Outbox10／认证16与TS／私有build通过；合成音轨非真实麦克风，App上传接线为演示夹具，未部署。403撤权残留续点红原件保留，修后已验。当前8MiB的22规则另留证；耐久队列、新nonce与完整新包仍按前表待验，不借本行旧包 |
 | Web API等待刷新／本人改密／注销／群治理 | 普通API在等待已有刷新及access过期续期后核对调用时原身份；同family只更新refreshGeneration可继续，换family拒绝旧body。现有设置、认证前注销及凭码入群入口、十语三主题默认保持 | 无新增持久化；[api.ts](../../代码/前端/Web/Src/api.ts)两处原快照围栏，密码／OTP／proof继续仅RAM；离开页面和身份切换仍走既有取消与迟到拒绝 | [新输入回归](../测试/前端/Web/20261117-原身份等待围栏/README.md)：有效修前失败；群29、认证16、改密22、注销23、导出19浏览器组及TS／私有构建通过，窄屏截图已查看。HTTP是夹具，无真实API；冻结构建不覆盖随后并发的普通迁移源码，最新集成待另验 |
 | 默认实例／工作树搬迁 | [原入口接续](../实现进度/20261116-剩余能力闭环/工作树搬迁/README.md)：本机私有公开ID引用随本地工作树移动，克隆独立；check／status只读，确认与锁后转owner，保旧凭据、原CA与数据 | 四Unix生命周期源与Git忽略已接；跨部署／原根仍在／不安全引用拒绝；Windows该项未接 | MacOS16临时目录检查＋四Unix语法通过；[最新原入口](../实现进度/20261116-剩余能力闭环/最终默认实例/实际原入口-严格HTTPS与产物.json)228当前输入0漂移，新Go与B3包已实际重建运行，严格CA健康／bootstrap／首页／JS／CSS200；双物理PG ID不同，原部署及CA保留、加密备份解密验真，运行资产在实例私有目录，未造生产测试账号 |
+| MacOS／四 Linux 的本地范围与二维码 | 本地子菜单默认仅本机／模拟器，回环直接给 URL 和打开网页菜单。局域网及仍有效的临时公开地址支持扫码 | [MacOS](../../部署/MacOS/README.md) 与 [Linux 平台入口](../../部署/README.md#systems)。回环跳过编码器、扫码文件、提示和菜单，穿透晚退撤下旧码 | [MacOS 配对夹具](../../测试/部署/MacOS/反部署安全.mjs/README.md) 72/72，含真实子进程计时、原失败码 17 与扫码边界。[四 Linux 的 Bash 主机专项](../../测试/部署/Linux/验证入口.mjs/README.md) 64/64，涵盖只供本机无二维码、真实 Bash 计时与退出、LAN 私网 IP 选项及无隧道、Quick 回退、快捷入口。八脚本语法与成对同源核对通过。Linux 目标系统真实部署和手机实测待验。 |
+| Windows 本地范围与二维码 | 本地默认仅本机／模拟器，直接提供回环 HTTPS 与网页菜单。Wi-Fi 真机显式选活动私有 IPv4，菜单无穿透；Quick 独立确认 | [自包含配对源码及操作](../../部署/Windows/README.md)。回环跳过二维码；局域网按实际 IP 签会话证书，沿用实例数据、CA 与基准 TLS。终端及纯文本日志提供 URL 和公开 CA 指纹，收尾回收本轮会话证书 | 双脚本语法及除默认动作外正文一致。MacOS 上运行的 [PowerShell 隔离检查](../../测试/部署/Windows/生命周期.ps1/README.md) 42/42。宿主低于原磁盘保留线，使用一次性夹具提供合成预算，磁盘门禁另测。实际 OpenSSL 签发后按 IP SAN 严格验真，来源 TLS 字节一致。真实 Windows 服务、终端与实体手机待验。 |
+| 六系统部署阶段耗时 | 依赖准备与构建显示阶段名称，在支持的交互终端约每秒更新同一行耗时，实际业务输出按原路径保留。重定向、纯文本终端和日志保留阶段起止与实际结果 | [MacOS](../../部署/MacOS/代码地图/README.md)、[Windows](../../部署/Windows/代码地图/README.md)、[Linux](../../部署/README.md#systems)的部署和反部署成对入口。进度状态限本轮，阶段结束及中断走原退出与清理逻辑 | [MacOS 配对夹具](../../测试/部署/MacOS/反部署安全.mjs/README.md) 78/78，真实伪终端核对无输出时的清行、分段构建输出、失败码 17 和纯文本日志。另在两份入口确认 `Ctrl+C` 退出 130、清除进度行及两种纯文本选项。[隔离原生部署](../../测试/部署/MacOS/成对原生集成.py/README.md)确认依赖检查在同一行从 1 秒刷新到 5 秒，严格 HTTPS、双账号互通及停止数据保留均通过，使用独立实例。[Linux 主机夹具](../../测试/部署/Linux/验证入口.mjs/README.md)在 MacOS Bash 5 通过 106/106，含真实伪终端重绘、分段输出、纯文本与 `Ctrl+C`。[Windows 主机夹具](../../测试/部署/Windows/生命周期.ps1/README.md)在 MacOS PowerShell 通过 45/45，使用控制台缓冲区替身核对仅更新计时行，覆盖后台日志保留、终端缩放降级、连续 HTTPS 试探和纯文本输出。目标 Linux 与原生 Windows 的真实部署和终端待验。 |
+| MacOS 同一 Wi-Fi 真机调试 | 此前的实测候选由双击部署 → 本地部署 → 局域网启动。该轮预设与现行本地调试要求见上表。网关只绑定实际 Wi-Fi 私有 IPv4，双 PG、NATS 和九个 Go 角色仍在回环。健康后日志显示同一 HTTPS 根地址、实例公开 CA 证书及指纹，菜单和离线二维码使用当前地址 | [入口与配置](../../部署/MacOS/README.md#wifi-device-debug)。原实例数据、部署 ID、CA 和基准 TLS 持久保留，原证书缺所选 IP 时签发本轮会话证书。终端停止时回收会话服务并使离线二维码失效 | 两份入口的[隔离夹具](../../测试/部署/MacOS/反部署安全.mjs/README.md)全套 68/68，含 LAN 菜单、纯文本日志与原 CA 会话签发。实际 Wi-Fi 隔离部署通过严格 HTTPS、Web 静态资源、双账号消息及重试。PTY 标题红色加粗、地址绿色加下划线，日志保持纯文本。仅网关监听 LAN，无隧道，配对停止退出 0 后释放监听且保留数据。输入无漂移。默认实例本轮未切换，实体 iPhone 实测待验。 |
+| MacOS Node 工具发现与下载门禁 | 按 `JOBS_IM_NODE`、PATH、受管工具与 Homebrew 稳定入口核对 Node/npm，符合官方目标的候选只注入本轮进程。下载仍核摘要，传输失败后重查目标卷 4 GiB 余量，明确写失败停止重试 | [平台说明](../../部署/MacOS/README.md#environment)及两份自包含脚本。构建工具和诊断归现有用户级目录或本轮私有会话 | [配对隔离夹具](../../测试/部署/MacOS/反部署安全.mjs/README.md) 76/76，覆盖磁盘不足与 curl 56 报写失败时的停止。实际隔离 LAN 的初始 PATH 无 Node，成功复用 Homebrew 稳定入口，无需下载 Node 归档，严格 HTTPS、Web、双账号消息及停机数据保留均通过。 |
+| 部署工具版本来源 | 六系统从后端 `go.mod` 读取 Go 最低版本。MacOS 和 Windows 从 Web `package.json` 读取相应入口的 Node 最低版本。MacOS 原生演示和 Web 环境入口也按清单发现可用工具。Linux 传输失败后重查磁盘空间，明确的本地写失败停止重试 | [部署入口](../../部署/README.md)与[MacOS 环境](../../部署/MacOS/README.md#environment)。依赖锁、受管工具缓存和数据目录沿用各入口的现有位置 | MacOS 当前源码隔离环境以无 Node 的初始 PATH 完成严格 HTTPS、双用户聊天和停止保留。Go、Node 下限读自替换后的清单已通过夹具验证。Windows PowerShell 与 Linux 脚本通过 MacOS 宿主隔离检查，目标系统原生部署待验。 |
+| MacOS 部署的 Go 构建 | 双击部署默认按现有依赖锁构建。依赖解析器、后端和离线二维码工具显式使用 `-buildvcs=false`，跳过为嵌入版本信息而查询 Git 工作区状态 | [MacOS 平台说明](../../部署/MacOS/README.md)。参数随部署和反部署脚本的构建调用生效，范围限于这三个 Go 产物 | 2026-11-25，修前解析器复现 Git 状态检查退出 128，修后通过构建与版本比较，离线二维码生成成功。按 `go.sum` 核验后端依赖后，隔离[原生部署及停止](../../测试/部署/MacOS/成对原生集成.py/README.md)通过严格 HTTPS、Web 资源、双用户消息和停止后数据保留检查。本机默认实例启动待验。 |
+| MacOS 部署／反部署实例归属 | 原双击入口及实例路径沿用默认值。用户确认后持实例锁核对原实例。旧设备编号变化时核对已绑定的部署 ID 和登记的全部顶层资源。卷 UUID 和 inode 一致时，设备编号变化不阻断新版原点及新版反部署快照。`check`、`plan`、`status` 保持只读 | `.Deployment/origin` 持久化新版卷 UUID 和 inode。旧原点核对通过后迁移并保留旧资源登记。旧版反部署断点沿用原设备校验。见[平台说明](../../部署/MacOS/README.md)、[部署脚本](../../部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command)和[反部署脚本](../../部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command) | 2026-11-25，两入口语法通过。[隔离安全回归](../../测试/部署/MacOS/反部署安全.mjs/反部署安全.mjs)含原有用例共 62/62，通过旧原点迁移、资源身份差异拒绝及旧断点保留等检查。[工作树搬迁回归](../../测试/部署/MacOS/工作树搬迁.py/工作树搬迁.py) 16/16 通过。默认实例的 18 项资源、部署 ID 与卷 UUID 仅通过只读资格核对，实例仍用旧收据，实际迁移与启动待验。 |
 | iOS 页面强调色／实心徽标与按钮 | 主题默认仍跟随系统，手动主题仍由现有设置控制；动态强调色随有效 trait 解析，白字实心底保持深绿 | 无新增持久化；[IMUI](../../代码/前端/iOS/JobsIM/UI/IMUI/IMUI.swift)、[会话徽标](../../代码/前端/iOS/JobsIM/UI/IMConversationCell/IMConversationCell.swift)、[消息气泡](../../代码/前端/iOS/JobsIM/UI/IMMessageCell/IMMessageCell.swift)。修黑夜3.66／3.16:1低对比，文字与底色分工，保复用行为 | 最终65本地原生＋1演示UI同轮0失败／跳过、十语各209键、源SHA稳定；新建本端sim已Shutdown。[原件](../测试/回归/20261116-全项目回归/iOS/README.md)。本轮无API／正式系统保存／真机 |
 | Android 正式导出本机任务页 | 两条十语说明使用设备／应用数据语境，明确本机任务记录边界 | 无新持久化／请求／默认值；原Room任务及页面生命周期保持。[文案源](../../代码/前端/Android/app/src/main/java/com/jobs/im/PersonalExportStrings.kt) | 最终应用3e72d039／测试76826edf编译，16 JVM通过；原生方法未设备执行。原119cd中间包与旧Dist保留，[原件](../测试/回归/20261116-全项目回归/Android-HarmonyOS.md) |
 | Harmony 正式导出／状态文案 | 保存异常明确throw，状态switch符合ArkTS约束；德语本机任务用设备语境，默认操作与页面取消行为保持 | 不增加RDB字段或凭据；[ExportFiles](../../代码/前端/HarmonyOS/entry/src/main/ets/Data/ExportFiles.ets)、[Index](../../代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、[ExportText](../../代码/前端/HarmonyOS/entry/src/main/ets/Data/ExportText.ets)；修主机测试无法发现的两处真实编译阻断 | 最终应用ceb9df45／含42方法的测试9c5eec59均编译；当前导出18主机、认证41及S2同步35按各自输入分列通过。未签名／安装／Hypium／HDC／真实HTTPS，[原件](../测试/回归/20261116-全项目回归/Android-HarmonyOS.md) |
@@ -75,7 +114,163 @@ MacOS部署／反部署选择器与后台网页菜单使用备用屏全屏重绘
 
 开发入口补充：[iOS ScriptsByPods](../../代码/前端/iOS/ScriptsByPods/README.md)提供当前工程 Pod Install／Update 两个手动 Behavior，自包含脚本随工作区携带，沿用用户级相对路径。默认空回车基础操作，大写 YES 完整流程，其它输入／EOF／Ctrl+C取消；确认后仅本次子进程环境生效，可能更新 Pods／锁文件／工作区，日志在系统临时目录，结束不回滚 CocoaPods 修改。源码、执行位、语法与只读工程定位已核对；真实菜单交接、安装／更新各自验收，不借 App 测试认定通过。
 
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、五端当前基线 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+### <span id="ios-home-settings-profile-20261126">2026-11-26 iOS 首页、设置与资料</span>
+
+> 本表记录较早一轮的首页、设置与资料基线。联系人、档案与聊天的新交互及当前验证见[本轮盘点](#ios-contact-chat-refinement-20261126)。
+
+| 入口 | 行为及默认值 | 生命周期与代码 | 当前验证 |
+| --- | --- | --- | --- |
+| 联系人、添加朋友、消息 | 联系人与消息显示固定标题，搜索在标题下。搜索区域无额外深色底板。新的朋友、群聊、星标朋友显示实际数量，零条禁用入口。联系人常驻本人，进入可发文字和文件的本人会话。添加朋友的匹配结果显示昵称与保留大小写的用户名。 | 数量按有权进入二级页面的数据计算。本人会话由账户的唯一后端会话标识确定，同账号多设备共用。入口见 [联系人](../../代码/前端/iOS/JobsIM/UI/IMContactsVC/IMContactsVC.swift)、[添加朋友](../../代码/前端/iOS/JobsIM/UI/IMFriendSearchVC/IMFriendSearchVC.swift)与[消息](../../代码/前端/iOS/JobsIM/UI/IMConversationsVC/IMConversationsVC.swift)。 | iPhone 13／iOS 27.2 模拟器通过标题、搜索位置、计数、零入口和本人文本会话。深色添加朋友的 UIKit 回归验证自绘用户名保持可见。隔离真实 HTTPS 验证两设备共享唯一会话、收取文字和原始文件，独立账号不能读取。 |
+| 动态列表空态与刷新 | 空态用 JobsIM Logo，点击触发同一列表的真实刷新。有下拉的入口与空态使用同一个 JobsByPods 刷新动作。分页的消息搜索／收藏也可向上加载。主联系人列表始终显示本人。 | [空态 UI](../../代码/前端/iOS/JobsIM/UI/IMUI/IMUI.swift)复用 JobsEmptyAuto，刷新手势复用 JobsByUIKit 并继续使用原有请求、游标及错误处理。 | 模拟器通过 Logo 与空态触发真实下拉回调的原生测试，以及浅色／深色消息列表下拉。上拉分页已接现有游标，完整网络分页手势待核。 |
+| 设置及通知 | 已登录设置只在 Debug 显示服务器地址与本机收讫资格。首次登录前的服务器连接入口供配置实例。字号从底部列表选择，选中后保持当前页，完成后返回同一设置。通知或消息预览切到实际状态后，从应用头部向下显示结果。 | [设置](../../代码/前端/iOS/JobsIM/UI/IMSettingsVC/IMSettingsVC.swift)与[字号面板](../../代码/前端/iOS/JobsIM/UI/IMSettingsVC/IMFontSizeSheetVC.swift)。沿用本地和实例同步的字号偏好、账号隔离的通知偏好，横幅自动收起。 | 模拟器通过字号选择、选中留在同一面板、关闭回到原设置，以及通知预览状态横幅。Debug 专属入口核对编译分支，Release 真机菜单待核。 |
+| 登录设备、注册与切换账号 | 每台设备一组，点击设备标题可伸缩并读取登录时间、设备标识等实际字段。本机通过主动退出，其他设备可撤销。重复注册展示明确原因。只有一份本地账号时直接去登录／注册，有多个时保留账号选择。 | [设备页](../../代码/前端/iOS/JobsIM/UI/IMDevicesVC/IMDevicesVC.swift)和[个人中心](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)。撤销由服务端作废目标凭据，切换继续保存已绑定账密和隔离历史。 | 独立 PostgreSQL 验证旧库迁移、用户名大小写变体、重名、登录匹配与受保护名字。真实撤销后目标远端访问与刷新凭据均返回 401，当前设备凭据继续可用。签名模拟器的 Keychain 回归验证大小写变体独立，撤销只清除对应账号的记住密码。设备视图与单／多账号路由已构建，真实公开实例与实体设备的 UI 待核。 |
+| 个人资料与头像 | 更换头像从底部显示相册、相机、取消。选择来源以后才申请对应系统权限。编辑签名点输入区外收键盘，长按 UID 写入剪贴板并显示提示。 | [资料页](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)与[头像来源](../../代码/前端/iOS/JobsIM/UI/IMAvatarVC/IMAvatarSourceChooser.swift)。权限复用本人 JobsByPods。符合既有上限的 GIF 保留原始字节。头像持久化及重试沿用原操作，键盘、面板和提示是当前页面状态。 | iPhone 13／iOS 27.2 模拟器实测来源面板顺序、取消、首次系统相册授权及选中真实测试图返回。签名点外收键盘、长按 UID 及应用内复制提示通过。真机相机与正式账号选图上传待核。 |
+
+### <span id="ios-contact-chat-refinement-20261126">2026-11-26 iOS 联系人、资料与聊天交互</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+> 对应[现行需求 3.3.2](../../需求/IM需求明细表.md/IM需求明细表.md#ios-contacts-chat-refinement)，按新版源码与[本轮验证](../测试/前端/iOS/20261126-联系人与聊天/README.md)记录。
+
+| 入口 | 行为及默认值 | 生命周期与代码 | 当前验证 |
+| --- | --- | --- | --- |
+| 联系人导航、搜索和本人 | 「添加朋友」在右上导航栏内，搜索固定在导航栏下面。点搜索框外、列表入口或者索引收起键盘，原交互继续执行。三个入口使用等大有底色的图标方块，标题同列对齐，数量为零时禁用。本人常驻，标题只显示名字，点击仍进入本人会话。 | 点按与键盘焦点随当前页面释放，入口数量读现有联系人、入站申请及群聊投影。个人身份与本人会话沿用现有账户数据。见[联系人](../../代码/前端/iOS/JobsIM/UI/IMContactsVC/IMContactsVC.swift)。 | iPhone 17／iOS 27.2 模拟器的联系人导航与焦点回归通过，覆盖导航按钮位置、点外收键盘、零数量、本人名称和自聊。真机及放大字号仍待核。 |
+| 添加朋友与好友申请 | 新 iOS 申请填写文字或选择图片／视频，选定材料可预览、移除后再送出。收件卡显示用户名、服务端申请时间、状态与获权材料，失权时显示通用提示。已有无材料申请可读取，旧客户端仍可发无材料申请。 | 原请求 ID 和载荷绑定，服务端保存申请及材料引用，下载按双方当前资格限制。图片／视频由收件人主动打开。见[申请编辑](../../代码/前端/iOS/JobsIM/UI/IMContactRequestComposerVC/IMContactRequestComposerVC.swift)、[好友申请列表](../../代码/前端/iOS/JobsIM/UI/IMContactRequestsVC/IMContactRequestsVC.swift)及[后端材料](../../代码/后端/Go/contact_verification.go)。 | 隔离 HTTPS 材料专项通过 36 项断言。iOS 选择、预览、接收及系统授权待本轮运行验收。 |
+| 本人档案自动提交 | 本人档案直接编辑用户名、昵称及签名，移除编辑说明和保存按钮。确认返回且有修改才提交。取消手势、进入头像子流程和只读档案均不提交。错误在返回后的页面反馈，重进可修正或重试。 | 离页草稿按账户命名空间及认证家族隔离，仅将编辑字段发给服务器。授权复读确认后删除当前版本，未确认保留草稿，旧原单可续。见[档案](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)和[资料提交](../../代码/前端/iOS/JobsIM/Services/IMProfileEditingService/IMProfileEditingService.swift)。 | iPhone 17／iOS 27.2 模拟器验证点返回后个人中心昵称更新、重新进入后签名保留。注入回执的四个用例覆盖迟到改名、保留无关服务端改动、确认不符及旧原单续办。十语语法通过。手势取消及实际网络失败恢复待核。 |
+| 账号切换 | 头像在姓名之前，未取得本机缩略图使用 JobsIM Logo。单账号和多账号统一走[当前底部窗体规则](#ios-personal-avatar-history-20261126)。 | 只在账号活动且头像获权时存本机缩略图，读取匹配保存登录绑定、实例恢复代际与头像路径，同账户擦除时走原本地命名空间清理。见[账号面板](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)和[本机账号绑定](../../代码/前端/iOS/JobsIM/Services/IMAccountUIService/IMAccountUIService.swift)。 | 多账号与实际头像切换待验。 |
+| 消息列表、搜索与归档 | 移除「本地历史（只读）」和「会话显示」入口及专用页面。保留的消息与联系人搜索与当前主题衔接。有归档时，归档入口只在「全部」列表首位，空归档不显示。进入后可打开会话或解除归档。 | 消息 Tab 默认「全部」，归档从当前账号已提交的本人会话视图读取。原有历史与同步服务继续由其实际入口使用。见[消息列表](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift)和[本人会话视图](../../代码/前端/iOS/JobsIM/Services/IMPersonalStateService/IMPersonalStateService.swift)。 | iPhone 17／iOS 27.2 模拟器通过浅色及深色消息列表、搜索框可见、下拉刷新与进入聊天布局。归档首项及分组有源码，页面全链待验。 |
+| 会话置顶及聊天内置顶 | 单聊和群聊可置顶会话，用服务器确认的本人设置排序。消息置顶和取消可分别作用于本人或双方／群成员。单条和多条共用一个可水平滑动的栏，双重作用域合并显示。仍在记录中时点按定位，清除本地记录后仍可查看服务端有权读取的置顶内容。 | 会话顺序经本人视图持久化，消息共享与本人置顶分别存于 [**PostgreSQL**](https://www.postgresql.org/)。旧共享置顶沿用，群共享操作验证权限，读取过滤撤回、过期及失权，弱网失败不显示已提交。见[消息列表](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift)、[置顶栏](../../代码/前端/iOS/JobsIM/UI/IMChatVC/View/IMChatPinBar/IMChatPinBar.swift)及[消息置顶接口](../../代码/后端/Go/message_pins.go)。 | 隔离严格 HTTPS 验证通过 100 项核心断言，服务重启后另用 17 项调用核对置顶持久化和活动过期。56 份外置回归通过，涵盖实际双数据库的迁移。iOS 本机清除分界单测通过，覆盖编辑版本晚到、原消息客户端 ID 及恢复代际。iPhone 17／iOS 27.2 模拟器实测单条、多条横滑、点按定位、清除后继续查看及分别取消置顶通过。正式账号多设备实测待验。 |
+| 聊天气泡背景及即时状态 | 记录区按主题绘制原生淡色线描。移除「真实会话」和常驻「我的同步状态」，正常连接时仅显示会话标题。连接异常或对方输入、上传时才显示状态。 | 背景随有效主题重绘，客户端离开会话结束活动，服务端限定当前有权会话并将活动保存在内存，八秒过期。见[聊天页](../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift)、[背景](../../代码/前端/iOS/JobsIM/UI/IMChatVC/View/IMChatWallpaper/IMChatWallpaper.swift)与[即时活动接口](../../代码/后端/Go/conversation_activity.go)。 | 浅色、深色聊天布局模拟器用例通过，覆盖会话标题、消息、输入区及发送按钮。即时活动接口纳入上述严格 HTTPS 断言。前后台转场与双客户端实时状态待验。 |
+
+<span id="ios-personal-avatar-history-20261126"></span>
+
+> 对应[现行需求 3.3.3](../../需求/IM需求明细表.md/IM需求明细表.md#ios-personal-center-avatar-history)。
+
+| 入口 | 行为与生命周期 | 实现与验证 |
+| --- | --- | --- |
+| 切换／退出账号 | 底部窗体只有本机已挂载账号和末行「登录其他账号」。个人中心列表下面的退出按钮需再次确认，账号凭据和会话隔离沿用原流程。 | [个人中心](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)底部窗体、登录其他账号和退出取消／确认已在模拟器通过。实际多账号切换待验。 |
+| 签名与档案 | 按 UIKit 键盘通知抬升到活跃输入区可见，回收时恢复原位；档案移除头像，离页仍自动保存。 | [用户档案](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)本人和对方档案、竖屏键盘避让及复位、离页保存已在模拟器通过。 |
+| 收藏、添加朋友与申请 | 收藏去掉常驻会话文案。添加朋友点框外即失焦。好友申请左滑后点删除才提交，成功移除本人记录，其他账号不受影响。 | [收藏](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift)和[添加朋友](../../代码/前端/iOS/JobsIM/UI/IMFriendSearchVC/IMFriendSearchVC.swift)已在模拟器通过。[申请页](../../代码/前端/iOS/JobsIM/UI/IMContactRequestsVC/IMContactRequestsVC.swift)已接入，[删除接口与同步](../../代码/后端/Go/contact_request_delete.go)通过隔离 HTTPS 和旧投影拒绝回归。 |
+| 当前头像与头像历史 | 个人中心点当前头像进入设置。顶部继续下拉进入本人历史头像轮播，长按后确认删除指定项。删除当前头像恢复默认图。有效历史来自服务端已发布记录，删除后撤销历史下载权限，独立日志保留恢复防回退事实。轮播只在展开且可见时计时，折叠和进入后台停止。 | [个人中心](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)已通过默认头像展开、收起、设置入口和首次相册授权选图。三个 Demo 已通过各自手势回归，[历史接口](../../代码/后端/Go/avatar_history.go)通过 60 项隔离 HTTPS 断言。 |
+
+[本轮原生与接口验证](../测试/前端/iOS/20261126-个人中心与头像历史/README.md)记录各工程运行边界与待验项。
+
+### <span id="ios-foundation-ux-20261127">2026-11-27 基础版 iOS 交互与调试入口</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 入口 | 行为、默认与生命周期 | 源码与验证 |
+| --- | --- | --- |
+| 个人中心、档案、头像 | 折叠头像直接打开系统来源单；头像上滑收起提交当时可见的历史项。展开媒体可显示静态、GIF、静音视频，折叠、换号与离页停播。本人由聊天进档案时可换头像，签名占位及分组图标跟随主题。 | [个人中心](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)、[档案](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)、[服务端历史](../../代码/后端/Go/avatar_history.go)。隔离 HTTPS 80 项通过，JobsIM 头像入口及 UIKit、SwiftUI Demo 手势回归通过。 |
+| 联系人与消息列表 | 可拨动字母索引，浮标／振动／短音跟随；签名与头像读取当前获权资料。会话草稿红字，已发预览灰字；行头像显示未读数量，消息 Tab 有未处理的接收消息时标红点；滑动和长按动作遵循既有会话权限。 | [联系人](../../代码/前端/iOS/JobsIM/UI/IMContactsVC/IMContactsVC.swift)、[会话列表](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift)。联系人布局、本人会话、搜索失焦及主题消息布局通过模拟器回归。物理反馈留待真机。 |
+| 聊天、草稿及语音 | 聊天头像点按打开档案。草稿每次输入变化写入账户与会话的本机存储。语音气泡播放选择的音频，导航下播放条支持暂停、关闭和 1／2／3／5 倍速。离页、失权和后台清理播放器。 | [聊天页](../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift)、`JobsVoicePlayback` 本地 Pod。四套 Demo 完整工作区通过构建后，Swift UIKit 组件接入 JobsIM。JobsIM 模拟器验证授权、录音、发送、播放、暂停、2／3／5 倍速及关闭。 |
+| 位置共享 | 设置开关默认关闭，授权后请求一次系统位置和区划，存市县标签及粗化坐标。关闭清除存值。私聊仅返回标签，弱网、离场、切账号和失权按当前请求重验。 | [iOS 位置服务](../../代码/前端/iOS/JobsIM/Services/IMLocationService/IMLocationService.swift)、[目录位置服务](../../代码/后端/Go/profile_location.go)。隔离 HTTPS 28 项通过。 |
+| 调试设置与崩溃日志 | 设置的 Debug 专属入口集中，退出由个人中心承接。MetricKit 诊断在本机保存，支持左滑、编辑多选、全选、删除及手动导出。iOS 提供精确时间时按秒显示，只有诊断时段时标明时段。 | [设置](../../代码/前端/iOS/JobsIM/UI/IMSettingsVC/IMSettingsVC.swift)、[崩溃诊断](../../代码/前端/iOS/JobsIM/Services/IMCrashDiagnostics/IMCrashDiagnostics.swift)、[崩溃列表](../../代码/前端/iOS/JobsIM/UI/IMCrashDiagnosticsVC/IMCrashDiagnosticsVC.swift)。模拟器以测试记录验证时间、编辑、多选、滑动删除和导出入口。系统实际崩溃诊断投递留待真机。 |
+
+[基础版合同与三阶段范围校核](../实现进度/20261127-基础版范围校核.md)记录主数据、权限和各阶段的交付范围。
+
+### <span id="ios-chat-timeline-20261127">2026-11-27 基础版 iOS 聊天时间线、恢复与导航</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 入口 | 行为、默认、持久化与生命周期 | 源码与验收 |
+| --- | --- | --- |
+| 消息日期与已读 | 本地有效时间按设备时区分日，日期头带年，气泡尾用时分秒。普通私聊默认关闭对外已读，仅明确开启后返回自己消息对应的真实阅读 ID。取消授权或会话失权清除对外投影。 | [聊天](../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift)。见本节运行证据。 |
+| 语音与置顶 | 语音气泡用授权音频生成主题波形，播放进度跟随实际时钟。整条消息行长按，点击语音仍播放。置顶标记与条数对应，历史语音置顶使用本地化摘要。 | [聊天](../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift)、[置顶条](../../代码/前端/iOS/JobsIM/UI/IMChatVC/View/IMChatPinBar/IMChatPinBar.swift)。见本节运行证据。 |
+| 历史恢复 | 临时失焦和传输失败保留同一授权下已提交的 SQLite 正文与游标，前台先读本机再同步。撤权及恢复代际变化仍走原隔离。 | [iOS 会话](../../代码/前端/iOS/JobsIM/Services/IMSession/IMSession.swift)、[缓存回归](../../测试/前端/iOS/IMAuthoritativeSyncTests.swift)。见本节运行证据。 |
+| Tab 红点与返回 | 只累计尚未处理的接收内容，草稿、自发、自聊及手动未读状态不并入。同一计数驱动消息分支聊天的返回按钮，其他二级页采用一级 Tab 标题，沿原栈返回。 | [Tab 容器](../../代码/前端/iOS/JobsIM/UI/IMRootVC/IMRootVC.swift)、[返回按钮](../../代码/前端/iOS/JobsIM/UI/IMBaseVC/IMBaseVC.swift)。见本节运行证据。 |
+| 头像收起 | 上推沿展开几何反向收起。中断或短拖回到展开态。收起完成时使用已选历史头像，播放及切换按原生命周期。 | [个人中心](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)、Swift UIKit `JobsAvatarHistory` 本地 Pod。见本节运行证据。 |
+
+[现行需求 3.3.5](../../需求/IM需求明细表.md/IM需求明细表.md#ios-chat-timeline-20261127)
+
+- 正常 iOS 模拟器构建通过。浅色及深色聊天页面检查了日分隔、气泡时间和真实阅读投影的演示样例。两条置顶的分段、滑动、定位、清除本地历史及取消置顶通过回归。
+- 模拟器通过三 Tab 返回标题、草稿预览与红点互不影响的场景。语音回归通过原生录制与发送、播放键及波形区域长按、语音置顶摘要与取消置顶、播放菜单倍速和关闭。
+- SQLite 回归通过两项，覆盖暂停时保留提交、打开磁盘库、恢复代际隔离、拒绝迟到增量，以及断网、超时、限流和临时网关错误与明确失权的差异。模拟器从快速和完整后台回前台，保留原聊天记录和垂直位置。
+- Go 常规测试通过。严格校验 CA 的隔离 HTTPS 场景执行 38 次请求及 11 项权限断言，覆盖默认关闭、稀疏与连续的真实阅读、发件人 ID 范围、关闭共享、外人拒绝和拉黑导致授权失效。
+- Swift UIKit Demo 的头像短拖复位、完整上推与历史头像选用通过模拟器测试。真实设备应用切换器手势、减少动态效果和实机联网续接仍待验证。
+
+### <span id="ios-offline-profile-settings-20261127">2026-11-27 基础版 iOS 离线访问、档案和设置</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 入口 | 行为、默认、持久化与生命周期 | 源码与验证 |
+| --- | --- | --- |
+| 冷启动、消息列表、聊天 | 当前已保存账号在已核验的刷新凭据有效期内先呈现获权的本机 SQLite 会话与历史。连续重连失败或首次等待满 12 秒后显示连接失败。支持手动重试和后台恢复。已知撤权、会话过期和恢复代际隔离继续收束本地投影。 | [消息列表](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift)、[凭据](../../代码/前端/iOS/JobsIM/Services/IMAuthCredentials/IMCredentialPair.swift)、[重连](../../代码/前端/iOS/JobsIM/Services/IMSyncCoordinator/IMSyncCoordinator.swift)。真实隔离 HTTPS 服务停机后的模拟器冷启动、读历史、手动重试和服务恢复实测通过。 |
+| 个人中心、切换账号、登录设备 | 本人页显示「我的档案」「我的收藏」，iOS 设备标题显示平台名。账号窗体由底部进入，按挂载行数加登录行自适应，最高半屏。内容溢出时可滚到顶部后下拉关闭。继续使用本机账号清单及原账号隔离。 | [个人中心和账号窗体](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)、[登录设备](../../代码/前端/iOS/JobsIM/UI/IMDevicesVC/IMDevicesVC.swift)。模拟器通过窗体小于半屏、列表内下拖关闭、重新打开和进入登录页。大量真实挂载账号的溢出列表另待验。 |
+| 档案、二维码、用户名 | 本人可维护生日、地址，用户名显示固定 `@` 并可复制。邮箱、电话、生日、地址按字段值和当前可见权限呈现。两个可折叠区分开生成短期联系人和面对面接收文件码。用户名查找默认沿既有可发现性，关闭后仍匹配此人，查找入口和从该路径新建交互受限。旧账号没有新增记录时使用默认值。 | [档案](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)、[二维码](../../代码/前端/iOS/JobsIM/UI/IMProfileQRCodeVC/IMProfileQRCodeVC.swift)、[服务端权限](../../代码/后端/Go/profile_discovery.go)。模拟器实测双二维码分区。隔离 HTTPS 通过 45 次请求及 16 项语义、权限断言。实体双机扫码待验。 |
+| 设置、通知、恢复材料 | 设置组可折叠，数据和账号安全各有子页，注销入口红色。「我的同步状态」改由相关业务直接呈现。通知行直接切换并在顶部反馈。恢复材料先说明再进入一个可复制文本页，真实生成继续要求系统设备身份验证和本机此前选择记住的同账号密码。旧服务端哈希无法还原成恢复码。 | [设置](../../代码/前端/iOS/JobsIM/UI/IMSettingsVC/IMSettingsVC.swift)、[恢复材料](../../代码/前端/iOS/JobsIM/UI/IMSettingsVC/IMRecoveryMaterialsVC/IMRecoveryMaterialsVC.swift)。模拟器通过设置折叠、二级页、恢复说明与通知。系统身份验证后的实际取码待真机验证。 |
+| 群聊邀请 | 确认默认关闭。创建群或加成员时按目标目前设置决定直接加入或发送限目标账号的 24 小时邀请。本人点按并确认后加入，群内显示待确认状态。数据库保存偏好和邀请进度，撤权、过期和重复点击走服务端校验。 | [iOS 收件与确认](../../代码/前端/iOS/JobsIM/UI/IMGroupInvitationInboxVC/IMGroupInvitationInboxVC.swift)、[服务端群邀请](../../代码/后端/Go/targeted_group_invites.go)。隔离严格 HTTPS 通过直接加入、建群／加人发邀、目标接受、他人拒绝、重复幂等和拉黑撤权。原生双账号收件流程待真机验证。 |
+
+[现行需求 3.3.6](../../需求/IM需求明细表.md/IM需求明细表.md#ios-offline-profile-settings-20261127)
+
+### <span id="ios-contacts-avatar-tabs-20261127">2026-11-27 基础版 iOS 联系人、头像和 Tab</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 入口 | 行为、默认、持久化与生命周期 | 源码 |
+| --- | --- | --- |
+| 联系人 | 字母字号减半，拖动区域保持原大小。首字母分组与选中态联动，无对应分组时只给手势反馈。快捷入口图标放大并与搜索和联系人行的左侧对齐。选中态属于当前列表，底层联系人数据沿用原账号投影。 | [联系人页](../../代码/前端/iOS/JobsIM/UI/IMContactsVC/IMContactsVC.swift)、[字母索引](../../代码/前端/iOS/JobsIM/UI/IMContactsVC/IMContactSectionIndex.swift) |
+| 消息页未读筛选 | 手动标为未读时计入筛选红字，标为已读移除此贡献。零隐藏。统计跟随当前账号会话状态，底部消息 Tab 红点仍只统计未处理的实际入站消息。 | [消息列表](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift) |
+| 普通头像与个人中心轮播 | 普通头像统一小圆角正方形。展开轮播从当前获权真实头像与历史媒体取值，排除占位并去重。真实媒体加载期间保留加载态，只有无头像数据时回退 Logo。选图和收起沿既有同步与提交。 | [头像容器](../../代码/前端/iOS/JobsIM/UI/IMAvatarView/IMAvatarView.swift)、[个人中心](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift) |
+| 底部三个 Tab | 选中时对当前图标或个人头像播放包内 Lottie。原生标题、实际消息红点和导航保留，减少动态效果时直接使用静态图标。动效临时存在于当前页面，完成后恢复原生图标。 | [Lottie 动效](../../代码/前端/iOS/JobsIM/UI/IMRootVC/IMTabSelectionAnimation/IMTabSelectionAnimation.swift)、[资源](../../代码/前端/iOS/JobsIM/Resource/TabSelection.json) |
+
+[现行需求 3.3.7](../../需求/IM需求明细表.md/IM需求明细表.md#ios-contacts-avatar-tabs-20261127)
+
+- iPhone 17 模拟器通过联系人索引的点按、拖动、有分组字母高亮及无分组时保留选中。会话长按「标为未读」后红字从隐藏到 1，「标为已读」后回到隐藏。Lottie 渲染可见像素并恢复原生选中图标。Go 常规测试通过。
+- 已认证 iPhone 17 模拟器在隔离 HTTPS 上通过系统相册授权、选图及真实上传。下拉可看到刚上传的头像，轮播中无默认 Logo，上推后收起。无头像时的默认项也经独立演示回归。
+
+### <span id="ios-profile-contact-avatar-20261127">2026-11-27 基础版 iOS 消息、档案与头像一致性</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 入口 | 现行行为、默认与存储 | 源码与验收 |
+| --- | --- | --- |
+| 消息根页与个人中心返回 | 消息右侧保持空白。存在有效群邀请时，在搜索区下方显示群邀请入口。未读筛选和会话角标共用左上红底白字样式，筛选计数归零时隐藏。个人中心导航栈的返回按钮固定「个人中心」，Tab 仍显示帐号用户名。 | [消息根页](../../代码/前端/iOS/JobsIM/UI/IMConversationsVC/IMConversationsVC.swift)、[筛选](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift)、[返回](../../代码/前端/iOS/JobsIM/UI/IMBaseVC/IMBaseVC.swift)。iPhone 17 模拟器完成标记来回、标题区、搜索顺序和个人中心两层返回；存在待处理邀请的原生 UI 未在本轮复验。 |
+| 我的档案 | UITableView 显示紧凑用户名、原生昵称对话框、随后的二维码行和生日滚轮。签名、UID 与详情授权沿用原合同。本人邮箱／电话空行只显示圆形加号，邮箱编辑的 `@` 固定居中，多个目标分别验证和落库。 | [档案](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)、[验证接口](../../代码/后端/Go/接口契约/README.md#verified-contact-bindings)。原生档案 4 项通过；iPhone 模拟器经隔离 HTTPS 和投递适配器回填真实挑战，保留两邮箱和一电话。生产投递使用实例配置的适配器。 |
+| 本人头像 | 登录态资料沿当前账号、部署、恢复代际与凭据家族读取。本人头像和历史媒体采用同一作用域的本机文件。收起轮播立即通知各页面，确认后更新资料，传输异常后继续同步，明确冲突或拒绝清除待确认选择。其它用户头像沿用在线权限检查。 | [本人资料投影](../../代码/前端/iOS/JobsIM/Services/IMOwnProfilePresentation/IMOwnProfilePresentation.swift)、[头像读取](../../代码/前端/iOS/JobsIM/Services/IMAvatarLoader/IMAvatarLoader.swift)、[个人中心](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)。 |
+
+[现行需求 3.3.8](../../需求/IM需求明细表.md/IM需求明细表.md#ios-profile-contact-avatar-20261127)
+
+- iPhone 17 模拟器通过系统相册上传两张有效照片。收起轮播切回历史图后，以截图像素核对个人中心、底栏、本人联系人、本人会话和消息气泡，五处显示同一张图。隔离后端核实当前头像已指向该历史条目。
+
+### <span id="ios-chat-composer-panels-20261127">2026-11-27 基础版 iOS 聊天输入栏与面板</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 入口 | 现行行为、默认与存储 | 源码 |
+| --- | --- | --- |
+| 文字和长按录音 | 默认文本编辑，语音切换保留文字草稿。按住才开始麦克风采样，松手走原语音发送与播放；权限中断或取消时清除临时样本。 | [聊天输入栏](../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift) |
+| 表情 | 系统字体渲染包内 Unicode 表情。仅最近使用和所有表情，插入编辑位置，最近项按当前账号和实例的作用域保留。 | [聊天面板](../../代码/前端/iOS/JobsIM/UI/IMChatVC/View/IMChatComposerPanels/IMChatComposerPanels.swift) |
+| 附件面板 | 四列两行横向分页。照片、拍摄、文件及相册视频走原生选择和权限；位置经确认后按单条消息分享，名片使用本人显示资料，收藏仍按原消息授权转发。转账弹开发中提示，视频通话显示基础版能力提示。点聊天内容关面板，交互结束收回底栏。 | [聊天输入栏](../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift)、[面板](../../代码/前端/iOS/JobsIM/UI/IMChatVC/View/IMChatComposerPanels/IMChatComposerPanels.swift) |
+
+[现行需求 3.3.9](../../需求/IM需求明细表.md/IM需求明细表.md#ios-chat-composer-panels-20261127)
+
+- iPhone 17 模拟器验证轻点语音键不产生消息，首次系统权限放开后长按采样、松手产生可播放语音。语音条长按、置顶、取消置顶、播放、暂停和倍速通过。
+- iPhone 17 模拟器验证首屏工具四列两行、左右滚动与页码、转账轻提示、表情插入、最近表情由账号范围内 SQLite 在重启后恢复、点聊天收起面板及演示浮标避让。
+- 位置用服务端普通消息协议发送经确认的单次地图链接，点按按坐标打开。拍摄和真机定位仍应在有系统权限的实体设备作硬件验收。[Apple Maps URL 合同](https://developer.apple.com/documentation/mapkit/unified-map-urls)
+
+### <span id="ios-polish-voice-20261127">2026-11-27 基础版 iOS 档案、消息与语音调整</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 入口 | 行为、默认与持久化 | 源码与验证状态 |
+| --- | --- | --- |
+| 个人中心与我的档案 | 头像收起同一张不写服务器，旧本机缺少版本时先从同账号服务器资料补齐。昵称显示现值，签名多行可编辑并在导航栏保存，UID、注册时间和生日显示实际内容。邮箱和电话在同组填写，电话使用原生旗帜与区号选择。 | [个人中心](../../代码/前端/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)、[档案](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)。档案模拟器 2 项、真实 HTTPS 本人填写 1 项及历史头像切换 1 项通过。后者核个人中心、Tab、联系人、会话列表和聊天头像。缺失版本处理已接入，真实旧版本账号缺字段场景待独立复现。 |
+| 联系方式服务 | 本人可读写，按账号与字段加密持久化。同值重复追加幂等，保留同账号不同设备的并发追加。用户名登录、原绑定及找回继续使用原认证来源。 | [Go 接口契约](../../代码/后端/Go/接口契约/README.md)。通过 Go 测试、真实 HTTPS、注销清理和隔离备份导入。 |
+| 消息页与底部面板 | 搜索与筛选等宽并靠近标题，列表空白区及内容行左侧支持横向手势，留出行左滑菜单。Emoji 与附件面板在切换器短暂失焦后保留。附件标签按列宽缩小并保持单行。 | [消息列表](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift)、[聊天面板](../../代码/前端/iOS/JobsIM/UI/IMChatVC/View/IMChatComposerPanels/IMChatComposerPanels.swift)。iOS 27.2 模拟器通过布局、切换和面板返回等 2 项原生回归。 |
+| 聊天消息删除 | 长按菜单显示删除，二次确认。本机按当前账号和会话持久化删除标记，刷新保持删除状态，消息预览和置顶显示使用该可见性。撤回为单独操作。 | [聊天页](../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift)、[本机历史](../../代码/前端/iOS/JobsIM/Services/IMChatHistoryCutoff/IMChatHistoryCutoff.swift)。通过 iOS 27.2 模拟器语音波形菜单、取消删除、确认删除、重进会话。 |
+| 语音播放与录音 | 顶部倍速按 1×、2×、3×、5×循环，波形横拖预览落点、松手定位，暂停时保留暂停。音频会话与采样后台串行执行。四种 Demo 保留示例并支持录音回放、左滑删除、离页清除临时文件。JobsIM 通过 Swift UIKit 本地 Pod 播放并沿聊天发送流程录音。 | [语音展示](../../代码/前端/iOS/JobsIM/UI/IMMessageCell/IMMessageCell.swift)、[需求 3.3.11](../../需求/IM需求明细表.md/IM需求明细表.md#ios-voice-seek-demos-20261127)。iOS 27.2 模拟器通过长按录音、播放、倍速循环、暂停拖动和波形原生长按。Xcode 同类型 `AVAudioSession Hang Risk` 从 5 条降至 0 条。 |
+
+[现行需求 3.3.10](../../需求/IM需求明细表.md/IM需求明细表.md#ios-profile-messages-polish-20261127)
+
+- 「语音消息与倍速播放」可从四套基础工程的功能列表搜索「语音消息」进入。OC 新工程由 `JobsOCVoicePlayback` 本地 Pod 提供，OC 老工程的组件编入主 target。Swift UIKit 的 `JobsVoicePlayback` 同时提供给 JobsIM，SwiftUI 使用 `JobsSwiftUIVoicePlayback` 本地 Pod。
+- 四个 Demo 的 iOS 模拟器工作区均已编译并运行，实测倍速循环、波形定位、录音成条、回放和左滑删除。两套 OC Demo 也通过签名设备目标构建。本轮语音交互验收使用模拟器。
+
+### <span id="ios-audio-hardware-lifecycle-20261127">2026-11-27 iOS 语音硬件与运行时诊断</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 入口 | 行为与生命周期 | 源码与验证状态 |
+| --- | --- | --- |
+| 聊天语音与 Swift UIKit Demo | 共享 Pod 的文件读取、建图、启动、暂停、恢复、定位、速率调整、进度取样及释放都走音频队列。iOS 27 及以上启停使用系统异步接口，旧系统走后台兼容路径。取消或替换语音时仅回收对应操作。 | [聊天整合](../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift)、[诊断相关需求](../../需求/IM需求明细表.md/IM需求明细表.md#ios-chat-composer-panels-20261127)。iOS 27.2 模拟器回归覆盖录制、播放、取消与替换以及联系人索引音效，运行时无同类告警。签名设备构建通过。 |
+| 录音上传与下载验证 | 原生媒体测试从录音到回放复用产品同一语音组件。测试添加取消启动后立即播放替代语音的用例。 | [原生媒体测试](../../测试/前端/iOS/IMMediaTests.swift)。快速取消后替换播放，以及隔离 HTTPS 的真实录音上传、消息绑定、下载校验和回放均已通过。 |
+
+本次截图运行进程已退出，Xcode 清理后未保留当时三条告警的原始调用栈。连接的 iPhone 保留当前调试会话，本轮新包未在其上运行。
+
+### <span id="ios-profile-tabs-hidden-assets-20261127">2026-11-27 iOS 档案、导航图标与隐藏会话</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 入口 | 行为、保存与生命周期 | 源码与验证状态 |
+| --- | --- | --- |
+| 我的档案与我的二维码 | 扫描入口在二维码页右上，按原摄像头权限处理。我的地址可手填或一次定位，编辑期显示保存。本人档案首组常开，其余按组名展开或收起。 | [档案页](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift)。模拟器通过分组收展、手填保存、扫码入口及双码分组。已实测系统定位弹窗和允许后的失败提示，反查服务没有返回地址，手填值保持。 |
+| 添加邮箱和电话 | 邮箱后缀贴近 `@`。两类表单都提供取消、保存和按项删除。电话使用专用键盘，区号列表跟随 JobsIM 的当前主题。私有填写值经现有接口新增或删除。 | [联系方式编辑](../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMProfileContactEditorVC.swift)。模拟器通过布局、取消、保存、两类删除及电话键盘，截图核对区号列表为深绿主题。隔离 HTTPS 从两邮箱、两电话删至一邮箱、两电话。 |
+| 联系人和消息 | 顶部图标与各自底部 Tab 一致。联系人索引提示有箭头，保留手势反馈。两个 Lottie 分别表现人物交换和对话框分化，停在原图。 | [联系人](../../代码/前端/iOS/JobsIM/UI/IMContactsVC/IMContactsVC.swift)、[消息](../../代码/前端/iOS/JobsIM/UI/IMConversationsVC/IMConversationsVC.swift)。模拟器通过唯一标题、联系人索引、消息筛选及返回标题，两个动画曾渲染真实帧并恢复 UIKit 静态原图的测试通过。 |
+| 消息 → 全部 → 已隐藏的会话 | 隐藏前弹出确认并提示恢复路径，取消保持可见。恢复入口在「全部」，有归档时列在其后。恢复只解除对应账号的隐藏状态，保留归档、置顶和聊天，恢复最后一条后返回消息页。正式会话写现有个人状态，演示与旧接口兼容路径使用账号分区本地记录。 | [消息列表与恢复](../../代码/前端/iOS/JobsIM/UI/IMListVC/IMListVC.swift)、[状态筛选](../../代码/前端/iOS/JobsIM/Services/IMPersonalStateService/IMPersonalStateService.swift)。模拟器原生通过取消、确认、进入隐藏会话、恢复并回到普通列表，归档与隐藏状态组合筛选通过。 |
+
+[现行需求 3.3.12](../../需求/IM需求明细表.md/IM需求明细表.md#ios-profile-tabs-hidden-20261127)
+
+## <span id="jobs-toc-heading-13" data-jobs-toc="v2">一、五端当前基线 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 端 | 原生入口与实现 | 当前证据 | 当前差异／未验 |
 | --- | --- | --- | --- |
@@ -101,7 +296,7 @@ Android 旧认证固定包 SHA256：`e295688485e0caa73932670e48da227eae804108416
 
 CLI当前新[主动改密7150](../测试/CLI/20261116-本人主动改密/README.md)产品源注册99顶层方法，原raw唯一97PASS／2SKIP与源码名单相同，Go退出0、Mac构建通过；37项typed输入逐SHA核齐，旧计数器提示粘连少报的95原JSON保留，独立复核不改旧96／88轮。原责任仅非秘密nonce／身份／状态，密码和OTP只RAM，原family显式retry与后继family隔离已本地验证，真实HTTPS／TTY／系统库仍未验。Harmony[正式导出](../测试/前端/HarmonyOS/20261116-正式本人导出/README.md)已新增设置页／原单RDB／RCP流／私有ZIP／原生保存源及十语41标签：原15host限定通过；最新12变更输入与18目标被4GiB门禁拦下、5 Hypium仅源／42方法，本轮HAP／RDB NAPI／选择器／设备未验，不能追认旧15为最新全通过。
 
-## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、默认值、存储与生命周期 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-14" data-jobs-toc="v2">二、默认值、存储与生命周期 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 端 | 默认值与设置入口 | 持久化及秘密边界 | 生命周期及隔离 | 源码位置 |
 | --- | --- | --- | --- | --- |
@@ -111,9 +306,28 @@ CLI当前新[主动改密7150](../测试/CLI/20261116-本人主动改密/README.
 | Web | 设置：简中 `zh-CN`、跟随系统、正常字号、通知关闭；首屏独立演示数据有可见标识；十语言／三主题 | IndexedDB事务保存原队列／历史及正式导出原创建／取消body，短票仅RAM；localStorage仅非秘密设置和原nonce链；密码／OTP proof仅RAM；AT/RT只留BFF服务端密封存储，浏览器仅持HttpOnly不透明会话Cookie | 外层 auth lifecycle WebLock→内层 refresh 锁；同部署现有认证责任禁止降旧协议；切表单／关闭取消旧排队意图；旧 namespace 即使无 key 也持久 fence | [App](../../代码/前端/Web/Src/App.tsx)、[认证](../../代码/前端/Web/Src/AuthSession.ts)、[传输](../../代码/前端/Web/Src/api.ts)、[存储](../../代码/前端/Web/Src/storage.ts)、[导出动作](../../代码/前端/Web/Src/DataExportActions.ts) |
 | HarmonyOS | 设置：简中 `zh-Hans`、跟随系统、字号 1、通知关闭；十语言／三主题 | RDB串行事务、单Asset小于1KiB设备解锁且不同步；S2归档／物理UUID／原Outbox／global责任及本人状态原意图已接源码 | 页面可见约5秒轮询，隐藏停止；restore晚回context围栏有41旧规则，S2另35host通过；最终双HAP与37方法test-HAP仅编译，RDB／AssetStore／家族隔离未设备验证 | [页面](../../代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、[协调器](../../代码/前端/HarmonyOS/entry/src/main/ets/Data/AuthCoordinator.ets)、[存储](../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Store.ets)、[原生服务](../../代码/前端/HarmonyOS/entry/src/main/ets/Data/NativeServices.ets) |
 
-## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、功能入口与跨端行为盘点 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-15" data-jobs-toc="v2">三、功能入口与跨端行为盘点 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 下表的“已接”表示相应源入口存在；实际通过范围仍以第一节报告为准。所有普通发送原意图先入本地库再 HTTP，保持原 ID／原 body／原 sendAdmission；明确资格失效永久冻结，网络未知不换 ID。界面演示数据与生产意图隔离，不借演示回退绕过鉴权或制造发送成功。
+
+### 3.1、<span id="foreground-live-sync">前台实时同步与弱网恢复</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 端／接口 | 入口与默认行为 | 状态、生命周期与跨端差异 |
+| --- | --- | --- |
+| Go | [实时提示](../../代码/后端/Go/sync_live.go)在正常鉴权和设备登记通过后升级。每个连接只保留一项待发提示，作用域和身份在提示前重验 | 只发送固定有更新通知。消息内容、游标、发送结果和设备收讫沿原接口持久化。允许降级至 HTTPS，实时连接内存状态随断线回收 |
+| Web | [实时协调器](../../代码/前端/Web/Src/LiveSync.ts)在已认证同源 HTTPS 页面打开，原会话 Cookie 和当前家族共同约束升级。升级不通使用 3 秒补拉，已连接时 30 秒保底核对 | 页面隐藏或身份切换时关闭连接、取消计时任务。合并唤醒，继续使用当前 IndexedDB 与连续游标。历史视口保留锚点，用户可点击新消息提示回到最新 |
+| iOS | [同步协调器](../../代码/前端/iOS/JobsIM/Services/IMSyncCoordinator/IMSyncCoordinator.swift)复用原实例信任和前台生命周期。实时通道不可用时按 3 秒通过 HTTPS 补拉，正常连接时按 30 秒保底核对 | 已持久的消息和游标沿原 GRDB 合同。后台、认证家族更替或存储代际变化使旧任务失效。同设备重新认证后，旧请求的响应不得使用后继家族刷新凭据或写入当前会话。翻历史保留阅读位置并提供新消息入口 |
+| Android | [聊天模型](../../代码/前端/Android/app/src/main/java/com/jobs/im/ChatModel.kt)保留前台 5 秒轮询。页面停止时取消自动轮询；快速回前台时，待上一次拉取退出后立即从原同步入口恢复 | 前台自动拉取串行执行。账号、原待发和 Room 游标沿原隔离规则，传输沿用 HTTPS |
+| HarmonyOS／CLI | 保留鸿蒙前台轮询及 CLI 命令同步 | 两端实时提示尚待接入 |
+
+2026-11-24 专项回归记录。
+
+- Go 通过 87 个顶层用例，137 个按隔离环境条件跳过，`go vet` 通过。四组实时专项全部实际运行，使用隔离 PostgreSQL、测试 TLS 网关和真实 WebSocket，验证合法事件唤醒、连接隔离、撤权和迟到通知。身份和对象投影使用显式夹具。测试入口已将 demo 控制器用例归到对应命令包。
+- Web 通过 75 项自动测试、类型检查和生产构建。真实 Chrome 通过 6 条 TLS／WSS 场景，以合成消息验证断线后走 HTTPS 补拉、历史行与偏移保持、计数及点击返回。硬断线夹具中，浏览器底层用相同请求体重试，应用层只有一次写入调用，恢复后按原发送 ID 查单，界面最终只有一条消息。
+- iOS 首轮独立模拟器 34 项中 32 项通过。旧库升级提前查询同步表已修复，迁移 SQL 验证保住原始待发字节和顺序。同时补齐同设备认证家族与存储代际围栏。首轮另一失败为 Keychain 授权，次轮模拟器包已构建并验证签名授权。最后新增的迟到 bootstrap 与认证预检围栏通过 Swift 语法检查，磁盘空间不足中止了最后一版构建，最终 35 项仍待模拟器复跑。
+- Android 54 项 JVM 测试通过。旧前后台交接在 Kotlin 主机复现为等待超时，修复后补拉在旧任务退出时立即接续。应用及测试 APK 均已构建。新原生用例覆盖连续两次前后台切换，模拟器因用户数据分区空间不足未启动。
+
+[弱网验收专项](../../需求/IM功能验收表.md/IM功能验收表.md#weak-network-cases)继续登记端到端真机及故障注入。243 项主验收状态以原台账为准。
 
 | 能力 | Android／iOS | Web／HarmonyOS | CLI | 默认、持久化及生命周期／差异 |
 | --- | --- | --- | --- | --- |
@@ -139,6 +353,15 @@ CLI当前新[主动改密7150](../测试/CLI/20261116-本人主动改密/README.
 
 功能源码导航：[Android 模块](../../代码/前端/Android/README.md)、[iOS 代码地图](../../代码/前端/iOS/代码地图.md)、[CLI 代码地图](../../代码/前端/CLI/代码地图/README.md)、[Web 代码地图](../../代码/前端/Web/代码地图/README.md)、[HarmonyOS 模块](../../代码/前端/HarmonyOS/README.md)、[后端契约](../../代码/后端/Go/接口契约/README.md)。表中未列出的录音录像、支付、地图、RTC、产品 SDK、E2EE 等不得由一个通用附件入口推断已实现。
 
+### 3.2、<span id="host-chat-inventory">学术服务平台接入基线</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+| 资产 | 当前入口与可复用能力 | 接入行为、默认值与生命周期 | 实施与验证 |
+| --- | --- | --- | --- |
+| Web 宿主聊天 | [JobsIMHostChat.js](../../代码/前端/Web/Public/JobsIMHostChat.js)由 JobsIM Web 构建及网关发布。宿主提供会话与收发传输，业务内容从命名插槽渲染。 | 默认右下角浮钮与同页小窗，鼠标和触控可拖动。新页交给宿主导航。关闭或卸载取消请求、释放图片 URL、清除业务操作区。聊天记录经宿主授权服务获取，浮钮位置只在挂载期保存。 | 隔离网关实际提供与 Vite 产物字节一致的脚本。Chrome 390px 在受控传输下通过拖动、同页、宿主样式、文字／图片交互、关闭清理、新页回调和迟到图片回调抑制。学术服务平台标准 Web 与独立 JobsIM 的端到端结果见学术服务平台资产盘点。 |
+| Flutter 宿主聊天 | [JobsIM Flutter 组件](../../代码/前端/Flutter/Packages/JobsIMHostChat/README.md)接收业务无关的传输接口，可随宿主工程独立分发。 | 参数缺省同页，选择新页时由宿主导航。组件只负责入口与聊天，业务动作和状态由宿主提供和持久化。 | 组件源已接，学术服务平台各移动目标的实测与安装证据按其工程记录。 |
+| JobsIM 桥接服务 | [网关桥接实现](../../代码/后端/Go/host_chat.go)通过现有登录、会话、消息和图片服务完成共享聊天。学术服务平台通过独立后端中间件接入。 | 默认关闭。配置专用非管理员账号及配对后，网关核验独立服务凭据、双方会话和图片归属。账号凭据在服务端私有文件，会话在网关进程内。订单状态和备注仍由宿主持久化。 | 隔离双 PostgreSQL 18 和 JobsIM 全角色回环 HTTP 验证 21 条断言，包括权限拒绝、文字与图片重试、图片字节与原发送者核验。正式域 HTTPS 部署及通用换票待专项。 [接口与配置](../../代码/后端/Go/接口契约/README.md#host-chat-implementation) |
+| MacOS 宿主调试部署 | [MacOS 原入口](../../部署/MacOS/README.md#host-chat-debug-deployment)提供 `host-run`，从已选 JobsIM 工作树构建后端和 Web，建立专用双 PostgreSQL、NATS 与回环 HTTPS。 | 独立调试实例自动分配并保存端口，合成并配对专用账号，严格 TLS 拿到当前组件后原子发布 `0600` 本轮交接。前台进程或父进程退出时回收本轮服务与交接文件，保留该实例的数据。 | 独立 MacOS 实例已验证首次自动端口、拒绝冲突改址、准备中断后复用原身份、严格 HTTPS 与 10 条真实接口断言，含凭据、双向会话、跨人隔离和文字重试。Chrome 验证 `crypto.getRandomValues` 回退产生合法 v4 客户端 ID。正式上线使用已有独立 JobsIM HTTPS 实例。 |
+
 ## 四、<span id="phase-one-slices">第一阶段最短补齐切片</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 | 优先序 | 可执行合同切片 | 需要实际交付／验证 |
@@ -152,7 +375,7 @@ CLI当前新[主动改密7150](../测试/CLI/20261116-本人主动改密/README.
 
 这些是交付排序，不是减少需求范围。完整群治理、陌生人／隐私、举报申诉、MFA 管理等既有 I 项仍须逐项对照[实现进度](../实现进度/README.md)和验收表继续补齐。
 
-## <span id="jobs-toc-heading-6" data-jobs-toc="v2">五、平台验证缺口与维护规则 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-19" data-jobs-toc="v2">五、平台验证缺口与维护规则 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - 平台验证单独排期：Android／iOS物理真机、后台与系统生命周期；Harmony双HAP已构建，但签名／HDC安装／Asset Store／RDB／真实HTTPS未设备验证；CLI正式macOS entitlement及Windows／Linux本机安全库；Web旧D5真11与新恢复候选10注入各自封存，新候选真实联调及手机浏览器矩阵待验。它们不能遮盖第四节的产品合同缺口。
 - 后续 App 修改必须以本表为起点，在同一任务修改相应行与实际证据链接；尚在编译／测试的行保留“检查点／未验／待修”，通过后再填准确构建与范围。

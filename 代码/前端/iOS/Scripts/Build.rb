@@ -19,6 +19,7 @@ build = File.join(root, 'build')
 FileUtils.mkdir_p(build)
 command = ['xcodebuild', '-workspace', File.join(root, 'JobsIM.xcworkspace'), '-scheme', 'JobsIM', '-destination', "platform=iOS Simulator,id=#{device}", '-derivedDataPath', File.join(build, 'DerivedData'), 'CODE_SIGN_IDENTITY=-', mode]
 if mode == 'test'
+  command << 'JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1' if ENV['JOBS_IM_FRONTEND_BUILD_RECEIPT'].to_s.empty?
   results = File.join(build, 'Results')
   FileUtils.mkdir_p(results)
   result = File.join(results, Time.now.strftime('Test-%Y.%m.%d_%H-%M-%S-') + SecureRandom.hex(4) + '.xcresult')

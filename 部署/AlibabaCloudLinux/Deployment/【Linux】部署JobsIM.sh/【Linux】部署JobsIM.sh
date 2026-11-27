@@ -3,6 +3,18 @@
 # Created by Jobs on 2026年11月14日，星期六.
 # >>> Jobs terminal style protection v1 >>>
 # 临时保护当前终端配色，业务进程自行管理原有退出清理。
+# Waiting prompts use red bold only in an interactive terminal.
+jobs_prompt_print() {
+    if [ -t 0 ] && [ -t 1 ] && [ -z "${NO_COLOR+x}" ] &&
+       [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
+       [ "${PLAIN_OUTPUT:-0}" != 1 ] && [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ] &&
+       ! env | LC_ALL=C grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null; then
+        printf '\033[1;31m%s\033[0m' "$1"
+    else
+        printf '%s' "$1"
+    fi
+}
+
 jobs_terminal_style_run() {
     # 无法可靠保存原色时，沿用脚本已有的纯文本约定。
     jobs_terminal_style_plain() {
@@ -403,7 +415,7 @@ JOBS_STYLE_APPLIED
     if ! (umask 077; {
         printf '#!/bin/sh\n'
         printf '[ -t 0 ] && [ "$(tty)" = '\''%s'\'' ] || { printf '\''请在原终端运行恢复入口。\\n'\'' >&2; exit 1; }\n' "$jobs_style_tty"
-        printf 'printf '\''本操作会覆盖此终端当前配色。确认恢复脚本启动前的配色，请输入 YES：'\'' >&2\n'
+        printf 'printf '\''本操作会覆盖此终端当前配色。确认恢复脚本启动前的配色，请输入全大写 YES（区分大小写）：'\'' >&2\n'
         printf 'IFS= read -r jobs_restore_choice\n[ "$jobs_restore_choice" = YES ] || exit 1\n'
         printf 'printf '\''%%s\\033[0m'\'' '\''%s'\'' > /dev/tty\n' "$jobs_style_saved"
     } > "$jobs_style_recovery"); then
@@ -548,9 +560,12 @@ initialize() {
     PUBLIC_HOST="${JOBS_IM_PUBLIC_HOST:-127.0.0.1}"
     ACTION="$DEFAULT_ACTION"; YES=0; NO_BACKUP=0; RUN_ACTIVE=0; LOCK_HELD=0; CLEANING=0
     DEPLOY_MODE="${JOBS_IM_DEPLOY_MODE:-server}"; MODE_EXPLICIT=0; STATE_EXPLICIT=0
-    LOCAL_ACCESS=local; ACCESS_EXPLICIT=0
+    LOCAL_ACCESS=lan; ACCESS_EXPLICIT=0; NGROK_CA_SHARE=""
     [[ -z "${JOBS_IM_DEPLOY_STATE:-}" ]] || STATE_EXPLICIT=1
     TUNNEL_PID=""; TUNNEL_START=""; RUN_DIR=""; QR_DIR=""; QR_PAGE=""; QR_BINARY=""; BROWSER_MENU_PID=""; RESOURCE_INITIAL=()
+    LAN_CERT=""; STAGE_TIMER_PID=""; STAGE_FIFO_DIR=""; STAGE_LABEL=""; STAGE_STARTED=0
+    NGROK_SHARE_TOKEN="${NGROK_AUTHTOKEN:-}"
+    unset NGROK_AUTHTOKEN
     discover_roles
 }
 # 从当前Go入口读取端口顺序；治理沿用既有identity数据库，journal保持独立集群。
@@ -568,6 +583,90 @@ discover_roles() {
 # 仅生成展示；不把URL着色写回机器可读配置。
 show_endpoint() {
     if [[ -t 1 && -z "${NO_COLOR+x}" && "${TERM:-dumb}" != dumb ]]; then printf '\033[32;4m%s\033[0m\n' "$1"; else print -r -- "$1"; fi
+}
+deploy_notice() {
+    local style="$1" message="$2"
+    if deploy_interactive_output; then
+        printf '\033[%sm%s\033[0m\n' "$style" "$message"
+    else
+        printf '%s\n' "$message"
+    fi
+    if [[ -n "${LOG_FILE:-}" ]]; then printf '%s\n' "$message" >> "$LOG_FILE"; fi
+}
+# 只在可用的交互终端原地刷新。后台只显示计时并转发阶段输出。
+deploy_interactive_output() {
+    [[ -t 1 && -t 2 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" &&
+        "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] &&
+        ! env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'
+}
+render_deploy_stage() {
+    local started="$1" owner="$2" last_tick="$1" line pending="" read_result rendered=0
+    trap - EXIT ERR
+    trap '[[ "$rendered" == 0 ]] || printf "\r\033[K"; exit 0' HUP INT TERM
+    while kill -0 "$owner" 2>/dev/null; do
+        line=""
+        if IFS= read -r -t 1 line; then
+            if (( rendered )); then printf '\r\033[K'; rendered=0; fi
+            printf '%s%s\n' "$pending" "$line"
+            pending=""
+        else
+            read_result=$?
+            pending+="$line"
+            (( read_result > 128 )) || break
+        fi
+        if (( SECONDS > last_tick )); then
+            last_tick=$SECONDS
+            printf '\r\033[K已用 %d 秒' "$((last_tick-started))"
+            rendered=1
+        fi
+    done
+    if (( rendered )); then printf '\r\033[K'; fi
+    if [[ -n "$pending" ]]; then printf '%s\n' "$pending"; fi
+}
+# 构建保留前台进程和原退出码；输出经同一渲染器显示，避免覆盖日志行。
+run_deploy_stage() {
+    local label="$1" directory="$2" result=0
+    shift 2
+    STAGE_STARTED=$SECONDS
+    STAGE_LABEL="$label"
+    deploy_notice '1;31' "部署阶段｜${label}｜开始"
+    if deploy_interactive_output &&
+       STAGE_FIFO_DIR="$(mktemp -d "${RUN_DIR:-${TMPDIR:-/tmp}}/.stage-output.XXXXXX")" &&
+       mkfifo "$STAGE_FIFO_DIR/output"; then
+        render_deploy_stage "$STAGE_STARTED" "$$" < "$STAGE_FIFO_DIR/output" &
+        STAGE_TIMER_PID=$!
+        (cd -- "$directory" && "$@") > "$STAGE_FIFO_DIR/output" 2>&1 || result=$?
+        wait "$STAGE_TIMER_PID" 2>/dev/null || true
+        STAGE_TIMER_PID=""
+    else
+        (cd -- "$directory" && "$@") || result=$?
+    fi
+    finish_deploy_stage "$result"
+    return "$result"
+}
+stop_stage_timer() {
+    if [[ -n "${STAGE_TIMER_PID:-}" ]]; then
+        kill -TERM "$STAGE_TIMER_PID" 2>/dev/null || true
+        wait "$STAGE_TIMER_PID" 2>/dev/null || true
+        STAGE_TIMER_PID=""
+    fi
+    if [[ -n "${STAGE_FIFO_DIR:-}" ]]; then
+        rm -f -- "$STAGE_FIFO_DIR/output"
+        rmdir -- "$STAGE_FIFO_DIR"
+        STAGE_FIFO_DIR=""
+    fi
+}
+finish_deploy_stage() {
+    local result="$1" label="${STAGE_LABEL:-}" elapsed
+    stop_stage_timer
+    [[ -n "$label" ]] || return 0
+    elapsed=$((SECONDS-STAGE_STARTED))
+    STAGE_LABEL=""
+    if (( result == 0 )); then
+        deploy_notice '0;32' "部署阶段｜${label}｜完成，用时 $elapsed 秒"
+    else
+        deploy_notice '1;31' "部署阶段｜${label}｜退出码 ${result}，用时 $elapsed 秒"
+    fi
 }
 # 恢复只读布局不执行脚本；显式进程环境仍由操作者优先选择。
 load_restore_layout() {
@@ -609,7 +708,10 @@ parse_arguments() {
         esac
     done
     [[ "$DEPLOY_MODE" == local || "$DEPLOY_MODE" == server ]] || return 2
-    [[ "$LOCAL_ACCESS" == local || "$LOCAL_ACCESS" == quick ]] || return 2
+    if [[ "$ACCESS_EXPLICIT" == 1 && "$LOCAL_ACCESS" != lan && ( "$ACTION" == run || "$ACTION" == menu ) ]]; then
+        print -u2 '本地部署使用局域网；穿透只在严格 HTTPS 就绪后另行确认。'
+        return 2
+    fi
     [[ "$DEPLOY_MODE" == local || "$ACCESS_EXPLICIT" == 0 ]] || return 2
     configure_mode_state
     [[ "$STATE" == /* && "$STATE" != / && "$STATE" != "$HOME" && ! -L "$STATE" ]] || { print -u2 'state须为独立、非符号链接的绝对目录。'; return 2; }
@@ -674,7 +776,7 @@ find_tools() {
         [[ -n "$PG_BIN" || ! -d /usr/lib/postgresql/18/bin ]] || PG_BIN=/usr/lib/postgresql/18/bin
     fi
     OPENSSL="${JOBS_IM_OPENSSL:-$(command -v openssl || true)}"
-    [[ -x "$GO_TOOL" && -x "$PG_BIN/initdb" && -x "$PG_BIN/pg_ctl" && -x "$PG_BIN/psql" && -x "$PG_BIN/pg_dump" && -x "$PG_BIN/pg_restore" ]] || { print -u2 '需自行准备Go1.27与PG18，或指定JOBS_IM_GO/JOBS_IM_PG_BIN；不自动sudo/安装。'; return 2; }
+    [[ -x "$GO_TOOL" && -x "$PG_BIN/initdb" && -x "$PG_BIN/pg_ctl" && -x "$PG_BIN/psql" && -x "$PG_BIN/pg_dump" && -x "$PG_BIN/pg_restore" ]] || { print -u2 '需准备满足后端 go.mod 的 Go 和 PG18，或指定JOBS_IM_GO/JOBS_IM_PG_BIN；不自动sudo/安装。'; return 2; }
     [[ -x "$OPENSSL" ]] && command -v curl >/dev/null && command -v npm >/dev/null && command -v node >/dev/null && command -v lsof >/dev/null || { print -u2 '缺OpenSSL、curl、Node/npm或lsof。'; return 2; }
     [[ "$(id -u)" != 0 ]] || { print -u2 '必须由普通专用用户运行；PG不接受root。'; return 2; }
     "$GO_TOOL" version
@@ -773,7 +875,8 @@ confirm_action() {
     if (( YES == 0 )); then
         [[ -t 0 ]] || { print -u2 '非交互执行须显式传--yes；check/plan不需确认。'; return 2; }
         local answer
-        read -r -p '按回车确认，输入任意文字取消：' answer || return 130
+        jobs_prompt_print '按回车确认，输入任意文字取消：' >&2
+        IFS= read -r answer || return 130
         [[ -z "$answer" ]] || return 130
     fi
 }
@@ -1016,19 +1119,97 @@ prepare_tls() {
     record_replacement TLS "$former_tls_identity"
     [[ -f "$STATE/TLS/server.crt" && ! -e "$tls_stage" ]] || { print -u2 'TLS提交发生并发变化，保留材料并停止。'; return 2; }
 }
-# 构建当前源码，失败不替换为假成功。
-build_source() {
-    print '构建Go角色与WebDist；依赖缓存留在用户级，未安装全局工具。'
-    (cd "$REPO/代码/后端/Go" && GOROOT= GOWORK=off GOOS=linux GOARCH="$MACHINE_ARCH" GOTOOLCHAIN=local "$GO_TOOL" build -mod=readonly -trimpath -o "$STATE/Bin/JobsIMd.new" ./cmd/jobsimd)
-    mv -- "$STATE/Bin/JobsIMd.new" "$STATE/Bin/JobsIMd"
-    # 编译产物完全位于本实例，不覆盖源码Dist或共享工具。
-    # 运行资产放实例持久目录，源码再次移动也不影响已经启动的首页。
-    WEB_RUNTIME="$(mktemp -d "$STATE/WebDist.XXXXXX")"
-    record_resource_if_managed "${WEB_RUNTIME##*/}"
-    (cd "$REPO/代码/前端/Web" && node "$REPO/代码/前端/Web/node_modules/typescript/bin/tsc" --noEmit && node "$REPO/代码/前端/Web/node_modules/vite/bin/vite.js" build --outDir "$WEB_RUNTIME")
-    [[ -f "$WEB_RUNTIME/index.html" && ! -L "$WEB_RUNTIME/index.html" ]] || { print -u2 'Web运行资产不完整，保留本轮副本并拒绝启动。'; return 2; }
-    [[ -f "$WEB_RUNTIME/index.html" ]] || { print -u2 'WebDist缺失。'; return 2; }
+# LAN 复用原 CA 和服务端密钥，只在本轮目录补发缺少的私有 IP SAN。
+prepare_lan_tls() {
+    [[ "$LOCAL_ACCESS" == lan ]] || return 0
+    local tls="$STATE/TLS" stage serial
+    LAN_CERT="$tls/server.crt"
+    if "$OPENSSL" verify -x509_strict -purpose sslserver -verify_ip "$PUBLIC_HOST" -CAfile "$tls/ca.crt" "$LAN_CERT" >/dev/null 2>&1; then return 0; fi
+    [[ -f "$tls/ca.key" && -O "$tls/ca.key" && ! -L "$tls/ca.key" && ! -L "$tls/server.key" ]] || { print -u2 '原实例缺可用 CA 签名材料，无法签发局域网证书。'; return 2; }
+    stage="$(mktemp -d "$RUN_DIR/lan-tls.XXXXXX")" || return $?
+    serial="$("$OPENSSL" rand -hex 16)" || return $?
+    "$OPENSSL" req -new -key "$tls/server.key" -out "$stage/server.csr" -subj '/CN=JobsIM LAN Debug' >> "$LOG_FILE" 2>&1 || return $?
+    printf 'subjectAltName=IP:%s\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n' "$PUBLIC_HOST" > "$stage/server.ext" || return $?
+    "$OPENSSL" x509 -req -in "$stage/server.csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" -set_serial "0x$serial" -days 7 -extfile "$stage/server.ext" -out "$stage/server.crt" >> "$LOG_FILE" 2>&1 &&
+        "$OPENSSL" verify -x509_strict -purpose sslserver -verify_ip "$PUBLIC_HOST" -CAfile "$tls/ca.crt" "$stage/server.crt" >> "$LOG_FILE" 2>&1 || { print -u2 "局域网证书签发或校验失败，详见 $LOG_FILE"; return 2; }
+    LAN_CERT="$stage/server.crt"
 }
+# 后端先运行并验证；Web 使用本轮真实地址作为构建输入。
+build_backend() {
+    GOROOT= GOWORK=off GOOS=linux GOARCH="$MACHINE_ARCH" GOTOOLCHAIN=local run_deploy_stage '编译 Go 后端' "$REPO/代码/后端/Go" "$GO_TOOL" build -buildvcs=false -mod=readonly -trimpath -o "$STATE/Bin/JobsIMd.new" ./cmd/jobsimd || return $?
+    mv -- "$STATE/Bin/JobsIMd.new" "$STATE/Bin/JobsIMd"
+}
+prepare_web_runtime() {
+    WEB_RUNTIME="$(mktemp -d "$STATE/WebDist.XXXXXX")" || return $?
+    record_resource_if_managed "${WEB_RUNTIME##*/}"
+}
+build_web() (
+    local receipt="$1" ca="$2" candidate="$WEB_RUNTIME/.candidate" web="$REPO/代码/前端/Web"
+    run_deploy_stage '检查 Web 类型' "$web" node "$web/node_modules/typescript/bin/tsc" --noEmit || return $?
+    JOBS_IM_FRONTEND_BUILD_RECEIPT="$receipt" JOBS_IM_FRONTEND_PUBLIC_CA_FILE="$ca" run_deploy_stage '编译 Web 客户端' "$web" node "$web/node_modules/vite/bin/vite.js" build --outDir "$candidate" || return $?
+    [[ -f "$candidate/index.html" && ! -L "$candidate/index.html" ]] || { print -u2 'Web运行资产不完整。'; return 2; }
+    [[ -f "$candidate/frontend-build.json" && ! -L "$candidate/frontend-build.json" ]] || return 2
+    tar -czf "$RUN_DIR/.frontend-web.tar.gz" -C "$candidate" . &&
+        mv -- "$RUN_DIR/.frontend-web.tar.gz" "$RUN_DIR/frontend-web.tar.gz" || return $?
+    deploy_notice '0' "Web 构建归档：$RUN_DIR/frontend-web.tar.gz"
+    mv -- "$candidate" "$WEB_RUNTIME/site"
+)
+# 公网需通过系统 HTTPS 信任且指向当前本机实例。
+verify_public_origin() {
+    local url="$1" local_json local_id remote_id
+    local_json="$(local_api_json /api/bootstrap 5)" || return $?
+    local_id="$(printf '%s\n' "$local_json" | sed -n 's/.*"deploymentId":"\([^"]*\)".*/\1/p')" || return $?
+    [[ -n "$local_id" ]] || return 2
+    curl --fail --silent --show-error --max-time 10 "$url/api/health" > "$RUN_DIR/public-health.json" || return $?
+    curl --fail --silent --show-error --max-time 10 "$url/api/bootstrap" > "$RUN_DIR/public-bootstrap.json" || return $?
+    remote_id="$(sed -n 's/.*"deploymentId":"\([^"]*\)".*/\1/p' "$RUN_DIR/public-bootstrap.json")"
+    [[ "$local_id" == "$remote_id" ]] || { print -u2 '公开入口身份与本机实例不符。'; return 2; }
+}
+# 只在原生支持双倍字高的终端另画两行，普通可复制行和日志保留。
+show_large_debug_origin() {
+    local url="$1" dimensions rows columns
+    deploy_interactive_output && [[ -t 0 ]] || return 0
+    [[ -z "${TMUX:-}${STY:-}" ]] && [[ "${XTERM_VERSION:-}" == "XTerm("* && "${TERM:-}" == xterm* ]] || return 0
+    dimensions="$(stty size </dev/tty 2>/dev/null)" || return 0
+    read -r rows columns <<< "$dimensions"
+    [[ "$rows" =~ ^[0-9]{1,4}$ && "$columns" =~ ^[0-9]{1,4}$ ]] || return 0
+    (( rows >= 3 && columns > 2 * ${#url} )) || return 0
+    printf '\r\033#3\033[1;31m%s\033[0m\r\n\033#4\033[1;31m%s\033[0m\r\n\033#5' "$url" "$url"
+}
+write_frontend_build_receipt() {
+    local url="$PUBLIC_URL" mode=debug label='本地调试（同一局域网）' exposed="$PUBLIC_URL" response deployment receipt_id stage old='' recorded
+    if [[ "$DEPLOY_MODE" == server ]]; then
+        verify_public_origin "$url" || return $?
+        mode=online; label='正式上线'
+    fi
+    [[ "${url#https://}" == *:* ]] || exposed="$url:443"
+    response="$(local_api_json /api/bootstrap 5)" || return $?
+    deployment="$(printf '%s\n' "$response" | sed -n 's/.*"deploymentId":"\([^"]*\)".*/\1/p')"
+    receipt_id="$(sed -n 's/.*"deploymentId":[[:space:]]*"\([^"]*\)".*/\1/p' "$STATE/Application/instance.json")"
+    [[ "$deployment" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ && "$deployment" == "$receipt_id" ]] || { print -u2 'HTTPS 实例身份与部署收据不符。'; return 2; }
+    resource_path_safe frontend-build.json || return $?
+    if [[ -e "$STATE/frontend-build.json" ]]; then
+        [[ -f "$STATE/frontend-build.json" ]] || return 2
+        old="$(resource_identity "$STATE/frontend-build.json")" || return $?
+        recorded="$(awk -F '\t' '$4=="frontend-build.json"{print $3}' "$STATE/.Deployment/resources.tsv")"
+        [[ "$old" == "$recorded" &&
+           "$(awk -F '\t' '$4=="frontend-build.json"{print $1}' "$STATE/.Deployment/resources.tsv")" == created ]] ||
+            { print -u2 '前端收据原点不符，保留原文件。'; return 2; }
+    fi
+    stage="$(mktemp "$STATE/.Deployment/.frontend-build.XXXXXX")" || return $?
+    if ! printf '{"mode":"%s","url":"%s","deploymentId":"%s"}\n' "$mode" "$exposed" "$deployment" > "$stage" ||
+       ! mv -- "$stage" "$STATE/frontend-build.json"; then
+        rm -f -- "$stage"
+        return 2
+    fi
+    if [[ -n "$old" ]]; then record_replacement frontend-build.json "$old" || return $?; else record_resource frontend-build.json || return $?; fi
+    deploy_notice '1;31' "部署方式：$label"
+    deploy_notice '1;31' "前端 HTTPS 地址：$exposed"
+    if [[ "$mode" == debug ]]; then show_large_debug_origin "$exposed"; fi
+    deploy_notice '0' "前端构建收据：$STATE/frontend-build.json"
+    if [[ "$mode" == debug ]]; then deploy_notice '0' "调试公开 CA：$STATE/TLS/ca.crt"; fi
+}
+
 # 应用与broker停止后生成范围明确的加密归档。
 backup_instance() {
     stop_backend || return $?
@@ -1083,10 +1264,20 @@ backup_instance() {
     print "恢复私钥独立保存于：$RECOVERY/key.pem；请另行离线保管。备份不包含这把解密私钥。"
     print '备份包含独立journal导出，但不自动覆盖当前journal。尚未实现安全恢复向导，不以归档验真冒充恢复演练。'
 }
+# 原状态描述保留已登记 inode，只有本轮下载副本以同目录改名原子发布。
+publish_lan_connection_file() {
+    local pending target="$RUN_DIR/phone-connection.json"
+    [[ "$RUN_DIR" == /* && -d "$RUN_DIR" && ! -L "$RUN_DIR" && ! -e "$target" && ! -L "$target" ]] || return 2
+    pending="$(mktemp "$RUN_DIR/.phone-connection.XXXXXX")" || return $?
+    if ! cp -- "$STATE/connection.json" "$pending" || ! mv -- "$pending" "$target"; then
+        rm -f -- "$pending"
+        return 2
+    fi
+}
 # 仅展示无秘密连接身份及CA指纹。
 write_connection() {
     local url="$PUBLIC_URL" response deployment fingerprint
-    response="$(curl --fail --silent --show-error --cacert "$STATE/TLS/ca.crt" --resolve "$PUBLIC_HOST:$HTTPS_PORT:127.0.0.1" --max-time 5 "https://$PUBLIC_HOST:$HTTPS_PORT/api/bootstrap")" || return $?
+    response="$(local_api_json /api/bootstrap 5)" || return $?
     deployment="$(print -r -- "$response" | sed -n 's/.*"deploymentId":"\([^"]*\)".*/\1/p')"
     [[ -n "$deployment" ]] || { print -u2 '公开实例身份缺失。'; return 2; }
     fingerprint="$(set -o pipefail; "$OPENSSL" x509 -in "$STATE/TLS/ca.crt" -noout -fingerprint -sha256 | cut -d= -f2)" || return $?
@@ -1098,7 +1289,60 @@ write_connection() {
     fi
     print "用户端：$url"; print "deploymentId：$deployment"
     print "Origin CA SHA256（后端直连核对，非Quick公网证书根）：$fingerprint"
-    print "公开连接描述：$STATE/connection.json；端侧system-trust描述导入需各端另验。"
+    print "公开连接描述：$STATE/connection.json"
+    if [[ "$DEPLOY_MODE" == local && "$url" != https://*.trycloudflare.com ]]; then
+        deploy_notice '0' "浏览器首次打开本地 HTTPS 前，请核对指纹并手动信任本实例公开 CA：$STATE/TLS/ca.crt"
+    fi
+    if [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == lan ]]; then
+        deploy_notice '1;31' '手机真机设置（手机与部署电脑接入同一局域网）'
+    elif [[ "$DEPLOY_MODE" == server ]]; then
+        deploy_notice '1;31' '手机设置（服务器部署）'
+    elif [[ "$LOCAL_ACCESS" == quick && "$url" == https://*.trycloudflare.com ]]; then
+        deploy_notice '1;31' '手机真机设置（本轮临时公网入口）'
+    else
+        deploy_notice '1;31' '手机真机联调请选择「本地部署 → 同一局域网真机调试」。'
+        return 0
+    fi
+    deploy_notice '0' "把这份公开连接描述传到手机的「文件」：$STATE/connection.json"
+    deploy_notice '0' '在 JobsIM 登录设置的「服务器连接」选择「导入部署地址」，打开 connection.json。也可手工填入下方地址。'
+    deploy_notice '32;4' "$url"
+    if [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == lan ]]; then
+        if publish_lan_connection_file &&
+            local_api_json /api/deployment/connection.json 5 >/dev/null 2>&1 &&
+            local_api_json /api/deployment/ca.crt 5 >/dev/null 2>&1; then
+            deploy_notice '0' '手机浏览器已信任本实例证书时，可下载这两份公开文件。'
+            deploy_notice '32;4' "$url/api/deployment/connection.json"
+            deploy_notice '32;4' "$url/api/deployment/ca.crt"
+        else
+            deploy_notice '0' '本轮 HTTPS 文件下载未就绪，可直接传输这两份本地公开文件。'
+        fi
+        deploy_notice '0;34' "浏览器尚未信任本实例时，可直接传输上方连接描述和这份公开 CA：$STATE/TLS/ca.crt"
+        deploy_notice '0;34' "在「实例专用证书信任」导入 CA 并核对 SHA256：${fingerprint}。再点「验证并连接」，保持部署终端开启。"
+    else
+        deploy_notice '0' '选择「验证并连接」并核对实例身份。'
+    fi
+}
+# 只打印网关进程验真的本轮证书下载地址；认证不出现在终端或日志。
+show_ngrok_ca_share() {
+    [[ "${NGROK_CA_SHARE:-}" == 1 ]] || return 0
+    local result="$RUN_DIR/phone-ca-ngrok-url" url count=0
+    if [[ -n "${NGROK_SHARE_TOKEN:-}" ]] && command -v ngrok >/dev/null 2>&1; then
+        deploy_notice '0' '正在等待核验 ngrok 公开 CA 地址，局域网交付已可用。'
+        while (( count < 45 )); do
+            if [[ -f "$result" && ! -L "$result" && -O "$result" ]]; then
+                IFS= read -r url < "$result" || return 0
+                if printf '%s\n' "$url" | LC_ALL=C grep -Eq '^https://[A-Za-z0-9][A-Za-z0-9.-]*/ca[.]crt$'; then
+                    deploy_notice '1;31' "ngrok 公开 CA（最长 10 分钟）：$url"
+                    deploy_notice '0' '导入前与本终端显示的完整 SHA256 核对。'
+                    return 0
+                fi
+                break
+            fi
+            sleep 1
+            count=$((count+1))
+        done
+    fi
+    deploy_notice '0' "ngrok 公开 CA 尚未就绪，可继续使用局域网或设备文件交付。诊断：$STATE/Logs/server.log；如稍后验真，地址写入 $result"
 }
 # 本地和服务器各自使用独立实例；公网就绪后才发布菜单。
 run_instance() {
@@ -1122,21 +1366,25 @@ run_instance() {
     prepare_databases || return $?
     import_server_tls || return $?
     prepare_tls || return $?
-    build_source || return $?
+    prepare_lan_tls || return $?
+    build_backend && prepare_web_runtime || return $?
     start_nats || return $?
     start_backend_for_url "$PUBLIC_URL" || return $?
-    if [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == quick ]]; then attempt_quick_access || return $?; fi
-    if [[ "$DEPLOY_MODE" == server ]]; then curl --fail --silent --max-time 10 "$PUBLIC_URL/api/health" >/dev/null || { print -u2 '服务器正式URL严格HTTPS未通过，不宣称对外可用。'; return 2; }; fi
+    write_frontend_build_receipt || return $?
+    local public_ca=''
+    [[ "$DEPLOY_MODE" != local ]] || public_ca="$STATE/TLS/ca.crt"
     printf 'project=%s\nuid=%s\nmode=%s\npg_main=%s\npg_journal=%s\nhttps=%s\nrole_base=%s\n' "$REPO" "$(id -u)" "$DEPLOY_MODE" "$MAIN_PORT" "$JOURNAL_PORT" "$HTTPS_PORT" "$ROLE_PORT" > "$STATE/receipt.txt"
     record_resource receipt.txt
-    write_connection
+    write_connection || return $?
+    build_web "$STATE/frontend-build.json" "$public_ca" || return $?
+    show_ngrok_ca_share
     local deployment="$(sed -n 's/.*"deploymentId":[[:space:]]*"\([^"]*\)".*/\1/p' "$STATE/Application/instance.json")"
     bind_resource_deployment "$deployment"
     [[ ! -f "$STATE/connection.json" ]] || record_resource connection.json
     [[ ! -f "$STATE/connection.png" ]] || record_resource connection.png
     prepare_access_qr
-    show_endpoint "$PUBLIC_URL/"
-    print '管理端未实现，不伪造管理端URL；Quick地址与二维码随本轮退出失效。'
+    show_endpoint "$PUBLIC_URL"
+    print '管理端未实现，不生成管理端URL。关闭此终端，服务将结束。'
     release_lock; start_parent_guardian; terminal_notice; monitor_instance
 }
 # 只读发现工具、归属和状态，不初始化资源。
@@ -1159,10 +1407,11 @@ cleanup() {
     (( ${CLEANING:-0} == 0 )) || return 0
     CLEANING=1
     set +e
+    finish_deploy_stage "$result"
     if (( RUN_ACTIVE == 1 )); then
         stop_parent_guardian
         expire_access_qr
-        if [[ -n "${BROWSER_MENU_PID:-}" && "$(ps -p "$BROWSER_MENU_PID" -o ppid= 2>/dev/null | tr -d " ")" == "$$" ]]; then kill -TERM "$BROWSER_MENU_PID" 2>/dev/null; fi
+        stop_instance_browser_menu
         stop_tunnel || print -u2 "本轮隧道未完全退出；保留并记录。"
         if [[ -d "$STATE/Lock" && "$(cat "$STATE/Lock/pid" 2>/dev/null)" != "$$" ]]; then
             print '服务退出；已将PG收尾交给持锁的本实例控制事务。'
@@ -1183,14 +1432,14 @@ install_cleanup_hooks() {
 }
 # 展示入口能力，检查模式不写状态或启停资源。
 show_script_intro() {
-    print "JobsIM $DISTRO 原生成对部署：fzf选择本地／服务器，本地默认仅本机；反部署单独选择保留或备份／清零清理。"
+    print "JobsIM $DISTRO 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。"
     print '影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。'
 }
 # 每次部署保存原点；历史实例只登记复用，不能追认成新建资源。
 resource_identity() { stat -c '%d:%i:%u' -- "$1"; }
 resource_top_known() {
     case "$1" in
-        Processes|Logs|Secrets|TLS|Application|Bin|Sockets|Sessions|MainDatabase|JournalDatabase|owner|receipt.txt|connection.json|connection.png|restore-layout.conf|Lock|.Deployment) return 0 ;;
+        Processes|Logs|Secrets|TLS|Application|Bin|Sockets|Sessions|MainDatabase|JournalDatabase|owner|receipt.txt|connection.json|frontend-build.json|connection.png|restore-layout.conf|Lock|.Deployment) return 0 ;;
         WebDist.*|.TLS-pending.*|owner-relocation.*|owner-new.*) [[ "$1" != */* ]] ;;
         *) return 1 ;;
     esac
@@ -1212,7 +1461,7 @@ capture_resource_origin() {
     RESOURCE_ORIGIN=new; [[ ! -e "$STATE" ]] || RESOURCE_ORIGIN=reused
     RESOURCE_INITIAL=()
     local relative kind identity status
-    for relative in Processes Logs Secrets TLS Application Bin Sockets Sessions MainDatabase JournalDatabase owner receipt.txt connection.json connection.png restore-layout.conf; do
+    for relative in Processes Logs Secrets TLS Application Bin Sockets Sessions MainDatabase JournalDatabase owner receipt.txt connection.json frontend-build.json connection.png restore-layout.conf; do
         kind=file; case "$relative" in Processes|Logs|Secrets|TLS|Application|Bin|Sockets|Sessions|MainDatabase|JournalDatabase) kind=directory ;; esac
         status=created; identity=-
         if [[ -e "$STATE/$relative" || -L "$STATE/$relative" ]]; then
@@ -1264,7 +1513,7 @@ record_resource() {
         [[ "$former" == - || "$former" == "$(resource_identity "$STATE/$relative")" ]] || { print -u2 "登记前资源已替换，保留：$relative"; return 2; }
         awk -F '\t' -v p="$relative" '$4!=p{print}' "$metadata/resources.tsv" > "$output"
     else
-        case "$relative" in WebDist.*|.TLS-pending.*|owner-relocation.*|owner-new.*) ;; *) return 2 ;; esac
+        case "$relative" in WebDist.*|.TLS-pending.*|owner-relocation.*|owner-new.*|frontend-build.json) ;; *) return 2 ;; esac
         status=created; cat "$metadata/resources.tsv" > "$output"
     fi
     printf '%s\t%s\t%s\t%s\n' "$status" "$kind" "$(resource_identity "$STATE/$relative")" "$relative" >> "$output"
@@ -1447,9 +1696,7 @@ record_replacement() {
 
 confirm_enter() {
     local answer
-    if [[ -t 1 && -z "${NO_COLOR+x}" && "${TERM:-dumb}" != dumb ]]; then
-        printf '\033[1;36m%s\033[0m [\033[1;32m回车继续\033[0m；\033[1;31m其它输入或EOF取消\033[0m]：' "$1"
-    else printf '%s [回车继续；其它输入或EOF取消]：' "$1"; fi
+    jobs_prompt_print "$1 [回车继续；其它输入或EOF取消]："
     IFS= read -r answer || return 130
     [[ -z "$answer" ]] || return 130
 }
@@ -1492,7 +1739,10 @@ tool_healthy() {
         go) GOROOT= GOTOOLCHAIN=local "$2" env GOOS GOARCH >/dev/null ;;
         node) "$2" -e 'if(!globalThis.fetch||!AbortSignal.any||!globalThis.crypto)process.exit(1)' && [[ -x "$(dirname -- "$2")/npm" ]] && PATH="$(dirname -- "$2"):$PATH" "$(dirname -- "$2")/npm" --version >/dev/null ;;
         fzf) FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null "$2" --help | grep -F -- --expect >/dev/null ;;
-        cloudflared) "$2" tunnel --help 2>&1 | grep -F -- --origin-ca-pool >/dev/null ;;
+        cloudflared)
+            local help
+            help="$("$2" tunnel --help 2>&1)" || return 2
+            [[ "$help" == *--origin-ca-pool* && "$help" == *--origin-server-name* && "$help" == *--protocol* && "$help" == *--no-autoupdate* ]] ;;
         nats-server) "$2" --help 2>&1 | grep -F -- --config >/dev/null ;;
     esac
 }
@@ -1517,12 +1767,21 @@ install_tool_row() {
         headers="$(curl --fail --head --location --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 "$url")" || return $?
         bytes="$(printf '%s\n' "$headers" | tr -d '\r' | awk 'tolower($1)~/^http\//{n=""}tolower($1)=="content-length:"{n=$2}END{print n}')"
         [[ "$bytes" =~ ^[1-9][0-9]{0,14}$ ]] || { print -u2 '官方资产未提供可核对字节数，无法预留下载空间；保留现有工具。'; return 2; }
-        disk_budget_bytes "$TOOLS_ROOT/Downloads" "$bytes" || return $?
-        print "来源｜$tool $version｜$url → $archive"
-        local delay=1
+        print "来源｜$tool ${version}｜$url → $archive"
+        local delay=1 transfer_error
         while :; do
-            status=0; curl --fail --location --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 60 --max-filesize "$bytes" --output "$archive.part" "$url" || status=$?
+            disk_budget_bytes "$TOOLS_ROOT/Downloads" "$bytes" || return $?
+            status=0
+            transfer_error="$(
+                LC_ALL=C curl --fail --location --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 60 --max-filesize "$bytes" --output "$archive.part" "$url" 2>&1 | tee -a /dev/stderr
+                exit "${PIPESTATUS[0]}"
+            )" || status=$?
             if (( status == 0 )); then break; fi
+            disk_budget_bytes "$TOOLS_ROOT/Downloads" 0 || return $?
+            if (( status == 23 )) || grep -Eiq 'failure writing output|failed writing (body|received data)|no space left|disk quota exceeded' <<< "$transfer_error"; then
+                print -u2 '本地下载写入失败，停止重试并保留现场。'
+                return "$status"
+            fi
             case "$status" in 6|7|18|28|35|52|55|56) print "网络暂不可用，${delay}秒后重试；Ctrl+C取消。"; sleep "$delay"; (( delay < 15 )) && delay=$((delay*2)); (( delay <= 15 )) || delay=15 ;; *) return "$status" ;; esac
         done
         [[ "$(sha256sum "$archive.part" | cut -d' ' -f1)" == "$digest" ]] || { print -u2 '官方下载摘要不一致，保留部分文件并停止。'; return 2; }
@@ -1558,32 +1817,63 @@ prepare_menu_tools() {
 }
 select_deploy_mode() {
     local selected
-    selected="$(printf '%s\n' $'local\t本地部署' $'server\t服务器部署（已有域名／可信HTTPS）' | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='部署模式 > ')" || return 130
+    selected="$(printf '%s\n' $'local\t本地调试（同一网络真机）' $'server\t正式上线（正式 HTTPS）' | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='部署模式 > ')" || return 130
     case "$selected" in $'local\t'*) DEPLOY_MODE=local ;; $'server\t'*) DEPLOY_MODE=server ;; *) return 130 ;; esac
     configure_mode_state
     if [[ "$DEPLOY_MODE" == server && -z "${JOBS_IM_PUBLIC_URL:-}" ]]; then
-        printf '%s' '服务器正式HTTPS地址（仅origin；空行取消）：'; IFS= read -r JOBS_IM_PUBLIC_URL || return 130
+        jobs_prompt_print '服务器正式HTTPS地址（仅origin；空行取消）：'; IFS= read -r JOBS_IM_PUBLIC_URL || return 130
     fi
     configure_public_mode
 }
-select_local_access() {
-    [[ "$DEPLOY_MODE" == local && "$ACCESS_EXPLICIT" == 0 ]] || return 0
+select_lan_delivery() {
     local selected
-    selected="$(printf '%s\n' $'local\t仅本机访问（默认）' $'quick\t公开临时穿透（另行确认）' | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='本地访问范围 > ')" || return 130
-    case "$selected" in local$'\t'*) LOCAL_ACCESS=local ;; quick$'\t'*) LOCAL_ACCESS=quick ;; *) return 130 ;; esac
+    NGROK_CA_SHARE=""
+    selected="$(printf '%s\n' $'lan\t局域网和设备文件传输' $'ngrok\t另行确认 ngrok 临时分享公开 CA' | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='本地证书交付 > ')" || return 130
+    case "$selected" in
+        lan$'\t'*) ;;
+        ngrok$'\t'*) if confirm_enter 'ngrok 仅公开本轮 CA 证书，最长 10 分钟，须核对完整 SHA256；其它输入保留局域网交付'; then NGROK_CA_SHARE=1; fi ;;
+        *) return 130 ;;
+    esac
+}
+
+# 只接受当前活动接口的 RFC1918 地址。多网卡时通过选择器明确目标。
+private_lan_addresses() {
+    ip -o -4 address show up scope global | awk '
+        { split($4, cidr, "/"); split(cidr[1], octet, ".");
+          if ($3 == "inet" && (octet[1] == 10 || (octet[1] == 172 && octet[2]>=16 && octet[2]<=31) || (octet[1] == 192 && octet[2] == 168)))
+              printf "%s\t%s\n", cidr[1], $2 }
+    '
+}
+configure_lan_access() {
+    local candidates selected address="${JOBS_IM_LAN_IP:-}"
+    candidates="$(private_lan_addresses)" || { print -u2 '无法读取活动接口，请核对 iproute2 和网络连接。'; return 2; }
+    [[ -n "$candidates" ]] || { print -u2 '未发现可用的局域网 IPv4。'; return 2; }
+    if [[ -n "$address" ]]; then
+        printf '%s\n' "$candidates" | cut -f1 | grep -Fxq -- "$address" || { print -u2 '指定的 JOBS_IM_LAN_IP 不在活动私网接口上。'; return 2; }
+    else
+        selected="$(printf '%s\n' "$candidates" | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --prompt='选择与手机同网的 IP > ' --header='请确认所属网络；回车确认，Esc取消。')" || return 130
+        [[ -n "$selected" ]] || return 130
+        address="${selected%%$'\t'*}"
+        printf '%s\n' "$candidates" | cut -f1 | grep -Fxq -- "$address" || return 2
+    fi
+    PUBLIC_HOST="$address"; PUBLIC_URL="https://$address:$HTTPS_PORT"
+    print '局域网调试只开放选定私网地址的 HTTPS 网关；手机设置在健康检查后显示。'
 }
 select_instance_mode() {
     local selected
-    selected="$(printf '%s\n' $'local\t本地部署实例（本机／临时穿透）' $'server\t服务器部署实例' | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='选择原实例模式 > ')" || return 130
+    selected="$(printf '%s\n' $'local\t本地部署实例（局域网调试／历史实例）' $'server\t服务器部署实例' | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='选择原实例模式 > ')" || return 130
     case "$selected" in local$'\t'*) DEPLOY_MODE=local ;; server$'\t'*) DEPLOY_MODE=server ;; *) return 130 ;; esac
     configure_mode_state
 }
 configure_public_mode() {
-    case "$DEPLOY_MODE" in local) PUBLIC_HOST=127.0.0.1; PUBLIC_URL="https://127.0.0.1:$HTTPS_PORT" ;; server)
+    case "$DEPLOY_MODE" in local) LOCAL_ACCESS=lan ;; server)
+        LOCAL_ACCESS=local
         PUBLIC_URL="${JOBS_IM_PUBLIC_URL:-}"
         [[ "$PUBLIC_URL" =~ ^https://([a-zA-Z0-9][a-zA-Z0-9.-]*)(:[1-9][0-9]{0,4})?/?$ ]] || { print -u2 '服务器模式须显式提供真实HTTPS origin，不接受凭据、路径、查询或片段。'; return 2; }
+        local public_port="${BASH_REMATCH[2]#:}"
+        [[ -z "$public_port" ]] || (( 10#$public_port <= 65535 )) || { print -u2 '正式 HTTPS 端口超过 65535。'; return 2; }
         PUBLIC_HOST="${BASH_REMATCH[1]}"; PUBLIC_URL="${PUBLIC_URL%/}"
-        case "$PUBLIC_HOST" in localhost|127.*|0.0.0.0) print -u2 '服务器模式拒绝回环或监听地址，不能把本地模式贴成服务器标签。'; return 2 ;; esac
+        case "$(printf '%s' "$PUBLIC_HOST" | LC_ALL=C tr '[:upper:]' '[:lower:]')" in localhost|127.*|0.0.0.0) print -u2 '服务器模式拒绝回环或监听地址，不能把本地模式贴成服务器标签。'; return 2 ;; esac
         ;;
         *) return 2 ;;
     esac
@@ -1614,19 +1904,28 @@ files_actual_bytes() {
     rm -- "$list" || return $?
     printf '%s\n' "$total"
 }
+collect_module_update_report() {
+    local output="$1"; shift
+    "$VERSION_TOOL" --module-report "$@" > "$output"
+}
 prepare_current_tools() {
-    local go="${JOBS_IM_GO:-$(command -v go || true)}" tool row status delay version explicit candidate target best best_version args
+    local go="${JOBS_IM_GO:-$(command -v go || true)}" tool row status delay version explicit candidate target best best_version args go_minimum
+    local -a resolver_args
+    go_minimum="$(awk '$1 == "go" {print $2; exit}' "$REPO/代码/后端/Go/go.mod")" || return $?
+    [[ "$go_minimum" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { print -u2 '后端 go.mod 缺少有效的 Go 最低版本。'; return 2; }
     if ! tool_healthy go "$go"; then bootstrap_tool go || return $?; go="$TOOL_RESULT"; fi
     GO_TOOL="$go"
     SESSIONS="$STATE/Sessions"; mkdir -p "$SESSIONS"; record_resource Sessions
     RUN_DIR="$(mktemp -d "$SESSIONS/run-XXXXXX")"; LOG_FILE="$RUN_DIR/operation.log"; : > "$LOG_FILE"
-    (cd "$REPO/部署/公共组件/依赖版本" && GOROOT= GOWORK=off GOTOOLCHAIN=local "$go" build -mod=readonly -o "$RUN_DIR/versions" .) || return $?
+    GOROOT= GOWORK=off GOTOOLCHAIN=local run_deploy_stage '编译工具版本解析器' "$REPO/部署/公共组件/依赖版本" "$go" build -buildvcs=false -mod=readonly -o "$RUN_DIR/versions" . || return $?
     VERSION_TOOL="$RUN_DIR/versions"
     for tool in go fzf node nats-server postgres; do
+        resolver_args=(--tool "$tool" --os linux --arch "$MACHINE_ARCH" --locked-manifest "$REPO/部署/deploy-tools.lock.tsv")
+        if [[ "$tool" == go ]]; then resolver_args+=(--minimum-go "$go_minimum"); fi
         delay=1
         while :; do
             status=0
-            row="$("$VERSION_TOOL" --tool "$tool" --os linux --arch "$MACHINE_ARCH" --locked-manifest "$REPO/部署/deploy-tools.lock.tsv")" || status=$?
+            row="$("$VERSION_TOOL" "${resolver_args[@]}")" || status=$?
             (( status == 0 )) && break
             (( status == 75 )) || { print -u2 "官方$tool稳定版本未能确认，停止；不冒充最新。"; return "$status"; }
             print "官方$tool查询暂不可用，${delay}秒后重试；Ctrl+C取消。"; sleep "$delay"; (( delay < 15 )) && delay=$((delay*2)); (( delay <= 15 )) || delay=15
@@ -1656,8 +1955,9 @@ prepare_current_tools() {
     "$PG_BIN/pg_dump" --version; "$PG_BIN/pg_restore" --version
     local module name temp
     for module in "$REPO/代码/后端/Go" "$REPO/部署/公共组件/地址二维码"; do
+        if [[ "$module" == */地址二维码 && "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == local ]]; then continue; fi
         name="$(basename -- "$module")"; temp="$RUN_DIR/$name.mod"; cp "$module/go.mod" "$temp"; [[ ! -f "$module/go.sum" ]] || cp "$module/go.sum" "$RUN_DIR/$name.sum"
-        "$VERSION_TOOL" --module-report --go-bin "$GO_TOOL" --module-dir "$module" --modfile "$temp" --timeout-seconds 30 > "$RUN_DIR/module-$name.tsv" || { status=$?; [[ "$status" == 3 ]] || return "$status"; print "业务库$name更新检查超时；按已有锁构建，不视为已确认最新。"; }
+        run_deploy_stage "检查 ${name} 依赖（最多 30 秒）" "$module" collect_module_update_report "$RUN_DIR/module-$name.tsv" --go-bin "$GO_TOOL" --module-dir "$module" --modfile "$temp" --timeout-seconds 30 || { status=$?; [[ "$status" == 3 ]] || return "$status"; print "业务库 ${name} 更新检查超时，按已有锁构建，未确认最新。"; }
     done
     timeout 30 npm --prefix "$REPO/代码/前端/Web" outdated --json > "$RUN_DIR/web-updates.json" || { status=$?; [[ "$status" == 1 || "$status" == 124 ]] || print 'Web业务库只读更新检查未完成；未改变依赖锁。'; }
 }
@@ -1677,14 +1977,35 @@ import_server_tls() {
         else cp -- "$source" "$STATE/TLS/$file"; fi
     done
 }
+local_api_json() {
+    local route="$1" timeout="$2" ip=127.0.0.1
+    if [[ "$DEPLOY_MODE" == local && ( "$LOCAL_ACCESS" == lan || "$LOCAL_ACCESS" == quick ) ]]; then ip="$PUBLIC_HOST"; fi
+    curl --noproxy '*' --fail --silent --show-error --cacert "$STATE/TLS/ca.crt" --resolve "$PUBLIC_HOST:$HTTPS_PORT:$ip" --max-time "$timeout" "https://$PUBLIC_HOST:$HTTPS_PORT$route"
+}
 start_backend_for_url() {
-    local url="$1" count=0
-    JOBS_IM_JOURNAL_DATABASE_URL="$JOBS_IM_JOURNAL_DATABASE_URL" JOBS_IM_PUBLIC_URL="$url" "$STATE/Bin/JobsIMd" --service all --addr "127.0.0.1:$HTTPS_PORT" --internal-base-port "$ROLE_PORT" --state-dir "$STATE/Application" --tls-cert "$STATE/TLS/server.crt" --tls-key "$STATE/TLS/server.key" --web-dir "$WEB_RUNTIME" >> "$STATE/Logs/server.log" 2>&1 &
+    local url="$1" count=0 ip=127.0.0.1 certificate="$STATE/TLS/server.crt" lan_connection_file='' ngrok_share='' ngrok_token=''
+    if [[ "$DEPLOY_MODE" == local && ( "$LOCAL_ACCESS" == lan || "$LOCAL_ACCESS" == quick ) ]]; then
+        [[ -n "${LAN_CERT:-}" ]] && private_lan_addresses | cut -f1 | grep -Fxq -- "$PUBLIC_HOST" || { print -u2 '选定的局域网地址已失效或证书缺失，请重新启动局域网模式。'; return 2; }
+        ip="$PUBLIC_HOST"; certificate="$LAN_CERT"
+        if [[ "$LOCAL_ACCESS" == lan ]]; then
+            ngrok_share="${NGROK_CA_SHARE:-}"
+            if [[ "$ngrok_share" == 1 ]]; then ngrok_token="${NGROK_SHARE_TOKEN:-}"; fi
+            lan_connection_file="$RUN_DIR/phone-connection.json"
+            [[ "$RUN_DIR" == /* && -d "$RUN_DIR" && ! -L "$RUN_DIR" && ! -e "$lan_connection_file" && ! -L "$lan_connection_file" ]] || {
+                print -u2 '本轮局域网下载目录或文件与预期不符，拒绝启动。'; return 2;
+            }
+        fi
+    fi
+    local -a registration_flags=()
+    if [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" != quick ]]; then
+        registration_flags=(--local-test-registration)
+    fi
+    NGROK_AUTHTOKEN="$ngrok_token" JOBS_IM_NGROK_CA_SHARE="$ngrok_share" JOBS_IM_JOURNAL_DATABASE_URL="$JOBS_IM_JOURNAL_DATABASE_URL" JOBS_IM_PUBLIC_URL="$url" JOBS_IM_LAN_CONNECTION_FILE="$lan_connection_file" "$STATE/Bin/JobsIMd" --service all --addr "$ip:$HTTPS_PORT" --internal-base-port "$ROLE_PORT" --state-dir "$STATE/Application" --tls-cert "$certificate" --tls-key "$STATE/TLS/server.key" --web-dir "$WEB_RUNTIME/site" "${registration_flags[@]}" >> "$STATE/Logs/server.log" 2>&1 &
     SERVER_PID=$!
     print "$SERVER_PID" > "$STATE/Processes/server.pid" || return $?
     LC_ALL=C ps -p "$SERVER_PID" -o lstart= > "$STATE/Processes/server.start" || return $?
     while (( count < 60 )); do
-        if curl --fail --silent --cacert "$STATE/TLS/ca.crt" --resolve "$PUBLIC_HOST:$HTTPS_PORT:127.0.0.1" --max-time 1 "https://$PUBLIC_HOST:$HTTPS_PORT/api/health" >/dev/null 2>&1; then return 0; fi
+        if local_api_json /api/health 1 >/dev/null 2>&1; then return 0; fi
         kill -0 "$SERVER_PID" 2>/dev/null || break
         sleep 0.5; (( count+=1 ))
     done
@@ -1715,13 +2036,11 @@ stop_tunnel() {
 }
 start_quick_tunnel() {
     [[ "$DEPLOY_MODE" == local ]] || return 0
-    confirm_enter '本地穿透将生成公开临时地址，取得地址者可以到达本IM登录入口；只使用可公开的联调数据' || return $?
-    prepare_quick_tool || return $?
     printf '{}\n' > "$RUN_DIR/quick-empty.yml" || return $?
     (
         local variable
         while IFS='=' read -r variable _; do case "$variable" in TUNNEL_*) unset "$variable" ;; esac; done < <(env)
-        exec "$CLOUDFLARED_BIN" tunnel --config "$RUN_DIR/quick-empty.yml" --no-autoupdate --url "https://127.0.0.1:$HTTPS_PORT" --origin-ca-pool "$STATE/TLS/ca.crt" --origin-server-name localhost
+        exec "$CLOUDFLARED_BIN" tunnel --config "$RUN_DIR/quick-empty.yml" --no-autoupdate --protocol http2 --url "https://$PUBLIC_HOST:$HTTPS_PORT" --origin-ca-pool "$STATE/TLS/ca.crt" --origin-server-name "$PUBLIC_HOST"
     ) > "$RUN_DIR/tunnel.log" 2>&1 &
     TUNNEL_PID=$!; TUNNEL_START="$(LC_ALL=C ps -p "$TUNNEL_PID" -o lstart=)" || return $?
     TUNNEL_RUN_DIR="$RUN_DIR"
@@ -1736,9 +2055,10 @@ start_quick_tunnel() {
     [[ "$PUBLIC_URL" == https://*.trycloudflare.com ]] || { print -u2 '没有取得本轮真实Quick地址，不猜测公网入口。'; return 2; }
     # BFF严格同源要求真实PublicURL，复用本轮PG/NATS/身份而只重启自己的Go。
     stop_backend || return $?
-    start_backend_for_url "$PUBLIC_URL" || return $?
-    curl --fail --silent --max-time 10 "$PUBLIC_URL/api/health" >/dev/null || { print -u2 '公网严格HTTPS未通过，不发布地址。'; return 2; }
     LOCAL_ACCESS=quick
+    start_backend_for_url "$PUBLIC_URL" || return $?
+    verify_public_origin "$PUBLIC_URL" || return $?
+    deploy_notice '1;31' "本轮临时公网 HTTPS 地址：$PUBLIC_URL:443"
 }
 prepare_quick_tool() {
     local row target candidate version best='' best_version='' explicit="${JOBS_IM_CLOUDFLARED:-}"
@@ -1773,23 +2093,40 @@ recover_local_access() {
     withdraw_access || return $?
     stop_tunnel || return $?
     stop_backend || return $?
-    PUBLIC_HOST=127.0.0.1; PUBLIC_URL="https://127.0.0.1:$HTTPS_PORT"; LOCAL_ACCESS=local
+    PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"; LOCAL_ACCESS=lan
+    rm -f -- "$RUN_DIR/phone-connection.json" || return $?
+    NGROK_CA_SHARE=""
     start_backend_for_url "$PUBLIC_URL" || { print -u2 '本地严格健康恢复失败，保留数据与日志，不报告可用。'; return 2; }
     write_connection || return $?
     prepare_access_qr || return $?
-    show_endpoint "$PUBLIC_URL/"
-    print '公开入口已撤回；本地服务健康，仍可在菜单重试穿透、查看诊断或停止。'
+    show_endpoint "$PUBLIC_URL"
+    print '公开入口已撤回；局域网服务健康，仍可在菜单重试穿透、查看诊断或停止。'
+}
+# Preflight on the deployment host before a public tunnel can be created.
+cloudflare_network_ready() {
+    local edge reachable=0
+    for edge in region1.v2.argotunnel.com region2.v2.argotunnel.com; do
+        if timeout 6 "${NC:-nc}" -vz -w 4 "$edge" 7844; then reachable=1; break; fi
+    done
+    (( reachable == 1 )) || return 2
+    curl --noproxy '*' --silent --show-error --max-time 8 --output /dev/null https://api.trycloudflare.com/
 }
 attempt_quick_access() {
+    [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == lan ]] || return 0
+    local_api_json /api/health 5 >/dev/null || { print -u2 '局域网严格 HTTPS 健康未通过；未启动穿透。'; return 0; }
+    confirm_enter '穿透将公开本轮 JobsIM 用户入口，取得地址者可到达登录页；只使用合成资料' || return 0
+    if ! prepare_quick_tool >> "$RUN_DIR/quick-preflight.log" 2>&1 ||
+       ! cloudflare_network_ready >> "$RUN_DIR/quick-preflight.log" 2>&1; then
+        deploy_notice '0' "穿透工具准备或网络检查未通过；局域网服务继续。诊断：$RUN_DIR/quick-preflight.log"
+        return 0
+    fi
     local guardian_active=0
     [[ -z "${GUARDIAN_PID:-}" ]] || guardian_active=1
     stop_parent_guardian || return $?
     withdraw_access || return $?
     stop_tunnel || return $?
-    if start_quick_tunnel; then
-        write_connection || return $?
-        prepare_access_qr || return $?
-        show_endpoint "$PUBLIC_URL/"
+    if start_quick_tunnel && write_connection && prepare_access_qr; then
+        show_endpoint "$PUBLIC_URL"
     else
         print -u2 '穿透未就绪，收回公开描述并恢复本机入口。'
         recover_local_access || return $?
@@ -1801,66 +2138,116 @@ handle_tunnel_exit() {
     tunnel_matches && return 0
     acquire_lock || return $?
     stop_parent_guardian || return $?
+    stop_instance_browser_menu
     recover_local_access || return $?
     release_lock || return $?
+    start_instance_browser_menu
     start_parent_guardian || return $?
 }
+# 准备本轮二维码编码器并在就绪后输出当前地址。
 prepare_access_qr() {
+    if [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == local ]]; then
+        expire_access_qr
+        return 0
+    fi
     QR_BINARY="$RUN_DIR/access-qr"; QR_DIR="$RUN_DIR/AccessQR"
-    if ! (cd "$REPO/部署/公共组件/地址二维码" && GOROOT= GOWORK=off GOTOOLCHAIN=local "$GO_TOOL" build -mod=readonly -o "$QR_BINARY" .); then print '二维码构建失败，仍提供完整URL。'; QR_BINARY=''; return 0; fi
+    if ! GOROOT= GOWORK=off GOTOOLCHAIN=local run_deploy_stage '编译二维码编码器' "$REPO/部署/公共组件/地址二维码" "$GO_TOOL" build -buildvcs=false -mod=readonly -o "$QR_BINARY" .; then print '二维码构建失败，仍提供完整URL。'; QR_BINARY=''; return 0; fi
+    render_access_qr
+}
+# 内联显示当前二维码，按实际终端尺寸选用色彩或字符模式。
+render_access_qr() {
     local width=0 height=0 size label=用户端
     local -a qr_options=(--ansi=false)
     if [[ -t 1 ]]; then
-        size="$(stty size < /dev/tty 2>/dev/null || true)"
+        size="$({ stty size < /dev/tty; } 2>/dev/null || true)"
         if [[ "$size" =~ ^[0-9]+[[:space:]]+[0-9]+$ ]]; then read -r height width <<< "$size"; fi
         if (( width == 0 )); then width="${COLUMNS:-0}"; [[ "$width" =~ ^[0-9]+$ ]] || width=0; fi
         if [[ -n "${TERM:-}" && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" ]]; then qr_options=(--ansi); fi
     fi
-    [[ "$PUBLIC_URL" != https://127.0.0.1:* && "$PUBLIC_URL" != https://localhost:* ]] || label='仅本机，手机不可用'
+    [[ "$LOCAL_ACCESS" != lan ]] || label='同一局域网真机调试'
     local display="$RUN_DIR/qr-display.tmp"
-    "$QR_BINARY" --output-dir "$QR_DIR" --title JobsIM --entry "$label|$PUBLIC_URL/" --terminal-width "$width" --terminal-height "$height" "${qr_options[@]}" > "$display" 2>&1 || { print '二维码生成失败，保留可复制URL。'; return 0; }
+    if ! "$QR_BINARY" --output-dir "$QR_DIR" --title JobsIM --entry "$label|$PUBLIC_URL" --terminal-width "$width" --terminal-height "$height" "${qr_options[@]}" > "$display" 2>&1; then
+        rm -- "$display"
+        print "二维码生成失败，仍可复制：$PUBLIC_URL"
+        return 0
+    fi
     sed -E $'s/\033\\[[0-9;]*[[:alpha:]]//g' "$display" > "$RUN_DIR/qr-output.txt"
     if [[ -t 1 ]]; then cat "$display"; else cat "$RUN_DIR/qr-output.txt"; fi
     rm -- "$display"
     QR_PAGE="$QR_DIR/index.html"
-    if [[ -t 1 ]] && { [[ "${qr_options[0]}" != --ansi ]] || ! grep -Fq '终端二维码（' "$RUN_DIR/qr-output.txt"; }; then
-        if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v xdg-open >/dev/null && xdg-open "$QR_DIR/01.png" >/dev/null 2>&1; then
-            print '已打开本轮本地黑白二维码图片；回环地址仅本机可用。'
-        else print '终端无法完整或稳定呈现二维码且本机图形预览不可用；二维码图片与完整URL保留，不宣称已显示可扫码图。'; fi
-    fi
+    : > "$RUN_DIR/qr-active"
 }
 expire_access_qr() {
+    if [[ -n "${RUN_DIR:-}" ]]; then rm -f -- "$RUN_DIR/qr-active"; fi
+    QR_PAGE=''
     [[ -n "${QR_BINARY:-}" && -n "${QR_DIR:-}" && -d "$QR_DIR" ]] || return 0
     "$QR_BINARY" --expire --output-dir "$QR_DIR" >/dev/null || print -u2 '旧二维码页标失效失败，请勿复用旧码。'
 }
 browser_menu_loop() {
     trap - EXIT ERR INT TERM HUP
-    local selected selector_pid=''
+    local selected selector_pid='' header='关闭终端或Esc停止本轮服务。' pause_for_qr=0 menu_input
+    if [[ -f "$RUN_DIR/qr-active" ]]; then pause_for_qr=1; fi
+    if [[ "$DEPLOY_MODE" == server || "$LOCAL_ACCESS" == lan || ( "$LOCAL_ACCESS" == quick && "$PUBLIC_URL" == https://*.trycloudflare.com ) ]]; then
+        header+=' 手机导入地址见终端上方的 connection.json。'
+    fi
     trap 'if [[ -n "$selector_pid" ]] && kill -0 "$selector_pid" 2>/dev/null; then kill -TERM "$selector_pid"; wait "$selector_pid" 2>/dev/null || true; fi; exit 143' TERM HUP INT
-    printf '%s\n' $'open\t打开用户端' $'qr\t打开本地扫码页面' > "$RUN_DIR/menu-options"
-    [[ "$DEPLOY_MODE" != local ]] || printf '%s\n' $'quick\t开启／重试公开临时穿透（另确认）' >> "$RUN_DIR/menu-options"
-    printf '%s\n' $'diagnose\t查看本地与穿透诊断' $'stop\t停止本轮部署' >> "$RUN_DIR/menu-options"
     while :; do
-        FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='JobsIM访问 > ' --header='关闭终端或Esc停止本轮服务。' < "$RUN_DIR/menu-options" > "$RUN_DIR/menu-selected" &
+        if (( pause_for_qr )); then
+            jobs_prompt_print '按回车打开网页菜单，Ctrl+C 停止本轮服务。' < /dev/tty
+            printf '\n'
+            while IFS= read -r menu_input < /dev/tty; do
+                [[ -n "$menu_input" ]] || break
+            done
+            pause_for_qr=0
+        fi
+        printf '%s\n' $'open\t打开用户端' > "$RUN_DIR/menu-options"
+        if [[ -f "$RUN_DIR/qr-active" ]]; then printf '%s\n' $'qr\t在终端重新显示二维码' >> "$RUN_DIR/menu-options"; fi
+        if [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == lan ]]; then printf '%s\n' $'quick\t开启／重试公开临时穿透（另确认）' >> "$RUN_DIR/menu-options"; fi
+        printf '%s\n' $'diagnose\t查看健康与部署日志' $'stop\t停止本轮部署' >> "$RUN_DIR/menu-options"
+        FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='JobsIM访问 > ' --header="$header" < "$RUN_DIR/menu-options" > "$RUN_DIR/menu-selected" &
         selector_pid=$!; selected='stop'; if wait "$selector_pid"; then selected="$(cat "$RUN_DIR/menu-selected")"; fi; selector_pid=''
         case "$selected" in open$'\t'*) printf 'open\n' > "$RUN_DIR/menu-request.new" ;; qr$'\t'*) printf 'qr\n' > "$RUN_DIR/menu-request.new" ;; quick$'\t'*) printf 'quick\n' > "$RUN_DIR/menu-request.new" ;; diagnose$'\t'*) printf 'diagnose\n' > "$RUN_DIR/menu-request.new" ;; *) printf 'stop\n' > "$RUN_DIR/menu-request.new" ;; esac
         mv -- "$RUN_DIR/menu-request.new" "$RUN_DIR/menu-request"
         [[ "$selected" != stop$'\t'* && "$selected" != stop ]] || return 0
         while [[ -e "$RUN_DIR/menu-request" ]]; do sleep 0.1; done
+        if [[ "$selected" == qr$'\t'* ]]; then pause_for_qr=1; fi
     done
 }
-monitor_instance() {
-    BROWSER_MENU_PID=''
+start_instance_browser_menu() {
     if [[ -t 0 && -t 1 ]]; then browser_menu_loop & BROWSER_MENU_PID=$!; fi
+}
+stop_instance_browser_menu() {
+    local pid="${BROWSER_MENU_PID:-}"
+    [[ -n "$pid" ]] || return 0
+    if [[ "$(ps -p "$pid" -o ppid= 2>/dev/null | tr -d ' ')" == "$$" ]]; then kill -TERM "$pid" 2>/dev/null || true; fi
+    wait "$pid" 2>/dev/null || true
+    BROWSER_MENU_PID=''
+}
+monitor_instance() {
+    start_instance_browser_menu
     while process_matches; do
         handle_tunnel_exit || return $?
         if [[ -f "$RUN_DIR/menu-request" && ! -L "$RUN_DIR/menu-request" ]]; then
-            local action="$(cat "$RUN_DIR/menu-request")"; rm -- "$RUN_DIR/menu-request"
+            local action="$(cat "$RUN_DIR/menu-request")"
+            # 等终端二维码输出完成再允许选择器重绘。
+            [[ "$action" == qr ]] || rm -- "$RUN_DIR/menu-request"
             case "$action" in
                 open) command -v xdg-open >/dev/null && xdg-open "$PUBLIC_URL/" >/dev/null 2>&1 || print "浏览器不可用，请复制：$PUBLIC_URL/" ;;
-                qr) [[ -n "${QR_PAGE:-}" ]] && command -v xdg-open >/dev/null && xdg-open "$QR_PAGE" >/dev/null 2>&1 || print '无图形桌面或二维码页；请复制完整URL。' ;;
-                quick) acquire_lock || return $?; attempt_quick_access || return $?; release_lock || return $? ;;
-                diagnose) if curl --fail --silent --cacert "$STATE/TLS/ca.crt" --resolve "$PUBLIC_HOST:$HTTPS_PORT:127.0.0.1" --max-time 5 "https://$PUBLIC_HOST:$HTTPS_PORT/api/health" >/dev/null; then print '本地严格HTTPS健康。'; else print '本地健康未通过。'; fi; print "本轮私有日志：$RUN_DIR；后端：$STATE/Logs/server.log" ;;
+                qr)
+                    if [[ -n "${QR_PAGE:-}" && -x "${QR_BINARY:-}" && -f "$RUN_DIR/qr-active" ]]; then
+                        render_access_qr
+                    else
+                        print "本轮二维码不可用，请复制：$PUBLIC_URL"
+                    fi
+                    rm -- "$RUN_DIR/menu-request"
+                    ;;
+                quick)
+                    stop_instance_browser_menu
+                    acquire_lock || return $?
+                    attempt_quick_access || return $?
+                    release_lock || return $?
+                    start_instance_browser_menu ;;
+                diagnose) if local_api_json /api/health 5 >/dev/null; then print '本地严格HTTPS健康。'; else print '本地健康未通过。'; fi; print "本轮私有日志：$RUN_DIR；后端：$STATE/Logs/server.log" ;;
                 stop) return 0 ;;
             esac
         fi
@@ -1875,8 +2262,11 @@ dispatch_action() {
         menu|run)
             prepare_menu_tools
             if [[ "$ACTION" == menu || "$MODE_EXPLICIT" == 0 ]]; then select_deploy_mode; else configure_public_mode; fi
-            select_local_access
-            ACTION=run; parse_arguments; assert_owner; run_instance
+            ACTION=run; parse_arguments
+            if [[ "$DEPLOY_MODE" == local ]]; then
+                configure_lan_access && select_lan_delivery || return $?
+            fi
+            assert_owner; run_instance
             ;;
         undeploy) prepare_menu_tools; if [[ "$MODE_EXPLICIT" == 0 && "$STATE_EXPLICIT" == 0 ]]; then select_instance_mode; parse_arguments; fi; find_management_tools; assert_owner; undeploy_instance ;;
         stop|backup)
@@ -1897,7 +2287,7 @@ dispatch_action() {
 }
 main() {
     show_script_intro
-    case "${1:-}" in help|--help) print '用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|undeploy] [--mode local|server] [--access local|quick] [--state 私有绝对路径] [--yes] [--no-backup]。本地默认仅本机；公开及清理均须独立回车，--yes不跳过。'; return 0 ;; esac
+    case "${1:-}" in help|--help) print '用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|undeploy] [--mode local|server] [--access lan] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。'; return 0 ;; esac
     linux_platform_check || return $?
     initialize
     parse_arguments "$@"

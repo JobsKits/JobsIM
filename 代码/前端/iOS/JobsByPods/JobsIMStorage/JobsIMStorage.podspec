@@ -10,5 +10,5 @@ Pod::Spec.new do |s|
   s.swift_version = '6.0'
   s.source_files = 'Core/**/*.swift'
   s.dependency 'JobsIMCore'
-  s.dependency 'GRDB.swift', '= 7.11.1'
+  s.dependency 'GRDB.swift'
 end

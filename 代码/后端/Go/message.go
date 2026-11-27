@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"github.com/jackc/pgx/v5"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -62,9 +63,13 @@ func (a *App) enrich(ctx context.Context, m *Message, user string) error {
 		m.Reactions = append(m.Reactions, r)
 	}
 	rows.Close()
-	if e = a.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM message.pins WHERE message_id=$1),EXISTS(SELECT 1 FROM message.favorites WHERE message_id=$1 AND user_id=$2)`, m.ID, user).Scan(&m.Pinned, &m.Favorite); e != nil {
+	if e = a.DB.QueryRow(ctx, `SELECT
+		EXISTS(SELECT 1 FROM message.pins WHERE message_id=$1),
+		EXISTS(SELECT 1 FROM message.personal_pins WHERE message_id=$1 AND user_id=$2),
+		EXISTS(SELECT 1 FROM message.favorites WHERE message_id=$1 AND user_id=$2)`, m.ID, user).Scan(&m.PinnedShared, &m.PinnedSelf, &m.Favorite); e != nil {
 		return e
 	}
+	m.Pinned = m.PinnedShared
 	return a.enrichMentions(ctx, m, user)
 }
 func (a *App) loadMessage(ctx context.Context, id, user string) (Message, error) {
@@ -101,6 +106,7 @@ func (a *App) messageRoutes(h func(string, func(http.ResponseWriter, *http.Reque
 	a.forwardRevocationRoutes(h, internal)
 	a.forwardAttachmentRoutes(h, internal)
 	h("GET /api/conversations/{id}/messages", a.history)
+	h("GET /api/conversations/{id}/pins", a.listMessagePins)
 	h("POST /api/conversations/{id}/messages", a.sendMessage)
 	h("POST /api/conversations/{id}/message-results", a.messageResult)
 	h("PATCH /api/messages/{id}", a.editMessage)
@@ -165,7 +171,12 @@ func (a *App) history(w http.ResponseWriter, r *http.Request) error {
 			return fail(400, "INVALID_LIMIT", "Limit 1–200")
 		}
 	}
-	rows, e := a.DB.Query(r.Context(), `SELECT sequence,message_id::text FROM message.events WHERE conversation_id=$1 AND sequence>$2 ORDER BY sequence LIMIT $3`, r.PathValue("id"), after, limit)
+	tail := r.URL.Query().Get("tail") == "true"
+	order := "ASC"
+	if tail {
+		order = "DESC"
+	}
+	rows, e := a.DB.Query(r.Context(), `SELECT sequence,message_id::text FROM message.events WHERE conversation_id=$1 AND sequence>$2 ORDER BY sequence `+order+` LIMIT $3`, r.PathValue("id"), after, limit)
 	if e != nil {
 		return e
 	}
@@ -183,6 +194,12 @@ func (a *App) history(w http.ResponseWriter, r *http.Request) error {
 		events = append(events, v)
 	}
 	rows.Close()
+	if e = rows.Err(); e != nil {
+		return e
+	}
+	if tail {
+		slices.Reverse(events)
+	}
 	items := []Message{}
 	seen := map[string]bool{}
 	cursor := after
@@ -610,6 +627,13 @@ func (a *App) markMessage(w http.ResponseWriter, r *http.Request, kind string, a
 	if e != nil {
 		return e
 	}
+	scope := ""
+	if kind == "pin" {
+		scope = r.URL.Query().Get("scope")
+		if scope != "" && scope != "shared" && scope != "self" {
+			return fail(400, "INVALID_PIN_SCOPE", "Pin scope must be self or shared")
+		}
+	}
 	m, e := a.loadMessage(r.Context(), r.PathValue("id"), u.ID)
 	if e != nil {
 		return e
@@ -629,6 +653,14 @@ func (a *App) markMessage(w http.ResponseWriter, r *http.Request, kind string, a
 			return e
 		}
 	}
+	if scope == "self" {
+		if e = a.setPersonalMessagePin(r.Context(), u.ID, m.ID, add); e != nil {
+			return e
+		}
+		m.PinnedSelf = add
+		respond(w, 200, m)
+		return nil
+	}
 	if kind == "pin" {
 		if e = a.requireConversationWrite(r.Context(), u.ID, m.ConversationID); e != nil {
 			return e
@@ -640,13 +672,20 @@ func (a *App) markMessage(w http.ResponseWriter, r *http.Request, kind string, a
 		if meta["kind"] == "group" && meta["ownerId"] != u.ID {
 			return fail(403, "OWNER_REQUIRED", "Group owner required for shared pin")
 		}
+		if meta["kind"] == "direct" && meta["sendAdmission"] == "" {
+			return fail(403, "DIRECT_PERMISSION_REQUIRED", "Current friendship and privacy permission required for shared pin")
+		}
+		if m.PinnedShared == add {
+			respond(w, 200, m)
+			return nil
+		}
 	}
 	operation := a.messageMutationOperation(u.ID, m.ID, "mark", map[string]any{"kind": kind, "add": add, "version": m.Version})
 	e = a.mutateMessage(r, u, m, operation, func(tx pgx.Tx, seq int64) error {
 		var e error
 		if kind == "pin" {
 			if add {
-				_, e = tx.Exec(r.Context(), `INSERT INTO message.pins VALUES($1,$2) ON CONFLICT DO NOTHING`, m.ID, u.ID)
+				_, e = tx.Exec(r.Context(), `INSERT INTO message.pins(message_id,actor_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, m.ID, u.ID)
 			} else {
 				_, e = tx.Exec(r.Context(), `DELETE FROM message.pins WHERE message_id=$1`, m.ID)
 			}

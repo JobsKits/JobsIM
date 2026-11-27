@@ -16,17 +16,34 @@ import (
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,32}$`)
 
+const (
+	productionPasswordMinimum = 15
+	localTestPasswordMinimum  = 4
+)
+
 func normalizeUsername(v string) (string, error) {
 	if !usernamePattern.MatchString(v) {
 		return "", fail(400, "INVALID_USERNAME", "Username requires 3–32 ASCII letters, digits or underscores")
 	}
-	return strings.ToLower(v), nil
+	return v, nil
+}
+
+func reservedSystemUsername(name string) bool {
+	switch strings.ToLower(name) {
+	case "admin", "administrator", "root", "system", "jobsim_admin":
+		return true
+	default:
+		return false
+	}
 }
 func normalizePassword(v string) (string, error) {
+	return normalizePasswordWithMinimum(v, productionPasswordMinimum)
+}
+func normalizePasswordWithMinimum(v string, minimum int) (string, error) {
 	v = norm.NFC.String(v)
 	n := utf8.RuneCountInString(v)
-	if !utf8.ValidString(v) || n < 15 || n > 128 || len(v) > 512 {
-		return "", fail(400, "INVALID_PASSWORD", "Password requires 15–128 Unicode characters and at most 512 UTF-8 bytes")
+	if !utf8.ValidString(v) || n < minimum || n > 128 || len(v) > 512 {
+		return "", fail(400, "INVALID_PASSWORD", fmt.Sprintf("Password requires %d–128 Unicode characters and at most 512 UTF-8 bytes", minimum))
 	}
 	weak := map[string]bool{"passwordpassword": true, "123456789012345": true, "1234567890123456": true, "qwertyuiopasdfgh": true, "letmeinletmeinletmein": true}
 	if weak[strings.ToLower(v)] {

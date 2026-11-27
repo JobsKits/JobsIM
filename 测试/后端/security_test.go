@@ -13,8 +13,8 @@ func TestUsernameAndPasswordBoundaries(t *testing.T) {
 			t.Fatalf("accepted invalid username %q", v)
 		}
 	}
-	if got, e := normalizeUsername("Jobs_IM"); e != nil || got != "jobs_im" {
-		t.Fatal("canonical username")
+	if got, e := normalizeUsername("Jobs_IM"); e != nil || got != "Jobs_IM" {
+		t.Fatal("username case changed")
 	}
 	for _, v := range []string{"12345678901234", strings.Repeat("a", 129), "1234567890123456"} {
 		if _, e := normalizePassword(v); e == nil {

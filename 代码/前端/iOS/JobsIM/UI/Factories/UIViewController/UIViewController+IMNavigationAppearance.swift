@@ -13,24 +13,26 @@ import UIKit
 extension UIViewController {
     @MainActor
     @discardableResult
-    func byIMNavigationAppearance(hidesHeader: Bool) -> Self {
+    func byIMNavigationAppearance(hidesHeader: Bool, conversation: Bool = false) -> Self {
         let traits = traitCollection
-        let background = IMUI.background.resolvedColor(with: traits)
+        let background = (conversation ? IMUI.conversationCanvas : IMUI.background).resolvedColor(with: traits)
         let foreground = IMUI.foreground.resolvedColor(with: traits)
-        let accent = IMUI.green.resolvedColor(with: traits)
+        let accent = conversation ? foreground : IMUI.green.resolvedColor(with: traits)
+        let shadow = conversation ? UIColor.clear : IMUI.separator.resolvedColor(with: traits)
         let dark = traits.userInterfaceStyle == .dark
         gk_navBackgroundImage = nil
         gk_darkNavBackgroundImage = nil
         gk_navShadowImage = nil
         gk_darkNavShadowImage = nil
         gk_navBackgroundColor = background
-        gk_navShadowColor = IMUI.separator.resolvedColor(with: traits)
+        gk_navShadowColor = shadow
         gk_navTitleColor = foreground
         gk_statusBarStyle = dark ? .lightContent : .darkContent
 
         // GK's setters reset appearance fields; install the complete snapshot after those setters finish.
         let appearance = UINavigationBarAppearance.makeJobsIM(
-            traits: traits, titleFont: gk_navTitleFont ?? IMUI.font(.headline))
+            traits: traits, titleFont: gk_navTitleFont ?? IMUI.font(.headline),
+            background: background, accent: accent, shadow: shadow)
         var bars: [UINavigationBar] = [gk_navigationBar]
         if let native = navigationController?.navigationBar {
             bars.append(native)
@@ -51,7 +53,7 @@ extension UIViewController {
         for item in items {
             item.tintColor = accent
             if let custom = item.customView {
-                applyIMNavigationButtons(in: custom, traits: traits)
+                applyIMNavigationButtons(in: custom, accent: accent, traits: traits)
             }
         }
         gk_navigationBar.byHidden(hidesHeader)
@@ -61,9 +63,8 @@ extension UIViewController {
     }
 
     @MainActor
-    private func applyIMNavigationButtons(in view: UIView, traits: UITraitCollection) {
+    private func applyIMNavigationButtons(in view: UIView, accent: UIColor, traits: UITraitCollection) {
         if let button = view as? UIButton {
-            let accent = IMUI.green.resolvedColor(with: traits)
             button.byTintColor(accent)
                 .byTitleColor(accent)
                 .byTitleColor(accent, for: .highlighted)
@@ -73,7 +74,7 @@ extension UIViewController {
         }
         // Traverse only supplied custom views, never UIKit's private navigation subview hierarchy.
         for child in view.subviews {
-            applyIMNavigationButtons(in: child, traits: traits)
+            applyIMNavigationButtons(in: child, accent: accent, traits: traits)
         }
     }
 }

@@ -107,16 +107,68 @@ final class IMPersonalStateTests: XCTestCase {
             return .object(["id": .string(id), "kind": .string("group"), "unreadCount": .string(count), "personalView": .object(view)])
         }
         let values = [row("ordinary", [:]), row("archived", ["archived": .bool(true)]), row("hidden", ["hidden": .bool(true)]),
+                      row("hidden-archive", ["archived": .bool(true), "hidden": .bool(true)]),
                       row("manual", ["manualUnread": .bool(true), "pinnedRank": .number(2)])]
         XCTAssertEqual(IMPersonalStateService.displayedConversations(values, filter: 0).map { $0["id"].text }, ["manual", "ordinary"])
         XCTAssertEqual(IMPersonalStateService.displayedConversations(values, filter: 1).map { $0["id"].text }, ["manual"])
         XCTAssertEqual(IMPersonalStateService.displayedConversations(values, filter: 3).map { $0["id"].text }, ["archived"])
-        XCTAssertEqual(IMPersonalStateService.displayedConversations(values, filter: 4).map { $0["id"].text }, ["hidden"])
+        XCTAssertEqual(IMPersonalStateService.displayedConversations(values, filter: 4).map { $0["id"].text }, ["hidden", "hidden-archive"])
         XCTAssertEqual(values[1]["personalView"]["archived"], .bool(true))
         let retired = original().setting("state", .string("retired"))
         XCTAssertEqual(IMPersonalStateService.recoverableDraftConversations(drafts: [], operations: [retired], family: "owned-family", epoch: "2"), Set([conversation]))
         XCTAssertTrue(IMPersonalStateService.recoverableDraftConversations(drafts: [], operations: [retired], family: "different-family", epoch: "2").isEmpty)
         XCTAssertTrue(IMPersonalStateService.recoverableDraftConversations(drafts: [], operations: [retired], family: "owned-family", epoch: "3").isEmpty)
+    }
+
+    func testPendingIncomingCountUsesOnlyUnprocessedPeerMessages() {
+        let account = namespace.account
+        let generation = IMJSON.string("4")
+        let room: IMJSON = .object(["id": .string(conversation), "membershipGeneration": generation,
+                                    "unreadCount": .string("99"), "personalView": .object(["manualUnread": .bool(true)])])
+        func row(_ id: String, _ sequence: String, sender: String = "peer") -> IMJSON {
+            return .object(["id": .string(id), "senderId": .string(sender), "status": .string("accepted"),
+                            "creationEpoch": .string("2"), "creationSequence": .string(sequence)])
+        }
+        let read: IMJSON = .object(["membershipGeneration": generation, "writable": .bool(true),
+                                    "readPoint": .object(["epoch": .string("2"), "sequence": .string("9007199254740993")])])
+        let observed: IMJSON = .object(["messageId": .string("observed"), "membershipGeneration": generation,
+                                        "currentlyApplicable": .bool(true), "eligibleAtObservation": .bool(true)])
+        let input = [row("old", "9007199254740993"), row("observed", "9007199254740994"),
+                     row("pending", "9007199254740995"), row("self", "9007199254740996", sender: account),
+                     row("deleted", "9007199254740997").setting("deleted", .bool(true)),
+                     row("draft", "9007199254740998", sender: ""),
+                     row("queued", "9007199254740999").setting("status", .string("queued"))]
+        XCTAssertEqual(IMConversationListState.countPendingIncoming(input, unread: [], conversation: room,
+                                                                   account: account, authoritative: true, read: read,
+                                                                   observations: [observed], cutoff: nil, explicitRead: .null), 1)
+        XCTAssertEqual(IMConversationListState.countPendingIncoming(input, unread: [], conversation: room,
+                                                                   account: account, authoritative: false, read: .null,
+                                                                   observations: [], cutoff: nil, explicitRead: .null), 0)
+        let marker: IMJSON = .object(["creationEpoch": .string("2"), "creationSequence": .string("9007199254740995")])
+        XCTAssertEqual(IMConversationListState.countPendingIncoming(input, unread: [input[2]], conversation: room,
+                                                                   account: account, authoritative: false, read: .null,
+                                                                   observations: [], cutoff: nil, explicitRead: marker), 0)
+    }
+
+    func testLottieTabSelectionRendersGlyphAndRestoresNativeImage() async throws {
+        let animation = IMTabSelectionAnimation()
+        let tabs = [(0, "Contacts", IMRootVC.contactsSymbol),
+                    (IMRootVC.messagesTabIndex, "Messages", IMRootVC.messagesSymbol)]
+        for (tag, title, symbol) in tabs {
+            let item = UITabBarItem.make(title, symbol: symbol, tag: tag)
+            item.selectedImage = UIImage.make(symbol: symbol)
+            let nativeSelection = try XCTUnwrap(item.selectedImage)
+            animation.play(on: item, accent: .systemGreen, badge: tag == IMRootVC.messagesTabIndex ? .systemRed : nil)
+            try await Task.sleep(for: .milliseconds(90))
+            let rendered = try XCTUnwrap(item.selectedImage)
+            XCTAssertNotEqual(rendered, nativeSelection, title)
+            let provider = try XCTUnwrap(rendered.cgImage?.dataProvider?.data)
+            XCTAssertTrue((provider as Data).contains { $0 != 0 }, title)
+            for _ in 0..<18 where item.selectedImage != nativeSelection {
+                try await Task.sleep(for: .milliseconds(60))
+            }
+            XCTAssertEqual(item.selectedImage, nativeSelection, title)
+        }
     }
 
     func testCoveredOrModalMessageCellIsNotAnObservation() async throws {

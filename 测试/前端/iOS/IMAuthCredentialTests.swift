@@ -54,6 +54,15 @@ final class IMAuthCredentialTests: XCTestCase {
         return try session.store.list("auth-state", namespace: namespace)
     }
 
+    func testCachedHistoryUsesCredentialFamilyDeadlineRatherThanAccessTokenExpiry() throws {
+        let grant = try pair(response())
+        let readTime = try XCTUnwrap(IMSyncProtocol.date("2026-12-01T12:00:00Z"))
+        let idleDeadline = try XCTUnwrap(IMSyncProtocol.date(grant.idleExpiresAt))
+        XCTAssertTrue(grant.permitsCachedHistory(at: readTime))
+        XCTAssertFalse(grant.permitsCachedHistory(at: idleDeadline))
+        XCTAssertFalse(grant.permitsCachedHistory(at: idleDeadline.addingTimeInterval(1)))
+    }
+
     func testServerMFAChallengeUsesFreshAttemptThenPinsUnknownOTP() async throws {
         let session = try isolatedAuthentication()
         let ids = (0..<3).map { _ in UUID().uuidString }

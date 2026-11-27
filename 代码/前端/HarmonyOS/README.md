@@ -28,6 +28,7 @@ ArkTS／ArkUI Stage＋系统RDB原生客户端，保持暖白、墨黑和松绿�
 - 提及：从当前群成员原生列表选择，群主可选全体；仅文字`@昵称`不取得提及资格。草稿与原Outbox持久mentionedUserIds／mentionAll，发送重试不换ID／原资格。RDB提及回执按原消息ID去重，与权威投影和连续cursor同事务；首次基线先标为已观察，不因旧编辑重新提醒。打开会话清除本机提及未读；后续投影mentionedMe=false／失权／global清理，解黑不复活已观察提醒。不是对方公开已读或qualified ACK。
 - 群公告：本群消息可作为来源，当前群主选择无期／1小时／1天／7天，确认前捕获原contentVersion／公告CAS／本人成员代际。完整原请求先持久，再GET原operation，缺失才按原PUT／DELETE body续跑；完成后重新GET当前公告，current=false不回滚。待办仅存消息ID／版本／到期引用，不存来源正文或附件；失效／过期不显示旧正文。明确拒绝的原操作可确认放弃，超时／503等未知结果保持待核。新入口需当前实例mentions／announcements明确支持。
 - 搜索／收藏：独立分页接口及原样签名游标，收藏不发空搜索词；打开来源重取当前会话与消息，支持公共会话前100条以外的单项定位。冻结队列可调用只读message-results核对既成事实；404保留原记录且绝不转向创建型POST messages。
+- 未登录时可打开「连接服务器」。已有地址优先，其次使用构建收据地址。两者均缺失时初始留空，聚焦提供可编辑的 `http://`。可手填、从验证成功的近期地址回填，或选择「导入部署地址」读取本轮 `connection.json`。提交时按严格的 HTTPS origin 验证。导入和右侧「清除」只操作当前草稿，取消或无效文件保留原输入，重新打开表单读取已有保存地址。用户提交并通过部署 ID、CA 指纹和协议核验后保存连接。
 - 账号：严格区分登录OTP与账号恢复码；完整AT／RT凭据对绑定可信连接、实例、本人、personal来源、设备和restoreEpoch，仅进单个AssetStore SECRET。冷启动先校验已核对CA与实时auth_refresh，再恢复安全库／RDB交接点并校验auth/context；设备会话列表／撤销及原ID恢复码生成保留。冷启动无法在线核验时不恢复正式身份，不把演示替代正式缓存。
 - 头像：本人原JPEG／PNG文件先写私有文件并fsync，持久SHA256、requestId及profileVersion；未知结果先查原操作，不重选文件／新ID；current=false以当前me为准，不恢复旧头像。服务端负责静态格式、2MiB／16MP与转换限制。
 - 举报：消息／用户／会话入口、目标理由、原操作持久重试与本人列表。当前后端列表最多100项，没有虚构分页或聊天正文证据接口。
@@ -36,11 +37,14 @@ ArkTS／ArkUI Stage＋系统RDB原生客户端，保持暖白、墨黑和松绿�
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">构建与运行</span><!-- jobs-toc:heading-end -->
 
+部署就绪后在现有构建入口通过 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 传入本轮公开 `frontend-build.json`，在独立临时工作区写入 HAP 资源。同网调试收据可附 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE` 指向的公开 CA，App 保留手动指纹核对和确认。正式上线收据只带 HTTPS 地址和部署身份。无有效收据时，部署构建在编译前停止。独立开发与隔离测试可显式使用 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1`。
+
 使用用户指定[libsdl镜像工具链](./工具链/README.md)：CLT6.1.1.280、SDK6.1.1.125／API24、Hvigor6.24.2、Node18.20.1；最低兼容API12。源码只保留配置与锁，SDK、Node、缓存均在工程外，不修改系统全局环境、CA或代理。健康已有缓存复用，不切回官网／其它registry间接补工具。
 
 ```sh
 ../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command check
-../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command build
+JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" \
+  ../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command build
 ../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command test-build
 ../../../测试/前端/HarmonyOS/【MacOS】运行规则测试.command/【MacOS】运行规则测试.command
 ```

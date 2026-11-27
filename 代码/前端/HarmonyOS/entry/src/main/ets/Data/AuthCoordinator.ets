@@ -38,7 +38,7 @@ export class AuthCoordinator {
     return value ? JSON.parse(value) as AuthRecord : undefined;
   }
   async pending(username: string): Promise<AuthRecord | undefined> {
-    const id = await this.ports.read(this.scope(), 'pending:' + username.toLowerCase());
+    const id = await this.ports.read(this.scope(), 'pending:' + username);
     if (!id) { return undefined; }
     const record = await this.getRecord(id);
     return record && !['completed', 'failed', 'recovered'].includes(record.state) ? record : undefined;
@@ -259,7 +259,7 @@ export class AuthCoordinator {
       if (old.purpose !== mode && !(mode === 'login' && old.purpose === 'reauthenticate')) { throw new Error('ORIGINAL_AUTHENTICATION_REQUIRED'); }
       record = old;
     } else {
-      record = { requestId: proposedId, purpose: mode, username: username.toLowerCase(), deviceName: 'JobsIM HarmonyOS', otpRequired: mode === 'login' && otp.length > 0, state: 'pending' };
+      record = { requestId: proposedId, purpose: mode, username: username, deviceName: 'JobsIM HarmonyOS', otpRequired: mode === 'login' && otp.length > 0, state: 'pending' };
       if (old && explicitNew) {
         if (bootstrap.features?.auth_retirement_chain !== true) { throw new Error('AUTH_RETIREMENT_CHAIN_UNSUPPORTED'); }
         if (proposedId === old.requestId || await this.getRecord(proposedId)) { throw new Error('AUTHENTICATION_ID_REUSE'); }

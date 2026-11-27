@@ -239,7 +239,7 @@ func openOwnDeletionMetadata(root, profile, username string) (*sql.DB, func(), e
 	failed = false
 	return db, func() { db.Close(); release() }, nil
 }
-func (c *client) runOwnDeletionResume(dataDirectory, ca string, args []string, reader *bufio.Reader) error {
+func (c *client) runOwnDeletionResume(dataDirectory, trust string, args []string, reader *bufio.Reader) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return syncRefuse("ACCOUNT_DELETION_INTERACTIVE_TTY_REQUIRED")
 	}
@@ -251,7 +251,7 @@ func (c *client) runOwnDeletionResume(dataDirectory, ca string, args []string, r
 	if e != nil {
 		return e
 	}
-	username = strings.ToLower(strings.TrimSpace(username))
+	username = strings.TrimSpace(username)
 	if username == "" {
 		return syncRefuse("USERNAME_REQUIRED")
 	}
@@ -261,14 +261,6 @@ func (c *client) runOwnDeletionResume(dataDirectory, ca string, args []string, r
 	}
 	if e != nil {
 		return e
-	}
-	trust := "system"
-	if ca != "" {
-		raw, e := os.ReadFile(ca)
-		if e != nil {
-			return e
-		}
-		trust = fingerprint(string(raw))
 	}
 	profile := fingerprint(c.base + ":" + trust + ":" + c.deployment)
 	db, close, e := openOwnDeletionMetadata(root, profile, username)

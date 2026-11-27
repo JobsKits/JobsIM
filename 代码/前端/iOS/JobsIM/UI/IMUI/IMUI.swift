@@ -19,6 +19,7 @@ enum IMUI {
     // 文字强调色随主题变化，承载白字的实心底色保持足够深。
     static let greenFill = UIColor.make(hex: 0x287C66)
     static let background = UIColor.make(light: 0xFAF9F6, dark: 0x101512)
+    static let conversationCanvas = UIColor.make(light: 0xFFFFFF, dark: 0x101512)
     static let panel = UIColor.make(light: 0xFFFFFF, dark: 0x1B241F)
     static let secondary = UIColor.make(light: 0x66726C, dark: 0xABB7AE)
     static let separator = UIColor.make(light: 0xD7E0DA, dark: 0x34453A)
@@ -39,26 +40,35 @@ enum IMUI {
     }
 
     static func emptyButton(
-        title: String? = nil, subtitle: String? = nil, icon: String = "tray", action: @escaping () -> Void
+        title: String? = nil, subtitle: String? = nil, action: @escaping () -> Void
     ) -> UIButton {
+        let title = title ?? IMStrings.text("empty")
+        let subtitle = subtitle ?? IMStrings.text("reload")
         return UIButton.sys()
             .byAccessibilityIdentifier("empty.state")
-            .byTitle(title ?? IMStrings.text("empty"))
-            .bySubTitle(subtitle ?? IMStrings.text("reload"))
-            .byAccessibilityLabel((title ?? IMStrings.text("empty")) + ", "
-                + (subtitle ?? IMStrings.text("reload")))
+            .byTitle(title, for: .normal)
+            .bySubTitle(subtitle, for: .normal)
+            .byAccessibilityLabel(title + ", " + subtitle)
             .byTitleFont(font(.headline))
             .bySubTitleFont(font(.subheadline))
-            .byTitleColor(foreground)
-            .bySubTitleColor(secondary)
-            .byImage(icon.sysImg)
-            .byTintColor(green)
+            .byTitleColor(foreground, for: .normal)
+            .bySubTitleColor(secondary, for: .normal)
+            .byImage(UIImage.make(named: "Logo")?.withRenderingMode(.alwaysOriginal), for: .normal)
             .byImagePlacement(.top)
             .byTitlePadding(6)
             .byTitleAlignment(.center)
             .byNumberOfLines(0)
             .onTap { _ in
                 action()
+            }
+    }
+
+    static func installPullRefresh(on scroll: UIScrollView, action: @escaping () -> Void) {
+        scroll.byAlwaysBounceVertical(true)
+            .pullDown(action) { animator in
+                animator.pullToRefreshDescription = IMStrings.text("pullToRefresh")
+                animator.releaseToRefreshDescription = IMStrings.text("reload")
+                animator.loadingDescription = IMStrings.text("reload") + "…"
             }
     }
 

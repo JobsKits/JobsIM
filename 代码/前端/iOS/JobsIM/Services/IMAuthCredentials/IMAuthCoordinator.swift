@@ -67,7 +67,7 @@ final class IMAuthCoordinator {
     }
 
     private func pointerID(_ username: String) -> String {
-        return "initial:" + username.lowercased()
+        return "initial:" + username
     }
 
     func pendingInitial(_ username: String) throws -> IMJSON? {
@@ -242,6 +242,9 @@ final class IMAuthCoordinator {
         else {
             throw reauthenticationRequired()
         }
+        guard session.ownProfileVersionAccepts(value) else {
+            return
+        }
         let updated = try pair.replacingUsername(value["username"].text)
         try secureWrite(updated.serialized(), updated.profile + ":" + updated.userID)
         try write([publicBinding(updated, user: value)])
@@ -330,7 +333,13 @@ final class IMAuthCoordinator {
         session.token = pair.accessToken
     }
 
-    func preflight(_ descriptor: IMJSON, authenticating: Bool = false) async throws {
+    func preflight(
+        _ descriptor: IMJSON, authenticating: Bool = false, synchronizationFamily: String? = nil
+    ) async throws {
+        let scope = session.namespace
+        if let synchronizationFamily, Task.isCancelled || !session.ownsSynchronization(namespace: scope, family: synchronizationFamily) {
+            throw IMSession.SessionError.noInstance
+        }
         let enabled = descriptor["features"]["auth_refresh"] == .bool(true)
         let seen = try read("protocol", namespace: protocolNamespace)?["authRefresh"] == .bool(true)
         guard enabled || !seen else {
@@ -354,6 +363,11 @@ final class IMAuthCoordinator {
         }
         if let task = refreshTasks[pair.namespace.key] {
             _ = try await task.value
+            if let synchronizationFamily,
+                Task.isCancelled || !session.ownsSynchronization(namespace: scope, family: synchronizationFamily)
+            {
+                throw IMSession.SessionError.noInstance
+            }
         } else if let pending = try read("refresh:" + pair.familyID), pending["state"].text != "completed" {
             session.invalidateAuthentication(namespace: pair.namespace, token: session.token)
             throw reauthenticationRequired()
@@ -434,7 +448,9 @@ final class IMAuthCoordinator {
                 }
                 self.session.invalidateAuthentication(
                     namespace: pair.namespace, token: rejectedToken,
-                    preserveCredentialPair: localHandoffPending)
+                    preserveCredentialPair: localHandoffPending,
+                    forgetRememberedLogin: !localHandoffPending
+                        && ["REFRESH_INVALID", "REFRESH_REUSE_DETECTED"].contains((error as? IMAPIError)?.code ?? ""))
                 throw self.reauthenticationRequired()
             }
         }
@@ -510,11 +526,11 @@ final class IMAuthCoordinator {
             } else if mode == "login" {
                 let unresolved = try session.store.list("auth-state", namespace: namespace).filter {
                     ($0["id"].text.hasPrefix("refresh:") || $0["id"].text.hasPrefix("logout:"))
-                        && $0["username"].text == username.lowercased()
+                        && $0["username"].text == username
                         && $0["state"].text != "completed"
                 }
                 let binding = try session.store.list("auth-state", namespace: namespace).first {
-                    $0["id"].text.hasPrefix("binding:") && $0["username"].text == username.lowercased()
+                    $0["id"].text.hasPrefix("binding:") && $0["username"].text == username
                 }
                 let unknown = unresolved.first { $0["familyId"] == binding?["familyId"] } ?? unresolved.last
                 if let unknown {
@@ -529,7 +545,7 @@ final class IMAuthCoordinator {
             }
             record = .object([
                 "id": .string("request:" + proposedRequestID), "requestId": .string(proposedRequestID),
-                "purpose": .string(purpose), "username": .string(username.lowercased()),
+                "purpose": .string(purpose), "username": .string(username),
                 "body": .object(fields),
                 "otpRequired": .bool(!otp.isEmpty), "state": .string("pending"),
             ])
@@ -557,7 +573,7 @@ final class IMAuthCoordinator {
             [
                 .object([
                     "id": .string("active-auth-intent"), "requestId": .string(requestID),
-                    "username": .string(username.lowercased()),
+                    "username": .string(username),
                 ])
             ], namespace: namespace)
         var body = record["body"].fields
@@ -628,7 +644,7 @@ final class IMAuthCoordinator {
                 if let pointer {
                     changes.append(.object([
                         "id": .string("active-auth-intent"), "requestId": pointer["requestId"],
-                        "username": .string(username.lowercased()),
+                        "username": .string(username),
                     ]))
                 }
             }

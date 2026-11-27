@@ -21,6 +21,7 @@ func (a *App) features(ctx context.Context) (map[string]bool, error) {
 	items["authoritative_sync"] = a.Config.NATSURL != ""
 	items["sync_jetstream"] = a.Config.NATSURL != ""
 	items["sync_self_state"] = a.Config.NATSURL != ""
+	items["peer_read_receipts"] = a.Config.NATSURL != ""
 	items["cloud_drafts"] = a.Config.NATSURL != ""
 	items["durable_receipt_protocol"] = a.Config.NATSURL != ""
 	items["durable_object_receipt_protocol"] = a.Config.NATSURL != ""
@@ -70,7 +71,7 @@ func (a *App) controlRoutes(h func(string, func(http.ResponseWriter, *http.Reque
 		if e != nil {
 			return e
 		}
-		respond(w, 200, map[string]any{"restoreEpoch": str(epoch), "deploymentId": a.Config.DeploymentID, "name": a.Config.Name, "features": f, "protocolVersion": "1"})
+		respond(w, 200, map[string]any{"restoreEpoch": str(epoch), "deploymentId": a.Config.DeploymentID, "name": a.Config.Name, "features": f, "protocolVersion": "1", "registrationPasswordMinimum": a.Config.registrationPasswordMinimum()})
 		return nil
 	})
 	h("GET /api/capabilities", func(w http.ResponseWriter, r *http.Request) error {

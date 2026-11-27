@@ -46,7 +46,11 @@ id uuid NOT NULL UNIQUE,scope_id uuid NOT NULL,source_context_id text NOT NULL C
 revision_epoch bigint NOT NULL CHECK(revision_epoch>0),row_version bigint NOT NULL DEFAULT 1 CHECK(row_version>0),request_id text NOT NULL CHECK(octet_length(request_id) BETWEEN 8 AND 128),
 request_digest bytea NOT NULL CHECK(octet_length(request_digest)=32),result jsonb NOT NULL CHECK(jsonb_typeof(result)='object' AND(result-ARRAY['revisionEpoch','version','membershipGeneration','readPoint','observedMessageIds','countStatus','continuityStatus','hasMoreEligible','hasUnorderedEligible']::text[])='{}'::jsonb),
 created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(scope_id,source_context_id,user_id,conversation_id,revision_epoch,request_id));
-CREATE INDEX IF NOT EXISTS self_read_observed_order ON sync.read_observations(scope_id,source_context_id,user_id,conversation_id,membership_generation,creation_epoch,creation_sequence) WHERE order_known AND eligible;`)
+CREATE INDEX IF NOT EXISTS self_read_observed_order ON sync.read_observations(scope_id,source_context_id,user_id,conversation_id,membership_generation,creation_epoch,creation_sequence) WHERE order_known AND eligible;
+CREATE TABLE IF NOT EXISTS sync.public_read_sharing(
+scope_id uuid NOT NULL,user_id uuid NOT NULL,conversation_id uuid NOT NULL,peer_id uuid NOT NULL CHECK(peer_id<>user_id),
+revision_epoch bigint NOT NULL CHECK(revision_epoch>0),owner_admission bytea NOT NULL CHECK(octet_length(owner_admission)=32),
+peer_admission bytea NOT NULL CHECK(octet_length(peer_admission)=32),PRIMARY KEY(scope_id,user_id,conversation_id));`)
 	if err != nil {
 		return err
 	}

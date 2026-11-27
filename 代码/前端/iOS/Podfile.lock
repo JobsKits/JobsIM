@@ -22,6 +22,10 @@ PODS:
     - BMPlayer/Core
     - NVActivityIndicatorView (~> 4.7.0)
     - SnapKit (~> 5.0.0)
+  - BRPickerViewSwift (0.0.1):
+    - JobsByUIKit
+    - JobsSwiftDSL
+    - SnapKit
   - CocoaLumberjack (3.10.0):
     - CocoaLumberjack/Core (= 3.10.0)
   - CocoaLumberjack/Core (3.10.0)
@@ -30,6 +34,13 @@ PODS:
   - GRDB.swift (7.11.1):
     - GRDB.swift/standard (= 7.11.1)
   - GRDB.swift/standard (7.11.1)
+  - JobsAvatarHistory (0.0.1):
+    - JobsByUIKit
+    - JobsSwiftDSL
+    - JobsSwiftTimer
+    - SnapKit
+  - JobsByPhotosUI (0.0.1):
+    - JobsSwiftDSL
   - JobsByQuartzCore (0.0.1):
     - JobsSwiftBaseDefines
     - JobsSwiftBlock
@@ -70,7 +81,7 @@ PODS:
     - SDWebImage
   - JobsIMCore (0.1.0)
   - JobsIMStorage (0.1.0):
-    - GRDB.swift (= 7.11.1)
+    - GRDB.swift
     - JobsIMCore
   - JobsIMTransport (0.1.0):
     - Alamofire
@@ -101,7 +112,7 @@ PODS:
   - JobsNetworking/Async (1.0.1):
     - JobsNetworking/Core
   - JobsNetworking/Core (1.0.1):
-    - Alamofire (~> 5.9)
+    - Alamofire
     - JobsSwiftDSL
   - JobsScale (0.1.14):
     - JobsGetWindow
@@ -113,6 +124,12 @@ PODS:
     - Moya
     - SnapKit
     - YTKNetwork
+  - JobsSwiftCountryCodeCtrl (0.0.1):
+    - JobsByUIKit
+    - Jobsl10n
+    - JobsSwiftBaseDefines
+    - JobsSwiftDSL
+    - SnapKit
   - JobsSwiftDebugTools (0.0.1):
     - JobsByUIKit
     - JobsSwiftBaseDefines
@@ -135,6 +152,13 @@ PODS:
   - JobsSwiftStandardLibrary (0.0.1):
     - JobsSwiftBaseDefines
   - JobsSwiftTimer (0.1.0)
+  - JobsSwiftTools/Core (0.1.1):
+    - JobsByPhotosUI
+    - JobsByUIKit
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDSL
+    - JobsToast
   - JobsTextTools (0.1.14)
   - JobsToast (0.1.14):
     - JobsByUIKit
@@ -145,6 +169,10 @@ PODS:
   - JobsViewPush (0.0.1):
     - JobsSwiftBaseDefines
     - JobsSwiftDSL
+  - JobsVoicePlayback (0.0.1):
+    - JobsByUIKit
+    - JobsSwiftDSL
+    - SnapKit
   - Kingfisher (8.14.0)
   - lottie-ios (4.6.1)
   - Moya (15.0.0):
@@ -189,10 +217,13 @@ DEPENDENCIES:
   - AFNetworking (from `Vendor/AFNetworking-4.0.1`)
   - Alamofire (from `Vendor/Alamofire-5.12.2`)
   - BMPlayer (from `Vendor/BMPlayer-1.3.2`)
+  - "BRPickerViewSwift (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/BRPickerViewSwift@Pods`)"
   - CocoaLumberjack (from `Vendor/CocoaLumberjack-3.10.0`)
   - ESPullToRefresh (from `Vendor/ESPullToRefresh-2.9.3`)
   - GKNavigationBarSwift (from `Vendor/GKNavigationBarSwift-1.7.3`)
   - GRDB.swift (from `Vendor/GRDB.swift-7.11.1`)
+  - "JobsAvatarHistory (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarHistory@Pods`)"
+  - "JobsByPhotosUI (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByPhotosUI@Pods`)"
   - "JobsByQuartzCore (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByQuartzCore@Pods`)"
   - "JobsByUIKit (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByUIKit@Pods`)"
   - "JobsByWebKit (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByWebKit@Pods`)"
@@ -209,14 +240,17 @@ DEPENDENCIES:
   - "JobsScale (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsScale@Pods`)"
   - "JobsSwiftBaseDefines (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBaseDefines@Pods`)"
   - "JobsSwiftBlock (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBlock@Pods`)"
+  - "JobsSwiftCountryCodeCtrl (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftCountryCodeCtrl@Pods`)"
   - "JobsSwiftDebugTools (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDebugTools@Pods`)"
   - "JobsSwiftDSL (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDSL@Pods`)"
   - "JobsSwiftFoundation (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftFoundation@Pods`)"
   - "JobsSwiftStandardLibrary (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftStandardLibrary@Pods`)"
   - "JobsSwiftTimer (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTimer@Pods`)"
+  - "JobsSwiftTools/Core (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTools@Pods`)"
   - "JobsTextTools (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsTextTools@Pods`)"
   - "JobsToast (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsToast@Pods`)"
   - "JobsViewPush (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsViewPush@Pods`)"
+  - "JobsVoicePlayback (from `../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsVoicePlayback@Pods`)"
   - Kingfisher (from `Vendor/Kingfisher-8.14.0`)
   - lottie-ios (from `Vendor/lottie-ios-4.6.1`)
   - Moya (from `Vendor/Moya-15.0.0`)
@@ -244,6 +278,8 @@ EXTERNAL SOURCES:
     :path: Vendor/Alamofire-5.12.2
   BMPlayer:
     :path: Vendor/BMPlayer-1.3.2
+  BRPickerViewSwift:
+    :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/BRPickerViewSwift@Pods"
   CocoaLumberjack:
     :path: Vendor/CocoaLumberjack-3.10.0
   ESPullToRefresh:
@@ -252,6 +288,10 @@ EXTERNAL SOURCES:
     :path: Vendor/GKNavigationBarSwift-1.7.3
   GRDB.swift:
     :path: Vendor/GRDB.swift-7.11.1
+  JobsAvatarHistory:
+    :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarHistory@Pods"
+  JobsByPhotosUI:
+    :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByPhotosUI@Pods"
   JobsByQuartzCore:
     :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByQuartzCore@Pods"
   JobsByUIKit:
@@ -282,6 +322,8 @@ EXTERNAL SOURCES:
     :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBaseDefines@Pods"
   JobsSwiftBlock:
     :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBlock@Pods"
+  JobsSwiftCountryCodeCtrl:
+    :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftCountryCodeCtrl@Pods"
   JobsSwiftDebugTools:
     :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDebugTools@Pods"
   JobsSwiftDSL:
@@ -292,12 +334,16 @@ EXTERNAL SOURCES:
     :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftStandardLibrary@Pods"
   JobsSwiftTimer:
     :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTimer@Pods"
+  JobsSwiftTools:
+    :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTools@Pods"
   JobsTextTools:
     :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsTextTools@Pods"
   JobsToast:
     :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsToast@Pods"
   JobsViewPush:
     :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsViewPush@Pods"
+  JobsVoicePlayback:
+    :path: "../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsVoicePlayback@Pods"
   Kingfisher:
     :path: Vendor/Kingfisher-8.14.0
   lottie-ios:
@@ -333,33 +379,39 @@ SPEC CHECKSUMS:
   AFNetworking: 6cb654c356739275de16d9f11ddd4404f4b02b5e
   Alamofire: c5f37d8f438dc1d7fd3ff767f2f80fd01ca381d7
   BMPlayer: 22946c27e16776ecf9449ec746dc91ff3ad44763
+  BRPickerViewSwift: 9c8103f2989ab713b54eaa3745d14906268102bc
   CocoaLumberjack: abb88fcb2e93420b362dfe68be6b06e9f6c8c0ee
   ESPullToRefresh: 0d68daa602b343c81753a1b95e09fd0bfcddfd40
   GKNavigationBarSwift: a7815e2f2b25a3f19b6f6baa49e47a39aa1b2ebd
   GRDB.swift: 182a9022de5d725adfa2a46ad4d7cde0efa25ca3
+  JobsAvatarHistory: 2cfa5fbf6aeb640565625e49ec729a1dc0d50136
+  JobsByPhotosUI: 59eac168f8cc9ea267461114e4617cecb4233b86
   JobsByQuartzCore: 41493f659577e1ddff651abbd43bd8e64e240e1c
   JobsByUIKit: 437e436309baa3e43b7729ef16f5179bd1e38745
   JobsByWebKit: 78551d0e427142cf3d575e808236bd6985742956
   JobsGetWindow: fd200c6cbccc169499d95f7da8b989c445505fa9
   JobsImageTools: 644082e165132e36efe6e0001c300eb08be6f371
   JobsIMCore: bcf606f93a8167b4e8784bdcba42a58cfa8a2632
-  JobsIMStorage: 484973ba575abd3e77c32ad50a85df8d670e24d6
+  JobsIMStorage: 3a7878919bf26c016d4272bec5b18d52ba91d3b9
   JobsIMTransport: 1fa8e509308cb405049d3a4ac150f728e6be2c82
   JobsInheritance: 8af4fa90b2883de5cbb11544f4458caaafaee461
   Jobsl10n: d0cb22fba9c020945b44dd7cf98c670f76370938
   JobsNavBar: 861b1018460a8fd3138cb28c39ab5ff1888a85fd
-  JobsNetworking: 83591d6ee63f1a16138ec392a5efe4fae2a2c9c9
+  JobsNetworking: 55b64fa4aabce03f99d08332233d46caee324751
   JobsScale: 567a4bbb9bd49508083335fe459eb45456f88402
   JobsSwiftBaseDefines: 6bfc48b7367103752ef22918fc21aca78dde307e
   JobsSwiftBlock: 5f21ab62947d83e762e082675cfd251025d6abb0
+  JobsSwiftCountryCodeCtrl: 800af81c1abb015754e8b1c696662884384692df
   JobsSwiftDebugTools: 7203364a684746f154eb73b717439ce6e7f7aa71
   JobsSwiftDSL: 0712c10305a5cedcde3e75eaccace81284fb50ab
   JobsSwiftFoundation: 2a12060ff7d66a298a9fa9665301ed79d98748c3
   JobsSwiftStandardLibrary: 80715f23333fa252d016a9199f5b1d5a708ae50f
   JobsSwiftTimer: b3343e98d21355b52717f6a3ccef9a96a725fa12
+  JobsSwiftTools: c67ce41c8440b2ac63a19f69eab5b1be8125e9c3
   JobsTextTools: aef23b11dfa4b227f56b1fe9265f52d84f419219
   JobsToast: f37b8872999c3b2bc56b87b983389e6ffdebeae5
   JobsViewPush: 67bd876b5d8edce0851c470bc23addc8a8311c4b
+  JobsVoicePlayback: 0a4e1efdc7c074db6300678258f1e41b1e03892b
   Kingfisher: 0bc3e46cbca95dcfb48dedfe8607bdd76ae216d9
   lottie-ios: 6467ca7035120c5b0e0acee58bb679cf15875686
   Moya: 5c28343ed38ae69672582831f76de3f07f1abd0d

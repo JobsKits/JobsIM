@@ -25,7 +25,7 @@ final class IMPasswordChangeService {
     init(session: IMSession = .shared, username: String,
          isCurrent: @escaping @MainActor () -> Bool = { true }, request: Request? = nil) {
         self.session = session
-        self.username = username.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         profile = session.profile
         deployment = session.deployment
         current = isCurrent

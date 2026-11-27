@@ -39,6 +39,12 @@ documentation = Dir.glob(File.join(root, 'JobsIM/**/*.md')).map do |file|
 end
 exceptions.membership_exceptions = (Array(exceptions.membership_exceptions) + ['Resource/Info.plist', 'Resource/Simulator.entitlements'] + documentation).uniq.sort
 app.file_system_synchronized_groups << app_group unless app.file_system_synchronized_groups.include?(app_group)
+deployment = app.shell_script_build_phases.find { |phase| phase.name == 'JobsIM Deployment Input' } ||
+             app.new_shell_script_build_phase('JobsIM Deployment Input')
+deployment.shell_script = '/usr/bin/ruby "$SRCROOT/Scripts/EmbedDeployment.rb"'
+deployment.always_out_of_date = '1'
+app.build_phases.delete(deployment)
+app.build_phases.insert(app.build_phases.index(app.source_build_phase), deployment)
 # xcodeproj 1.27 supports synchronized groups but exposes objectVersion as read-only when opening a project.
 project.instance_variable_set(:@object_version, '77')
 project.root_object.compatibility_version = 'Xcode 16.0'

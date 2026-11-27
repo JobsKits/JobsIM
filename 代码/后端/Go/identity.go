@@ -92,6 +92,10 @@ func (a *App) identityRoutes(h func(string, func(http.ResponseWriter, *http.Requ
 			return e
 		}
 		applyUserProfile(&u, profile)
+		u.profileExtras, e = a.readProfileExtras(r.Context(), u.ID, u.ID)
+		if e != nil {
+			return e
+		}
 		u.ContactBindings, e = a.ownContactBindings(r.Context(), u.ID)
 		if e != nil {
 			return e
@@ -297,7 +301,8 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 	if e != nil {
 		return e
 	}
-	password, e := normalizePassword(q.Password)
+	// The local test profile must also be able to verify accounts it registered.
+	password, e := normalizePasswordWithMinimum(q.Password, a.Config.registrationPasswordMinimum())
 	if e != nil {
 		return e
 	}
@@ -308,7 +313,7 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 	if e = a.rate(r.Context(), "ip:"+host, 30); e != nil {
 		return e
 	}
-	if e = a.rate(r.Context(), "user:"+name, 5); e != nil {
+	if e = a.rate(r.Context(), "user:"+strings.ToLower(name), 5); e != nil {
 		return e
 	}
 	purpose := "login"
@@ -319,8 +324,7 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 		if e = a.requireFeature(r.Context(), "registration"); e != nil {
 			return e
 		}
-		reserved := map[string]bool{"admin": true, "administrator": true, "root": true, "system": true, "jobsim_admin": true}
-		if reserved[name] {
+		if reservedSystemUsername(name) {
 			return fail(400, "RESERVED_USERNAME", "Username reserved for controlled initialization")
 		}
 		purpose = "registration"
@@ -416,9 +420,12 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 		if occupied {
 			return fail(409, "USERNAME_RESERVED", "Username reservation requires controlled recovery")
 		}
-		_, e = tx.Exec(r.Context(), `INSERT INTO auth.users(id,username,display_name,password_hash,state) VALUES($1,$2,$3,$4,'pending')`, u.ID, name, name, hash)
+		tag, e := tx.Exec(r.Context(), `INSERT INTO auth.users(id,username,display_name,password_hash,state) VALUES($1,$2,$3,$4,'pending') ON CONFLICT(username) DO NOTHING`, u.ID, name, name, hash)
 		if e != nil {
-			return fail(409, "USERNAME_TAKEN", "Username is already reserved")
+			return e
+		}
+		if tag.RowsAffected() == 0 {
+			return fail(409, "USERNAME_TAKEN", "This username is already registered")
 		}
 	}
 	var security, lockedGeneration int64
@@ -548,8 +555,20 @@ func (a *App) users(w http.ResponseWriter, r *http.Request) error {
 	if _, e := a.current(r); e != nil {
 		return e
 	}
-	q := strings.ToLower(r.URL.Query().Get("q"))
-	rows, e := a.DB.Query(r.Context(), `SELECT id::text,username,display_name FROM auth.users WHERE state='active' AND username LIKE $1 ESCAPE '\' ORDER BY username LIMIT 30`, strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(q, "\\", "\\\\"), "%", "\\%"), "_", "\\_")+"%")
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	exact := strings.HasPrefix(query, "@") || r.URL.Query().Get("exact") == "true"
+	query = strings.TrimPrefix(query, "@")
+	if exact {
+		if _, err := normalizeUsername(query); err != nil {
+			respond(w, 200, map[string]any{"items": []User{}})
+			return nil
+		}
+	}
+	prefix := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(query) + "%"
+	rows, e := a.DB.Query(r.Context(), `SELECT id::text,username,display_name FROM auth.users
+WHERE state='active' AND deletion_state='none'
+ AND (($2 AND username=$3) OR (NOT $2 AND lower(username) LIKE lower($1) ESCAPE '\'))
+ORDER BY (username LIKE $1 ESCAPE '\') DESC,lower(username),username LIMIT 30`, prefix, exact, query)
 	if e != nil {
 		return e
 	}
@@ -568,6 +587,14 @@ func (a *App) users(w http.ResponseWriter, r *http.Request) error {
 	if e = a.hydrateProfiles(r.Context(), items); e != nil {
 		return e
 	}
+	for i := range items {
+		allowed, err := a.lookupUsernamePermission(r.Context(), items[i].ID)
+		if err != nil {
+			return err
+		}
+		items[i].UsernameSearchAllowed = &allowed
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	respond(w, 200, map[string]any{"items": items})
 	return nil
 }
@@ -614,7 +641,9 @@ func (a *App) sessions(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	rows, e := a.DB.Query(r.Context(), `SELECT device_id::text,device_name,created_at,expires_at FROM auth.sessions WHERE user_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC`, u.ID)
+	rows, e := a.DB.Query(r.Context(), `SELECT device_id::text,device_name,created_at,expires_at
+FROM auth.sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at>now() AND NOT web_pending
+ORDER BY (device_id=$2) DESC,created_at DESC`, u.ID, u.DeviceID)
 	if e != nil {
 		return e
 	}
@@ -628,8 +657,11 @@ func (a *App) sessions(w http.ResponseWriter, r *http.Request) error {
 		}
 		items = append(items, map[string]any{"deviceId": id, "name": name, "createdAt": created, "expiresAt": expires})
 	}
-	respond(w, 200, map[string]any{"items": items})
-	return rows.Err()
+	if e = rows.Err(); e != nil {
+		return e
+	}
+	respond(w, 200, map[string]any{"items": items, "currentDeviceId": u.DeviceID})
+	return nil
 }
 func (a *App) revokeDevice(w http.ResponseWriter, r *http.Request) error {
 	u, e := a.current(r)
@@ -830,7 +862,7 @@ func (a *App) recoverWithCredential(w http.ResponseWriter, r *http.Request, rese
 	if len(q.RequestID) < 8 || len(q.RequestID) > 128 {
 		return fail(400, "REQUEST_ID_REQUIRED", "Stable recovery requestId required")
 	}
-	if e = a.rate(r.Context(), "recovery:"+name, 5); e != nil {
+	if e = a.rate(r.Context(), "recovery:"+strings.ToLower(name), 5); e != nil {
 		return e
 	}
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)

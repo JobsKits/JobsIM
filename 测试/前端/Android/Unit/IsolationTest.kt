@@ -76,6 +76,26 @@ class IsolationTest {
     }
 
     @Test
+    fun importedDeploymentAddressMustBeAnHttpsOrigin() {
+        assertEquals("https://192.168.1.24:9443", DeploymentAddressImport.origin("https://192.168.1.24:9443/"))
+        assertEquals("https://[2001:db8::1]:9443", DeploymentAddressImport.origin("HTTPS://[2001:db8::1]:9443/"))
+        assertEquals("https://chat.example.test", DeploymentAddressImport.origin("https://chat.example.test"))
+        listOf(
+            "http://chat.example.test",
+            "https://chat.example.test:0",
+            "https://chat.example.test:65536",
+            "https://chat.example.test:",
+            "https://user@chat.example.test",
+            "https://chat.example.test/chat",
+            "https://chat.example.test//",
+            "https://chat.example.test/?",
+            "https://chat.example.test/#",
+        ).forEach { address ->
+            assertThrows(IllegalArgumentException::class.java) { DeploymentAddressImport.origin(address) }
+        }
+    }
+
+    @Test
     fun allTenLanguagesHaveEveryControlLabel() {
         assertEquals(10, Strings.languages.size)
         assertTrue(Strings.complete())

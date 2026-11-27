@@ -42,4 +42,10 @@ extension UIDocumentPickerViewController {
         picker.delegate = delegate
         return picker
     }
+
+    static func makeDeploymentAddress(delegate: UIDocumentPickerDelegate) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: true)
+        picker.delegate = delegate
+        return picker
+    }
 }

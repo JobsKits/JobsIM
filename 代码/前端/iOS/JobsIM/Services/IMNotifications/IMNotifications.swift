@@ -20,10 +20,10 @@ final class IMNotifications: NSObject, UNUserNotificationCenterDelegate {
     func enabled(namespace: IMNamespace) -> Bool {
         return UserDefaults.standard.bool(forKey: "notifications:" + namespace.key)
     }
-    func request(namespace: IMNamespace) async throws {
-        let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [
-            .alert, .sound, .badge,
-        ])
+    func request(namespace: IMNamespace, withoutPrompt: Bool = false) async throws {
+        let options: UNAuthorizationOptions = withoutPrompt
+            ? [.alert, .sound, .badge, .provisional] : [.alert, .sound, .badge]
+        let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: options)
         UserDefaults.standard.set(allowed, forKey: "notifications:" + namespace.key)
     }
     func deliver(_ message: IMJSON, namespace: IMNamespace) {

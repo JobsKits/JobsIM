@@ -759,6 +759,30 @@ final class IMAuthCoordinatorTests: XCTestCase {
         XCTAssertEqual(session.token, next.accessToken)
     }
 
+    func testSameDeviceReplacementFamilyCannotOwnOriginalSynchronization() throws {
+        let value = try session()
+        defer {
+            cleanup(value)
+        }
+        let original = try XCTUnwrap(value.currentCredentialPair)
+        let namespace = original.namespace
+        XCTAssertTrue(value.ownsSynchronization(namespace: namespace, family: original.familyID))
+
+        let replacement = try IMCredentialPair(
+            response: response()
+                .setting("familyId", .string(UUID().uuidString))
+                .setting("token", .string("successor-sync-fixture")),
+            profile: value.profile, deploymentID: deployment, requestID: "successor-sync-request")
+        XCTAssertEqual(replacement.namespace, namespace)
+        value.credentialPair = replacement
+        value.token = replacement.accessToken
+
+        XCTAssertFalse(value.ownsSynchronization(namespace: namespace, family: original.familyID))
+        XCTAssertTrue(value.ownsSynchronization(namespace: namespace, family: replacement.familyID))
+        value.token = nil
+        XCTAssertFalse(value.ownsSynchronization(namespace: namespace, family: replacement.familyID))
+    }
+
     func testRestartFinishesSecuredInitialPairBeforeExposingNewNamespace() throws {
         let session = try session()
         defer { cleanup(session) }

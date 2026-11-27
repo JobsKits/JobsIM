@@ -9,6 +9,7 @@ from pathlib import Path
 import pty
 import re
 import select
+import shutil
 import signal
 import socket
 import struct
@@ -18,6 +19,7 @@ import time
 import uuid
 import ssl
 import urllib.request
+from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -96,17 +98,25 @@ def main():
     """合成资料的完整新实例只在显式授权后创建。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--yes", action="store_true")
-    parser.add_argument("--local-only", action="store_true", help="实际仅本机启动并仅停保留，不建立穿透或清理数据")
+    parser.add_argument("--local-only", action="store_true", help="实际局域网调试部署并仅停保留，不建立穿透或清理数据")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     if not args.yes:
         parser.error("需要--yes，仅授权本轮新隔离实例")
+    developer_dir = "/Library/Developer/CommandLineTools"
+    fixture_env = dict(os.environ, DEVELOPER_DIR=developer_dir)
+    if not Path(developer_dir).is_dir() or subprocess.run(
+        ["/usr/bin/xcrun", "--find", "devicectl"], env=fixture_env,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5
+    ).returncode == 0:
+        parser.error("隔离测试使用不包含真机直传工具的 Command Line Tools")
     os.umask(0o077)
     token = uuid.uuid4().hex
     private = Path.home() / "Library/Application Support/JobsIM/DeploymentTests/Paired" / token
     private.mkdir(parents=True, mode=0o700)
     state, backups, recovery, tls = [private / name for name in ["State", "Backups", "Recovery", "TLSInput"]]
     tls.mkdir(mode=0o700)
+    formal_host = "jobsim-online-fixture.invalid"
     report = args.report or ROOT / "项目相关报告/测试/部署/20261118-成对部署反部署/MacOS" / ("原生集成-" + token)
     report.mkdir(parents=True, exist_ok=False)
     openssl = os.environ.get("JOBS_IM_OPENSSL", "/opt/homebrew/bin/openssl")
@@ -115,7 +125,7 @@ def main():
             subprocess.run(arguments, check=True, stdout=log, stderr=log, timeout=30)
         command([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", str(tls / "ca.key"), "-out", str(tls / "ca.crt"), "-subj", "/CN=JobsIM Synthetic Paired Test CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-addext", "subjectKeyIdentifier=hash"])
         command([openssl, "req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", str(tls / "server.key"), "-out", str(tls / "server.csr"), "-subj", "/CN=localhost"])
-        (tls / "server.ext").write_text("subjectAltName=DNS:localhost,IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n")
+        (tls / "server.ext").write_text(f"subjectAltName=DNS:localhost,DNS:{formal_host},IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n")
         command([openssl, "x509", "-req", "-in", str(tls / "server.csr"), "-CA", str(tls / "ca.crt"), "-CAkey", str(tls / "ca.key"), "-CAcreateserial", "-days", "2", "-out", str(tls / "server.crt"), "-extfile", str(tls / "server.ext")])
     ports = [free_port() for _ in range(4)]
     role_base = 49101
@@ -132,43 +142,82 @@ def main():
         finally:
             for probe in probes:
                 probe.close()
-    environment = dict(os.environ, TERM="xterm-256color", GOMAXPROCS="2", GOFLAGS="-p=1", JOBS_IM_DEPENDENCY_CHECK_TIMEOUT_SECONDS="5", JOBS_IM_PG_PORT=str(ports[0]), JOBS_IM_JOURNAL_PORT=str(ports[1]), JOBS_IM_HTTPS_PORT=str(ports[2]), JOBS_IM_NATS_PORT=str(ports[3]), JOBS_IM_INTERNAL_PORT=str(role_base), JOBS_IM_BACKUP_DIR=str(backups), JOBS_IM_RECOVERY_DIR=str(recovery), JOBS_IM_PUBLIC_URL=f"https://localhost:{ports[2]}", JOBS_IM_TLS_CERT=str(tls / "server.crt"), JOBS_IM_TLS_KEY=str(tls / "server.key"), JOBS_IM_TLS_CA=str(tls / "ca.crt"))
+    environment = dict(fixture_env, TERM="xterm-256color", GOMAXPROCS="2", GOFLAGS="-p=1", JOBS_IM_DEPENDENCY_CHECK_TIMEOUT_SECONDS="5", JOBS_IM_PG_PORT=str(ports[0]), JOBS_IM_JOURNAL_PORT=str(ports[1]), JOBS_IM_HTTPS_PORT=str(ports[2]), JOBS_IM_NATS_PORT=str(ports[3]), JOBS_IM_INTERNAL_PORT=str(role_base), JOBS_IM_BACKUP_DIR=str(backups), JOBS_IM_RECOVERY_DIR=str(recovery), JOBS_IM_PUBLIC_URL=f"https://{formal_host}:{ports[2]}", JOBS_IM_TLS_CERT=str(tls / "server.crt"), JOBS_IM_TLS_KEY=str(tls / "server.key"), JOBS_IM_TLS_CA=str(tls / "ca.crt"))
+    if not args.local_only:
+        tools = private / "Tools"
+        tools.mkdir(mode=0o700)
+        curl = tools / "curl"
+        curl.write_text(
+            '#!/bin/sh\n'
+            'for item do\n'
+            '  case "$item" in\n'
+            '    "$JOBS_IM_TEST_FORMAL_URL"/*)\n'
+            '      exec /usr/bin/curl --noproxy "*" --resolve "$JOBS_IM_TEST_FORMAL_RESOLVE" '
+            '--cacert "$JOBS_IM_TEST_FORMAL_CA" "$@" ;;\n'
+            '  esac\n'
+            'done\n'
+            'exec /usr/bin/curl "$@"\n'
+        )
+        curl.chmod(0o700)
+        environment.update(PATH=os.pathsep.join([str(tools), environment.get("PATH", os.defpath)]),
+                           JOBS_IM_TEST_FORMAL_URL=f"https://{formal_host}:{ports[2]}",
+                           JOBS_IM_TEST_FORMAL_CA=str(tls / "ca.crt"),
+                           JOBS_IM_TEST_FORMAL_RESOLVE=f"{formal_host}:{ports[2]}:127.0.0.1")
     before = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in [RUN, UNDEPLOY]}
-    summary = {"mode": "local-private-stop" if args.local_only else "server-backup-undeploy", "privateFixture": str(private), "ports": ports, "roleBase": role_base, "inputs": before, "buildInputs": build_inputs(), "realInstanceTouched": False, "physicalJournalDeletionAuthorized": False}
+    summary = {"mode": "local-lan-stop" if args.local_only else "server-backup-undeploy", "privateFixture": str(private), "ports": ports, "roleBase": role_base, "inputs": before, "buildInputs": build_inputs(), "realInstanceTouched": False, "physicalJournalDeletionAuthorized": False}
     controller = None
     try:
         controller, master = start_pty(["/bin/zsh", str(RUN), "run", "--yes", "--state", str(state)], environment)
+        def web_runtime():
+            roots = (tree / "site" for tree in state.glob("WebDist.*"))
+            return next((tree for tree in roots if (tree / "index.html").is_file()), None)
+
         def healthy():
-            if not (state / "connection.json").is_file():
+            receipt = state / "frontend-build.json"
+            if not receipt.is_file() or web_runtime() is None:
                 return False
-            return subprocess.run(["/usr/bin/curl", "--fail", "--silent", "--cacert", str(state / "TLS/ca.crt"), "--max-time", "1", f"https://127.0.0.1:{ports[2]}/api/health"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-        responders = [("部署模式 >", b"\r"), ("本地访问范围 >", b"\r")] if args.local_only else [("部署模式 >", b"\x1b[B\r"), ("已了解公开范围", b"cancel\r")]
+            origin = json.loads(receipt.read_text())["url"] if args.local_only else f"https://localhost:{ports[2]}"
+            return subprocess.run(["/usr/bin/curl", "--noproxy", "*", "--fail", "--silent", "--cacert", str(state / "TLS/ca.crt"), "--max-time", "1", f"{origin}/api/health"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        responders = [("部署模式 >", b"\r"), ("本地证书交付 >", b"\r")] if args.local_only else [("部署模式 >", b"\x1b[B\r")]
         # 二维码先留屏，测试若读到提示则显式回车打开菜单；健康等待不依赖菜单选择。
         responders.append(("二维码保留在终端供查看", b"\r"))
         summary["deployment"] = wait_pty(controller, master, report / "部署PTY.log", responders, healthy)
         if not summary["deployment"].get("running"):
             raise RuntimeError("正式部署未启动；查看PTY原件")
         descriptor = json.loads((state / "connection.json").read_text())
+        build_receipt = json.loads((state / "frontend-build.json").read_text())
+        expected_mode = "debug" if args.local_only else "online"
+        if build_receipt["deploymentId"] != descriptor["deploymentId"] or build_receipt["mode"] != expected_mode or urlsplit(build_receipt["url"]).port != ports[2]:
+            raise RuntimeError("前端构建收据的实例、模式或实际 HTTPS 端口不符")
+        summary["frontendBuildReceipt"] = build_receipt
+        origin = build_receipt["url"] if args.local_only else f"https://localhost:{ports[2]}"
         summary["deploymentID"] = descriptor["deploymentId"]
         summary["ledgerCreated"] = (state / ".Deployment/origin").is_file()
         context = ssl.create_default_context(cafile=str(state / "TLS/ca.crt"))
-        with urllib.request.urlopen(f"https://localhost:{ports[2]}/", context=context, timeout=5) as response:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=context))
+        with opener.open(f"{origin}/", timeout=5) as response:
             homepage = response.read()
         assets = re.findall(rb'(?:src|href)="(/assets/[^"?#]+)"', homepage)
         summary["servedAssets"] = []
-        runtime = next(state.glob("WebDist.*"))
+        runtime = web_runtime()
         for asset in assets:
             route = asset.decode()
-            with urllib.request.urlopen(f"https://localhost:{ports[2]}{route}", context=context, timeout=5) as response:
+            with opener.open(f"{origin}{route}", timeout=5) as response:
                 actual = response.read()
             expected = (runtime / route.lstrip("/")).read_bytes()
             if actual != expected:
                 raise RuntimeError("严格HTTPS静态资源与本轮运行资产不同")
             summary["servedAssets"].append({"route": route, "sha256": hashlib.sha256(actual).hexdigest(), "runtimeBytesMatch": True})
         summary["backendBinarySHA256"] = hashlib.sha256((state / "Bin/JobsIMd").read_bytes()).hexdigest()
-        smoke_environment = dict(environment, NODE_EXTRA_CA_CERTS=str(state / "TLS/ca.crt"), JOBS_IM_TEST_URL=f"https://localhost:{ports[2]}")
+        toolchains = Path.home() / "Library/Application Support/JobsIM/Toolchains"
+        node_paths = [os.environ.get("PATH", os.defpath), "/opt/homebrew/opt/node/bin", "/usr/local/opt/node/bin"]
+        node_paths.extend(str(tool.parent) for tool in toolchains.glob("node-*/bin/node"))
+        node = shutil.which("node", path=os.pathsep.join(node_paths))
+        if node is None:
+            raise RuntimeError("缺少可执行的 Node，无法执行严格 HTTPS 聊天验证。")
+        smoke_environment = dict(environment, NODE_EXTRA_CA_CERTS=str(state / "TLS/ca.crt"), JOBS_IM_TEST_URL=origin)
         with (report / "严格TLS双账户链路.log").open("wb") as log:
-            smoke = subprocess.run(["/opt/homebrew/bin/node", str(ROOT / "测试/部署/MacOS/ContractSmoke.mjs")], env=smoke_environment, stdout=log, stderr=log, timeout=60)
+            smoke = subprocess.run([node, str(ROOT / "测试/部署/MacOS/ContractSmoke.mjs")], env=smoke_environment, stdout=log, stderr=log, timeout=60)
         summary["contractSmokeExit"] = smoke.returncode
         if smoke.returncode:
             raise RuntimeError("严格TLS聊天链路失败")
@@ -181,12 +230,12 @@ def main():
             summary["inputStable"] = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in [RUN, UNDEPLOY]} == before
             summary["buildInputsAfter"] = build_inputs()
             summary["buildInputsStable"] = summary["buildInputsAfter"] == summary["buildInputs"]
-            summary["status"] = "passed-local-private-stop" if all([stopped.returncode == 0, summary["noTunnelStarted"], summary["allDataRetained"], summary["inputStable"], summary["buildInputsStable"]]) else "failed"
-            if summary["status"] != "passed-local-private-stop":
-                raise RuntimeError("仅本机启动/不建穿透/仅停保留验证失败")
+            summary["status"] = "passed-local-lan-stop" if all([stopped.returncode == 0, summary["noTunnelStarted"], summary["allDataRetained"], summary["inputStable"], summary["buildInputsStable"]]) else "failed"
+            if summary["status"] != "passed-local-lan-stop":
+                raise RuntimeError("同网调试启动／不建穿透／仅停保留验证失败")
             return
         unchild, unmaster = start_pty(["/bin/zsh", str(UNDEPLOY), "undeploy", "--yes", "--state", str(state)], environment)
-        summary["undeployment"] = wait_pty(unchild, unmaster, report / "反部署PTY.log", [("反部署 >", b"\x1b[B\r"), ("数据处理 >", b"\r"), ("按回车执行以上清理", b"\r")], timeout=180)
+        summary["undeployment"] = wait_pty(unchild, unmaster, report / "反部署PTY.log", [("反部署 >", b"\x1b[B\r"), ("数据处理 >", b"\r"), ("按回车执行以上清理", b"\r")], timeout=420)
         os.close(unmaster)
         if summary["undeployment"].get("exitCode") != 0:
             raise RuntimeError("正式反部署未成功；保留源资料")

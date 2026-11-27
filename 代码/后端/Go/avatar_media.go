@@ -28,6 +28,7 @@ var avatarProcessingSlots = make(chan struct{}, 2)
 
 func (a *App) avatarMediaRoutes(h func(string, func(http.ResponseWriter, *http.Request) error), internal func(func(http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request) error) {
 	h("POST /internal/avatar/process", internal(a.processAvatar))
+	h("POST /internal/avatar/history-presence", internal(a.avatarHistoryPresence))
 	h("GET /api/avatars/{id}", a.downloadAvatar)
 }
 func (a *App) avatarObjectID(user, operation, kind string) string {
@@ -71,7 +72,9 @@ func (a *App) processAvatar(w http.ResponseWriter, r *http.Request) error {
 		return fail(409, "IDEMPOTENCY_CONFLICT", "Original avatar process differs")
 	}
 	processingProfile := "static-jpeg-1"
-	if isGIFAvatar(q.Content) {
+	if bytes.HasPrefix(q.Content, []byte(avatarVideoPrefix)) {
+		processingProfile = "silent-mp4-1"
+	} else if isGIFAvatar(q.Content) {
 		processingProfile = "animated-gif-1"
 	}
 	for kind, id := range map[string]string{"crop_512": root, "thumbnail_128": thumb} {
@@ -117,7 +120,10 @@ func (a *App) processAvatar(w http.ResponseWriter, r *http.Request) error {
 	}
 	var rootBytes, thumbBytes []byte
 	rootType, rootName := "image/jpeg", "avatar.jpg"
-	if isGIFAvatar(q.Content) {
+	if processingProfile == "silent-mp4-1" {
+		rootBytes, thumbBytes, e = decodeVideoAvatar(q.Content)
+		rootType, rootName = "video/mp4", "avatar.mp4"
+	} else if processingProfile == "animated-gif-1" {
 		rootBytes, thumbBytes, e = encodeAnimatedAvatar(q.Content)
 		rootType, rootName = "image/gif", "avatar.gif"
 	} else {
@@ -174,7 +180,7 @@ func (a *App) processAvatar(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	if _, e = tx.Exec(r.Context(), `UPDATE media.avatar_processing_items SET state='completed' WHERE owner_id=$1 AND publication_operation_id=$2 AND profile_version='static-jpeg-1' AND output_id=ANY($3::uuid[])`, q.UserID, q.OperationID, []string{root, thumb}); e != nil {
+	if _, e = tx.Exec(r.Context(), `UPDATE media.avatar_processing_items SET state='completed' WHERE owner_id=$1 AND publication_operation_id=$2 AND profile_version=$4 AND output_id=ANY($3::uuid[])`, q.UserID, q.OperationID, []string{root, thumb}, processingProfile); e != nil {
 		return e
 	}
 	if e = tx.Commit(r.Context()); e != nil {
@@ -182,6 +188,66 @@ func (a *App) processAvatar(w http.ResponseWriter, r *http.Request) error {
 	}
 	respond(w, 200, map[string]string{"rootId": root, "thumbnailId": thumb})
 	return nil
+}
+
+const avatarVideoPrefix = "JIMV1"
+
+func decodeVideoAvatar(content []byte) ([]byte, []byte, error) {
+	invalid := fail(400, "INVALID_AVATAR_VIDEO", "A bounded, silent MP4 and its poster are required")
+	const header = len(avatarVideoPrefix) + 4
+	if len(content) <= header || !bytes.HasPrefix(content, []byte(avatarVideoPrefix)) {
+		return nil, nil, invalid
+	}
+	posterSize := int(binary.BigEndian.Uint32(content[len(avatarVideoPrefix):header]))
+	if posterSize <= 0 || posterSize > 256<<10 || posterSize >= len(content)-header {
+		return nil, nil, invalid
+	}
+	video := content[header+posterSize:]
+	if !validateAvatarVideo(video) {
+		return nil, nil, invalid
+	}
+	poster, err := decodeStaticAvatar(content[header : header+posterSize])
+	if err != nil {
+		return nil, nil, err
+	}
+	thumbnail, err := encodeAvatarSquare(poster, 128)
+	return video, thumbnail, err
+}
+
+func validateAvatarVideo(content []byte) bool {
+	invalid := fmt.Errorf("invalid video box")
+	tracks, validDuration, validSize, media := 0, false, false, false
+	reader := bytes.NewReader(content)
+	audio, video, err := inspectBMFF(reader, int64(len(content)), func(path string, offset, length int64) error {
+		data := content[offset : offset+length]
+		switch path {
+		case "/mdat":
+			media = media || len(data) > 0
+		case "/moov/trak":
+			tracks++
+		case "/moov/trak/tkhd":
+			if len(data) < 8 {
+				return invalid
+			}
+			width := binary.BigEndian.Uint32(data[len(data)-8:]) >> 16
+			height := binary.BigEndian.Uint32(data[len(data)-4:]) >> 16
+			validSize = width > 0 && width <= 720 && height > 0 && height <= 720
+		case "/moov/trak/mdia/mdhd":
+			var timescale, duration uint64
+			if len(data) >= 20 && data[0] == 0 {
+				timescale = uint64(binary.BigEndian.Uint32(data[12:16]))
+				duration = uint64(binary.BigEndian.Uint32(data[16:20]))
+			} else if len(data) >= 32 && data[0] == 1 {
+				timescale = uint64(binary.BigEndian.Uint32(data[20:24]))
+				duration = binary.BigEndian.Uint64(data[24:32])
+			}
+			validDuration = timescale > 0 && duration > 0 && duration <= timescale*41/4
+		case "/moof":
+			return invalid
+		}
+		return nil
+	})
+	return err == nil && video && !audio && tracks == 1 && validDuration && validSize && media
 }
 func decodeStaticAvatar(content []byte) (image.Image, error) {
 	cfg, format, e := image.DecodeConfig(bytes.NewReader(content))

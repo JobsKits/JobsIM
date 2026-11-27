@@ -16,6 +16,31 @@ import XCTest
 @MainActor
 final class IMMessageListTests: XCTestCase {
 
+    func testDeviceHistoryCutoffUsesMessageCreationAndOriginalClientID() {
+        let cutoff: IMJSON = .object([
+            "creationEpoch": .string("1"),
+            "creationSequence": .string("9007199254740993"),
+            "createdAt": .string("2026-11-26T12:00:00Z"),
+            "clientIDs": .array([.string("accepted-after-clear")]),
+        ])
+        let editedBeforeClear: IMJSON = .object([
+            "creationEpoch": .string("1"),
+            "creationSequence": .string("9007199254740992"),
+            "sequence": .string("9007199254740995"),
+            "version": .string("2"),
+        ])
+        let nextMessage: IMJSON = .object([
+            "creationEpoch": .string("1"),
+            "creationSequence": .string("9007199254740994"),
+        ])
+        let acknowledged = nextMessage.setting("clientMsgId", .string("accepted-after-clear"))
+        let restored = nextMessage.setting("creationEpoch", .string("2")).setting("creationSequence", .string("1"))
+        XCTAssertFalse(IMChatHistoryCutoff.includes(editedBeforeClear, after: cutoff))
+        XCTAssertTrue(IMChatHistoryCutoff.includes(nextMessage, after: cutoff))
+        XCTAssertFalse(IMChatHistoryCutoff.includes(acknowledged, after: cutoff))
+        XCTAssertTrue(IMChatHistoryCutoff.includes(restored, after: cutoff))
+    }
+
     private func client() throws -> IMAPIClient {
         let original = try IMIntegrationFixture.certificate()
         let certificate = try IMInstanceCertificate(

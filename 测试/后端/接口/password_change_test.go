@@ -29,8 +29,8 @@ func TestPasswordChangeDecodeRejectsAmbiguousOrUnboundedInput(t *testing.T) {
 	q.Username, q.NewPassword = "OWNER_ONE", "Replacement cafe\u0301 password 29"
 	raw, _ = json.Marshal(q)
 	normalized, err := decodePasswordChange(httptest.NewRequest("POST", "/", bytes.NewReader(raw)))
-	if err != nil || normalized.Username != "owner_one" || normalized.NewPassword != "Replacement café password 29" {
-		t.Fatal("canonical username/password normalization failed")
+	if err != nil || normalized.Username != "OWNER_ONE" || normalized.NewPassword != "Replacement café password 29" {
+		t.Fatal("username case or NFC password normalization changed")
 	}
 }
 

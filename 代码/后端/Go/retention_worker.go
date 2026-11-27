@@ -231,6 +231,9 @@ func (a *App) executeNextRetention(ctx context.Context) (bool, error) {
 		if _, err = tx.Exec(ctx, `DELETE FROM message.pins WHERE message_id=$1`, job.Message); err != nil {
 			return true, err
 		}
+		if _, err = tx.Exec(ctx, `DELETE FROM message.personal_pins WHERE message_id=$1`, job.Message); err != nil {
+			return true, err
+		}
 		if err = a.retentionEvent(ctx, tx, job, job.After, "after", ""); err != nil {
 			return true, err
 		}

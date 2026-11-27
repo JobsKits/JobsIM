@@ -14,6 +14,7 @@ import UIKit
 final class IMAuthTextField: UITextField {
 
     private let allowsReveal: Bool
+    private let placeholderKey: String
     private(set) var passwordVisible = false
     private lazy var revealButton = IMAuthAppearance.button("", compact: true) { [weak self] in
         guard let self else {
@@ -24,27 +25,32 @@ final class IMAuthTextField: UITextField {
 
     init(_ key: String, secure: Bool = false) {
         allowsReveal = secure
+        placeholderKey = key
         super.init(frame: .zero)
-        let placeholder = IMStrings.text(key)
         byFont(IMAuthAppearance.font(14))
             .byTextColor(IMUI.foreground)
             .byBackgroundColor(IMAuthAppearance.input)
             .byCornerRadius(11)
             .byBorderWidth(1)
             .byBorderColor(IMAuthAppearance.outline)
-            .byAttributedPlaceholder(.make(string: placeholder, attributes: [
-                .foregroundColor: IMAuthAppearance.secondary,
-                .font: IMAuthAppearance.font(14),
-            ]))
             .byAutocorrectionType(.no)
             .byAutocapitalizationType(.none)
             .bySecureTextEntry(secure)
-            .byAccessibilityLabel(placeholder)
         if secure {
             revealButton.byFrame(CGRect(x: 0, y: 0, width: 44, height: 44))
             byRightView(revealButton, mode: .always)
-            refreshReveal()
         }
+        refreshLocale()
+    }
+
+    func refreshLocale() {
+        let title = IMStrings.text(placeholderKey)
+        byAttributedPlaceholder(.make(string: title, attributes: [
+            .foregroundColor: IMAuthAppearance.secondary,
+            .font: IMAuthAppearance.font(14),
+        ]))
+        .byAccessibilityLabel(title)
+        refreshReveal()
     }
 
     required init?(coder: NSCoder) {
@@ -77,7 +83,7 @@ final class IMAuthTextField: UITextField {
             return
         }
         revealButton
-            .byImage((passwordVisible ? "eye.slash" : "eye").sysImg(pointSize: 19))
+            .byImage((passwordVisible ? "eye" : "eye.slash").sysImg(pointSize: 19))
             .byConfiguration {
                 $0.byPreferredSymbolConfigurationForImage(IMAuthAppearance.smallIconConfiguration)
             }

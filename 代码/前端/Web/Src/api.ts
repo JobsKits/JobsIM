@@ -50,6 +50,7 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    public retryAfterMs?: number,
   ) {
     super(message);
   }
@@ -72,10 +73,14 @@ function requireIdentity(metadata: ReturnType<typeof parsePublicAuth>) {
 }
 async function responseError(response: Response): Promise<ApiError> {
   const data = await response.json().catch(() => ({}));
+  const retryAfter = response.headers.get("Retry-After");
+  const delay = retryAfter === null ? NaN : /^\d+$/.test(retryAfter)
+    ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
   return new ApiError(
     response.status,
     data.error?.code ?? "network",
     data.error?.message ?? response.statusText,
+    Number.isFinite(delay) ? Math.max(0, delay) : undefined,
   );
 }
 function checkSnapshot(snapshot: AuthSnapshot, signal: AbortSignal) {

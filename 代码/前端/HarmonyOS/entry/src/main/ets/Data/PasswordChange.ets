@@ -23,7 +23,7 @@ export class PasswordRules {
   static validate(row: PasswordIntent): void {
     if (Object.keys(row).sort().join(',') !== 'attempts,created,deployment,device,epoch,family,id,namespace,origin,profile,result,state,user,username' ||
       ![row.id, row.deployment, row.user, row.device, row.family].every((value: string) => SyncRules.uuid(value)) ||
-      !row.profile || !row.namespace || !/^[a-z0-9_]{3,32}$/.test(row.username) || SyncRules.counter(row.epoch) === '0' ||
+      !row.profile || !row.namespace || !/^[A-Za-z0-9_]{3,32}$/.test(row.username) || SyncRules.counter(row.epoch) === '0' ||
       !Number.isSafeInteger(row.attempts) || row.attempts < 0 || !['unsent', 'unknown', 'pending', 'changed', 'retired', 'rejected'].includes(row.state)) { PasswordRules.fail(); }
     SelfRules.timestamp(row.created); if (row.result) { PasswordRules.result(row.result, row); }
   }

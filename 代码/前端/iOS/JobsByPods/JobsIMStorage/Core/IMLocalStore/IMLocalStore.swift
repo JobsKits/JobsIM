@@ -50,7 +50,7 @@ public final class IMLocalStore: @unchecked Sendable {
                 guard case .string(let snapshot) = message["sendAdmission"], !snapshot.isEmpty else {
                     try Self.freeze(
                         row["id"], conversation: row["conversation"], namespace: row["namespace"],
-                        reason: "missing_snapshot", db: db)
+                        reason: "missing_snapshot", db: db, beforeAuthoritativeSync: true)
                     continue
                 }
             }
@@ -190,7 +190,8 @@ public final class IMLocalStore: @unchecked Sendable {
     }
 
     private static func freeze(
-        _ id: String, conversation: String, namespace: String, reason: String, db: Database
+        _ id: String, conversation: String, namespace: String, reason: String, db: Database,
+        beforeAuthoritativeSync: Bool = false
     ) throws {
         try db.execute(
             sql: "UPDATE outbox SET status='frozen',freeze_reason=? WHERE namespace=? AND id=?",
@@ -204,6 +205,13 @@ public final class IMLocalStore: @unchecked Sendable {
         }
         let value = try JSONDecoder.make().decode(IMJSON.self, from: data)
             .setting("status", .string("frozen")).setting("freezeReason", .string(reason))
+        if beforeAuthoritativeSync {
+            // This migration precedes the tables that normal projection writes consult.
+            try db.execute(
+                sql: "UPDATE records SET body=? WHERE namespace=? AND collection=? AND id=?",
+                arguments: [try JSONEncoder.make().encode(value), namespace, "messages:" + conversation, id])
+            return
+        }
         try Self.save(value, id: id, collection: "messages:" + conversation, namespace: namespace, db: db)
     }
 
@@ -1134,6 +1142,12 @@ public final class IMLocalStore: @unchecked Sendable {
             return
         }
         let value = item["object"]
+        if kind == "contact_request", value["id"].text == id, value["state"] == .string("removed") {
+            try db.execute(
+                sql: "DELETE FROM records WHERE namespace=? AND collection='contact-requests' AND id=?",
+                arguments: [namespace.key, id])
+            return
+        }
         if ["preferences", "conversation_view", "read_state", "read_observation", "draft"].contains(kind) {
             guard ref["subjectUserId"].text == namespace.account,
                 value["scopeId"].text == namespace.deploymentID,

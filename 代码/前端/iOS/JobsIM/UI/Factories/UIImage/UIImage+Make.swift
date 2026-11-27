@@ -14,8 +14,16 @@ extension UIImage {
         return UIImage(named: name)
     }
 
+    static func make(symbol name: String) -> UIImage? {
+        return UIImage(systemName: name)
+    }
+
     static func make(contentsOfFile path: String) -> UIImage? {
         return UIImage(contentsOfFile: path)
+    }
+
+    static func make(data: Data) -> UIImage? {
+        return UIImage(data: data)
     }
 
     static func makeAvatar(contentsOfFile path: String, maxPixelSize: Int) -> UIImage? {

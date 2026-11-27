@@ -17,6 +17,9 @@ function run(argv) {
     const size = $('M').sizeWithAttributes(attributes);
     const cellWidth = Number(size.width);
     const lineHeight = cellWidth * 2;
+    // Center the font's block glyphs in the emulated terminal row.
+    const block = font.boundingRectForGlyph(font.glyphWithName('block'));
+    const glyphOffset = (lineHeight - Number(block.size.height)) / 2 - Number(block.origin.y) + Number(font.descender);
     const width = Math.ceil(cells[0].replace(/\x1b\[[0-9;]*m/g, '').length * cellWidth);
     const height = Math.ceil(cells.length * lineHeight);
     const image = $.NSImage.alloc.initWithSize($.NSMakeSize(width, height));
@@ -43,7 +46,7 @@ function run(argv) {
             background.setFill;
             $.NSRectFill($.NSMakeRect(x, y, cellWidth + .1, lineHeight + .1));
             attributes.setObjectForKey(foreground, $.NSForegroundColorAttributeName);
-            $(part).drawAtPointWithAttributes($.NSMakePoint(x, y), attributes);
+            $(part).drawAtPointWithAttributes($.NSMakePoint(x, y + glyphOffset), attributes);
             column++;
         }
     }

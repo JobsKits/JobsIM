@@ -113,16 +113,24 @@ func (a *App) withAdmissionFence(pattern string, fn func(http.ResponseWriter, *h
 	shared := a.Role == "message" && pattern == "POST /api/conversations/{id}/messages"
 	shared = shared || a.Role == "media" && strings.Contains(pattern, "/api/") && reportMediaPath(strings.SplitN(pattern, " ", 2)[1])
 	shared = shared || a.Role == "gateway" && pattern == "gateway:shared-projection"
-	shared = shared || a.Role == "sync" && strings.Contains(pattern, "/api/sync/")
+	shared = shared || a.Role == "sync" && strings.Contains(pattern, "/api/sync/") && pattern != "GET "+syncLivePath
 	shared = shared || a.Role == "media" && (pattern == "GET /api/media/{id}" || pattern == "GET /api/avatars/{id}" || pattern == "POST /internal/receipts/object")
 	shared = shared || a.Role == "media" && (pattern == "POST /api/media" || pattern == "POST /api/media/upload-results" || pattern == "GET /api/media/capabilities")
+	shared = shared || a.Role == "media" && (pattern == "POST "+contactVerificationUploadPath || pattern == "GET "+contactVerificationUploadPath+"/{id}")
 	shared = shared || a.Role == "sync" && strings.Contains(pattern, "/api/conversations/{id}/")
 	shared = shared || a.Role == "directory" && strings.Contains(pattern, "/api/me/preferences")
+	shared = shared || a.Role == "directory" && (pattern == "GET "+ownLocationPath || pattern == "GET "+peerLocationPath)
+	shared = shared || a.Role == "directory" && pattern == "GET /api/me/avatar/history"
+	shared = shared || a.Role == "directory" && pattern == "POST /api/contacts/requests"
+	shared = shared || a.Role == "identity" && pattern == "GET /api/users/{id}/profile"
+	shared = shared || a.Role == "media" && strings.Contains(pattern, profileTransferPath)
 	shared = shared || a.Role == "message" && pattern == "POST /api/conversations/{id}/message-results"
 	shared = shared || a.Role == "conversation" && (pattern == "GET /api/conversations/{id}/announcement" || pattern == "GET /api/conversations/{id}/announcement/operations/{requestId}")
+	activity := a.Role == "conversation" && (pattern == "GET /api/conversations/{id}/activity" || pattern == "PUT /api/conversations/{id}/activity")
+	shared = shared || activity
 	if a.Role == "message" {
 		for _, readProjection := range []string{
-			"GET /api/messages/{id}", "GET /api/conversations/{id}/messages", "GET /api/search", "GET /api/favorites", "GET /api/messages/{id}/attachment",
+			"GET /api/messages/{id}", "GET /api/conversations/{id}/messages", "GET /api/conversations/{id}/pins", "GET /api/search", "GET /api/favorites", "GET /api/messages/{id}/attachment",
 			"POST /api/messages/{id}/reactions", "DELETE /api/messages/{id}/reactions/{emoji}",
 			"PUT /api/messages/{id}/pin", "DELETE /api/messages/{id}/pin", "PUT /api/messages/{id}/favorite", "DELETE /api/messages/{id}/favorite",
 		} {
@@ -133,11 +141,13 @@ func (a *App) withAdmissionFence(pattern string, fn func(http.ResponseWriter, *h
 	exclusive = exclusive || strings.Contains(pattern, " /internal/deletion/")
 	exclusive = exclusive || a.Role == "identity" && (pattern == "POST /api/auth/refresh" || pattern == "POST /api/auth/reauthenticate")
 	exclusive = exclusive || a.Role == "directory" && (strings.HasPrefix(pattern, "PUT /api/blocks/") || strings.HasPrefix(pattern, "DELETE /api/blocks/") || strings.HasPrefix(pattern, "DELETE /api/contacts/") || strings.HasSuffix(pattern, "/accept"))
+	exclusive = exclusive || a.Role == "directory" && (pattern == "PUT "+ownLocationPath || pattern == "DELETE "+ownLocationPath)
+	exclusive = exclusive || a.Role == "directory" && pattern == "PUT "+profileDiscoveryPath
 	exclusive = exclusive || a.Role == "message" && (pattern == "PATCH /api/messages/{id}" || pattern == "DELETE /api/messages/{id}" || pattern == "POST /internal/forwards/revoke-principal" || pattern == "POST /internal/forwards/revoke-source")
 	exclusive = exclusive || a.Role == "message" && pattern == "PUT /api/conversations/{id}/retention"
 	exclusive = exclusive || a.Role == "sync" && pattern == "PUT /api/sync/storage"
 
-	exclusive = exclusive || a.Role == "conversation" && (strings.HasPrefix(pattern, "POST /api/conversations") || strings.HasPrefix(pattern, "PUT /api/conversations") || strings.HasPrefix(pattern, "PATCH /api/conversations") || strings.HasPrefix(pattern, "DELETE /api/conversations") || pattern == "POST /internal/owner-unavailable")
+	exclusive = exclusive || a.Role == "conversation" && !activity && (strings.HasPrefix(pattern, "POST /api/conversations") || strings.HasPrefix(pattern, "PUT /api/conversations") || strings.HasPrefix(pattern, "PATCH /api/conversations") || strings.HasPrefix(pattern, "DELETE /api/conversations") || pattern == "POST /internal/owner-unavailable")
 	if personalShared, personalExclusive := a.personalExportOwnerFence(pattern); personalShared || personalExclusive {
 		shared, exclusive = personalShared, personalExclusive
 	}

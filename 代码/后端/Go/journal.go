@@ -89,6 +89,7 @@ func (a *App) journalRoutes(h func(string, func(http.ResponseWriter, *http.Reque
 		allowed["conversation.owner_unavailable"] = []string{"conversationId", "userId"}
 		allowed["message.content_floor"] = []string{"messageId", "version"}
 		allowed["auth.retire_authentication"] = []string{"userId", "requestKey", "replacementKey"}
+		allowed["directory.avatar_history_delete"] = []string{"userId", "avatarId"}
 		for kind, fields := range accountDeletionJournalKinds() {
 			allowed[kind] = fields
 		}

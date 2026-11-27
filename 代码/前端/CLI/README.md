@@ -35,11 +35,15 @@
 ## 一、<span id="use">使用</span> <a href="#前言"><b>🔼</b></a> <a href="#🔚"><b>🔽</b></a>
 
 ```shell
+export JOBS_IM_FRONTEND_BUILD_RECEIPT="/部署终端打印的路径/frontend-build.json"
 python3 Scripts/Build.py/Build.py --go <已核验Go> --output <新外置发行目录> --sign-identity <已有授权签名身份> --application-id <实际获权标识>
+jobsim bootstrap
 jobsim --server https://实例入口 --ca /该实例受控CA.pem login
 ```
 
-公信HTTPS无需`--ca`，指定CA只作用本客户端，仍验证主机名与有效期。仅回环HTTP开发可显式`--insecure-loopback`，不存在跳过TLS验证选项。`register`为本地注册入口，成功进入交互会话。输入用户名、密码后可用`users`、`contacts`、`request 用户ID`、`accept 申请ID`、`direct 用户ID`、`group 群名 | 成员ID`、`conversations`、`history 会话ID 游标`、`send 会话ID 文本`、`edit 消息ID 预期版本 文本`、`react 消息ID 表情`、`retract 消息ID`、`pin 消息ID`、`favorite 消息ID`、`search 关键词`、`upload 文件路径`、`logout`和`quit`。
+按部署收据打包后，CLI 可直接使用本轮的 HTTPS 地址。连接先完成 TLS 校验，再核对 bootstrap 中的部署 ID。局域网调试包可通过 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE` 带入本轮公开 CA。手工指定 `--server` 时，私有 CA 通过 `--ca` 指定。隔离开发可按[构建入口说明](./Scripts/Build.py/README.md)显式打包，启动时提供 `--server`。
+
+本地调试和正式连接均使用 HTTPS。公信 HTTPS 使用系统信任，指定 `--ca` 时仅当前客户端信任该 CA，仍验证主机名与有效期。`register`为本地注册入口，成功进入交互会话。输入用户名、密码后可用`users`、`contacts`、`request 用户ID`、`accept 申请ID`、`direct 用户ID`、`group 群名 | 成员ID`、`conversations`、`history 会话ID 游标`、`send 会话ID 文本`、`edit 消息ID 预期版本 文本`、`react 消息ID 表情`、`retract 消息ID`、`pin 消息ID`、`favorite 消息ID`、`search 关键词`、`upload 文件路径`、`logout`和`quit`。
 
 ## 二、<span id="governance">联系人与群管理</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

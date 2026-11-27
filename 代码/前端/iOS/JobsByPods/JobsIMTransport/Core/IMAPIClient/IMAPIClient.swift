@@ -6,19 +6,27 @@
 //
 
 import Foundation
+import Security
 
 import JobsIMCore
 @preconcurrency import JobsNetworking
 
 public final class IMAPIClient: @unchecked Sendable {
 
+    public enum LiveSyncError: Error, Equatable {
+        case unavailable
+        case retryAfter(Int)
+    }
+
     private let agent: JobsDefaultAgent
     private let trusted: IMInstanceAgent?
+    private let liveCertificate: IMInstanceCertificate?
     private let passwordChanges: IMPasswordChangeTransport
     private let migrations: IMMigrationTransport
     private let receipts: IMReceiptTransport
 
     public init(baseURL: URL, certificate: IMInstanceCertificate? = nil) {
+        liveCertificate = certificate
         passwordChanges = IMPasswordChangeTransport(baseURL: baseURL, certificate: certificate)
         migrations = IMMigrationTransport(baseURL: baseURL, certificate: certificate)
         receipts = IMReceiptTransport(baseURL: baseURL, certificate: certificate)
@@ -29,6 +37,174 @@ public final class IMAPIClient: @unchecked Sendable {
             config: JobsRequestConfig(
                 baseURL: baseURL, timeout: 4, logger: JobsLogger(isEnabled: false), usesEphemeralSession: true
             ))
+    }
+
+    static func liveSocketEndpoint(_ base: URL) -> URL? {
+        let endpoint = base.appendingPathComponent("sync").appendingPathComponent("live")
+        guard var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false),
+            components.scheme == "https", components.host != nil,
+            components.user == nil, components.password == nil,
+            components.query == nil, components.fragment == nil
+        else {
+            return nil
+        }
+        components.scheme = "wss"
+        return components.url
+    }
+
+    static func isSyncHint(_ text: String) -> Bool {
+        return text == #"{"type":"sync_available","version":1}"#
+    }
+
+    @MainActor
+    public func listenForSyncHints(
+        token: String, didConnect: @escaping @MainActor @Sendable () -> Void,
+        didWake: @escaping @MainActor @Sendable () -> Void
+    ) async throws {
+        let base = agent.config.baseURL
+        let httpsEndpoint = base.appendingPathComponent("sync").appendingPathComponent("live")
+        guard let endpoint = Self.liveSocketEndpoint(base),
+            let host = endpoint.host,
+            liveCertificate?.permits(httpsEndpoint) != false
+        else {
+            throw URLError(.unsupportedURL)
+        }
+        let delegate = LiveSocketDelegate(host: host, certificate: liveCertificate, didConnect: didConnect)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        configuration.urlCache = nil
+        configuration.timeoutIntervalForRequest = 30
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+        defer {
+            session.invalidateAndCancel()
+        }
+        let request = URLRequest.make(
+            url: endpoint, method: "GET", headers: ["Authorization": "Bearer " + token],
+            body: nil, timeout: 30)
+        let socket = session.webSocketTask(with: request)
+        socket.maximumMessageSize = 128
+        socket.resume()
+        do {
+            try await withTaskCancellationHandler {
+                try await withThrowingTaskGroup(of: Void.self) { group in
+                    group.addTask {
+                        while !Task.isCancelled {
+                            let frame = try await socket.receive()
+                            guard case .string(let text) = frame, Self.isSyncHint(text) else {
+                                socket.cancel(with: .protocolError, reason: nil)
+                                throw URLError(.cannotDecodeContentData)
+                            }
+                            await didWake()
+                        }
+                    }
+                    group.addTask {
+                        try await Self.watchLiveSocket(socket)
+                    }
+                    defer {
+                        group.cancelAll()
+                        socket.cancel(with: .goingAway, reason: nil)
+                    }
+                    _ = try await group.next()
+                }
+            } onCancel: {
+                socket.cancel(with: .goingAway, reason: nil)
+            }
+        } catch {
+            if !Task.isCancelled, let response = socket.response as? HTTPURLResponse {
+                if [404, 405].contains(response.statusCode) {
+                    throw LiveSyncError.unavailable
+                }
+                if response.statusCode == 429 {
+                    let delay = response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init) ?? 2
+                    throw LiveSyncError.retryAfter(min(max(delay, 1), 300))
+                }
+            }
+            throw error
+        }
+    }
+
+    private static func watchLiveSocket(_ socket: URLSessionWebSocketTask) async throws {
+        while !Task.isCancelled {
+            try await Task.sleep(for: .seconds(30))
+            let deadline = Task {
+                do {
+                    try await Task.sleep(for: .seconds(60))
+                    socket.cancel(with: .goingAway, reason: nil)
+                } catch {
+                    return
+                }
+            }
+            defer {
+                deadline.cancel()
+            }
+            try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
+                socket.sendPing { error in
+                    if let error {
+                        reply.resume(throwing: error)
+                    } else {
+                        reply.resume()
+                    }
+                }
+            }
+        }
+    }
+
+    private final class LiveSocketDelegate: NSObject, URLSessionWebSocketDelegate, Sendable {
+        let host: String
+        let evaluator: IMInstanceEvaluator?
+        let didConnect: @MainActor @Sendable () -> Void
+
+        init(host: String, certificate: IMInstanceCertificate?,
+             didConnect: @escaping @MainActor @Sendable () -> Void) {
+            self.host = host
+            evaluator = certificate.map { IMInstanceEvaluator(certificate: $0) }
+            self.didConnect = didConnect
+        }
+
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) {
+            completionHandler(nil)
+        }
+
+        func urlSession(
+            _ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+            completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        ) {
+            let space = challenge.protectionSpace
+            guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+                space.host.lowercased() == host.lowercased(), let trust = space.serverTrust
+            else {
+                completionHandler(.cancelAuthenticationChallenge, nil)
+                return
+            }
+            guard let evaluator else {
+                completionHandler(.performDefaultHandling, nil)
+                return
+            }
+            do {
+                try evaluator.evaluate(trust, forHost: host)
+                completionHandler(.useCredential, URLCredential(trust: trust))
+            } catch {
+                completionHandler(.cancelAuthenticationChallenge, nil)
+            }
+        }
+
+        func urlSession(
+            _ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocolName: String?
+        ) {
+            Task { @MainActor in
+                didConnect()
+            }
+        }
+
+        func urlSession(
+            _ session: URLSession, webSocketTask: URLSessionWebSocketTask,
+            didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?
+        ) {}
     }
 
     public func request(

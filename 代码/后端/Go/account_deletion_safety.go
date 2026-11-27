@@ -114,6 +114,12 @@ WHERE auth.account_deletions.request_version<=EXCLUDED.request_version`, text("d
 		return true, err
 	}
 	if state == "completed" {
+		if err = clearAccountContactBindings(ctx, tx, text("userId")); err != nil {
+			return true, err
+		}
+		if err = clearAccountProfileContactDetails(ctx, tx, text("userId")); err != nil {
+			return true, err
+		}
 		for _, sql := range []string{`UPDATE auth.users SET password_hash='',display_name='',admin=false,state='tombstoned',recovery_state='recovery_required' WHERE id=$1 AND deletion_state='completed'`, `UPDATE auth.recovery_code_batches SET active=false WHERE user_id=$1`, `UPDATE auth.mfa_factors SET secret_ciphertext=decode('','hex'),revoked_at=COALESCE(revoked_at,now()) WHERE user_id=$1`, `UPDATE auth.local_auth_requests SET delivery_ciphertext=decode('','hex'),expires_at=LEAST(expires_at,now()) WHERE user_id=$1`} {
 			if _, err = tx.Exec(ctx, sql, text("userId")); err != nil {
 				return true, err

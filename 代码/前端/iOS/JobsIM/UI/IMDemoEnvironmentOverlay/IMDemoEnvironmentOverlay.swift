@@ -15,6 +15,7 @@ final class IMDemoEnvironmentOverlay: UIView {
     private var relativePosition = CGPoint(x: 1, y: 0.8)
     private var dragOrigin = CGPoint.zero
     private var keyboardFrame: CGRect?
+    private weak var bottomObstruction: UIView?
     private lazy var button = UIButton.sys()
         .byTitleFont(IMUI.font(.caption1))
         .byNumberOfLines(0)
@@ -63,6 +64,12 @@ final class IMDemoEnvironmentOverlay: UIView {
         }
         window.bringSubviewToFront(self)
         setNeedsLayout()
+    }
+
+    func avoidBottomObstruction(_ view: UIView?) {
+        bottomObstruction = view
+        setNeedsLayout()
+        layoutIfNeeded()
     }
 
     override func didMoveToWindow() {
@@ -114,8 +121,14 @@ final class IMDemoEnvironmentOverlay: UIView {
 
     private func availableArea(in window: UIWindow) -> CGRect {
         var area = bounds.inset(by: window.safeAreaInsets).insetBy(dx: 12, dy: 12)
+        // Keep the trailing contact index touchable when the badge is dragged or laid out.
+        area.size.width = max(0, area.width - 24)
         if let keyboardFrame, keyboardFrame.width >= bounds.width * 0.5 {
             area.size.height = max(0, min(area.maxY, keyboardFrame.minY - 12) - area.minY)
+        }
+        if let bottomObstruction, bottomObstruction.window === window, !bottomObstruction.isHidden {
+            let frame = bottomObstruction.convert(bottomObstruction.bounds, to: self)
+            area.size.height = max(0, min(area.maxY, frame.minY - 12) - area.minY)
         }
         return area
     }

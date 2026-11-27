@@ -95,7 +95,7 @@ export function recoveryForUsername(username: string): AuthRecovery | null {
     const key = localStorage.key(i);
     if (!key?.startsWith(recoveryPrefix)) continue;
     const record = read<AuthRecovery | null>(localStorage, key, null);
-    if (record && (!record.deploymentId || record.deploymentId === deployment) && (!record.username || record.username.toLowerCase() === username.toLowerCase())) records.push(record);
+    if (record && (!record.deploymentId || record.deploymentId === deployment) && (!record.username || record.username === username)) records.push(record);
   }
   return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1) ?? null;
 }
@@ -114,12 +114,12 @@ export function pendingInitial(username?: string): InitialAuth | undefined {
   return initialAuthIntents()
     .filter(
       (intent) =>
-        !username || intent.username.toLowerCase() === username.toLowerCase(),
+        !username || intent.username === username,
     )
     .at(-1);
 }
 export function prepareInitial(kind: "login" | "register", username: string, freshProof = false): InitialAuth {
-  username = username.trim().toLowerCase();
+  username = username.trim();
   const previous = pendingInitial(username);
   if (previous && !previous.expired && !freshProof) {
     if (previous.previousRequestIds?.length && !retirementChain) throw Error("AUTH_RECOVERY_REQUIRED");
@@ -129,7 +129,7 @@ export function prepareInitial(kind: "login" | "register", username: string, fre
   }
   if (previous && freshProof && !retirementChain) throw Error("AUTH_RECOVERY_REQUIRED");
   const recovery = recoveryForUsername(username);
-  const known = active?.deploymentId === deployment && (!active.username || active.username.toLowerCase() === username.toLowerCase()) ? active.familyId : undefined;
+  const known = active?.deploymentId === deployment && (!active.username || active.username === username) ? active.familyId : undefined;
   const previousFamilyId = previous?.previousFamilyId ?? previous?.receivedFamilyId ?? recovery?.familyId ?? known;
   const previousRequestIds = previous && (previous.expired || freshProof)
     ? [...new Set([...(previous.previousRequestIds ?? []), ...(previous.previousRequestId ? [previous.previousRequestId] : []), previous.requestId])]

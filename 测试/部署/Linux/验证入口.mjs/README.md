@@ -17,11 +17,13 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、执行与边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-使用已有Node测试工具执行同目录验证入口.mjs；测试工具的Node依赖不属于部署生命周期。可用JOBSIM_LINUX_REPORT指定独立证据目录，JOBSIM_TEST_OPENSSL指定已有OpenSSL3，不安装工具。实际断言覆盖新建／复用、旧无清单、受保护journal与实例秘密、备份失败／变更、软硬链接、清零／取消、重复及中断重试。只读版本解析、真实Linux生命周期、Cloudflare公网、TTY／桌面和服务器证书仍分别验收。
+使用已有Node测试工具执行同目录验证入口.mjs；测试工具的Node依赖不属于部署生命周期。可用JOBSIM_LINUX_REPORT指定独立证据目录，JOBSIM_TEST_OPENSSL指定已有OpenSSL3，不安装工具。实际断言覆盖新建／复用、旧无清单、受保护journal与实例秘密、备份失败／变更、软硬链接、清零／取消、重复及中断重试。只读版本解析、真实Linux生命周期、Cloudflare公网、桌面启动和服务器证书仍分别验收。
 
 ```bash
 node './验证入口.mjs'
 ```
+
+构建计时用例验证同一行刷新、分段构建输出、失败退出码、Ctrl+C 清理、纯文本模式及重定向日志。伪终端用例使用 Python 3 和 Bash 4 或更新版本，可用 `JOBSIM_LINUX_BASH` 指定已有 Bash，缺少测试依赖时跳过伪终端用例。
 
 备份失败用真实上层 `if dispatch_action`／`if undeploy_instance` 条件调用，注入停服、PG准备、broker清单、dump／list、tar、CMS加密／解密和解密dump复验失败，断言不继续宣称备份或删除。八域dump使用明确替身，CMS由已有OpenSSL3真实完成；不把合成dump当真实PG有效导出。中断重试夹具显式执行真实退出清理的锁释放。
 

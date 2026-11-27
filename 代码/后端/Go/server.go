@@ -22,7 +22,9 @@ import (
 )
 
 type Config struct {
+	ContactBindingDelivery      *ContactBindingDelivery
 	AccountDeletionCooldownDays *int
+	HostChat                    *HostChatConfig
 	ReceiptProfiles             []ReceiptProfile
 	ExperimentalExports         bool
 	WebDir                      string
@@ -33,13 +35,23 @@ type Config struct {
 	Name                        string
 	Key                         []byte
 	PublicURL                   string
+	LANConnectionFile           string
 	InsecureLoopback            bool
+	LocalTestRegistration       bool
 	RoleURLs                    map[string]string
 	AdminUsername               string
 	AdminPassword               string
 	NATSURL                     string
 	NATSTokenFile               string
 }
+
+func (c Config) registrationPasswordMinimum() int {
+	if c.LocalTestRegistration {
+		return localTestPasswordMinimum
+	}
+	return productionPasswordMinimum
+}
+
 type App struct {
 	Config                 Config
 	Role                   string
@@ -50,6 +62,8 @@ type App struct {
 	syncPublishConnected   atomic.Bool
 	syncConsumeConnected   atomic.Bool
 	syncTransportMu        sync.Mutex
+	syncLive               *syncLiveHub
+	chatActivity           conversationActivity
 }
 
 func PrepareConfig(c Config) (Config, error) {
@@ -129,6 +143,9 @@ func NewApp(ctx context.Context, c Config, role string) (*App, error) {
 		return nil, prepareError
 	}
 	a := &App{Config: c, Role: role, Client: &http.Client{Timeout: 5 * time.Second}, hashSlots: make(chan struct{}, 2)}
+	if role == "sync" {
+		a.syncLive = newSyncLiveHub()
+	}
 	if prepareError = a.verifyAdmissionFence(ctx); prepareError != nil {
 		return nil, prepareError
 	}
@@ -279,6 +296,8 @@ func (a *App) Handler() http.Handler {
 		return nil
 	})
 	if a.Role == "gateway" {
+		a.lanConnectionDownloads(mux)
+		handle("POST /api/host-chat", a.hostChat)
 		for _, prefix := range []string{"/api/", "/internal/"} {
 			mux.Handle(prefix, a.gateway())
 		}
@@ -317,11 +336,13 @@ func (a *App) Handler() http.Handler {
 		a.receiptCapabilityRoutes(handle, internal)
 		a.selfViewRoutes(handle)
 		a.selfReadRoutes(handle)
+		a.publicReadRoutes(handle)
 		a.selfDraftRoutes(handle, internal)
 	case "identity":
 		a.identityRoutes(handle, internal)
 	case "directory":
 		a.directoryRoutes(handle, internal)
+		a.profileLocationRoutes(handle)
 		a.sourcePreferencesRoutes(handle)
 	case "conversation":
 		a.conversationRoutes(handle, internal)
@@ -390,6 +411,10 @@ func (a *App) gateway() http.Handler {
 			role = "governance"
 		case strings.HasPrefix(p, "/api/me/avatar"):
 			role = "directory"
+		case p == profileDiscoveryPath, strings.HasPrefix(p, profileCodePath):
+			role = "directory"
+		case p == ownLocationPath, strings.HasPrefix(p, "/api/conversations/") && strings.HasSuffix(p, "/location"):
+			role = "directory"
 		case p == "/api/me/preferences" || p == "/api/me/preferences-results" || strings.HasPrefix(p, "/api/me/preferences/operations/"):
 			role = "directory"
 		case strings.HasPrefix(p, "/api/avatars/"):
@@ -405,6 +430,8 @@ func (a *App) gateway() http.Handler {
 		case strings.Contains(p, "/messages"), strings.HasSuffix(p, "/message-results"), strings.HasPrefix(p, "/api/search"), p == "/api/favorites":
 			role = "message"
 		case strings.HasPrefix(p, "/api/conversations/") && strings.HasSuffix(p, "/retention"):
+			role = "message"
+		case strings.HasPrefix(p, "/api/conversations/") && strings.HasSuffix(p, "/pins"):
 			role = "message"
 		case strings.HasPrefix(p, "/api/conversations"):
 			role = "conversation"

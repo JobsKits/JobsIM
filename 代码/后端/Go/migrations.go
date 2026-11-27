@@ -9,7 +9,7 @@ import (
 var migrations = map[string]string{
 	"identity": `
 CREATE SCHEMA IF NOT EXISTS auth;
-CREATE TABLE IF NOT EXISTS auth.users(id uuid PRIMARY KEY,username text NOT NULL UNIQUE CHECK(username~'^[a-z0-9_]{3,32}$'),display_name text NOT NULL,password_hash text NOT NULL,credential_generation bigint NOT NULL DEFAULT 1,admin boolean NOT NULL DEFAULT false,state text NOT NULL DEFAULT 'active',created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS auth.users(id uuid PRIMARY KEY,username text NOT NULL UNIQUE CHECK(username~'^[A-Za-z0-9_]{3,32}$'),display_name text NOT NULL,password_hash text NOT NULL,credential_generation bigint NOT NULL DEFAULT 1,admin boolean NOT NULL DEFAULT false,state text NOT NULL DEFAULT 'active',created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL REFERENCES auth.users(id),device_id uuid NOT NULL,device_name text NOT NULL,token_digest bytea NOT NULL UNIQUE,generation bigint NOT NULL,restore_epoch bigint NOT NULL DEFAULT 1,expires_at timestamptz NOT NULL,revoked_at timestamptz,web_pending boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS auth.local_auth_requests(request_id text PRIMARY KEY,purpose text NOT NULL,request_digest bytea NOT NULL,user_id uuid NOT NULL,device_id uuid NOT NULL,delivery_ciphertext bytea NOT NULL,expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS auth.rate_windows(subject text NOT NULL,window_start timestamptz NOT NULL,count int NOT NULL,PRIMARY KEY(subject,window_start));
@@ -106,7 +106,23 @@ func (a *App) migrate(ctx context.Context) error {
 		if _, err = tx.Exec(ctx, `ALTER TABLE auth.sessions ADD COLUMN IF NOT EXISTS restore_epoch bigint NOT NULL DEFAULT 1; ALTER TABLE auth.recovery_operations ADD COLUMN IF NOT EXISTS state text NOT NULL DEFAULT 'completed'; ALTER TABLE auth.recovery_operations ADD COLUMN IF NOT EXISTS planned_metadata jsonb; ALTER TABLE auth.local_auth_requests ADD COLUMN IF NOT EXISTS delivery_version text NOT NULL DEFAULT 'legacy'; UPDATE auth.local_auth_requests SET delivery_ciphertext=decode('','hex'),expires_at=LEAST(expires_at,now()) WHERE delivery_version='legacy'; CREATE TABLE IF NOT EXISTS auth.identity_reservations(username text PRIMARY KEY,user_id uuid NOT NULL); ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS recovery_generation bigint NOT NULL DEFAULT 0; ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS security_version bigint NOT NULL DEFAULT 1; ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS row_version bigint NOT NULL DEFAULT 1; ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS recovery_state text NOT NULL DEFAULT 'normal'; ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS deletion_state text NOT NULL DEFAULT 'none'; ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS state_before_tombstone text; ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS ban_until timestamptz; ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS pending_operation_id text; ALTER TABLE auth.sessions ADD COLUMN IF NOT EXISTS security_version bigint NOT NULL DEFAULT 1; CREATE TABLE IF NOT EXISTS auth.mfa_factors(id uuid PRIMARY KEY,user_id uuid NOT NULL UNIQUE REFERENCES auth.users(id),secret_ciphertext bytea NOT NULL,last_accepted_step bigint NOT NULL,revoked_at timestamptz); CREATE TABLE IF NOT EXISTS auth.step_up_authorizations(id uuid PRIMARY KEY,user_id uuid NOT NULL,device_id uuid NOT NULL,action text NOT NULL,target_id text NOT NULL,request_id text NOT NULL,request_digest bytea NOT NULL,security_version bigint NOT NULL,restore_epoch bigint NOT NULL,expires_at timestamptz NOT NULL,consumed_at timestamptz,UNIQUE(user_id,request_id)); CREATE TABLE IF NOT EXISTS auth.admin_operations(request_id text PRIMARY KEY,actor_id uuid NOT NULL,target_id uuid NOT NULL,action text NOT NULL,request_digest bytea NOT NULL,state text NOT NULL,result jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now()); ALTER TABLE auth.admin_operations ADD COLUMN IF NOT EXISTS journal_payload jsonb; ALTER TABLE auth.admin_operations ADD COLUMN IF NOT EXISTS request_metadata jsonb NOT NULL DEFAULT '{}'; UPDATE auth.users u SET recovery_generation=COALESCE((SELECT max(generation) FROM auth.recovery_code_batches b WHERE b.user_id=u.id AND b.active),0) WHERE recovery_generation=0 AND EXISTS(SELECT 1 FROM auth.recovery_code_batches b WHERE b.user_id=u.id AND b.active AND b.generation>0);`); err != nil {
 			return err
 		}
+		if _, err = tx.Exec(ctx, `DO $$
+BEGIN
+	IF EXISTS (
+		SELECT 1 FROM pg_constraint
+		WHERE conrelid='auth.users'::regclass AND conname='users_username_check'
+			AND pg_get_constraintdef(oid) LIKE '%[a-z0-9_]%'
+	) THEN
+		ALTER TABLE auth.users DROP CONSTRAINT users_username_check;
+		ALTER TABLE auth.users ADD CONSTRAINT users_username_check CHECK(username~'^[A-Za-z0-9_]{3,32}$');
+	END IF;
+END $$`); err != nil {
+			return err
+		}
 		if err = migrateSessionRefresh(ctx, tx); err != nil {
+			return err
+		}
+		if err = a.projectLegacyContactClaims(ctx, tx); err != nil {
 			return err
 		}
 	}

@@ -233,6 +233,118 @@ final class IMAuthoritativeSyncTests: XCTestCase {
         }
     }
 
+    func testColdProjectionUsesOnlyCurrentCommittedNamespaceWithoutAPI() async throws {
+        let f = try Fixture()
+        try await f.engine().run()
+        let scope = f.namespace
+        let current = IMSession(store: f.store)
+        current.profile = scope.profile
+        current.deployment = scope.deploymentID
+        current.restoreEpoch = scope.restoreEpoch
+        current.user = .object(["id": .string(scope.account), "username": .string("offline-test")])
+        let calendar = ISO8601DateFormatter.make()
+        let now = Date()
+        let grant = try IMCredentialPair(response: .object([
+            "user": current.user, "token": .string("local-test-access"), "refreshToken": .string("local-test-refresh"),
+            "sourceContextId": .string(scope.sourceContextID), "deviceId": .string(scope.deviceID),
+            "familyId": .string(UUID().uuidString), "restoreEpoch": .string(scope.restoreEpoch), "refreshGeneration": .string("1"),
+            "accessExpiresAt": .string(calendar.string(from: now.addingTimeInterval(-60))),
+            "idleExpiresAt": .string(calendar.string(from: now.addingTimeInterval(60))),
+            "absoluteExpiresAt": .string(calendar.string(from: now.addingTimeInterval(120))),
+        ]), profile: scope.profile, deploymentID: scope.deploymentID, requestID: UUID().uuidString)
+        current.credentialPair = grant
+        current.token = grant.accessToken
+        XCTAssertNil(current.api)
+        XCTAssertEqual(current.cachedConversationSnapshot().first?["id"].text, f.conversation)
+        XCTAssertEqual(current.cachedMessages(f.conversation).first?["text"], f.message["text"])
+
+        try f.store.syncRestrict(namespace: scope, reason: "SYNC_PERMISSION_CHANGED")
+        XCTAssertTrue(current.cachedConversationSnapshot().isEmpty)
+        XCTAssertTrue(current.cachedMessages(f.conversation).isEmpty)
+    }
+
+    func testPausePreservesCommittedHistoryAndRejectsLateDelta() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let path = folder.appendingPathComponent("history.sqlite").path
+        let f = try Fixture(path: path)
+        let engine = f.engine()
+        try await engine.run()
+        let collection = "messages:" + f.conversation
+        let before = try f.store.syncState(namespace: f.namespace)
+
+        f.hook = { path, _ in
+            guard path.hasPrefix("sync/changes?") else {
+                return nil
+            }
+            engine.pause()
+            return f.changes().setting("cursor", .string("late-cursor"))
+        }
+        do {
+            try await engine.run()
+            XCTFail("A paused sync must reject a late response")
+        } catch {
+            XCTAssertEqual((error as? IMSyncProtocol.Failure)?.code, "SYNC_CONTEXT_CHANGED")
+        }
+        let paused = try f.store.syncState(namespace: f.namespace)
+        XCTAssertEqual(paused["cursor"], before["cursor"])
+        XCTAssertEqual(paused["restriction"], .string(""))
+        XCTAssertEqual(try f.store.list(collection, namespace: f.namespace).first?["text"], f.message["text"])
+        XCTAssertEqual(try f.store.list("conversations", namespace: f.namespace).first?["id"], .string(f.conversation))
+        let reopened = try IMLocalStore(path: path)
+        XCTAssertEqual(try reopened.list(collection, namespace: f.namespace).first?["text"], f.message["text"])
+        let otherEpoch = IMNamespace(profile: f.namespace.profile, account: f.namespace.account,
+                                     demo: false, restoreEpoch: "2", deploymentID: f.namespace.deploymentID,
+                                     sourceContextID: f.namespace.sourceContextID, deviceID: f.namespace.deviceID)
+        XCTAssertTrue(try reopened.list(collection, namespace: otherEpoch).isEmpty)
+
+        f.hook = nil
+        let lastCall = f.calls.count
+        try await engine.run()
+        XCTAssertTrue(f.calls.dropFirst(lastCall).contains { $0.0.contains("continuous-0") })
+        XCTAssertFalse(f.calls.dropFirst(lastCall).contains { $0.0 == "sync/snapshots" })
+        XCTAssertEqual(try f.store.list(collection, namespace: f.namespace).count, 1)
+    }
+
+    func testTemporaryTransportFailurePreservesCommittedRowsButPermissionLossRestrictsThem() async throws {
+        let f = try Fixture()
+        let engine = f.engine()
+        try await engine.run()
+        let collection = "messages:" + f.conversation
+        let before = try f.store.syncState(namespace: f.namespace)
+        let transientErrors: [Error] = [
+            URLError(.notConnectedToInternet),
+            IMAPIError(status: 0, code: "TRANSPORT_UNKNOWN", message: "Transport timeout"),
+            IMAPIError(status: 503, code: "", message: "Gateway unavailable"),
+            IMAPIError(status: 429, code: "RATE_LIMITED", message: "Try again later"),
+        ]
+        for failure in transientErrors {
+            f.hook = { _, _ in throw failure }
+            do {
+                try await engine.run()
+                XCTFail("Offline synchronization must report the transport failure")
+            } catch {
+                XCTAssertEqual(try f.store.syncState(namespace: f.namespace), before)
+                XCTAssertEqual(try f.store.list(collection, namespace: f.namespace).first?["text"], f.message["text"])
+                XCTAssertEqual(try f.store.list("conversations", namespace: f.namespace).count, 1)
+            }
+        }
+
+        f.hook = { _, _ in
+            throw IMAPIError(status: 403, code: "SYNC_PERMISSION_CHANGED", message: "Permission changed")
+        }
+        do {
+            try await engine.run()
+            XCTFail("Permission change must still restrict the live projection")
+        } catch {
+            XCTAssertEqual((error as? IMAPIError)?.status, 403)
+        }
+        XCTAssertTrue(try f.store.list(collection, namespace: f.namespace).isEmpty)
+        XCTAssertTrue(try f.store.list("conversations", namespace: f.namespace).isEmpty)
+        XCTAssertEqual(try f.store.syncState(namespace: f.namespace)["restriction"], .string("SYNC_PERMISSION_CHANGED"))
+    }
+
     func testUninstallablePageRetryUsesNewSnapshotIntentAndRecoversNormally() async throws {
         let f = try Fixture()
         let engine = f.engine()
@@ -697,6 +809,48 @@ final class IMAuthoritativeSyncTests: XCTestCase {
         XCTAssertEqual(
             try f.store.list("retained:messages:" + f.conversation, namespace: f.namespace).first?[
                 "text"], .string("delta 1"))
+    }
+
+    func testIncomingRequestRemovalRejectsAnOlderProjection() async throws {
+        let f = try Fixture()
+        try await f.engine().run()
+        let requestID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        let senderID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        let pending = IMJSON.object([
+            "id": .string(requestID), "requesterId": .string(senderID),
+            "recipientId": .string(f.namespace.account), "state": .string("pending"),
+        ])
+        try f.store.save([pending], collection: "contact-requests", namespace: f.namespace)
+        f.hook = { path, _ in
+            guard path.hasPrefix("sync/changes?") else {
+                return nil
+            }
+            @MainActor func event(_ position: String, origin: String, revision: String, body: IMJSON) throws -> IMJSON {
+                let reference = f.ref(kind: "contact_request", id: requestID, revision: revision)
+                    .setting("owner", .string("directory"))
+                    .setting("subjectUserId", .string(senderID))
+                    .setting("targetUserId", .string(f.namespace.account))
+                let value = IMJSON.object([
+                    "position": .string(position), "originEventId": .string(origin), "ref": reference,
+                ])
+                let (envelope, digest) = try f.envelope(value)
+                return value.setting("kind", .string("reference"))
+                    .setting("eventEnvelope", envelope)
+                    .setting("eventDigest", digest)
+                    .setting("projection", try f.projection(reference, body: body))
+            }
+            let removal = IMJSON.object(["id": .string(requestID), "state": .string("removed")])
+            let changes = try [
+                event("1", origin: "acacacac-acac-4cac-8cac-acacacacacac", revision: "3", body: removal),
+                event("2", origin: "adadadad-adad-4dad-8dad-adadadadadad", revision: "2", body: pending),
+            ]
+            return f.changes().setting("items", .array(changes))
+                .setting("position", .string("2")).setting("head", .string("2"))
+                .setting("cursor", .string("contact-removed"))
+        }
+        try await f.engine().run()
+        XCTAssertTrue(try f.store.list("contact-requests", namespace: f.namespace).isEmpty)
+        XCTAssertEqual(try f.store.syncState(namespace: f.namespace)["position"], .string("2"))
     }
 
     func testUnknownDeltaCannotAdvanceCursorOrEraseLawfulOrdinaryCopy() async throws {

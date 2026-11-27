@@ -31,7 +31,10 @@ run_tests() {
     local mode="$1"
     case "$mode" in
         check) command -v java; java -version; print "Android SDK: ${ANDROID_HOME:-${ANDROID_SDK_ROOT:-未设置}}"; "$ANDROID_PROJECT/gradlew" -p "$ANDROID_PROJECT" --version ;;
-        unit|build) "$ANDROID_PROJECT/gradlew" -p "$ANDROID_PROJECT" --no-daemon :app:assembleDebug :app:testDebugUnitTest || return $?
+        unit|build)
+            local allow_unconfigured="${JOBS_IM_ALLOW_UNCONFIGURED_BUILD:-}"
+            [[ "$mode" != unit ]] || allow_unconfigured=1
+            JOBS_IM_ALLOW_UNCONFIGURED_BUILD="$allow_unconfigured" "$ANDROID_PROJECT/gradlew" -p "$ANDROID_PROJECT" --no-daemon :app:assembleDebug :app:testDebugUnitTest || return $?
             mkdir -p "$ANDROID_PROJECT/Dist"
             cp "$ANDROID_PROJECT/app/build/outputs/apk/debug/app-debug.apk" "$ANDROID_PROJECT/Dist/JobsIM-debug.apk"
             cp -R "$ANDROID_PROJECT/app/build/test-results/testDebugUnitTest" "$REPORT_DIR/单元测试" ;;
@@ -46,7 +49,7 @@ run_tests() {
                 live_args+=("-Pandroid.testInstrumentationRunnerArguments.liveUrl=$JOBS_IM_TEST_URL" "-Pandroid.testInstrumentationRunnerArguments.deploymentId=$JOBS_IM_DEPLOYMENT_ID" "-Pandroid.testInstrumentationRunnerArguments.caBase64=$(base64 < "$JOBS_IM_CA_FILE" | tr -d '\n')")
             fi
             print "测试模式=$mode 目标=$TARGET"
-            ANDROID_SERIAL="$TARGET" "$ANDROID_PROJECT/gradlew" -p "$ANDROID_PROJECT" --no-daemon :app:connectedDebugAndroidTest "${live_args[@]}" || return $?
+            ANDROID_SERIAL="$TARGET" JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1 "$ANDROID_PROJECT/gradlew" -p "$ANDROID_PROJECT" --no-daemon :app:connectedDebugAndroidTest "${live_args[@]}" || return $?
             cp -R "$ANDROID_PROJECT/app/build/outputs/androidTest-results/connected/debug" "$REPORT_DIR/设备测试"
             "$ADB" -s "$TARGET" install -r "$ANDROID_PROJECT/app/build/outputs/apk/debug/app-debug.apk" || return $?
             "$ADB" -s "$TARGET" shell am start -W -n com.jobs.im/.MainActivity || return $?

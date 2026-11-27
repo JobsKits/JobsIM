@@ -17,12 +17,13 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">前言</span><!-- jobs-toc:heading-end -->
 
-核验日期：2026-11-15。按 [go.mod](../go.mod) 的直接依赖块计数，后端为 **5 个直接依赖**，另列7个传递依赖；不把工具链、测试模块及CLI工程依赖混入后端直接依赖数。锁文件 [go.sum](../go.sum) 已在工作树，当前任务未创建提交。
+核验日期：2026-11-24。按 [go.mod](../go.mod) 的直接依赖块计数，后端为 **6 个直接依赖**，另列7个传递依赖。锁定版本和模块校验见 [go.sum](../go.sum)。
 
 本清单读取经Go模块校验的指定版本LICENSE原文，随工程按字节保留版权与许可文本；不修改第三方源码。版本表示本次采用，不代表以后自动最新或已通过漏洞数据库审计。
 
 | 模块 | 锁定版本 | 来源 | 层级 | 许可证 | 依据 |
 | --- | --- | --- | --- | --- | --- |
+| `github.com/coder/websocket` | `v1.8.15` | 公有 | 直接 | ISC | [上游原文](https://github.com/coder/websocket/blob/v1.8.15/LICENSE.txt)／[随工程保留原文](./许可证/coder-websocket.txt) |
 | `github.com/jackc/pgx/v5` | `v5.13.0` | 公有 | 直接 | MIT | [上游原文](https://github.com/jackc/pgx/blob/v5.13.0/LICENSE)／[随工程保留原文](./许可证/pgx.txt) |
 | `golang.org/x/crypto` | `v0.59.0` | 公有 | 直接 | BSD-3-Clause | [上游原文](https://github.com/golang/crypto/blob/v0.59.0/LICENSE)／[随工程保留原文](./许可证/x-crypto.txt) |
 | `golang.org/x/sys` | `v0.50.0` | 公有 | 直接 | BSD-3-Clause | [上游原文](https://github.com/golang/sys/blob/v0.50.0/LICENSE)／[随工程保留原文](./许可证/x-sys.txt) |
@@ -37,6 +38,8 @@
 | `github.com/klauspost/compress` | `v1.20.0` | 公有 | 传递 | BSD-3-Clause | [上游原文](https://github.com/klauspost/compress/blob/v1.20.0/LICENSE)／[随工程保留原文](./许可证/compress.txt) |
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">用途与保留</span><!-- jobs-toc:heading-end -->
+
+[**Coder WebSocket**](https://github.com/coder/websocket/releases/tag/v1.8.15) 负责实时同步提示的升级、消息边界和控制帧。锁定模块和 go.mod 摘要通过 Go 官方校验数据库验证。
 
 pgx及其传递组件用于真实PostgreSQL；x/crypto用于Argon2id，x/text用于密码NFC，x/sys直接用于Windows导出文件锁，x/sync是传递同步组件。全部仍有实际依赖；没有私有模块地址。
 

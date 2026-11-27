@@ -564,7 +564,7 @@ func openPasswordChangeMetadata(root, profile, username string) (*sql.DB, func()
 	failed = false
 	return db, func() { db.Close(); release() }, nil
 }
-func (c *client) runPasswordChangeResume(dataDirectory, ca string, args []string, reader *bufio.Reader) error {
+func (c *client) runPasswordChangeResume(dataDirectory, trust string, args []string, reader *bufio.Reader) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return syncRefuse("PASSWORD_CHANGE_INTERACTIVE_TTY_REQUIRED")
 	}
@@ -576,7 +576,7 @@ func (c *client) runPasswordChangeResume(dataDirectory, ca string, args []string
 	if err != nil {
 		return err
 	}
-	username = strings.ToLower(strings.TrimSpace(username))
+	username = strings.TrimSpace(username)
 	if username == "" {
 		return syncRefuse("USERNAME_REQUIRED")
 	}
@@ -586,14 +586,6 @@ func (c *client) runPasswordChangeResume(dataDirectory, ca string, args []string
 	}
 	if err != nil {
 		return err
-	}
-	trust := "system"
-	if ca != "" {
-		raw, e := os.ReadFile(ca)
-		if e != nil {
-			return e
-		}
-		trust = fingerprint(string(raw))
 	}
 	profile := fingerprint(c.base + ":" + trust + ":" + c.deployment)
 	db, close, err := openPasswordChangeMetadata(root, profile, username)

@@ -143,21 +143,12 @@ func (h *demoHost) script() string {
 	return filepath.Join(h.project, "部署", "MacOS", "Deployment", "【MacOS】部署JobsIM.command", "【MacOS】部署JobsIM.command")
 }
 
-func (h *demoHost) env() ([]string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil, err
+func (h *demoHost) env() []string {
+	// The deployment entry checks the launcher's selected Go and discovers usable Node/npm locally.
+	values := map[string]string{"JOBS_IM_DEMO_ADAPTER": "1", "JOBS_IM_DEPLOY_STATE": h.instance, "JOBS_IM_DEMO_BIND_IP": h.ip, "JOBS_IM_PG_PORT": "19545", "JOBS_IM_JOURNAL_PORT": "19546", "JOBS_IM_HTTPS_PORT": "19543", "JOBS_IM_INTERNAL_PORT": "19560", "JOBS_IM_NATS_PORT": "19547", "JOBS_IM_NATS_MAX_FILE_BYTES": "536870912", "JOBS_IM_NATS_MAX_MEMORY_BYTES": "33554432", "JOBS_IM_PUBLIC_HOST": h.ip, "JOBS_IM_PUBLIC_URL": fmt.Sprintf("https://%s:%d", h.ip, gatewayPort), "JOBS_IM_TLS_CERT": filepath.Join(h.control, "server.crt"), "JOBS_IM_TLS_KEY": filepath.Join(h.control, "server.key"), "JOBS_IM_TLS_CA": filepath.Join(h.control, "ca.crt"), "GOTOOLCHAIN": "local", "GOPROXY": "off", "GOSUMDB": "off", "GOMAXPROCS": "2"}
+	if goTool := os.Getenv("JOBS_IM_GO"); goTool != "" {
+		values["JOBS_IM_GO"] = goTool
 	}
-	tools := filepath.Join(home, "Library", "Application Support", "JobsIM", "Toolchains")
-	goCandidates, _ := filepath.Glob(filepath.Join(tools, "go1.27.*", "go", "bin", "go"))
-	nodeCandidates, _ := filepath.Glob(filepath.Join(tools, "node-v24*-darwin-*", "bin", "node"))
-	if len(goCandidates) == 0 || len(nodeCandidates) == 0 {
-		return nil, fmt.Errorf("请先用正式部署入口准备已有Go1.27/Node24工具；demo不联网下载")
-	}
-	sort.Strings(goCandidates)
-	sort.Strings(nodeCandidates)
-	goTool, nodeTool := goCandidates[len(goCandidates)-1], nodeCandidates[len(nodeCandidates)-1]
-	values := map[string]string{"JOBS_IM_DEMO_ADAPTER": "1", "JOBS_IM_DEPLOY_STATE": h.instance, "JOBS_IM_DEMO_BIND_IP": h.ip, "JOBS_IM_PG_PORT": "19545", "JOBS_IM_JOURNAL_PORT": "19546", "JOBS_IM_HTTPS_PORT": "19543", "JOBS_IM_INTERNAL_PORT": "19560", "JOBS_IM_NATS_PORT": "19547", "JOBS_IM_NATS_MAX_FILE_BYTES": "536870912", "JOBS_IM_NATS_MAX_MEMORY_BYTES": "33554432", "JOBS_IM_PUBLIC_HOST": h.ip, "JOBS_IM_PUBLIC_URL": fmt.Sprintf("https://%s:%d", h.ip, gatewayPort), "JOBS_IM_TLS_CERT": filepath.Join(h.control, "server.crt"), "JOBS_IM_TLS_KEY": filepath.Join(h.control, "server.key"), "JOBS_IM_TLS_CA": filepath.Join(h.control, "ca.crt"), "JOBS_IM_GO": goTool, "GOTOOLCHAIN": "local", "GOPROXY": "off", "GOSUMDB": "off", "GOMAXPROCS": "2", "PATH": filepath.Dir(nodeTool) + string(os.PathListSeparator) + os.Getenv("PATH")}
 	// Do not inherit a user's default-instance ports, role URLs, private admin
 	// credentials or connection strings into this isolated fixed profile.
 	environment := []string{}
@@ -171,7 +162,7 @@ func (h *demoHost) env() ([]string, error) {
 	for key, value := range values {
 		environment = append(environment, key+"="+value)
 	}
-	return environment, nil
+	return environment
 }
 
 func (h *demoHost) prepare() error {
@@ -192,17 +183,13 @@ func (h *demoHost) prepare() error {
 	if err = h.prepareTLS(); err != nil {
 		return err
 	}
-	environment, err := h.env()
-	if err != nil {
-		return err
-	}
 	log, err := os.OpenFile(filepath.Join(h.control, "Logs", "prepare.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
 	defer log.Close()
 	command := exec.Command("/bin/zsh", h.script(), "demo-prepare", "--yes", "--mode", "server", "--state", h.instance)
-	command.Env = environment
+	command.Env = h.env()
 	command.Stdout = log
 	command.Stderr = log
 	fmt.Println("准备本机demo当前Go/Web产品；不启动业务PG/NATS。")

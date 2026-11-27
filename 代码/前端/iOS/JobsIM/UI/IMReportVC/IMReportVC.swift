@@ -33,20 +33,21 @@ final class IMReportVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
         table.byEmptyButtonProvider { [weak self] in
             IMUI.emptyButton {
-                self?.reload()
+                self?.table.pullDownStart()
             }
         }
-        table.byRefreshControl(
-            UIRefreshControl.jobsMake {
-                control in
-                control.addTarget(self, action: #selector(reload), for: .valueChanged)
-            })
+        IMUI.installPullRefresh(on: table) { [weak self] in
+            self?.reload()
+        }
         reload()
     }
-    @objc private func reload() {
+    private func reload() {
         perform { [weak self] in
             guard let self else {
                 return
+            }
+            defer {
+                self.table.pullDownStop()
             }
             guard self.session.namespace == self.boundNamespace else {
                 return
@@ -64,7 +65,6 @@ final class IMReportVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             }
             self.table.reloadData()
             self.table.byReloadEmptyViewAuto()
-            self.table.refreshControl?.endRefreshing()
         }
     }
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {

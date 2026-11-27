@@ -13,8 +13,73 @@ import JobsIMTransport
 @MainActor
 final class IMTrustStore {
     static let shared = IMTrustStore()
+
+    struct Enrollment {
+        let certificate: IMInstanceCertificate
+        fileprivate let usedLocalCode: Bool
+    }
+
+    static func allowsLocalCode(for address: String) -> Bool {
+        #if DEBUG
+            guard let origin = URLComponents(string: address), origin.scheme == "https",
+                let host = origin.host, origin.percentEncodedHost == host,
+                let port = origin.port, (1...65535).contains(port),
+                origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
+                ["", "/"].contains(origin.percentEncodedPath)
+            else { return false }
+            let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+            let octets = parts.compactMap { part -> UInt8? in
+                guard let octet = UInt8(part), String(octet) == part else { return nil }
+                return octet
+            }
+            guard parts.count == 4, octets.count == 4 else { return false }
+            return octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1]))
+                || (octets[0] == 192 && octets[1] == 168)
+        #else
+            return false
+        #endif
+    }
+
+    #if DEBUG
+        static func localCode(for fingerprint: String) -> String? {
+            guard let prefix = UInt32(fingerprint.prefix(8), radix: 16) else { return nil }
+            let digits = String(prefix % 1_000_000)
+            return String(repeating: "0", count: 6 - digits.count) + digits
+        }
+    #endif
+
+    static func prepareEnrollment(
+        address: String, certificate: Data, verification: String, permitsLocalCode: Bool = true
+    ) throws -> Enrollment {
+        #if DEBUG
+            let code = verification.trimmingCharacters(in: .whitespacesAndNewlines)
+            if permitsLocalCode, allowsLocalCode(for: address),
+                code.utf8.count == 6, code.utf8.allSatisfy({ (48...57).contains($0) }) {
+                let fingerprint = try IMInstanceCertificate.sha256Fingerprint(of: certificate)
+                guard code == localCode(for: fingerprint) else {
+                    throw IMAPIError(status: 0, code: "FINGERPRINT_MISMATCH", message: "LAN CA verification code mismatch")
+                }
+                let anchor = try IMInstanceCertificate(
+                    address: address, certificate: certificate, verifiedFingerprint: fingerprint)
+                return Enrollment(certificate: anchor, usedLocalCode: true)
+            }
+        #endif
+        let anchor = try IMInstanceCertificate(
+            address: address, certificate: certificate, verifiedFingerprint: verification)
+        return Enrollment(certificate: anchor, usedLocalCode: false)
+    }
+
     func certificate(for address: String) -> IMInstanceCertificate? {
-        guard let data = UserDefaults.standard.data(forKey: "instanceCA:" + address),
+        #if DEBUG
+            if Self.allowsLocalCode(for: address), let anchor = readCertificate(forKey: "debugInstanceCA:" + address) {
+                return anchor
+            }
+        #endif
+        return readCertificate(forKey: "instanceCA:" + address)
+    }
+
+    private func readCertificate(forKey key: String) -> IMInstanceCertificate? {
+        guard let data = UserDefaults.standard.data(forKey: key),
             let value = try? JSONDecoder.make().decode(IMInstanceCertificate.self, from: data)
         else {
             return nil
@@ -22,11 +87,30 @@ final class IMTrustStore {
         return try? IMInstanceCertificate(
             address: value.address, certificate: value.certificateDER, verifiedFingerprint: value.fingerprint)
     }
+
+    func save(_ enrollment: Enrollment) throws {
+        #if DEBUG
+            if enrollment.usedLocalCode {
+                UserDefaults.standard.set(
+                    try JSONEncoder.make().encode(enrollment.certificate),
+                    forKey: "debugInstanceCA:" + enrollment.certificate.address)
+                return
+            }
+        #endif
+        try save(enrollment.certificate)
+    }
+
     func save(_ certificate: IMInstanceCertificate) throws {
         UserDefaults.standard.set(
             try JSONEncoder.make().encode(certificate), forKey: "instanceCA:" + certificate.address)
+        #if DEBUG
+            UserDefaults.standard.removeObject(forKey: "debugInstanceCA:" + certificate.address)
+        #endif
     }
     func remove(_ address: String) {
         UserDefaults.standard.removeObject(forKey: "instanceCA:" + address)
+        #if DEBUG
+            UserDefaults.standard.removeObject(forKey: "debugInstanceCA:" + address)
+        #endif
     }
 }

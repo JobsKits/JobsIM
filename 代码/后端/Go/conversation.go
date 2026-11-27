@@ -13,6 +13,7 @@ func (a *App) conversationRoutes(h func(string, func(http.ResponseWriter, *http.
 	a.mentionAnnouncementConversationRoutes(h, internal)
 	a.forwardPendingConversationRoutes(h, internal)
 	a.groupRoutes(h)
+	a.targetedGroupInviteRoutes(h)
 	h("POST /internal/export", internal(func(w http.ResponseWriter, r *http.Request) error {
 		var q struct {
 			UserID string `json:"userId"`
@@ -38,6 +39,8 @@ func (a *App) conversationRoutes(h func(string, func(http.ResponseWriter, *http.
 	}))
 	h("GET /api/conversations", a.conversations)
 	h("POST /api/conversations", a.createConversation)
+	h("GET /api/conversations/{id}/activity", a.readConversationActivity)
+	h("PUT /api/conversations/{id}/activity", a.writeConversationActivity)
 	h("GET /api/conversations/{id}/members", a.members)
 	h("POST /api/conversations/{id}/members", a.addMember)
 	h("DELETE /api/conversations/{id}/members/{userId}", a.removeMember)
@@ -199,6 +202,7 @@ func (a *App) createConversation(w http.ResponseWriter, r *http.Request) error {
 		Title     string   `json:"title"`
 		MemberIDs []string `json:"memberIds"`
 		RequestID string   `json:"requestId"`
+		ViaUsername bool   `json:"viaUsername,omitempty"`
 	}
 	if e = decode(r, &q); e != nil {
 		return e
@@ -227,6 +231,15 @@ func (a *App) createConversation(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, id := range ids {
 		if id != u.ID {
+			if q.Kind == "direct" && q.ViaUsername {
+				allowed, err := a.lookupUsernamePermission(r.Context(), id)
+				if err != nil {
+					return err
+				}
+				if !allowed {
+					return usernameDiscoveryDenied()
+				}
+			}
 			blocked, friends, e := a.relationship(r.Context(), u.ID, id)
 			if e != nil {
 				return e
@@ -264,6 +277,15 @@ func (a *App) createConversation(w http.ResponseWriter, r *http.Request) error {
 		role := "member"
 		if uid == u.ID && q.Kind != "direct" {
 			role = "owner"
+		}
+		if q.Kind == "group" && uid != u.ID {
+			invited, err := a.inviteGroupMemberIfRequired(r.Context(), tx, u, id, uid)
+			if err != nil {
+				return err
+			}
+			if invited {
+				continue
+			}
 		}
 		_, e = tx.Exec(r.Context(), `INSERT INTO conversation.members(conversation_id,user_id,role) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, id, uid, role)
 		if e != nil {
@@ -368,6 +390,17 @@ func (a *App) addMember(w http.ResponseWriter, r *http.Request) error {
 	var owner string
 	if e = tx.QueryRow(r.Context(), `SELECT owner_id::text FROM conversation.conversations WHERE id=$1 AND kind='group' AND state='active' FOR UPDATE`, r.PathValue("id")).Scan(&owner); e != nil || owner != u.ID {
 		return fail(403, "OWNER_REQUIRED", "Current group owner required")
+	}
+	invited, e := a.inviteGroupMemberIfRequired(r.Context(), tx, u, r.PathValue("id"), q.UserID)
+	if e != nil {
+		return e
+	}
+	if invited {
+		if e = tx.Commit(r.Context()); e != nil {
+			return e
+		}
+		respond(w, 200, map[string]string{"status": "invited"})
+		return nil
 	}
 	var count int
 	if e = tx.QueryRow(r.Context(), `SELECT count(*) FROM conversation.members WHERE conversation_id=$1 AND state='active'`, r.PathValue("id")).Scan(&count); e != nil {

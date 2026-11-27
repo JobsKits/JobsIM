@@ -16,6 +16,8 @@ func (a *App) mediaRoutes(h func(string, func(http.ResponseWriter, *http.Request
 	a.avatarMediaRoutes(h, internal)
 	a.exportMediaRoutes(h, internal)
 	a.forwardMediaRoutes(h, internal)
+	a.contactVerificationMediaRoutes(h, internal)
+	a.profileFileRoutes(h)
 	h("POST /internal/receipts/object", internal(a.receiptMediaObject))
 	h("POST /api/media", a.upload)
 	h("GET /api/media/{id}", a.download)
@@ -132,6 +134,9 @@ func (a *App) uploadForPurpose(w http.ResponseWriter, r *http.Request, purpose s
 	if purpose == "report_evidence" && !strings.HasPrefix(ct, "image/") && !strings.HasPrefix(ct, "video/") {
 		return fail(400, "REPORT_EVIDENCE_TYPE", "Report evidence must be a validated image or video")
 	}
+	if purpose == contactVerificationPurpose && !strings.HasPrefix(ct, "image/") && !strings.HasPrefix(ct, "video/") {
+		return fail(400, "CONTACT_VERIFICATION_INVALID", "Verification media must be a validated image or video")
+	}
 	name := filepath.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
 	request, stable, stableError := a.multipartMediaUpload(r, name, total, hash.Sum(nil))
 	if stableError != nil {
@@ -140,6 +145,9 @@ func (a *App) uploadForPurpose(w http.ResponseWriter, r *http.Request, purpose s
 	request.purpose = purpose
 	if purpose == "report_evidence" && !stable {
 		return fail(400, "REPORT_UPLOAD_IDENTITY_REQUIRED", "Independent report evidence requires the exact stable upload metadata")
+	}
+	if purpose == contactVerificationPurpose && !stable {
+		return fail(400, "CONTACT_VERIFICATION_INVALID", "Verification media requires the exact stable upload metadata")
 	}
 	if stable {
 		return a.finishMediaUpload(w, r, request, tmp, ct, total, hash.Sum(nil))

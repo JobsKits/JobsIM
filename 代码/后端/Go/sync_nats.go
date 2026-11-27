@@ -236,6 +236,7 @@ func (a *App) StartSyncWorkers(ctx context.Context) {
 		go a.syncNATSWorker(ctx, owner)
 	}
 	if a.Role == "sync" {
+		a.startSyncLive(ctx)
 		go a.syncNATSWorker(ctx, "")
 	}
 }
@@ -430,7 +431,8 @@ func (a *App) syncNATSStore(ctx context.Context, message *nats.Msg) error {
 	if wire.RestoreEpoch != epoch {
 		return errSyncNATSReference
 	}
-	if err = a.syncStoreOrigin(ctx, tx, wire); err != nil {
+	inserted, err := a.syncStoreOrigin(ctx, tx, wire)
+	if err != nil {
 		var api *apiError
 		if errors.As(err, &api) && (api.Code == "SYNC_ORIGIN_CONFLICT" || api.Code == "SYNC_OWNER_MISMATCH") {
 			return errSyncNATSReference
@@ -439,6 +441,9 @@ func (a *App) syncNATSStore(ctx context.Context, message *nats.Msg) error {
 	}
 	if tx.Commit(ctx) != nil {
 		return errSyncNATSUnavailable
+	}
+	if inserted {
+		a.queueSyncLiveOrigin(wire.OriginEventID)
 	}
 	return nil
 }

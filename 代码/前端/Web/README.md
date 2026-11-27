@@ -8,9 +8,10 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [一、工程范围](#jobs-toc-heading-1)
-- [二、准备与运行](#jobs-toc-heading-2)
-- [三、数据与故障处理](#jobs-toc-heading-3)
-- [四、视觉、依赖与验证](#jobs-toc-heading-4)
+  - [1.1、宿主聊天组件](#web-host-chat)
+- [二、准备与运行](#jobs-toc-heading-3)
+- [三、数据与故障处理](#jobs-toc-heading-4)
+- [四、视觉、依赖与验证](#jobs-toc-heading-5)
 - [五、快照与连续增量](#web-authoritative-sync)
 - [六、本人状态与文本云草稿](#web-self-state)
 - [七、正式本人导出入口](#web-personal-export)
@@ -37,28 +38,44 @@
 
 [H5 专项](../../../测试/前端/Web/h5-browser.cjs/README.md)覆盖 Chrome 触控模拟、四种尺寸、三档字号、十种语言和三种主题；iOS／Android 真机键盘、安全区与麦克风验收独立记录。
 
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、准备与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+### 1.1、<span id="web-host-chat">宿主聊天组件</span>
+
+JobsIM 独立 Web 构建发布 [`/JobsIMHostChat.js`](./Public/JobsIMHostChat.js)。宿主可通过自己的可信同源入口加载该脚本。组件将浮动按钮和聊天面板置于 Shadow DOM，使用宿主提供的传输函数。宿主 CSP 需要允许该脚本、组件内联样式和私有图片预览使用的 `blob:`。默认文案为简体中文。
+
+`JobsIMHostChat.mount(root, {label, openingMode, resolveTarget, onNavigate, onImageSent, renderActions})` 返回 `open()`、`close()`、`dispose()`。省略 `openingMode` 时按 `same-page` 在当前页面右下角打开小窗，浮钮可拖动。指定 `new-page` 后，组件把目标交给 `onNavigate(target)`，由宿主导航。新页可用 `JobsIMHostChat.mountPanel(root, options)` 挂载完整面板，返回 `dispose()`。
+
+`resolveTarget({signal})` 提供 `conversationId`、可选 `title` 和四个异步传输函数。`listMessages({signal})` 返回按时间排序的 `{id, own, senderName?, text?, image?, createdAt?}` 数组。`sendText({text, clientId, signal})` 和 `sendImage({file, clientId, signal})` 返回已提交的 `{id}`，重试沿用原 `clientId`。`loadImage({messageId, signal})` 返回获权的图片 `Blob`。宿主应在认证、权限或上下文变化时结束原组件，传输函数按 `signal` 取消请求并对已知的认证或权限失败保留 HTTP 状态。
+
+`onImageSent({conversationId, messageId})` 在真实发送响应后触发。宿主可用 `renderActions(container, {conversationId})` 挂载业务区并返回清理函数。业务区通过命名插槽呈现，用宿主样式渲染。关闭、卸载和切换上下文时结束旧业务区及载入任务，释放图片 URL。聊天及图片回执由 JobsIM 负责，业务动作通过宿主服务处理。 [接口与配置](../../后端/Go/接口契约/README.md#host-chat-implementation)
+
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、准备与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 需要 Node.js 22.12 以上和 npm；包版本由 `package-lock.json` 锁定。
 
 ```sh
 ./Scripts/准备环境.command/准备环境.command --check
 ./Scripts/准备环境.command/准备环境.command
-npm run dev
-npm run build
+JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" npm run build
 ```
 
 准备脚本将依赖写入用户缓存，通过工程内的 `node_modules` 链接引用。缓存根目录可用 `JOBSIM_WEB_CACHE` 指定；不会升级全局 Node/npm。启动器从自身路径解析工程，直接执行 npm 时需在本目录运行。
 
-开发地址默认为 `http://127.0.0.1:5178`。`/api` 代理默认请求 `https://127.0.0.1:8443`；可通过 `JOBSIM_API` 指定服务端，用 `JOBSIM_CA_FILE` 提供自建 CA。证书与主机名校验保持启用。
+<span id="local-https"></span>开发地址为 `https://127.0.0.1:5178`，预览默认使用 `https://127.0.0.1:4173`。设置 `JOBS_IM_DEPLOY_STATE` 后，入口复用实例 `TLS/server.crt` 和 `TLS/server.key`。独立开发可用 `JOBSIM_DEV_TLS_CERT` 和 `JOBSIM_DEV_TLS_KEY` 指定覆盖 `127.0.0.1` 的证书和私钥。首次打开页面前，请核对并信任公开 CA。 [本地浏览器信任](../../../部署/README.md#local-browser-trust)
+
+`/api` 代理仅使用 HTTPS，默认请求 `https://127.0.0.1:8443`。使用原生部署时，在 `JOBSIM_API` 填入终端显示的实际 HTTPS 地址。代理默认使用指定部署实例的公开 CA，可通过 `JOBSIM_CA_FILE` 指定其他受控 CA。证书和主机名始终校验。
 
 ```sh
-JOBSIM_API=https://localhost:9443 JOBSIM_CA_FILE=/your/private/ca.pem npm run dev
+export JOBS_IM_DEPLOY_STATE="/终端显示的实例目录"
+export JOBSIM_API="https://终端显示的主机和端口"
+npm run dev
+# 构建完成后也可使用 npm run preview
 ```
 
-生产构建输出 `Dist/`；Go 网关的 `--web-dir` 指向该目录即可同源部署。见[部署入口](../../../部署/README.md)。
+生产构建输出 `Dist/`。部署时在健康检查通过后将本轮 `frontend-build.json` 经 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 传入 Vite。产物仅记录 `mode`、带明确端口的 HTTPS `url` 和 `deploymentId`。Go 网关的 `--web-dir` 指向该目录进行同源部署。无有效收据时，正常构建在编译前停止。独立开发与隔离测试可显式使用 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1`。 [部署入口](../../../部署/README.md)
 
-## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、数据与故障处理 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+侧栏「连接服务器」优先填入当前页面的 HTTPS 源。提交时按 HTTPS 源处理，重试当前站点或打开目标站点。按站点保存通过 HTTPS 实例检查的近期地址，点选只回填草稿。浏览器 API、会话和历史均沿用当前页面的来源。
+
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、数据与故障处理 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 进入页面、刷新和真实空间的写操作都请求 API；失败后保留可操作的独立演示空间。演示有持续可见标识，数据仅保存在演示状态中，绝不补发到服务端。恢复连接后，真实账户按服务端响应同步，演示与真实空间分别保存。
 
@@ -76,7 +93,7 @@ API 普通超时默认5秒，可在构建／开发时用 `VITE_API_TIMEOUT_MS` �
 
 头像先持久化原文件、操作ID、资料版本与恢复代次，再上传；未知结果沿原操作核对。历史头像操作返回 `current=false` 时仍重新读取当前资料，不能用旧结果回滚头像。管理员登录和治理写操作使用验证器MFA，功能修改保留同一请求与授权对账。恢复后的 `contentUnavailable` 消息显示占位，不开放正文或附件动作。
 
-## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、视觉、依赖与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、视觉、依赖与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 页面采用安静的绿色会话工作区，桌面分栏，窄屏进入单个会话；保留键盘焦点、对话框焦点约束、输入法确认键、减少动效偏好与图片尺寸。素材来源与许可见[资源出处](./Public/资源出处.md)。
 

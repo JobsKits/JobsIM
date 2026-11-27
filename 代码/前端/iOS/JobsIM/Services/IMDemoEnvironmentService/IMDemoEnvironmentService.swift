@@ -151,7 +151,7 @@ final class IMDemoEnvironmentService {
             session.beginAccountSwitch()
         }
         session.useInstance(descriptor.setting("verifiedURL", .string(server.absoluteString))
-            .setting("trustFingerprint", .string(serverCertificate.fingerprint)))
+            .setting("trustFingerprint", .string(serverCertificate.fingerprint)), recordHistory: false)
         guard session.deployment == connection["deploymentId"].text, session.token == nil else {
             throw IMSession.SessionError.invalidInstance
         }
@@ -222,6 +222,7 @@ final class IMDemoEnvironmentService {
         session.baseURL = URL(string: value["address"].text)
         session.profile = value["profile"].text
         session.deployment = value["deployment"].text
+        session.resetRegistrationPasswordPolicy()
         session.restoreEpoch = value["restoreEpoch"].text
         session.api = session.baseURL.map {
             IMAPIClient(baseURL: IMSession.apiURL($0),

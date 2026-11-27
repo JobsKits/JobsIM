@@ -81,6 +81,10 @@ func classifyStoredMedia(path, sniffed string) (string, error) {
 	return sniffed, nil
 }
 func bmffTracks(r io.ReaderAt, size int64) (audio, video bool, err error) {
+	return inspectBMFF(r, size, nil)
+}
+
+func inspectBMFF(r io.ReaderAt, size int64, visit func(string, int64, int64) error) (audio, video bool, err error) {
 	boxes := 0
 	ftyp := false
 	var walk func(int64, int64, string, int) error
@@ -117,6 +121,11 @@ func bmffTracks(r io.ReaderAt, size int64) (audio, video bool, err error) {
 				return fmt.Errorf("invalid box bounds")
 			}
 			nextPath := path + "/" + kind
+			if visit != nil {
+				if e := visit(nextPath, pos+head, length-head); e != nil {
+					return e
+				}
+			}
 			if path == "" && kind == "ftyp" {
 				if length < head+8 {
 					return fmt.Errorf("invalid ftyp")

@@ -6,14 +6,15 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"mime/multipart"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,6 +23,9 @@ import (
 	"sync"
 	"time"
 )
+
+// These public values are populated only by receipt-backed packaging.
+var builtMode, builtServer, builtDeployment, builtPublicCA string
 
 type client struct {
 	base         string
@@ -54,32 +58,34 @@ func main() {
 }
 func run() error {
 	dataDirectory := flag.String("data-dir", "", "Private local state root; defaults to the user configuration directory")
-	base := flag.String("server", "https://127.0.0.1:9443", "JobsIM instance HTTPS URL")
+	base := flag.String("server", builtServer, "JobsIM instance HTTPS URL")
 	ca := flag.String("ca", "", "Instance-specific trusted CA PEM")
-	dev := flag.Bool("insecure-loopback", false, "Allow HTTP on loopback for development; TLS verification is never disabled")
 	flag.Parse()
+	usingReceipt := true
+	flag.Visit(func(value *flag.Flag) {
+		if value.Name == "server" {
+			usingReceipt = false
+		}
+	})
+	if *base == "" {
+		return fmt.Errorf("server address required; pass --server with a JobsIM HTTPS URL")
+	}
+	if usingReceipt && ((builtMode != "debug" && builtMode != "online") || !syncUUIDPattern.MatchString(builtDeployment)) {
+		return fmt.Errorf("invalid embedded deployment receipt")
+	}
 	u, e := url.Parse(*base)
 	if e != nil || u.Host == "" || u.Opaque != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("invalid server URL")
 	}
+	if usingReceipt && (u.Scheme != "https" || u.Port() == "" || u.Path != "" || u.ForceQuery) {
+		return fmt.Errorf("embedded server must be an HTTPS origin with an explicit port")
+	}
 	if u.Scheme != "https" {
-		ip := net.ParseIP(u.Hostname())
-		if !*dev || u.Scheme != "http" || ip == nil || !ip.IsLoopback() {
-			return fmt.Errorf("HTTPS required; HTTP development is restricted to explicit loopback IP")
-		}
+		return fmt.Errorf("JobsIM servers require HTTPS, including local debugging")
 	}
-	roots, e := x509.SystemCertPool()
+	roots, trust, e := connectionTrust(*ca, usingReceipt)
 	if e != nil {
-		roots = x509.NewCertPool()
-	}
-	if *ca != "" {
-		pem, e := os.ReadFile(*ca)
-		if e != nil {
-			return e
-		}
-		if !roots.AppendCertsFromPEM(pem) {
-			return fmt.Errorf("invalid CA file")
-		}
+		return e
 	}
 	c := &client{base: strings.TrimRight(*base, "/"), http: &http.Client{Timeout: 20 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}}, CheckRedirect: func(r *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }}}
 	var boot map[string]any
@@ -87,6 +93,9 @@ func run() error {
 		return e
 	}
 	c.deployment, _ = boot["deploymentId"].(string)
+	if usingReceipt && c.deployment != builtDeployment {
+		return fmt.Errorf("server identity does not match the embedded deployment receipt")
+	}
 	c.epoch, _ = boot["restoreEpoch"].(string)
 	if c.epoch == "" {
 		return fmt.Errorf("server restore epoch missing")
@@ -104,10 +113,10 @@ func run() error {
 		return printJSON(boot)
 	}
 	if oneOf(args[0], "account-deletions", "deletion-reconcile", "deletion-retry", "deletion-query", "deletion-cancel", "deletion-cancel-retry") {
-		return c.runOwnDeletionResume(*dataDirectory, *ca, args, bufio.NewReader(os.Stdin))
+		return c.runOwnDeletionResume(*dataDirectory, trust, args, bufio.NewReader(os.Stdin))
 	}
 	if oneOf(args[0], "password-change-reconcile", "password-change-retry", "password-changes") {
-		return c.runPasswordChangeResume(*dataDirectory, *ca, args, bufio.NewReader(os.Stdin))
+		return c.runPasswordChangeResume(*dataDirectory, trust, args, bufio.NewReader(os.Stdin))
 	}
 	if args[0] != "login" && args[0] != "register" && args[0] != "recover" && args[0] != "reauthenticate" {
 		return fmt.Errorf("start with login, register or reauthenticate; system credential protection is required by default")
@@ -128,14 +137,6 @@ func run() error {
 	}
 	if e != nil {
 		return e
-	}
-	trust := "system"
-	if *ca != "" {
-		data, err := os.ReadFile(*ca)
-		if err != nil {
-			return err
-		}
-		trust = fingerprint(string(data))
 	}
 	profile := fingerprint(c.base + ":" + trust + ":" + c.deployment)
 	features, _ := boot["features"].(map[string]any)
@@ -225,6 +226,48 @@ func run() error {
 		}
 	}
 }
+
+// connectionTrust selects TLS roots and records the same trust identity for every local account operation.
+func connectionTrust(caPath string, usingReceipt bool) (*x509.CertPool, string, error) {
+	if caPath == "" && usingReceipt && builtPublicCA != "" {
+		if builtMode != "debug" {
+			return nil, "", fmt.Errorf("embedded public CA requires a debug deployment receipt")
+		}
+		raw, err := base64.StdEncoding.DecodeString(builtPublicCA)
+		if err != nil || len(raw) > 65_536 {
+			return nil, "", fmt.Errorf("invalid embedded public CA")
+		}
+		rawPEM := bytes.TrimSpace(raw)
+		block, rest := pem.Decode(rawPEM)
+		if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 || len(bytes.TrimSpace(rest)) != 0 ||
+			!bytes.HasPrefix(rawPEM, []byte("-----BEGIN CERTIFICATE-----")) {
+			return nil, "", fmt.Errorf("invalid embedded public CA")
+		}
+		certificate, err := x509.ParseCertificate(block.Bytes)
+		if err != nil || !certificate.BasicConstraintsValid || !certificate.IsCA {
+			return nil, "", fmt.Errorf("invalid embedded public CA")
+		}
+		roots := x509.NewCertPool()
+		roots.AddCert(certificate)
+		return roots, fingerprint(string(raw)), nil
+	}
+	roots, err := x509.SystemCertPool()
+	if err != nil {
+		roots = x509.NewCertPool()
+	}
+	if caPath == "" {
+		return roots, "system", nil
+	}
+	raw, err := os.ReadFile(caPath)
+	if err != nil {
+		return nil, "", err
+	}
+	if !roots.AppendCertsFromPEM(raw) {
+		return nil, "", fmt.Errorf("invalid CA file")
+	}
+	return roots, fingerprint(string(raw)), nil
+}
+
 func (c *client) callWithToken(method, path string, body any, out any, token string) error {
 	var src io.Reader
 	if body != nil {

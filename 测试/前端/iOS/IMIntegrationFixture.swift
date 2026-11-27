@@ -15,6 +15,15 @@ import JobsIMTransport
 @MainActor
 enum IMIntegrationFixture {
     static func certificate() throws -> IMInstanceCertificate {
+        if ProcessInfo.processInfo.environment["JOBS_IM_NATIVE_MEDIA_FIXTURE"] == "1" {
+            let file = try XCTUnwrap(
+                Bundle(for: IMLifecycleTests.self).url(forResource: "SelfStatePublic", withExtension: "json"))
+            let fixture = try JSONDecoder.make().decode(IMJSON.self, from: Data(contentsOf: file))
+            return try IMInstanceCertificate(
+                address: fixture["url"].text,
+                certificate: Data(fixture["caPEM"].text.utf8),
+                verifiedFingerprint: fixture["fingerprint"].text)
+        }
         let file = try XCTUnwrap(
             Bundle(for: IMLifecycleTests.self).url(forResource: "IntegrationCA", withExtension: "pem"))
         return try IMInstanceCertificate(
@@ -23,8 +32,9 @@ enum IMIntegrationFixture {
     }
     static func client() throws -> IMAPIClient {
         let certificate = try certificate()
+        let address = try XCTUnwrap(URL(string: certificate.address))
         try IMTrustStore.shared.save(certificate)
-        return IMAPIClient(baseURL: URL(string: "https://127.0.0.1:8443/api/")!, certificate: certificate)
+        return IMAPIClient(baseURL: IMSession.apiURL(address), certificate: certificate)
     }
     static func register(_ client: IMAPIClient) async throws -> IMJSON {
         return try await client.request(

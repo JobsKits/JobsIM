@@ -3,6 +3,7 @@ module jobsim/backend
 go 1.27.0
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/nats-io/nats.go v1.55.0
 	golang.org/x/crypto v0.59.0

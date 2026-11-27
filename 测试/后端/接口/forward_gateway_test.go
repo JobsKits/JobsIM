@@ -20,6 +20,9 @@ func TestGatewayProjectionModeCoverage(t *testing.T) {
 	cases := []struct{ method, path, mode string }{
 		{"GET", "/api/search", "shared"}, {"GET", "/api/favorites", "shared"},
 		{"GET", "/api/conversations/c/messages", "shared"}, {"POST", "/api/conversations/c/messages", "shared"},
+		{"GET", "/api/conversations/c/pins", "shared"},
+		{"GET", "/api/conversations/c/activity", "shared"}, {"PUT", "/api/conversations/c/activity", "shared"},
+		{"POST", "/api/media/contact-verification", "shared"}, {"HEAD", "/api/media/contact-verification/m", "shared"},
 		{"POST", "/api/conversations/c/message-results", "shared"}, {"GET", "/api/conversations/c/announcement", "shared"},
 		{"GET", "/api/messages/m", "shared"}, {"HEAD", "/api/messages/m/attachment", "shared"},
 		{"PATCH", "/api/messages/m", "exclusive"}, {"DELETE", "/api/messages/m", "exclusive"},

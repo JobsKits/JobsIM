@@ -34,17 +34,30 @@ enum IMAuthAppearance {
         }
     }
 
-    static func button(
-        _ title: String, primary: Bool = false, compact: Bool = false, action: @escaping () -> Void
-    ) -> UIButton {
+    static func button(_ title: String,
+                       primary: Bool = false,
+                       compact: Bool = false,
+                       symbol: String? = nil,
+                       toned: Bool = false,
+                       imagePlacement: NSDirectionalRectEdge = .leading,
+                       action: @escaping () -> Void) -> UIButton {
         let background = UIBackgroundConfiguration.clear()
-            .byBackgroundColor(primary ? IMUI.greenFill : JobsCor.clear)
-            .byCornerRadius(primary ? 12 : 0)
-        let configuration = UIButton.Configuration.plain()
+            .byBackgroundColor(primary ? IMUI.greenFill : (toned ? input : JobsCor.clear))
+            .byCornerRadius(primary || toned ? 12 : 0)
+        let horizontalInset: CGFloat = toned ? 10 : 0
+        var configuration = UIButton.Configuration.plain()
             .byBackground(background)
             .byBaseForegroundColor(primary ? JobsCor.white : accent)
-            .byContentInsets(NSDirectionalEdgeInsets(top: compact ? 4 : 10, leading: 0, bottom: compact ? 4 : 10, trailing: 0))
+            .byContentInsets(NSDirectionalEdgeInsets(top: compact ? 4 : 10,
+                                                    leading: horizontalInset,
+                                                    bottom: compact ? 4 : 10,
+                                                    trailing: horizontalInset))
+            .byImagePlacement(imagePlacement)
+            .byTitleAlignment(imagePlacement == .top ? .center : .automatic)
             .byImagePadding(5)
+        configuration.image = symbol.flatMap {
+            UIImage.make(symbol: $0)
+        }
         return UIButton.sys()
             .byConfiguration(configuration)
             .byTitle(title)

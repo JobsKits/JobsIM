@@ -38,8 +38,7 @@ func (a *App) changeOwnUsername(w http.ResponseWriter, r *http.Request) error {
 	if q.ExpectedUsername, err = normalizeUsername(q.ExpectedUsername); err != nil {
 		return err
 	}
-	reserved := map[string]bool{"admin": true, "administrator": true, "root": true, "system": true, "jobsim_admin": true}
-	if reserved[q.Username] && q.Username != u.Username {
+	if reservedSystemUsername(q.Username) && q.Username != u.Username {
 		return fail(400, "RESERVED_USERNAME", "Username reserved for controlled initialization")
 	}
 	raw, _ := json.Marshal(q)

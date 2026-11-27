@@ -1,16 +1,58 @@
 #!/bin/zsh
 # shell: zsh
 # 依赖只写用户级缓存，不修改系统Node/npm或其它项目。
+# Waiting prompts use red bold only in an interactive terminal.
+jobs_prompt_print() {
+    if [ -t 0 ] && [ -t 1 ] && [ -z "${NO_COLOR+x}" ] &&
+       [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
+       [ "${PLAIN_OUTPUT:-0}" != 1 ] && [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ] &&
+       ! env | LC_ALL=C grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null; then
+        printf '\033[1;31m%s\033[0m' "$1"
+    else
+        printf '%s' "$1"
+    fi
+}
+
 init_paths() {
   setopt NO_NOMATCH
-  SCRIPT_DIR="${0:A:h}"
+  SCRIPT_DIR="${${(%):-%x}:A:h}"
   APP_DIR="${SCRIPT_DIR:h:h}"
   CACHE_DIR="${JOBSIM_WEB_CACHE:-${HOME}/.cache/JobsIM/Web}"
   NPM_CACHE="${HOME}/.cache/JobsIM/Npm"
 }
 check_tools() {
-  command -v node >/dev/null && command -v npm >/dev/null || { print -u2 '需要Node.js 22.12以上与npm。'; return 1; }
-  node -e 'const v=process.versions.node.split(".").map(Number);process.exit(v[0]>22||(v[0]===22&&v[1]>=12)?0:1)' || return 1
+  local candidate bin
+  local -a candidates
+  if [[ -n "${JOBS_IM_NODE:-}" ]]; then
+    candidates=("$JOBS_IM_NODE")
+  else
+    candidates=(
+      "$(command -v node 2>/dev/null || true)"
+      /opt/homebrew/opt/node/bin/node /usr/local/opt/node/bin/node
+      "$HOME/Library/Application Support/JobsIM/Toolchains"/node-*/bin/node(N)
+    )
+  fi
+  for candidate in "${candidates[@]}"; do
+    [[ -x "$candidate" ]] || continue
+    candidate="${candidate:a}"
+    bin="${candidate:h}"
+    [[ -x "$bin/npm" ]] || continue
+    "$candidate" - "$APP_DIR/package.json" <<'NODE_FOR_ENGINE' || continue
+const { engines } = require(process.argv[2]);
+const minimum = /^\s*>=\s*(\d+)\.(\d+)\.(\d+)\s*$/.exec(engines?.node ?? '');
+const actual = /^(\d+)\.(\d+)\.(\d+)$/.exec(process.versions.node);
+if (!minimum || !actual) process.exit(1);
+for (let part = 1; part <= 3; part++) {
+  const difference = Number(actual[part]) - Number(minimum[part]);
+  if (difference !== 0) process.exit(difference > 0 ? 0 : 1);
+}
+NODE_FOR_ENGINE
+    PATH="$bin:$PATH" "$bin/npm" --version >/dev/null 2>&1 || continue
+    export PATH="$bin:$PATH"
+    return 0
+  done
+  print -u2 '缺少满足 Web package.json 要求的 Node 与可执行的配套 npm。'
+  return 1
 }
 prepare() {
   mkdir -p "$CACHE_DIR" "$NPM_CACHE" || return 1
@@ -32,9 +74,10 @@ main() {
   print 'JobsIM Web环境准备：依赖写入用户缓存，工程只保留链接，不升级全局工具。'
   [[ "${1:-}" == '--check' ]] && { check_tools; return $?; }
   if [[ "${1:-}" != '--yes' ]]; then
-    print '按回车继续；输入空格后回车取消。'
+    jobs_prompt_print '按回车继续；输入空格后回车取消。
+'
     local answer
-    IFS= read -r answer
+    IFS= read -r answer || return 130
     [[ -z "$answer" ]] || return 130
   fi
   check_tools && prepare

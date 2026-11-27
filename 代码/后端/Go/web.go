@@ -1,13 +1,23 @@
 package jobsim
 
 import (
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
 func (a *App) webHandler() http.Handler {
+	connectSources := "'self'"
+	if origin, err := url.Parse(a.Config.PublicURL); err == nil && origin.Hostname() != "" && !strings.ContainsAny(origin.Host, "*;") && origin.User == nil && origin.Path == "" && origin.RawQuery == "" && origin.Fragment == "" {
+		if origin.Scheme == "https" {
+			connectSources += " wss://" + origin.Host + syncLivePath
+		} else if origin.Scheme == "http" && a.Config.InsecureLoopback && (origin.Hostname() == "localhost" || net.ParseIP(origin.Hostname()).IsLoopback()) {
+			connectSources += " ws://" + origin.Host + syncLivePath
+		}
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && r.Method != "HEAD" {
 			http.NotFound(w, r)
@@ -65,7 +75,7 @@ func (a *App) webHandler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src "+connectSources+"; object-src 'none'; frame-ancestors 'none'; base-uri 'self'")
 		if filepath.Ext(real) == ".html" {
 			w.Header().Set("Cache-Control", "no-store")
 		}

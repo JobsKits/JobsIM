@@ -183,7 +183,13 @@ func deploymentRetireOldAuthority(ctx context.Context, s DeploymentRestoreSpec, 
 			return err
 		}
 	}
-	_, err := domains["identity"].Exec(ctx, `UPDATE auth.users SET recovery_state=CASE WHEN pending_operation_id IS NOT NULL THEN 'recovery_required' ELSE recovery_state END,pending_operation_id=NULL;UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,now());UPDATE auth.local_auth_requests SET delivery_ciphertext=decode('','hex'),expires_at=LEAST(expires_at,now());UPDATE auth.step_up_authorizations SET expires_at=LEAST(expires_at,now());UPDATE auth.reset_grants SET state='revoked',revoked_at=COALESCE(revoked_at,now()) WHERE state IN('active','prepared');`)
+	_, err := domains["identity"].Exec(ctx, `UPDATE auth.users SET recovery_state=CASE WHEN pending_operation_id IS NOT NULL THEN 'recovery_required' ELSE recovery_state END,pending_operation_id=NULL;UPDATE auth.sessions SET revoked_at=COALESCE(revoked_at,now());UPDATE auth.local_auth_requests SET delivery_ciphertext=decode('','hex'),expires_at=LEAST(expires_at,now());UPDATE auth.step_up_authorizations SET expires_at=LEAST(expires_at,now());UPDATE auth.reset_grants SET state='revoked',revoked_at=COALESCE(revoked_at,now()) WHERE state IN('active','prepared');
+DO $contact_binding_restore$
+BEGIN
+	IF to_regclass('auth.contact_binding_challenges') IS NOT NULL THEN
+		DELETE FROM auth.contact_binding_challenges;
+	END IF;
+END $contact_binding_restore$;`)
 	return err
 }
 func deploymentWriteRuntimeLayout(s DeploymentRestoreSpec) error {

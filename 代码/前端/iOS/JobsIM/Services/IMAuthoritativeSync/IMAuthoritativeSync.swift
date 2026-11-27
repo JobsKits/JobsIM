@@ -21,6 +21,8 @@ final class IMAuthoritativeSync {
     private let didRestrict: () -> Void
     private let visibleConversation: () -> String?
     private var task: Task<Void, Error>?
+    private var taskID: UUID?
+    private(set) var lifecycleID = UUID()
 
     init(
         store: IMLocalStore, namespace: IMNamespace,
@@ -36,9 +38,15 @@ final class IMAuthoritativeSync {
         self.visibleConversation = visibleConversation
     }
 
-    func cancel() {
+    func pause() {
         task?.cancel()
         task = nil
+        taskID = nil
+        lifecycleID = UUID()
+    }
+
+    func cancel() {
+        pause()
         try? store.syncRestrict(namespace: namespace, reason: "SYNC_CONTEXT_CHANGED")
     }
 
@@ -46,6 +54,7 @@ final class IMAuthoritativeSync {
         if let task {
             return try await task.value
         }
+        let runningID = UUID()
         let running = Task {
             do {
                 try await synchronize()
@@ -53,7 +62,7 @@ final class IMAuthoritativeSync {
                 let code =
                     (error as? IMSyncProtocol.Failure)?.code
                     ?? (error as? IMAPIError)?.code ?? "SYNC_UNAVAILABLE"
-                if isCurrent() {
+                if !Task.isCancelled, isCurrent(), !Self.isTemporaryAvailabilityFailure(error) {
                     let obsolete = [
                         "SNAPSHOT_EXPIRED", "SNAPSHOT_INVALIDATED", "SYNC_SNAPSHOT_EXPIRED",
                         "SYNC_SNAPSHOT_INVALIDATED", "SYNC_PERMISSION_CHANGED",
@@ -67,10 +76,32 @@ final class IMAuthoritativeSync {
             }
         }
         task = running
+        taskID = runningID
         defer {
-            task = nil
+            if taskID == runningID {
+                task = nil
+                taskID = nil
+            }
         }
         try await running.value
+    }
+
+    private static func isTemporaryAvailabilityFailure(_ error: Error) -> Bool {
+        if let failure = error as? IMAPIError {
+            // Availability errors give no authoritative permission or history update.
+            switch (failure.status, failure.code) {
+            case (0, "TRANSPORT_UNKNOWN"), (429, "RATE_LIMITED"), (500, "INTERNAL"),
+                 (502, ""), (503, ""), (504, ""), (503, "SYNC_SNAPSHOT_BUSY"):
+                return true
+            default:
+                return false
+            }
+        }
+        guard let failure = error as? URLError else {
+            return false
+        }
+        return [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost,
+                .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed].contains(failure.code)
     }
 
     private func current() throws {

@@ -27,7 +27,7 @@
 
 | 入口 | 当前操作与结果 |
 | --- | --- |
-| 连接与账号 | 核对部署 ID、导入实例 CA／比对指纹，注册／登录／MFA 挑战、恢复密码；AT／RT整对原子密封、单航班刷新；未知认证原请求恢复或显式重新验证，冷启动重新核验实例及设备空间 |
+| 连接与账号 | 未登录时可打开「连接服务器」。优先显示已存地址，其次使用构建收据地址。两者均缺失时初始为空，聚焦提供可编辑的 `http://`。用户可手动输入或用「导入部署地址」读取本轮 `connection.json`。近期验证成功的地址去重后供回填，提交时按严格的 HTTPS origin 验证。导入和右侧「清除」只作用于当前草稿，取消或文件无效时保留输入。用户主动连接时核对部署 ID、实例 CA／指纹，再注册／登录、处理 MFA 或恢复密码。AT／RT 整对原子密封与单航班刷新，未知认证可恢复原请求或显式重新验证，冷启动重新核验实例及设备空间 |
 | 本人主动改密 | 设置→“修改本人密码”，首次重新核当前家族与功能，NFC后15～128码点／最多512字节；确认后服务端撤全部旧会话。原请求列表、只读结果核对、显式原单重试和新密码重新登录；密码对／OTP只留RAM，原责任和白名单结果入Room，unknown／pending暂停旧家族业务 |
 | 联系人 | 搜索、添加；只展示本人收到的 pending 申请，显示当前申请人并接受／拒绝；本人关系详情支持删除、拉黑／解黑及显式重新开放本人入站申请，解黑不会自动重开 |
 | 会话与群 | 单聊／建群、成员UUID分页、群名、加人、按原 membershipGeneration 移除／退群；转让统一走新治理入口，冻结actor与target两套代际，不调用旧ownerId PATCH；只读群禁新写，权限仍由后端重验 |
@@ -49,10 +49,12 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、构建与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
+部署就绪后通过 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 把本轮公开 `frontend-build.json` 传给 Gradle。`JOBS_IM_FRONTEND_PUBLIC_CA_FILE` 可为 Debug 联调包提供初始公开 CA，用户仍须核对指纹并确认。Release 的构建配置中无此 CA。无有效收据时，正常构建在编译前停止。独立开发与隔离测试可显式使用 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1`。
+
 源码锁使用 AGP `9.3.1`、Gradle `9.5.0`、Kotlin Compose Compiler `2.4.20`、Compose BOM `2026.09.00`、Room `2.8.5` 与 sqlite-bundled `2.7.1`，minSdk26／target37。当前机器复用了用户级 Android SDK/API37、JDK21 和 Gradle；源码与安装包不包含 SDK。此构建锁与需求内后续目标 AGP9.4／Gradle9.6分别记录，不能称已验同版。
 
 ```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest
+JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" ./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
 Android Studio 打开本目录，选择已准备的 API26+ 设备或模拟器。SDK 从 `ANDROID_HOME`／`ANDROID_SDK_ROOT` 或 IDE 的本机配置取得；不要把本机路径提交至源码。Gradle 下载缓存位于用户级目录，`.gradle/` 是工具必要的本工程元数据，`app/build/` 为可再生产物；测试入口会把 APK 导出到 `Dist/JobsIM-debug.apk`。

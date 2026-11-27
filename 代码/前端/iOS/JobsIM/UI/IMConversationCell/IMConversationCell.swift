@@ -17,26 +17,121 @@ import SnapKit
 @MainActor
 final class IMConversationCell: UITableViewCell {
 
-    private lazy var avatar = IMAvatarView.make()
+    static let messageListReuseIdentifier = "messageConversation"
+    static let archiveRowID = "archive.folder"
+    static let hiddenRowID = "hidden.folder"
+
+    static func isFolder(_ id: String) -> Bool {
+        return id == archiveRowID || id == hiddenRowID
+    }
+
+    private lazy var avatar = IMAvatarView.make(pointSize: usesMessageLayout ? 48 : 54)
     private lazy var name = IMUI.label("", style: .headline)
     private lazy var summary = IMUI.label("", style: .subheadline, color: IMUI.secondary)
     private lazy var meta = IMUI.label("", style: .caption1, color: IMUI.secondary)
-    private lazy var badge = IMUI.label("", style: .caption1, color: JobsCor.white)
+    private lazy var badge = usesMessageLayout ? IMUnreadCountBadge() : IMUnreadCountBadge(fill: IMUI.greenFill)
+    private var contactAvatarLeading: Constraint?
+    private var contactMetaTrailing: Constraint?
+    private lazy var folderIcon = UIImageView.jobsMake { view in
+        view
+            .byImage("archivebox.fill".sysImg(pointSize: 20))
+            .byTintColor(IMUI.green)
+            .byContentMode(.center)
+            .byBackgroundColor(IMUI.selection)
+            .byCornerRadius(6)
+            .byHidden(true)
+    }
+    private lazy var pinIcon = UIImageView.jobsMake { view in
+        view
+            .byImage("pin.fill".sysImg(pointSize: 12))
+            .byTintColor(IMUI.green)
+            .byContentMode(.center)
+            .byHidden(true)
+    }
+    private var usesMessageLayout: Bool {
+        return reuseIdentifier == Self.messageListReuseIdentifier
+    }
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
+        if usesMessageLayout {
+            assembleMessageRow()
+        } else {
+            assembleDefaultRow()
+        }
+    }
+
+    private func assembleMessageRow() {
+        byIMThemeBackground(normal: IMUI.conversationCanvas, selected: IMUI.selection)
+        avatar
+            .byBackgroundColor(IMUI.panel)
+            .byAddTo(contentView) { make in
+                make.leading.equalToSuperview().inset(8)
+                make.centerY.equalToSuperview()
+                make.width.height.equalTo(48)
+                make.top.greaterThanOrEqualToSuperview().inset(12)
+            }
+        folderIcon.byAddTo(contentView) { make in
+            make.edges.equalTo(self.avatar)
+        }
+        meta
+            .byNumberOfLines(1)
+            .byAddTo(contentView) { make in
+                make.trailing.equalToSuperview().inset(16)
+            }
+        meta.setContentCompressionResistancePriority(.required, for: .horizontal)
+        name
+            .byNumberOfLines(1)
+            .byLineBreakMode(.byTruncatingTail)
+            .byAddTo(contentView) { make in
+                make.leading.equalTo(self.avatar.snp.trailing).offset(12)
+                make.trailing.lessThanOrEqualTo(self.meta.snp.leading).offset(-8)
+                make.top.equalToSuperview().inset(12)
+                make.firstBaseline.equalTo(self.meta.snp.firstBaseline)
+            }
+        let previewText = summary.byNumberOfLines(1).byLineBreakMode(.byTruncatingTail)
+        let preview = UIStackView.jobsMake { stack in
+            stack
+                .byAlignment(.center)
+                .bySpacing(8)
+                .byAddArrangedSubviews([previewText, pinIcon])
+        }
+        pinIcon.snp.makeConstraints { make in
+            make.width.height.equalTo(18).priority(999)
+        }
+        badge.byAddTo(contentView) { make in
+            make.leading.equalTo(self.avatar).offset(-3)
+            make.top.equalTo(self.avatar).offset(-6)
+        }
+        preview.byAddTo(contentView) { make in
+            make.leading.equalTo(self.name)
+            make.trailing.equalTo(self.meta)
+            make.top.equalTo(self.name.snp.bottom).offset(4)
+            make.bottom.lessThanOrEqualToSuperview().inset(12)
+        }
+        UIView.jobsMake { line in
+            line
+                .byBackgroundColor(IMUI.separator)
+                .byAddTo(contentView) { make in
+                    make.leading.equalTo(self.name)
+                    make.trailing.bottom.equalToSuperview()
+                    make.height.equalTo(0.5)
+                }
+        }
+    }
+
+    private func assembleDefaultRow() {
         byBackgroundColor(IMUI.background)
         avatar
             .byBackgroundColor(IMUI.panel)
-            .byCornerRadius(22)
             .byClipsToBounds(true)
             .byAddTo(contentView) { [unowned self] make in
-                make.leading.equalToSuperview().inset(24)
+                contactAvatarLeading = make.leading.equalToSuperview().offset(24).constraint
                 make.centerY.equalToSuperview()
                 make.width.height.equalTo(54)
             }
         meta.byAddTo(contentView) { [unowned self] make in
-            make.trailing.equalToSuperview().inset(24)
+            contactMetaTrailing = make.trailing.equalToSuperview().offset(-24).constraint
             make.top.equalToSuperview().inset(20)
         }
         name.byAddTo(contentView) { [unowned self] make in
@@ -52,39 +147,67 @@ final class IMConversationCell: UITableViewCell {
                 make.top.equalTo(name.snp.bottom).offset(7)
                 make.bottom.equalToSuperview().inset(18).priority(999)
             }
-        badge
-            .byBackgroundColor(IMUI.greenFill)
-            .byTextAlignment(.center)
-            .byCornerRadius(10)
-            .byClipsToBounds(true)
-            .byAddTo(contentView) { [unowned self] make in
-                make.trailing.equalTo(meta)
-                make.top.equalTo(meta.snp.bottom).offset(10)
-                make.width.greaterThanOrEqualTo(20)
-                make.height.equalTo(20)
-            }
+        badge.byAddTo(contentView) { [unowned self] make in
+            make.trailing.equalTo(meta)
+            make.top.equalTo(meta.snp.bottom).offset(10)
+        }
+    }
+
+    func setContactInsets(leading: CGFloat, trailing: CGFloat) {
+        contactAvatarLeading?.update(offset: leading)
+        contactMetaTrailing?.update(offset: -trailing)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is unavailable")
     }
 
-    func configure(_ item: IMJSON) {
+    func configure(_ item: IMJSON, avatarProfile: IMJSON? = nil, contactSignature: Bool = false,
+                   draft: String = "") {
         accessibilityIdentifier = "conversation." + item["id"].text
         let title = item.firstText("title", "displayName", "username", "text")
         name.byText(title)
-        avatar.show(item)
+        let id = item["id"].text
+        let isFolder = usesMessageLayout && Self.isFolder(id)
+        let isPinned = usesMessageLayout && item["personalView"]["pinnedRank"] != .null
+        if usesMessageLayout {
+            if isFolder {
+                folderIcon.byImage((id == Self.archiveRowID ? "archivebox" : "eye.slash").sysImg)
+            }
+            folderIcon.byHidden(!isFolder)
+            avatar.byHidden(isFolder)
+            pinIcon.byHidden(!isPinned)
+        }
+        if !isFolder {
+            avatar.show(avatarProfile ?? item)
+        }
         let preview =
             item["lastMessage"].text.isEmpty ? item["lastMessage"]["text"].text : item["lastMessage"].text
-        summary.byText(preview.isEmpty ? item.firstText("username", "kind", "text") : preview)
-        let unread = item["unreadCount"].text
-        badge
-            .byText(unread)
-            .byHidden(unread.isEmpty || unread == "0")
+        var subtitle = preview.isEmpty ? item.firstText("username", "kind", "text") : preview
+        if contactSignature {
+            subtitle = item["signature"].text
+        } else if !draft.isEmpty, usesMessageLayout {
+            subtitle = IMStrings.text("conversationListDraftPrefix") + " " + draft
+        }
+        summary.byText(subtitle)
+            .byTextColor(draft.isEmpty ? IMUI.secondary : JobsCor.systemRed)
+        if usesMessageLayout {
+            badge.show(count: Self.unreadCount(item))
+        } else {
+            badge.show(text: item["unreadCount"].text)
+        }
         meta.byText(
             item["updatedAt"].text.count >= 16 ? String(item["updatedAt"].text.dropFirst(11).prefix(5)) : "")
-        accessibilityLabel = [title, summary.text, meta.text].compactMap {
-            $0
-        }.joined(separator: ", ")
+        let pinLabel = isPinned ? IMStrings.text("pinnedConversation") : ""
+        let unreadLabel = usesMessageLayout && !badge.isHidden ? badge.accessibilityLabel ?? "" : ""
+        accessibilityLabel = [title, summary.text ?? "", meta.text ?? "", pinLabel, unreadLabel]
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+    }
+
+    static func unreadCount(_ item: IMJSON) -> Int {
+        let value = item["unreadCount"].text
+        let count = Int(value.hasPrefix("~") ? String(value.dropFirst()) : value) ?? 0
+        return max(0, count, value == "•" || item["personalView"]["manualUnread"] == .bool(true) ? 1 : 0)
     }
 }

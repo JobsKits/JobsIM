@@ -17,6 +17,8 @@ export type DurableSyncOptions = {
   binding: SyncIdentity;
   request: <T>(path: string, options?: RequestInit, timeout?: number) => Promise<T>;
   isCurrent: () => boolean;
+  signal?: AbortSignal;
+  isTransportFailure?: (error: unknown) => boolean;
   materialize: SyncMaterializer;
   reconcileOutbox?: (candidates: readonly Message[]) => Promise<OutboxProof[]>;
   onRestriction?: (reason: string) => void;
@@ -156,12 +158,12 @@ export function runDurableSync(options: DurableSyncOptions): Promise<DurableSync
   if (existing?.isCurrent()) return existing.promise;
   const promise = (async () => {
     if (!navigator.locks) throw new SyncProtocolError("SYNC_LOCK_UNAVAILABLE");
-    return navigator.locks.request("jobsim-sync|" + options.namespace, async () => {
+    return navigator.locks.request("jobsim-sync|" + options.namespace, { signal: options.signal }, async () => {
       assertCurrent(options);
       try { return await run(options); }
       catch (error) {
         const code = codeOf(error);
-        if (options.isCurrent()) {
+        if (options.isCurrent() && !options.isTransportFailure?.(error)) {
           try { await restrictSyncProjection(options.namespace, options.binding, code, options.isCurrent, obsoleteCodes.has(code)); }
           catch { /* Keep the original protocol failure; the UI must still hide cloud content. */ }
           options.onRestriction?.(code);

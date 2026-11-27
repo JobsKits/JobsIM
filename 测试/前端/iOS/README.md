@@ -9,8 +9,10 @@
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
 - [一、可执行测试](#native-tests)
+  - [1.1、部署地址文件选择器夹具](#deployment-address-import-fixture)
+  - [1.2、头像相册夹具](#avatar-photo-library-fixture)
 - [二、证据与边界](#native-results)
-- [三、当前纵向闭环验证](#jobs-toc-heading-4)
+- [三、当前纵向闭环验证](#jobs-toc-heading-6)
 - [四、头像、文件选择器与普通本地副本](#native-completion-round)
 - [五、原始发送准入与冻结](#send-admission-regression)
 - [六、搜索收藏、结构化提及与群公告](#native-search-interactions)
@@ -18,7 +20,7 @@
 - [八、认证刷新与家族隔离](#native-auth-refresh-build)
 - [九、权威快照与增量验证检查点](#native-authoritative-sync-build)
 - [十、本人状态原生界面续写](#personal-state-native)
-- [十一、正式本人数据导出源码](#jobs-toc-heading-12)
+- [十一、正式本人数据导出源码](#jobs-toc-heading-14)
 
 </details>
 <!-- jobs-toc:end -->
@@ -54,6 +56,31 @@ ruby 代码/前端/iOS/Scripts/Build.rb --test <模拟器UUID>
 
 基础旧证据使用JobsIM Native；当前严格信任测试使用全新的JobsIM Instance Trust模拟器，不能预装测试CA到设备系统信任。真实HTTPS测试需要本轮Go实例在`https://127.0.0.1:8443`就绪，其公开CA／server证书位于[Fixtures](./Fixtures)，固定指纹来源于受控实例。原生测试显式导入应用内实例配置；普通系统信任客户端必须拒绝该本地CA，不关闭TLS、不安装设备或Mac全局CA。更新测试实例CA须同步公开fixture和指纹断言，不复制私钥。测试用户名／密码运行时随机生成，不放入启动参数、源码常量或日志。UI测试通过Debug专用非秘密标记让App内部生成密码，避免XCTest的typeText活动回显；仍走真实注册及Keychain。系统“保存密码”浮窗正常关闭后重启App验证凭据恢复，首次注册后即时可访问性不据此判为通过。
 
+### 1.1、<span id="deployment-address-import-fixture">部署地址文件选择器夹具</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+> 在隔离模拟器安装 JobsIM 测试构建。进入该模拟器的 `data/Containers/Shared/AppGroup/`，找到元数据 `MCMMetadataIdentifier` 为 `group.com.apple.FileProvider.LocalStorage` 的目录。把以下文件放到其中的 `File Provider Storage/`，运行测试前在模拟器「文件 → 我的 iPhone」确认可选。
+
+| 文件 | 内容 |
+| --- | --- |
+| `JobsIM-Address-First.json` | `{"url":"https://192.0.2.11:9443"}` |
+| `JobsIM-Address-Invalid.json` | `{"url":"http://192.0.2.99:9443"}` |
+| `JobsIM-Address-Second.json` | `{"url":"https://192.0.2.12:10443"}` |
+
+运行 [IMUITests](./UI/IMUITests.swift) 的 `testDeploymentAddressImportReadsEachReceiptAndPreservesBinding`。测试经系统文件选择器检查两次导入、非法地址后保留草稿，以及重新打开时恢复原已存地址。夹具使用合成地址，只验证表单状态。
+
+### 1.2、<span id="avatar-photo-library-fixture">头像相册夹具</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+从仓库根向隔离模拟器导入带固定时间的 [JobsIM AppIcon](../../../代码/前端/iOS/JobsIM/Resource/Assets.xcassets/AppIcon.appiconset/AppIcon.png)。测试通过拍摄时间与模拟器内置图片区分，并且只选中唯一符合的图片。
+
+```sh
+fixture_dir="$(mktemp -d)"
+cp 代码/前端/iOS/JobsIM/Resource/Assets.xcassets/AppIcon.appiconset/AppIcon.png "$fixture_dir/JobsIM-Avatar-Picker.png"
+xcrun SetFile -d '09/24/2024 12:34:00' -m '09/24/2024 12:34:00' "$fixture_dir/JobsIM-Avatar-Picker.png"
+xcrun simctl addmedia <模拟器UUID> "$fixture_dir/JobsIM-Avatar-Picker.png"
+```
+
+[头像相册测试](./UI/IMUITests.swift)的 `testDemoAvatarPhotoLibraryPermissionAndSelection` 使用首次授权状态，覆盖从个人中心头像进入设置、相册权限、原生照片选择和返回个人中心。`testAvatarPickerAuthenticatedListsAndCurrentDeviceRevocation` 使用同一相册夹具，另需已登录的 HTTPS 测试档案，以验证头像发布。
+
 ## 二、<span id="native-results">证据与边界</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 2026-11-15，Xcode 27.2／iOS 27.2 独立JobsIM Native模拟器完成完整测试：7项SQLite／游标测试、1项真实M4A HTTPS测试、2项原生UI测试，共10项通过。完整结果为`代码/前端/iOS/build/DerivedData/Logs/Test/Test-JobsIM-2026.11.15_00-02-41-+0800.xcresult`。随后将演示发送文案改为每轮唯一串并断言isHittable，修正发送后滚至最新，单独复核发送可见性、重启持久化和外观语言切换仍通过，排除旧气泡／不可见节点匹配造成假阳性；复核结果为`Test-JobsIM-2026.11.15_00-09-10-+0800.xcresult`。系统构造审计39个自有Swift文件，调用方issues=0；十语各79个文案键一致，Pods两份Ruby引用各唯一且类型正确。
@@ -66,7 +93,7 @@ ruby 代码/前端/iOS/Scripts/Build.rb --test <模拟器UUID>
 
 本组不证明真机麦克风／相机、厂商推送、端侧云清理资格ACK、全量同步／备份恢复、全部I能力或全十语设备组合通过。执行结果以实际日志为准，未执行或失败项如实保留。已保留AVAudioSession同步激活的主线程性能诊断，后续应改为兼容目标系统的异步激活流程；模拟器媒体测试不据此证明真机性能。
 
-## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、当前纵向闭环验证</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-6" data-jobs-toc="v2">三、当前纵向闭环验证</span><!-- jobs-toc:heading-end -->
 
 2026-11-15，新建JobsIM Instance Trust（iOS 27.2）且不安装系统root，完整18/18通过；随后补发送清空顺序与只读保护，定向4/4通过，其中2项新增，因此覆盖20个不同测试，不是同一轮20项运行。前一轮10/10及唯一消息证据完整保留。
 
@@ -164,7 +191,7 @@ Debug测试选择参数`--ui-test-profile picker|governance`只选择测试先�
 
 新增[本人状态反例](./IMPersonalStateTests.swift)，原9项随21同步共30本地已通过；当前另加公开UI档案跨进程交接反例，新增后的31项目标已随10导出共41同轮本地通过。真实业务2项已通过，完整UI失败和六家族收尾分别保留，见[分轮证据](../../../项目相关报告/测试/前端/iOS/20261116-S2原生界面/README.md)。不修改原S2报告或第三方，不以旧包证明新源。
 
-## <span id="jobs-toc-heading-12" data-jobs-toc="v2">十一、正式本人数据导出源码</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-14" data-jobs-toc="v2">十一、正式本人数据导出源码</span><!-- jobs-toc:heading-end -->
 
 [IMDataExportTests](./IMDataExportTests.swift)10项覆盖原体摘要、SQLite CAS／新连接、未知只查／明确同体重试、能力撤回、迟到身份、短票、完整ZIP／ZIP64及坏目录。已随App89e02736／test94a1cbb8完整build-for-testing通过，31原S2＋10导出共41方法已原生本地执行通过、0失败／跳过，仅使用既有自有sim，结束已正常关闭。123输入／包归档SHA核齐，Swift6隔离首fail保留。本轮使用同一[包装器](./personal_state.py/README.md)按已封Build精确执行，未重编或覆盖旧Products，新原始结果单独归[中央报告](../../../项目相关报告/测试/前端/iOS/20261116-正式本人导出/README.md)。本轮无API／新账号，不重用旧包追认。
 

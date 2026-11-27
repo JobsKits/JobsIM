@@ -183,6 +183,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         return ReceiptService(getApplication(),liveDb,i,{api()}){owned()&&receiptAutomaticCurrent()&&ownerTag()==tag&&receiptAutoIdentity?.let{MigrationStore.samePrincipal(it,i)}==true}
     }
     private var polling = false
+    private var foregroundPoll: Job? = null
+    private val foregroundPull = Mutex()
     private var notifySince = System.currentTimeMillis()
     private var peopleQuery = ""
     private var draftRevision = 0L
@@ -363,20 +365,38 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             loadAuthenticationState()
             if (deployment.isNotBlank())
                 runCatching { restoreSession() }.onFailure { if (it is Exception) showFailure(it) }
+            startForegroundPolling(immediately = false)
+        }
+    }
+
+    private fun startForegroundPolling(immediately: Boolean = true) {
+        if (!foreground || foregroundPoll?.isActive == true) return
+        foregroundPoll = viewModelScope.launch {
+            if (!immediately) delay(5000)
             while (isActive) {
+                pollForegroundSession()
                 delay(5000)
-                if (!busy && !polling && !migrationsVisible && !demo && token.isNotBlank() && !passwordChanges.blocked(sessions.session?.familyId.orEmpty()) && !ownDeletions.blocked(sessions.session?.familyId.orEmpty())) {
-                    polling = true
-                    val stamp = generation
-                    try {
-                        reload()
-                    } catch (e: Exception) {
-                        if (stamp == generation) showFailure(e)
-                    } finally {
-                        polling = false
-                    }
-                }
             }
+        }
+    }
+
+    private suspend fun pollForegroundSession() = foregroundPull.withLock {
+        val family = sessions.session?.familyId.orEmpty()
+        if (!foreground || busy || polling || migrationsVisible || demo || token.isBlank() ||
+            passwordChanges.blocked(family) || ownDeletions.blocked(family)
+        ) return@withLock
+
+        polling = true
+        val stamp = generation
+        try {
+            reload()
+            if (stamp == generation && foreground) offline = false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (stamp == generation && foreground) showFailure(e)
+        } finally {
+            polling = false
         }
     }
 
@@ -533,8 +553,20 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         catch (error: Exception) { showFailure(error) }
     }
 
+    internal fun serverAddressHistory(): List<String> = runCatching {
+        val history = JSONArray(preferences.getString("serverAddressHistory", "[]"))
+        buildList {
+            for (index in 0 until history.length()) {
+                val address = history.optString(index)
+                val origin = runCatching { DeploymentAddressImport.connectionDraft(address) }.getOrNull()
+                if (address == origin && address !in this) add(address)
+                if (size == 8) break
+            }
+        }
+    }.getOrDefault(emptyList())
+
     fun connect(address: String, expected: String, ca: ByteArray?, confirmed: () -> Unit) = job {
-        val base = Isolation.endpoint(address)
+        val base = DeploymentAddressImport.connectionDraft(address)
         val result = Api(base, ca = ca).request("/bootstrap")
         val identity = result.getString("deploymentId")
         require(expected.isNotBlank() && expected == identity) { "DEPLOYMENT_MISMATCH" }
@@ -554,6 +586,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         preferences
             .edit()
             .putString("url", base)
+            .putString("serverAddressHistory", JSONArray((listOf(base) + serverAddressHistory()).distinct().take(8)).toString())
             .putString("deployment", identity)
             .putString("profile", profile)
             .putString("restoreEpoch", restoreEpoch)
@@ -1125,22 +1158,18 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     }
 
     fun onForeground(value: Boolean) {
+        if (foreground == value) return
         foreground = value
-        if(!value)receiptAutomatic.stop()
-        if (!value) voiceUploadWork?.cancel()
+        if (!value) {
+            foregroundPoll?.cancel()
+            foregroundPoll = null
+            receiptAutomatic.stop()
+            voiceUploadWork?.cancel()
+        }
         clearForwardApprovals()
         for (i in messages.indices) if (messages[i].forwarded)
             messages[i] = Forwarding.hidden(messages[i])
-        if (value && !demo && token.isNotBlank())
-            viewModelScope.launch {
-                val stamp = generation
-                try {
-                    verifyEpoch()
-                    selected?.let { loadMessages(it) }
-                } catch (e: Exception) {
-                    if (generation == stamp) showFailure(e)
-                }
-            }
+        if (value) startForegroundPolling()
     }
 
     fun consumeFocus(id: String) {

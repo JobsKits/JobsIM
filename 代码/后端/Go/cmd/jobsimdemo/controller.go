@@ -243,16 +243,12 @@ func (c *demoController) start() {
 }
 
 func (c *demoController) startFixed() error {
-	environment, err := c.host.env()
-	if err != nil {
-		return err
-	}
 	log, err := os.OpenFile(filepath.Join(c.host.control, "Logs", "runtime.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
 	}
 	command := exec.Command("/bin/zsh", c.host.script(), "demo-run", "--yes", "--mode", "server", "--state", c.host.instance)
-	command.Env = environment
+	command.Env = c.host.env()
 	command.Stdout = log
 	command.Stderr = log
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

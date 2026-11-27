@@ -20,6 +20,19 @@ const fs = require("fs"),
   try {
     await page.goto(process.env.JOBSIM_WEB_URL || "http://127.0.0.1:5178");
     await page.getByRole("button", { name: "发送", exact: true }).waitFor();
+    const currentPage = new URL(page.url());
+    await page.locator(".sidebar-footer").getByRole("button", { name: "连接服务器", exact: true }).click();
+    const connection = page.getByRole("dialog", { name: "连接服务器", exact: true });
+    const server = connection.getByRole("textbox", { name: "服务器地址", exact: true });
+    assert.equal(
+      await server.inputValue(),
+      currentPage.protocol === "https:" ? currentPage.origin : "https://127.0.0.1:9443",
+    );
+    await server.fill("https://jobsim.example");
+    assert.equal(await server.inputValue(), "https://jobsim.example");
+    assert.equal(page.url(), currentPage.href);
+    await server.press("Escape");
+    await connection.waitFor({ state: "hidden" });
     await page.evaluate(async () => {
       const store = await import("/Src/storage.ts");
       const { demoSpace } = await import("/Src/demo.ts");

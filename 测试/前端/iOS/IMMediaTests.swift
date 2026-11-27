@@ -11,10 +11,50 @@ import XCTest
 
 import JobsIMCore
 import JobsIMTransport
+import JobsVoicePlayback
 @testable import JobsIM
 
 @MainActor
 final class IMMediaTests: XCTestCase {
+
+    func testCancelledVoiceStartupCannotStopReplacementPlayback() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".caf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await Task.detached {
+            guard let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1),
+                  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 64_000),
+                  let samples = buffer.floatChannelData?[0] else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            buffer.frameLength = buffer.frameCapacity
+            for frame in 0..<Int(buffer.frameLength) {
+                samples[frame] = 0
+            }
+            let audio = try AVAudioFile(forWriting: file, settings: format.settings)
+            try audio.write(from: buffer)
+        }.value
+        let player = JobsVoicePlayback()
+        defer { player.stop() }
+
+        let previous = Task { try await player.play(file, id: "cancelled") }
+        await Task.yield()
+        previous.cancel()
+        player.stop()
+
+        let replacement = expectation(description: "Replacement voice starts")
+        replacement.assertForOverFulfill = false
+        player.onChange = { state in
+            XCTAssertNotEqual(state?.id, "cancelled")
+            if state?.id == "replacement", state?.isPlaying == true {
+                replacement.fulfill()
+            }
+        }
+        try await player.play(file, id: "replacement", from: 0.25)
+        _ = await previous.result
+        await fulfillment(of: [replacement], timeout: 4)
+        XCTAssertEqual(player.state?.id, "replacement")
+        XCTAssertGreaterThanOrEqual(player.state?.elapsed ?? 0, 1)
+    }
 
     func testRealNativeM4AUploadBindDownloadAndPlayback() async throws {
         let client = try IMIntegrationFixture.client()
@@ -42,18 +82,22 @@ final class IMMediaTests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let original = directory.appendingPathComponent("NativeRecorded.m4a")
         let downloaded = directory.appendingPathComponent("NativeDownloaded.m4a")
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-        try session.setActive(true)
+        let owner = UUID()
         defer {
-            try? session.setActive(false)
+            JobsVoicePlayback.deactivateRecording(owner)
         }
-        let recorder = try AVAudioRecorder.make(url: original)
-        XCTAssertTrue(recorder.record(forDuration: 1.5))
+        try await JobsVoicePlayback.activateRecording(owner)
+        try? FileManager.default.removeItem(at: original)
+        try await JobsVoicePlayback.startRecording(owner, to: original) { file in
+            return try AVAudioRecorder.make(url: file)
+        }
         try await Task.sleep(for: .seconds(1.8))
-        recorder.stop()
-        let audio = try AVAudioFile(forReading: original)
-        XCTAssertGreaterThan(audio.length, 0)
+        let recordedDuration = await withCheckedContinuation { continuation in
+            JobsVoicePlayback.finishRecording(owner) { duration in
+                continuation.resume(returning: duration)
+            }
+        }
+        XCTAssertGreaterThan(recordedDuration, 1)
         let originalBytes = try Data(contentsOf: original)
         XCTAssertGreaterThan(originalBytes.count, 512)
         let media = try await client.upload(original, mimeType: "audio/mp4", token: token)
@@ -77,12 +121,12 @@ final class IMMediaTests: XCTestCase {
         _ = try await client.download(media["id"].text, to: downloaded, token: token)
         let received = try Data(contentsOf: downloaded)
         XCTAssertEqual(SHA256.hash(data: received), SHA256.hash(data: originalBytes))
-        let player = try AVAudioPlayer(contentsOf: downloaded)
-        XCTAssertGreaterThan(player.duration, 1)
-        XCTAssertTrue(player.prepareToPlay())
-        XCTAssertTrue(player.play())
+        let player = JobsVoicePlayback()
+        defer { player.stop() }
+        try await player.play(downloaded, id: message["id"].text)
         try await Task.sleep(for: .milliseconds(150))
-        XCTAssertTrue(player.isPlaying)
+        XCTAssertGreaterThan(player.state?.duration ?? 0, 1)
+        XCTAssertEqual(player.state?.isPlaying, true)
         player.stop()
         _ = try await client.request("auth/logout", method: "POST", token: token)
     }

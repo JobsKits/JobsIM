@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 71;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -107,11 +107,10 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		927E8B48E2AAE84DF2464E9D /* Exceptions for "JobsIM" folder in "JobsIM" target */ = {
+		927E8B48E2AAE84DF2464E9D /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Resource/Info.plist,
-				Resource/Simulator.entitlements,
 				UI/IMAuthSettingsVC/README.md,
 				UI/IMAuthVC/README.md,
 				UI/IMChatVC/README.md,
@@ -123,18 +122,7 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		3FB4A8B0216F067801050990 /* JobsIM */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				927E8B48E2AAE84DF2464E9D /* Exceptions for "JobsIM" folder in "JobsIM" target */,
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = JobsIM;
-			sourceTree = "<group>";
-		};
+		3FB4A8B0216F067801050990 /* JobsIM */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (927E8B48E2AAE84DF2464E9D /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = JobsIM; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -170,6 +158,12 @@
 		4A6F2E21A3C4DF5F80C95319 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				66E31261B88BCA66028F727D /* Avatar.data */,
+				A55631C7453B74BB5D0B0184 /* IntegrationCA.pem */,
+				076FB502E18BD2C07D8DC9E0 /* IntegrationServer.pem */,
+				9C71157A9D163B0851D1FC06 /* NativeVideo.data */,
+				6840B5040703665C1B5C803C /* AuthRefreshPublic.json */,
+				C81B56E07B9F83F30B160CB9 /* SelfStatePublic.json */,
 				47E7E73E71A557860020D7DD /* IMCompletionTests.swift */,
 				A5DFDFDF23EC7C780900D001 /* IMIntegrationFixture.swift */,
 				236E1164078996A390CA903B /* IMLifecycleTests.swift */,
@@ -178,17 +172,12 @@
 				E49A1F78870DC5BD5CD5152C /* IMSendAdmissionTests.swift */,
 				532FF1D1CDD1F86E2C91D29A /* IMSessionTests.swift */,
 				BDC2AD1394644F77C9EB1E88 /* IMStorageTests.swift */,
-				66E31261B88BCA66028F727D /* Avatar.data */,
-				A55631C7453B74BB5D0B0184 /* IntegrationCA.pem */,
-				076FB502E18BD2C07D8DC9E0 /* IntegrationServer.pem */,
-				9C71157A9D163B0851D1FC06 /* NativeVideo.data */,
 				D56F29A99856FF3C40C7D7E5 /* IMMessageListTests.swift */,
 				FD1A4B7B796DAFDB0F3EB48D /* IMForwardTests.swift */,
 				DEEF2DB97342F0BEFDB3CF03 /* IMAuthCredentialTests.swift */,
 				79CECCE9CF579B9A15DA51EE /* IMAuthCoordinatorTests.swift */,
 				AAB016A016A016A016A01613 /* IMAuthoritativeSyncTests.swift */,
 				7556B7EB0E5C962AE538080D /* IMAuthRefreshIntegrationTests.swift */,
-				6840B5040703665C1B5C803C /* AuthRefreshPublic.json */,
 				F25678F6DFA97490C963E243 /* IMPersonalStateTests.swift */,
 				C7E4E37675154203BE68557B /* IMDataExportTests.swift */,
 				F043BCD4226518AE60AAB64F /* IMMigrationServiceTests.swift */,
@@ -196,7 +185,6 @@
 				4E328C198779F8AC95590C86 /* IMReceiptStorageTests.swift */,
 				B61F154A7FB4C96796408CE5 /* IMMigrationTests.swift */,
 				D99457091227A3FA87002687 /* IMSelfStateIntegrationTests.swift */,
-				C81B56E07B9F83F30B160CB9 /* SelfStatePublic.json */,
 				6F432F84EF10870C53E588A8 /* IMRememberedLoginTests.swift */,
 			);
 			name = Tests;
@@ -256,12 +244,12 @@
 		D1A16031573DA947125579D3 = {
 			isa = PBXGroup;
 			children = (
+				3FB4A8B0216F067801050990 /* JobsIM */,
 				B5BE45EDC8F7ABD9FBB59FD3 /* Products */,
 				C0ABF0BBCB7B9A94D6197EC0 /* Frameworks */,
 				4A6F2E21A3C4DF5F80C95319 /* Tests */,
 				A6BD32342D70DCCF73E825E6 /* UITests */,
 				AA07F25ED9DC8B702AF42437 /* Pods */,
-				3FB4A8B0216F067801050990 /* JobsIM */,
 			);
 			sourceTree = "<group>";
 		};
@@ -292,6 +280,7 @@
 			buildConfigurationList = C6A005525F75737EEF5C13FE /* Build configuration list for PBXNativeTarget "JobsIM" */;
 			buildPhases = (
 				36EF6E7D1678BF25CDCBCB61 /* [CP] Check Pods Manifest.lock */,
+				13DA2DBEF28D47A37913B4EF /* JobsIM Deployment Input */,
 				B51CC091EFBDD2B94EA03C81 /* Sources */,
 				C1A34D7790DDE65FD819FAD5 /* Frameworks */,
 				68C0F709E0A93061549975EB /* Resources */,
@@ -423,6 +412,21 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
+		13DA2DBEF28D47A37913B4EF /* JobsIM Deployment Input */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "JobsIM Deployment Input";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/usr/bin/ruby \"$SRCROOT/Scripts/EmbedDeployment.rb\"";
+		};
 		36EF6E7D1678BF25CDCBCB61 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -450,9 +454,13 @@
 			buildActionMask = 2147483647;
 			files = (
 			);
+			inputFileListPaths = (
+			);
 			inputPaths = (
 			);
 			name = "[CP] Copy Pods Resources";
+			outputFileListPaths = (
+			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;

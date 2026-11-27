@@ -63,7 +63,7 @@ final class IMPasswordChangeVC: IMBaseVC {
     }
 
     init(username: String, verificationOnly: Bool = false) {
-        self.username = username.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         self.verificationOnly = verificationOnly
         super.init(nibName: nil, bundle: nil)
     }

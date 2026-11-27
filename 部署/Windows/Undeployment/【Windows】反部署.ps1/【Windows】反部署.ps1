@@ -25,8 +25,12 @@ $DataChoice = ''
 $FzfExecutable = ''
 $QrBinary = ''
 $QrPage = ''
+$QrTerminalPresented = $false
 $Cloudflared = ''
 $AccessMode = 'loopback'
+$NgrokCaShare = $false
+$DeploymentProgress = $null
+$LanTLSDirectory = ''
 $BackendArguments = @()
 $BackendEnvironment = @{}
 $ExpectedDeploymentId = ''
@@ -59,6 +63,201 @@ $Roles=@($Services|Where-Object{$_ -ne 'governance'})
 $RoleLast=$RolePort+$Services.Count-1
 $NatsProcess=$null
 $Lock = $null
+# Keep control sequences out of redirected output and PowerShell information records.
+function Test-JobsEnterChoiceColor {
+    if ($null -ne [Environment]::GetEnvironmentVariable('NO_COLOR', 'Process') -or
+        $env:TERM -ieq 'dumb' -or
+        ($env:OS -ne 'Windows_NT' -and -not $env:TERM) -or
+        $env:PLAIN_OUTPUT -eq '1' -or $env:IS_SOURCETREE_RUNTIME -eq '1') { return $false }
+    if ($Host.Name -cne 'ConsoleHost' -or [Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
+        return $false
+    }
+    foreach ($name in [Environment]::GetEnvironmentVariables('Process').Keys) {
+        if ($name -match '^(SOURCETREE|SOURCE_TREE)') { return $false }
+    }
+    return $true
+}
+
+function Write-JobsEnterChoiceText {
+    param([Parameter(Position=0)][string]$Text, [switch]$NoNewline)
+    if (-not (Test-JobsEnterChoiceColor)) {
+        if ($Host.Name -ne 'ConsoleHost') {
+            Write-Host $Text -NoNewline:$NoNewline
+        } elseif ($NoNewline) {
+            [Console]::Write($Text)
+        } else {
+            [Console]::WriteLine($Text)
+        }
+        return
+    }
+    $capability = $Host.UI.PSObject.Properties['SupportsVirtualTerminal']
+    if ($null -ne $capability -and [bool]$capability.Value) {
+        $escape = [string][char]27
+        [Console]::Write($escape + '[1;31m' + $Text + $escape + '[0m')
+        if (-not $NoNewline) { [Console]::WriteLine() }
+    } else {
+        Write-Host $Text -ForegroundColor Red -NoNewline:$NoNewline
+    }
+}
+
+# Read-Host retains its original input mode, cancellation and result type.
+function Read-JobsEnterChoiceHost {
+    [CmdletBinding()]
+    param([Parameter(Position=0)][string]$Prompt, [switch]$AsSecureString, [switch]$MaskInput)
+    if ($Host.Name -ne 'ConsoleHost' -or -not $Prompt) {
+        return (Read-Host @PSBoundParameters)
+    }
+    Write-JobsEnterChoiceText ($Prompt + ': ') -NoNewline
+    $null = $PSBoundParameters.Remove('Prompt')
+    return (Read-Host @PSBoundParameters)
+}
+
+# Record the round total and enable native row updates only in a compatible Windows console.
+function Start-DeploymentProgress {
+    $console = $null
+    if ($IsWindows -and (Test-JobsEnterChoiceColor)) {
+        try { $console = $Host.UI.RawUI } catch { }
+    }
+    $script:DeploymentProgress = @{
+        Clock = [Diagnostics.Stopwatch]::StartNew()
+        Phase = ''
+        PhaseStart = [TimeSpan]::Zero
+        Console = $console
+        LastSecond = 0L
+        Anchor = ''
+        BufferSize = $null
+        WindowSize = $null
+        Row = -1
+        Columns = 0
+    }
+    Set-DeploymentPhase '准备部署工具'
+}
+# Announce a new stage and retain the elapsed result for the stage that just completed.
+function Set-DeploymentPhase([string]$Phase) {
+    $progress = $script:DeploymentProgress
+    if ($progress.Phase) { Write-DeploymentPhaseResult '完成' }
+    $progress.Phase = $Phase
+    $progress.PhaseStart = $progress.Clock.Elapsed
+    $progress.LastSecond = 0L
+    Write-Host ('部署阶段｜{0}｜开始' -f $Phase)
+}
+# Format the total hours without wrapping after a day.
+function Format-DeploymentElapsed([TimeSpan]$Elapsed) {
+    return '{0:00}:{1:00}:{2:00}' -f [long][math]::Floor($Elapsed.TotalHours), $Elapsed.Minutes, $Elapsed.Seconds
+}
+# Read the reserved console row only while its exact phase text and clock still match.
+function Read-DeploymentProgressLine($Progress) {
+    $ui = $Progress.Console
+    if ($ui.BufferSize -ne $Progress.BufferSize -or $ui.WindowSize -ne $Progress.WindowSize) { return }
+    $row = $Progress.Row
+    if ($row -ge $ui.CursorPosition.Y) { return }
+    $area = [Management.Automation.Host.Rectangle]::new(0,$row,$Progress.Columns-1,$row)
+    $cells = $ui.GetBufferContents($area)
+    $text = -join $(foreach ($cell in $cells) {
+        if ($cell.BufferCellType -ne [Management.Automation.Host.BufferCellType]::Trailing) { $cell.Character }
+    })
+    if ($text.TrimEnd() -ceq $Progress.Anchor) { return ,$cells }
+}
+# Reserve one row above the log cursor, then update only its elapsed-time cells.
+function Update-DeploymentProgress {
+    $progress = $script:DeploymentProgress
+    if (!$progress -or !$progress.Console) { return }
+    $elapsed = $progress.Clock.Elapsed - $progress.PhaseStart
+    $second = [long][math]::Floor($elapsed.TotalSeconds)
+    if ($second -le $progress.LastSecond) { return }
+    $progress.LastSecond = $second
+    $clock = (Format-DeploymentElapsed $elapsed).PadLeft(12)
+    $prefix = "[$clock] "
+    $description = "部署进行中｜$($progress.Phase)"
+    $line = $prefix + $description
+    $ui = $progress.Console
+    try {
+        if (!$progress.Anchor) {
+            $cursor = $ui.CursorPosition
+            $progress.BufferSize = $ui.BufferSize
+            $progress.WindowSize = $ui.WindowSize
+            $progress.Columns = $prefix.Length + 2 * $description.Length
+            if ($cursor.X -ne 0) { return }
+            if ($progress.Columns -ge $progress.WindowSize.Width -or $progress.WindowSize.Height -lt 2) {
+                $progress.Console = $null
+                return
+            }
+            $progress.Row = [math]::Min($cursor.Y,$progress.BufferSize.Height-2)
+            $probe = [Management.Automation.Host.Rectangle]::new(0,$cursor.Y,0,$cursor.Y)
+            $null = $ui.GetBufferContents($probe)
+            Write-DeploymentProgressLine $line
+            $progress.Anchor = $line
+            if (!(Read-DeploymentProgressLine $progress)) { $progress.Console = $null }
+            return
+        }
+        $existing = Read-DeploymentProgressLine $progress
+        if (!$existing) { $progress.Console = $null; return }
+        $digits = [Management.Automation.Host.BufferCell[,]]::new(1,$clock.Length)
+        for ($index=0; $index -lt $clock.Length; $index++) {
+            $cell = $existing[0,($index+1)]
+            $cell.Character = $clock[$index]
+            $digits[0,$index] = $cell
+        }
+        $ui.SetBufferContents([Management.Automation.Host.Coordinates]::new(1,$progress.Row),$digits)
+        $progress.Anchor = $line
+    } catch { $progress.Console = $null }
+}
+# Use stdout directly for the one reserved line so transient frames stay out of PowerShell streams.
+function Write-DeploymentProgressLine([string]$Line) {
+    [Console]::WriteLine($Line)
+}
+# Erase only the owned timer row, leaving the active log cursor and real output intact.
+function Clear-DeploymentProgress {
+    $progress = $script:DeploymentProgress
+    if (!$progress -or !$progress.Console -or !$progress.Anchor) { return }
+    try {
+        $existing = Read-DeploymentProgressLine $progress
+        if (!$existing) { $progress.Console = $null; return }
+        $cell = $existing[0,0]
+        $cell.Character = ' '
+        $area = [Management.Automation.Host.Rectangle]::new(0,$progress.Row,$Progress.Columns-1,$progress.Row)
+        $progress.Console.SetBufferContents($area,$cell)
+    } catch { $progress.Console = $null }
+    finally { $progress.Anchor = '' }
+}
+# Clear the dynamic line before recording the stage outcome and its elapsed time.
+function Write-DeploymentPhaseResult([string]$Result) {
+    Clear-DeploymentProgress
+    $progress = $script:DeploymentProgress
+    $elapsed = $progress.Clock.Elapsed - $progress.PhaseStart
+    Write-Host ('部署阶段｜{0}｜{1}，用时 {2}' -f $progress.Phase, $Result, (Format-DeploymentElapsed $elapsed))
+}
+# Print the final stage outcome and total for the deploy round.
+function Complete-DeploymentProgress([string]$Result) {
+    $progress = $script:DeploymentProgress
+    $progress.Clock.Stop()
+    $stageResult = if ($Result -eq '部署就绪') { '完成' } else { $Result }
+    Write-DeploymentPhaseResult $stageResult
+    $script:DeploymentProgress = $null
+    Write-Host ('{0}｜总耗时 {1}' -f $Result, (Format-DeploymentElapsed $progress.Clock.Elapsed))
+}
+# Preserve the original process deadline while giving long captured probes a chance to redraw.
+function Wait-DeploymentProcess([Diagnostics.Process]$Process,[int]$Milliseconds) {
+    if (!$script:DeploymentProgress -or !$script:DeploymentProgress.Console) { return $Process.WaitForExit($Milliseconds) }
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $remaining = [int][math]::Max(0, $Milliseconds - $deadline.ElapsedMilliseconds)
+        if ($Process.WaitForExit([math]::Min(1000, $remaining))) { return $true }
+        if ($deadline.ElapsedMilliseconds -ge $Milliseconds) { return $false }
+        Update-DeploymentProgress
+    } while ($true)
+}
+# Use the same progress row while waiting to retry a transient tool request.
+function Wait-DeploymentRetry([int]$Seconds) {
+    if (!$script:DeploymentProgress -or !$script:DeploymentProgress.Console) {
+        Start-Sleep -Seconds $Seconds
+        return
+    }
+    for ($remaining = $Seconds; $remaining -gt 0; $remaining--) {
+        Start-Sleep -Seconds 1
+        Update-DeploymentProgress
+    }
+}
 function Assert-StatePath {
     $root = [IO.Path]::GetPathRoot($State)
     if ($State.TrimEnd('\','/') -eq $root.TrimEnd('\','/') -or $State -eq $HOME) { throw 'state必须是独立目录。' }
@@ -90,27 +289,36 @@ function Tool([string]$Name,[string]$Override) {
     if (!$command) { throw "缺少$Name；请先准备工具。本入口不全局安装。" }
     return $command.Source
 }
-function Invoke-Tool([string]$Exe,[string[]]$Arguments,[hashtable]$Environment=@{},[string]$OutputFile='',[string]$WorkingDirectory=$Repo) {
+function Invoke-Tool([string]$Exe,[string[]]$Arguments,[hashtable]$Environment=@{},[string]$OutputFile='',[string]$WorkingDirectory=$Repo,[switch]$CaptureUtf8) {
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName=$Exe; $start.WorkingDirectory=$WorkingDirectory; $start.UseShellExecute=$false
     $start.RedirectStandardOutput=$true; $start.RedirectStandardError=$true
+    if ($CaptureUtf8) { $start.StandardOutputEncoding = [Text.Encoding]::UTF8 }
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    $start.Environment.Remove('NGROK_AUTHTOKEN') | Out-Null
     foreach ($key in $Environment.Keys) { $start.Environment[$key]=[string]$Environment[$key] }
     Assert-DiskBudget $State 0
     $process=[Diagnostics.Process]::Start($start)
     if($IsWindows -and ('JobsIMOwnedConsole' -as [type])){[JobsIMOwnedConsole]::Track($process)}
     $stdout=$process.StandardOutput.ReadToEndAsync(); $stderr=$process.StandardError.ReadToEndAsync()
-    try{while(!$process.WaitForExit(500)){Assert-DiskBudget $State 0;if(Test-Path -LiteralPath $Backups){Assert-DiskBudget $Backups 0}}}
-    catch{if(!$process.HasExited){$process.Kill($true);$process.WaitForExit()};throw}
+    try {
+        while (!$process.WaitForExit(500)) {
+            Assert-DiskBudget $State 0
+            if (Test-Path -LiteralPath $Backups) { Assert-DiskBudget $Backups 0 }
+            Update-DeploymentProgress
+        }
+    } catch {
+        if (!$process.HasExited) { $process.Kill($true); $process.WaitForExit() }
+        throw
+    }
     $out=$stdout.GetAwaiter().GetResult(); $err=$stderr.GetAwaiter().GetResult()
     if ($process.ExitCode -ne 0) { throw "工具失败：$([IO.Path]::GetFileName($Exe))，退出码$($process.ExitCode)。不回显可能含连接信息的工具错误。" }
+    if ($CaptureUtf8) { return $out }
     if ($OutputFile) { [IO.File]::WriteAllText($OutputFile,$out) } elseif ($out.Trim()) { Write-Host $out.Trim() }
 }
 # Resolve current official stable tools only after mode/impact confirmation, keeping external PG major unchanged.
 function Find-Tools {
     if(!$IsWindows){throw 'Windows原生工具只能在Windows验证。'}
-    Select-DatabaseRoute
-    if($DatabaseRoute -eq 'managed' -and !$PgBin){Select-PostgresTools}
     Find-OperationalTools
     $script:Curl=Tool 'curl.exe' ''
     $source=Join-Path $Repo '部署/公共组件/依赖版本'
@@ -137,7 +345,7 @@ function Confirm-Action {
     Write-Host '默认自动准备本实例原生双PG；已安装PG18工具需核验，外部PG仅高级路线且不接管。'
     if (!$Yes -and [Console]::IsInputRedirected){throw '需要交互终端；非交互只读检查或明确-Yes（不绕过危险菜单）。'}
     if ($Action -eq 'run') { Write-Host '关闭此运行终端，服务将结束' -ForegroundColor Red }
-    if(!$Yes){$answer=Read-Host '按回车确认，输入任意文字取消';if($null -eq $answer -or $answer -cne ''){throw '用户取消。'}}
+    if(!$Yes){$answer=Read-JobsEnterChoiceHost '按回车确认，输入任意文字取消';if($null -eq $answer -or $answer -cne ''){throw '用户取消。'}}
 }
 function Protect-Directory([string]$Directory) {
     if ((Test-Path -LiteralPath $Directory) -and ((Get-Item -LiteralPath $Directory).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw '不跟随资源目录junction/链接。' }
@@ -229,7 +437,7 @@ public static class JobsIMOwnedConsole {
         var command=new StringBuilder(Quote(executable)); foreach(string value in arguments) command.Append(' ').Append(Quote(value));
         var values=new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         foreach(DictionaryEntry entry in Environment.GetEnvironmentVariables()) {
-            string name=(string)entry.Key; if(!name.StartsWith("JOBS_IM_",StringComparison.OrdinalIgnoreCase) && !name.Equals("PGPASSWORD",StringComparison.OrdinalIgnoreCase)) values[name]=(string)entry.Value;
+            string name=(string)entry.Key; if(!name.StartsWith("JOBS_IM_",StringComparison.OrdinalIgnoreCase) && !name.Equals("PGPASSWORD",StringComparison.OrdinalIgnoreCase) && !name.Equals("NGROK_AUTHTOKEN",StringComparison.OrdinalIgnoreCase)) values[name]=(string)entry.Value;
         }
         foreach(DictionaryEntry entry in overrides) values[(string)entry.Key]=(string)entry.Value;
         var block=new StringBuilder(); foreach(var entry in values) block.Append(entry.Key).Append('=').Append(entry.Value).Append('\0'); block.Append('\0');
@@ -338,7 +546,12 @@ function Start-Nats {
     $process=(Start-ConsoleProcess $NatsBin ([string[]]@('-c',$NatsConfig)) $State @{})
     $script:NatsProcess=$process
     @{pid=$process.Id;started=$process.StartTime.ToUniversalTime().Ticks.ToString();path=$NatsBin;sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $NatsBin).Hash;configSha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $NatsConfig).Hash;groupCreated=$true}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $State 'nats-process.json')
-    for($attempt=0;$attempt -lt 20;$attempt++){if($process.HasExited){break};if(Test-NatsReady){return};Start-Sleep -Milliseconds 200}
+    for ($attempt=0; $attempt -lt 20; $attempt++) {
+        if ($process.HasExited) { break }
+        if (Test-NatsReady) { return }
+        Update-DeploymentProgress
+        Start-Sleep -Milliseconds 200
+    }
     throw 'NATS认证未就绪，拒绝启动应用；保留私有日志和数据。'
 }
 # 冷态归档必须包含并明确列出broker范围，缺收据不能伪称已停。
@@ -401,6 +614,43 @@ function Prepare-TLS {
     # Both calls reject a changed/nonempty destination and never overwrite old keys.
     [IO.Directory]::Delete($tls,$false)
     [IO.Directory]::Move($staging,$tls)
+}
+# 使用原 CA 和原服务端密钥签发会话证书，原 TLS 文件保持可供回环使用。
+function Resolve-BackendCertificate {
+    $certificate = Join-Path $State 'TLS/server.crt'
+    if ($Mode -ne 'local' -or $AccessMode -ne 'lan') { return $certificate }
+    $tls = Join-Path $State 'TLS'
+    $ca = Join-Path $tls 'ca.crt'
+    $serverKey = Join-Path $tls 'server.key'
+    $verify = @('verify','-x509_strict','-purpose','sslserver','-verify_ip',$BindAddress,'-CAfile',$ca)
+    $existing = Invoke-Capture $OpenSSL ($verify + @($certificate)) 8
+    if ($existing.code -eq 0) { return $certificate }
+    $caKey = Join-Path $tls 'ca.key'
+    foreach ($path in @($ca,$caKey,$serverKey)) {
+        Assert-PlainPath $path
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw '原实例缺少可用 CA 签名材料，无法签发局域网证书。' }
+    }
+    $script:LanTLSDirectory = Join-Path $State ("Tools/lan-tls-" + $RunId)
+    Protect-Directory $LanTLSDirectory
+    $request = Join-Path $LanTLSDirectory 'server.csr'
+    $extension = Join-Path $LanTLSDirectory 'server.ext'
+    $certificate = Join-Path $LanTLSDirectory 'server.crt'
+    $serial = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(16))
+    "subjectAltName=IP:$BindAddress`nbasicConstraints=critical,CA:FALSE`nkeyUsage=critical,digitalSignature,keyEncipherment`nextendedKeyUsage=serverAuth`nsubjectKeyIdentifier=hash`nauthorityKeyIdentifier=keyid,issuer" | Set-Content -LiteralPath $extension -Encoding ascii
+    Invoke-Tool $OpenSSL @('req','-new','-key',$serverKey,'-out',$request,'-subj','/CN=JobsIM LAN Debug')
+    Invoke-Tool $OpenSSL @('x509','-req','-in',$request,'-CA',$ca,'-CAkey',$caKey,'-set_serial',"0x$serial",'-days','7','-extfile',$extension,'-out',$certificate)
+    Invoke-Tool $OpenSSL ($verify + @($certificate))
+    return $certificate
+}
+function Remove-SessionCertificate {
+    if (!$LanTLSDirectory -or !(Test-Path -LiteralPath $LanTLSDirectory -PathType Container)) { return }
+    foreach ($name in @('server.crt','server.csr','server.ext')) {
+        $path = Join-Path $LanTLSDirectory $name
+        Assert-PlainPath $path
+        [IO.File]::Delete($path)
+    }
+    [IO.Directory]::Delete($LanTLSDirectory,$false)
+    $script:LanTLSDirectory = ''
 }
 function Backup-Instance([switch]$ForUndeploy) {
     Stop-Backend;Require-Stopped;Stop-Nats
@@ -474,39 +724,40 @@ function Run-Instance {
     $environment.JOBS_IM_DATABASE_URL=$environment.JOBS_IM_IDENTITY_DATABASE_URL
     $environment.JOBS_IM_GOVERNANCE_DATABASE_URL=$environment.JOBS_IM_IDENTITY_DATABASE_URL
     $environment.JOBS_IM_NATS_URL=$NatsUrl;$environment.JOBS_IM_NATS_TOKEN_FILE=$NatsTokenFile
+    Set-DeploymentPhase '准备 TLS'
     Prepare-TLS
-    Invoke-Tool $Go @('build','-trimpath','-o',"$State/Bin/JobsIMd.exe",'./cmd/jobsimd') $environment '' (Join-Path $Repo '代码/后端/Go')
-    # npm's JavaScript CLI receives argument-array paths; cmd.exe never reinterprets state directory characters.
-    $npmCLI=Join-Path ([IO.Path]::GetDirectoryName($Node)) 'node_modules/npm/bin/npm-cli.js'
-    if(!(Test-Path -LiteralPath $npmCLI)){throw '所选Node缺配套npm CLI，未借另一套全局npm构建。'}
-    Invoke-Tool $Node @($npmCLI,'run','build','--','--outDir',(Join-Path $State 'WebDist')) @{PATH=([IO.Path]::GetDirectoryName($Node)+[IO.Path]::PathSeparator+$env:PATH)} '' (Join-Path $Repo '代码/前端/Web')
+    $certificate = Resolve-BackendCertificate
+    Set-DeploymentPhase '编译 Go 后端'
+    Invoke-Tool $Go @('build','-buildvcs=false','-trimpath','-o',"$State/Bin/JobsIMd.exe",'./cmd/jobsimd') $environment '' (Join-Path $Repo '代码/后端/Go')
+    Set-DeploymentPhase '启动服务并验证 HTTPS'
+    if ($Mode -eq 'local' -and $AccessMode -eq 'lan' -and $BindAddress -notin @(Get-WifiPrivateIPv4)) { throw 'Wi-Fi 地址已变更，请重新选择局域网真机调试。' }
     Start-Nats
-    $arguments=[string[]]@('--service','all','--addr',"$BindAddress`:$HttpsPort",'--internal-base-port',"$RolePort",'--state-dir',"$State/Application",'--tls-cert',"$State/TLS/server.crt",'--tls-key',"$State/TLS/server.key",'--web-dir',(Join-Path $State 'WebDist'))
+    $webRoot=Join-Path $State "WebDist/$RunId"
+    Protect-Directory $webRoot
+    $webRuntime=Join-Path $webRoot 'site'
+    $arguments=[string[]]@('--service','all','--addr',"$BindAddress`:$HttpsPort",'--internal-base-port',"$RolePort",'--state-dir',"$State/Application",'--tls-cert',$certificate,'--tls-key',"$State/TLS/server.key",'--web-dir',$webRuntime)
+    if ($Mode -eq 'local') { $arguments += '--local-test-registration' }
     $hostProcess=Get-Process -Id $PID
     Write-PrivateJson (Join-Path $State 'host-process.json') @{pid=$PID;started=$hostProcess.StartTime.ToUniversalTime().Ticks.ToString();runId=$RunId;active=$true}
     $script:BackendArguments=$arguments;$script:BackendEnvironment=$environment
     $server=Start-BackendProcess $arguments $environment
-    $Lock.Dispose();$script:Lock=$null
-    $ready=$false
-    for ($attempt=0;$attempt -lt 30;$attempt++) {
-        if ($server.HasExited) { break }
-        try {
-            Invoke-Tool $Curl (@('--fail','--silent','--show-error','--cacert',"$State/TLS/ca.crt",'--max-time','1')+$script:HealthResolve+@($script:PublicURL+'/api/bootstrap')) @{} "$State/bootstrap.json"
-            $ready=$true;break
-        } catch { Start-Sleep -Milliseconds 500 }
-    }
-    if (!$ready) { throw '严格TLS bootstrap检查未通过；保留收据，不宣称启动成功。若进程仍在运行，请回此终端Ctrl+C正常结束。' }
+    Wait-BackendReady $server
     $bootstrap=Get-Content -LiteralPath "$State/bootstrap.json" -Raw|ConvertFrom-Json
+    if ($Mode -eq 'server') { Assert-PublicOrigin $script:PublicURL $bootstrap.deploymentId }
+    Write-FrontendBuildReceipt $bootstrap
     Invoke-Tool $OpenSSL @('x509','-in',"$State/TLS/ca.crt",'-noout','-fingerprint','-sha256') @{} "$State/ca.sha256"
     $fingerprint=(Get-Content -LiteralPath "$State/ca.sha256" -Raw).Trim().Split('=',2)[1]
-    @{deploymentId=$bootstrap.deploymentId;name=$bootstrap.name;url=$script:PublicURL;protocolVersion=$bootstrap.protocolVersion;caSha256=$fingerprint}|ConvertTo-Json|Set-Content -LiteralPath "$State/connection.json"
-    Write-Host '关闭此运行终端，服务将结束' -ForegroundColor Red
-    Write-Host "用户端=https://127.0.0.1:$HttpsPort；deploymentId=$($bootstrap.deploymentId)；CA SHA256=$fingerprint"
+    Write-JobsEnterChoiceText '关闭此运行终端，服务将结束'
+    Write-Host "deploymentId=$($bootstrap.deploymentId)；CA SHA256=$fingerprint"
     $script:ExpectedDeploymentId=$bootstrap.deploymentId;$script:CaFingerprint=$fingerprint
-    if($Mode -eq 'local' -and $AccessMode -eq 'quick'){$null=Try-EnableQuick}
-    else{Publish-CurrentConnection}
+    Publish-CurrentConnection -SkipQR
+    Build-Web $webRoot $webRuntime
+    Show-NgrokCaShare
     Write-Host '本项目无独立管理网页；原生/CLI使用同一API origin，仍须核对部署身份与CA。'
     Write-Host "本CA=$State/TLS/ca.crt；客户端须受控核对，不安装全局CA，不绕过证书告警。"
+    Complete-DeploymentProgress '部署就绪'
+    New-AccessQR
+    $Lock.Dispose();$script:Lock=$null
     try { Wait-InstanceSession $script:ActiveBackend }
     finally { Stop-Backend;Require-Stopped;Stop-Nats }
 }
@@ -651,7 +902,7 @@ function Read-Origin {
     $record=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
     if($record.schema -ne 1 -or $record.project -cne $Repo -or $record.state -cne $State -or $record.user -cne (Get-CurrentOwnerSID) -or $record.before -cnotin @('absent','empty-directory')){throw '原点归属或模式不匹配，未清理。'}
     if(!$record.PSObject.Properties['rootIdentity'] -or (Get-SnapshotHash @($record.rootIdentity)) -cne (Get-SnapshotHash @((Get-ResourceIdentity $State)))){throw '原点缺文件身份或state目录已换壳/换归属，保留并停止。'}
-    $allowed=@('Application','TLS','Bin','Logs','Secrets','WebDist','Tools','AccessQR','owner.json','process.json','nats-process.json','nats-runtime.pid','bootstrap.json','ca.sha256','connection.json','host-process.json','tunnel-process.json','Postgres','JournalDatabase','pg-business-process.json','pg-journal-process.json','stop-request.json')
+    $allowed=@('Application','TLS','Bin','Logs','Secrets','WebDist','Tools','AccessQR','owner.json','process.json','nats-process.json','nats-runtime.pid','bootstrap.json','ca.sha256','connection.json','frontend-build.json','host-process.json','tunnel-process.json','Postgres','JournalDatabase','pg-business-process.json','pg-journal-process.json','stop-request.json')
     foreach($row in @($record.snapshot)){
         if(!$row.PSObject.Properties['objectId'] -or !$row.PSObject.Properties['ownerSid'] -or !$row.PSObject.Properties['links'] -or !$row.PSObject.Properties['attributes']){throw '旧清单缺Windows文件身份，保留并阻断清理。'}
         if($row.path -match '(^[\\/]|:|(^|/)\.\.(/|$))' -or $row.type -notin @('file','directory') -or $row.path.Split('/')[0] -notin $allowed){throw '原点包含未知/越界资源，保留并停止。'}
@@ -799,7 +1050,7 @@ function Undeploy-Instance {
 
 # Fixed built-in description precedes any writable setup or platform/tool checks.
 function Show-Introduction {
-    Write-Host 'JobsIM Windows 成对部署/反部署：本地默认仅本机（临时穿透可选） / 服务器HTTPS。'
+    Write-Host 'JobsIM Windows 成对部署/反部署：本地部署（仅本机／模拟器、同一 Wi-Fi 真机调试、可选临时穿透）或服务器 HTTPS。'
     Write-Host 'check/plan/status/help只读；run写入本项目私有实例，默认自动准备原生业务PG与物理独立journal PG。'
     Write-Host '仅停止保留与完整反部署分别选择；清理默认先外置加密备份验真，清零需独立键盘复核。'
     Write-Host '不DROP外部PG，不清共享SDK、旧备份或匹配恢复钥；缺原点/冲突/取消均保留。'
@@ -827,10 +1078,10 @@ function Show-ReadOnlyPlan {
 function Invoke-Capture([string]$Exe,[string[]]$Arguments,[int]$Seconds=30) {
     $start=[Diagnostics.ProcessStartInfo]::new();$start.FileName=$Exe;$start.UseShellExecute=$false;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
     foreach($argument in $Arguments){$start.ArgumentList.Add($argument)}
-    foreach($name in @($start.Environment.Keys)){if($name -like 'JOBS_IM_*' -or $name -eq 'PGPASSWORD' -or $name -like 'FZF_DEFAULT_*' -or $name -like 'TUNNEL_*'){$start.Environment.Remove($name)|Out-Null}}
+    foreach($name in @($start.Environment.Keys)){if($name -like 'JOBS_IM_*' -or $name -eq 'PGPASSWORD' -or $name -eq 'NGROK_AUTHTOKEN' -or $name -like 'FZF_DEFAULT_*' -or $name -like 'TUNNEL_*'){$start.Environment.Remove($name)|Out-Null}}
     $process=[Diagnostics.Process]::Start($start);if($IsWindows -and ('JobsIMOwnedConsole' -as [type])){[JobsIMOwnedConsole]::Track($process)};$out=$process.StandardOutput.ReadToEndAsync();$err=$process.StandardError.ReadToEndAsync()
     try{
-        if(!$process.WaitForExit($Seconds*1000)){$process.Kill($true);$process.WaitForExit();return [pscustomobject]@{code=75;text='query timed out'}}
+        if(!(Wait-DeploymentProcess $process ($Seconds*1000))){$process.Kill($true);$process.WaitForExit();return [pscustomobject]@{code=75;text='query timed out'}}
         return [pscustomobject]@{code=$process.ExitCode;text=$out.GetAwaiter().GetResult().Trim()}
     }finally{$process.Dispose()}
 }
@@ -885,7 +1136,7 @@ function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
             if($exception -isnot [Net.Http.HttpRequestException] -and $exception -isnot [TimeoutException]){throw}
             if($SingleAttempt){throw '本次公网工具获取未完成，可返回本机菜单重试。'}
             if(Test-Path -LiteralPath $archive){[IO.File]::Delete($archive)}
-            Write-Host "网络获取未完成，${delay}秒后重试，Ctrl+C取消。";Start-Sleep -Seconds $delay;$delay=[Math]::Min(15,$delay*2)
+            Write-Host "网络获取未完成，${delay}秒后重试，Ctrl+C取消。";Wait-DeploymentRetry $delay;$delay=[Math]::Min(15,$delay*2)
         }
     }
     if((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $Asset.sha256){throw '下载SHA不匹配，保留现场且不执行。'}
@@ -915,6 +1166,24 @@ function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
     [IO.Directory]::Move($temporary,$cache)
     return Join-Path $cache $relative
 }
+# Compatibility comes from the modules built by this entry point.
+function Get-RequiredToolVersion([string]$ToolName) {
+    switch($ToolName){
+        'go' {
+            $module=Get-Content -LiteralPath (Join-Path $Repo '代码/后端/Go/go.mod') -Raw
+            if($module -notmatch '(?m)^go[ \t]+(\d+\.\d+(?:\.\d+)?)[ \t]*\r?$'){throw '后端 go.mod 缺少有效的 Go 最低版本。'}
+            $minimum=$Matches[1]
+            if($minimum.Split('.').Count -eq 2){$minimum+='.0'}
+            return [version]$minimum
+        }
+        'node' {
+            $package=Get-Content -LiteralPath (Join-Path $Repo '代码/前端/Web/package.json') -Raw | ConvertFrom-Json -AsHashtable
+            $engine=$package['engines']['node']
+            if($engine -notmatch '^\s*>=\s*(\d+\.\d+\.\d+)\s*$'){throw 'Web package.json 缺少可验证的 Node 最低版本。'}
+            return [version]$Matches[1]
+        }
+    }
+}
 # Verify PE machine and stable version using the executable itself rather than a directory label.
 function Test-ToolCandidate([string]$Path,[string]$ToolName,[string]$Target='') {
     if(!$Path -or !(Test-Path -LiteralPath $Path -PathType Leaf)){return $false};Assert-PlainPath $Path
@@ -929,18 +1198,20 @@ function Test-ToolCandidate([string]$Path,[string]$ToolName,[string]$Target='') 
     $pattern=switch($ToolName){'go'{'^go version go(\d+\.\d+\.\d+)\s'};'node'{'^v(\d+\.\d+\.\d+)$'};'cloudflared'{'^cloudflared version (\d+\.\d+\.\d+)'};'nats-server'{'^nats-server: v(\d+\.\d+\.\d+)'};'postgres'{'^pg_dump \(PostgreSQL\) (\d+\.\d+(?:\.\d+)?)'};default{'^(\d+\.\d+\.\d+)'}}
     if($reply.code -ne 0 -or $reply.text -notmatch $pattern){return $false};$version=$Matches[1]
     if($Target -and [version]$version -lt [version]$Target){return $false}
-    if($ToolName -eq 'go' -and [version]$version -lt [version]'1.27.0'){return $false}
-    if($ToolName -eq 'node' -and [version]$version -lt [version]'22.12.0'){return $false}
+    $minimum=Get-RequiredToolVersion $ToolName
+    if($minimum -and [version]$version -lt $minimum){return $false}
     return $true
 }
 # Fresh stable metadata is queried after mode selection; only classified network errors retry.
 function Resolve-LatestTool([string]$ToolName,[string]$Candidate,[switch]$SingleAttempt) {
     $delay=1
+    $resolverArgs=@('--tool',$ToolName,'--os','windows','--arch',$script:ToolArch,'--locked-manifest',(Join-Path $Repo '部署/deploy-tools.lock.tsv'))
+    if($ToolName -eq 'go'){$resolverArgs+=@('--minimum-go',(Get-RequiredToolVersion 'go').ToString())}
     while($true){
-        $reply=Invoke-Capture $script:Resolver @('--tool',$ToolName,'--os','windows','--arch',$script:ToolArch,'--locked-manifest',(Join-Path $Repo '部署/deploy-tools.lock.tsv')) 40
+        $reply=Invoke-Capture $script:Resolver $resolverArgs 40
         if($reply.code -eq 0){break};if($reply.code -ne 75){throw '官方稳定版本/摘要查询失败；保留环境，不猜测最新版。'}
         if($SingleAttempt){throw '本次公网工具版本查询暂不可用，本机服务保留，可菜单重试。'}
-        Write-Host "查询暂未完成，${delay}秒后重试；Ctrl+C取消。";Start-Sleep -Seconds $delay;$delay=[Math]::Min(15,$delay*2)
+        Write-Host "查询暂未完成，${delay}秒后重试；Ctrl+C取消。";Wait-DeploymentRetry $delay;$delay=[Math]::Min(15,$delay*2)
     }
     $asset=Convert-AssetRow $reply.text $ToolName
     if(Test-ToolCandidate $Candidate $ToolName $asset.version){Write-Host "复用健康$ToolName，实际版本满足官方稳定目标$($asset.version)。";return $Candidate}
@@ -948,6 +1219,36 @@ function Resolve-LatestTool([string]$ToolName,[string]$Candidate,[switch]$Single
     if(!(Test-ToolCandidate $binary $ToolName $asset.version)){throw '新工具实际版本/架构/功能检查失败。'}
     return $binary
 }
+# 只选活动 Wi-Fi 接口的私有 IPv4，排除回环、虚拟接口及公网地址。
+function Get-WifiPrivateIPv4 {
+    foreach ($adapter in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+        if ($adapter.NetworkInterfaceType -ne [Net.NetworkInformation.NetworkInterfaceType]::Wireless80211 -or
+            $adapter.OperationalStatus -ne [Net.NetworkInformation.OperationalStatus]::Up) { continue }
+        foreach ($entry in $adapter.GetIPProperties().UnicastAddresses) {
+            if ($entry.Address.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork) { continue }
+            $bytes = $entry.Address.GetAddressBytes()
+            if ($bytes[0] -eq 10 -or ($bytes[0] -eq 172 -and $bytes[1] -ge 16 -and $bytes[1] -le 31) -or
+                ($bytes[0] -eq 192 -and $bytes[1] -eq 168)) { $entry.Address.ToString() }
+        }
+    }
+}
+function Select-LocalAccess {
+    $addresses = @(Get-WifiPrivateIPv4 | Sort-Object -Unique)
+    if (!$addresses.Count) { throw '没有可用的 Wi-Fi 私有 IPv4。请让手机和本机接入同一 Wi-Fi 后重试。' }
+    $options = @($addresses | ForEach-Object { "$_|仅开放 HTTPS：${_}:$HttpsPort" }) + @('cancel|取消')
+    $address = Select-KeyboardChoice $options '选择本次同 Wi-Fi 地址及 HTTPS 端口，数据库和内部服务保持回环'
+    if ($address -notin $addresses) { throw '已取消局域网真机调试。' }
+    $script:AccessMode = 'lan'
+    $script:BindAddress = $address
+    $script:PublicURL = "https://${address}:$HttpsPort"
+    $delivery = Select-KeyboardChoice @('lan|局域网和设备文件传输','ngrok|另行确认 ngrok 临时分享公开 CA','cancel|取消部署') '本地证书交付'
+    if ($delivery -eq 'cancel') { throw '已取消局域网真机调试。' }
+    if ($delivery -eq 'ngrok') {
+        $approved = Select-KeyboardChoice @('cancel|保留局域网交付','public|明确允许 ngrok 临时公开本轮 CA') 'ngrok 仅公开本轮 CA 证书，最长 10 分钟，须核对完整 SHA256'
+        $script:NgrokCaShare = $approved -eq 'public'
+    }
+}
+
 # Bootstrap minimal menu tools into a machine cache, then select mode before building application resources.
 function Select-RunMode {
     if($Mode){throw '-Mode仅供plan审阅；真实运行须通过菜单选择。'}
@@ -959,7 +1260,7 @@ function Select-RunMode {
     $fzf=if($env:JOBS_IM_FZF_BIN){$env:JOBS_IM_FZF_BIN}elseif($fzfCandidate){$fzfCandidate.Source}else{''}
     if(!(Test-ToolCandidate $fzf 'fzf')){$fzf=Install-VerifiedTool (Get-BootstrapAsset 'fzf')}
     $script:FzfExecutable=$fzf
-    $chosen=Select-KeyboardChoice @('local|本地部署（默认仅本机，临时穿透另选另确认）','server|服务器部署（独立state、正式HTTPS URL和证书）','cancel|取消') '回车选择；Esc取消；本地公网仅合成资料'
+    $chosen=Select-KeyboardChoice @('local|本地调试（同一 Wi-Fi 真机）','server|正式上线（正式 HTTPS）','cancel|取消') '回车选择；Esc取消'
     if($chosen -eq 'cancel'){throw '已取消，未构建/启动业务；已验引导缓存可复用。'}
     $script:Mode=$chosen
     if(!$ExplicitState){$script:State=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "JobsIM/Instances/$RepoId/$Mode";$script:Parent=Split-Path $State -Parent}
@@ -972,18 +1273,16 @@ function Select-RunMode {
         foreach($path in @($env:JOBS_IM_SERVER_CA_FILE,$env:JOBS_IM_SERVER_CERT_FILE,$env:JOBS_IM_SERVER_KEY_FILE)){if(!$path -or !(Test-Path -LiteralPath $path -PathType Leaf)){throw '服务器模式须提供现有CA/证书/私钥，原件只读且不自动换根。'};Assert-PlainPath $path}
         $script:PublicURL=$uri.GetLeftPart([UriPartial]::Authority);$script:BindAddress=if($env:JOBS_IM_SERVER_BIND){$env:JOBS_IM_SERVER_BIND}else{'0.0.0.0'}
         $ip=$null;if(![Net.IPAddress]::TryParse($BindAddress,[ref]$ip)){throw '服务器监听须为明确IP。'}
-        $script:HealthResolve=@('--resolve',"$($uri.DnsSafeHost):$HttpsPort`:127.0.0.1")
+        $probeAddress = if ($BindAddress -eq '0.0.0.0') { '127.0.0.1' } elseif ($BindAddress -eq '::') { '[::1]' } elseif ($BindAddress.Contains(':')) { "[$BindAddress]" } else { $BindAddress }
+        $script:HealthResolve=@('--connect-to',"$($uri.DnsSafeHost):$($uri.Port):${probeAddress}:$HttpsPort")
     }else{
-        $access=Select-KeyboardChoice @('loopback|仅本机（默认，不建立公网入口）','quick|本机＋公开临时Quick（仅合成资料）','cancel|取消') '默认仅本机；公开临时访问需单独明确选择'
-        if($access -eq 'cancel'){throw '已取消。'}
-        $script:AccessMode=$access
-        if($access -eq 'quick' -and (Select-KeyboardChoice @('cancel|取消公开，保留仅本机选择','public|明确公开本次临时HTTPS（仍须JobsIM登录）') '任何获得链接的人可到达入口，仅用合成数据') -ne 'public'){$script:AccessMode='loopback'}
+        Select-LocalAccess
     }
 }
-# Server URLs are explicit HTTPS origins, with matching listening port and no credentials/path/query.
+# Server URLs are public HTTPS origins; the external proxy may use a separate listening port.
 function Assert-ServerURL([string]$Value) {
     $uri=$null
-    if(![Uri]::TryCreate($Value,[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -cne 'https' -or $uri.UserInfo -or $uri.Query -or $uri.Fragment -or $uri.AbsolutePath -ne '/' -or $uri.Port -ne $HttpsPort -or $uri.Host -in @('0.0.0.0','::','127.0.0.1','localhost')){throw '服务器URL须为HTTPS公网origin、端口匹配本次监听，且不含秘密/路径/查询。'}
+    if(![Uri]::TryCreate($Value,[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -cne 'https' -or $uri.UserInfo -or $uri.Query -or $uri.Fragment -or $uri.AbsolutePath -ne '/' -or $uri.Port -le 0 -or $uri.Host -in @('0.0.0.0','::','[::]','localhost') -or $uri.Host -match '^127\.'){throw '正式 URL 须为真实 HTTPS origin，且不含秘密、路径或查询。'}
     return $uri
 }
 # Stop/backup/undo need only their operational tools; they never download or build application/SDK resources.
@@ -1038,27 +1337,114 @@ function Prepare-ServerTLS([string]$TLS) {
     Protect-SecretFile (Join-Path $stage 'server.key')
     [IO.Directory]::Delete($TLS,$false);[IO.Directory]::Move($stage,$TLS)
 }
+# Each local LAN run has a fresh download file, separate from the persistent descriptor.
+function Get-LanHandoffFile {
+    return (Join-Path $State "Tools/lan-handoff-$RunId/phone-connection.json")
+}
 # The exact binary/process receipt is replaced only by the newly created owned process group.
 function Start-BackendProcess([string[]]$Arguments,[hashtable]$Environment) {
     Assert-NoHostStop
-    $server=(Start-ConsoleProcess (Join-Path $State 'Bin/JobsIMd.exe') $Arguments $Repo $Environment)
+    $launchEnvironment = $Environment.Clone()
+    $launchEnvironment.Remove('JOBS_IM_LAN_CONNECTION_FILE')
+    $launchEnvironment.Remove('JOBS_IM_NGROK_CA_SHARE')
+    $launchEnvironment.NGROK_AUTHTOKEN = $null
+    if ($Mode -eq 'local' -and $AccessMode -eq 'lan') {
+        $handoff = Get-LanHandoffFile
+        $directory = Split-Path $handoff -Parent
+        Assert-PlainPath $directory
+        if (Test-Path -LiteralPath $directory) { throw '本轮局域网下载目录已存在，拒绝接管。' }
+        Protect-Directory $directory
+        $launchEnvironment.JOBS_IM_LAN_CONNECTION_FILE = $handoff
+        if ($NgrokCaShare) {
+            $launchEnvironment.JOBS_IM_NGROK_CA_SHARE = '1'
+            $launchEnvironment.NGROK_AUTHTOKEN = $env:NGROK_AUTHTOKEN
+        }
+    }
+    $server=(Start-ConsoleProcess (Join-Path $State 'Bin/JobsIMd.exe') $Arguments $Repo $launchEnvironment)
     Write-PrivateJson (Join-Path $State 'process.json') @{pid=$server.Id;started=$server.StartTime.ToUniversalTime().Ticks.ToString();path=(Join-Path $State 'Bin/JobsIMd.exe');sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $State 'Bin/JobsIMd.exe')).Hash;groupCreated=$true}
     $script:ActiveBackend=$server
     return $server
 }
 # Both local strict-origin checks and public checks require HTTPS trust; no insecure curl/tunnel flag is used.
 function Wait-BackendReady($Server,[bool]$Public=$false) {
-    for($attempt=0;$attempt -lt 40;$attempt++){
-        if($Server.HasExited){throw '本次应用在健康检查前退出。'}
-        try{
-            $url=if($Public){$script:PublicURL}else{"https://127.0.0.1:$HttpsPort"}
+    for ($attempt=0; $attempt -lt 40; $attempt++) {
+        if ($Server.HasExited) { throw '本次应用在健康检查前退出。' }
+        Update-DeploymentProgress
+        try {
             $arguments=@('--fail','--silent','--show-error','--max-time','2')
-            if(!$Public -or $Mode -eq 'server'){$arguments+=@('--cacert',"$State/TLS/ca.crt")}
-            Invoke-Tool $Curl ($arguments+@($url+'/api/bootstrap')) @{} (Join-Path $State 'bootstrap.json')
+            if (!$Public) { $arguments+=@('--noproxy','*','--cacert',"$State/TLS/ca.crt") + $script:HealthResolve }
+            Invoke-Tool $Curl ($arguments+@($script:PublicURL+'/api/bootstrap')) @{} (Join-Path $State 'bootstrap.json')
             return
-        }catch{Start-Sleep -Milliseconds 250}
+        } catch { Start-Sleep -Milliseconds 250 }
     }
     throw '本次严格HTTPS bootstrap未就绪，不开放网页。'
+}
+# Compare the external system-trusted response against the just-verified instance.
+function Assert-PublicOrigin([string]$Origin,[string]$ExpectedId) {
+    if (!$ExpectedId) { throw '本机实例身份缺失，未发布公网地址。' }
+    $base=@('--fail','--silent','--show-error','--max-time','10')
+    Invoke-Tool $Curl ($base+@("$Origin/api/health")) @{} (Join-Path $State 'Logs/public-health.json')
+    Invoke-Tool $Curl ($base+@("$Origin/api/bootstrap")) @{} (Join-Path $State 'Logs/public-bootstrap.json')
+    $remote=(Get-Content -LiteralPath (Join-Path $State 'Logs/public-bootstrap.json') -Raw | ConvertFrom-Json).deploymentId
+    if ($remote -cne $ExpectedId) { throw '公开入口身份与本机实例不符。' }
+}
+# Print a double-height URL only in an interactive Windows Terminal.
+function Write-LargeDebugOrigin([string]$Origin) {
+    if (!$env:WT_SESSION -or $env:TMUX -or $env:STY -or !(Test-JobsEnterChoiceColor)) { return }
+    try {
+        if (!$Host.UI.SupportsVirtualTerminal -or [Console]::WindowHeight -lt 3 -or [Console]::WindowWidth -le 2*$Origin.Length) { return }
+        $esc=[string][char]27
+        [Console]::Write("`r${esc}#3${esc}[1;31m${Origin}${esc}[0m`r`n${esc}#4${esc}[1;31m${Origin}${esc}[0m`r`n${esc}#5")
+    } catch {
+        # A host that cannot provide console dimensions retains the ordinary copyable URL.
+    }
+}
+function Write-FrontendBuildReceipt($Bootstrap) {
+    $stored=Get-Content -LiteralPath (Join-Path $State 'Application/instance.json') -Raw | ConvertFrom-Json
+    $deployment=[string]$Bootstrap.deploymentId
+    if ($deployment -cnotmatch '^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -or $deployment -cne [string]$stored.deploymentId) {
+        throw 'HTTPS 实例身份与部署收据不符。'
+    }
+    $url=[Uri]$script:PublicURL
+    $origin="https://$($url.Host):$($url.Port)"
+    $buildMode=if ($Mode -eq 'local') { 'debug' } else { 'online' }
+    $label=if ($buildMode -eq 'debug') { '本地调试（同一 Wi-Fi）' } else { '正式上线' }
+    $receipt=Join-Path $State 'frontend-build.json'
+    Write-PrivateJson $receipt @{mode=$buildMode;url=$origin;deploymentId=$deployment}
+    $lines=@("部署方式：$label","前端 HTTPS 地址：$origin","前端构建收据：$receipt")
+    if ($buildMode -eq 'debug') { $lines+=("调试公开 CA："+(Join-Path $State 'TLS/ca.crt')) }
+    $lines | Add-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Encoding utf8
+    Write-JobsEnterChoiceText $lines[0]
+    Write-JobsEnterChoiceText $lines[1]
+    if ($buildMode -eq 'debug') { Write-LargeDebugOrigin $origin }
+    $lines | Select-Object -Skip 2 | ForEach-Object { Write-Host $_ }
+}
+function Build-Web([string]$WebRoot,[string]$Runtime) {
+    # Invoke npm as JavaScript so cmd.exe never reinterprets state paths.
+    $nodeDirectory=[IO.Path]::GetDirectoryName($Node)
+    $npmCLI=Join-Path $nodeDirectory 'node_modules/npm/bin/npm-cli.js'
+    if (!(Test-Path -LiteralPath $npmCLI -PathType Leaf)) { throw '所选 Node 缺配套 npm CLI。' }
+    $candidate=Join-Path $WebRoot 'candidate'
+    $frontend=@{
+        PATH=($nodeDirectory+[IO.Path]::PathSeparator+$env:PATH)
+        JOBS_IM_FRONTEND_BUILD_RECEIPT=(Join-Path $State 'frontend-build.json')
+        JOBS_IM_FRONTEND_PUBLIC_CA_FILE=$(if ($Mode -eq 'local') { Join-Path $State 'TLS/ca.crt' } else { '' })
+    }
+    Set-DeploymentPhase '编译 Web'
+    Invoke-Tool $Node @($npmCLI,'run','build','--','--outDir',$candidate) $frontend '' (Join-Path $Repo '代码/前端/Web')
+    foreach ($leaf in @('index.html','frontend-build.json')) {
+        $asset=Join-Path $candidate $leaf
+        Assert-PlainPath $asset
+        if (!(Test-Path -LiteralPath $asset -PathType Leaf)) { throw 'Web 运行资产不完整。' }
+    }
+    $archive=Join-Path $WebRoot 'frontend-web.tar.gz'
+    $temporary=$archive+'.tmp'
+    Invoke-Tool $Tar @('-czf',$temporary,'-C',$candidate,'.')
+    [IO.File]::Move($temporary,$archive)
+    [IO.Directory]::Move($candidate,$Runtime)
+    $message="Web 构建归档：$archive"
+    Write-Host $message
+    $message | Add-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Encoding utf8
 }
 # Quick Tunnel uses an empty session config, strict custom origin CA/SAN and no inherited account/TUNNEL state.
 function Start-QuickTunnel {
@@ -1066,7 +1452,7 @@ function Start-QuickTunnel {
     $log=Join-Path $State ('Logs/quick-tunnel-'+[Guid]::NewGuid().ToString('N')+'.log')
     if(Test-Path -LiteralPath $log){throw '旧隧道日志需先按原点反部署或归档；不从旧日志提取新URL。'}
     $environment=@{};foreach($name in [Environment]::GetEnvironmentVariables().Keys){if([string]$name -like 'TUNNEL_*'){$environment[[string]$name]=$null}}
-    $arguments=@('tunnel','--config',$config,'--no-autoupdate','--url',"https://127.0.0.1:$HttpsPort",'--origin-ca-pool',"$State/TLS/ca.crt",'--origin-server-name','localhost','--logfile',$log)
+    $arguments=@('tunnel','--config',$config,'--no-autoupdate','--protocol','http2','--url',"https://${BindAddress}:$HttpsPort",'--origin-ca-pool',"$State/TLS/ca.crt",'--origin-server-name',$BindAddress,'--logfile',$log)
     $script:TunnelProcess=(Start-ConsoleProcess $Cloudflared ([string[]]$arguments) $State $environment)
     Write-PrivateJson (Join-Path $State 'tunnel-process.json') @{pid=$TunnelProcess.Id;started=$TunnelProcess.StartTime.ToUniversalTime().Ticks.ToString();path=$Cloudflared;sha256=(Get-FileHash -LiteralPath $Cloudflared -Algorithm SHA256).Hash;groupCreated=$true}
     for($index=0;$index -lt 180;$index++){
@@ -1076,6 +1462,7 @@ function Start-QuickTunnel {
             $match=[regex]::Match($text,'https://[a-z0-9-]+\.trycloudflare\.com')
             if($match.Success){return $match.Value}
         }
+        Update-DeploymentProgress
         Start-Sleep -Milliseconds 250
     }
     throw '本次45秒内没有取得Quick HTTPS地址，回收本次进程。'
@@ -1089,68 +1476,109 @@ function Stop-Tunnel {
     if(!$process){return}
     try{Stop-OwnedGroup $process $receipt}finally{$process.Dispose()}
 }
-# Generate local offline QR cards from the same public URL; a failure retains URLs and running services.
-function New-AccessQR {
-    try{
-        $source=Join-Path $Repo '部署/公共组件/地址二维码';$script:QrBinary=Join-Path $State 'Tools/access-qr.exe'
-        Invoke-Tool $Go @('-C',$source,'build','-mod=readonly','-o',$QrBinary,'.') @{GOTOOLCHAIN='local';GOWORK='off'}
-        $output=Join-Path $State 'AccessQR';Protect-Directory $output
-        $label=if($Mode -eq 'server'){'服务器HTTPS｜Web/原生/CLI API origin'}elseif($AccessMode -eq 'quick'){'本次公网HTTPS｜Web/原生/CLI API origin'}else{'仅本机，手机不可用｜Web/原生/CLI API origin'}
-        $arguments=@('--output-dir',$output,'--title','JobsIM 访问入口','--entry',($label+'|'+$script:PublicURL))
-        if($Mode -eq 'local' -and $AccessMode -eq 'quick'){$arguments+=@('--entry',("仅本机，手机不可用｜严格TLS需信任实例CA|https://127.0.0.1:$HttpsPort"))}
-        $width=0;$height=0;$ansi=$false
-        try{
-            if(![Console]::IsOutputRedirected){$width=[int]$Host.UI.RawUI.WindowSize.Width;$height=[int]$Host.UI.RawUI.WindowSize.Height}
-            $ansi=$width -gt 0 -and $Host.UI.SupportsVirtualTerminal -and ![Environment]::GetEnvironmentVariables().Contains('NO_COLOR') -and $env:TERM -ne 'dumb'
-        }catch{$width=0;$height=0;$ansi=$false}
-        $arguments+=@('--terminal-width',[string]$width,'--terminal-height',[string]$height)
-        if($ansi){$arguments+='--ansi'}
-        $display=Join-Path $output 'terminal-output.txt'
-        Invoke-Tool $QrBinary $arguments @{} $display
-        $rendered=[IO.File]::ReadAllText($display)
-        Write-Host $rendered
-        [IO.File]::WriteAllText($display,($rendered -replace '\x1b\[[0-9;]*[A-Za-z]',''))
-        $script:QrPage=Join-Path $output 'index.html'
-        # NO_COLOR不能保证终端黑白极性；只打开本轮自己生成的本地PNG。
-        if(!$ansi -or $rendered -notmatch '终端二维码（'){
-            if([Environment]::UserInteractive -and $Host.Name -ne 'ServerRemoteHost'){
-                Start-Process -FilePath (Join-Path $output '01.png')
-                Write-Host '已请求打开本轮本地黑白二维码图片；回环地址仍仅本机可用。'
-            }else{Write-Host '当前无本地图形预览；保留本轮PNG与完整URL，不宣称已显示可扫码图。'}
+# Generate cards only for the selected network address, after strict health verification.
+function Test-AccessQR {
+    return ($Mode -eq 'server' -or $AccessMode -eq 'lan' -or
+        ($AccessMode -eq 'quick' -and $script:PublicURL -cne "https://127.0.0.1:$HttpsPort"))
+}
+# Measure again when the QR menu item is selected after resizing the console.
+function Show-AccessQR {
+    $script:QrTerminalPresented = $false
+    try {
+        $output = Join-Path $State 'AccessQR'
+        $label = if ($Mode -eq 'server') { '服务器HTTPS｜Web/原生/CLI API origin' }
+            elseif ($AccessMode -eq 'quick') { '本次公网HTTPS｜Web/原生/CLI API origin' }
+            else { '同一 Wi-Fi 真机调试｜Web/原生/CLI API origin' }
+        $width = 0
+        $height = 0
+        if ($Host.Name -ceq 'ConsoleHost' -and
+            ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected) {
+            try {
+                $window = $Host.UI.RawUI.WindowSize
+                if ($window.Width -gt 0 -and $window.Height -gt 0) {
+                    $width = $window.Width
+                    $height = $window.Height
+                }
+            } catch { }
         }
-    }catch{Write-Host '离线二维码生成或本机预览未完成；保留真实URL，服务继续，不将二维码失败当API通过。'}
+        $arguments = @('--output-dir',$output,'--title','JobsIM 访问入口',
+            '--entry',($label+'|'+$script:PublicURL),
+            '--terminal-width',[string]$width,'--terminal-height',[string]$height)
+        if ($width -gt 0 -and $Host.UI.SupportsVirtualTerminal -and
+            $PSStyle.OutputRendering -ne 'PlainText' -and (Test-JobsEnterChoiceColor)) {
+            $arguments += '--ansi'
+        }
+        $rendered = Invoke-Tool $QrBinary $arguments -CaptureUtf8
+        $script:QrPage = Join-Path $output 'index.html'
+        $display = Join-Path $output 'terminal-output.txt'
+        [IO.File]::WriteAllText($display,($rendered -replace '\x1b\[[0-9;]*[A-Za-z]',''))
+        if ($width -gt 0) {
+            if ($IsWindows) { $rendered = $rendered -replace '\r?\n',"`r`n" }
+            $Host.UI.Write($rendered)
+            $script:QrTerminalPresented = $true
+        } else {
+            Write-Host $rendered -NoNewline
+        }
+    } catch {
+        Write-Host '终端二维码生成或显示未完成。仍可使用上方完整访问地址。'
+    }
+}
+function New-AccessQR {
+    if (!(Test-AccessQR)) { return }
+    try {
+        $source = Join-Path $Repo '部署/公共组件/地址二维码'
+        $script:QrBinary = Join-Path $State 'Tools/access-qr.exe'
+        Invoke-Tool $Go @('-C',$source,'build','-mod=readonly','-o',$QrBinary,'.') @{GOTOOLCHAIN='local';GOWORK='off'}
+        Protect-Directory (Join-Path $State 'AccessQR')
+    } catch {
+        Write-Host '终端二维码工具准备未完成。仍可使用上方完整访问地址。'
+        return
+    }
+    Show-AccessQR
 }
 # Invalidate the previous generation on normal exit; parent death leaves a dated page that is not availability proof.
 function Expire-AccessQR {
+    $script:QrTerminalPresented = $false
     if($QrBinary -and $QrPage -and (Test-Path -LiteralPath $QrPage)){
         try{Invoke-Tool $QrBinary @('--expire','--output-dir',(Split-Path $QrPage -Parent))}catch{Write-Host '旧扫码页未能标记失效，请停止使用该码。'}
     }
+    $script:QrPage = ''
 }
 # Poll service/tunnel liveness while a native keyboard menu can be reopened; no API payload or secret enters URLs.
 function Wait-InstanceSession($Server) {
     $script:ActiveBackend=$Server
     Write-Host ('当前用户/API origin：'+$script:PublicURL)
     Write-Host '默认保留本机服务；按 O/回车打开菜单，Ctrl+C停止本次会话。'
-    $show=$true
+    $show = !$script:QrTerminalPresented
     while($script:ActiveBackend -and !$ActiveBackend.HasExited){
-        if($script:TunnelProcess -and $TunnelProcess.HasExited){Recover-TunnelToLocal '本次隧道晚退';$show=$true}
+        if ($script:TunnelProcess -and $TunnelProcess.HasExited) {
+            $script:QrTerminalPresented = $false
+            Recover-TunnelToLocal '本次隧道晚退'
+            $show = !$script:QrTerminalPresented
+        }
         if($show){
+            $script:QrTerminalPresented = $false
             $items=@('public|打开当前用户网页（默认浏览器）')
-            if($QrPage){$items+='qr|打开离线扫码页面'}
-            if($Mode -eq 'local'){$items+='retry|明确尝试/重试本次Quick公网入口'}
+            if((Test-AccessQR) -and $QrPage){$items+='qr|在终端重新显示二维码'}
+            if($Mode -eq 'local' -and $AccessMode -eq 'lan'){$items+='retry|明确尝试/重试本次Quick公网入口'}
             $items+=@('diagnose|查看本机与隧道诊断范围','pause|收起菜单（本机服务继续）','stop|停止本次会话并保留数据')
-            $choice=Select-KeyboardChoice $items '公网失败保留本机；公开另确认；Esc只收起'
+            $menuHeader = if ($AccessMode -eq 'lan') { '手机和本机请接入同一 Wi-Fi；Esc 只收起菜单' } else { '公网失败保留本机；公开另确认；Esc只收起' }
+            if (Test-AccessQR) { $menuHeader += ' 手机导入地址见终端上方的 connection.json。' }
+            $choice=Select-KeyboardChoice $items $menuHeader
             switch($choice){
                 'public'{Start-Process $script:PublicURL}
-                'qr'{Start-Process $QrPage}
-                'retry'{
-                    if((Select-KeyboardChoice @('cancel|取消公开，继续本机','public|明确公开临时HTTPS（仅合成资料）') '公开入口任何获链接者可到达，应用认证仍必需') -eq 'public'){$null=Try-EnableQuick}
+                'qr'{
+                    Show-AccessQR
+                    Write-Host '按 O/回车可再次打开菜单。'
+                    $show = $false
                 }
-                'diagnose'{Write-Host ("严格本机URL=https://127.0.0.1:$HttpsPort；当前origin=$PublicURL；本次隧道日志=$State/Logs；不输出凭据，不降低TLS。")}
+                'retry'{$null=Try-EnableQuick}
+                'diagnose'{Write-Host "当前 HTTPS origin=$PublicURL；本轮日志=$State/Logs。"}
                 'recover-tunnel'{Recover-TunnelToLocal '菜单期间隧道退出'}
                 'stop'{return}
                 default{$show=$false}
             }
+            if ($script:QrTerminalPresented) { $show = $false }
         }elseif([Console]::KeyAvailable){$key=[Console]::ReadKey($true);if($key.Key -in @([ConsoleKey]::Enter,[ConsoleKey]::O)){$show=$true}}
         Start-Sleep -Milliseconds 200
     }
@@ -1163,32 +1591,168 @@ function Switch-BackendOrigin([string]$Origin,[string]$Access) {
     $script:BackendEnvironment.JOBS_IM_PUBLIC_URL=$Origin
     $script:ActiveBackend=Start-BackendProcess $script:BackendArguments $script:BackendEnvironment
     Wait-BackendReady $script:ActiveBackend ($Access -eq 'quick')
+    if ($Access -eq 'quick') { Assert-PublicOrigin $Origin $script:ExpectedDeploymentId }
+}
+# Atomically publish the exact descriptor bytes and verify both downloads with the instance CA.
+function Publish-LanHandoff([string]$Descriptor) {
+    $handoff = Get-LanHandoffFile
+    $temporary = $handoff + '.tmp'
+    try {
+        Assert-PlainPath $handoff
+        Assert-PlainPath $temporary
+        [IO.File]::Copy($Descriptor,$temporary,$false)
+        [IO.File]::Move($temporary,$handoff)
+        foreach ($name in @('connection.json','ca.crt')) {
+            $arguments = @('--fail','--silent','--show-error','--noproxy','*','--max-time','5','--cacert',(Join-Path $State 'TLS/ca.crt')) + $script:HealthResolve
+            $result = Invoke-Capture $Curl ($arguments + @("$PublicURL/api/deployment/$name")) 6
+            if ($result.code -ne 0) { return $false }
+        }
+        return $true
+    } catch { return $false }
+}
+# Remove only the files and empty directory for this LAN run after its gateway has stopped.
+function Remove-LanHandoff {
+    $handoff = Get-LanHandoffFile
+    $directory = Split-Path $handoff -Parent
+    if (!(Test-Path -LiteralPath $directory)) { return }
+    Assert-PlainPath $handoff
+    Assert-PlainPath ($handoff + '.tmp')
+    [IO.File]::Delete($handoff)
+    [IO.File]::Delete($handoff + '.tmp')
+    $ngrokResult=Join-Path $directory 'phone-ca-ngrok-url'
+    Assert-PlainPath $ngrokResult
+    [IO.File]::Delete($ngrokResult)
+    [IO.Directory]::Delete($directory,$false)
 }
 # Public connection and QR publication happens only after strict bootstrap and matching deployment identity.
 function Publish-CurrentConnection {
+    param([switch]$SkipQR)
     $bootstrap=Get-Content -LiteralPath (Join-Path $State 'bootstrap.json') -Raw|ConvertFrom-Json
     if($bootstrap.deploymentId -cne $script:ExpectedDeploymentId){throw '当前入口部署身份不一致，未发布连接描述。'}
     Expire-AccessQR
-    Write-PrivateJson (Join-Path $State 'connection.json') (New-ConnectionDescriptor $bootstrap $script:CaFingerprint)
-    New-AccessQR
+    $descriptor = Join-Path $State 'connection.json'
+    Write-PrivateJson $descriptor (New-ConnectionDescriptor $bootstrap $script:CaFingerprint)
+    $downloadReady = $false
+    if ($Mode -eq 'local' -and $AccessMode -eq 'lan') { $downloadReady = Publish-LanHandoff $descriptor }
+    if (!$SkipQR) { New-AccessQR }
     Write-Host ('当前用户/API origin：'+$script:PublicURL)
+    Write-Host ('公开连接描述：'+$descriptor)
+    Write-PhoneSetup -DownloadReady:$downloadReady
+}
+# Only show the URL written after the gateway verifies the public certificate bytes.
+function Show-NgrokCaShare {
+    if (!$NgrokCaShare) { return }
+    $result=Join-Path (Split-Path (Get-LanHandoffFile) -Parent) 'phone-ca-ngrok-url'
+    $log=Join-Path $State 'Logs/phone-setup.log'
+    if ($env:NGROK_AUTHTOKEN -and (Get-Command ngrok -CommandType Application -ErrorAction SilentlyContinue)) {
+        Write-Host '正在等待核验 ngrok 公开 CA 地址，局域网交付已可用。'
+        for ($attempt=0; $attempt -lt 45; $attempt++) {
+            if (Test-Path -LiteralPath $result -PathType Leaf) {
+                Assert-PlainPath $result
+                $url=(Get-Content -LiteralPath $result -Raw).Trim()
+                if ($url -cmatch '^https://[A-Za-z0-9][A-Za-z0-9.-]*/ca[.]crt$') {
+                    $line="ngrok 公开 CA（最长 10 分钟）：$url"
+                    Write-JobsEnterChoiceText $line
+                    $line | Add-Content -LiteralPath $log -Encoding utf8
+                    Write-Host '导入前与本终端显示的完整 SHA256 核对。'
+                    return
+                }
+                break
+            }
+            Update-DeploymentProgress
+            Start-Sleep -Seconds 1
+        }
+    }
+    $line="ngrok 公开 CA 尚未就绪，可继续使用局域网或设备文件交付。如稍后验真，地址写入 $result"
+    Write-Host $line
+    $line | Add-Content -LiteralPath $log -Encoding utf8
+}
+# Show the current import file in mobile-reachable modes, with separate LAN trust steps.
+function Write-PhoneSetup {
+    param([switch]$DownloadReady)
+    if (!(Test-AccessQR)) { return }
+    $lan = $Mode -eq 'local' -and $AccessMode -eq 'lan'
+    $title = if ($lan) { 'iPhone 真机设置（手机和本机接入同一 Wi-Fi）' }
+        elseif ($Mode -eq 'server') { '手机设置（服务器部署）' }
+        else { '手机真机设置（本轮临时公网入口）' }
+    $descriptor = Join-Path $State 'connection.json'
+    $instructions = @(
+        "把这份公开连接描述传到手机的「文件」：$descriptor"
+        '在 JobsIM 登录设置的「服务器连接」选择「导入部署地址」，打开 connection.json。也可手工填入下方地址。'
+        $script:PublicURL
+    )
+    if ($lan) {
+        $ca = Join-Path $State 'TLS/ca.crt'
+        if ($DownloadReady) {
+            $instructions += @(
+                '手机浏览器已信任本实例证书时，可下载这两份公开文件。'
+                "$PublicURL/api/deployment/connection.json"
+                "$PublicURL/api/deployment/ca.crt"
+            )
+        } else { $instructions += '本轮 HTTPS 文件下载未就绪，可直接传输这两份本地公开文件。' }
+        $instructions += @(
+            "本机浏览器首次打开 HTTPS 前，请核对指纹并手动将公开 CA 导入当前用户的受信任根证书颁发机构：$ca"
+            "浏览器尚未信任本实例时，可直接传输上方连接描述和这份公开 CA：$ca"
+            "在「实例专用证书信任」导入 CA 并核对 SHA256：$CaFingerprint"
+            '点「验证并连接」。系统提示访问本地网络时选择允许，部署终端保持开启。'
+        )
+        @($title) + $instructions | Add-Content -LiteralPath (Join-Path $State 'Logs/phone-setup.log') -Encoding utf8
+    } else { $instructions += '选择「验证并连接」并核对实例身份。' }
+    Write-JobsEnterChoiceText $title
+    foreach ($line in $instructions) {
+        if ($line.StartsWith('https://') -and (Test-JobsEnterChoiceColor) -and $Host.UI.SupportsVirtualTerminal) {
+            $escape = [string][char]27
+            [Console]::WriteLine($escape + '[32;4m' + $line + $escape + '[0m')
+        } else { Write-Host $line }
+    }
 }
 # A failed or late tunnel never unconditionally ends a healthy local session; stale public QR/descriptor are retired.
 function Recover-TunnelToLocal([string]$Reason) {
     $script:RecoveringTunnel=$true
     try{
-        try{Stop-Tunnel}catch{Write-Host '原隧道身份/退出未确认，保留诊断，不控制未知进程。'}
+        Stop-Tunnel
         $script:TunnelProcess=$null
-        Expire-AccessQR
-        if($script:PublicURL -ceq "https://127.0.0.1:$HttpsPort" -and $script:ActiveBackend -and !$ActiveBackend.HasExited){$script:AccessMode='loopback';Wait-BackendReady $script:ActiveBackend $false}
-        else{Switch-BackendOrigin "https://127.0.0.1:$HttpsPort" 'loopback'}
-        Publish-CurrentConnection
-        Write-Host ($Reason+'；已严格核验本机服务，保留数据。可菜单重试/诊断/停止，不降TLS。')
+        $lanOrigin="https://${BindAddress}:$HttpsPort"
+        if ($script:PublicURL -cne $lanOrigin -or !$script:ActiveBackend -or $ActiveBackend.HasExited) {
+            Expire-AccessQR
+            Write-PrivateJson (Join-Path $State 'connection.json') @{status='unavailable'}
+            Stop-Backend
+            Remove-LanHandoff
+            $script:NgrokCaShare=$false
+            Switch-BackendOrigin $lanOrigin 'lan'
+            Publish-CurrentConnection
+        }
+        Write-Host ($Reason+'；局域网 HTTPS 继续可用，可在菜单重试、诊断和停止。')
     }finally{$script:RecoveringTunnel=$false}
 }
-# Public access remains opt-in; preparation/start/public-health failures recover to the strict loopback origin.
+# Check direct DNS/TCP to both Cloudflare regions before starting a tunnel.
+function Test-CloudflareNetwork {
+    $log=Join-Path $State 'Logs/quick-diagnostics.log'
+    $reachable=$false
+    foreach ($edge in @('region1.v2.argotunnel.com','region2.v2.argotunnel.com')) {
+        $connection=[Net.Sockets.TcpClient]::new()
+        try {
+            if ($connection.ConnectAsync($edge,7844).Wait(4000) -and $connection.Connected) {
+                $reachable=$true
+                break
+            }
+            "$edge TCP 7844 connection timed out." | Add-Content -LiteralPath $log -Encoding utf8
+        } catch {
+            "$edge TCP 7844 connection failed." | Add-Content -LiteralPath $log -Encoding utf8
+        } finally {
+            $connection.Dispose()
+        }
+    }
+    if (!$reachable) { return $false }
+    $probe=Invoke-Capture $Curl @('--noproxy','*','--silent','--show-error','--max-time','8','--output','NUL','https://api.trycloudflare.com/') 9
+    return ($probe.code -eq 0)
+}
+# Public access remains opt-in; failures preserve or recover the verified LAN origin.
 function Try-EnableQuick {
-    if($Mode -ne 'local'){throw '服务器模式不混建临时公网入口。'}
+    if ($Mode -ne 'local' -or $AccessMode -ne 'lan') { return $false }
+    try { Wait-BackendReady $script:ActiveBackend }
+    catch { Write-Host '局域网严格 HTTPS 健康未通过；未启动穿透。'; return $false }
+    if ((Select-KeyboardChoice @('cancel|取消公开，继续局域网','public|明确公开临时 HTTPS（仅合成资料）') '取得链接的人可到达 JobsIM 登录页') -ne 'public') { return $false }
     try{
         $script:RecoveringTunnel=$true
         if($script:TunnelProcess){Stop-Tunnel;$script:TunnelProcess=$null}
@@ -1197,13 +1761,19 @@ function Try-EnableQuick {
             $script:Cloudflared=Resolve-LatestTool 'cloudflared' $(if($env:JOBS_IM_CLOUDFLARED_BIN){$env:JOBS_IM_CLOUDFLARED_BIN}elseif($candidate){$candidate.Source}else{''}) -SingleAttempt
         }
         $help=Invoke-Capture $Cloudflared @('tunnel','--help') 8
-        if($help.code -ne 0 -or $help.text -notmatch 'origin-ca-pool' -or $help.text -notmatch 'origin-server-name'){throw '隧道工具缺严格origin信任功能，不降TLS。'}
+        if($help.code -ne 0 -or $help.text -notmatch 'origin-ca-pool' -or $help.text -notmatch 'origin-server-name' -or $help.text -notmatch 'no-autoupdate' -or $help.text -notmatch 'protocol'){throw '隧道工具缺严格origin信任功能，不降TLS。'}
+        if (!(Test-CloudflareNetwork)) { throw 'Cloudflare 接口网络未通过。' }
         $address=Start-QuickTunnel
         Switch-BackendOrigin $address 'quick'
         Publish-CurrentConnection
+        $publicMessage="本轮临时公网 HTTPS 地址：${address}:443"
+        Write-JobsEnterChoiceText $publicMessage
+        $publicMessage | Add-Content -LiteralPath (Join-Path $State 'Logs/quick-diagnostics.log') -Encoding utf8
         return $true
     }catch{
-        Recover-TunnelToLocal '公网准备/启动/严格健康未完成'
+        $message='公网准备、网络、启动或严格健康未完成；详见本轮诊断日志。'
+        $message | Add-Content -LiteralPath (Join-Path $State 'Logs/quick-diagnostics.log') -Encoding utf8
+        Recover-TunnelToLocal $message
         return $false
     }finally{$script:RecoveringTunnel=$false}
 }
@@ -1230,7 +1800,7 @@ function Select-PostgresTools {
     $choice=Select-KeyboardChoice $items '选择已有原生PG18工具，自动创建本实例双集群；共享安装保留'
     if($choice -eq 'cancel'){throw '已取消PG准备，未创建数据库。'}
     if($choice -eq 'manual'){
-        $path=Read-Host '拖入/输入已有PG18 bin目录；空行取消'
+        $path=Read-JobsEnterChoiceHost '拖入/输入已有PG18 bin目录；空行取消'
         if([string]::IsNullOrWhiteSpace($path)){throw '已取消PG准备。'}
         if($path.Length -ge 2 -and $path.StartsWith('"') -and $path.EndsWith('"')){$path=$path.Substring(1,$path.Length-2)}
         $script:PgBin=[IO.Path]::GetFullPath($path)
@@ -1383,15 +1953,15 @@ function Invoke-PgSQL([string]$SQL,[hashtable]$Environment) {
         [JobsIMOwnedConsole]::Track($process)
         $out=$process.StandardOutput.ReadToEndAsync();$err=$process.StandardError.ReadToEndAsync()
         $process.StandardInput.WriteLine($SQL);$process.StandardInput.Close();$SQL=''
-        if(!$process.WaitForExit(30000)){$process.Kill($true);$process.WaitForExit();throw '本次数据库初始化超时，保留现场。'}
+        if(!(Wait-DeploymentProcess $process 30000)){$process.Kill($true);$process.WaitForExit();throw '本次数据库初始化超时，保留现场。'}
         if($process.ExitCode -ne 0){throw '本次数据库初始化失败，未回显可能含秘密的SQL错误。'}
     }finally{$process.Dispose()}
 }
 
 # The public descriptor follows the actual TLS endpoint; the private origin CA never becomes a Cloudflare edge trust root.
 function New-ConnectionDescriptor($Bootstrap,[string]$Fingerprint) {
-    $connection=@{deploymentId=$Bootstrap.deploymentId;url=$script:PublicURL;protocolVersion=$Bootstrap.protocolVersion}
-    if($Mode -eq 'local' -and $AccessMode -eq 'quick'){$connection.tlsTrust='system';$connection.originURL="https://127.0.0.1:$HttpsPort";$connection.originCaSha256=$Fingerprint}
+    $connection=@{deploymentId=$Bootstrap.deploymentId;name='JobsIM';url=$script:PublicURL;protocolVersion=$Bootstrap.protocolVersion}
+    if($Mode -eq 'local' -and $AccessMode -eq 'quick'){$connection.tlsTrust='system';$connection.originURL="https://${BindAddress}:$HttpsPort";$connection.originCaSha256=$Fingerprint}
     else{$connection.tlsTrust='instance-ca';$connection.caSha256=$Fingerprint}
     return $connection
 }
@@ -1495,12 +2065,31 @@ function Main {
         Stop-Backend;Require-Stopped;Stop-Nats;Wait-RunFinalization;Stop-ManagedPg
         Enter-Transaction
         Prepare-State
-        try{Initialize-OwnedConsole;Find-Tools;Initialize-ManagedPg;Run-Instance}finally{
+        $preparationResult = '部署已取消'
+        try {
+            Select-DatabaseRoute
+            if ($DatabaseRoute -eq 'managed' -and !$PgBin) { Select-PostgresTools }
+            Start-DeploymentProgress
+            Find-Tools
+            Set-DeploymentPhase '准备数据库'
+            Initialize-ManagedPg
+            Run-Instance
+        } catch [Management.Automation.PipelineStoppedException] {
+            throw
+        } catch {
+            $preparationResult = '部署失败'
+            throw
+        } finally {
+            if ($DeploymentProgress) { Complete-DeploymentProgress $preparationResult }
             if(!$script:Lock){Enter-Transaction}
             Stop-Backend;Require-Stopped;Stop-Nats
             if($script:TunnelProcess -and !$TunnelProcess.HasExited){Stop-Tunnel}
             Expire-AccessQR
             Stop-ManagedPg
+            try { Remove-SessionCertificate }
+            catch { Write-Host '会话证书暂存未能按原路径清理，保留以供核对。' }
+            try { Remove-LanHandoff }
+            catch { Write-Host '本轮局域网下载暂存未能按原路径清理，保留以供核对。' }
             Seal-Origin
         }
         return

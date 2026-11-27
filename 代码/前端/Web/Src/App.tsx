@@ -7,6 +7,8 @@ import { AttachmentSendActions, type AttachmentSendContext } from "./AttachmentS
 import { acceptAttachmentMessage, linkAttachmentEnqueue, withAttachmentPublication } from "./AttachmentSendStore";
 import { attachmentLabel } from "./AttachmentSendLabels";
 import { runDurableSync } from "./SyncEngine";
+import { createLiveSync, syncSocketFactory, type SyncPullResult } from "./LiveSync";
+import { appendedMessageIds, newMessagesLabel, restoreThreadAnchor, visibleThreadAnchor, type ThreadAnchor } from "./ThreadViewport";
 import { adoptSelfDraft, hasDurableSyncResponsibility, loadPersonalState } from "./SyncStore";
 import { SelfStateActions } from "./SelfStateActions";
 import SelfStatePanel from "./SelfStatePanel";
@@ -40,6 +42,8 @@ import {
   Fragment,
   useState,
   useEffect,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useCallback,
   type FormEvent,
@@ -53,6 +57,7 @@ import {
   Plus,
   Search,
   ArrowLeft,
+  ArrowDown,
   MoreHorizontal,
   Paperclip,
   Send,
@@ -131,6 +136,7 @@ async function proveOriginalOutbox(
   principalId: string,
   epoch: string,
   isCurrent: () => boolean,
+  request: typeof api = api,
 ): Promise<OriginalOutboxProof[]> {
   const proofs: OriginalOutboxProof[] = [];
   const pending = candidates.filter(row => row.sendAttempted && !row.frozen && row.senderId === principalId && (row.restoreEpoch ?? "1") === epoch);
@@ -138,7 +144,7 @@ async function proveOriginalOutbox(
     await Promise.all(pending.slice(offset, offset + 4).map(async original => {
       const body = messagePayload(original);
       try {
-        const accepted = await api<Message>("/conversations/" + encodeURIComponent(original.conversationId) + "/message-results", json("POST", body));
+        const accepted = await request<Message>("/conversations/" + encodeURIComponent(original.conversationId) + "/message-results", json("POST", body));
         if (!isCurrent()) throw new SyncProtocolError("SYNC_CONTEXT_CHANGED");
         if (!validOriginalMessageResult(accepted, principalId, original.conversationId, original.clientMsgId)) return;
         proofs.push({ clientMsgId: original.clientMsgId, conversationId: original.conversationId, originalBody: body });
@@ -157,6 +163,13 @@ async function proveOriginalOutbox(
     }));
   }
   return proofs;
+}
+
+function transientSyncFailure(error: unknown): boolean {
+  return error instanceof TypeError ||
+    (error instanceof DOMException && ["TimeoutError", "NetworkError"].includes(error.name)) ||
+    (error instanceof ApiError && (error.status === 429 ||
+      ([502, 503, 504].includes(error.status) && ["network", "SYNC_UNAVAILABLE"].includes(error.code))));
 }
 
 type AvatarIntent = {
@@ -186,6 +199,24 @@ const pref = <T,>(key: string, fallback: T): T => {
     return fallback;
   }
 };
+const serverHistoryKey = "jobsim.serverAddressHistory";
+function serverAddressOrigin(value: string): string {
+  const draft = value.trim().replace(/^http:\/\//i, "https://");
+  const parts = /^https:\/\/(?:\[[a-f0-9:.]+\]|[a-z0-9.-]+)(?::([0-9]+))?\/?$/i.exec(draft);
+  if (!parts || (parts[1] && Number(parts[1]) < 1)) throw Error("Invalid HTTPS origin");
+  return new URL(draft).origin;
+}
+function loadServerHistory(): string[] {
+  const stored = pref<unknown>(serverHistoryKey, []);
+  if (!Array.isArray(stored)) return [];
+  return Array.from(new Set(stored.filter((value): value is string => {
+    try {
+      return typeof value === "string" && serverAddressOrigin(value) === value;
+    } catch {
+      return false;
+    }
+  }))).slice(0, 8);
+}
 function Avatar({
   name,
   size = 44,
@@ -331,10 +362,16 @@ export default function App() {
   const [selected, setSelected] = useState("demo-design");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [serverAddressDraft, setServerAddressDraft] = useState("");
+  const [serverHistory, setServerHistory] = useState(loadServerHistory);
   const [modal, setModalState] = useState("");
   const modalGeneration = useRef(0);
   const modalValue = useRef("");
   const setModal = useCallback((value: string) => {
+    if (value === "connect" && modalValue.current !== "connect") {
+      setServerAddressDraft(location.protocol === "https:" ? location.origin : "");
+      setServerHistory(loadServerHistory());
+    }
     modalGeneration.current++;
     modalValue.current = value;
     setModalState(value);
@@ -372,6 +409,11 @@ export default function App() {
   const outboxReviewOffset = useRef(0);
   const composer = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
+  const threadAnchor = useRef<ThreadAnchor | undefined>(undefined);
+  const priorThread = useRef<{ owner: string; view: HTMLDivElement; messages: readonly Message[]; snapshot: string } | null>(null);
+  const unseenThread = useRef(new Set<string>());
+  const syncSnapshot = useRef("");
+  const [threadNotice, setThreadNotice] = useState({ owner: "", count: 0 });
   const namespace = useRef("");
   const localDraftRevision = useRef(0);
   const composerMetadata = useRef({ reply, editing });
@@ -385,7 +427,8 @@ export default function App() {
   const currentSelection = useRef(selected);
   currentSelection.current = selected;
   const grouping = useRef(false);
-  const syncing = useRef(false);
+  const liveSync = useRef<ReturnType<typeof createLiveSync> | null>(null);
+  const syncFlight = useRef<Promise<SyncPullResult> | null>(null);
   const sending = useRef(false);
   const authRequest = useRef("");
   const peopleRequest = useRef(0);
@@ -438,6 +481,7 @@ export default function App() {
   const effectiveFont = !demo && features.sync_self_state === true && typeof cloudFont === "string" ? cloudFont === "standard" ? "normal" : cloudFont : font;
   const me = demo ? demoUser : session?.user;
   const conversation = space.conversations.find((c) => c.id === selected);
+  const threadOwner = conversation ? JSON.stringify([demo ? "demo" : namespace.current, selected, section, conversation.membershipGeneration]) : "";
   const readContext = useRef({ selected, section, active: viewActive });
   readContext.current = { selected, section, active: viewActive };
   const notifyRef = useRef(notify);
@@ -447,8 +491,9 @@ export default function App() {
     userIds: [],
     all: false,
   };
-  const messages = (space.messages[selected] ?? []).filter(
-    (m) => section !== "favorites" || m.favorite,
+  const messages = useMemo(
+    () => (space.messages[selected] ?? []).filter((message) => section !== "favorites" || message.favorite),
+    [space.messages, selected, section],
   );
   const enabled = (name: string) => demo || features[name] === true;
   const canSend =
@@ -507,6 +552,7 @@ export default function App() {
   }, [selected, section, viewActive, demo]);
 
   const invalidateSession = () => {
+    liveSync.current?.dispose();
     changing.current++;
     resetRequestContext();
     namespace.current = "";
@@ -598,6 +644,7 @@ export default function App() {
     return () => clearTimeout(id);
   }, [notice]);
   const activate = async (s: Session, dep: string) => {
+    liveSync.current?.dispose();
     resetRequestContext();
     const generation = ++changing.current;
     const epoch = s.restoreEpoch ?? "1";
@@ -629,6 +676,7 @@ export default function App() {
     const requiresSync = featureState.current.authoritative_sync === true || await hasDurableSyncResponsibility(key);
     const globals = await refreshMessageFacts(key, () => generation === changing.current);
     if (generation !== changing.current) return;
+    syncSnapshot.current = "";
     syncGuard.current = { namespace: key, required: requiresSync, ready: false };
     namespace.current = key;
     globalStorageFailure.current = false;
@@ -657,6 +705,15 @@ export default function App() {
       setDeployment(b.deploymentId);
       publishFeatures(b.features ?? {});
       setOnline(true);
+      if (location.protocol === "https:" && /^[a-zA-Z0-9_-]{1,128}$/.test(b.deploymentId)) {
+        const recent = [location.origin, ...loadServerHistory().filter((address) => address !== location.origin)].slice(0, 8);
+        try {
+          localStorage.setItem(serverHistoryKey, JSON.stringify(recent));
+          setServerHistory(recent);
+        } catch {
+          // Browser storage can be unavailable without affecting the connection.
+        }
+      }
       try {
         if (authProtocol() && unconfirmedInitial())
           await api("/auth/confirm", json("POST", {}));
@@ -708,23 +765,24 @@ export default function App() {
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [live]);
-  const sync = useCallback(async () => {
-    if (demo || !session || syncing.current) return;
-    syncing.current = true;
+  const performSync = async (signal: AbortSignal): Promise<SyncPullResult> => {
+    if (demo || !session || signal.aborted) return {};
     const current = changing.current;
+    const isActive = () => !signal.aborted && current === changing.current;
+    const request: typeof api = (path, init, timeout) => api(path, { ...init, signal }, timeout);
     try {
       if (Date.now() - capabilityChecked.current > 30000) {
-        const capabilities = await api<{ features: Record<string, boolean> }>(
+        const capabilities = await request<{ features: Record<string, boolean> }>(
           "/capabilities",
         );
-        if (current !== changing.current) return;
+        if (!isActive()) return {};
         publishFeatures(capabilities.features);
         capabilityChecked.current = Date.now();
       }
       const key = namespace.current;
       if (featureState.current.authoritative_sync === true) syncGuard.current = { ...syncGuard.current, namespace: key, required: true };
       if (syncGuard.current.namespace === key && syncGuard.current.required) {
-        const isCurrent = () => current === changing.current && namespace.current === key;
+        const isCurrent = () => isActive() && namespace.current === key;
         const restrict = () => {
           if (!isCurrent()) return;
           syncGuard.current.ready = false;
@@ -747,7 +805,9 @@ export default function App() {
         const result = await runDurableSync({
           namespace: key,
           binding: { scopeId: deployment, principalId: session.user.id, sourceContextId: "personal", deviceId: session.deviceId, restoreEpoch: session.restoreEpoch ?? "1" },
-          request: (path, init) => api(path, init, 15000),
+          request: (path, init) => request(path, init, 15000),
+          isTransportFailure: transientSyncFailure,
+          signal,
           isCurrent,
           materialize: (previous, projections, mode) => materializeSyncSpace(previous, projections, {
             ...mode,
@@ -760,25 +820,25 @@ export default function App() {
             const start = outboxReviewOffset.current % pending.length;
             const batch = [...pending.slice(start), ...pending.slice(0, start)].slice(0, 32);
             outboxReviewOffset.current = start + batch.length;
-            return proveOriginalOutbox(batch, key, session.user.id, session.restoreEpoch ?? "1", isCurrent);
+            return proveOriginalOutbox(batch, key, session.user.id, session.restoreEpoch ?? "1", isCurrent, request);
           },
           onRestriction: restrict,
         });
-        if (!isCurrent()) return;
+        if (!isCurrent()) return {};
         const personalState = featureState.current.sync_self_state === true
           ? await loadPersonalState(key, { scopeId: deployment, principalId: session.user.id, sourceContextId: "personal", deviceId: session.deviceId, restoreEpoch: session.restoreEpoch ?? "1" }, isCurrent)
           : emptyPersonalState();
-        if (!isCurrent()) return;
+        if (!isCurrent()) return {};
         setPersonalHolder({ namespace: key, data: personalState });
         const globals = await refreshMessageFacts(key, isCurrent);
-        if (!isCurrent()) return;
+        if (!isCurrent()) return {};
         globalMessages.current = { scope: key.split("|").slice(0, 4).join("|"), ids: globals };
         result.space = applyKnownGlobals(result.space, globals);
         const forwardGeneration = forwardProjectionGeneration.current;
         const candidates = Object.values(result.space.messages).flat().filter(row => row.forwarded && !row.pending && !row.deleted && !row.contentUnavailable);
-        candidates.sort((a, b) => Number(b.conversationId === selected) - Number(a.conversationId === selected) || b.createdAt.localeCompare(a.createdAt));
-        let refreshed = await refreshSyncForwardViews(result.space, candidates.slice(0, 16), api, isCurrent);
-        if (!isCurrent()) return;
+        candidates.sort((a, b) => Number(b.conversationId === currentSelection.current) - Number(a.conversationId === currentSelection.current) || b.createdAt.localeCompare(a.createdAt));
+        let refreshed = await refreshSyncForwardViews(result.space, candidates.slice(0, 16), request, isCurrent);
+        if (!isCurrent()) return {};
         if (forwardGeneration !== forwardProjectionGeneration.current) refreshed = applyGlobalMessages(refreshed, globalMessages.current.ids);
         if (wasReady && syncGuard.current.ready && document.visibilityState === "hidden" && notifyRef.current && "Notification" in window && Notification.permission === "granted") {
           const known = new Set(Object.values(liveRef.current.messages).flat().map(row => row.id));
@@ -792,6 +852,7 @@ export default function App() {
             } catch { /* Notifications run only after durable synchronization and must not block it. */ }
           }
         }
+        syncSnapshot.current = result.snapshotId;
         syncGuard.current.ready = true;
         setNotice(value => value === t("syncPreparing") || value === t("syncRestricted") ? "" : value);
         setLive(refreshed);
@@ -805,19 +866,20 @@ export default function App() {
         setForwarding(currentMessage);
         setAnnouncementSource(currentMessage);
         setReportTarget(target => target?.targetType === "message" && !currentMessage(visible.get(target.targetId) ?? null) ? null : target);
-        if (!selected || !result.space.conversations.some(row => row.id === selected)) setSelected(result.space.conversations[0]?.id ?? "");
+        setSelected(previous => result.space.conversations.some(row => row.id === previous)
+          ? previous : result.space.conversations[0]?.id ?? "");
         setOnline(true);
-        return;
+        return {};
       }
-      const cs = await api<{ items: Conversation[] }>("/conversations");
-      if (current !== changing.current) return;
+      const cs = await request<{ items: Conversation[] }>("/conversations");
+      if (!isActive()) return {};
       const conversations = cs.items ?? [];
       if (selected && !conversations.some((item) => item.id === selected)) {
         try {
-          const currentConversation = await api<Conversation>(
+          const currentConversation = await request<Conversation>(
             "/conversations/" + encodeURIComponent(selected),
           );
-          if (current !== changing.current) return;
+          if (!isActive()) return {};
           conversations.push(currentConversation);
         } catch (error) {
           if (!(error instanceof ApiError && [403, 404].includes(error.status)))
@@ -832,8 +894,7 @@ export default function App() {
           Object.entries(s.messages).filter(([id]) => allowed.has(id)),
         ),
       }));
-      if (!selected || !allowed.has(selected))
-        setSelected(conversations[0]?.id ?? "");
+      setSelected(previous => allowed.has(previous) ? previous : conversations[0]?.id ?? "");
       const ordered = [...conversations].sort((a, b) =>
         a.id === selected ? -1 : b.id === selected ? 1 : 0,
       );
@@ -849,12 +910,12 @@ export default function App() {
                 peerId &&
                 !liveRef.current.profiles?.[peerId])
             ) {
-              const roster = await api<{ items: User[] }>(
+              const roster = await request<{ items: User[] }>(
                 "/conversations/" +
                   encodeURIComponent(conversation.id) +
                   "/members",
               );
-              if (current !== changing.current) return;
+              if (!isActive()) return;
               setLive((s) => ({
                 ...s,
                 profiles: {
@@ -868,23 +929,23 @@ export default function App() {
 
             let cursor = liveRef.current.cursors[conversation.id] ?? "0";
             for (let page = 0; page < 5; page++) {
-              if (current !== changing.current) return;
-              const r = await api<{ items: Message[]; cursor: string }>(
+              if (!isActive()) return;
+              const r = await request<{ items: Message[]; cursor: string }>(
                 "/conversations/" +
                   encodeURIComponent(conversation.id) +
                   "/messages?limit=200&after=" +
                   encodeURIComponent(cursor),
               );
-              if (current !== changing.current) return;
+              if (!isActive()) return;
               const previous = cursor;
               const incoming = r.items ?? [];
               const key = namespace.current;
-              const isCurrent = () => current === changing.current && key === namespace.current;
+              const isCurrent = () => isActive() && key === namespace.current;
               const candidateSpace = await loadSpace(key);
               const candidateIDs = new Set(incoming.filter(row => row.senderId === session.user.id).map(row => row.clientMsgId));
-              const proofs = await proveOriginalOutbox(candidateSpace.outbox.filter(row => candidateIDs.has(row.clientMsgId)), key, session.user.id, session.restoreEpoch ?? "1", isCurrent);
+              const proofs = await proveOriginalOutbox(candidateSpace.outbox.filter(row => candidateIDs.has(row.clientMsgId)), key, session.user.id, session.restoreEpoch ?? "1", isCurrent, request);
               const acknowledged = await acknowledgeOriginalOutbox(key, session.user.id, proofs, isCurrent);
-              if (current !== changing.current) return;
+              if (!isActive()) return;
               const hadHistory = previous.split(":").at(-1) !== "0";
               if (
                 hadHistory &&
@@ -908,7 +969,7 @@ export default function App() {
                   });
                   notification.onclick = () => {
                     notification.close();
-                    if (current === changing.current) {
+                    if (isActive()) {
                       window.focus();
                       openConversation(conversation);
                     }
@@ -1001,7 +1062,7 @@ export default function App() {
           batch.map(async ({ conversationId, id }) => {
             let message: Message | undefined;
             try {
-              message = await api<Message>(
+              message = await request<Message>(
                 "/messages/" + encodeURIComponent(id),
               );
             } catch (error) {
@@ -1012,7 +1073,7 @@ export default function App() {
               )
                 throw error;
             }
-            if (current !== changing.current) return;
+            if (!isActive()) return;
             const projection = message;
             setLive((value) => ({
               ...value,
@@ -1061,7 +1122,7 @@ export default function App() {
             const forwardGeneration = forwardProjectionGeneration.current;
             let projection: Message;
             try {
-              projection = await api<Message>(
+              projection = await request<Message>(
                 "/messages/" + encodeURIComponent(cached.id),
               );
             } catch (error) {
@@ -1072,7 +1133,7 @@ export default function App() {
                 throw error;
               projection = unavailableForward(cached);
             }
-            if (current !== changing.current) return;
+            if (!isActive()) return;
             if (forwardGeneration !== forwardProjectionGeneration.current) projection = unavailableForward(projection);
             setLive((value) => ({
               ...value,
@@ -1091,9 +1152,11 @@ export default function App() {
           }),
         );
       }
+      if (!isActive()) return {};
       setOnline(true);
+      return {};
     } catch (e) {
-      if (current !== changing.current) return;
+      if (!isActive()) return {};
       setOnline(false);
       setLive((value) => ({
         ...value,
@@ -1124,17 +1187,57 @@ export default function App() {
       } else if (e instanceof SyncProtocolError) {
         setNotice(t("syncRestricted"));
       }
-    } finally {
-      syncing.current = false;
+      if (e instanceof ApiError) {
+        if (e.status === 401 || (e.status === 403 && syncGuard.current.required) || ["RESTORE_EPOCH_CHANGED", "STORE_GENERATION_CHANGED", "AUTH_CONTEXT_CHANGED", "AUTH_REFRESH_UNKNOWN", "PASSWORD_CHANGE_RESULT_UNKNOWN", "ACCOUNT_DELETION_RESULT_UNKNOWN"].includes(e.code)) return { blocked: true };
+        if (e.status === 429 || (e.status === 503 && e.retryAfterMs !== undefined)) return { retryAfterMs: e.retryAfterMs ?? 3_000 };
+      }
+      return {};
     }
-  }, [demo, session, selected, deployment, features.authoritative_sync, t]);
+  };
+  const performSyncRef = useRef(performSync);
+  performSyncRef.current = performSync;
+  const sync = useCallback(() => liveSync.current?.request() ?? Promise.resolve(), []);
   useEffect(() => {
-    void sync();
-    const id = setInterval(() => {
-      void sync();
-    }, 3000);
-    return () => clearInterval(id);
-  }, [sync]);
+    if (demo || !session) return;
+    const generation = changing.current;
+    const key = namespace.current;
+    const familyId = session.familyId ?? "";
+    const isCurrent = () => generation === changing.current && key === namespace.current &&
+      (!familyId || authSnapshot().auth?.familyId === familyId);
+    const transport = createLiveSync({
+      isCurrent,
+      connect: syncSocketFactory(window.location, familyId),
+      pull: async signal => {
+        while (syncFlight.current) {
+          await syncFlight.current;
+          if (signal.aborted || !isCurrent()) return {};
+        }
+        if (signal.aborted || !isCurrent()) return {};
+        const flight = performSyncRef.current(signal);
+        syncFlight.current = flight;
+        try { return await flight; }
+        finally { syncFlight.current = null; }
+      },
+    });
+    liveSync.current = transport;
+    const visibility = () => {
+      if (document.visibilityState === "visible") transport.resume();
+      else transport.pause();
+    };
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", transport.pause);
+    window.addEventListener("pageshow", visibility);
+    window.addEventListener("online", transport.online);
+    visibility();
+    return () => {
+      liveSync.current = null;
+      transport.dispose();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", transport.pause);
+      window.removeEventListener("pageshow", visibility);
+      window.removeEventListener("online", transport.online);
+    };
+  }, [demo, session, deployment]);
   const refreshContacts = useCallback(async () => {
     if (demo || !session) return;
     const generation = changing.current;
@@ -1184,10 +1287,44 @@ export default function App() {
     setMembers([]);
     setMemberCursor("");
   }, [selected]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const box = thread.current;
-    if (box && readingBottom.current) box.scrollTop = box.scrollHeight;
-  }, [messages.length]);
+    if (!box || !threadOwner || !box.getClientRects().length) {
+      priorThread.current = null;
+      threadAnchor.current = undefined;
+      unseenThread.current.clear();
+      setThreadNotice(previous => previous.count ? { owner: threadOwner, count: 0 } : previous);
+      return;
+    }
+    const previous = priorThread.current;
+    const snapshot = syncSnapshot.current;
+    const sameThread = previous?.owner === threadOwner && previous.view === box;
+    if (readingBottom.current) {
+      box.scrollTop = box.scrollHeight;
+      unseenThread.current.clear();
+    } else if (sameThread) {
+      if (threadAnchor.current) restoreThreadAnchor(box, threadAnchor.current);
+      if (section === "messages" && previous.snapshot === snapshot)
+        unseenThread.current = appendedMessageIds(previous.messages, messages, unseenThread.current);
+      else unseenThread.current.clear();
+    } else unseenThread.current.clear();
+    priorThread.current = { owner: threadOwner, view: box, messages, snapshot };
+    threadAnchor.current = readingBottom.current ? undefined : visibleThreadAnchor(box);
+    const count = unseenThread.current.size;
+    setThreadNotice(previous => previous.owner === threadOwner && previous.count === count ? previous : { owner: threadOwner, count });
+  }, [messages, mobileOpen, section, threadOwner]);
+  const jumpToLatest = () => {
+    const box = thread.current;
+    if (!box) return;
+    readingBottom.current = true;
+    threadAnchor.current = undefined;
+    unseenThread.current.clear();
+    box.scrollTop = box.scrollHeight;
+    box.querySelector<HTMLElement>("article.message:last-of-type")?.focus({ preventScroll: true });
+    setThreadNotice({ owner: threadOwner, count: 0 });
+    markRead();
+    if (!demo && features.sync_self_state === true) setVisibleRevision(value => value + 1);
+  };
   const updateDraft = (value: string) => {
     localDraftRevision.current++;
     setSpace((s) => ({ ...s, drafts: { ...s.drafts, [selected]: value } }));
@@ -1633,13 +1770,6 @@ export default function App() {
       setNotice(t("failure"));
     } finally {
       sending.current = false;
-    }
-  };
-  const retryOutbox = async () => {
-    const generation = changing.current;
-    for (const m of live.outbox) {
-      if (!session || demo || generation !== changing.current) break;
-      await writeMessage(m, generation);
     }
   };
   const recheckForward = async (message: Message) => {
@@ -3255,21 +3385,27 @@ export default function App() {
               <div className="notice-banner offline-banner">
                 <span>
                   <WifiOff size={16} />
-                  {t("offline")} · {t("unknownResult")}
+                  {t("offline")}
                 </span>
-                <button onClick={() => void retryOutbox().then(sync)}>
-                  {t("retry")}
+                <button onClick={() => void sync()}>
+                  {t("reload")}
                 </button>
               </div>
             ) : null}
-            <div
+            <div className="thread-window">
+              <div
               className="thread-body"
               ref={thread}
               onScroll={(event) => {
                 const box = event.currentTarget;
                 readingBottom.current =
                   box.scrollHeight - box.scrollTop - box.clientHeight < 100;
-                if (readingBottom.current) markRead();
+                threadAnchor.current = readingBottom.current ? undefined : visibleThreadAnchor(box);
+                if (readingBottom.current) {
+                  unseenThread.current.clear();
+                  setThreadNotice(previous => previous.count ? { owner: threadOwner, count: 0 } : previous);
+                  markRead();
+                }
                 if (!demo && features.sync_self_state === true) setVisibleRevision(value => value + 1);
               }}
             >
@@ -3516,6 +3652,15 @@ export default function App() {
               {!messages.length &&
                 empty(t("emptyMessages"), <MessageCircle size={26} />)}
               <div className="thread-spacer" />
+              </div>
+              <div className="thread-new-messages" aria-live="polite">
+                {threadNotice.owner === threadOwner && threadNotice.count > 0 && (
+                  <button type="button" onClick={jumpToLatest}>
+                    <ArrowDown size={16} aria-hidden="true" />
+                    {newMessagesLabel(locale, threadNotice.count)}
+                  </button>
+                )}
+              </div>
             </div>
             {conversation.readOnly && (
               <div className="notice-banner">{t("readOnlyConversation")}</div>
@@ -3976,23 +4121,12 @@ export default function App() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const raw = String(
-                      new FormData(e.currentTarget).get("server") ?? "",
-                    );
                     try {
-                      const url = new URL(raw);
-                      if (
-                        url.protocol !== "https:" ||
-                        url.username ||
-                        url.password ||
-                        url.search ||
-                        url.hash
-                      )
-                        throw Error();
-                      if (url.origin === location.origin) {
+                      const origin = serverAddressOrigin(serverAddressDraft);
+                      if (origin === location.origin) {
                         void bootstrap();
                         setModal("");
-                      } else location.assign(url.origin);
+                      } else location.assign(origin);
                     } catch {
                       setNotice(t("connectionError"));
                     }
@@ -4003,12 +4137,21 @@ export default function App() {
                     <input
                       type="url"
                       name="server"
-                      defaultValue={location.origin}
+                      value={serverAddressDraft}
+                      onFocus={() => setServerAddressDraft((value) => value || "http://")}
+                      onChange={(event) => setServerAddressDraft(event.target.value)}
                       required
                       autoComplete="url"
                     />
                   </label>
-                  <button className="primary">{t("connect")}</button>
+                  {serverHistory.map((origin) => (
+                    <button key={origin} type="button" className="secondary" onClick={() => setServerAddressDraft(origin)}>
+                      {origin}
+                    </button>
+                  ))}
+                  <button className="primary" disabled={serverAddressDraft.trim().length <= "http://".length}>
+                    {t("connect")}
+                  </button>
                 </form>
                 <div className="server-status">
                   <ShieldCheck size={17} />

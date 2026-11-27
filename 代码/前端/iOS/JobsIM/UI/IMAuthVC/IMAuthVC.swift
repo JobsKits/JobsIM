@@ -28,6 +28,10 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
     private var contextSignature = ""
     private var promptedForConnection = false
     private lazy var background = IMAuthBackgroundView()
+    private lazy var dismissKeyboardTap = UITapGestureRecognizer.byConfig {
+        [weak self] (gesture: UITapGestureRecognizer) in
+        self?.dismissKeyboard(outside: gesture)
+    }.byCancelsTouchesInView(false)
     private lazy var scroll = UIScrollView.jobsMake {
         $0.byScrollEnabled(false)
             .byBounces(false)
@@ -73,11 +77,15 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         .byDelegate(self)
         .byAddAction(for: .editingChanged) { [weak self] _ in
             self?.invalidateChangedChallenge()
+            self?.refreshPasswordFeedback()
         }
     private lazy var confirmPassword = IMAuthTextField("authConfirmPassword", secure: true)
         .byAuthIdentifier("auth.confirmPassword")
         .byTextContentType(.newPassword)
         .byDelegate(self)
+        .byAddAction(for: .editingChanged) { [weak self] _ in
+            self?.refreshPasswordFeedback()
+        }
     private lazy var otp = IMAuthTextField("authOTPChallenge")
         .byAuthIdentifier("auth.otp")
         .byTextContentType(.oneTimeCode)
@@ -99,6 +107,11 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
     }.byContentHorizontalAlignment(.trailing)
         .byTitleAlignment(.right)
         .byAccessibilityIdentifier("auth.recover")
+    private lazy var passwordFeedback = IMAuthAppearance.label("", size: 12)
+        .byAccessibilityIdentifier("auth.passwordFeedback")
+    private lazy var pendingIdentity = IMAuthAppearance.button(IMStrings.text("authVerifyAgain"), compact: true) { [weak self] in
+        self?.verifyPendingIdentity()
+    }.byAccessibilityIdentifier("auth.pendingIdentity")
     private lazy var status = IMAuthAppearance.label(session.lastError ?? "")
         .byAccessibilityIdentifier("auth.status")
     private lazy var primary = IMAuthAppearance.button(IMStrings.text("login"), primary: true) { [weak self] in
@@ -110,7 +123,7 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         .byConfiguration {
             $0.byBackground(UIBackgroundConfiguration.clear().byBackgroundColor(IMUI.panel).byCornerRadius(22))
         }
-        .byAccessibilityLabel(IMStrings.text("authSettings"))
+        .byAccessibilityLabel(IMStrings.text("settings"))
         .byAccessibilityIdentifier("auth.settings")
 
     private var currentUsername: String {
@@ -122,6 +135,11 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         hidesScreenHeader = true
         super.viewDidLoad()
         assemble()
+        view.jobs_addGestureRetView(dismissKeyboardTap)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refreshLanguage), name: IMStrings.languageDidChange, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refreshPasswordFeedback), name: IMSession.registrationPasswordPolicyDidChange, object: nil)
         refreshContext(force: true)
     }
 
@@ -169,7 +187,7 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         }
         assistance.byAddArrangedSubviews([remember, recover])
         form.byAddArrangedSubviews([logo, cardTitle, cardHelp, username, password, assistance,
-                                    confirmPassword, otp, code, primary, status])
+                                    confirmPassword, passwordFeedback, otp, code, primary, pendingIdentity, status])
         for field in [username, password, confirmPassword, otp, code] {
             field.snp.makeConstraints {
                 $0.height.greaterThanOrEqualTo(46)
@@ -202,9 +220,6 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if session.api == nil && !promptedForConnection {
-            showConnectionAlert()
-        }
         guard !appeared else {
             return
         }
@@ -267,10 +282,12 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
             }
         }
         refreshRemember()
+        refreshPendingIdentity()
     }
 
     private func usernameChanged() {
         invalidateChangedChallenge()
+        refreshPendingIdentity()
         if let restoredUsername, currentUsername != restoredUsername {
             password.byText("")
             self.restoredUsername = nil
@@ -305,76 +322,89 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
     }
 
     private func openSettings() {
-        guard !submitting else {
-            return
-        }
+        guard !submitting else { return }
         view.byEndEditing(true)
-        let controller = IMAuthSettingsVC(
-            demoEnabled: session.isDemonstrationEnvironment,
-            onDemoChange: { enabled in
-                try await IMDemoEnvironmentService.shared.setEnabled(enabled)
-            },
-            onContextChanged: { [weak self] in
-                self?.refreshContext(force: true)
-            },
-            onReauthenticate: { [weak self] controller in
-                self?.verifyIdentity(from: controller)
-            })
+        let controller = IMSettingsVC(onConnectionChanged: { [weak self] in self?.refreshContext(force: true) })
         navigationController?.pushViewController(controller, animated: true)
     }
 
-    private func verifyIdentity(from controller: IMAuthSettingsVC) {
-        guard !submitting else {
-            return
+    private func pendingIdentityKind() throws -> String? {
+        guard !currentUsername.isEmpty, !session.profile.isEmpty else { return nil }
+        let deletion = try IMAccountDeletionService(username: currentUsername).rows().first { row in
+            !["unsent", "rejected", "cancelled", "retired"].contains(row["state"].text)
+                && (row["state"].text != "completed" || row["cleanup"] != .bool(true))
         }
-        guard !currentUsername.isEmpty else {
-            IMUI.prompt(controller, title: IMStrings.text("username")) { [weak self, weak controller] name in
-                guard let self, let controller else {
-                    return
-                }
-                self.username.byText(name)
-                self.usernameChanged()
-                if !self.currentUsername.isEmpty {
-                    self.verifyIdentity(from: controller)
-                }
-            }
-            return
+        let change = try IMPasswordChangeService(username: currentUsername).rows().first {
+            ["unknown", "pending", "changed"].contains($0["state"].text)
         }
+        if let deletion, change == nil || deletion["createdAt"].text >= (change?["createdAt"].text ?? "") {
+            return "deletion"
+        }
+        return change == nil ? nil : "password"
+    }
+
+    private func refreshPendingIdentity() {
+        pendingIdentity.byHidden((try? pendingIdentityKind()) == nil)
+    }
+
+    private func verifyPendingIdentity() {
         do {
-            let deletions = try IMAccountDeletionService(username: currentUsername).rows().filter { row in
-                !["unsent", "rejected", "cancelled", "retired"].contains(row["state"].text)
-                    && (row["state"].text != "completed" || row["cleanup"] != .bool(true))
-            }
-            let changes = try IMPasswordChangeService(username: currentUsername).rows().filter {
-                ["unknown", "pending", "changed"].contains($0["state"].text)
-            }
-            let deletion = deletions.first
-            let change = changes.first
-            let changeDate = change?["createdAt"].text ?? ""
-            if let deletion, change == nil || deletion["createdAt"].text >= changeDate {
-                controller.navigationController?.pushViewController(
+            switch try pendingIdentityKind() {
+            case "deletion":
+                navigationController?.pushViewController(
                     IMAccountDeletionVC(username: currentUsername, verificationOnly: true), animated: true)
-                return
-            }
-            if change != nil {
-                controller.navigationController?.pushViewController(
+            case "password":
+                navigationController?.pushViewController(
                     IMPasswordChangeVC(username: currentUsername, verificationOnly: true), animated: true)
-                return
+            default:
+                refreshPendingIdentity()
             }
         } catch {
-            if !session.isDemonstrationEnvironment {
-                IMUI.alert(controller, message: error.localizedDescription)
-                return
-            }
+            IMUI.alert(self, message: error.localizedDescription)
         }
-        IMUI.confirm(controller, title: IMStrings.text("authVerifyAgain"), message: IMStrings.text("authVerifyExplanation")) { [weak self] in
-            guard let self else {
-                return
-            }
-            self.navigationController?.popToViewController(self, animated: false)
-            self.selectMode("login", animated: false)
-            self.submit(explicitNew: true)
+    }
+
+    @objc private func refreshLanguage() {
+        primary.byTitle(IMStrings.text(mode))
+        cardTitle.byText(IMStrings.text(mode))
+        cardHelp.byText(IMStrings.text(mode == "recover" ? "authRecoverHint" : "authBrandHint"))
+        rail.byTitle(IMStrings.text(mode == "login" ? "authSwitchRegister" : "authSwitchLogin"))
+        remember.byTitle(IMStrings.text("authRememberPassword"))
+        recover.byTitle(IMStrings.text("recover"))
+        settings.byAccessibilityLabel(IMStrings.text("settings"))
+        pendingIdentity.byTitle(IMStrings.text("authVerifyAgain"))
+        [username, password, confirmPassword, otp, code].forEach { $0.refreshLocale() }
+        refreshPasswordFeedback()
+    }
+
+    static func passwordViolation(_ password: String, minimum: Int = IMSession.productionPasswordMinimum) -> String? {
+        let normalized = password.precomposedStringWithCanonicalMapping
+        let count = normalized.unicodeScalars.count
+        if count < minimum { return "authPasswordTooShort" }
+        if count > 128 || normalized.utf8.count > 512 { return "authPasswordTooLong" }
+        return nil
+    }
+
+    private var passwordMinimum: Int {
+        mode == "recover" ? IMSession.productionPasswordMinimum : session.registrationPasswordMinimum
+    }
+
+    private func passwordFeedbackText(_ key: String) -> String {
+        if key == "authPasswordTooShort" || key == "authPasswordRequirements" {
+            return String(format: IMStrings.text(key), passwordMinimum)
         }
+        return IMStrings.text(key)
+    }
+
+    @objc private func refreshPasswordFeedback() {
+        let showsRules = mode == "register" || mode == "recover"
+        let secret = password.text ?? ""
+        let confirmation = confirmPassword.text ?? ""
+        let mismatch = mode == "register" && !confirmation.isEmpty &&
+            secret.precomposedStringWithCanonicalMapping != confirmation.precomposedStringWithCanonicalMapping
+        let message = secret.isEmpty ? nil : Self.passwordViolation(secret, minimum: passwordMinimum)
+        passwordFeedback.byText(passwordFeedbackText(message ?? (mismatch ? "authPasswordMismatch" : "authPasswordRequirements")))
+            .byHidden(!showsRules)
     }
 
     private func showConnectionAlert() {
@@ -403,6 +433,7 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         cardTitle.byText(IMStrings.text(value))
         cardHelp.byText(IMStrings.text(value == "recover" ? "authRecoverHint" : "authBrandHint"))
         confirmPassword.byHidden(!registration)
+        refreshPasswordFeedback()
         assistance.byHidden(value != "login")
         code.byHidden(value != "recover")
         otp.byHidden(value != "login" || !showsOTP)
@@ -450,6 +481,18 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
 
     private var visibleInputFields: [UITextField] {
         return [username, password, confirmPassword, otp, code].filter { !$0.isHidden }
+    }
+
+    private func dismissKeyboard(outside gesture: UITapGestureRecognizer) {
+        let fields = visibleInputFields
+        guard let focused = fields.first(where: { $0.isFirstResponder }),
+            !fields.contains(where: { $0.bounds.contains(gesture.location(in: $0)) })
+        else { return }
+        // Let buttons receive their touch-up before the keyboard moves the form.
+        DispatchQueue.main.async { [weak self, weak focused] in
+            guard focused?.isFirstResponder == true else { return }
+            self?.view.byEndEditing(true)
+        }
     }
 
     private func refreshReturnKeys() {
@@ -538,17 +581,24 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         guard !submitting else {
             return
         }
-        guard session.api != nil, session.baseURL != nil, !session.profile.isEmpty else {
-            showConnectionAlert()
+        guard !session.serverConfigurationNeedsAttention, session.api != nil, session.baseURL != nil, !session.profile.isEmpty else {
+            openSettings()
             return
         }
         view.byEndEditing(true)
-        if mode == "register", password.text != confirmPassword.text {
-            IMUI.alert(self, message: IMStrings.text("authPasswordMismatch"))
-            return
-        }
         let name = username.text ?? ""
         let secret = password.text ?? ""
+        if mode == "register" || mode == "recover", let violation = Self.passwordViolation(secret, minimum: passwordMinimum) {
+            passwordFeedback.byText(passwordFeedbackText(violation)).byHidden(false)
+            password.becomeFirstResponder()
+            return
+        }
+        if mode == "register",
+            secret.precomposedStringWithCanonicalMapping != (confirmPassword.text ?? "").precomposedStringWithCanonicalMapping {
+            passwordFeedback.byText(IMStrings.text("authPasswordMismatch")).byHidden(false)
+            confirmPassword.becomeFirstResponder()
+            return
+        }
         let recovery = code.text ?? ""
         let authenticator = mode == "login" ? (otp.text ?? "") : ""
         let newProof = explicitNew || showsOTP && challengeRequiresReauthentication
@@ -638,8 +688,23 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
                     self.status.byText(IMStrings.text("authUnknownExplanation")).byHidden(false)
                 }
                 let serverFailure = (error as? IMAPIError).map { $0.status == 0 || $0.status >= 500 } ?? false
-                if error is URLError || error is IMSession.SessionError || serverFailure {
-                    self.showConnectionAlert()
+                if let failure = error as? IMAPIError, ["INVALID_PASSWORD", "WEAK_PASSWORD"].contains(failure.code) {
+                    let key = failure.code == "WEAK_PASSWORD" ? "authPasswordWeak" : "authPasswordRequirements"
+                    self.passwordFeedback.byText(self.passwordFeedbackText(key)).byHidden(self.mode == "login")
+                    if self.mode == "login" {
+                        IMUI.alert(self, message: self.passwordFeedbackText(key))
+                    }
+                } else if submittedMode == "register", let failure = error as? IMAPIError,
+                          failure.status == 409, failure.code == "USERNAME_TAKEN" {
+                    IMUI.alert(self, message: IMStrings.text("authUsernameAlreadyRegistered"))
+                } else if error is URLError || error is IMSession.SessionError || serverFailure {
+                    await self.session.checkServerConfiguration()
+                    if self.session.serverConfigurationNeedsAttention {
+                        self.setSubmitting(false)
+                        self.openSettings()
+                    } else {
+                        self.showConnectionAlert()
+                    }
                 } else {
                     IMUI.alert(self, message: error.localizedDescription)
                 }

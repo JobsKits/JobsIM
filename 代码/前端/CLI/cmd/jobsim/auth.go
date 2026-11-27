@@ -90,7 +90,7 @@ type authManager struct {
 }
 
 func openAuthManager(c *client, root, profile, username string, refresh, chain bool, reader *bufio.Reader) (*authManager, error) {
-	username = strings.ToLower(strings.TrimSpace(username))
+	username = strings.TrimSpace(username)
 	if username == "" {
 		return nil, fmt.Errorf("username required")
 	}

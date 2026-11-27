@@ -101,6 +101,9 @@ func (a *App) eraseOwnerData(ctx context.Context, d accountDeletion) error {
 	return err
 }
 func (a *App) eraseAccountMessages(ctx context.Context, d accountDeletion) error {
+	if _, err := a.DB.Exec(ctx, `DELETE FROM message.personal_pins WHERE user_id=$1`, d.User); err != nil {
+		return err
+	}
 	rows, err := a.DB.Query(ctx, `SELECT id::text FROM message.messages WHERE sender_id=$1 AND (SELECT last_object IS NULL OR id>last_object FROM message.account_erasure_floors WHERE user_id=$1) ORDER BY id LIMIT 32`, d.User)
 	if err != nil {
 		return err
@@ -223,13 +226,18 @@ func applyAccountOwnerErasure(ctx context.Context, tx pgx.Tx, role, user string)
 		statements = []string{
 			`UPDATE directory.profiles SET display_name='',signature='',avatar_object_id=NULL,avatar_thumbnail_id=NULL,pending_avatar_operation_id=NULL,row_version=row_version+1,updated_at=now() WHERE user_id=$1 AND (display_name<>'' OR signature<>'' OR avatar_object_id IS NOT NULL OR avatar_thumbnail_id IS NOT NULL OR pending_avatar_operation_id IS NOT NULL)`,
 			`UPDATE directory.contacts SET state='removed',request_gate='denied',request_generation=request_generation+1 WHERE (owner_id=$1 OR peer_id=$1) AND state<>'removed'`,
-			`UPDATE directory.contact_requests SET state='removed' WHERE requester_id=$1 OR recipient_id=$1`,
+			`UPDATE directory.contact_requests SET state='removed',verification_text='',verification_attachment=NULL,
+				verification_attachment_name='',verification_attachment_type='' WHERE requester_id=$1 OR recipient_id=$1`,
 			`DELETE FROM directory.source_preferences WHERE user_id=$1`, `DELETE FROM directory.source_preference_operations WHERE user_id=$1`,
+			`DELETE FROM directory.profile_locations WHERE user_id=$1`,
+			`DELETE FROM directory.profile_extras WHERE user_id=$1`,
 			`UPDATE directory.avatar_operations SET result='{}',state='retired' WHERE user_id=$1`,
 		}
 	case "conversation":
 		statements = []string{
 			`UPDATE conversation.group_invites SET revoked_at=COALESCE(revoked_at,now()) WHERE creator_id=$1`,
+			`DELETE FROM conversation.targeted_group_invites WHERE inviter_id=$1 OR recipient_id=$1`,
+			`DELETE FROM conversation.group_invitation_preferences WHERE user_id=$1`,
 			`UPDATE conversation.conversations SET state='owner_unavailable',version=version+1,updated_at=now() WHERE owner_id=$1 AND kind='group' AND state='active'`,
 			`UPDATE conversation.members SET state='left',export_pending_operation_id=NULL WHERE user_id=$1 AND state='active'`,
 			`UPDATE conversation.membership_periods SET left_at=COALESCE(left_at,now()) WHERE user_id=$1`,
@@ -239,6 +247,7 @@ func applyAccountOwnerErasure(ctx context.Context, tx pgx.Tx, role, user string)
 		statements = []string{`DELETE FROM message.reactions WHERE user_id=$1`, `DELETE FROM message.favorites WHERE user_id=$1`}
 	case "media":
 		statements = []string{
+			`DELETE FROM media.profile_file_offers WHERE owner_id=$1 OR sender_id=$1`,
 			`UPDATE media.objects SET name='',content_type='application/octet-stream',size_bytes=0,sha256=decode(repeat('00',32),'hex') WHERE owner_id=$1`,
 			`UPDATE media.avatar_jobs SET state='retired' WHERE owner_id=$1`, `UPDATE media.avatar_processing_items SET state='retired' WHERE owner_id=$1`,
 		}
@@ -251,6 +260,7 @@ func applyAccountOwnerErasure(ctx context.Context, tx pgx.Tx, role, user string)
 			`DELETE FROM sync.registrations WHERE user_id=$1`, `DELETE FROM sync.streams WHERE user_id=$1`,
 			`DELETE FROM sync.storage_qualifications WHERE user_id=$1`, `DELETE FROM sync.device_stores WHERE user_id=$1`, `DELETE FROM sync.storage_declarations WHERE user_id=$1`,
 			`DELETE FROM sync.conversation_view_operations WHERE user_id=$1`, `DELETE FROM sync.read_operations WHERE user_id=$1`, `DELETE FROM sync.read_observations WHERE user_id=$1`, `DELETE FROM sync.read_cursors WHERE user_id=$1`,
+			`DELETE FROM sync.public_read_sharing WHERE user_id=$1 OR peer_id=$1`,
 			`DELETE FROM sync.draft_operations WHERE user_id=$1`, `DELETE FROM sync.draft_pending WHERE user_id=$1`, `DELETE FROM sync.conversation_views WHERE user_id=$1`,
 		}
 	case "governance":

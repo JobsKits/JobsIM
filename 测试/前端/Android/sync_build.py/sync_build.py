@@ -126,7 +126,7 @@ def main():
         init.write_text("allprojects { tasks.withType(org.gradle.api.tasks.testing.Test).configureEach { maxHeapSize = '256m'; maxParallelForks = 1; jvmArgs '-XX:ActiveProcessorCount=2' } }\n")
         shutil.copy2(init, report / "limits.gradle")
         command = [str(ANDROID / "gradlew"), "--offline", "--no-daemon", "--max-workers=1", "--console=plain", "-Dorg.gradle.jvmargs=-Xmx1536m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8", "-Pkotlin.compiler.execution.strategy=in-process", "--init-script", str(init), ":app:assembleDebug", ":app:testDebugUnitTest", ":app:assembleDebugAndroidTest"]
-        environment = dict(os.environ, JAVA_HOME=str(java), ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk))
+        environment = dict(os.environ, JAVA_HOME=str(java), ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk), JOBS_IM_ALLOW_UNCONFIGURED_BUILD="1")
         environment["PATH"] = str(java / "bin") + os.pathsep + environment.get("PATH", "")
         (report / "构建参数.json").write_text(json.dumps({"command": command, "javaHome": str(java), "sdk": str(sdk), "initSHA256": digest(init)}, ensure_ascii=False, indent=2) + "\n")
         code, reason = run_bounded(command, environment, report, options.max_seconds)

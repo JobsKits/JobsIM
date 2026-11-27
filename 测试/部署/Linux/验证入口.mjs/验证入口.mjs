@@ -86,8 +86,171 @@ const cases=[
 ['server-reject-loopback',String.raw`DEPLOY_MODE=server; JOBS_IM_PUBLIC_URL=https://127.0.0.1:9443; set +e; configure_public_mode; code=$?; set -e; [[ "$code" == 2 ]]`],
 ['server-real-origin',String.raw`DEPLOY_MODE=server; JOBS_IM_PUBLIC_URL=https://chat.example.test; configure_public_mode; [[ "$PUBLIC_HOST" == chat.example.test && "$PUBLIC_URL" == https://chat.example.test ]]`],
 ['conditional-undeploy-manifest-fails-before-archive-delete',String.raw`fresh; undeploy_select() { UNDEPLOY_CHOICE=cleanup; DATA_POLICY=backup; }; write_nats_backup_manifest() { return 55; }; if undeploy_instance; then code=0; else code=$?; fi; [[ "$code" == 55 && -f "$STATE/MainDatabase/data" && ! -e "$BACKUPS" && ! -e "$STATE/.Deployment/undeploy/phase" ]]`],
-['local-default-does-not-require-cloudflare',String.raw`DEPLOY_MODE=local; ACCESS_EXPLICIT=0; LOCAL_ACCESS=quick; FZF_BIN="$WORK/first-choice-$CASE"; printf '#!/bin/bash\nhead -1\n' > "$FZF_BIN"; chmod 700 "$FZF_BIN"; select_local_access; configure_public_mode; [[ "$LOCAL_ACCESS" == local && "$PUBLIC_URL" == https://127.0.0.1:9443 ]]`],
-['disk-actual-byte-boundary',String.raw`mkdir "$WORK/budget-$CASE"; available="$(/bin/df -Pk "$WORK/budget-$CASE" | awk 'NR==2{print $4}')"; room=$((available*1024-4294967296)); disk_budget_bytes "$WORK/budget-$CASE" "$((room-1048576))"; if disk_budget_bytes "$WORK/budget-$CASE" "$((room+1048576))"; then exit 91; fi`],
+['local-default-does-not-require-cloudflare',String.raw`
+  DEPLOY_MODE=local; LOCAL_ACCESS=quick; configure_public_mode
+  FZF_BIN="$WORK/first-choice-$CASE"; printf '#!/bin/bash\nhead -1\n' > "$FZF_BIN"; chmod 700 "$FZF_BIN"
+  select_lan_delivery
+  [[ "$LOCAL_ACCESS" == lan && -z "$NGROK_CA_SHARE" ]]
+`],
+['frontend-receipt-compares-instance-and-records-atomic-repeat',String.raw`
+  fresh; RUN_DIR="$STATE/Sessions/current"; mkdir "$RUN_DIR"; LOG_FILE="$RUN_DIR/build.log"
+  DEPLOY_MODE=local; PUBLIC_URL=https://192.168.50.7:9443
+  stored=5a0fe267-2362-413e-b85b-6b73b3ebd9fd
+  printf '{"deploymentId":"%s"}\n' "$stored" > "$STATE/Application/instance.json"
+  fixture=1a0fe267-2362-413e-b85b-6b73b3ebd9fd
+  local_api_json(){ [[ "$1" == /api/bootstrap ]] && printf '{"deploymentId":"%s"}\n' "$fixture"; }
+  if write_frontend_build_receipt 2>/dev/null; then exit 72; fi
+  [[ ! -e "$STATE/frontend-build.json" && ! -s "$LOG_FILE" ]]
+  fixture="$stored"; acquire_lock
+  write_frontend_build_receipt
+  grep -Fq '"mode":"debug","url":"https://192.168.50.7:9443"' "$STATE/frontend-build.json"
+  DEPLOY_MODE=server; PUBLIC_URL=https://chat.example.test
+  verify_public_origin(){ return 73; }
+  if write_frontend_build_receipt; then exit 74; fi
+  verify_public_origin(){ [[ "$1" == https://chat.example.test ]]; }
+  write_frontend_build_receipt
+  grep -Fq '"mode":"online","url":"https://chat.example.test:443"' "$STATE/frontend-build.json"
+  resource_ledger_validate
+  grep -Fxq '前端 HTTPS 地址：https://chat.example.test:443' "$LOG_FILE"
+  ! grep -Fq $'\033' "$LOG_FILE"
+  release_lock
+`],
+['local-loopback-does-not-build-or-offer-qr',String.raw`
+  DEPLOY_MODE=local; LOCAL_ACCESS=local; PUBLIC_URL=https://127.0.0.1:9443
+  RUN_DIR="$WORK/run-$CASE"; mkdir "$RUN_DIR"; QR_PAGE=stale; QR_DIR=''; QR_BINARY=''
+  GO_TOOL=/nonexistent-go; FZF_BIN=/usr/bin/false
+  prepare_access_qr > "$RUN_DIR/output"; browser_menu_loop
+  [[ ! -s "$RUN_DIR/output" && -z "$QR_PAGE" && ! -e "$RUN_DIR/AccessQR" ]]
+  grep -q '^open' "$RUN_DIR/menu-options"; ! grep -q '^qr' "$RUN_DIR/menu-options"
+`],
+['explicit-lan-ip-must-be-active-private',String.raw`
+  DEPLOY_MODE=local; LOCAL_ACCESS=lan
+  ip() { printf '2: wlan0 inet 192.168.50.7/24 scope global wlan0\n4: eth0 inet 203.0.113.9/24 scope global eth0\n'; }
+  JOBS_IM_LAN_IP=192.168.50.7; configure_lan_access
+  [[ "$PUBLIC_HOST" == 192.168.50.7 && "$PUBLIC_URL" == https://192.168.50.7:9443 ]]
+  JOBS_IM_LAN_IP=203.0.113.9; if configure_lan_access; then exit 81; fi
+  start_quick_tunnel(){ return 82; }; local_api_json(){ return 1; }; attempt_quick_access
+`],
+['mobile-import-shows-current-connection-file-and-keeps-lan-trust',String.raw`
+  STATE="$WORK/state $CASE"; mkdir -p "$STATE"; CASE_DIR="$WORK/run-$CASE"; mkdir "$CASE_DIR"
+  LOG_FILE="$CASE_DIR/deploy.log"; : > "$LOG_FILE"
+  OPENSSL=fixture_openssl; fixture_openssl() { print 'sha256 Fingerprint=FIXTURE-ONLY'; }
+  local_api_json() {
+    case "$1" in
+      /api/bootstrap) print '{"deploymentId":"fixture-id"}' ;;
+      /api/deployment/connection.json|/api/deployment/ca.crt)
+        [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == lan && "$2" == 5 ]] &&
+          cmp -s "$STATE/connection.json" "$RUN_DIR/phone-connection.json" ;;
+      *) return 43 ;;
+    esac
+  }
+  write_instance_reference() { :; }
+  FZF_BIN=fixture_selector; fixture_selector() { printf '%s\n' "$@" > "$RUN_DIR/menu-arguments"; return 1; }
+  printf 'previous receipt' > "$STATE/connection.json"
+  previous_id="$(resource_identity "$STATE/connection.json")"
+  for route in lan quick server local; do
+    RUN_DIR="$CASE_DIR/$route"; mkdir "$RUN_DIR"
+    DEPLOY_MODE=local; LOCAL_ACCESS="$route"
+    case "$route" in
+      lan) PUBLIC_URL=https://192.168.50.77:9443 ;;
+      quick) PUBLIC_URL=https://fixture.trycloudflare.com ;;
+      server) DEPLOY_MODE=server; PUBLIC_URL=https://chat.example.test ;;
+      local) PUBLIC_URL=https://127.0.0.1:9443 ;;
+    esac
+    write_connection > "$RUN_DIR/output"
+    browser_menu_loop
+    grep -Fq "\"url\":\"$PUBLIC_URL\"" "$STATE/connection.json"
+    [[ "$(resource_identity "$STATE/connection.json")" == "$previous_id" ]]
+    if [[ "$route" == local ]]; then
+      if grep -Fq '「导入部署地址」' "$RUN_DIR/output" || grep -Fq '手机导入地址' "$RUN_DIR/menu-arguments"; then exit 46; fi
+    else
+      grep -Fq "$STATE/connection.json" "$RUN_DIR/output"
+      grep -Fq '「导入部署地址」' "$RUN_DIR/output"
+      grep -Fxq "$PUBLIC_URL" "$RUN_DIR/output"
+      grep -Fq '手机导入地址' "$RUN_DIR/menu-arguments"
+    fi
+    if [[ "$route" == lan ]]; then
+      cmp -s "$STATE/connection.json" "$RUN_DIR/phone-connection.json"
+      grep -Fq "$STATE/TLS/ca.crt" "$RUN_DIR/output"
+      grep -Fxq "$PUBLIC_URL/api/deployment/connection.json" "$RUN_DIR/output"
+      grep -Fxq "$PUBLIC_URL/api/deployment/ca.crt" "$RUN_DIR/output"
+    else
+      [[ ! -e "$RUN_DIR/phone-connection.json" ]]
+      if grep -Fq '/api/deployment/' "$RUN_DIR/output"; then exit 46; fi
+    fi
+  done
+  DEPLOY_MODE=local; LOCAL_ACCESS=lan; RUN_DIR="$CASE_DIR/no-download"; mkdir "$RUN_DIR"
+  PUBLIC_URL=https://192.168.50.77:9443
+  local_api_json() { if [[ "$1" == /api/bootstrap ]]; then print '{"deploymentId":"fixture-id"}'; else return 60; fi; }
+  write_connection > "$RUN_DIR/output"
+  grep -Fq '本轮 HTTPS 文件下载未就绪' "$RUN_DIR/output"
+  if grep -Fq '/api/deployment/' "$RUN_DIR/output" || grep -q "$(printf '\033')" "$LOG_FILE"; then exit 46; fi
+`],
+['lan-handoff-launch-environment-is-fresh-and-mode-scoped',String.raw`
+  STATE="$WORK/state $CASE"; RUN_DIR="$STATE/Sessions/run-fixture"
+  mkdir -p "$STATE/Bin" "$STATE/Logs" "$STATE/Processes" "$RUN_DIR"
+  export FIXTURE_ENVIRONMENT="$RUN_DIR/env.txt" JOBS_IM_LAN_CONNECTION_FILE=/do/not/inherit
+  JOBS_IM_JOURNAL_DATABASE_URL=synthetic; WEB_RUNTIME="$RUN_DIR"
+  cat > "$STATE/Bin/JobsIMd" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "$JOBS_IM_LAN_CONNECTION_FILE" > "$FIXTURE_ENVIRONMENT"
+exec sleep 10
+FAKE
+  chmod 700 "$STATE/Bin/JobsIMd"
+  local_api_json() { [[ -f "$FIXTURE_ENVIRONMENT" ]]; }
+  private_lan_addresses() { printf '192.168.50.77\twi-fi\n'; }
+  LAN_CERT="$RUN_DIR/certificate"; SERVER_PID=''
+  trap 'if [[ -n "$SERVER_PID" ]]; then kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true; fi' EXIT
+  for route in lan quick server local; do
+    DEPLOY_MODE=local; LOCAL_ACCESS="$route"; PUBLIC_HOST=127.0.0.1
+    if [[ "$route" == server ]]; then DEPLOY_MODE=server; fi
+    if [[ "$route" == lan || "$route" == quick ]]; then PUBLIC_HOST=192.168.50.77; fi
+    start_backend_for_url "https://$PUBLIC_HOST:9443"
+    if [[ "$route" == lan ]]; then
+      grep -Fxq "$RUN_DIR/phone-connection.json" "$FIXTURE_ENVIRONMENT"
+      [[ ! -e "$RUN_DIR/phone-connection.json" ]]
+    else
+      [[ -z "$(cat "$FIXTURE_ENVIRONMENT")" ]]
+    fi
+    kill "$SERVER_PID"; wait "$SERVER_PID" 2>/dev/null || true; SERVER_PID=''
+    rm -- "$FIXTURE_ENVIRONMENT"
+  done
+`],
+['compile-elapsed-keeps-failure-code',String.raw`
+  LOG_FILE="$WORK/timer-$CASE.log"; STAGE_TIMER_PID=''; STAGE_FIFO_DIR=''; code=0
+  fast_start=$SECONDS
+  run_deploy_stage '快速构建' "$WORK" /usr/bin/true
+  (( SECONDS-fast_start < 5 ))
+  run_deploy_stage '隔离构建' "$WORK" /bin/sh -c 'sleep 1; printf "out\n"; printf "err\n" >&2; exit 17' > "$WORK/stage.out" 2> "$WORK/stage.err" || code=$?
+  [[ "$code" == 17 && -z "$STAGE_TIMER_PID$STAGE_FIFO_DIR" ]]
+  [[ "$(wc -l < "$LOG_FILE" | tr -d ' ')" == 4 ]]
+  grep -Fxq 'out' "$WORK/stage.out"
+  grep -Fxq 'err' "$WORK/stage.err"
+  grep -Fq '退出码 17' "$LOG_FILE"
+  ! grep -q -e '已用' -e "$(printf '\033')" -e "$(printf '\r')" "$LOG_FILE" "$WORK/stage.out" "$WORK/stage.err"
+`],
+['disk-actual-byte-boundary',String.raw`
+  mkdir "$WORK/budget-$CASE"
+  available="$(/bin/df -Pk "$WORK/budget-$CASE" | awk 'NR==2{print $4}')"
+  room=$((available*1024-4294967296))
+  # System writes can move the real filesystem budget between the three df calls.
+  margin=$((64*1024*1024))
+  disk_budget_bytes "$WORK/budget-$CASE" "$((room-margin))"
+  if disk_budget_bytes "$WORK/budget-$CASE" "$((room+margin))"; then exit 91; fi
+`],
+['archive-write-failure-does-not-retry',String.raw`
+  TOOLS_ROOT="$WORK/write-$CASE"; MACHINE_ARCH=arm64
+  disk_budget_bytes() { return 0; }
+  curl() {
+    case " $* " in *" --head "*) printf 'HTTP/2 200\r\nContent-Length: 4096\r\n'; return 0;; esac
+    printf 'curl: (56) Failure writing output to destination\n' >&2
+    return 56
+  }
+  sleep() { touch "$TOOLS_ROOT/retried"; return 87; }
+  code=0
+  install_tool_row "$(printf 'fzf\tlinux\tarm64\t1.2.3\tfzf\t%064d\thttps://example.invalid/fzf\tbinary' 0)" || code=$?
+  [[ "$code" == 56 && ! -e "$TOOLS_ROOT/retried" ]]
+`],
 ];
 const backupFixture=String.raw`
 fresh
@@ -129,27 +292,49 @@ if dispatch_action; then code=0; else code=$?; fi
 }
 const accessFixture=String.raw`
 fresh
-DEPLOY_MODE=local; LOCAL_ACCESS=quick; PUBLIC_HOST=127.0.0.1; PUBLIC_URL=https://old.trycloudflare.com
+DEPLOY_MODE=local; LOCAL_ACCESS=quick; PUBLIC_HOST=192.168.50.7; PUBLIC_URL=https://old.trycloudflare.com
 RUN_DIR="$STATE/Sessions/current"; mkdir "$RUN_DIR"; TRACE="$WORK/access-$CASE.trace"; : > "$TRACE"
 printf '{"url":"https://old.trycloudflare.com"}\n' > "$STATE/connection.json"
 expire_access_qr() { printf 'expire\n' >> "$TRACE"; }; stop_tunnel() { printf 'stop-tunnel\n' >> "$TRACE"; }; stop_backend() { printf 'stop-go\n' >> "$TRACE"; }
-start_backend_for_url() { [[ "$1" == https://127.0.0.1:9443 ]] || return 88; printf 'start-local\n' >> "$TRACE"; }
+start_backend_for_url() { [[ "$1" == https://192.168.50.7:9443 ]] || return 88; printf 'start-local\n' >> "$TRACE"; }
 write_connection() { printf '{"url":"%s"}\n' "$PUBLIC_URL" > "$STATE/connection.json"; }; prepare_access_qr() { printf 'local-qr\n' >> "$TRACE"; }
 stop_parent_guardian() { :; }; start_parent_guardian() { printf 'guardian\n' >> "$TRACE"; }
 stop_nats() { return 89; }; stop_clusters() { return 89; }
 `;
+cases.push(['cloudflare-accepts-the-alternate-tcp-edge',String.raw`
+NC=fixture_nc
+timeout(){ [[ "$*" == *'region2.v2.argotunnel.com 7844' ]]; }
+curl(){ [[ "$*" == *'https://api.trycloudflare.com/' ]]; }
+cloudflare_network_ready
+timeout(){ return 66; }
+if cloudflare_network_ready; then exit 67; fi
+`]);
 cases.push(['quick-failure-keeps-local',accessFixture+String.raw`
+LOCAL_ACCESS=lan; PUBLIC_URL=https://192.168.50.7:9443
+local_api_json(){ return 0; }; confirm_enter(){ return 0; }; prepare_quick_tool(){ return 0; }
+cloudflare_network_ready(){ print 'fixture network not ready'; return 72; }
+start_quick_tunnel(){ printf 'unexpected launch\n' >> "$TRACE"; return 71; }
+attempt_quick_access
+[[ ! -s "$TRACE" && "$PUBLIC_URL" == https://192.168.50.7:9443 ]]
+grep -Fxq 'fixture network not ready' "$RUN_DIR/quick-preflight.log"
+cloudflare_network_ready(){ return 0; }
 start_quick_tunnel() { PUBLIC_URL=https://failed.trycloudflare.com; return 71; }
 attempt_quick_access
-[[ "$LOCAL_ACCESS" == local && "$PUBLIC_URL" == https://127.0.0.1:9443 && -f "$STATE/JournalDatabase/data" ]]
-grep -F 'https://127.0.0.1:9443' "$STATE/connection.json"; ! grep -F trycloudflare "$STATE/connection.json"
+[[ "$LOCAL_ACCESS" == lan && "$PUBLIC_URL" == https://192.168.50.7:9443 && -f "$STATE/JournalDatabase/data" ]]
+grep -F 'https://192.168.50.7:9443' "$STATE/connection.json"; ! grep -F trycloudflare "$STATE/connection.json"
+grep -Fx start-local "$TRACE"; grep -Fx local-qr "$TRACE"
+: > "$TRACE"
+start_quick_tunnel(){ LOCAL_ACCESS=quick; PUBLIC_URL=https://unpublished.trycloudflare.com; return 0; }
+write_connection(){ [[ "$LOCAL_ACCESS" == lan ]] || return 73; printf '{"url":"%s"}\n' "$PUBLIC_URL" > "$STATE/connection.json"; }
+attempt_quick_access
+[[ "$LOCAL_ACCESS" == lan && "$PUBLIC_URL" == https://192.168.50.7:9443 ]]
 grep -Fx start-local "$TRACE"; grep -Fx local-qr "$TRACE"
 `]);
 cases.push(['quick-late-exit-monitor-still-has-stop-menu',accessFixture+String.raw`
 tunnel_matches() { return 1; }; process_matches() { return 0; }
 printf stop > "$RUN_DIR/menu-request"
 monitor_instance
-[[ "$LOCAL_ACCESS" == local && "$PUBLIC_URL" == https://127.0.0.1:9443 && ! -e "$RUN_DIR/menu-request" ]]
+[[ "$LOCAL_ACCESS" == lan && "$PUBLIC_URL" == https://192.168.50.7:9443 && ! -e "$RUN_DIR/menu-request" ]]
 grep -Fx guardian "$TRACE"
 `]);
 cases.push(['local-mode-monitor-does-not-demand-tunnel',accessFixture+String.raw`
@@ -157,6 +342,103 @@ LOCAL_ACCESS=local; tunnel_matches() { return 79; }; process_matches() { return 
 printf stop > "$RUN_DIR/menu-request"; monitor_instance; [[ ! -s "$TRACE" ]]
 `]);
 for(let i=0;i<cases.length;i++){const[name,body]=cases[i],file=path.join(work,'case-'+i+'.sh');fs.writeFileSync(file,'CASE='+i+'\n'+prelude+'\n'+body+'\n');run(name,[file])}
+const stageBash = process.env.JOBSIM_LINUX_BASH || '/bin/bash';
+const stageFixture = path.join(work, 'stage-pty.sh');
+fs.writeFileSync(stageFixture, 'CASE=$1\n'+prelude+String.raw`
+RUN_DIR="$WORK/stage-$CASE"; mkdir "$RUN_DIR"; LOG_FILE="$RUN_DIR/operation.log"
+RUN_ACTIVE=0; CLEANING=0; install_cleanup_hooks
+if [[ "$CASE" == interrupt ]]; then
+  run_deploy_stage '终端构建' "$WORK" /bin/sh -c 'printf "%s\n" "$$" > "$1"; exec sleep 12' sh "$RUN_DIR/build.pid"
+else
+  run_deploy_stage '终端构建' "$WORK" /bin/sh -c 'printf "compiler stdout\n"; sleep 1.25; printf "分段"; sleep 1.25; printf " stderr\n" >&2; printf "尾行"; exit 17'
+fi
+`);
+const stageHarness = String.raw`
+import errno, fcntl, os, pathlib, pty, re, select, signal, struct, sys, termios, time
+bash, fixture, work, mode = sys.argv[1:]
+environment = dict(os.environ, TERM='xterm-256color')
+for key in list(environment):
+    if key in ('NO_COLOR', 'PLAIN_OUTPUT', 'IS_SOURCETREE_RUNTIME') or key.upper().startswith(('SOURCETREE', 'SOURCE_TREE')):
+        del environment[key]
+if mode == 'no-color':
+    environment['NO_COLOR'] = ''
+if mode == 'plain':
+    environment['PLAIN_OUTPUT'] = '1'
+if mode == 'dumb':
+    environment['TERM'] = 'dumb'
+if mode == 'sourcetree':
+    environment['IS_SOURCETREE_RUNTIME'] = '1'
+pid, master = pty.fork()
+if pid == 0:
+    os.execvpe(bash, [bash, fixture, mode], environment)
+output = b''
+interrupted = False
+try:
+    fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        ready, _, _ = select.select([master], [], [], 0.1)
+        if not ready:
+            continue
+        try:
+            data = os.read(master, 65536)
+        except OSError as error:
+            if error.errno != errno.EIO:
+                raise
+            break
+        if not data:
+            break
+        output += data
+        if mode == 'interrupt' and not interrupted and re.search(r'已用 [0-9]+ 秒'.encode(), output):
+            os.write(master, b'\x03')
+            interrupted = True
+    else:
+        os.killpg(pid, signal.SIGKILL)
+        raise AssertionError('PTY timeout: ' + repr(output))
+finally:
+    os.close(master)
+    _, status = os.waitpid(pid, 0)
+directory = pathlib.Path(work) / ('stage-' + mode)
+log = (directory / 'operation.log').read_bytes()
+expected = 130 if mode == 'interrupt' else 17
+assert os.waitstatus_to_exitcode(status) == expected, output
+assert len(log.splitlines()) == 2 and b'\x1b' not in log and b'\r' not in log, log
+assert ('退出码 ' + str(expected)).encode() in log, log
+assert not list(directory.glob('.stage-output.*')), list(directory.iterdir())
+ticks = re.findall(rb'\r\x1b\[K' + '已用 '.encode() + rb'([0-9]+)', output)
+if mode == 'interrupt':
+    assert interrupted and ticks == [b'1'], output
+    child = int((directory / 'build.pid').read_text())
+    try:
+        os.kill(child, 0)
+    except ProcessLookupError:
+        pass
+    else:
+        raise AssertionError('The interrupted build is still running')
+else:
+    assert output.count(b'compiler stdout\r\n') == 1, output
+    assert output.count('分段 stderr\r\n'.encode()) == 1, output
+    assert output.count('尾行'.encode()) == 1, output
+    if mode != 'live':
+        assert not ticks and b'\x1b' not in output, output
+    else:
+        assert ticks[:2] == [b'1', b'2'], output
+        assert '已用 1 秒\r\n'.encode() not in output, output
+print('PTY ' + mode + ': ' + repr(output))
+`;
+for (const mode of ['live', 'interrupt', 'no-color', 'plain', 'dumb', 'sourcetree']) {
+  const name = `compile-elapsed-pty-${mode}`;
+  if (filter && !filter.test(name)) continue;
+  const supported = spawnSync(stageBash, ['-c', '(( BASH_VERSINFO[0] >= 4 ))']).status === 0;
+  const result = supported && spawnSync('python3', ['-c', stageHarness, stageBash, stageFixture, work, mode], {encoding:'utf8', timeout:15000});
+  if (!result || result.error?.code === 'ENOENT') {
+    results.push({name, skipped:true, reason:'PTY fixture requires Python 3 and Bash 4+ (JOBSIM_LINUX_BASH)'});
+    continue;
+  }
+  const passed = result.status === 0;
+  results.push({name, passed, output:(result.stdout || '')+(result.stderr || ''), error:result.error?.message});
+  console.log((passed ? 'PASS ' : 'FAIL ') + name);
+}
 for(const[name,input,expected]of[['confirmation-eof','',130],['confirmation-nonempty','cancel\n',130],['confirmation-enter','\n',0]]){const file=path.join(work,name+'.sh');fs.writeFileSync(file,'CASE='+name+'\n'+prelude.replace('undeploy_confirm() { :; }','')+'\nDATA_POLICY=wipe; undeploy_confirm\n');run(name,[file],expected,input)}
 if(fs.existsSync(openssl)){const file=path.join(work,'cold-backup.sh');fs.writeFileSync(file,'CASE=cold-backup\n'+prelude+String.raw`
 fresh

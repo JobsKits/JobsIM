@@ -149,6 +149,9 @@ func mediaUploadPublic(d mediaUploadRecord) mediaUploadResult {
 		if d.Purpose == "report_evidence" {
 			out.URL = "/api/reports/evidence/" + d.ObjectID
 		}
+		if d.Purpose == contactVerificationPurpose {
+			out.URL = contactVerificationUploadPath + "/" + d.ObjectID
+		}
 	}
 	return out
 }

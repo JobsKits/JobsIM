@@ -27,6 +27,7 @@
 | [sync-protocol.cjs](./sync-protocol.cjs/README.md) | 原始 envelope 摘要、完整页、版本与精确连续位置反例 | 既有 TypeScript CLI、Node WebCrypto；不请求 API |
 | [sync-store.cjs](./sync-store.cjs/README.md) | 真实 IndexedDB／WebLocks 的暂存、事务、生命周期／guard、原请求恢复 | Vite、Chrome、Playwright；明确模拟 API |
 | [sync-view.cjs](./sync-view.cjs/README.md) | 普通／global 投影、未读、原队列保护和只读 proof 的事务再核 | 真实浏览器模块与 IndexedDB；不请求真实 API |
+| [live-sync.cjs](./live-sync.cjs/live-sync.cjs) | 连接提示合并、限流、降级、前后台、旧上下文与历史视口计数 | Node 24。由项目根运行 `node --test 测试/前端/Web/live-sync.cjs/live-sync.cjs`，协议和时钟采用本地夹具 |
 | [outbox-proof.cjs](./outbox-proof.cjs/README.md) | 原完整请求的队列CAS、opaque client ID及完整DTO反例 | 真实IndexedDB，proof明确注入；全部API阻断 |
 | [global-facts.cjs](./global-facts.cjs/README.md) | 跨设备／代际／隔离持有者的终态ledger、迟到保存围栏 | 真实IndexedDB，投影及上下文明示模拟 |
 | [business-global.cjs](./business-global.cjs/README.md) | 业务DTO原路由绑定、迟到媒体、存储失败后的终态重试 | 真实浏览器模块／IDB，业务API明示模拟 |

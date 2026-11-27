@@ -105,6 +105,13 @@ struct IMCredentialPair: Codable, Equatable, Sendable {
             deploymentID: deploymentID, sourceContextID: sourceContextID, deviceID: deviceID)
     }
 
+    func permitsCachedHistory(at time: Date) -> Bool {
+        guard let idle = Self.date(idleExpiresAt), let absolute = Self.date(absoluteExpiresAt) else {
+            return false
+        }
+        return time < min(idle, absolute)
+    }
+
     private static func counter(_ value: String) -> UInt64? {
         guard let number = UInt64(value), number > 0, String(number) == value else {
             return nil

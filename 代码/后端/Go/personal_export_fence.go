@@ -138,7 +138,7 @@ func personalExportGatewayMode(r *http.Request) string {
 		return "exclusive"
 	}
 	if selfStatePublicPath(path) {
-		if strings.HasSuffix(path, "-results") {
+		if strings.HasSuffix(path, "-results") || strings.HasSuffix(path, "/read-receipts") {
 			return "shared"
 		}
 		return "exclusive"
@@ -149,7 +149,10 @@ func personalExportGatewayMode(r *http.Request) string {
 	if path == "/api/me" && method == "PATCH" || path == "/api/me/avatar" && method == "POST" || strings.HasPrefix(path, "/api/contacts/") || strings.HasPrefix(path, "/api/blocks/") {
 		return "exclusive"
 	}
-	if strings.HasPrefix(path, "/api/conversations") && !strings.HasSuffix(path, "/messages") && !strings.HasSuffix(path, "/message-results") {
+	if (method == "DELETE" || method == "PUT") && strings.HasPrefix(path, "/api/me/avatar/history/") {
+		return "exclusive"
+	}
+	if strings.HasPrefix(path, "/api/conversations") && !strings.HasSuffix(path, "/messages") && !strings.HasSuffix(path, "/message-results") && !strings.HasSuffix(path, "/activity") {
 		return "exclusive"
 	}
 	for _, prefix := range []string{"/api/auth/", "/api/devices/", "/api/recovery/", "/api/admin/users/", "/api/admin/operations/"} {

@@ -67,6 +67,7 @@ func (a *App) syncRoutes(h func(string, func(http.ResponseWriter, *http.Request)
 	h("GET /api/sync/snapshots/{id}/pages/{page}", a.syncSnapshotPage)
 	h("POST /api/sync/snapshots/{id}/validate", a.syncValidateSnapshot)
 	h("GET /api/sync/changes", a.syncChanges)
+	h("GET "+syncLivePath, a.syncLiveConnect)
 	h("POST /api/sync/classifications", a.syncClassifications)
 }
 func (a *App) syncUser(r *http.Request) (User, error) {
@@ -570,14 +571,19 @@ func (a *App) syncImportOwners(ctx context.Context, u User) error {
 				return fail(409, "RESTORE_EPOCH_CHANGED", "Owner restore epochs do not agree")
 			}
 			next := after
+			var liveOrigins []string
 			for _, event := range page.Items {
 				if event.Owner != owner || event.ScopeID != a.Config.DeploymentID {
 					tx.Rollback(ctx)
 					return fail(503, "SYNC_OWNER_MISMATCH", "Owner event scope mismatch")
 				}
-				if e = a.syncStoreOrigin(ctx, tx, event); e != nil {
+				inserted, storeErr := a.syncStoreOrigin(ctx, tx, event)
+				if storeErr != nil {
 					tx.Rollback(ctx)
-					return e
+					return storeErr
+				}
+				if inserted && a.syncLive != nil {
+					liveOrigins = append(liveOrigins, event.OriginEventID)
 				}
 				previous, _ := strconv.ParseInt(next, 10, 64)
 				current, er := strconv.ParseInt(event.Revision, 10, 64)
@@ -597,6 +603,9 @@ func (a *App) syncImportOwners(ctx context.Context, u User) error {
 			}
 			if e = tx.Commit(ctx); e != nil {
 				return e
+			}
+			for _, id := range liveOrigins {
+				a.queueSyncLiveOrigin(id)
 			}
 			if len(page.Items) < 500 {
 				break

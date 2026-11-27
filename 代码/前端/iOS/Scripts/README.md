@@ -27,6 +27,7 @@
 | --- | --- | --- |
 | [PrepareDependencies.rb](./PrepareDependencies.rb) | 按 `Dependencies/` 清单从已安装模板复用锁定第三方源码和 podspec；缺 [**GRDB**](https://github.com/groue/GRDB.swift) 时下载固定官方版本并核验归档 SHA；工程缺失时调用生成器，最后执行 `pod install` | 会写入 `Vendor/`、`Pods/`、锁文件和工作区；缺来源、摘要不符或命令失败即退出，不修改模板源码或全局代理 |
 | [GenerateProject.rb](./GenerateProject.rb) | 首次建立工程及共享 Scheme；已有工程时原位维护主 App 同步目录、测试引用与签名配置 | 不运行 `pod install`，不重装依赖；保留现有 target UUID、Pods 集成、测试资源、基础 xcconfig 和已有共享 Scheme |
+| [EmbedDeployment.rb](./EmbedDeployment.rb) | 主 App 的编译前阶段读取健康部署生成的 `frontend-build.json`。打包白名单内的地址描述，Debug 局域网包另打包公开 CA | 缺收据或端口、格式或签发属性不匹配时阻断。显式隔离模拟器测试可以无地址构建 |
 | [Build.rb](./Build.rb) | 对指定模拟器执行 build 或 test，可用重复 `--only=` 定向测试 | 写入工程 `build/DerivedData`、日志及唯一命名的测试结果；返回真实构建退出码，不清理历史结果或其它工程 |
 
 ## 二、<span id="examples">使用方式</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
@@ -40,8 +41,10 @@ JOBS_SWIFT_TEMPLATE="<已安装的 Swift 基础工程目录>" ruby Scripts/Prepa
 # 新建或维护工程配置；不会运行 pod install。
 ruby Scripts/GenerateProject.rb
 
-# 明确选择已有模拟器。
+# 先运行后端部署。当前 Mac 的默认实例收据可自动发现。
+JOBS_IM_FRONTEND_BUILD_RECEIPT="<部署终端列出的 frontend-build.json>" ruby Scripts/Build.rb <模拟器UUID>
 ruby Scripts/Build.rb <模拟器UUID>
+# 隔离测试可以使用无预填地址的模拟器包。
 ruby Scripts/Build.rb --test <模拟器UUID>
 ruby Scripts/Build.rb --test <模拟器UUID> --only=JobsIMTests/IMSessionTests
 ```
@@ -49,6 +52,8 @@ ruby Scripts/Build.rb --test <模拟器UUID> --only=JobsIMTests/IMSessionTests
 依赖准备入口的模板默认位置来自当前脚本相对布局；仓库迁移或布局不同，应通过 `JOBS_SWIFT_TEMPLATE` 明确指定已安装模板。仅工程目录缺失时，依赖准备入口才调用生成器；已有工程不会因执行依赖准备而自动重新生成。
 
 构建不传 UUID 时，build 查找名为 `JobsIM Native` 的可用模拟器，test 查找 `JobsIM Instance Trust`；找不到即退出，不创建或重置用户模拟器。日志位于 `build/build.log` 或 `build/test.log`，测试结果位于 `build/Results/`。本入口固定使用 `platform=iOS Simulator`，不接受真机 UDID 作为真机构建捷径。
+
+Xcode 直接运行同样经过编译前阶段。其他部署主机提供收据时可把 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 传给 Xcode。Debug 证书默认取收据邻近的 `TLS/ca.crt`，也可显式传入 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE`。普通真机或发布构建须使用实际部署材料。隔离模拟器的 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1` 测试入口保留手动配置场景。
 
 ## 三、<span id="project-model">同步目录与签名</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

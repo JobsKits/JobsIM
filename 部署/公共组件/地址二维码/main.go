@@ -112,20 +112,22 @@ func writeOutput(dir, name string, data []byte) error {
 	return os.Rename(tmp.Name(), destination)
 }
 
-// Background-filled two-column modules stay square without depending on block-glyph metrics.
+// Use background-filled square modules when possible and pack two module rows
+// per character row when the terminal is smaller.
 func terminalCard(out io.Writer, c card, width, height int, ansi bool) {
 	fmt.Fprintf(out, "\n%s\n%s\n", c.Label, c.URL)
-	_, noColor := os.LookupEnv("NO_COLOR")
-	ansi = ansi && !noColor
-	columns, rows := len(c.Bitmap)+2, (len(c.Bitmap)+1)/2+6
-	if ansi {
-		columns, rows = 2*len(c.Bitmap)+2, len(c.Bitmap)+6
-	}
-	if width < columns || (height > 0 && height < rows) {
-		fmt.Fprintf(out, "终端二维码需要至少%d列×%d行；请使用本轮本地二维码图片或页面。\n", columns, rows)
+	if width == 0 {
 		return
 	}
-	if ansi {
+	_, noColor := os.LookupEnv("NO_COLOR")
+	ansi = ansi && !noColor && os.Getenv("TERM") != "dumb"
+	size := len(c.Bitmap)
+	columns, rows := size+2, (size+1)/2+5
+	if width < columns || (height > 0 && height < rows) {
+		fmt.Fprintf(out, "显示二维码至少需要 %d 列 × %d 行。放大终端后可从运行菜单重新显示。\n", columns, rows)
+		return
+	}
+	if ansi && width >= 2*size+2 && (height == 0 || height >= size+6) {
 		fmt.Fprintln(out, "终端二维码（黑白方格）：")
 		for _, row := range c.Bitmap {
 			for _, dark := range row {
@@ -139,21 +141,27 @@ func terminalCard(out io.Writer, c card, width, height int, ansi bool) {
 		}
 		return
 	}
-	fmt.Fprintln(out, "终端二维码（字符显示；颜色由终端主题决定）：")
-	for y := 0; y < len(c.Bitmap); y += 2 {
+	cells := [4]string{" ", "▀", "▄", "█"}
+	if ansi {
+		fmt.Fprintln(out, "终端二维码（紧凑黑白方格）：")
+		// Use cell backgrounds for solid modules so font line spacing cannot split them.
+		cells = [4]string{"\x1b[47m ", "\x1b[30;47m▀", "\x1b[30;47m▄", "\x1b[40m "}
+	} else {
+		fmt.Fprintln(out, "终端二维码（字符显示；颜色由终端主题决定）：")
+	}
+	for y := 0; y < size; y += 2 {
 		for x := range c.Bitmap[y] {
-			top := c.Bitmap[y][x]
-			bottom := y+1 < len(c.Bitmap) && c.Bitmap[y+1][x]
-			switch {
-			case top && bottom:
-				fmt.Fprint(out, "█")
-			case top:
-				fmt.Fprint(out, "▀")
-			case bottom:
-				fmt.Fprint(out, "▄")
-			default:
-				fmt.Fprint(out, " ")
+			pattern := 0
+			if c.Bitmap[y][x] {
+				pattern += 1
 			}
+			if y+1 < size && c.Bitmap[y+1][x] {
+				pattern += 2
+			}
+			fmt.Fprint(out, cells[pattern])
+		}
+		if ansi {
+			fmt.Fprint(out, "\x1b[0m")
 		}
 		fmt.Fprintln(out)
 	}
@@ -165,7 +173,7 @@ func run(args []string, out io.Writer) error {
 	var values entries
 	dir := fs.String("output-dir", "", "本次运行独占的输出目录")
 	title := fs.String("title", "部署访问入口", "页面标题")
-	width := fs.Int("terminal-width", 0, "终端列数；0仅生成文件")
+	width := fs.Int("terminal-width", 0, "终端列数；0不绘制终端二维码")
 	height := fs.Int("terminal-height", 0, "终端行数；0不限制高度")
 	ansi := fs.Bool("ansi", false, "终端允许黑白ANSI二维码")
 	expire := fs.Bool("expire", false, "将本次页面标记失效")
@@ -235,7 +243,7 @@ func run(args []string, out io.Writer) error {
 			terminalCard(out, cards[i], *width, *height, *ansi)
 		}
 		abs, _ := filepath.Abs(filepath.Join(*dir, "index.html"))
-		fmt.Fprintf(out, "\n本地二维码页面（浏览器打开）：\n%s\n", abs)
+		fmt.Fprintf(out, "\n本地二维码备份：\n%s\n", abs)
 	}
 	return nil
 }

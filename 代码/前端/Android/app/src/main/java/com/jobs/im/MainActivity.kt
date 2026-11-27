@@ -24,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -34,8 +35,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1110,11 +1114,45 @@ private fun Settings(model: ChatModel) {
 @Composable
 private fun ConnectionDialog(model: ChatModel, onDismiss: () -> Unit) {
     fun t(key: String) = Strings.text(model.language, key)
-    var address by remember { mutableStateOf(model.url) }
-    var expected by remember { mutableStateOf(model.deployment) }
-    var ca by remember { mutableStateOf<ByteArray?>(model.caBytes) }
+    val savedAddress = model.preferences.getString("url", null).orEmpty()
+    val useBuildAddress = savedAddress.isBlank() && BuildConfig.JOBSIM_DEPLOYMENT_URL.isNotEmpty()
+    var address by remember {
+        mutableStateOf(if (useBuildAddress) BuildConfig.JOBSIM_DEPLOYMENT_URL else savedAddress)
+    }
+    var expected by remember {
+        mutableStateOf(if (useBuildAddress) BuildConfig.JOBSIM_DEPLOYMENT_ID else model.deployment)
+    }
+    var ca by remember {
+        val builtCertificate = BuildConfig.JOBSIM_DEBUG_CA.takeIf { useBuildAddress && it.isNotEmpty() }
+        mutableStateOf(builtCertificate?.let { java.util.Base64.getDecoder().decode(it) } ?: model.caBytes)
+    }
     var trust by remember { mutableStateOf(false) }
+    val addressHistory = remember { model.serverAddressHistory() }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var importingAddress by remember { mutableStateOf(false) }
+    var addressImportError by remember { mutableStateOf(false) }
+    val addressPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !model.busy && !importingAddress) {
+            importingAddress = true
+            addressImportError = false
+            scope.launch {
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val input = requireNotNull(context.contentResolver.openInputStream(uri))
+                        input.use { DeploymentAddressImport.read(it) }
+                    }
+                    address = imported
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    addressImportError = true
+                } finally {
+                    importingAddress = false
+                }
+            }
+        }
+    }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let {
@@ -1154,12 +1192,53 @@ private fun ConnectionDialog(model: ChatModel, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(t("connectionHelp"))
-                OutlinedTextField(
-                    address,
-                    { address = it },
-                    label = { Text(t("server")) },
-                    singleLine = true,
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        address,
+                        {
+                            address = it
+                            addressImportError = false
+                        },
+                        label = { Text(t("server")) },
+                        modifier = Modifier.weight(1f).onFocusChanged { focus ->
+                            if (focus.isFocused && address.isEmpty()) address = "http://"
+                        },
+                        singleLine = true,
+                        enabled = !importingAddress,
+                    )
+                    TextButton(
+                        onClick = { address = "" },
+                        enabled = !model.busy && !importingAddress && address.isNotEmpty(),
+                    ) {
+                        Text(t("clearServerAddress"))
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        addressPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                    },
+                    enabled = !model.busy && !importingAddress,
+                ) {
+                    Text(t("importDeploymentAddress"))
+                }
+                if (addressImportError) {
+                    Text(t("deploymentAddressImportFailed"), color = MaterialTheme.colorScheme.error)
+                }
+                addressHistory.forEach { previousAddress ->
+                    TextButton(
+                        onClick = {
+                            address = previousAddress
+                            addressImportError = false
+                        },
+                        enabled = !model.busy && !importingAddress,
+                    ) {
+                        Text(previousAddress)
+                    }
+                }
                 OutlinedTextField(
                     expected,
                     { expected = it },
@@ -1203,7 +1282,8 @@ private fun ConnectionDialog(model: ChatModel, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(
                 onClick = { model.connect(address, expected, ca, onDismiss) },
-                enabled = !model.busy && expected.isNotBlank() && (ca == null || trust),
+                enabled = !model.busy && !importingAddress && address.trim().length > "http://".length &&
+                    expected.isNotBlank() && (ca == null || trust),
             ) {
                 Text(t("connect"))
             }

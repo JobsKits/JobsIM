@@ -34,6 +34,10 @@ func (a *App) hasGatewayProjectionFence(r *http.Request, exclusive bool) bool {
 
 // These are public responses carrying Message projections, not an ACL bypass.
 func gatewayProjectionMode(r *http.Request) string {
+	// Live notifications acquire short checks in the sync role itself.
+	if r.URL.Path == syncLivePath {
+		return ""
+	}
 	if mode := personalExportGatewayMode(r); mode != "" {
 		return mode
 	}
@@ -42,10 +46,28 @@ func gatewayProjectionMode(r *http.Request) string {
 		method = "GET"
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
+	if r.URL.Path == ownLocationPath {
+		if method == "PUT" || method == "DELETE" {
+			return "exclusive"
+		}
+		if method == "GET" {
+			return "shared"
+		}
+	}
+	if len(parts) == 3 && parts[0] == "conversations" && parts[2] == "location" && method == "GET" {
+		return "shared"
+	}
 	if r.URL.Path == "/api/media" && method == "POST" || r.URL.Path == "/api/media/upload-results" && method == "POST" || r.URL.Path == "/api/media/capabilities" && method == "GET" {
 		return "shared"
 	}
+	if r.URL.Path == contactVerificationUploadPath && method == "POST" ||
+		len(parts) == 3 && parts[0] == "media" && parts[1] == "contact-verification" && method == "GET" {
+		return "shared"
+	}
 	if len(parts) == 2 && (parts[0] == "media" || parts[0] == "avatars") && method == "GET" {
+		return "shared"
+	}
+	if r.URL.Path == "/api/me/avatar/history" && method == "GET" {
 		return "shared"
 	}
 	if len(parts) >= 2 && parts[0] == "sync" {
@@ -89,6 +111,12 @@ func gatewayProjectionMode(r *http.Request) string {
 	}
 	if len(parts) == 3 && parts[0] == "conversations" {
 		if parts[2] == "messages" && (method == "GET" || method == "POST") {
+			return "shared"
+		}
+		if parts[2] == "pins" && method == "GET" {
+			return "shared"
+		}
+		if parts[2] == "activity" && (method == "GET" || method == "PUT") {
 			return "shared"
 		}
 		if parts[2] == "message-results" && method == "POST" {

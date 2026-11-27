@@ -19,20 +19,27 @@ class IMBaseVC: BaseVC {
     let session = IMSession.shared
     var screenTitle = "JobsIM"
     var hidesScreenHeader = false
+    var usesConversationAppearance: Bool { false }
     var rightActions: [UIButton] = []
     private var syncObservation: UUID?
+    private weak var tabBackButton: UIButton?
     lazy var content = UIView.jobsMake { container in
-        container.byBackgroundColor(IMUI.background)
+        container.byBackgroundColor(usesConversationAppearance ? IMUI.conversationCanvas : IMUI.background)
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.byBackgroundColor(IMUI.background)
+        view.byBackgroundColor(usesConversationAppearance ? IMUI.conversationCanvas : IMUI.background)
         let root = navigationController?.viewControllers.first === self
+        let leftButton = root ? UIButton.sys().byHidden(true) : makeTabBackButton()
         jobsSetupGKNav(
-            title: screenTitle, leftButton: root ? UIButton.sys().byHidden(true) : nil,
+            title: screenTitle, leftButton: leftButton,
             rightButtons: rightActions)
         applyNavigationAppearance()
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(localizeBackButton),
+                                               name: IMStrings.languageDidChange,
+                                               object: nil)
         gk_navigationBar.byHidden(hidesScreenHeader)
         content.byAddTo(view) { [unowned self] make in
             if self.hidesScreenHeader {
@@ -77,11 +84,76 @@ class IMBaseVC: BaseVC {
     func syncProjectionChanged() {
     }
 
-    private func applyNavigationAppearance() {
+    func applyNavigationAppearance() {
         if navigationController?.viewControllers.first === self {
             gk_navLeftBarButtonItem = nil
         }
-        byIMNavigationAppearance(hidesHeader: hidesScreenHeader)
+        localizeBackButton()
+        byIMNavigationAppearance(hidesHeader: hidesScreenHeader, conversation: usesConversationAppearance)
+    }
+
+    @objc private func localizeBackButton() {
+        if tabBackButton != nil {
+            refreshTabBackTitle()
+            return
+        }
+        guard let back = gk_navLeftBarButtonItem?.customView as? UIButton else {
+            return
+        }
+        let title = IMStrings.text("back")
+        back.byTitle(title)
+            .byAccessibilityLabel(title)
+        back.sizeToFit()
+        back.superview?.setNeedsLayout()
+    }
+
+    private var tabBackTitle: String? {
+        guard let navigation = navigationController, let tabs = navigation.tabBarController as? IMRootVC,
+            let tabIndex = tabs.viewControllers?.firstIndex(where: { $0 === navigation }),
+            let pageIndex = navigation.viewControllers.firstIndex(where: { $0 === self }), pageIndex > 0
+        else {
+            return nil
+        }
+        if tabIndex == IMRootVC.messagesTabIndex, self is IMChatVC {
+            return tabs.messagesBackTitle
+        }
+        if navigation.viewControllers.first is IMPersonalCenterVC {
+            return IMStrings.text("personalCenter")
+        }
+        return pageIndex == 1 ? navigation.tabBarItem.title : nil
+    }
+
+    private func makeTabBackButton() -> UIButton? {
+        guard let title = tabBackTitle else {
+            return nil
+        }
+        let button = UIButton.sys()
+            .byTitle(title)
+            .byTitleFont(IMUI.font(.subheadline))
+            .byImage(UIImage.make(symbol: "chevron.backward"))
+            .byImagePlacement(.leading, padding: 4)
+            .byAccessibilityLabel(title)
+            .byAccessibilityIdentifier("tab.back")
+            .onTap { [weak self] _ in
+                self?.navigationController?.popViewController(animated: true)
+            }
+        tabBackButton = button
+        button.titleLabel?.lineBreakMode = .byTruncatingTail
+        button.snp.makeConstraints { make in
+            make.width.lessThanOrEqualTo(156)
+            make.height.equalTo(44)
+        }
+        button.sizeToFit()
+        return button
+    }
+
+    func refreshTabBackTitle() {
+        guard let button = tabBackButton, let title = tabBackTitle, button.currentTitle != title else {
+            return
+        }
+        button.byTitle(title).byAccessibilityLabel(title)
+        button.sizeToFit()
+        button.superview?.setNeedsLayout()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {

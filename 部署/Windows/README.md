@@ -22,7 +22,7 @@
 
 ## 一、<span id="entries">成对入口与操作</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-本平台使用 [PowerShell 7.4+](https://learn.microsoft.com/powershell/) 原生入口，提供“本地部署（默认仅本机，临时穿透另选另确认）”和“服务器 HTTPS”两条路线。原生 [Go](https://go.dev/)、[PostgreSQL](https://www.postgresql.org/) 与 [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream) 为当前运行路线；不要求 WSL、Docker 或 TiDB。源码、SDK、实例数据、备份与恢复钥分别管理，不安装系统服务或修改防火墙／全局代理／系统 CA。
+本平台使用 [PowerShell 7.4+](https://learn.microsoft.com/powershell/) 原生入口，提供「本地调试」和「正式上线」两条路线。本地调试使用同 Wi-Fi 的私有 IPv4，业务临时穿透另行确认。原生 [Go](https://go.dev/)、[PostgreSQL](https://www.postgresql.org/) 与 [NATS JetStream](https://docs.nats.io/nats-concepts/jetstream) 为当前运行路线；不要求 WSL、Docker 或 TiDB。源码、SDK、实例数据、备份与恢复钥分别管理，不安装系统服务或修改防火墙／全局代理／系统 CA。
 
 | 入口 | 用途 |
 | --- | --- |
@@ -58,11 +58,19 @@ OpenSSL 必须支持 CMS AES256-GCM；还需系统 tar／curl 与 PG 的 pg_dump
 
 ## 三、<span id="modes">两种真实运行模式</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-本地模式默认仅本机，先核严格 HTTPS 健康，不准备或启动 cloudflared。明确选临时公网并单独确认后，才核其工具并启动本次 Cloudflare Quick Tunnel。隧道使用空会话配置、清空本子进程 TUNNEL 变量，明确指定本机 CA 和 `localhost` SAN 校验；不使用 `no-tls-verify`。菜单独立确认公开临时访问，只允许合成资料；任何得到 URL 的人可到达登录入口，JobsIM 自身账号与 CSRF 认证仍必须完成。
+「本地调试」确认已发现的私有 Wi-Fi IPv4 及端口后继续。手机与模拟器根据终端打印的实际局域网 HTTPS 地址接入。回环用于内部探针和依赖。该地址只开放 HTTPS 网关，本实例托管 PG、NATS 与内部角色继续监听回环。终端通过严格 HTTPS 检查后，给出手机填写的真实根地址、实例公开 CA 证书与 SHA256 指纹。iPhone 登录页齿轮内填入地址，在「实例专用证书信任」选择从部署机传来的公开 CA 并核对指纹，然后点「验证并连接」。IP 变化时重新选择局域网模式。原证书缺少该 IP 时，用原实例的 CA 与服务端密钥签发本轮证书，保留基准 TLS 文件。
+
+健康检查通过后，终端显示实例目录内 `connection.json` 的实际路径。同 Wi-Fi 模式自动提供 `connection.json` 与公开 `ca.crt` 的局域网下载，终端显示完整 URL、文件路径和可信 CA SHA256 指纹。浏览器已信任证书时可用 HTTPS 下载，首次未建立信任时，从部署机按终端路径取两份公开文件，经设备文件传输保存到手机。在 JobsIM 选择「导入部署地址」导入地址，在「实例专用证书信任」导入 CA 并核对指纹，再主动验证并连接。地址变化时取新一轮文件。
+
+完成部署并通过健康检查后，按终端打印的本轮 `frontend-build.json` 设置 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 再构建前端。已经安装的手机应用仍可通过本轮 `connection.json` 导入连接地址。支持样式时终端地址红色加粗。支持 VT 双倍字高且宽度足够的 Windows Terminal 会另显示大字。需要取得自建 CA 时，证书专用 ngrok 辅助入口须独立确认，完整指纹以可信终端为准。
+
+明确选临时公网并单独确认后，才核其工具并启动本次 Cloudflare Quick Tunnel。隧道使用空会话配置、清空本子进程 TUNNEL 变量，明确指定本机 CA 和 `localhost` SAN 校验；不使用 `no-tls-verify`。菜单独立确认公开临时访问，只允许合成资料；任何得到 URL 的人可到达登录入口，JobsIM 自身账号与 CSRF 认证仍必须完成。
+
+选定数据源和工具路线后，依赖、数据库、编译及 HTTPS 检查期间显示当前阶段和已耗时。支持原地刷新的交互终端约每秒更新同一行，实际业务输出后继续计时。重定向与纯文本终端保留阶段起止，业务输出和日志沿用原有记录路径。服务就绪或准备失败时停止刷新并报告实际耗时与结果。中断时清除进度行，终端关闭或中断后的进程回收沿用原流程。
 
 取得本次真实公网 HTTPS URL 后，优雅重启本次 Go 并把 `JOBS_IM_PUBLIC_URL` 固定为该 origin，保留部署 ID、数据和 NATS；公网 bootstrap 必须再次通过，防止只打印网址却令 Web 同源认证不可用。临时隧道最长等待45秒；准备失败、无地址或晚退均撤换旧公网二维码／描述，精确停止本次隧道，将本次Go绑定回严格loopback origin并重新验健康，保留本机与NATS和数据；菜单可重试、诊断或停止，不复用外部隧道，不降TLS。已是健康loopback时不重启其Go。公网可用性、不同运营商及原生 App 全流程仍需实际验证。
 
-服务器模式使用独立 state，必须提供 `JOBS_IM_SERVER_URL`、`JOBS_IM_SERVER_CA_FILE`、`JOBS_IM_SERVER_CERT_FILE`、`JOBS_IM_SERVER_KEY_FILE`。URL 为 HTTPS origin，端口须与监听一致，不含用户信息／路径／查询／片段。脚本校验 CA 链、服务端用途、DNS SAN、有效期及公私钥匹配，再把原件逐字复制到实例；原外部证书／私钥不更改，已有不匹配材料不覆盖／换根。默认监听 `0.0.0.0`，可用 `JOBS_IM_SERVER_BIND` 指定明确 IP；仅健康探针将域名解析到回环，不改系统 hosts。域名解析、主机采购、防火墙与系统服务托管由部署者另行落实，不生成假公网验收。
+正式上线使用独立 state 和公有 CA，并沿用原有目标确认。必须提供 `JOBS_IM_SERVER_URL`、`JOBS_IM_SERVER_CA_FILE`、`JOBS_IM_SERVER_CERT_FILE`、`JOBS_IM_SERVER_KEY_FILE`。URL 为 HTTPS origin，端口须与监听一致，不含用户信息／路径／查询／片段。脚本校验 CA 链、服务端用途、DNS SAN、有效期及公私钥匹配，再把原件逐字复制到实例；原外部证书／私钥不更改，已有不匹配材料不覆盖／换根。默认监听 `0.0.0.0`，可用 `JOBS_IM_SERVER_BIND` 指定明确 IP；仅健康探针将域名解析到回环，不改系统 hosts。域名解析、主机采购、防火墙与系统服务托管由部署者另行落实，不生成假公网验收。
 
 | 配置 | 默认／边界 |
 | --- | --- |
@@ -79,9 +87,9 @@ NATS 秘密仅在实例 `Secrets/`，只通过配置路径启动；JetStream 位
 
 ## 四、<span id="access">访问、扫码与生命周期</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-启动后显示同一真实 origin，Web、原生与 CLI 的 API 位于其 `/api`；没有独立后台网页，不虚构后台 URL。fzf 可打开用户网页或本地扫码页，Esc仅收起菜单，回车／O再打开；服务保持运行。离线二维码由[公共组件](../公共组件/地址二维码/README.md)本地生成 HTML／SVG／PNG，只包含当前非秘密 URL。控制台读取实际宽高并核VT能力，尺寸足够时显示黑白背景方格；窗口过窄／过矮、NO_COLOR或不能固定黑白时，请求打开本轮本地PNG。无交互桌面时明确保留PNG与完整URL，不声称已显示可扫码图，不修改全局配色。失败保留 URL，正常退出使旧页面失效。回环二维码仅本机可用，生成成功不等于手机可达；Windows图形预览实际效果需目标机验证。
+启动后显示同一真实 origin，Web、原生与 CLI 的 API 位于其 `/api`，现阶段提供用户网页。Wi-Fi 真机调试、有效的临时穿透和服务器 HTTPS 由[公共组件](../公共组件/地址二维码/README.md)直接在当前控制台绘码。二维码会留在控制台供扫码。按回车或 O 打开运行菜单，可从中打开用户网页。Esc 只收起菜单。内部回环地址用于依赖和探针。空间不足时可放大窗口，在运行菜单选择「在终端重新显示二维码」。完整 URL 可复制，本轮离线文件可按需手动打开。绘码失败保留 URL，正常退出使旧页面失效。Windows 目标控制台和实体设备扫码待实测。
 
-本机自签 CA 只用于对应回环连接档案，继续校验主机名、SAN、有效期和部署身份，不安装系统全局 CA。Quick 公网描述使用 `tlsTrust=system`，由系统信任的边缘证书保护，实例 CA 指纹另标为 `originCaSha256`，不能拿回环 CA 当作公网证书。服务器直连描述保留 `caSha256` 并标明实例 CA 信任；新公网描述的端侧导入尚未验证，不能据此宣称五端已适配。
+本地实例的 CA 供对应回环或 Wi-Fi 连接档案验证主机名、SAN、有效期和部署身份，原生端使用实例专用信任。Quick 公网描述使用 `tlsTrust=system`，由系统信任的边缘证书保护，实例 CA 指纹另标为 `originCaSha256`，不能拿回环 CA 当作公网证书。正式域名按系统认可的公有 CA 验证。新公网描述的端侧导入尚未验证，五端验收另记。
 
 本次原生程序在独立进程组及 Job Object 中启动，收据绑定 PID、启动时刻、程序路径／SHA、PG数据目录或 NATS配置SHA。Ctrl+C／正常关闭只回收本次进程，保留数据；父宿主消失时 Job 兜底回收。再次启动先精确停止并等待同项目旧宿主封存，未知 PID、旧无进程组证明、工具漂移或占用端口均保留并拒绝接管，不按名称强杀。控制台、真实关窗、ACL及完整进程树行为须在 Windows 目标机验收。
 

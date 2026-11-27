@@ -1,6 +1,7 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { Isolation, Rules, ContactRequest, GroupMember, Conversation, SessionPointer, AuthContext, Message, Bootstrap, AnnouncementMutation, AuthRules, AuthConnection, AuthResult, AuthRecord } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Models';
 import { Strings } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Strings';
+import { DeploymentAddress } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/DeploymentAddress';
 import { SyncRules, SyncJSON, SyncIdentity, SyncRef } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncProtocol';
 import { SelfRules, SelfOperation } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SelfProtocol';
 import { SelfText } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SelfText';
@@ -257,6 +258,21 @@ export default function testsuite(): void {
       let rejected: boolean = false;
       try { Isolation.endpoint('http://chat.example.test'); } catch (_) { rejected = true; }
       expect(rejected).assertTrue();
+    });
+    it('deploymentImportAcceptsOnlyAnHttpsOrigin', 0, () => {
+      expect(DeploymentAddress.parse('{"url":"https://192.168.1.24:9443/","deploymentId":"ignored"}'))
+        .assertEqual('https://192.168.1.24:9443');
+      expect(DeploymentAddress.parse('{"url":"https://[2001:db8::1]:9443"}')).assertEqual('https://[2001:db8::1]:9443');
+      const invalid = [
+        '{}', '{"url":7}', '{"url":"http://example.test"}', '{"url":"https://u@example.test"}',
+        '{"url":"https://example.test/chat"}', '{"url":"https://example.test/?"}', '{"url":"https://example.test/#"}',
+        '{"url":"https://example.test:0"}', '{"url":"https://example.test:65536"}',
+      ];
+      for (const input of invalid) {
+        let rejected = false;
+        try { DeploymentAddress.parse(input); } catch (_) { rejected = true; }
+        expect(rejected).assertTrue();
+      }
     });
     it('sendingAdmissionRequiresExplicitCurrentInstanceSupport', 0, () => {
       const supported: Bootstrap = { deploymentId: 'i', name: 'fixture', protocolVersion: '1', restoreEpoch: '1', features: { send_admission: true } };

@@ -730,6 +730,10 @@ func replaySafetyCoveredDomains(ctx context.Context, business, journal *pgx.Conn
 			if e == nil {
 				_, e = business.Exec(ctx, `UPDATE directory.contacts SET request_gate='open',permission_generation=permission_generation+1 WHERE(owner_id=$1 AND peer_id=$2)OR(owner_id=$2 AND peer_id=$1)`, text("userId"), text("peerId"))
 			}
+		case "directory.avatar_history_delete":
+			e = pgx.BeginFunc(ctx, business, func(tx pgx.Tx) error {
+				return removeAvatarHistory(ctx, tx, text("userId"), text("avatarId"))
+			})
 		case "conversation.leave":
 			generation := text("membershipGeneration")
 			if generation == "" {

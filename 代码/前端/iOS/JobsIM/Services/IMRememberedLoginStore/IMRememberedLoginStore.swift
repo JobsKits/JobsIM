@@ -108,7 +108,7 @@ final class IMRememberedLoginStore {
     }
 
     private func normalize(_ value: String) -> String {
-        return value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func key(_ profile: String) -> String {

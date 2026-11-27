@@ -49,6 +49,30 @@ final class IMRememberedLoginTests: XCTestCase {
         }
     }
 
+    func testCaseVariantsKeepSeparateCredentialsAfterRemoteSignOut() async throws {
+        try await withFixture { session, profile in
+            let store = IMRememberedLoginStore.shared
+            try installVerifiedUser(session, profile: profile, userID: UUID().uuidString, username: "remember_case")
+            try store.persistAfterVerifiedAuthentication(for: profile,
+                                                         username: "remember_case",
+                                                         password: "Case-sensitive second fixture",
+                                                         enabled: true)
+            try installVerifiedUser(session, profile: profile, userID: UUID().uuidString, username: "Remember_case")
+            try store.persistAfterVerifiedAuthentication(for: profile,
+                                                         username: "Remember_case",
+                                                         password: "Case-sensitive first fixture",
+                                                         enabled: true)
+            XCTAssertEqual(try store.restore(for: profile, username: "Remember_case")?.password,
+                           "Case-sensitive first fixture")
+            session.invalidateAuthentication(namespace: session.namespace, token: session.token,
+                                             forgetRememberedLogin: true)
+            XCTAssertNil(try store.restore(for: profile, username: "Remember_case"))
+            XCTAssertEqual(try store.restore(for: profile, username: "remember_case")?.password,
+                           "Case-sensitive second fixture")
+            XCTAssertNil(session.token)
+        }
+    }
+
     func testDemoAndUnverifiedIdentityNeverSavePassword() async throws {
         try await withFixture { session, profile in
             let store = IMRememberedLoginStore.shared

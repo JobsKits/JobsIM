@@ -1,9 +1,17 @@
 {
-  "verifiedOn": "2026-11-15",
+  "verifiedOn": "2026-11-24",
   "basis": "exact LICENSE files in Go modules verified through go.sum and Go checksum database; runtime dependencies only",
-  "directCount": 5,
+  "directCount": 6,
   "transitiveCount": 7,
   "items": [
+    {
+      "module": "github.com/coder/websocket",
+      "version": "v1.8.15",
+      "license": "ISC",
+      "source": "https://github.com/coder/websocket/blob/v1.8.15/LICENSE.txt",
+      "retainedFile": "许可证/coder-websocket.txt",
+      "sha256": "cc0975a5f6305145bdd7b41ce9479632fdac3870e6ac4281f28017f18c767c4e"
+    },
     {
       "module": "github.com/jackc/pgx/v5",
       "version": "v5.13.0",

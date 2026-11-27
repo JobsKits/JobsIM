@@ -10,22 +10,24 @@ import (
 )
 
 type User struct {
-	CreatedAt            string           `json:"createdAt,omitempty"`
-	Signature            string           `json:"signature"`
-	ContactBindings      *ContactBindings `json:"contactBindings,omitempty"`
-	RoleGeneration       string           `json:"roleGeneration,omitempty"`
-	Role                 string           `json:"role,omitempty"`
-	MembershipGeneration string           `json:"membershipGeneration,omitempty"`
-	State                string           `json:"state,omitempty"`
-	AvatarURL            string           `json:"avatarURL,omitempty"`
-	AvatarThumbnailURL   string           `json:"avatarThumbnailURL,omitempty"`
-	ProfileVersion       string           `json:"profileVersion,omitempty"`
-	DeviceID             string           `json:"deviceId,omitempty"`
-	RestoreEpoch         string           `json:"restoreEpoch,omitempty"`
-	ID                   string           `json:"id"`
-	Username             string           `json:"username"`
-	DisplayName          string           `json:"displayName"`
-	Admin                bool             `json:"admin,omitempty"`
+	profileExtras
+	UsernameSearchAllowed *bool            `json:"usernameSearchAllowed,omitempty"`
+	CreatedAt             string           `json:"createdAt,omitempty"`
+	Signature             string           `json:"signature"`
+	ContactBindings       *ContactBindings `json:"contactBindings,omitempty"`
+	RoleGeneration        string           `json:"roleGeneration,omitempty"`
+	Role                  string           `json:"role,omitempty"`
+	MembershipGeneration  string           `json:"membershipGeneration,omitempty"`
+	State                 string           `json:"state,omitempty"`
+	AvatarURL             string           `json:"avatarURL,omitempty"`
+	AvatarThumbnailURL    string           `json:"avatarThumbnailURL,omitempty"`
+	ProfileVersion        string           `json:"profileVersion,omitempty"`
+	DeviceID              string           `json:"deviceId,omitempty"`
+	RestoreEpoch          string           `json:"restoreEpoch,omitempty"`
+	ID                    string           `json:"id"`
+	Username              string           `json:"username"`
+	DisplayName           string           `json:"displayName"`
+	Admin                 bool             `json:"admin,omitempty"`
 }
 type Conversation struct {
 	RoleGeneration       string    `json:"roleGeneration"`
@@ -80,6 +82,8 @@ type Message struct {
 	Deleted               bool       `json:"deleted"`
 	Reactions             []Reaction `json:"reactions"`
 	Pinned                bool       `json:"pinned"`
+	PinnedSelf            bool       `json:"pinnedSelf"`
+	PinnedShared          bool       `json:"pinnedShared"`
 	Favorite              bool       `json:"favorite"`
 }
 type Reaction struct {

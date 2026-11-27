@@ -19,7 +19,9 @@
 
 日常双击[部署快捷入口](../【MacOS】双击部署（快捷入口）.command)，它原样转交本目录的[原生实现](./【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command)，不依赖启动工作目录。先确认自述，再用fzf选择本地部署或服务器部署；取消模式或公开确认不会停止既有业务。
 
-本地模式默认仅本机，不要求cloudflared；明确选择临时穿透后使用实例CA严格校验origin，取得实际Quick网址后绑定后端PublicURL，通过公网健康再显示访问菜单。服务器模式不建穿透，必须明确HTTPS origin、配套SAN证书、私钥及信任链；解析、反向代理及防火墙由部署方配置。穿透失败及晚退撤销旧地址/二维码并严格恢复本机Origin，本机服务保持，菜单可重试、诊断或停止。双模式都复用JobsIM原生独立双PG、NATS、身份及API，未验证生产强保护。
+本地调试要求同一 Wi-Fi 可达的私有 IPv4。正式上线须验证带明示端口的 HTTPS origin、匹配 SAN 的证书、私钥及公有信任链。健康后显示实际 HTTPS 地址和前端构建收据。仅有显式确认时，在网络预检及严格 HTTPS 健康通过后尝试 Cloudflare 临时公开。失效后撤销旧公开地址与二维码，回到已验真的局域网服务。
+
+局域网网关绑定实际 Wi-Fi 私有 IPv4，后端依赖保持回环。使用终端显示的实际地址、公开 CA 与指纹设置 iPhone。完整步骤见 [同一 Wi-Fi 真机调试](../README.md#wifi-device-debug)。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、检查与配对入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

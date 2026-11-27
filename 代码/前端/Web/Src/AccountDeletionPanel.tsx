@@ -21,7 +21,7 @@ export default function AccountDeletionPanel({ context, enabled, administrator, 
   };
   const load = async (source: AccountDeletionActions, account: string) => {
     const values = await source.rows();
-    if (source.context.isCurrent()) setRows(values.filter(row => row.username === account.trim().toLowerCase()));
+    if (source.context.isCurrent()) setRows(values.filter(row => row.username === account.trim()));
   };
   const code = (error: unknown) => error instanceof ApiError && error.status === 429 ? "limited" : error instanceof SyncProtocolError && error.code === "ACCOUNT_DELETION_PROOF_INVALID" ? "invalid" : error instanceof SyncProtocolError && error.code === "ACCOUNT_DELETION_CHECK_CANCEL_FIRST" ? "checkFirst" : "failed";
   const run = async (action: (source: AccountDeletionActions) => Promise<void>) => {

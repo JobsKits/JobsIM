@@ -321,8 +321,13 @@ func TestUIUsernameCurrentIdentityAndSnapshotRetractionPG(t *testing.T) {
 	uiRegressionFriend(t, f, peer, token)
 	identity := f.nodes["identity"]
 	old := f.user.Username
-	next := "rename_" + strings.ReplaceAll(newID(), "-", "")[:18]
-	q := usernameChangeRequest{Username: strings.ToUpper(next), ExpectedUsername: old, RequestID: newID()}
+	deletionExec(t, f.ctx, identity, `ALTER TABLE auth.users DROP CONSTRAINT users_username_check;
+ALTER TABLE auth.users ADD CONSTRAINT users_username_check CHECK(username~'^[a-z0-9_]{3,32}$')`)
+	if err := identity.migrate(f.ctx); err != nil {
+		t.Fatal("existing username constraint was not migrated", err)
+	}
+	next := "Rename_" + strings.ReplaceAll(newID(), "-", "")[:18]
+	q := usernameChangeRequest{Username: next, ExpectedUsername: old, RequestID: newID()}
 	first := deletionBody(t, uiRegressionCall(identity, "PATCH", "/api/me/username", f.token, q), 200)
 	if first["current"] != true || first["user"].(map[string]any)["id"] != f.user.ID || first["user"].(map[string]any)["username"] != next {
 		t.Fatal("rename changed identity or lacked authoritative current user")
@@ -356,6 +361,47 @@ func TestUIUsernameCurrentIdentityAndSnapshotRetractionPG(t *testing.T) {
 	deleted := deletionBody(t, uiRegressionCall(f.nodes["message"], "DELETE", "/api/messages/"+m["id"].(string), f.token, retract), 200)
 	if deleted["deleted"] != true || deleted["text"] != "" {
 		t.Fatal("original retraction replay revived selected text")
+	}
+}
+
+func TestUIExactUsernameAndRemoteDeviceRevocationPG(t *testing.T) {
+	f := newDeletionPG(t, 7)
+	identity := f.nodes["identity"]
+	name := "Case_" + strings.ReplaceAll(newID(), "-", "")[:12]
+	password := "Native case-sensitive fixture 42"
+	credentials := func(username, password, device string) registerRequest {
+		return registerRequest{Username: username, Password: password, RequestID: newID(), DeviceName: device}
+	}
+	first := deletionBody(t, uiRegressionCall(identity, "POST", "/api/auth/register", "", credentials(name, password, "First device")), 200)
+	secondCase := deletionBody(t, uiRegressionCall(identity, "POST", "/api/auth/register", "", credentials(strings.ToLower(name), "Different lowercase fixture 42", "Lowercase account")), 200)
+	firstUser := first["user"].(map[string]any)
+	secondUser := secondCase["user"].(map[string]any)
+	if firstUser["username"] != name || firstUser["displayName"] != name || secondUser["id"] == firstUser["id"] {
+		t.Fatal("case variants did not retain exact usernames and distinct identities")
+	}
+	duplicate := deletionBody(t, uiRegressionCall(identity, "POST", "/api/auth/register", "", credentials(name, password, "Duplicate")), 409)
+	if duplicate["error"].(map[string]any)["code"] != "USERNAME_TAKEN" {
+		t.Fatal("duplicate registration did not return an explicit username conflict")
+	}
+	deletionBody(t, uiRegressionCall(identity, "POST", "/api/auth/register", "", credentials("AdMiN", password, "Reserved")), 400)
+	deletionBody(t, uiRegressionCall(identity, "POST", "/api/auth/login", "", credentials(strings.ToLower(name), password, "Wrong case")), 401)
+	second := deletionBody(t, uiRegressionCall(identity, "POST", "/api/auth/login", "", credentials(name, password, "Second device")), 200)
+	secondToken := second["token"].(string)
+	remoteID := first["deviceId"].(string)
+	sessions := deletionBody(t, uiRegressionCall(identity, "GET", "/api/auth/sessions", secondToken, nil), 200)
+	devices := sessions["items"].([]any)
+	if sessions["currentDeviceId"] != second["deviceId"] || len(devices) != 2 ||
+		devices[0].(map[string]any)["deviceId"] != second["deviceId"] ||
+		devices[1].(map[string]any)["deviceId"] != remoteID || devices[1].(map[string]any)["createdAt"] == "" {
+		t.Fatal("current or remote active device metadata is missing")
+	}
+	deletionBody(t, uiRegressionCall(identity, "DELETE", "/api/auth/sessions/"+remoteID, secondToken, nil), 200)
+	deletionBody(t, uiRegressionCall(identity, "GET", "/api/me", first["token"].(string), nil), 401)
+	refresh := map[string]any{"requestId": newID(), "refreshToken": first["refreshToken"], "familyId": first["familyId"], "refreshGeneration": first["refreshGeneration"]}
+	deletionBody(t, uiRegressionCall(identity, "POST", "/api/auth/refresh", "", refresh), 401)
+	after := deletionBody(t, uiRegressionCall(identity, "GET", "/api/auth/sessions", secondToken, nil), 200)
+	if len(after["items"].([]any)) != 1 {
+		t.Fatal("revocation did not remove only the remote device")
 	}
 }
 

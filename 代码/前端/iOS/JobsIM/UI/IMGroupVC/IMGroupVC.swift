@@ -75,24 +75,25 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
         table.byEmptyButtonProvider { [weak self] in
             IMUI.emptyButton {
-                self?.perform {
-                    await self?.reload()
-                }
+                self?.table.pullDownStart()
             }
         }
-        table.refreshControl = UIRefreshControl.jobsMake { control in
-            control.addTarget(self, action: #selector(requestReload), for: .valueChanged)
+        IMUI.installPullRefresh(on: table) { [weak self] in
+            self?.requestReload()
         }
         requestReload()
     }
 
-    @objc private func requestReload() {
+    private func requestReload() {
         Task {
             await reload()
         }
     }
     private func reload() async {
         let namespace = session.namespace
+        defer {
+            table.pullDownStop()
+        }
         if !session.demo {
             do {
                 let value = try await IMMessageListService().conversation(conversation["id"].text)
@@ -137,7 +138,6 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         guard session.namespace == namespace else { return }
         table.reloadData()
         table.byReloadEmptyViewAuto()
-        table.refreshControl?.endRefreshing()
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {

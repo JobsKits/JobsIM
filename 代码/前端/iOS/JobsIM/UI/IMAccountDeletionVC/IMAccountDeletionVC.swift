@@ -5,6 +5,7 @@
 //  Created by Jobs on 2026年11月17日，星期二。
 //
 
+import GKNavigationBarSwift
 import JobsByUIKit
 import JobsIMCore
 import JobsSwiftDSL
@@ -13,6 +14,8 @@ import UIKit
 
 @MainActor
 final class IMAccountDeletionVC: IMBaseVC {
+
+    static let destructiveColor = UIColor.make(light: 0xA52C40, dark: 0xFF8995)
 
     private let username: String
     private let verificationOnly: Bool
@@ -62,13 +65,20 @@ final class IMAccountDeletionVC: IMBaseVC {
     }
 
     init(username: String, verificationOnly: Bool = false) {
-        self.username = username.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         self.verificationOnly = verificationOnly
         super.init(nibName: nil, bundle: nil)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is unavailable")
+    }
+
+    override func applyNavigationAppearance() {
+        super.applyNavigationAppearance()
+        if !verificationOnly {
+            gk_navTitleColor = Self.destructiveColor.resolvedColor(with: traitCollection)
+        }
     }
 
     override func viewDidLoad() {

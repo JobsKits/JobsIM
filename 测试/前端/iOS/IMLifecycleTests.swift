@@ -16,6 +16,46 @@ import JobsIMCore
 
 @MainActor
 final class IMLifecycleTests: XCTestCase {
+    func testLiveSyncUsesCanonicalFixedSecureWakeEndpoint() throws {
+        let origin = try XCTUnwrap(URL(string: "https://chat.example:9443/site/api/"))
+        XCTAssertEqual(IMAPIClient.liveSocketEndpoint(origin)?.absoluteString, "wss://chat.example:9443/site/api/sync/live")
+        for value in ["http://chat.example/api/", "https://user@chat.example/api/",
+                      "https://chat.example/api/?credential=secret", "https://chat.example/api/#other"] {
+            XCTAssertNil(IMAPIClient.liveSocketEndpoint(try XCTUnwrap(URL(string: value))))
+        }
+        XCTAssertTrue(IMAPIClient.isSyncHint(#"{"type":"sync_available","version":1}"#))
+        for frame in [#"{"type":"sync_available","version":2}"#, #"{"type":"sync_available","version":true}"#,
+                      #"{"type":"sync_available","version":1,"cursor":"2"}"#,
+                      #"{"type":"sync_available","version":1,"version":1}"#] {
+            XCTAssertFalse(IMAPIClient.isSyncHint(frame))
+        }
+    }
+
+    func testChatHistoryNoticeCountsOnlyNewlyAppendedVisiblePeerMessages() {
+        func row(_ id: String, _ sequence: String, sender: String = "peer", conversation: String = "room",
+                 unavailable: Bool = false) -> IMJSON {
+            return .object([
+                "id": .string(id), "senderId": .string(sender), "conversationId": .string(conversation),
+                "creationEpoch": .string("1"), "creationSequence": .string(sequence),
+                "contentUnavailable": .bool(unavailable),
+            ])
+        }
+        let existing = row("current", "23")
+        let next = row("new", "24")
+        let values = [
+            row("old-page", "8"), existing.setting("text", .string("Edited")), next, next,
+            row("own", "25", sender: "me"), row("hidden", "26", unavailable: true),
+            row("other-chat", "27", conversation: "other"),
+            row("unknown", "unknown"), row("withdrawn", "28").setting("deleted", .bool(true)),
+        ]
+        XCTAssertEqual(IMChatVC.newMessageIDs(
+            previous: [existing], current: values, currentUser: "me", conversation: "room"), ["new"])
+        XCTAssertTrue(IMChatVC.newMessageIDs(
+            previous: [], current: values, currentUser: "me", conversation: "room").isEmpty)
+        XCTAssertTrue(IMChatVC.newMessageIDs(
+            previous: values, current: values, currentUser: "me", conversation: "room").isEmpty)
+    }
+
     func testContactsAndGroupAuthorityLifecycle() async throws {
         let api = try IMIntegrationFixture.client()
         let a = try await IMIntegrationFixture.register(api)
@@ -194,6 +234,99 @@ final class IMLifecycleTests: XCTestCase {
         XCTAssertEqual(own["includesChatBodies"], .bool(false))
         XCTAssertTrue(own["items"].list.contains { $0["id"] == report["id"] })
     }
+    func testLANCertificateCodeHonorsBuildAndOriginBoundaries() throws {
+        let fixture = try IMIntegrationFixture.certificate()
+        let code = "399545"
+        let address = "https://192.168.24.37:9443"
+        let full = try IMTrustStore.prepareEnrollment(
+            address: address, certificate: fixture.certificateDER, verification: fixture.fingerprint)
+        XCTAssertEqual(full.certificate.fingerprint, fixture.fingerprint)
+        XCTAssertEqual(full.certificate.certificateDER, fixture.certificateDER)
+        XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
+            address: address, certificate: fixture.certificateDER, verification: code, permitsLocalCode: false))
+        let downloaded = try IMTrustStore.prepareEnrollment(
+            address: address, certificate: fixture.certificateDER, verification: fixture.fingerprint, permitsLocalCode: false)
+        XCTAssertEqual(downloaded.certificate.fingerprint, fixture.fingerprint)
+        #if DEBUG
+            XCTAssertEqual(IMTrustStore.localCode(for: "00000001" + String(repeating: "0", count: 56)), "000001")
+            XCTAssertEqual(IMTrustStore.localCode(for: "ffffffff" + String(repeating: "0", count: 56)), "967295")
+            XCTAssertEqual(IMTrustStore.localCode(for: fixture.fingerprint), code)
+            for target in [address, "https://10.0.0.12:443", "https://172.16.0.1:9443", "https://172.31.255.254:9443/"] {
+                XCTAssertTrue(IMTrustStore.allowsLocalCode(for: target))
+                let enrolled = try IMTrustStore.prepareEnrollment(
+                    address: target, certificate: fixture.certificateDER, verification: " \(code)\n")
+                XCTAssertEqual(enrolled.certificate.fingerprint, fixture.fingerprint)
+                XCTAssertEqual(enrolled.certificate.address, target)
+                XCTAssertEqual(enrolled.certificate.certificateDER, fixture.certificateDER)
+                XCTAssertFalse(enrolled.certificate.permits(try XCTUnwrap(URL(string: "https://127.0.0.1:9443/api/bootstrap"))))
+            }
+        #else
+            XCTAssertFalse(IMTrustStore.allowsLocalCode(for: address))
+            XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
+                address: address, certificate: fixture.certificateDER, verification: code))
+        #endif
+        for target in [
+            "http://192.168.24.37:9443", "https://192.168.24.37", "https://192.168.24.37:0",
+            "https://192.168.24.37:65536", "https://192.168.24.37:9443/api", "https://user@192.168.24.37:9443",
+            "https://192.168.24.37:9443?query", "https://192.168.24.37:9443#fragment",
+            "https://127.0.0.1:9443", "https://172.15.0.1:9443", "https://172.32.0.1:9443", "https://100.64.0.1:9443",
+            "https://8.8.8.8:9443", "https://192.168.01.1:9443", "https://%31%30.0.0.1:9443",
+            "https://[fd00::1]:9443", "https://chat.example:9443", "https://fixture.trycloudflare.com:443"
+        ] {
+            XCTAssertFalse(IMTrustStore.allowsLocalCode(for: target), target)
+            XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
+                address: target, certificate: fixture.certificateDER, verification: code), target)
+        }
+        for invalidCode in ["399546", "39954", "٣٩٩٥٤٥", "399 545", "0399545"] {
+            XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
+                address: address, certificate: fixture.certificateDER, verification: invalidCode), invalidCode)
+        }
+        XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
+            address: address, certificate: Data("not a certificate".utf8), verification: code))
+        let publicAnchor = try IMTrustStore.prepareEnrollment(
+            address: "https://chat.example:9443", certificate: fixture.certificateDER, verification: fixture.fingerprint)
+        XCTAssertEqual(publicAnchor.certificate.fingerprint, fixture.fingerprint)
+    }
+
+    func testLANCertificateCodeKeepsTrustSeparateFromReleaseStore() throws {
+        let fixture = try IMIntegrationFixture.certificate()
+        let address = "https://192.168.24.37:49173"
+        let regularKey = "instanceCA:" + address
+        let debugKey = "debugInstanceCA:" + address
+        let defaults = UserDefaults.standard
+        let previousRegular = defaults.object(forKey: regularKey)
+        let previousDebug = defaults.object(forKey: debugKey)
+        defer {
+            defaults.set(previousRegular, forKey: regularKey)
+            defaults.set(previousDebug, forKey: debugKey)
+        }
+        defaults.removeObject(forKey: regularKey)
+        defaults.removeObject(forKey: debugKey)
+        let store = IMTrustStore.shared
+        #if DEBUG
+            let local = try IMTrustStore.prepareEnrollment(
+                address: address, certificate: fixture.certificateDER, verification: "399545")
+            try store.save(local)
+            XCTAssertNil(defaults.data(forKey: regularKey))
+            XCTAssertEqual(store.certificate(for: address)?.fingerprint, fixture.fingerprint)
+        #else
+            let earlierDebugAnchor = try IMInstanceCertificate(
+                address: address, certificate: fixture.certificateDER, verifiedFingerprint: fixture.fingerprint)
+            defaults.set(try JSONEncoder.make().encode(earlierDebugAnchor), forKey: debugKey)
+            XCTAssertNil(store.certificate(for: address))
+        #endif
+        let full = try IMTrustStore.prepareEnrollment(
+            address: address, certificate: fixture.certificateDER, verification: fixture.fingerprint)
+        try store.save(full)
+        XCTAssertNotNil(defaults.data(forKey: regularKey))
+        XCTAssertEqual(store.certificate(for: address)?.fingerprint, fixture.fingerprint)
+        #if DEBUG
+            XCTAssertNil(defaults.data(forKey: debugKey))
+        #endif
+        store.remove(address)
+        XCTAssertNil(store.certificate(for: address))
+    }
+
     func testStrictInstanceTrustDoesNotUseSystemRootStore() async throws {
         let strict = try IMIntegrationFixture.client()
         let bootstrap = try await strict.request("bootstrap")

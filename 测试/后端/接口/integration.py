@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Real PostgreSQL/HTTP regression. Creates isolated named test accounts only."""
-import argparse,concurrent.futures,http.cookiejar,json,secrets,ssl,urllib.request,urllib.error,uuid
+import argparse,concurrent.futures,http.cookiejar,json,secrets,ssl,time,urllib.request,urllib.error,uuid
 p=argparse.ArgumentParser();p.add_argument('--server',required=True);p.add_argument('--ca-file');args=p.parse_args();base=args.server.rstrip('/');assert base.startswith(('http://127.0.0.1:','https://'))
 checks=0;tokens=[];epoch=None;context=ssl.create_default_context(cafile=args.ca_file)
 def call(method,path,body=None,token=None,expect=200,opener=None,headers=None):
@@ -44,15 +44,53 @@ try:
  call('PATCH','/api/messages/'+m['id'],{'text':'Stale edit','expectedVersion':m['version']},at,expect=409)
  call('POST','/api/messages/'+m['id']+'/reactions',{'emoji':'👍'},bt)
  call('PUT','/api/messages/'+m['id']+'/favorite',{},bt);call('PUT','/api/messages/'+m['id']+'/pin',{},at)
+ pins_path='/api/conversations/'+conv['id']+'/pins'
+ activity_path='/api/conversations/'+conv['id']+'/activity'
+ shared_pin='/api/messages/'+m['id']+'/pin?scope=shared'
+ private_pin='/api/messages/'+reply['id']+'/pin?scope=self'
+ assert [item['id'] for item in call('GET',pins_path,token=bt)['items']]==[m['id']]
+ private=call('PUT',private_pin,token=bt)
+ assert private['pinnedSelf'] and not private['pinnedShared'] and not private['pinned'] and private['version']==reply['version']
+ call('PUT',private_pin,token=bt)
+ assert [item['id'] for item in call('GET',pins_path,token=bt)['items']]==[reply['id'],m['id']]
+ assert [item['id'] for item in call('GET',pins_path,token=at)['items']]==[m['id']]
+ call('GET',pins_path,token=ct,expect=403)
+ call('PUT','/api/messages/'+m['id']+'/pin?scope=invalid',token=at,expect=400)
+ call('PUT','/api/messages/'+m['id']+'/pin?scope=self',token=bt)
+ both=next(item for item in call('GET',pins_path,token=bt)['items'] if item['id']==m['id'])
+ assert both['pinnedSelf'] and both['pinnedShared']
+ call('DELETE',shared_pin,token=at)
+ assert not call('GET',pins_path,token=at)['items']
+ remaining=next(item for item in call('GET',pins_path,token=bt)['items'] if item['id']==m['id'])
+ assert remaining['pinnedSelf'] and not remaining['pinnedShared']
+ call('DELETE',private_pin,token=bt)
+ assert [item['id'] for item in call('GET',pins_path,token=bt)['items']]==[m['id']]
+ assert call('GET',activity_path,token=bt)=={'kind':''}
+ call('PUT',activity_path,{'kind':'typing'},at)
+ assert call('GET',activity_path,token=bt)=={'kind':'typing'}
+ assert call('GET',activity_path,token=at)=={'kind':''}
+ call('GET',activity_path,token=ct,expect=403)
+ call('PUT',activity_path,{'kind':'uploading'},at)
+ assert call('GET',activity_path,token=bt)=={'kind':'uploading'}
+ call('PUT',activity_path,{'kind':''},at)
+ assert call('GET',activity_path,token=bt)=={'kind':''}
+ call('PUT',activity_path,{'kind':'typing'},at)
  found=call('GET','/api/search?q=durable',token=bt);assert any(x['id']==m['id'] for x in found['items'])
  history=call('GET',path,token=bt);assert len(history['items'])==2;assert history['cursor']!='0'
  call('PUT','/api/blocks/'+b['user']['id'],{},at);call('POST',path,{'clientMsgId':str(uuid.uuid4()),'type':'text','text':'Blocked','sendAdmission':again['sendAdmission']},bt,expect=409)
+ assert call('GET',activity_path,token=bt)=={'kind':''}
+ call('PUT',activity_path,{'kind':'typing'},at,expect=403)
+ call('PUT',shared_pin,token=at,expect=403)
  call('POST',path,{'clientMsgId':str(uuid.uuid4()),'type':'text','text':'Blocked reverse','sendAdmission':conv['sendAdmission']},at,expect=409)
  for actor,peer in [(at,b['user']['id']),(bt,a['user']['id'])]:assert any(item['id']==peer for item in call('GET','/api/contacts',token=actor)['items'])
  blocked_inbox=call('GET','/api/contacts',token=bt);assert 'requester' not in next(x for x in blocked_inbox['requests'] if x['id']==request['id'])
  blocked=call('POST','/api/conversations',{'kind':'direct','memberIds':[b['user']['id']]},at);assert blocked['id']==conv['id'] and blocked['sendAdmission']==''
  call('DELETE','/api/blocks/'+b['user']['id'],token=at);call('POST','/api/contacts/requests/'+request['id']+'/accept',{},bt,expect=409)
  restored=call('POST','/api/conversations',{'kind':'direct','memberIds':[b['user']['id']]},at);assert restored['sendAdmission'] and restored['sendAdmission']!=conv['sendAdmission']
+ assert call('GET',activity_path,token=bt)=={'kind':''}
+ call('PUT',activity_path,{'kind':'typing'},at)
+ time.sleep(8.2)
+ assert call('GET',activity_path,token=bt)=={'kind':''}
  call('POST',path,{'clientMsgId':str(uuid.uuid4()),'type':'text','text':'Old admission retired','sendAdmission':conv['sendAdmission']},at,expect=409)
  # Delete removes both lists; only a new independent request and acceptance rebuild it.
  call('DELETE','/api/contacts/'+b['user']['id'],token=at)
@@ -64,6 +102,15 @@ try:
  call('POST','/api/contacts/requests',{'userId':b['user']['id'],'requestId':contactRequestID},at,expect=409)
  # Group membership and author-only editing are independent of direct friendship state.
  selfconv=call('POST','/api/conversations',{'kind':'self','memberIds':[]},at);assert selfconv['memberIds']==[a['user']['id']]
+ group=call('POST','/api/conversations',{'kind':'group','title':'Pin scopes','memberIds':[b['user']['id']]},at)
+ group_path='/api/conversations/'+group['id']
+ group_message=call('POST',group_path+'/messages',{'clientMsgId':str(uuid.uuid4()),'type':'text','text':'Group pin source','sendAdmission':group['sendAdmission']},at)
+ group_pin='/api/messages/'+group_message['id']+'/pin'
+ call('PUT',group_pin+'?scope=shared',token=bt,expect=403)
+ assert call('PUT',group_pin+'?scope=self',token=bt)['pinnedSelf']
+ assert not call('GET',group_path+'/pins',token=at)['items']
+ call('PUT',group_pin+'?scope=shared',token=at)
+ assert [item['id'] for item in call('GET',group_path+'/pins',token=bt)['items']]==[group_message['id']]
  jar=http.cookiejar.CookieJar();opener=urllib.request.build_opener(urllib.request.HTTPSHandler(context=context),urllib.request.HTTPCookieProcessor(jar));web=register('web',True,opener);assert 'token' not in web
  call('GET','/api/me',opener=opener,expect=401)
  csrf=call('GET','/api/auth/csrf',opener=opener)['csrfToken'];call('POST','/api/auth/confirm',{},opener=opener,headers={'X-CSRF-Token':csrf,'Origin':base})

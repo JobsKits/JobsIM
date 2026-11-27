@@ -9,6 +9,18 @@ GO_TOOL=""
 PRODUCT=""
 
 # 仅解析有限的本机入口选项，不接受远端命令或实例路径。
+# Waiting prompts use red bold only in an interactive terminal.
+jobs_prompt_print() {
+    if [ -t 0 ] && [ -t 1 ] && [ -z "${NO_COLOR+x}" ] &&
+       [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
+       [ "${PLAIN_OUTPUT:-0}" != 1 ] && [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ] &&
+       ! env | LC_ALL=C grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null; then
+        printf '\033[1;31m%s\033[0m' "$1"
+    else
+        printf '%s' "$1"
+    fi
+}
+
 parse_arguments() {
     while (( $# > 0 )); do
         case "$1" in
@@ -31,7 +43,7 @@ show_intro_and_confirm() {
     if (( YES == 0 )); then
         [[ -t 0 ]] || { print -u2 '需要本机终端确认；自动化须显式--yes。'; return 2; }
         local answer
-        printf '按回车同意准备并开放本机LAN演示控制面，非空或EOF取消：'
+        jobs_prompt_print '按回车同意准备并开放本机LAN演示控制面，非空或EOF取消：'
         IFS= read -r answer || return 130
         [[ -z "$answer" ]] || return 130
     fi
@@ -44,9 +56,40 @@ initialize() {
     SCRIPT_DIR="${${(%):-%x}:A:h}"
     REPO="${SCRIPT_DIR}/../../../.."; REPO="${REPO:A}"
     [[ -f "$REPO/代码/后端/Go/go.mod" ]] || { print -u2 '缺同目录布局下的JobsIM源码。'; return 2; }
-    local candidate
-    for candidate in "$HOME/Library/Application Support/JobsIM/Toolchains"/go1.27.*/go/bin/go(N); do GO_TOOL="$candidate"; done
-    [[ -x "$GO_TOOL" ]] || { print -u2 '缺已有Go1.27工具链；先通过正式部署入口准备，不自动全局安装。'; return 2; }
+    local minimum candidate
+    local -a candidates
+    minimum="$(awk '$1 == "go" {print $2; exit}' "$REPO/代码/后端/Go/go.mod")"
+    [[ "$minimum" =~ '^[0-9]+\.[0-9]+(\.[0-9]+)?$' ]] || { print -u2 '后端 go.mod 缺少有效的 Go 最低版本。'; return 2; }
+    if [[ -n "${JOBS_IM_GO:-}" ]]; then
+        candidate="$JOBS_IM_GO"
+        [[ "$candidate" == /* ]] || candidate="$REPO/$candidate"
+        candidates=("$candidate")
+    else
+        candidates=(
+            "$(command -v go 2>/dev/null || true)"
+            /opt/homebrew/opt/go/bin/go /usr/local/opt/go/bin/go
+            "$HOME/Library/Application Support/JobsIM/Toolchains"/go*/go/bin/go(N)
+            "$HOME/Library/Application Support/JobsIM/Toolchains"/Go/go*/*/go/bin/go(N)
+        )
+    fi
+    for candidate in "${candidates[@]}"; do
+        [[ -x "$candidate" ]] || continue
+        if GOROOT= GOTOOLCHAIN=local GOTELEMETRY=off "$candidate" version 2>/dev/null | awk -v minimum="$minimum" '
+            /^go version go[0-9]+\.[0-9]+(\.[0-9]+)?[[:space:]]/ {
+                split(substr($3, 3), actual, ".")
+                split(minimum, required, ".")
+                for (i = 1; i <= 3; i++)
+                    if (actual[i]+0 != required[i]+0) exit !(actual[i]+0 > required[i]+0)
+                exit 0
+            }
+            { exit 1 }
+        '; then
+            GO_TOOL="$candidate"
+            break
+        fi
+    done
+    [[ -n "$GO_TOOL" ]] || { print -u2 "缺少满足后端 go.mod 的 Go $minimum 或更新版；请检查本机工具链。"; return 2; }
+    export JOBS_IM_GO="$GO_TOOL"
     local available="$(/bin/df -k "$REPO" | /usr/bin/awk 'NR==2 {print $4}')"
     [[ "$available" == <-> ]] && (( available >= 5242880 )) || { print -u2 '可用空间不足5GiB；保留4GiB底线，未启动服务。'; return 2; }
 }
@@ -56,7 +99,7 @@ prepare_product() {
     mkdir -p "$products"
     local build_dir="$(mktemp -d "$products/build.XXXXXXXX")"
     PRODUCT="$build_dir/JobsIMDemoHost"
-    (cd "$REPO/代码/后端/Go" && GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOMAXPROCS=2 "$GO_TOOL" build -p 1 -o "$PRODUCT" ./cmd/jobsimdemo) || return $?
+    (cd "$REPO/代码/后端/Go" && GOROOT= GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOMAXPROCS=2 "$GO_TOOL" build -p 1 -o "$PRODUCT" ./cmd/jobsimdemo) || return $?
     shasum -a 256 "$PRODUCT" > "$PRODUCT.sha256"
     "$PRODUCT" prepare || return $?
 }

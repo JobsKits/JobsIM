@@ -202,7 +202,7 @@ export class AuthRules {
   static validate(pair: CredentialPair): void {
     const uuid = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
     if (!pair.profile || !uuid.test(pair.deployment) || !uuid.test(pair.userId) || !uuid.test(pair.deviceId) ||
-      !uuid.test(pair.familyId) || !/^[a-z0-9_]{3,32}$/.test(pair.username) || pair.sourceContextId !== 'personal' ||
+      !uuid.test(pair.familyId) || !/^[A-Za-z0-9_]{3,32}$/.test(pair.username) || pair.sourceContextId !== 'personal' ||
       !AuthRules.decimal(pair.epoch) || !AuthRules.decimal(pair.generation) || !pair.token || !pair.refreshToken ||
       pair.token === pair.refreshToken || pair.requestId.length < 8 || pair.requestId.length > 128) { throw new Error('INVALID_AUTH_PAIR'); }
     if (AuthRules.time(pair.accessExpiresAt) > AuthRules.time(pair.idleExpiresAt) ||

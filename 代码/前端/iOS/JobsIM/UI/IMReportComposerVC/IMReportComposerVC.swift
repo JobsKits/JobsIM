@@ -39,8 +39,12 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UITabl
         view.byFont(IMUI.font(.body)).byTextColor(IMUI.foreground).byBackgroundColor(IMUI.panel)
             .byCornerRadius(12)
     }
-    private lazy var mediaTable = UITableView.make().byDataSource(self).byDelegate(self)
-        .byRowHeight(mediaRowHeight).byBackgroundColor(IMUI.panel).byScrollEnabled(false)
+    private lazy var mediaTable = {
+        let table = UITableView.make().byDataSource(self).byDelegate(self)
+            .byRowHeight(mediaRowHeight).byBackgroundColor(IMUI.panel).byScrollEnabled(false)
+        table.jobs_emptyAutoDisabled = true
+        return table
+    }()
     private lazy var messagesButton = IMUI.button(IMStrings.text("selectReportMessages")) { [weak self] in
         self?.chooseMessages()
     }

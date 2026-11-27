@@ -28,6 +28,18 @@ final class IMSelfStateUITests: XCTestCase {
         XCTFail("Enabled native control unavailable: " + element.identifier)
     }
 
+    private func openChatMenu(_ app: XCUIApplication) {
+        let title = app.descendants(matching: .any)["chat.title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.press(forDuration: 0.6)
+        XCTAssertFalse(app.sheets.buttons["My synced state"].exists)
+    }
+
+    private func chooseChatAction(_ label: String, app: XCUIApplication) {
+        openChatMenu(app)
+        tap(app.sheets.buttons[label], app: app)
+    }
+
     private func state(_ key: String, app: XCUIApplication) -> XCUIElement {
         return app.tables.cells["self." + key]
     }
@@ -68,39 +80,39 @@ final class IMSelfStateUITests: XCTestCase {
         let conversation = app.tables.cells.containing(.staticText, identifier: "Native S2 controls").firstMatch
         XCTAssertTrue(conversation.waitForExistence(timeout: 30))
         tap(conversation, app: app)
-        tap(app.buttons["self.open"], app: app)
-        tap(state("markManualUnread", app: app), app: app, scroll: true)
-        XCTAssertTrue(state("clearManualUnread", app: app).waitForExistence(timeout: 15))
-        tap(state("pinChat", app: app), app: app, scroll: true)
-        XCTAssertTrue(state("unpinChat", app: app).waitForExistence(timeout: 15))
-        tap(state("muteChat", app: app), app: app, scroll: true)
-        XCTAssertTrue(state("unmuteChat", app: app).waitForExistence(timeout: 15))
-        capture("01-native-self-state", app: app)
-        tap(state("archiveChat", app: app), app: app, scroll: true)
-        XCTAssertTrue(state("unarchiveChat", app: app).waitForExistence(timeout: 15))
-        tap(state("hideChat", app: app), app: app, scroll: true)
-        XCTAssertTrue(state("showChat", app: app).waitForExistence(timeout: 15))
+        chooseChatAction("Mark unread", app: app)
+        chooseChatAction("Pin conversation", app: app)
+        chooseChatAction("Mute for one day", app: app)
+        openChatMenu(app)
+        XCTAssertTrue(app.sheets.buttons["Clear manual unread"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.sheets.buttons["Unpin conversation"].exists)
+        XCTAssertTrue(app.sheets.buttons["Unmute"].exists)
+        capture("01-native-conversation-options", app: app)
+        tap(app.sheets.buttons["Archive conversation"], app: app)
+        chooseChatAction("Hide conversation", app: app)
+        chooseChatAction("Show conversation", app: app)
         tap(app.navigationBars.buttons.firstMatch, app: app)
-        tap(app.navigationBars.buttons.firstMatch, app: app)
-        tap(app.buttons["self.recoveryLists"], app: app)
-        tap(app.buttons["Show hidden conversations"], app: app)
+        let archive = app.tables.cells["conversation.archive.folder"]
+        XCTAssertTrue(archive.waitForExistence(timeout: 15))
+        XCTAssertEqual(app.tables.cells.element(boundBy: 0).identifier, archive.identifier)
+        tap(app.segmentedControls.buttons["Unread"], app: app)
+        XCTAssertFalse(archive.exists)
+        tap(app.segmentedControls.buttons["Groups"], app: app)
+        XCTAssertFalse(archive.exists)
+        tap(app.segmentedControls.buttons["All"], app: app)
+        tap(archive, app: app)
         let restoredConversation = app.tables.cells.containing(.staticText, identifier: "Native S2 controls").firstMatch
         XCTAssertTrue(restoredConversation.waitForExistence(timeout: 15))
         tap(restoredConversation, app: app)
-        tap(app.buttons["self.open"], app: app)
-        tap(state("showChat", app: app), app: app, scroll: true)
-        XCTAssertTrue(state("hideChat", app: app).waitForExistence(timeout: 15))
-        tap(state("unarchiveChat", app: app), app: app, scroll: true)
-        XCTAssertTrue(state("archiveChat", app: app).waitForExistence(timeout: 15))
-        tap(app.navigationBars.buttons.firstMatch, app: app)
+        chooseChatAction("Unarchive conversation", app: app)
         replace("Independent iOS cloud draft", app: app)
-        tap(app.buttons["self.open"], app: app)
+        chooseChatAction("Cloud draft", app: app)
         tap(state("saveCloudDraft", app: app), app: app, scroll: true)
         XCTAssertTrue(app.staticTexts["Independent iOS cloud draft"].waitForExistence(timeout: 15))
         capture("02-native-cloud-draft", app: app)
         tap(app.navigationBars.buttons.firstMatch, app: app)
         replace("New local input until explicit adoption", app: app)
-        tap(app.buttons["self.open"], app: app)
+        chooseChatAction("Cloud draft", app: app)
         tap(state("loadCloudDraft", app: app), app: app, scroll: true)
         tap(app.alerts.buttons["Continue"], app: app)
         let editor = app.textFields["Write a message…"]
@@ -109,14 +121,14 @@ final class IMSelfStateUITests: XCTestCase {
         waitForExpectations(timeout: 15)
         capture("03-native-explicit-adoption", app: app)
         tap(app.navigationBars.buttons.firstMatch, app: app)
-        tap(app.tabBars.buttons["Settings"], app: app)
+        tap(app.tabBars.firstMatch.buttons.element(boundBy: 2), app: app)
+        tap(app.cells["personal.settings"], app: app)
+        XCTAssertFalse(app.cells["settings.selfState"].exists)
         let font = app.tables.cells.containing(.staticText, identifier: "Text size").firstMatch
         tap(font, app: app, scroll: true)
-        tap(app.buttons["Large"], app: app)
+        tap(app.tables["settings.font.list"].cells["settings.font.large"], app: app)
+        tap(app.buttons["settings.font.done"], app: app)
         let applied = NSPredicate { _, _ in
-            if !font.exists, app.tabBars.buttons["Settings"].exists {
-                app.tabBars.buttons["Settings"].tap()
-            }
             return font.staticTexts["Large"].exists
         }
         expectation(for: applied, evaluatedWith: app)
