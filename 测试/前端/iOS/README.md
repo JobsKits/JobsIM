@@ -54,6 +54,8 @@
 ruby 代码/项目代码/前端/iOS/Scripts/Build.rb --test <模拟器UUID>
 ```
 
+账号切换回归使用独立的本地 HTTPS 实例和模拟器。[会话测试](./IMAuthRefreshIntegrationTests.swift)在两份会话间切换并验证目标撤销后留在现有账号。[界面测试](./UI/IMUITests.swift)验证认证页脚、个人中心直接切换、左右滑动方向以及取消和确认删除。界面用例从 `JOBS_IM_ACCOUNT_SWITCH_UI_PROFILE` 指定的测试档案加载实例地址和公开 CA，`JOBS_IM_ACCOUNT_SWITCH_UI_ACTORS` 只提供本轮两个临时测试账号。档案位于测试 App 的 `Documents/NativeSelfStateEvidence/<UUID>-ui.plist`，匹配现有 `--ui-test-profile` 格式。只在一次性测试实例中运行，清理临时账号和会话后再归档验证材料。
+
 基础旧证据使用JobsIM Native；当前严格信任测试使用全新的JobsIM Instance Trust模拟器，不能预装测试CA到设备系统信任。真实HTTPS测试需要本轮Go实例在`https://127.0.0.1:8443`就绪，其公开CA／server证书位于[Fixtures](./Fixtures)，固定指纹来源于受控实例。原生测试显式导入应用内实例配置；普通系统信任客户端必须拒绝该本地CA，不关闭TLS、不安装设备或Mac全局CA。更新测试实例CA须同步公开fixture和指纹断言，不复制私钥。测试用户名／密码运行时随机生成，不放入启动参数、源码常量或日志。UI测试通过Debug专用非秘密标记让App内部生成密码，避免XCTest的typeText活动回显；仍走真实注册及Keychain。系统“保存密码”浮窗正常关闭后重启App验证凭据恢复，首次注册后即时可访问性不据此判为通过。
 
 ### 1.1、<span id="deployment-address-import-fixture">部署地址文件选择器夹具</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>

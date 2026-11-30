@@ -451,6 +451,7 @@
 "unpinMessage" = "Détacher";
 
 "accountOperationBusy" = "Une opération du compte est en cours. Réessayez dans un instant.";
+"savedAccountReauthenticationRequired" = "La session de ce compte a expiré. Reconnectez-vous via « Se connecter à un autre compte ».";
 "messageChanged" = "Le message a changé. Actualisez et réessayez.";
 
 "blockedMessage" = "Ce contact est bloqué. Débloquez-le pour discuter.";
@@ -714,7 +715,7 @@
 "presenceOnline" = "En ligne";
 "presenceOffline" = "Hors ligne";
 
-"removeSavedAccountConfirm" = "Retirer %@ de la liste des comptes sur cet appareil ?";
+"removeSavedAccountConfirm" = "Retirer %@ ?";
 "avatarVideoUploading" = "Envoi de la vidéo de profil";
 "debugDataReset" = "Réinitialiser les données";
 "debugDataResetWarning" = "Cette action efface définitivement les données et les sessions sur ce serveur. Elle efface aussi les identifiants et le cache locaux associés, puis vous déconnecte. Saisissez le code de réinitialisation de l’administrateur du déploiement et YES en majuscules.";

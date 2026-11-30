@@ -60,6 +60,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let configuration = JobsSplashConfiguration(content: .localImage(name: "LaunchSunrise"))
             .byPreferredLocalImage(IMLaunchSplashCache.currentImage(in: IMSession.shared))
             .byCountdownSeconds(2)
+            .bySkipButtonVisible(false)
             .byContentMode(.scaleAspectFill)
             .byTapAction(.none)
             .byShakeAction(.none)

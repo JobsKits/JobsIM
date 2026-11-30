@@ -451,6 +451,7 @@
 "unpinMessage" = "Desfijar";
 
 "accountOperationBusy" = "Hay una operación de cuenta en curso. Inténtalo de nuevo en un momento.";
+"savedAccountReauthenticationRequired" = "La sesión de esta cuenta ha caducado. Vuelve a iniciar sesión desde «Iniciar sesión con otra cuenta».";
 "messageChanged" = "El mensaje ha cambiado. Actualiza e inténtalo de nuevo.";
 
 "blockedMessage" = "Este contacto está bloqueado. Desbloquéalo para seguir conversando.";
@@ -714,7 +715,7 @@
 "presenceOnline" = "En línea";
 "presenceOffline" = "Sin conexión";
 
-"removeSavedAccountConfirm" = "¿Eliminar %@ de la lista de cuentas de este dispositivo?";
+"removeSavedAccountConfirm" = "¿Eliminar %@?";
 "avatarVideoUploading" = "Subiendo el vídeo de perfil";
 "debugDataReset" = "Restablecer datos";
 "debugDataResetWarning" = "Esta acción borra permanentemente los datos y las sesiones de todas las cuentas de este servidor. Borra los datos de acceso y la caché local correspondientes y cierra la sesión. Introduce el código de restablecimiento del administrador y YES en mayúsculas.";

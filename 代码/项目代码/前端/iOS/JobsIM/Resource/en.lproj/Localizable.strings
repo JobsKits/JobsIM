@@ -451,6 +451,7 @@
 "unpinMessage" = "Unpin";
 
 "accountOperationBusy" = "An account operation is still in progress. Try again shortly.";
+"savedAccountReauthenticationRequired" = "This account’s session has expired. Sign in again using “Sign in to another account”.";
 "messageChanged" = "The message changed. Refresh and try again.";
 
 "blockedMessage" = "This contact is blocked. Unblock them to continue chatting.";
@@ -714,7 +715,7 @@
 "presenceOnline" = "Online";
 "presenceOffline" = "Offline";
 
-"removeSavedAccountConfirm" = "Remove %@ from the account list on this device?";
+"removeSavedAccountConfirm" = "Remove %@?";
 "avatarVideoUploading" = "Uploading profile video";
 "debugDataReset" = "Reset data";
 "debugDataResetWarning" = "This permanently clears all data and account sessions on this server. It clears local sign-in records and caches for the same server, then signs you out. Enter the deployment administrator’s reset code and uppercase YES.";

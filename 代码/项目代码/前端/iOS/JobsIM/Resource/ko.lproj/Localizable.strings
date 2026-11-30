@@ -451,6 +451,7 @@
 "unpinMessage" = "고정 해제";
 
 "accountOperationBusy" = "계정 작업이 아직 진행 중입니다. 잠시 후 다시 시도하세요.";
+"savedAccountReauthenticationRequired" = "이 계정의 로그인 세션이 만료되었습니다. ‘다른 계정으로 로그인’에서 다시 로그인해 주세요.";
 "messageChanged" = "메시지가 변경되었습니다. 새로고침 후 다시 시도하세요.";
 
 "blockedMessage" = "차단한 연락처입니다. 차단을 해제하면 대화를 계속할 수 있습니다.";
@@ -714,7 +715,7 @@
 "presenceOnline" = "온라인";
 "presenceOffline" = "오프라인";
 
-"removeSavedAccountConfirm" = "이 기기의 계정 전환 목록에서 %@ 계정을 삭제할까요?";
+"removeSavedAccountConfirm" = "%@ 계정을 삭제할까요?";
 "avatarVideoUploading" = "프로필 동영상 업로드 중";
 "debugDataReset" = "데이터 초기화";
 "debugDataResetWarning" = "현재 서버의 모든 데이터와 계정 세션을 삭제합니다. 이 기기의 해당 로그인 정보와 캐시를 지운 후 로그아웃합니다. 배포 관리자의 초기화 코드와 대문자 YES를 입력하세요.";

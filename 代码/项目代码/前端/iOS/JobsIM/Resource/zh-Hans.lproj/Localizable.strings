@@ -451,6 +451,7 @@
 "unpinMessage" = "取消置顶";
 
 "accountOperationBusy" = "当前账户操作尚未完成，请稍后重试";
+"savedAccountReauthenticationRequired" = "此账号的登录已失效。请通过「登录其他账号」重新登录。";
 "messageChanged" = "消息已变化，请刷新后重试";
 
 "blockedMessage" = "已拉黑此联系人，解除拉黑后可继续聊天";
@@ -714,7 +715,7 @@
 "presenceOnline" = "在线";
 "presenceOffline" = "离线";
 
-"removeSavedAccountConfirm" = "是否从本机切换列表删除 %@？";
+"removeSavedAccountConfirm" = "是否删除 %@？";
 "avatarVideoUploading" = "正在上传头像视频";
 "debugDataReset" = "数据归零";
 "debugDataResetWarning" = "此操作会清除当前服务器的全部业务数据和所有账号会话，并移除本机对应的登录记录与缓存。完成后会退出登录。请输入部署管理员归零授权码和大写 YES。";

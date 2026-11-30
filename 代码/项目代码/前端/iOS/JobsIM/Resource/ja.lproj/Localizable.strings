@@ -451,6 +451,7 @@
 "unpinMessage" = "固定を解除";
 
 "accountOperationBusy" = "アカウント操作が完了していません。しばらくしてから再試行してください。";
+"savedAccountReauthenticationRequired" = "このアカウントのログインは期限切れです。「別のアカウントでログイン」から再度ログインしてください。";
 "messageChanged" = "メッセージが変更されました。更新して再試行してください。";
 
 "blockedMessage" = "この連絡先をブロック中です。解除するとチャットを続けられます。";
@@ -714,7 +715,7 @@
 "presenceOnline" = "オンライン";
 "presenceOffline" = "オフライン";
 
-"removeSavedAccountConfirm" = "この端末のアカウント切り替え一覧から %@ を削除しますか？";
+"removeSavedAccountConfirm" = "%@ を削除しますか？";
 "avatarVideoUploading" = "プロフィール動画をアップロード中";
 "debugDataReset" = "データを初期化";
 "debugDataResetWarning" = "現在のサーバーのすべてのデータとアカウントセッションを消去します。この端末のログイン情報とキャッシュも消去し、ログアウトします。管理者の初期化コードと大文字の YES を入力してください。";

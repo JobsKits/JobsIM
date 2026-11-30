@@ -451,6 +451,7 @@
 "unpinMessage" = "Lösen";
 
 "accountOperationBusy" = "Ein Kontovorgang läuft noch. Bitte gleich erneut versuchen.";
+"savedAccountReauthenticationRequired" = "Die Sitzung für dieses Konto ist abgelaufen. Melde dich über „Bei einem anderen Konto anmelden“ erneut an.";
 "messageChanged" = "Die Nachricht wurde geändert. Aktualisieren und erneut versuchen.";
 
 "blockedMessage" = "Dieser Kontakt ist blockiert. Zum Weiterchatten entsperren.";
@@ -714,7 +715,7 @@
 "presenceOnline" = "Online";
 "presenceOffline" = "Offline";
 
-"removeSavedAccountConfirm" = "%@ aus der Kontoliste auf diesem Gerät entfernen?";
+"removeSavedAccountConfirm" = "%@ entfernen?";
 "avatarVideoUploading" = "Profilvideo wird hochgeladen";
 "debugDataReset" = "Daten zurücksetzen";
 "debugDataResetWarning" = "Alle Daten und Kontositzungen auf diesem Server werden dauerhaft gelöscht. Die zugehörigen lokalen Anmeldedaten und der Cache werden gelöscht. Anschließend werden Sie abgemeldet. Geben Sie den Rücksetzcode der Administration und YES in Großbuchstaben ein.";

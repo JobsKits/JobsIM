@@ -451,6 +451,7 @@
 "unpinMessage" = "取消置頂";
 
 "accountOperationBusy" = "目前帳號操作尚未完成，請稍後重試";
+"savedAccountReauthenticationRequired" = "此帳號的登入已失效。請透過「登入其他帳號」重新登入。";
 "messageChanged" = "訊息已變更，請重新整理後重試";
 
 "blockedMessage" = "已封鎖此聯絡人，解除封鎖後可繼續聊天";
@@ -714,7 +715,7 @@
 "presenceOnline" = "在線";
 "presenceOffline" = "離線";
 
-"removeSavedAccountConfirm" = "是否從本機切換列表刪除 %@？";
+"removeSavedAccountConfirm" = "是否刪除 %@？";
 "avatarVideoUploading" = "正在上傳頭像影片";
 "debugDataReset" = "資料歸零";
 "debugDataResetWarning" = "此操作會清除目前伺服器的全部業務資料和所有帳號工作階段，並移除本機對應的登入紀錄與快取。完成後會登出。請輸入部署管理員歸零授權碼和大寫 YES。";

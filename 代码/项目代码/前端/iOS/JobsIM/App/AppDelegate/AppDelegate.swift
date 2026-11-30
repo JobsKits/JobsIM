@@ -140,11 +140,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             }
             let root = IMRootVC()
             if let current = window.rootViewController as? IMRootVC {
-                root.preferredIndex = current.selectedIndex
+                root.preferredIndex = current.viewControllers?.firstIndex(where: { $0 === current.selectedViewController }) ?? 0
                 let visible = (current.selectedViewController as? UINavigationController)?.topViewController
                 root.restoresSettings = visible is IMSettingsVC || visible is IMLanguageSettingsVC
+                root.loadViewIfNeeded()
+                window.byRootViewController(root)
+                // UIKit can reset the selection while attaching a new tab bar controller to the window.
+                root.bySelectedIndex(root.preferredIndex)
+            } else {
+                window.byRootViewController(root)
             }
-            window.byRootViewController(root)
         } else {
             if let navigation = window.rootViewController as? UINavigationController,
                 navigation.viewControllers.first is IMAuthVC {

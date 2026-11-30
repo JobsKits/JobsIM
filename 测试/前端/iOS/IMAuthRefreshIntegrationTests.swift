@@ -61,6 +61,50 @@ final class IMAuthRefreshIntegrationTests: XCTestCase {
         } catch let error as IMAPIError { XCTAssertEqual(error.status, 401) }
     }
 
+    func testRealHTTPSSavedAccountSwitchKeepsCurrentSessionAfterTargetRevocation() async throws {
+        let session = try await configured()
+        let api = try XCTUnwrap(session.api)
+        _ = try await register(session)
+        let first = try XCTUnwrap(session.currentCredentialPair)
+        do {
+            _ = try await register(session)
+            let second = try XCTUnwrap(session.currentCredentialPair)
+            let firstChoice = session.profile + ":" + first.userID
+            let secondChoice = session.profile + ":" + second.userID
+            let selectionKey = "accountSelectionRequired:" + session.profile
+            var published: [String] = []
+            session.changed = { [weak session] in
+                if let session {
+                    published.append(session.user["id"].text)
+                }
+            }
+
+            try await session.activateSavedAccount(id: firstChoice)
+            try await session.activateSavedAccount(id: secondChoice)
+            XCTAssertEqual(published, [first.userID, second.userID])
+            let source = try XCTUnwrap(session.currentCredentialPair)
+
+            _ = try await api.request("auth/logout", method: "POST", token: first.accessToken)
+            try await expectRevoked(api, token: first.accessToken)
+            do {
+                try await session.activateSavedAccount(id: firstChoice)
+                XCTFail("A revoked target must require sign-in without leaving the current account")
+            } catch let error as IMAPIError {
+                XCTAssertEqual(error.status, 401)
+                XCTAssertEqual(error.message, IMStrings.text("savedAccountReauthenticationRequired"))
+            }
+            XCTAssertEqual(session.currentCredentialPair, source)
+            XCTAssertEqual(session.namespace, source.namespace)
+            XCTAssertFalse(UserDefaults.standard.bool(forKey: selectionKey))
+            XCTAssertEqual(published, [first.userID, second.userID])
+            await session.logout()
+        } catch {
+            _ = try? await api.request("auth/logout", method: "POST", token: first.accessToken)
+            await session.logout()
+            throw error
+        }
+    }
+
     func testRealHTTPSConcurrentAccessExpiryCoordinatesOneRotation() async throws {
         let session = try await configured()
         _ = try await register(session)

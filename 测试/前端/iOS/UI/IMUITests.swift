@@ -2554,11 +2554,16 @@ final class IMUITests: XCTestCase {
         let gear = app.buttons["auth.settings"]
         XCTAssertTrue(gear.waitForExistence(timeout: 5))
         XCTAssertFalse(app.textFields["auth.address"].exists)
-        let brand = app.staticTexts["auth.brandCredit"]
-        let primary = app.buttons["auth.primary"]
-        XCTAssertEqual(brand.label, "Jobs荣誉出品")
-        XCTAssertGreaterThanOrEqual(brand.frame.minY, primary.frame.maxY)
-        XCTAssertEqual(brand.frame.midX, primary.frame.midX, accuracy: 1)
+        func assertUnavailableFooter() {
+            let footer = app.staticTexts["auth.brandCredit"]
+            let primary = app.buttons["auth.primary"]
+            XCTAssertEqual(footer.label, "请先连接你的服务器")
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", footer.label)).count, 1)
+            XCTAssertFalse(app.staticTexts["Jobs荣誉出品"].exists)
+            XCTAssertGreaterThanOrEqual(footer.frame.minY, primary.frame.maxY)
+            XCTAssertEqual(footer.frame.midX, primary.frame.midX, accuracy: 1)
+        }
+        assertUnavailableFooter()
         for title in ["重新验证身份", "核对原改密结果", "只核对原申请", "登录帮助与原操作核对", "已启用双重验证?"] {
             XCTAssertFalse(app.buttons[title].exists, title)
         }
@@ -2570,6 +2575,11 @@ final class IMUITests: XCTestCase {
         let recover = app.buttons["auth.recover"]
         XCTAssertTrue(recover.isHittable)
         XCTAssertLessThan(remember.frame.midX, recover.frame.midX)
+        recover.tap()
+        XCTAssertTrue(app.textFields["auth.recoveryCode"].waitForExistence(timeout: 5))
+        assertUnavailableFooter()
+        app.buttons["auth.modeSwitch"].tap()
+        XCTAssertTrue(recover.waitForExistence(timeout: 5))
         let heading = app.staticTexts["auth.cardTitle"]
         let cardScroll = app.scrollViews["auth.cardScroll"]
         XCTAssertTrue(cardScroll.exists)
@@ -2623,8 +2633,7 @@ final class IMUITests: XCTestCase {
         app.buttons["auth.modeSwitch"].tap()
         let confirmation = app.secureTextFields["auth.confirmPassword"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        XCTAssertGreaterThanOrEqual(brand.frame.minY, primary.frame.maxY)
-        XCTAssertEqual(brand.frame.midX, primary.frame.midX, accuracy: 1)
+        assertUnavailableFooter()
         let registrationUsername = app.textFields["auth.username"]
         registrationUsername.tap()
         registrationUsername.typeText("ui-fixture\n")
@@ -2989,6 +2998,88 @@ final class IMUITests: XCTestCase {
         crashEntry.tap()
         XCTAssertTrue(emptyNotice.waitForExistence(timeout: 3))
         XCTAssertFalse(logs.exists)
+    }
+
+    func testIsolatedSavedAccountSwitchStaysInPersonalCenterAndConfirmsLeftSwipe() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let profile = environment["JOBS_IM_ACCOUNT_SWITCH_UI_PROFILE"], profile.hasPrefix("s2-"),
+              let raw = environment["JOBS_IM_ACCOUNT_SWITCH_UI_ACTORS"], let data = raw.data(using: .utf8)
+        else {
+            throw XCTSkip("Requires two isolated HTTPS account fixtures")
+        }
+        struct Actor: Decodable {
+            let username: String
+            let password: String
+        }
+        let actors = try JSONDecoder().decode([Actor].self, from: data)
+        XCTAssertEqual(actors.count, 2)
+        let first = try XCTUnwrap(actors.first)
+        let second = try XCTUnwrap(actors.last)
+
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-profile", profile, "--language", "zh-Hans", "--theme", "dark"]
+        app.launch()
+        defer { app.terminate() }
+        let personal = app.cells["personal.switchAccount"]
+        let sheet = app.tables["accountSwitch.accounts"]
+        let username = app.textFields["auth.username"]
+        let footer = app.staticTexts["auth.brandCredit"]
+
+        func signIn(_ actor: Actor) {
+            let match = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Jobs荣誉出品"), object: footer)
+            XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 10), .completed)
+            XCTAssertFalse(app.staticTexts["请先连接你的服务器"].exists)
+            XCTAssertTrue(username.waitForExistence(timeout: 5))
+            username.tap()
+            username.typeText(actor.username)
+            let password = app.secureTextFields["auth.password"]
+            password.tap()
+            password.typeText(actor.password)
+            app.buttons["auth.primary"].tap()
+            let tabs = app.tabBars.firstMatch
+            XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+            // Relaunch to close the system password sheet and verify the saved binding is reusable.
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+            tabs.buttons["tab.personal"].tap()
+            XCTAssertTrue(personal.waitForExistence(timeout: 5))
+        }
+
+        signIn(first)
+        personal.tap()
+        sheet.cells["accountSwitch.add"].tap()
+        signIn(second)
+
+        personal.tap()
+        let firstRow = sheet.cells.containing(.staticText, identifier: first.username).firstMatch
+        XCTAssertTrue(firstRow.waitForExistence(timeout: 5))
+        firstRow.tap()
+        XCTAssertTrue(app.staticTexts["@" + first.username].waitForExistence(timeout: 10))
+        XCTAssertTrue(personal.exists)
+        XCTAssertFalse(username.exists)
+
+        personal.tap()
+        let secondRow = sheet.cells.containing(.staticText, identifier: second.username).firstMatch
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 5))
+        let question = app.staticTexts["accountSwitch.removalQuestion"]
+        secondRow.swipeRight()
+        XCTAssertFalse(question.exists)
+        XCTAssertTrue(secondRow.exists)
+        secondRow.swipeLeft()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertEqual(question.label, "是否删除 " + second.username + "？")
+        let confirmation = XCTAttachment(screenshot: app.screenshot())
+        confirmation.name = "saved-account-removal-avatar-and-actions"
+        confirmation.lifetime = .keepAlways
+        add(confirmation)
+        app.buttons["accountSwitch.cancelRemoval"].tap()
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 5))
+        secondRow.swipeLeft()
+        app.buttons["accountSwitch.confirmRemoval"].tap()
+        XCTAssertTrue(secondRow.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(firstRow.exists)
     }
 
     func testDemoPersonalAccountSheetAndConfirmedLogout() {

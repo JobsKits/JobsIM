@@ -26,6 +26,13 @@ final class IMSession {
     var deployment = ""
     var restoreEpoch = "1"
     private var serverConfigurationUnavailable = false
+    private struct ServerConfigurationSource: Equatable {
+        let address: String?
+        let deployment: String
+        let fingerprint: String
+    }
+    private var verifiedAuthenticationServer: ServerConfigurationSource?
+    private var serverConfigurationProbe: (source: ServerConfigurationSource, id: UUID, task: Task<Void, Never>)?
     struct RememberedLoginScope: Equatable {
         let address: String
         let deployment: UUID
@@ -90,6 +97,21 @@ final class IMSession {
         !demo && !isDemonstrationEnvironment && (baseURL == nil || serverConfigurationUnavailable)
     }
 
+    var authenticationServerAvailable: Bool {
+        !demo && baseURL != nil && api != nil && !serverConfigurationNeedsAttention
+            && verifiedAuthenticationServer == serverConfigurationSource
+    }
+
+    private var serverConfigurationSource: ServerConfigurationSource {
+        return ServerConfigurationSource(
+            address: baseURL?.absoluteString, deployment: deployment,
+            fingerprint: UserDefaults.standard.string(forKey: "instanceTrustFingerprint") ?? "system")
+    }
+
+    private var serverConfigurationPresentation: (Bool, Bool) {
+        return (serverConfigurationNeedsAttention, authenticationServerAvailable)
+    }
+
     var serverAddressHistory: [String] {
         let defaults = UserDefaults.standard
         let values = defaults.stringArray(forKey: "verifiedServerAddressHistory") ?? []
@@ -123,35 +145,56 @@ final class IMSession {
     }
 
     func checkServerConfiguration() async {
-        guard !demo else { return }
-        let savedAddress = baseURL?.absoluteString
-        let savedDeployment = deployment
-        let savedFingerprint = UserDefaults.standard.string(forKey: "instanceTrustFingerprint") ?? "system"
-        if let savedAddress {
-            let previouslyNeededAttention = serverConfigurationNeedsAttention
-            defer { notifyServerConfigurationChange(from: previouslyNeededAttention) }
+        guard !demo, !Task.isCancelled else {
+            return
+        }
+        let source = serverConfigurationSource
+        if let probe = serverConfigurationProbe, probe.source == source {
+            await probe.task.value
+            return
+        }
+        serverConfigurationProbe?.task.cancel()
+        let id = UUID()
+        let task = Task { [weak self] in
+            guard let self else {
+                return
+            }
+            await self.runServerConfigurationProbe(source)
+            if self.serverConfigurationProbe?.id == id {
+                self.serverConfigurationProbe = nil
+            }
+        }
+        serverConfigurationProbe = (source, id, task)
+        await task.value
+    }
+
+    private func runServerConfigurationProbe(_ source: ServerConfigurationSource) async {
+        if let address = source.address {
+            let previous = serverConfigurationPresentation
+            defer { notifyServerConfigurationChange(from: previous) }
             do {
-                let descriptor = try await connect(savedAddress)
+                let descriptor = try await connect(address)
                 let id = descriptor.firstText("deploymentId", "deployment_id", "id")
-                guard baseURL?.absoluteString == savedAddress, deployment == savedDeployment,
-                    (UserDefaults.standard.string(forKey: "instanceTrustFingerprint") ?? "system") == savedFingerprint,
+                guard !demo, serverConfigurationSource == source,
                     !Task.isCancelled else { return }
-                let deploymentMatches = !savedDeployment.isEmpty && id == savedDeployment
+                let deploymentMatches = !source.deployment.isEmpty && id == source.deployment
                 if !isDemonstrationEnvironment {
-                    serverConfigurationUnavailable = !savedDeployment.isEmpty && !deploymentMatches
+                    serverConfigurationUnavailable = !source.deployment.isEmpty && !deploymentMatches
                 }
+                let verified = deploymentMatches && descriptor["trustFingerprint"].text == source.fingerprint
+                verifiedAuthenticationServer = verified ? source : nil
                 registrationPasswordMinimum = deploymentMatches
                     ? Self.passwordMinimum(from: descriptor) : Self.productionPasswordMinimum
-                if deploymentMatches, descriptor["trustFingerprint"].text == savedFingerprint {
+                if verified {
                     confirmRememberedLoginServerIdentity(epoch: descriptor["restoreEpoch"].text)
                     IMLaunchSplashCache.refresh(in: self)
                 } else {
                     invalidateRememberedLoginServerIdentity()
                 }
             } catch {
-                guard baseURL?.absoluteString == savedAddress, deployment == savedDeployment,
-                    (UserDefaults.standard.string(forKey: "instanceTrustFingerprint") ?? "system") == savedFingerprint,
+                guard !demo, serverConfigurationSource == source,
                     !Task.isCancelled else { return }
+                verifiedAuthenticationServer = nil
                 if !isDemonstrationEnvironment {
                     serverConfigurationUnavailable = true
                 }
@@ -175,9 +218,9 @@ final class IMSession {
         }
     }
 
-    private func notifyServerConfigurationChange(from previous: Bool) {
-        if previous != serverConfigurationNeedsAttention {
-            NotificationCenter.default.post(name: Self.serverConfigurationDidChange, object: nil)
+    private func notifyServerConfigurationChange(from previous: (Bool, Bool)) {
+        if previous != serverConfigurationPresentation {
+            NotificationCenter.default.post(name: Self.serverConfigurationDidChange, object: self)
         }
     }
     var user: IMJSON = .null {
@@ -648,8 +691,8 @@ final class IMSession {
         guard !demo else {
             return
         }
-        let previouslyNeededAttention = serverConfigurationNeedsAttention
-        defer { notifyServerConfigurationChange(from: previouslyNeededAttention) }
+        let previous = serverConfigurationPresentation
+        defer { notifyServerConfigurationChange(from: previous) }
         serverConfigurationUnavailable = false
         let previousAddresses = recordHistory ? serverAddressHistory : []
         let address = descriptor["verifiedURL"].text
@@ -680,6 +723,7 @@ final class IMSession {
                 baseURL: Self.apiURL($0), certificate: IMTrustStore.shared.certificate(for: $0.absoluteString)
             )
         }
+        verifiedAuthenticationServer = serverConfigurationSource
         UserDefaults.standard.set(address, forKey: "instanceURL")
         UserDefaults.standard.set(profile, forKey: "instanceProfile")
         UserDefaults.standard.set(id, forKey: "instanceDeployment")

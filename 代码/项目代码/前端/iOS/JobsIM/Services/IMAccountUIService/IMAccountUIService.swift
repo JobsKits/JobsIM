@@ -128,12 +128,11 @@ extension IMSession {
         } catch is CancellationError {
             return
         } catch let error as IMAPIError where error.status == 401 {
-            guard stillOwnsSelection(),
-                  savedAccountChoices.contains(where: { $0["userId"].text == targetID }) else {
+            guard stillOwnsSelection() else {
                 return
             }
-            lastError = error.localizedDescription
-            beginAccountSwitch()
+            throw IMAPIError(status: error.status, code: error.code,
+                             message: IMStrings.text("savedAccountReauthenticationRequired"))
         } catch {
             guard stillOwnsSelection() else {
                 return

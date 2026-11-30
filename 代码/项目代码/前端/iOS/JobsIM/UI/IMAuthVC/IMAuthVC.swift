@@ -60,7 +60,7 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         .byTextAlignment(.center)
         .byHidden(true)
         .byAccessibilityIdentifier("auth.cardSubtitle")
-    private lazy var brandCredit = IMAuthAppearance.label(IMStrings.text("authBrandHint"))
+    private lazy var connectionFooter = IMAuthAppearance.label("")
         .byTextAlignment(.center)
         .byAccessibilityIdentifier("auth.brandCredit")
     private lazy var rail = IMAuthAppearance.button(IMStrings.text("authSwitchRegister"), primary: true) { [weak self] in
@@ -138,7 +138,8 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
     private lazy var pendingIdentity = IMAuthAppearance.button(IMStrings.text("authVerifyAgain"), compact: true) { [weak self] in
         self?.verifyPendingIdentity()
     }.byAccessibilityIdentifier("auth.pendingIdentity")
-    private lazy var status = IMAuthAppearance.label(session.lastError ?? "")
+    private lazy var status = IMAuthAppearance.label("")
+        .byHidden(true)
         .byAccessibilityIdentifier("auth.status")
     private lazy var primary = IMAuthAppearance.button(IMStrings.text("login"), primary: true) { [weak self] in
         self?.submit()
@@ -166,6 +167,8 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
             self, selector: #selector(refreshLanguage), name: IMStrings.languageDidChange, object: nil)
         NotificationCenter.default.addObserver(
             self, selector: #selector(refreshPasswordFeedback), name: IMSession.registrationPasswordPolicyDidChange, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(refreshConnectionFooter), name: IMSession.serverConfigurationDidChange, object: session)
         refreshContext(force: true)
     }
 
@@ -217,7 +220,7 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         }
         form.byAddArrangedSubviews([logo, cardTitle, cardHelp, username.validationRow(),
                                     password.validationRow(), assistance, confirmationRow,
-                                    passwordFeedback, otp, code, primary, brandCredit,
+                                    passwordFeedback, otp, code, primary, connectionFooter,
                                     pendingIdentity, status])
         form.setCustomSpacing(6, after: primary)
         for field in [username, password, confirmPassword, otp, code] {
@@ -230,7 +233,6 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
                 $0.height.greaterThanOrEqualTo(44)
             }
         }
-        status.byHidden(session.lastError == nil)
         selectMode("login", animated: false)
         #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--ui-test-generated-password") {
@@ -251,6 +253,10 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
                                                name: IMSession.rememberedLoginScopeDidChange, object: session)
         refreshContext()
         rememberedLoginScopeChanged()
+        refreshConnectionFooter()
+        Task { [session] in
+            await session.checkServerConfiguration()
+        }
         background.setActive(true)
     }
 
@@ -299,7 +305,9 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         remembersPassword = false
         promptedForConnection = false
         clearChallenge()
-        status.byText(session.lastError ?? "").byHidden(session.lastError == nil)
+        let message = session.lastError
+        let showStatus = message != nil && !isConnectionMessage(message)
+        status.byText(showStatus ? (message ?? "") : "").byHidden(!showStatus)
         for field in [username, password, confirmPassword, otp, code] {
             field.clearError()
             field.byText("")
@@ -499,7 +507,7 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         primary.byTitle(IMStrings.text(mode))
         cardTitle.byText(IMStrings.text(mode))
         cardHelp.byText(IMStrings.text("authRecoverHint"))
-        brandCredit.byText(IMStrings.text("authBrandHint"))
+        refreshConnectionFooter()
         refreshRail()
         remember.byTitle(IMStrings.text("authRememberPassword"))
         recover.byTitle(IMStrings.text("recover"))
@@ -508,6 +516,17 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         [username, password, confirmPassword, otp, code].forEach { $0.refreshLocale() }
         refreshPasswordFeedback()
         refreshUsernameSuggestions()
+    }
+
+    private func isConnectionMessage(_ message: String?) -> Bool {
+        return message == IMStrings.text("connectionNeeded") || message == IMStrings.text("authConnectionUnavailable")
+    }
+
+    @objc private func refreshConnectionFooter() {
+        connectionFooter.byText(IMStrings.text(session.authenticationServerAvailable ? "authBrandHint" : "connectionNeeded"))
+        if isConnectionMessage(status.text) {
+            status.byText("").byHidden(true)
+        }
     }
 
     private func refreshRail() {
@@ -619,7 +638,7 @@ final class IMAuthVC: IMBaseVC, UITextFieldDelegate {
         primary.byTitle(IMStrings.text(value))
         cardTitle.byText(IMStrings.text(value))
         cardHelp.byHidden(value != "recover")
-        brandCredit.byHidden(value == "recover")
+        refreshConnectionFooter()
         confirmPassword.byHidden(!registration)
         confirmationRow.byHidden(!registration)
         refreshPasswordFeedback()

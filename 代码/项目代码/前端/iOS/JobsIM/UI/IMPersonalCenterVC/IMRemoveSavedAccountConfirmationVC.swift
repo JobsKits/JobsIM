@@ -17,9 +17,16 @@ final class IMRemoveSavedAccountConfirmationVC: UIViewController {
 
     private let accountName: String
     private let remove: () -> Void
+    private let avatar: UIImage?
+    private lazy var avatarView = UIImageView.jobsMake {
+        $0.byImage(avatar ?? UIImage.makeTabAvatar(UIImage.make(named: "Logo"), pointSize: 64))
+            .byContentMode(.scaleAspectFit)
+            .byAccessibilityIdentifier("accountSwitch.removalAvatar")
+    }
 
-    init(accountName: String, remove: @escaping () -> Void) {
+    init(accountName: String, avatar: UIImage?, remove: @escaping () -> Void) {
         self.accountName = accountName
+        self.avatar = avatar
         self.remove = remove
         super.init(nibName: nil, bundle: nil)
         byModalPresentationStyle(.overFullScreen)
@@ -50,6 +57,7 @@ final class IMRemoveSavedAccountConfirmationVC: UIViewController {
             String(format: IMStrings.text("removeSavedAccountConfirm"), accountName), style: .headline
         ).byTextAlignment(.center)
             .byNumberOfLines(0)
+            .byAccessibilityIdentifier("accountSwitch.removalQuestion")
         let cancel = IMUI.button(IMStrings.text("cancel")) { [weak self] in
             self?.dismiss(animated: true)
         }.byBackgroundColor(IMUI.selection)
@@ -71,11 +79,21 @@ final class IMRemoveSavedAccountConfirmationVC: UIViewController {
             .byAxis(traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal)
             .byDistribution(.fillEqually)
             .byAddArrangedSubviews([cancel, confirm])
-        IMUI.stack(spacing: 16)
-            .byAddArrangedSubviews([question, actions])
+        let content = IMUI.stack(spacing: 12)
+            .byAlignment(.center)
+            .byAddArrangedSubviews([avatarView, question, actions])
             .byAddTo(panel) { make in
                 make.edges.equalToSuperview().inset(16)
             }
+        avatarView.snp.makeConstraints { make in
+            make.size.equalTo(64)
+        }
+        question.snp.makeConstraints { make in
+            make.width.equalTo(content)
+        }
+        actions.snp.makeConstraints { make in
+            make.width.equalTo(content)
+        }
     }
 
     override func accessibilityPerformEscape() -> Bool {
