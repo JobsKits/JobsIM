@@ -58,6 +58,6 @@ S2事件与journal均不存草稿明文；draft body只由当前本人hydration�
 
 本轮完成后端基础文本云草稿闭环，不等于五端UI／本地冲突和存储资格已经验收；各端仍须用自己的账号／device/store测试。after_receipt关闭，正式本人导出、普通迁移、注销、完整隐私矩阵和强保护继续单列。没有修改243主项状态，不把这些重叠测试计数相加成基础版完成数。
 
-原始日志／步骤、fail与续验不覆盖；[验证摘要](./验证摘要.json)和[SHA256SUMS](./SHA256SUMS)索引本目录。接口见[契约9.6](../../../../../代码/后端/Go/接口契约/README.md#cloud-text-drafts)，测试代码见[入口说明](../../../../../测试/后端/接口/cloud_drafts.py/README.md)。
+原始日志／步骤、fail与续验不覆盖；[验证摘要](./验证摘要.json)和[SHA256SUMS](./SHA256SUMS)索引本目录。接口见[契约9.6](../../../../../代码/项目代码/后端/Go/接口契约/README.md#cloud-text-drafts)，测试代码见[入口说明](../../../../../测试/后端/接口/cloud_drafts.py/README.md)。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

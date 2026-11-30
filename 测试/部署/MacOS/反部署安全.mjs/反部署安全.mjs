@@ -176,7 +176,7 @@ const cases = [
     cmp -s "$ledger/undeploy/plan.tsv" "$2/original-plan"
     [[ "$(cat "$ledger/undeploy/phase")" == prepared && -f "$STATE/MainDatabase/record" ]]
   `],
-  ['默认保护独立journal和密钥', 'origin_verify_tree; undeploy_snapshot; undeploy_delete_plan; [[ ! -e "$STATE/MainDatabase" && ! -e "$STATE/Application/record" && -f "$STATE/Application/instance.json" && -f "$STATE/JournalDatabase/record" && -f "$STATE/Secrets/record" && -f "$STATE/TLS/record" ]]'],
+  ['旧清理策略保护独立journal和密钥', 'origin_verify_tree; undeploy_snapshot; undeploy_delete_plan; [[ ! -e "$STATE/MainDatabase" && ! -e "$STATE/Application/record" && -f "$STATE/Application/instance.json" && -f "$STATE/JournalDatabase/record" && -f "$STATE/Secrets/record" && -f "$STATE/TLS/record" ]]'],
   ['未知顶层拒绝', 'print keep > "$STATE/unknown"; if origin_verify_tree; then exit 22; fi; [[ -f "$STATE/unknown" && -f "$STATE/Application/record" ]]'],
   ['嵌套链接拒绝且目标保留', 'print keep > "$2/external"; ln -s "$2/external" "$STATE/Application/link"; if origin_verify_tree; then exit 23; fi; [[ "$(cat "$2/external")" == keep ]]'],
   ['目录对象替换拒绝', 'origin_verify_tree; undeploy_snapshot; mv "$STATE/Bin" "$2/old-bin"; mkdir "$STATE/Bin"; if undeploy_verify_plan; then exit 24; fi; [[ -d "$STATE/Bin" ]]'],
@@ -190,7 +190,26 @@ const cases = [
   ['非空输入取消', 'if confirm_cleanup <<< cancel; then exit 29; fi; [[ -f "$STATE/MainDatabase/record" ]]'],
   ['空行确认保留实际选择', 'confirm_cleanup <<< ""; [[ "$DATA_CHOICE" == clear ]]'],
   ['旧缺原点不得追认清理', 'mv "$STATE/.Deployment" "$2/old-ledger"; if origin_load; then exit 30; fi; [[ -f "$STATE/MainDatabase/record" ]]'],
-  ['备份失败不进入删除', String.raw`prepare_selector(){ return 0; }; find_tools(){ return 0; }; confirm_action(){ return 0; }; pick_operation(){ if [[ "$1" == 反部署 ]]; then SELECTED_OPERATION=cleanup; else SELECTED_OPERATION=backup; fi; }; stop_backend(){ return 0; }; stop_tunnel(){ return 0; }; stop_nats(){ return 0; }; backup_instance(){ return 31; }; stop_clusters(){ return 0; }; if undeploy_instance <<< ""; then exit 32; fi; [[ -f "$STATE/MainDatabase/record" && ! -e "$STATE/.Deployment/undeploy" ]]`],
+  ['归零备份失败不开始清除', String.raw`
+    source "$REPO/部署/公共组件/数据库数据归零/reset.sh"
+    reset_target="$2/backup_target"; mkdir "$reset_target"
+    ROLES=(identity); RESET_BACKUP_ROOT="$reset_target"
+    jobsim_reset_execute_sql(){ [[ "$2" == 0 ]]; }
+    backup_instance(){ return 31; }
+    if jobsim_reset_apply; then exit 32; fi
+    [[ "$(cat "$STATE/MainDatabase/record")" == synthetic-business && ! -e "$STATE/Application/database-reset.pending" ]]
+  `],
+  ['新反部署选择跳过时保留业务数据并继续撤回', String.raw`
+    BACKUPS="$2/backups"
+    prepare_selector(){ return 0; }; find_tools(){ return 0; }; confirm_action(){ return 0; }
+    pick_operation(){ SELECTED_OPERATION=cleanup; }
+    stop_backend(){ return 0; }; stop_tunnel(){ return 0; }; stop_nats(){ return 0; }; stop_clusters(){ return 0; }
+    undeploy_instance <<< ""
+    [[ "$(cat "$STATE/.Deployment/undeploy/data-choice")" == preserve &&
+       "$(cat "$STATE/MainDatabase/record")" == synthetic-business &&
+       "$(cat "$STATE/Application/record")" == synthetic-owned &&
+       ! -e "$STATE/Bin" && "$LOCK_HELD" == 0 ]]
+  `],
   ['条件调用也必须传播broker清单失败', String.raw`stop_backend(){ return 0; }; stop_tunnel(){ return 0; }; stop_nats(){ return 0; }; prepare_clusters(){ return 0; }; require_host_space(){ return 0; }; BACKUPS="$2/backups"; RECOVERY="$2/recovery"; mkdir "$RECOVERY"; print synthetic > "$RECOVERY/key.pem"; print synthetic > "$RECOVERY/cert.pem"; write_nats_backup_manifest(){ return 42; }; OPENSSL=/usr/bin/false; PG_BIN=/usr/bin; ROLES=(identity); if backup_instance; then exit 33; fi; [[ -f "$STATE/MainDatabase/record" && -z "$(find "$BACKUPS" -name '*.cms' -print)" ]]`],
   ['dump失败不生成完整备份', String.raw`stop_backend(){ return 0; }; stop_tunnel(){ return 0; }; stop_nats(){ return 0; }; prepare_clusters(){ return 0; }; require_host_space(){ return 0; }; BACKUPS="$2/backups"; RECOVERY="$2/recovery"; mkdir "$RECOVERY"; print synthetic > "$RECOVERY/key.pem"; print synthetic > "$RECOVERY/cert.pem"; write_nats_backup_manifest(){ print synthetic > "$1"; }; OPENSSL=/usr/bin/false; PG_BIN=/nonexistent-tools; ROLES=(identity); if backup_instance; then exit 34; fi; [[ -f "$STATE/MainDatabase/record" && -z "$(find "$BACKUPS" -name '*.cms' -print)" ]]`],
   ['条件调用不能吞集群身份失败', String.raw`print synthetic > "$STATE/Secrets/operator.password"; print 18 > "$STATE/MainDatabase/PG_VERSION"; PG_BIN=/nonexistent-tools; check_cluster(){ return 42; }; code=0; prepare_clusters || code=$?; [[ "$code" == 42 && -f "$STATE/MainDatabase/record" ]]`],
@@ -996,6 +1015,8 @@ for (const [scriptIndex, script] of files.entries()) {
   for (const [index, [name, body]] of cases.entries()) {
     const directory = path.join(base, `${scriptIndex}-${index}`);
     fs.mkdirSync(directory);
+    const component = '部署/公共组件/数据库数据归零';
+    fs.cpSync(path.join(root, component), path.join(directory, '仓库副本', component), { recursive: true });
     const run = spawnSync('/bin/zsh', ['-c', setup + '\n' + body, 'probe', library, directory], { cwd: '/', encoding: 'utf8', timeout: 15000 });
     const result = { script: path.relative(root, script), name, exitCode: run.status, error: run.error?.code ?? null };
     results.push(result);

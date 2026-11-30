@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM HarmonyOS 正式本人导出</span>
 
-![JobsIM](../../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -54,6 +54,6 @@ RCP继续使用既有实例CA／主机名校验、关闭重定向和认证协调
 
 空间恢复且取得资源窗口后，先复跑18项主机与本轮静态界面检测，再由现有离线镜像入口构建应用／测试HAP；设备和真实HTTPS必须另行验证原始意图、选择器取消、写失败、RCP断开与当前身份保存。当前没有HDC目标，不为此下载SDK／模拟器或放宽系统信任。所有243主验收状态保持原样。
 
-[实现入口](../../../../../代码/前端/HarmonyOS/README.md#harmony-personal-export) · [外置测试](../../../../../测试/前端/HarmonyOS/README.md) · [后端合同十一节](../../../../../代码/后端/Go/接口契约/README.md#personal-data-export) · [主机入口](../../../../../测试/前端/HarmonyOS/Unit/RunExport.mjs)
+[实现入口](../../../../../代码/项目代码/前端/HarmonyOS/README.md#harmony-personal-export) · [外置测试](../../../../../测试/前端/HarmonyOS/README.md) · [后端合同十一节](../../../../../代码/项目代码/后端/Go/接口契约/README.md#personal-data-export) · [主机入口](../../../../../测试/前端/HarmonyOS/Unit/RunExport.mjs)
 
 <a id="🔚" href="#前言">回到首页</a>

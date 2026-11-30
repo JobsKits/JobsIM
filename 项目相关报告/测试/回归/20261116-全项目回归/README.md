@@ -1,6 +1,6 @@
 # JobsIM · 当前版本回归与补缺
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 

@@ -81,3 +81,98 @@ func TestAvatarFilePublishIsIdempotentAndNeverOverwrites(t *testing.T) {
 		t.Fatal("prior output overwritten")
 	}
 }
+
+func TestAvatarVideoDurationAndUploadBudget(t *testing.T) {
+	box := func(kind string, parts ...[]byte) []byte {
+		out := append(make([]byte, 4), kind...)
+		for _, part := range parts {
+			out = append(out, part...)
+		}
+		binary.BigEndian.PutUint32(out[:4], uint32(len(out)))
+		return out
+	}
+	videoFixture := func(milliseconds uint32) []byte {
+		tkhd := make([]byte, 8)
+		binary.BigEndian.PutUint32(tkhd[:4], 640<<16)
+		binary.BigEndian.PutUint32(tkhd[4:], 480<<16)
+		mdhd := make([]byte, 20)
+		binary.BigEndian.PutUint32(mdhd[12:16], 1_000)
+		binary.BigEndian.PutUint32(mdhd[16:20], milliseconds)
+		hdlr := append(make([]byte, 8), "vide"...)
+		return bytes.Join([][]byte{
+			box("ftyp", []byte("isom\x00\x00\x00\x00")),
+			box("moov", box("trak", box("tkhd", tkhd), box("mdia", box("mdhd", mdhd), box("hdlr", hdlr)))),
+			box("mdat", []byte{1}),
+		}, nil)
+	}
+	if !validateAvatarVideo(videoFixture(60_000)) {
+		t.Fatal("a one-minute silent video was rejected")
+	}
+	if validateAvatarVideo(videoFixture(60_001)) {
+		t.Fatal("a video longer than one minute was accepted")
+	}
+	prefix := []byte(avatarVideoPrefix)
+	if limit, err := avatarUploadLimit(prefix, avatarImageUploadLimit+1); err != nil || limit != mediaUploadFileLimit {
+		t.Fatalf("video incorrectly used the image avatar limit: %d, %v", limit, err)
+	}
+	if _, err := avatarUploadLimit(prefix, mediaUploadFileLimit+1); err == nil {
+		t.Fatal("video exceeded the standard media service budget")
+	}
+	if _, err := avatarUploadLimit([]byte("GIF89a"), avatarImageUploadLimit+1); err == nil {
+		t.Fatal("GIF bypassed the image avatar limit")
+	}
+}
+
+func TestAvatarVideoPrivatePlaybackKeepsPublicRootSilent(t *testing.T) {
+	box := func(kind string, parts ...[]byte) []byte {
+		out := append(make([]byte, 4), kind...)
+		for _, part := range parts {
+			out = append(out, part...)
+		}
+		binary.BigEndian.PutUint32(out[:4], uint32(len(out)))
+		return out
+	}
+	track := func(handler string, duration uint32) []byte {
+		tkhd := make([]byte, 8)
+		if handler == "vide" {
+			binary.BigEndian.PutUint32(tkhd[0:4], 640<<16)
+			binary.BigEndian.PutUint32(tkhd[4:8], 480<<16)
+		}
+		mdhd := make([]byte, 20)
+		binary.BigEndian.PutUint32(mdhd[12:16], 1000)
+		binary.BigEndian.PutUint32(mdhd[16:20], duration)
+		hdlr := append(make([]byte, 8), handler...)
+		return box("trak", box("tkhd", tkhd), box("mdia", box("mdhd", mdhd), box("hdlr", hdlr)))
+	}
+	movie := func(tracks ...[]byte) []byte {
+		return bytes.Join([][]byte{box("ftyp", []byte("isom\x00\x00\x00\x00")), box("moov", tracks...), box("mdat", []byte{1})}, nil)
+	}
+	var poster bytes.Buffer
+	if err := png.Encode(&poster, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
+		t.Fatal(err)
+	}
+	video := track("vide", 5000)
+	silent := movie(video)
+	audible := movie(track("soun", 5000), video)
+	encode := func(first, second []byte) []byte {
+		header := make([]byte, 8)
+		binary.BigEndian.PutUint32(header[0:4], uint32(poster.Len()))
+		binary.BigEndian.PutUint32(header[4:8], uint32(len(first)))
+		return bytes.Join([][]byte{[]byte(avatarVideoWithPlaybackPrefix), header, poster.Bytes(), first, second}, nil)
+	}
+	root, thumbnail, owner, err := decodeAvatarVideoPlayback(encode(silent, audible))
+	if err != nil || len(thumbnail) == 0 || !bytes.Equal(root, silent) || !bytes.Equal(owner, audible) {
+		t.Fatalf("video variants not preserved: %v", err)
+	}
+	for _, malformed := range [][]byte{
+		encode(audible, audible), encode(silent, silent), encode(silent, movie(video, track("soun", 60_001))),
+		encode(silent, movie(video, track("soun", 5000), track("text", 5000))),
+	} {
+		if _, _, _, err := decodeAvatarVideoPlayback(malformed); err == nil {
+			t.Fatal("malformed playback was accepted")
+		}
+	}
+	if limit, err := avatarUploadLimit([]byte(avatarVideoWithPlaybackPrefix), avatarImageUploadLimit+1); err != nil || limit != mediaUploadFileLimit {
+		t.Fatalf("private playback incorrectly used the image upload budget: %d, %v", limit, err)
+	}
+}

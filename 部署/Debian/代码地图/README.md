@@ -1,6 +1,6 @@
 # <span id="前言">Debian 部署代码地图</span>
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -33,5 +33,5 @@
 
 `write_connection` 在本地 HTTPS 校验后发布连接描述，并给出浏览器需要手动信任的实例公开 CA 路径。
 
-反部署经`undeploy_select → undeploy_confirm → acquire_lock → stop_* → undeploy_snapshot → undeploy_verify_backup → undeploy_delete_plan`。任何清理只接受首次created清单及当前精确快照；`undeploy_protected`排除独立journal与匹配秘密，`cleanup`负责本次进程／锁退出，不承担数据删除。各发行版与双入口仅平台常量和默认动作不同，交付脚本本身无生成器依赖。
+反部署经 `undeploy_select → undeploy_confirm → jobsim_reset_maybe → undeploy_snapshot → undeploy_delete_plan`。新计划只撤回已登记运行资源，保护 MainDatabase、Application、独立 journal 与匹配秘密。旧备份断点沿原校验续跑。`cleanup` 负责本次进程和锁的退出。各发行版与双入口仅平台常量和默认动作不同，交付脚本本身无生成器依赖。
 <a id="🔚" href="#前言">返回前言</a>

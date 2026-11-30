@@ -23,7 +23,7 @@
 
 ## 一、<span id="implementation">实现与入口</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-[CLI入口和本端资产](../../../../代码/前端/CLI/README.md#own-password-change)、[代码地图](../../../../代码/前端/CLI/代码地图/README.md#own-password-change)描述当前四命令，合同为[本人主动改密2.3](../../../../代码/后端/Go/接口契约/README.md#own-password-change)。`password_change_intents`位于当前账户Authentication SQLite，仅存原nonce／username／device／epoch／family／profile／physical／相对namespace及状态／结果，没有密码、OTP、密码请求hash或digest。密码对／OTP只在TTY内存，服务端NFC校验；不trim／截断、不把密码接到argv或日志。
+[CLI入口和本端资产](../../../../代码/项目代码/前端/CLI/README.md#own-password-change)、[代码地图](../../../../代码/项目代码/前端/CLI/代码地图/README.md#own-password-change)描述当前四命令，合同为[本人主动改密2.3](../../../../代码/项目代码/后端/Go/接口契约/README.md#own-password-change)。`password_change_intents`位于当前账户Authentication SQLite，仅存原nonce／username／device／epoch／family／profile／physical／相对namespace及状态／结果，没有密码、OTP、密码请求hash或digest。密码对／OTP只在TTY内存，服务端NFC校验；不trim／截断、不把密码接到argv或日志。
 
 新建捕获原已登录family，原责任先WAL／FULL耐久，先匿名原结果查询，原AT首次授权不自动refresh。明确retry先纯查，已有prepared仅匿名续尾；未见原单只有完整原family／token／设备／epoch／profile／namespace／physical仍匹配且cap可用才可首建。OTP提示后重核cap／上下文，发前再验同token。重启顶层resume只打开原元数据锁、不读取vault或激活session，重新输入原证明后匿名查询／续尾，不能替代新建授权。
 

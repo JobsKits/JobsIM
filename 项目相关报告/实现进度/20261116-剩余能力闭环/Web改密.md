@@ -1,6 +1,6 @@
 # <span id="前言">Web 本人主动改密闭环</span>
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -22,7 +22,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、已实现与当前验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-Web设置页已提供本人主动改密和独立原请求恢复入口。当前本人密码、新密码和再次确认、管理员OTP、明确风险确认、显示／隐藏密码、表单即时清空、十语言、三主题及完整空态／重载均已接线。该入口使用[后端2.3协议](../../../代码/后端/Go/接口契约/README.md#own-password-change)，没有改用登录／恢复码接口替代主动改密。
+Web设置页已提供本人主动改密和独立原请求恢复入口。当前本人密码、新密码和再次确认、管理员OTP、明确风险确认、显示／隐藏密码、表单即时清空、十语言、三主题及完整空态／重载均已接线。该入口使用[后端2.3协议](../../../代码/项目代码/后端/Go/接口契约/README.md#own-password-change)，没有改用登录／恢复码接口替代主动改密。
 
 最初组件切片实际Chrome／React／IndexedDB严格事务／Web Locks **21组通过**，全工程TypeScript及独立生产构建通过；后续22组增量见文末。原认证16组、正式导出19组和App演示8类分别按原输入保留，均为明确隔离响应与密码夹具。最新B3生产包另完成自有Canonical真实HTTPS改密链路，7项链路检查通过，详第七节；不与mock组数相加，管理员TOTP及多设备组合仍待核。
 
@@ -44,13 +44,13 @@ Web设置页已提供本人主动改密和独立原请求恢复入口。当前�
 
 | 文件 | 职责 |
 | --- | --- |
-| [PasswordChangePanel.tsx](../../../代码/前端/Web/Src/PasswordChangePanel.tsx) | 设置内表单、本人原单选择、风险确认与原结果恢复；先展示本次主表单，再列历史 |
-| [PasswordChangeLabels.ts](../../../代码/前端/Web/Src/PasswordChangeLabels.ts) | 十语表单、状态、恢复与错误文案 |
-| [PasswordChangeProtocol.ts](../../../代码/前端/Web/Src/PasswordChangeProtocol.ts) | 身份／DTO白名单、精确大代际、NFC密码对校验 |
-| [PasswordChangeStore.ts](../../../代码/前端/Web/Src/PasswordChangeStore.ts) | 严格IDB原责任、结果与原namespace退休；冷family门禁 |
-| [PasswordChangeActions.ts](../../../代码/前端/Web/Src/PasswordChangeActions.ts) | 专用有界JSON transport、匿名纯查、原family／CSRF首写、双层WebLocks与迟到围栏 |
-| [api.ts](../../../代码/前端/Web/Src/api.ts) | 普通HTTP与冷context学习的原责任门禁；异步IDB后再次核原快照 |
-| [App.tsx](../../../代码/前端/Web/Src/App.tsx)／[styles.css](../../../代码/前端/Web/Src/styles.css) | 当前身份捕获、原family退出至登录、设置页挂载及既有语义色／响应式 |
+| [PasswordChangePanel.tsx](../../../代码/项目代码/前端/Web/Src/PasswordChangePanel.tsx) | 设置内表单、本人原单选择、风险确认与原结果恢复；先展示本次主表单，再列历史 |
+| [PasswordChangeLabels.ts](../../../代码/项目代码/前端/Web/Src/PasswordChangeLabels.ts) | 十语表单、状态、恢复与错误文案 |
+| [PasswordChangeProtocol.ts](../../../代码/项目代码/前端/Web/Src/PasswordChangeProtocol.ts) | 身份／DTO白名单、精确大代际、NFC密码对校验 |
+| [PasswordChangeStore.ts](../../../代码/项目代码/前端/Web/Src/PasswordChangeStore.ts) | 严格IDB原责任、结果与原namespace退休；冷family门禁 |
+| [PasswordChangeActions.ts](../../../代码/项目代码/前端/Web/Src/PasswordChangeActions.ts) | 专用有界JSON transport、匿名纯查、原family／CSRF首写、双层WebLocks与迟到围栏 |
+| [api.ts](../../../代码/项目代码/前端/Web/Src/api.ts) | 普通HTTP与冷context学习的原责任门禁；异步IDB后再次核原快照 |
+| [App.tsx](../../../代码/项目代码/前端/Web/Src/App.tsx)／[styles.css](../../../代码/项目代码/前端/Web/Src/styles.css) | 当前身份捕获、原family退出至登录、设置页挂载及既有语义色／响应式 |
 
 通用`api`带Cookie、CSRF并可能自动刷新，不用于改密原单纯查。新transport只允许本模块固定路由，设置`X-JobsIM-Client:web`、JSON、`redirect:error`、`cache:no-store`，使用浏览器同源Origin；历史结果与匿名续尾始终omit凭据。只有明确未见原单且原身份仍一致的首次授权使用Cookie＋原family＋新取CSRF。响应限制32KiB、验证JSON类型和白名单DTO，不将原证明写日志。
 
@@ -84,7 +84,7 @@ NODE="$HOME/Library/Application Support/JobsIM/Toolchains/node-v24.22.1-darwin-a
 JOBSIM_PLAYWRIGHT_MODULE="$HOME/Library/Application Support/JobsIM/Toolchains/Playwright-1.65.1/node_modules/playwright" \
 JOBSIM_PASSWORD_REPORT="$PWD/项目相关报告/实现进度/20261116-剩余能力闭环/Web改密/新的轮次" \
   "$NODE" 测试/前端/Web/password-change.cjs/password-change.cjs
-"$NODE" 代码/前端/Web/node_modules/typescript/bin/tsc --noEmit -p 代码/前端/Web/tsconfig.json
+"$NODE" 代码/项目代码/前端/Web/node_modules/typescript/bin/tsc --noEmit -p 代码/项目代码/前端/Web/tsconfig.json
 ```
 
 认证／App回归外层私有Vite用`configFile:false`、随机回环端口与独立cacheDir，再将实际URL交`JOBSIM_WEB_URL`；改密及导出专项自行启动同样无代理的Vite。每子进程外层设180秒watchdog、每秒核4GiB下限，只能结束本任务进程组，实际均正常结束；最终组最小空闲约11GiB。未清理缓存或历史证据。

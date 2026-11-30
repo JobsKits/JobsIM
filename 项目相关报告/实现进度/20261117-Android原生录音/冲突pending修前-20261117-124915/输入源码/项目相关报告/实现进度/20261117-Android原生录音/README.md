@@ -1,6 +1,6 @@
 # <span id="前言">Android 原生录音闭环</span>
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 
@@ -49,18 +49,18 @@ ENQUEUE_UNKNOWN重启后先按原body纯查message结果；未找到且仅查询
 
 | 位置 | 责任 |
 | --- | --- |
-| [VoiceRecordingComposer.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingComposer.kt) | 原生权限、录音／预览／明确发送面板及页面生命周期 |
-| [VoiceRecordingEngine.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingEngine.kt) | MediaRecorder、焦点／系统静音中断、最终容器验证、试听与资源释放 |
-| [VoiceRecordingRules.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingRules.kt) | 原身份、可撤销lease、状态及有界录音规则 |
-| [VoiceRecordingFiles.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingFiles.kt) | 私有随机文件、自有孤儿回收与专用有界读取 |
-| [VoiceRecordingText.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingText.kt) | 十语各22键，继承当前语言选择 |
-| [MainActivity.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/MainActivity.kt)／[ChatModel.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/ChatModel.kt) | 编辑区一行入口；原身份快照与复用上传／Outbox的窄接线 |
-| [AndroidManifest.xml](../../../代码/前端/Android/app/src/main/AndroidManifest.xml) | RECORD_AUDIO及可选麦克风设备能力 |
+| [VoiceRecordingComposer.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingComposer.kt) | 原生权限、录音／预览／明确发送面板及页面生命周期 |
+| [VoiceRecordingEngine.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingEngine.kt) | MediaRecorder、焦点／系统静音中断、最终容器验证、试听与资源释放 |
+| [VoiceRecordingRules.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingRules.kt) | 原身份、可撤销lease、状态及有界录音规则 |
+| [VoiceRecordingFiles.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingFiles.kt) | 私有随机文件、自有孤儿回收与专用有界读取 |
+| [VoiceRecordingText.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceRecordingText.kt) | 十语各22键，继承当前语言选择 |
+| [MainActivity.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/MainActivity.kt)／[ChatModel.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/ChatModel.kt) | 编辑区一行入口；原身份快照与复用上传／Outbox的窄接线 |
+| [AndroidManifest.xml](../../../代码/项目代码/前端/Android/app/src/main/AndroidManifest.xml) | RECORD_AUDIO及可选麦克风设备能力 |
 | [VoiceRecordingRulesTest.kt](../../../测试/前端/Android/Unit/VoiceRecordingRulesTest.kt) | 五个 JVM 源码用例：可发状态、身份／准入变化、已撤lease拒旧、边界及十语 |
 | [VoiceRecordingNativeTest.kt](../../../测试/前端/Android/Instrumentation/VoiceRecordingNativeTest.kt) | 三个真实 MediaRecorder 仪器方法：AAC停止后PREVIEW不自动上传、取消只清自有原件、切family拒旧且不复活；初始候选仅已编译，未执行 |
-| [VoiceUploadProtocol.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadProtocol.kt)／[Queue](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadQueue.kt) | 稳定归属、精确namespace、原body、私有文件／AtomicFile、互斥、容量及清理 |
-| [VoiceUploadApi.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadApi.kt)／[Coordinator](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadCoordinator.kt) | typed stable-upload-v1、先纯查、明确原单重试、原message结果及Outbox交接 |
-| [VoiceUploadScreen.kt](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadScreen.kt)／[Text](../../../代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadText.kt) | 本机本人任务列表、原会话显示、确认／冻结／空态／重载与十语各24键 |
+| [VoiceUploadProtocol.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadProtocol.kt)／[Queue](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadQueue.kt) | 稳定归属、精确namespace、原body、私有文件／AtomicFile、互斥、容量及清理 |
+| [VoiceUploadApi.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadApi.kt)／[Coordinator](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadCoordinator.kt) | typed stable-upload-v1、先纯查、明确原单重试、原message结果及Outbox交接 |
+| [VoiceUploadScreen.kt](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadScreen.kt)／[Text](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/VoiceUploadText.kt) | 本机本人任务列表、原会话显示、确认／冻结／空态／重载与十语各24键 |
 | [VoiceUploadRulesTest.kt](../../../测试/前端/Android/Unit/VoiceUploadRulesTest.kt) | 七个新增纯规则方法，含namespace注入及精确global匹配反例；最新状态未执行 |
 | [Queue仪器](../../../测试/前端/Android/Instrumentation/VoiceUploadQueueNativeTest.kt)／[Global floor仪器](../../../测试/前端/Android/Instrumentation/VoiceUploadGlobalFloorNativeTest.kt)／[API仪器](../../../测试/前端/Android/Instrumentation/VoiceUploadApiNativeTest.kt) | 13个真实文件与注入中断边界（Queue 11／Global floor 2）、4个typed HTTP夹具方法；最新状态未编译／执行，不冒充物理断电或真实HTTPS |
 

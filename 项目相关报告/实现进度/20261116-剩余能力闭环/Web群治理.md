@@ -1,6 +1,6 @@
 # JobsIM Web 群治理与邀请闭环
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -23,12 +23,12 @@
 
 | 位置 | 当前实现 |
 | --- | --- |
-| [GroupGovernancePanel.tsx](../../../代码/前端/Web/Src/GroupGovernancePanel.tsx)／[GroupControls.tsx](../../../代码/前端/Web/Src/GroupControls.tsx) | 服务端治理快照、动作确认、冻结目标、分页成员／邀请／申请、显式复制及原单只查／明确重试 |
-| [GroupJoinPanel.tsx](../../../代码/前端/Web/Src/GroupJoinPanel.tsx)／[App.tsx](../../../代码/前端/Web/Src/App.tsx) | 同实例分享码入群、同码冷启动续原单、真实服务请求与既有演示回退；真实转让走governance，标题仍走原PATCH |
-| [GroupGovernanceProtocol.ts](../../../代码/前端/Web/Src/GroupGovernanceProtocol.ts) | 字符串代际、DTO白名单、分享码标准base64 UTF8、原actor／target及step-up用途绑定 |
-| [GroupGovernanceStore.ts](../../../代码/前端/Web/Src/GroupGovernanceStore.ts)／[GroupGovernanceActions.ts](../../../代码/前端/Web/Src/GroupGovernanceActions.ts) | 严格IDB原责任、WebLocks、只查原结果、原family／设备写门禁、15秒有界请求和非秘密结果白名单 |
-| [GroupGovernanceLabels.ts](../../../代码/前端/Web/Src/GroupGovernanceLabels.ts)／styles | 简中、繁中、藏、英、日、法、西、德、俄、韩完整文案；继承白天／黑夜／跟随系统与字号，窄屏控件可用 |
-| [group_invites.go](../../../代码/后端/Go/group_invites.go)／[契约](../../../代码/后端/Go/接口契约/群治理/README.md) | 管理原nonce／快照、邀请issuer四代际、申请人公开资料白名单及游标分页 |
+| [GroupGovernancePanel.tsx](../../../代码/项目代码/前端/Web/Src/GroupGovernancePanel.tsx)／[GroupControls.tsx](../../../代码/项目代码/前端/Web/Src/GroupControls.tsx) | 服务端治理快照、动作确认、冻结目标、分页成员／邀请／申请、显式复制及原单只查／明确重试 |
+| [GroupJoinPanel.tsx](../../../代码/项目代码/前端/Web/Src/GroupJoinPanel.tsx)／[App.tsx](../../../代码/项目代码/前端/Web/Src/App.tsx) | 同实例分享码入群、同码冷启动续原单、真实服务请求与既有演示回退；真实转让走governance，标题仍走原PATCH |
+| [GroupGovernanceProtocol.ts](../../../代码/项目代码/前端/Web/Src/GroupGovernanceProtocol.ts) | 字符串代际、DTO白名单、分享码标准base64 UTF8、原actor／target及step-up用途绑定 |
+| [GroupGovernanceStore.ts](../../../代码/项目代码/前端/Web/Src/GroupGovernanceStore.ts)／[GroupGovernanceActions.ts](../../../代码/项目代码/前端/Web/Src/GroupGovernanceActions.ts) | 严格IDB原责任、WebLocks、只查原结果、原family／设备写门禁、15秒有界请求和非秘密结果白名单 |
+| [GroupGovernanceLabels.ts](../../../代码/项目代码/前端/Web/Src/GroupGovernanceLabels.ts)／styles | 简中、繁中、藏、英、日、法、西、德、俄、韩完整文案；继承白天／黑夜／跟随系统与字号，窄屏控件可用 |
+| [group_invites.go](../../../代码/项目代码/后端/Go/group_invites.go)／[契约](../../../代码/项目代码/后端/Go/接口契约/群治理/README.md) | 管理原nonce／快照、邀请issuer四代际、申请人公开资料白名单及游标分页 |
 
 策略原默认值由服务器返回，Web不以新默认静默覆盖。确认时固定所见group version、actor membership／role及目标membership／role；目标选择后即使名册更新也不替换代际。旧快照失败后必须重新观察并重新确认，不沿原nonce重基。
 
@@ -64,8 +64,8 @@ PG前5通过记录保留于[第二次恢复专项](./恢复迁移证据/第二�
 JOBSIM_PLAYWRIGHT_MODULE=/已有/playwright模块 \
 JOBSIM_GROUP_REPORT=/本轮未使用的新目录 \
 node 测试/前端/Web/group-governance.cjs/group-governance.cjs
-node 代码/前端/Web/node_modules/typescript/bin/tsc --noEmit -p 代码/前端/Web/tsconfig.json
-# 在代码/后端/Go内，仅验证编译：
+node 代码/项目代码/前端/Web/node_modules/typescript/bin/tsc --noEmit -p 代码/项目代码/前端/Web/tsconfig.json
+# 在代码/项目代码/后端/Go内，仅验证编译：
 go test ./... -run '^$'
 ```
 

@@ -1,6 +1,6 @@
 # <span id="前言">AlibabaCloudLinux · 反部署</span>
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -17,7 +17,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、唯一实施入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-[【Linux】反部署JobsIM.sh](./【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh)为本平台完整自包含Bash实现，入口按自身位置解析项目，不依赖调用目录、旧生命周期库或其他平台脚本。正常动作用fzf选择实例及仅停保留／进入清理；清理默认备份，清零须独立确认。stop／backup仅为运维子动作。
+[【Linux】反部署JobsIM.sh](./【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh)为本平台完整自包含Bash实现，入口按自身位置解析项目，不依赖调用目录、旧生命周期库或其他平台脚本。正常动作用fzf选择实例及仅停保留／进入清理；确认范围后可按回车进入[共用归零流程](../../README.md#database-reset)，输入任意字符再回车跳过。新计划保留业务数据库与 Application。stop／backup仅为运维子动作。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、范围与验收 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

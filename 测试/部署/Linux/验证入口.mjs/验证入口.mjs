@@ -83,6 +83,56 @@ const cases=[
 ['post-confirm-mutation',String.raw`fresh; undeploy_select() { UNDEPLOY_CHOICE=cleanup; DATA_POLICY=backup; }; undeploy_verify_backup() { printf changed > "$STATE/MainDatabase/data"; }; set +e; undeploy_instance; code=$?; set -e; [[ "$code" == 2 && -f "$STATE/MainDatabase/data" && -f "$STATE/Application/media" ]]`],
 ['interruption-resume',String.raw`fresh; rm() { command rm "$@"; case "$*" in *MainDatabase/data*) return 71;; esac; }; set +e; undeploy_instance; a=$?; unset -f rm; release_lock; undeploy_instance; b=$?; set -e; [[ "$a" == 71 && "$b" == 2 && ! -e "$STATE/MainDatabase" && -f "$STATE/JournalDatabase/data" ]]`],
 ['retain-no-removal',String.raw`fresh; undeploy_select() { UNDEPLOY_CHOICE=stop; }; undeploy_instance; [[ -f "$STATE/MainDatabase/data" && -f "$STATE/Application/media" && ! -d "$STATE/.Deployment/undeploy" ]]`],
+['reset-undeploy-skipped-retains-data-and-finishes',String.raw`
+  fresh
+  mkdir -p "$REPO/部署/公共组件/数据库数据归零"
+  printf '%s\n' 'jobsim_reset_maybe() { [[ "$1" == undeploy ]] && :; }' > "$REPO/部署/公共组件/数据库数据归零/reset-linux.sh"
+  undeploy_select() { UNDEPLOY_CHOICE=cleanup; DATA_POLICY=preserve; }
+  undeploy_verify_backup() { return 79; }
+  undeploy_instance
+  [[ "$(cat "$STATE/MainDatabase/data")" == business-bytes && -f "$STATE/Application/media" && ! -e "$STATE/Bin" ]]
+  [[ "$(cat "$STATE/.Deployment/undeploy/phase")" == complete && ! -e "$STATE/Lock" ]]
+  undeploy_instance
+`],
+['reset-undeploy-completed-keeps-lock-and-finishes',String.raw`
+  fresh
+  mkdir -p "$REPO/部署/公共组件/数据库数据归零"
+  cat > "$REPO/部署/公共组件/数据库数据归零/reset-linux.sh" <<'RESET_FIXTURE'
+jobsim_reset_maybe() {
+  [[ "$1" == undeploy && "$RESET_KEEP_LOCK" == 1 ]] || return 78
+  acquire_lock || return $?
+  : > "$STATE/MainDatabase/data"
+  printf 'called\n' >> "$STATE/.Deployment/reset-count"
+}
+RESET_FIXTURE
+  undeploy_select() { UNDEPLOY_CHOICE=cleanup; DATA_POLICY=preserve; }
+  undeploy_verify_backup() { return 79; }
+  undeploy_instance
+  undeploy_instance
+  [[ -f "$STATE/MainDatabase/data" && ! -s "$STATE/MainDatabase/data" && -f "$STATE/Application/media" && ! -e "$STATE/Bin" ]]
+  [[ "$(cat "$STATE/.Deployment/reset-count")" == called && ! -e "$STATE/Lock" ]]
+`],
+['reset-deploy-runs-before-deployment-writes',String.raw`
+  TRACE="$WORK/reset-deploy-trace"
+  mkdir -p "$REPO/部署/公共组件/数据库数据归零"
+  cat > "$REPO/部署/公共组件/数据库数据归零/reset-linux.sh" <<'RESET_FIXTURE'
+jobsim_reset_maybe() {
+  [[ "$1" == deploy && "$RESET_KEEP_LOCK" == 1 && ! -e "$STATE" ]] || return 78
+  printf 'reset\n' >> "$TRACE"
+  return "$RESET_FIXTURE_STATUS"
+}
+RESET_FIXTURE
+  confirm_action() { printf 'confirm\n' >> "$TRACE"; }
+  capture_resource_origin() { printf 'capture\n' >> "$TRACE"; }
+  prepare_state() { printf 'prepare\n' >> "$TRACE"; return 47; }
+  RESET_FIXTURE_STATUS=0
+  if run_instance; then exit 78; else [[ "$?" == 47 ]]; fi
+  [[ "$(cat "$TRACE")" == $'confirm\nreset\ncapture\nprepare' ]]
+  : > "$TRACE"
+  RESET_FIXTURE_STATUS=71
+  if run_instance; then exit 78; else [[ "$?" == 71 ]]; fi
+  [[ "$(cat "$TRACE")" == $'confirm\nreset' && ! -e "$STATE" ]]
+`],
 ['server-reject-loopback',String.raw`DEPLOY_MODE=server; JOBS_IM_PUBLIC_URL=https://127.0.0.1:9443; set +e; configure_public_mode; code=$?; set -e; [[ "$code" == 2 ]]`],
 ['server-real-origin',String.raw`DEPLOY_MODE=server; JOBS_IM_PUBLIC_URL=https://chat.example.test; configure_public_mode; [[ "$PUBLIC_HOST" == chat.example.test && "$PUBLIC_URL" == https://chat.example.test ]]`],
 ['conditional-undeploy-manifest-fails-before-archive-delete',String.raw`fresh; undeploy_select() { UNDEPLOY_CHOICE=cleanup; DATA_POLICY=backup; }; write_nats_backup_manifest() { return 55; }; if undeploy_instance; then code=0; else code=$?; fi; [[ "$code" == 55 && -f "$STATE/MainDatabase/data" && ! -e "$BACKUPS" && ! -e "$STATE/.Deployment/undeploy/phase" ]]`],

@@ -39,7 +39,7 @@
 | `Start-BackendProcess`／`Start-QuickTunnel`／`Wait-InstanceSession` | 独立组／Job，严格origin CA，公网URL后绑定BFF同源，存活监控与网页菜单 |
 | `Write-PhoneSetup`／`Test-AccessQR`／`New-AccessQR`／`Expire-AccessQR` | 局域网 HTTPS 根地址、当前用户信任公开 CA 的路径、指纹及纯文本日志。可达地址生成[离线二维码](../../公共组件/地址二维码/README.md)，回环范围跳过，二维码退出失效 |
 | `Initialize-Origin`／`Seal-Origin`／`Get-ResourceSnapshot` | 部署前原点、逐文件SHA＋Windows FileId／owner SID／链接数、项目／状态路径及保留资源 |
-| `Confirm-Undeploy`／`Undeploy-Instance` | 默认备份、默认取消＋独立空行回车复核、备份证明、真实逆操作、外部审计 |
+| `Confirm-Undeploy`／`Undeploy-Instance` | 默认取消、空行复核、共用归零、保留数据库后按原点撤回运行资源、外部审计 |
 | `Remove-VerifiedSnapshot`／`Get-RetainedRecoveryRows` | 全剩余树CAS、逐对象删除／中断记录、独立journal与恢复凭据保留 |
 | `Backup-Instance` | 八域dump＋冷态文件／NATS、CMS加密解密SHA验真，外置备份与恢复钥 |
 

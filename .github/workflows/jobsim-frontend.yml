@@ -1,0 +1,159 @@
+name: JobsIM Frontend CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '代码/项目代码/前端/**'
+      - '代码/项目官网/**'
+      - '测试/前端/**'
+      - '测试/CLI/**'
+      - '.github/workflows/jobsim-frontend.yml'
+  pull_request:
+    paths:
+      - '代码/项目代码/前端/**'
+      - '代码/项目官网/**'
+      - '测试/前端/**'
+      - '测试/CLI/**'
+      - '.github/workflows/jobsim-frontend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: '代码/项目代码/前端/Web'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: '代码/项目代码/前端/Web/package-lock.json'
+      - name: Install locked Web dependencies
+        run: npm ci
+      - name: Type-check and build Web
+        env:
+          JOBS_IM_ALLOW_UNCONFIGURED_BUILD: '1'
+        run: npm run build
+
+  cli:
+    name: CLI build and SQLite tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: '代码/项目代码/前端/CLI/go.sum'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Run CLI regression
+        env:
+          JOBSIM_CLI_TEST_TIMEOUT: 5m
+        run: |
+          export JOBSIM_CLI_REPORT_DIR="$RUNNER_TEMP/jobsim-cli"
+          node '测试/CLI/运行测试.mjs/运行测试.mjs'
+      - name: Compile CLI
+        working-directory: '代码/项目代码/前端/CLI'
+        run: go build -trimpath -o "$RUNNER_TEMP/jobsim" ./cmd/jobsim
+
+  android:
+    name: Android debug build and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: '代码/项目代码/前端/Android'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+      - name: Build debug APK and run unit tests
+        env:
+          JOBS_IM_ALLOW_UNCONFIGURED_BUILD: '1'
+        run: bash ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+
+  flutter:
+    name: Flutter host chat analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: '代码/项目代码/前端/Flutter/Packages/JobsIMHostChat'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+      - name: Resolve dependencies and analyze
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+
+  harmony:
+    name: HarmonyOS unsigned HAP
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare locked HarmonyOS toolchain
+        run: |
+          export JOBS_IM_HARMONY_CACHE="$RUNNER_TEMP/jobsim-harmony-tools"
+          zsh '代码/项目代码/前端/HarmonyOS/工具链/【MacOS】准备工具链.command/【MacOS】准备工具链.command' prepare
+      - name: Build HAP
+        env:
+          JOBS_IM_ALLOW_UNCONFIGURED_BUILD: '1'
+        run: |
+          export JOBS_IM_HARMONY_CACHE="$RUNNER_TEMP/jobsim-harmony-tools"
+          export JOBS_IM_HARMONY_REPORT_DIR="$RUNNER_TEMP/jobsim-harmony-result"
+          zsh '测试/前端/HarmonyOS/运行测试.command/运行测试.command' build
+
+  ios-source:
+    name: iOS Swift and project syntax
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Parse tracked Swift and validate Xcode project
+        run: |
+          xcode_version=$(xcodebuild -version)
+          printf '%s\n' "$xcode_version"
+          [[ "$xcode_version" == 'Xcode 27.'* ]]
+          git ls-files -z -- '代码/项目代码/前端/iOS/*.swift' '测试/前端/iOS/*.swift' > "$RUNNER_TEMP/jobsim-swift-files"
+          test -s "$RUNNER_TEMP/jobsim-swift-files"
+          xargs -0 xcrun swiftc -frontend -parse < "$RUNNER_TEMP/jobsim-swift-files"
+          plutil -lint '代码/项目代码/前端/iOS/JobsIM.xcodeproj/project.pbxproj' '代码/项目代码/前端/iOS/JobsIM/Resource/Info.plist'
+          for script in '代码/项目代码/前端/iOS/Scripts/'*.rb; do
+            ruby -c "$script"
+          done

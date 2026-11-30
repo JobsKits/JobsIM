@@ -20,7 +20,7 @@
 
 默认保持cloud_history／transport_only。逐库协商分别展示服务器保护和本端资格；不根据旧bootstrap的false拒绝新合同，也不根据server ready自动声明本端耐久。
 
-[IMLocalStore](../../../代码/前端/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift)新增严格原六字段声明CAS、原20字段正文／对象意图、原bodyEnvelope字节和意图同FULL事务、完整原件私有文件fsync／目录fsync及描述和意图同事务、原对象重开校验与未成preparation恢复。提交比较当前namespace、物理库UUID及inode、同步guard、原成员代际、permission、DG／manifest与global。原nonce／body／family／版本禁止重基，已成结果只留元数据。
+[IMLocalStore](../../../代码/项目代码/前端/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift)新增严格原六字段声明CAS、原20字段正文／对象意图、原bodyEnvelope字节和意图同FULL事务、完整原件私有文件fsync／目录fsync及描述和意图同事务、原对象重开校验与未成preparation恢复。提交比较当前namespace、物理库UUID及inode、同步guard、原成员代际、permission、DG／manifest与global。原nonce／body／family／版本禁止重基，已成结果只留元数据。
 
 私有原件在应用Application Support的`ReceiptObjects/<namespace>`，路径由规范UUID生成，不接受包或服务端文件路径。global先在同一SQLite事务落持久floor和包含原inode的文件清理任务，清raw envelope及描述并冻结原单；事务成功后才在数据库writer围栏内精确unlink／fsync。SQL失败保留原文件和元数据，重启继续排空清理任务；同名后继inode不被旧任务删除。账号注销按原账户所有已登记namespace清理，晚写受持久floor拒绝。
 
@@ -38,6 +38,6 @@ Storage和注销文件联动已随126输入候选完成真实模拟器编译与�
 
 另有[1项真实演示UI](./iOS收讫证据/最终演示UI执行.json)通过，覆盖发送、重启后消息仍在、白天／黑夜及中英切换；两幅截图已实看，不能替代新收讫页面或真机端到端验收。首轮[111通过／11失败](./iOS收讫证据/122项实际结果.json)、第二轮[112通过／10失败](./iOS收讫证据/122项合同修正实际结果.json)及更早99项失败原件保留；第二轮11次失败断言不是11个失败方法。修正分别是生产guard数字校验与7／9兼容，以及夹具漏记permission checkpoint，未放宽Store权限比较。磁盘低于4GiB暂停新增重型构建／集成，不删除既有数据或缓存。
 
-[返回进度](./README.md) · [合格收讫合同](../../../代码/后端/Go/接口契约/合格收讫/README.md)
+[返回进度](./README.md) · [合格收讫合同](../../../代码/项目代码/后端/Go/接口契约/合格收讫/README.md)
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

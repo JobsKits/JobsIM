@@ -62,6 +62,6 @@
 
 五端正式导出入口尚须接线；正文收讫完整对象／冻结targets／累计ACK与保留删除由独立切片继续，`after_receipt=false`。源cloud_only及后成立收讫+n收紧须随该删除策略接入源撤交付边界，本轮没有把未启用删除策略假称已验。引用转发只导占位，链级源正文holder、E2EE、端侧迁移、注销及其余I仍按现行需求继续，不改243主验收状态。已交付外部ZIP不声称可远程抹除。
 
-实现／工具入口见[正式导出测试说明](../../../../测试/后端/接口/personal_exports.py/README.md)和[接口契约第十一节](../../../../代码/后端/Go/接口契约/README.md#personal-data-export)。
+实现／工具入口见[正式导出测试说明](../../../../测试/后端/接口/personal_exports.py/README.md)和[接口契约第十一节](../../../../代码/项目代码/后端/Go/接口契约/README.md#personal-data-export)。
 
 <a id="🔚" href="#前言">我是有底线的➤点我回到首页</a>

@@ -83,6 +83,6 @@ PG树RSS求和包含共享页重复，不能当作独占物理内存。配置的
 
 云草稿迁移／公开入口／holder仍未挂；正式导出、普通迁移、注销、完整peer资料／公开已读开关、完整偏好矩阵、跨主机原子性和强保护继续未完成。字号／view后端metadata通过不表示各端通知、排序、静音或字号已应用。`after_receipt`仍false，不改243主验收状态，不宣称完整I交付。
 
-[契约9.5](../../../../代码/后端/Go/接口契约/README.md#sync-self-state)与[测试入口说明](../../../../测试/后端/接口/self_state_sync.py/README.md)提供字段和复现边界。[SHA256SUMS](./SHA256SUMS)覆盖本目录其余文件；原始FAIL、修补、结果、资源和撤收记录均保留。
+[契约9.5](../../../../代码/项目代码/后端/Go/接口契约/README.md#sync-self-state)与[测试入口说明](../../../../测试/后端/接口/self_state_sync.py/README.md)提供字段和复现边界。[SHA256SUMS](./SHA256SUMS)覆盖本目录其余文件；原始FAIL、修补、结果、资源和撤收记录均保留。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

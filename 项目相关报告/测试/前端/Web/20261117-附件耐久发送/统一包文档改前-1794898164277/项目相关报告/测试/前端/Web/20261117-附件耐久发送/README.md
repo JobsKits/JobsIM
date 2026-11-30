@@ -1,6 +1,6 @@
 # <span id="前言">Web 附件耐久发送候选与验证</span>
 
-![JobsIM](../../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 
@@ -20,15 +20,15 @@ Root另执行[当前8份TS的Node语法检查](./廉价语法-1794890800076/结�
 
 | 入口 | 实现与生命周期 | 当前验证 |
 | --- | --- | --- |
-| [录音面板](../../../../../代码/前端/Web/Src/AudioRecorderPanel.tsx)／[控制器](../../../../../代码/前端/Web/Src/AudioRecorderController.ts) | 显式开始、停止试听／取消、明确发送；1秒～5分钟／8 MiB，迟到许可／隐藏／卸载／身份切换关track；同步双击只交接一次 | 当前8 MiB规则22／新Chrome音频19通过；仅合成音轨，无真实麦克风 |
-| [App](../../../../../代码/前端/Web/Src/App.tsx)／[Actions](../../../../../代码/前端/Web/Src/AttachmentSendActions.ts) | 捕获原family／epoch／会话／准入／回复CV，Blob先落盘；原8字段查单，明确同nonce／bytes重试，无能力不回退非幂等上传 | 新41覆盖实际Actions与原单Panel／IDB；App录音入口为实际演示交接，HTTP为显式夹具 |
-| [Store](../../../../../代码/前端/Web/Src/AttachmentSendStore.ts)／[storage](../../../../../代码/前端/Web/Src/storage.ts) | 32项／64 MiB同scope，linked与原Outbox同strict tx且保Blob，接受后释放；本机取消精确冻结原队列，最终POST锁防确认后新增发送 | 严格IDB、WebLocks、页面reload／abort／错路由及原件保留已新验 |
-| [Panel](../../../../../代码/前端/Web/Src/AttachmentSendPanel.tsx)／[十语](../../../../../代码/前端/Web/Src/AttachmentSendLabels.ts) | 默认空态／重载，原单分页、纯查／明确继续、导出、确认停止；旧family仅本机保存／清理，坏holder／repair提示清理不足；继承三主题 | 十语纯规则、真实组件5图、英文白天／藏文黑夜390px已核 |
-| [原责任规则](../../../../../代码/前端/Web/Src/AttachmentSendProtocol.ts) | 身份／manifest／原body／收据白名单，prepared非可用收据；物理holder键、server ID与完整user／conversation／client关联 | 27纯规则覆盖相关边界 |
-| [最小拒旧floor](../../../../../代码/前端/Web/Src/AttachmentErasureProtocol.ts) | 独立四标识事实，原单GC后仍拒旧seed；坏floor保原值＋repair，Store同tx拒写 | 27纯规则及新IDB的GC／global先到／repair保留／写门禁已验 |
-| [Global](../../../../../代码/前端/Web/Src/GlobalMessages.ts)／[注销清理](../../../../../代码/前端/Web/Src/AccountDeletionCleanup.ts) | Root维护双cursor、先floor再清holder、坏值保Blob／精确pending；原completed同scope全epoch／device擦除与late-write门禁 | 新41中实际IDB擦除、7类迟到写拒绝、错key／假messageId／repair及正常对照已验 |
+| [录音面板](../../../../../代码/项目代码/前端/Web/Src/AudioRecorderPanel.tsx)／[控制器](../../../../../代码/项目代码/前端/Web/Src/AudioRecorderController.ts) | 显式开始、停止试听／取消、明确发送；1秒～5分钟／8 MiB，迟到许可／隐藏／卸载／身份切换关track；同步双击只交接一次 | 当前8 MiB规则22／新Chrome音频19通过；仅合成音轨，无真实麦克风 |
+| [App](../../../../../代码/项目代码/前端/Web/Src/App.tsx)／[Actions](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendActions.ts) | 捕获原family／epoch／会话／准入／回复CV，Blob先落盘；原8字段查单，明确同nonce／bytes重试，无能力不回退非幂等上传 | 新41覆盖实际Actions与原单Panel／IDB；App录音入口为实际演示交接，HTTP为显式夹具 |
+| [Store](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendStore.ts)／[storage](../../../../../代码/项目代码/前端/Web/Src/storage.ts) | 32项／64 MiB同scope，linked与原Outbox同strict tx且保Blob，接受后释放；本机取消精确冻结原队列，最终POST锁防确认后新增发送 | 严格IDB、WebLocks、页面reload／abort／错路由及原件保留已新验 |
+| [Panel](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendPanel.tsx)／[十语](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendLabels.ts) | 默认空态／重载，原单分页、纯查／明确继续、导出、确认停止；旧family仅本机保存／清理，坏holder／repair提示清理不足；继承三主题 | 十语纯规则、真实组件5图、英文白天／藏文黑夜390px已核 |
+| [原责任规则](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendProtocol.ts) | 身份／manifest／原body／收据白名单，prepared非可用收据；物理holder键、server ID与完整user／conversation／client关联 | 27纯规则覆盖相关边界 |
+| [最小拒旧floor](../../../../../代码/项目代码/前端/Web/Src/AttachmentErasureProtocol.ts) | 独立四标识事实，原单GC后仍拒旧seed；坏floor保原值＋repair，Store同tx拒写 | 27纯规则及新IDB的GC／global先到／repair保留／写门禁已验 |
+| [Global](../../../../../代码/项目代码/前端/Web/Src/GlobalMessages.ts)／[注销清理](../../../../../代码/项目代码/前端/Web/Src/AccountDeletionCleanup.ts) | Root维护双cursor、先floor再清holder、坏值保Blob／精确pending；原completed同scope全epoch／device擦除与late-write门禁 | 新41中实际IDB擦除、7类迟到写拒绝、错key／假messageId／repair及正常对照已验 |
 
-可移植工程／准备／运行入口见[Web README](../../../../../代码/前端/Web/README.md)，完整当前代码地图见[Web代码地图](../../../../../代码/前端/Web/代码地图/README.md)。稳定协议定义以[后端媒体上传测试说明](../../../../../测试/后端/接口/media_upload/README.md)及后端当前契约为准；当前用户运行服务未在本轮替换。
+可移植工程／准备／运行入口见[Web README](../../../../../代码/项目代码/前端/Web/README.md)，完整当前代码地图见[Web代码地图](../../../../../代码/项目代码/前端/Web/代码地图/README.md)。稳定协议定义以[后端媒体上传测试说明](../../../../../测试/后端/接口/media_upload/README.md)及后端当前契约为准；当前用户运行服务未在本轮替换。
 
 ## 三、验证入口与保留原件 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -54,7 +54,7 @@ repair反例使用[第三份修前Global](./修前-repair被观察清除.ts)：�
 
 ## 四、交付与未验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-前序41候选的可修改源码、[工程与构建／运行入口](../../../../../代码/前端/Web/README.md)及同输入私有Production均可核对。[私有产物复用证明](./同输入私有产物复用-1794892597771.json)记录实际位置和全部11产物SHA：JS为`index-CCqfIXzK.js`，SHA-256为`d3dff62c24c3a6febffe7018b38ad416f2149e881cafe82d5aabc54754599cfa`。原类型报告封77份Src；其后原构建封77 Src＋5项配置／锁，补核全部7个Public与原产物逐字节相同，未漏新增模块。该验证窗产品源码未改、复用原私有包；后来收讫查询增量另按首节新证据，不更新或外推这份旧包。未覆盖a4运行包、CA／实例ID或历史证据。
+前序41候选的可修改源码、[工程与构建／运行入口](../../../../../代码/项目代码/前端/Web/README.md)及同输入私有Production均可核对。[私有产物复用证明](./同输入私有产物复用-1794892597771.json)记录实际位置和全部11产物SHA：JS为`index-CCqfIXzK.js`，SHA-256为`d3dff62c24c3a6febffe7018b38ad416f2149e881cafe82d5aabc54754599cfa`。原类型报告封77份Src；其后原构建封77 Src＋5项配置／锁，补核全部7个Public与原产物逐字节相同，未漏新增模块。该验证窗产品源码未改、复用原私有包；后来收讫查询增量另按首节新证据，不更新或外推这份旧包。未覆盖a4运行包、CA／实例ID或历史证据。
 
 strict IDB成功只证明浏览器事务完成，不等于系统断电、站点被清理后恢复或qualified ACK。本机停止不能撤回已经送到服务器的消息；导出操作只交给浏览器，不能宣称已写用户磁盘。真实HTTPS、账号、麦克风／权限设备和目标浏览器格式仍独立验收；本报告不宣称第一阶段整体完成。
 

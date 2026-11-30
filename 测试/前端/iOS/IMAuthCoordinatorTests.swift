@@ -73,6 +73,94 @@ final class IMAuthCoordinatorTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: "loggedOut:" + session.profile + ":" + userID)
     }
 
+    private func savedBinding(_ pair: IMCredentialPair, user: IMJSON) -> IMJSON {
+        return .object([
+            "id": .string("binding:" + pair.userID), "state": .string("active"),
+            "userId": .string(pair.userID), "profile": .string(pair.profile),
+            "deploymentId": .string(pair.deploymentID), "restoreEpoch": .string(pair.restoreEpoch),
+            "deviceId": .string(pair.deviceID), "sourceContextId": .string(pair.sourceContextID),
+            "familyId": .string(pair.familyID), "refreshGeneration": .string(pair.refreshGeneration),
+            "credentialRequestId": .string(pair.credentialRequestID), "user": user,
+        ])
+    }
+
+    func testHideSavedAccountKeepsCurrentSessionAndOtherRows() throws {
+        let value = try session()
+        defer { cleanup(value) }
+        let current = try XCTUnwrap(value.currentCredentialPair)
+        let otherID = UUID().uuidString.lowercased()
+        let otherUser = IMJSON.object(["id": .string(otherID), "username": .string("neighbor")])
+        let other = try IMCredentialPair(
+            response: response().setting("user", otherUser), profile: value.profile, deploymentID: deployment,
+            requestID: "another-saved-account")
+        try value.store.save([savedBinding(current, user: value.user), savedBinding(other, user: otherUser)],
+                             collection: "auth-state", namespace: metadata(value))
+        let auth = IMAuthCoordinator(session: value, secureWrite: { _, _ in })
+
+        try auth.hideSavedAccount(userID: userID)
+        try auth.updateCurrentUser(value.user.setting("displayName", .string("Updated")))
+
+        XCTAssertEqual(value.currentCredentialPair, current)
+        XCTAssertEqual(try auth.savedAccountBindings().map { $0["userId"].text }, [otherID])
+        let restarted = try reopened(value)
+        let reopenedAuth = IMAuthCoordinator(session: restarted)
+        XCTAssertEqual(try reopenedAuth.savedAccountBindings().map { $0["userId"].text }, [otherID])
+    }
+
+    func testSavedAccountRefreshDoesNotPublishUntilVerifiedActivation() async throws {
+        let value = try session()
+        let source = try XCTUnwrap(value.currentCredentialPair)
+        let targetID = UUID().uuidString.lowercased()
+        let targetUser = IMJSON.object(["id": .string(targetID), "username": .string("neighbor")])
+        defer {
+            cleanup(value)
+            UserDefaults.standard.removeObject(forKey: "loggedOut:" + value.profile + ":" + targetID)
+        }
+        let original = response()
+            .setting("user", targetUser)
+            .setting("familyId", .string(UUID().uuidString.lowercased()))
+            .setting("token", .string("target-access-one"))
+            .setting("refreshToken", .string("target-refresh-one"))
+        let target = try IMCredentialPair(response: original, profile: value.profile, deploymentID: deployment,
+                                          requestID: "target-initial-request")
+        try value.store.save([
+            savedBinding(source, user: value.user), savedBinding(target, user: targetUser),
+            .object(["id": .string("active-account"), "userId": .string(source.userID), "state": .string("active")]),
+        ], collection: "auth-state", namespace: metadata(value))
+        var requests = 0
+        let auth = IMAuthCoordinator(
+            session: value, request: { path, payload, _ in
+                XCTAssertEqual(path, "auth/refresh")
+                XCTAssertEqual(payload["refreshToken"], .string("target-refresh-one"))
+                XCTAssertEqual(value.currentCredentialPair, source)
+                requests += 1
+                return original.setting("token", .string("target-access-two"))
+                    .setting("refreshToken", .string("target-refresh-two"))
+                    .setting("refreshGeneration", .string("2"))
+            }, secureWrite: { _, _ in }, secureRead: { key in
+                XCTAssertEqual(key, value.profile + ":" + targetID)
+                return try target.serialized()
+            })
+
+        let prepared = try await auth.prepareSavedAccount(userID: targetID, allowsRefresh: true) { token in
+            XCTAssertEqual(value.currentCredentialPair, source)
+            let active = try value.store.list("auth-state", namespace: metadata(value)).first {
+                $0["id"].text == "active-account"
+            }
+            XCTAssertEqual(active?["userId"].text, source.userID)
+            if token == "target-access-one" {
+                throw IMAPIError(status: 401, code: "ACCESS_EXPIRED", message: "")
+            }
+            XCTAssertEqual(token, "target-access-two")
+            return targetUser
+        }
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(value.currentCredentialPair, source)
+        try auth.activatePreparedAccount(prepared.pair, user: prepared.user)
+        XCTAssertEqual(value.currentCredentialPair?.userID, targetID)
+        XCTAssertEqual(value.currentCredentialPair?.accessToken, "target-access-two")
+    }
+
     private func deletionView(_ request: IMJSON, id: String, state: String = "requested", version: String = "1", cancel: String = "") -> IMJSON {
         return .object(["deletionId": .string(id), "requestId": request["id"], "status": .string(state),
                         "requestVersion": .string(version), "restoreEpoch": request["restoreEpoch"],

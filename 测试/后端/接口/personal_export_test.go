@@ -63,7 +63,7 @@ func TestPersonalExportRouteFenceClassification(t *testing.T) {
 		{"POST", "/api/auth/login", "exclusive"},
 		{"DELETE", "/api/auth/sessions/id", "exclusive"},
 		{"PATCH", "/api/me", "exclusive"},
-		{"POST", "/api/me/avatar", "exclusive"},
+		{"POST", "/api/me/avatar", ""},
 		{"POST", "/api/contacts/requests/id/reject", "exclusive"},
 		{"POST", "/api/reports", "exclusive"},
 		{"PATCH", "/api/admin/reports/id", "exclusive"},
@@ -76,6 +76,13 @@ func TestPersonalExportRouteFenceClassification(t *testing.T) {
 		if got := personalExportGatewayMode(r); got != tc.want {
 			t.Fatalf("%s %s: %s, want %s", tc.method, tc.path, got, tc.want)
 		}
+	}
+	owner := &App{Role: "directory"}
+	if shared, exclusive := owner.personalExportOwnerFence("POST /api/me/avatar"); shared || exclusive {
+		t.Fatal("owner blocks unrelated writes while receiving the multipart body")
+	}
+	if shared, exclusive := owner.personalExportOwnerFence(avatarDirectoryPublicationFence); shared || !exclusive {
+		t.Fatal("avatar publication must still protect source cleanup")
 	}
 }
 

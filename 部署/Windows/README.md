@@ -8,6 +8,7 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [一、成对入口与操作](#entries)
+  - [1.1、学术服务平台的独立 Debug 接入](#host-chat-debug-deployment)
 - [二、原生数据库与工具](#database)
 - [三、两种真实运行模式](#modes)
 - [四、访问、扫码与生命周期](#access)
@@ -28,6 +29,7 @@
 | --- | --- |
 | [双击部署](./【Windows】双击部署（快捷入口）.cmd) | 唯一发现 `Deployment/` 的同名 PowerShell 实施包，默认进入交互部署 |
 | [双击反部署](./【Windows】双击反部署（快捷入口）.cmd) | 唯一发现 `Undeployment/` 的配对实现，默认先选“仅停止保留”或“进入清理” |
+| [数据库数据归零](./【Windows】数据库数据归零.cmd) | 默认先备份到系统桌面，再清空本地受管 PostgreSQL 的业务数据。[操作与数据范围](../README.md#database-reset) |
 | [部署实现](./Deployment/【Windows】部署.ps1/【Windows】部署.ps1) | 自包含工具准备、模式、数据库、TLS、构建、进程与原点 |
 | [反部署实现](./Undeployment/【Windows】反部署.ps1/【Windows】反部署.ps1) | 自包含同一生命周期内核，默认反部署菜单；不借停止备份冒充逆操作 |
 | [代码地图](./代码地图/README.md) | 资源、动作与函数定位 |
@@ -43,6 +45,20 @@
 ```
 
 `check / plan / status / help` 为只读结构与计划检查，不联网、不启动工具、不写缓存／密钥／锁。真实动作只在 Windows 执行；`-Mode` 只用于计划，不能绕过正常运行的模式菜单。`-State` 指定明确的外置实例，默认在当前用户 LocalApplicationData 的 `JobsIM/Instances/<项目路径摘要>/local` 或 `server`。两模式默认独立目录；同时运行须另配不冲突端口。
+
+### 1.1、<span id="host-chat-debug-deployment">学术服务平台的独立 Debug 接入</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+学术服务平台在当前 Windows 控制台启动独立的 JobsIM 调试实例。使用已有原生 Go、Node、NATS、OpenSSL、系统 curl／tar、工程前端依赖与原生 PostgreSQL 18。Go、Node 和 NATS 可复用已核对的本项目工具缓存。请为调试实例提供独立的绝对目录。脚本生成并记住一组未占用的回环端口，从本实例自己的业务 PostgreSQL、独立 journal、NATS 和 CA 启动，合成账号只存在于该实例。
+
+```powershell
+$jobsIm = Resolve-Path '.\Deployment\【Windows】部署.ps1\【Windows】部署.ps1'
+$debugState = Join-Path $env:LOCALAPPDATA 'JobsIM\AcademicDebug\local'
+& $jobsIm host-run -State $debugState -Yes
+# 由宿主的收尾流程或另一终端发起配对停止。
+& $jobsIm stop -State $debugState -Yes -NoBackup
+```
+
+严格 HTTPS 健康通过且网关提供的聊天组件与当前源码一致后，脚本在实例根发布私有 `host-chat-ready.json`，提供 `url`、`caFile`、`bearer`、`deploymentId`。宿主须核对 `host-process.json` 归属、本轮启动身份及严格 HTTPS，才使用收据。收据与密钥由本用户的文件 ACL 保护。宿主关闭时只回收本轮受管进程，正常停止撤回本轮就绪文件并保留调试数据与 CA。强制退出后重新接入时必须重新核验进程及健康。 [学术服务平台需求](../../../学术服务平台/需求/项目需求与开发评审/项目需求与开发评审.md#jobsim-business-bridge)
 
 ## 二、<span id="database">原生数据库与工具</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -95,13 +111,13 @@ NATS 秘密仅在实例 `Secrets/`，只通过配置路径启动；JetStream 位
 
 ## 五、<span id="inverse">反部署与原点保护</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-反部署先由 fzf 选择“仅停止并保留”（默认）或“进入清理”。清理再选“数据库／文件数据备份”（默认，验证后清理本项目源）或“直接清零”。最后确认默认取消，选择执行后再以独立空行回车复核，任意非空输入或EOF取消；不要求手敲 YES 或实例短语。`-Yes` 只跳过普通介绍确认，不能跳过数据策略和最后键盘复核；`-NoBackup` 仅能用于 stop，不能把反部署扩大为清零。
+反部署先由 `fzf` 选择「仅停止并保留」（默认）或「进入清理」，最后确认默认取消，选择执行后再以独立空行回车复核。确认清理范围后，按回车进入[共用归零流程](../README.md#database-reset)，输入任意字符再回车跳过。已有实例的部署方向相反，回车跳过，输入字符进入归零。`-Yes` 只跳过普通确认及可选归零，清理范围仍须独立确认。
 
 首次新／空 state 在任何资源写入前记录 `origin.json`，区分原不存在和原有空目录。会话结束、应用／NATS／托管 PG 均停止后封存逐文件 SHA、Windows对象ID／所有者SID／链接数、目录及使用的共享工具路径。反部署持实例外独占锁，仅按清单逐个普通文件／空目录撤回：程序、WebDist、媒体、NATS持久副本、专属业务 PG 和实例生成资料；原有空目录保留。共享 SDK／工具、源码、外部证书原件均不删除。新建但由本地／服务器共同复用的机器工具缓存保留，来源收据记录其范围。
 
 旧非空实例没有原点仍可按原 PID 收据停止／备份，但不能“补登记为己有”后删除。未知顶层项、后改文件、链接／junction或其祖先、不同用户 SID、未封存状态、活动反部署、并发写入、备份／解密钥变化均阻断，保留原源和证据。删除前逐步比对剩余快照，已完成部分写入 `undo.json`，重试沿原策略／原备份核对，不悄悄重新备份后清零。
 
-**独立恢复 journal、`Application/instance.json` 中部署身份及32字节实例secret、TLS／Secrets／owner与原点记录、既有备份／离线集及匹配恢复钥默认保留，普通清零也不删除。** `Application` 父目录只为容纳身份文件而保留，清单内其它业务／媒体仍实际清理。 托管 journal 在 `Postgres/journal*`，其余清单内业务资源可撤回；外部路线的全部 PG 均无本项目删除权。存在这些保留项时审计明确“部分反部署”并返回退出码2，不能声称数据已全部清零或环境完全回原点。需销毁保留对象须另行授权和专项流程；保留 journal 的已反部署 state 不直接重新初始化，重新部署使用新 state并按恢复合同处理旧恢复域。
+新反部署保留 `Postgres`、`Application`、独立恢复 journal、TLS、Secrets、owner、原点记录、既有备份及匹配恢复钥。跳过归零时业务数据保留，完成归零时物理目录和数据库结构仍保留。外部 PostgreSQL 由维护者管理。保留资源的撤回记为部分反部署，返回退出码 2，后续部署使用新 state 并按恢复合同处理独立恢复域。旧检查点按既定范围及原备份校验续跑。
 
 ## 六、<span id="backup">备份与运维子动作</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

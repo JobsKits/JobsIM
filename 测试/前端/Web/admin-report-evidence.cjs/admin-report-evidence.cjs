@@ -1,6 +1,6 @@
 // Created by Jobs on 2026年11月18日，星期三.
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), assert = require("node:assert/strict");
-const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/前端/Web");
+const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/前端/Web");
 const { stripTypeScriptTypes } = require("node:module");
 function load(name) {
   const source = fs.readFileSync(path.join(web, "Src", name), "utf8");

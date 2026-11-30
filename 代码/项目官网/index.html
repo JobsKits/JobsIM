@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="JobsIM 是自托管即时通讯软件，支持私聊、群聊、文件共享和多端接入。">
+  <meta name="color-scheme" content="light dark">
+  <title>JobsIM · 自托管即时通讯</title>
+  <link rel="icon" href="/Logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="masthead wrap">
+    <a class="brand" href="./"><img src="/Logo.svg" alt="" width="36" height="36">JobsIM</a>
+    <nav aria-label="网站导航">
+      <a href="#features">功能</a>
+      <a href="/">打开 Web</a>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <p class="eyebrow">自托管即时通讯</p>
+        <h1 id="title">用自己的服务器，<br>聊自己的事。</h1>
+        <p class="intro">把私聊、群聊、联系人和文件共享放在同一个地方。从浏览器或手机连接到你部署的 JobsIM 实例。</p>
+        <div class="actions">
+          <a class="button primary" href="/">打开 Web 客户端</a>
+          <a class="button secondary" href="/admin/">进入管理后台</a>
+        </div>
+      </div>
+      <div class="network" aria-label="Web、iOS、Android 和 HarmonyOS 都可连接到同一台自托管服务器">
+        <div class="server">
+          <img src="/Logo.svg" alt="" width="48" height="48">
+          <div><strong>JobsIM</strong><span>你的服务器</span></div>
+        </div>
+        <div class="connection" aria-hidden="true"></div>
+        <ul class="endpoints">
+          <li>Web</li><li>iOS</li><li>Android</li><li>HarmonyOS</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="features" id="features" aria-labelledby="features-title">
+      <h2 id="features-title">熟悉的沟通方式</h2>
+      <div class="feature-grid">
+        <article><h3>私聊与群聊</h3><p>添加联系人、发起会话，分享图片、视频和文件。</p></article>
+        <article><h3>同一实例，多端接入</h3><p>Web 和原生客户端使用同一服务器地址。自建服务的连接配置由部署者掌握。</p></article>
+        <article><h3>实例管理</h3><p>授权管理员在管理页查看账号、处理举报并维护服务能力。敏感操作沿用实例的多因子验证。</p></article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer wrap">
+    <span>JobsIM</span>
+    <a href="/admin/">后端管理</a>
+  </footer>
+</body>
+</html>

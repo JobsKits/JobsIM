@@ -1,6 +1,6 @@
 # 逐store合格收讫与保留策略
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -19,7 +19,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、当前边界</span><!-- jobs-toc:heading-end -->
 
-当前源码提供[qualified-receipts-v1契约](../../../代码/后端/Go/接口契约/合格收讫/README.md)，原bootstrap的`after_receipt:false`与旧sync context／storage顶层false保持兼容。新协商按当前本人、设备、storeGeneration、epoch与已批准的精确构建／耐久报告判断正文和原件资格。未批准库继续普通传输同步与默认cloud_history；未给生产a4或Canonical写入任何profile批准项，未操作这两实例。
+当前源码提供[qualified-receipts-v1契约](../../../代码/项目代码/后端/Go/接口契约/合格收讫/README.md)，原bootstrap的`after_receipt:false`与旧sync context／storage顶层false保持兼容。新协商按当前本人、设备、storeGeneration、epoch与已批准的精确构建／耐久报告判断正文和原件资格。未批准库继续普通传输同步与默认cloud_history；未给生产a4或Canonical写入任何profile批准项，未操作这两实例。
 
 当前已验后端独立PG／JetStream正反及文件锁3方法，相关真实PG59方法全部通过；CLI最新完整本地135通过／0失败／2显式环境跳过。完整输入及候选分别封存，初轮失败保留。服务器真实正向中的profile是测试明确批准，不证明任何真实客户端原生硬盘；五端新协商及生产批准仍由各端／部署分别验收。当前没有给a4或Canonical写profile，没有启停或测试这两实例。
 

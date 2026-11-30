@@ -27,10 +27,16 @@ final class IMMessageListUITests: XCTestCase {
         messages.tap()
         let conversation = app.tables.cells.matching(NSPredicate(format: "label CONTAINS %@", "Native S2 controls")).firstMatch
         XCTAssertTrue(conversation.waitForExistence(timeout: 5))
-        let failedNote = app.staticTexts["messages.connectionStatus"]
-        let failed = NSPredicate(format: "label == %@", "连接失败")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: failed, object: failedNote)], timeout: 18), .completed)
-        XCTAssertTrue(app.buttons["messages.retryConnection"].isHittable)
+        let retry = app.buttons["messages.retryConnection"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 18))
+        XCTAssertEqual(retry.label, "连接失败，点我重试")
+        XCTAssertTrue(retry.isHittable)
+        let title = app.navigationBars.staticTexts["消息"].firstMatch
+        XCTAssertGreaterThan(retry.frame.midY, title.frame.midY)
+        XCTAssertLessThan(retry.frame.maxY, app.buttons["messages.searchEntry"].frame.minY)
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["messages.connectionStatus"].waitForExistence(timeout: 5))
+        XCTAssertTrue(retry.waitForExistence(timeout: 18))
         conversation.tap()
 
         let persistentMessage = app.staticTexts["Visible iOS S2 source"]
@@ -75,6 +81,44 @@ final class IMMessageListUITests: XCTestCase {
         XCTAssertEqual(message.frame.midY, messagePosition, accuracy: 3)
     }
 
+    func testEmptyChatPlaceholderFollowsVisibleMessages() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "dark"]
+        app.launch()
+        defer { app.terminate() }
+
+        let contacts = app.tabBars.buttons["联系人"]
+        XCTAssertTrue(contacts.waitForExistence(timeout: 12))
+        contacts.tap()
+        let contact = app.tables.cells.containing(.staticText, identifier: "陈羽").firstMatch
+        XCTAssertTrue(contact.waitForExistence(timeout: 5))
+        contact.tap()
+
+        let input = app.textFields["写一条消息…"]
+        let empty = app.buttons["empty.state"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        XCTAssertTrue(empty.isHittable)
+        empty.tap()
+        XCTAssertTrue(empty.isHittable)
+
+        let text = "Empty chat " + UUID().uuidString.prefix(8)
+        input.tap()
+        input.typeText(text)
+        app.buttons["chat.send"].tap()
+        let message = app.staticTexts[text]
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 5))
+
+        message.press(forDuration: 1)
+        let delete = app.buttons["删除"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        delete.tap()
+        app.alerts.buttons["删除"].tap()
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+    }
+
     func testSavedPaginationAndExactSearchSource() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -116,8 +160,12 @@ final class IMMessageListUITests: XCTestCase {
         savedCapture.name = "native-paged-favorite-exact-source"
         savedCapture.lifetime = .keepAlways
         add(savedCapture)
+        app.navigationBars.buttons.firstMatch.tap()
         app.tabBars.buttons["Messages"].tap()
-        let search = app.searchFields["Search"]
+        let entry = app.buttons["messages.searchEntry"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
+        entry.tap()
+        let search = app.textFields["messages.search.field"]
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
         search.typeText("Native selected source")
@@ -233,12 +281,18 @@ final class IMMessageListUITests: XCTestCase {
         source.tap()
         let text = app.staticTexts["Native forwarding selected source"]
         XCTAssertTrue(text.waitForExistence(timeout: 10))
-        text.tap()
+        text.press(forDuration: 1.1)
         XCTAssertTrue(app.buttons["Forward"].waitForExistence(timeout: 10))
         app.buttons["Forward"].tap()
-        XCTAssertTrue(app.buttons["Native forward target"].waitForExistence(timeout: 10))
-        app.buttons["Native forward target"].tap()
-        XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 10))
+        let recipients = app.tables["chat.forwardRecipients"]
+        let destination = recipients.cells.matching(NSPredicate(format: "label BEGINSWITH %@", "Native forward target"))
+            .firstMatch
+        XCTAssertTrue(destination.waitForExistence(timeout: 10))
+        destination.tap()
+        let send = app.alerts.buttons["Send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        send.tap()
+        XCTAssertTrue(recipients.waitForNonExistence(timeout: 10))
         app.navigationBars.buttons.firstMatch.tap()
         let target = app.tables.cells.containing(.staticText, identifier: "Native forward target").firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 10))
@@ -252,10 +306,15 @@ final class IMMessageListUITests: XCTestCase {
         attachment.name = "native-reference-forward-current-projection"
         attachment.lifetime = .keepAlways
         add(attachment)
-        text.tap()
-        XCTAssertTrue(app.buttons["Recall message"].waitForExistence(timeout: 10))
+        text.press(forDuration: 1.1)
+        let recall = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recall ")).firstMatch
+        XCTAssertTrue(recall.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Edit"].exists)
-        app.buttons["Recall message"].tap()
+        recall.tap()
+        let confirmation = app.buttons["chat.confirmRecall"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["chat.recallCountdown"].exists)
+        confirmation.tap()
         XCTAssertTrue(text.waitForNonExistence(timeout: 10))
     }
 }

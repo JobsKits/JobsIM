@@ -10,7 +10,7 @@ if (!["localhost", "127.0.0.1"].includes(new URL(origin).hostname)) throw new Er
 const report = process.env.JOBSIM_GLOBAL_REPORT || path.join(root, "项目相关报告/测试/前端/Web/执行记录", `global-facts-${Date.now()}-${process.pid}`);
 if (fs.existsSync(report) && fs.readdirSync(report).length) throw new Error("Refusing to overwrite an existing report");
 fs.mkdirSync(report, { recursive: true });
-const inputs = ["GlobalMessages.ts", "StorageDatabase.ts", "storage.ts", "SyncStore.ts", "types.ts", "forward.ts", "SyncProtocol.ts"].map(name => `代码/前端/Web/Src/${name}`);
+const inputs = ["GlobalMessages.ts", "StorageDatabase.ts", "storage.ts", "SyncStore.ts", "types.ts", "forward.ts", "SyncProtocol.ts"].map(name => `代码/项目代码/前端/Web/Src/${name}`);
 inputs.push(path.relative(root, __filename));
 const inputSHA256 = Object.fromEntries(inputs.map(name => {
   const bytes = fs.readFileSync(path.join(root, name)), destination = path.join(report, "输入源码", name);

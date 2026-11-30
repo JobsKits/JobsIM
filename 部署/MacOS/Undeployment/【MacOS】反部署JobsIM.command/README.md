@@ -1,6 +1,6 @@
 # <span id="前言">【MacOS】反部署JobsIM.command</span>
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -16,7 +16,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、职责与边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-同名[原生入口](./【MacOS】反部署JobsIM.command)内嵌生命周期及资源原点，按[平台说明](../../README.md)操作。默认进入两层fzf反部署：先仅停保留/进入清理，再默认备份/显式清零；最终回车确认不受--yes跳过。普通stop/backup为运维子动作，不代替反部署。
+同名[原生入口](./【MacOS】反部署JobsIM.command)内嵌生命周期及资源原点，按[平台说明](../../README.md)操作。先选择仅停保留或进入清理，再确认要撤回的范围。随后按回车进入[共用归零流程](../../../README.md#database-reset)，输入任意字符再回车跳过。普通stop/backup为运维子动作，不代替反部署。
 
 选择器使用备用屏全屏重绘，退出归还原屏；窗口缩放及已有运行会话的生效边界见[平台菜单说明](../../README.md)，清理选择、默认取消与最终确认保持原合同。
 

@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM Android 正式本人导出</span>
 
-![JobsIM](../../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -46,6 +46,6 @@ ready每次取新RAM短票，认证流先写私有noBackup暂存；文件／ZIP�
 
 当前App SHA256 `1588c450cc0f45e0b512c41ff56803eee8c56f1d0ca165facbe1f2296914a56d`，testAPK `76826edf7a3d38a209b56c8503c08b572aa31e5c25d63c29dffeada4d134ed06`。两包仅在本轮报告中归档，未安装或覆盖旧Dist；canonical e295及旧S2 5774证据未替换。新截图、文件／父目录真实fsync、流取消、系统URI提供方及身份切换完整UI均待协调原生窗口。
 
-后续构建每轮用本目录新子项保原FAIL、源码SHA及产物；不覆盖canonical e295／5774历史APK。入口：[工程](../../../../../代码/前端/Android/README.md#personal-export)／[代码地图](../../../../../代码/前端/Android/代码地图/README.md)／[测试](../../../../../测试/前端/Android/README.md)。完整I与243主项仍未验收。
+后续构建每轮用本目录新子项保原FAIL、源码SHA及产物；不覆盖canonical e295／5774历史APK。入口：[工程](../../../../../代码/项目代码/前端/Android/README.md#personal-export)／[代码地图](../../../../../代码/项目代码/前端/Android/代码地图/README.md)／[测试](../../../../../测试/前端/Android/README.md)。完整I与243主项仍未验收。
 
 <a id="🔚" href="#前言">回到首页</a>

@@ -1,0 +1,86 @@
+name: JobsIM Backend CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '代码/项目代码/后端/**'
+      - '测试/后端/**'
+      - '.github/workflows/jobsim-backend.yml'
+  pull_request:
+    paths:
+      - '代码/项目代码/后端/**'
+      - '测试/后端/**'
+      - '.github/workflows/jobsim-backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go and PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      business:
+        image: postgres:18
+        env:
+          POSTGRES_USER: jobsim_ci
+          POSTGRES_PASSWORD: jobsim_ci_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U jobsim_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      journal:
+        image: postgres:18
+        env:
+          POSTGRES_USER: jobsim_ci
+          POSTGRES_PASSWORD: jobsim_ci_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U jobsim_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: '代码/项目代码/后端/Go/go.sum'
+      - name: Vet server and operations tools
+        working-directory: '代码/项目代码/后端/Go'
+        run: go vet ./...
+      - name: Run backend regression and fresh database migrations
+        env:
+          BUSINESS_PORT: ${{ job.services.business.ports['5432'] }}
+          JOURNAL_PORT: ${{ job.services.journal.ports['5432'] }}
+        run: |
+          umask 077
+          export JOBS_IM_MIGRATION_TEST_ENV="$RUNNER_TEMP/jobsim-migrations.json"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          server = "postgresql://jobsim_ci:jobsim_ci_fixture@127.0.0.1"
+          business = f"{server}:{os.environ['BUSINESS_PORT']}/postgres?sslmode=disable"
+          journal = f"{server}:{os.environ['JOURNAL_PORT']}/postgres?sslmode=disable"
+          Path(os.environ["JOBS_IM_MIGRATION_TEST_ENV"]).write_text(
+              json.dumps({"businessURL": business, "journalURL": journal, "pgPassFile": ""}),
+              encoding="utf-8",
+          )
+          PY
+          python3 '测试/后端/运行测试.py' --backend-only --go "$(command -v go)"
+      - name: Compile backend binaries
+        working-directory: '代码/项目代码/后端/Go'
+        run: |
+          mkdir -p "$RUNNER_TEMP/jobsim-backend"
+          go build -trimpath -o "$RUNNER_TEMP/jobsim-backend/" ./cmd/jobsimd ./cmd/jobsimdemo ./cmd/jobsimops

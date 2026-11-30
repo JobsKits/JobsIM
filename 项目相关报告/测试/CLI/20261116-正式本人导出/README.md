@@ -23,7 +23,7 @@
 
 ## 一、<span id="implementation">入口与持久化</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-[CLI局部资产表](../../../../代码/前端/CLI/README.md#personal-data-export)列七命令与行为，`data_export.go`在schema4增量`data_exports`保存原创建／独立取消body与摘要、原scope／本人／personal／连接profile／physical UUID／device／epoch／session family、job关联及已筛选状态。没有票据／正文／ZIP bytes入DB；unknown先完整原单只读查，fresh或此次显式同体重试才沿原nonce创建；已成404不重建。cap撤回仍允许原查单／状态／取消，不能下载或新建。
+[CLI局部资产表](../../../../代码/项目代码/前端/CLI/README.md#personal-data-export)列七命令与行为，`data_export.go`在schema4增量`data_exports`保存原创建／独立取消body与摘要、原scope／本人／personal／连接profile／physical UUID／device／epoch／session family、job关联及已筛选状态。没有票据／正文／ZIP bytes入DB；unknown先完整原单只读查，fresh或此次显式同体重试才沿原nonce创建；已成404不重建。cap撤回仍允许原查单／状态／取消，不能下载或新建。
 
 `data_export_file.go`申请RAM短票，鉴权header下载并拒redirect；完整count／SHA、ZIP结束记录／安全路径／CRC、file及目录fsync后，重新核当前ready／artifact／build／cap和本地身份，用no-replace hardlink发布。目标已存在或竞争创建不覆盖；晚family／source撤权或坏ZIP不发布。原auth.go只新增可附短票的既有认证下载helper，旧调用保持无票；仅确定ACCESS_EXPIRED沿既有single-flight轮换。
 

@@ -42,7 +42,7 @@ initialize() {
 # 从当前Go入口读取端口顺序；治理沿用既有identity数据库，journal保持独立集群。
 discover_roles() {
     local raw role
-    raw="$(sed -n 's/^[[:space:]]*roles := \[\]string{\(.*\)}/\1/p' "$REPO/代码/后端/Go/cmd/jobsimd/main.go" | tr '", ' '   ')"
+    raw="$(sed -n 's/^[[:space:]]*roles := \[\]string{\(.*\)}/\1/p' "$REPO/代码/项目代码/后端/Go/cmd/jobsimd/main.go" | tr '", ' '   ')"
     SERVICES=(${=raw}); ROLES=()
     (( ${#SERVICES[@]} > 0 )) || { print -u2 '无法从Go入口取得角色顺序，拒绝猜测端口。'; return 2; }
     for role in "${SERVICES[@]}"; do
@@ -428,6 +428,7 @@ origin_directory() {
 }
 # 保留不可随业务反部署销毁的独立journal及匹配密钥。
 resource_protected() {
+    if [[ "$DATA_CHOICE" == preserve && ( "$1" == MainDatabase || "$1" == Application ) ]]; then return 0; fi
     case "$1" in JournalDatabase|Secrets|TLS|owner) return 0;; *) return 1;; esac
 }
 # 旧登记的设备号只标识历史行，当前对象须位于已核验的卷上且inode一致。
@@ -479,7 +480,12 @@ pick_operation() {
 }
 # 最终回车只确认已显示的确切范围；yes、非空输入和EOF均不替代此确认。
 confirm_cleanup() {
-    print "将清理原点中本实例新建的程序、业务数据库和运行资料：$STATE"
+    if [[ "$DATA_CHOICE" == preserve ]]; then
+        print "将撤回原点登记的程序与运行资料：$STATE"
+        print '保留业务数据库与 Application 业务资料。确认范围后，可选择是否归零业务表。'
+    else
+        print "将清理原点中本实例新建的程序、业务数据库和运行资料：$STATE"
+    fi
     print '保留：独立JournalDatabase、Application/instance.json、Secrets、TLS、归属审计、共享工具链、源码、外置备份和恢复钥。'
     print "数据方式：$DATA_CHOICE；未知、复用或并发变化对象均保留并报告未完成。"
     local answer
@@ -560,6 +566,7 @@ undeploy_delete_plan() {
     local relative kind identity mode size hash entry work="$STATE/.Deployment/undeploy"
     print deleting > "$work/phase"
     while IFS=$'\t' read -r relative kind identity mode size hash; do
+        resource_protected "${relative%%/*}" && continue
         entry="$STATE/$relative"
         [[ -e "$entry" || -L "$entry" ]] || continue
         [[ ! -L "$entry" && "$(resource_identity "$entry")" == "$identity" ]] || return 2
@@ -607,7 +614,9 @@ undeploy_instance() {
         phase="$(cat "$work/phase")"
         if [[ "$phase" == complete-protected-retained ]]; then print '此前清理已完成可清范围；受保护资料保留，结果仍为partial。'; return 0; fi
         [[ "$phase" == prepared || "$phase" == deleting ]] || { print -u2 '清理断点不完整，保留现场。'; return 2; }
-        DATA_CHOICE="$(cat "$work/data-choice")"
+        [[ -f "$work/data-choice" && ! -L "$work/data-choice" && -O "$work/data-choice" ]] || return 2
+        DATA_CHOICE="$(cat "$work/data-choice")" || return $?
+        [[ "$DATA_CHOICE" == backup || "$DATA_CHOICE" == clear || "$DATA_CHOICE" == preserve ]] || return 2
         acquire_lock
         undeploy_verify_plan || return $?
         confirm_cleanup || return $?
@@ -615,23 +624,20 @@ undeploy_instance() {
         release_lock
         return 0
     fi
-    [[ ! -e "$work" ]] || { print -u2 '存在未封存清理准备目录，保留并停止；不重新初始化。'; return 2; }
-    pick_operation '数据处理' '默认备份后清理；清零不可恢复；Esc取消。' $'backup\t数据库数据备份（默认，验真后清理）' $'clear\t数据库数据清零（保留独立journal与匹配钥）' || return $?
-    DATA_CHOICE="$SELECTED_OPERATION"
-    [[ "$DATA_CHOICE" == backup || "$DATA_CHOICE" == clear ]] || return 2
-    acquire_lock || return $?
+    [[ ! -e "$work" && ! -L "$work" ]] || { print -u2 '存在未封存清理准备目录，保留并停止；不重新初始化。'; return 2; }
+    DATA_CHOICE=preserve
+    confirm_cleanup || return $?
+    source "$REPO/部署/公共组件/数据库数据归零/macos.sh" || return $?
+    source "$REPO/部署/公共组件/数据库数据归零/reset.sh" || return $?
+    RESET_KEEP_LOCK=1 jobsim_reset_maybe undeploy || return $?
+    (( LOCK_HELD == 1 )) || acquire_lock || return $?
+    [[ ! -e "$work" && ! -L "$work" ]] || { print -u2 '反部署检查点已变化，请沿原计划重试。'; return 2; }
     origin_upgrade || return $?
     RUN_ACTIVE=1
     stop_backend || return $?; stop_tunnel || return $?; stop_nats || return $?
-    if [[ "$DATA_CHOICE" == backup ]]; then
-        SOURCE_BACKUP_DIGEST="$(backup_source_fingerprint)" || return $?
-        backup_instance || return $?
-        [[ "$(backup_source_fingerprint)" == "$SOURCE_BACKUP_DIGEST" ]] || { print -u2 '备份期间应用/附件/匹配密钥变化；保留源与原归档，不重新备份后清理。'; return 2; }
-    fi
     stop_clusters || return $?; RUN_ACTIVE=0
     origin_verify_tree || return $?
     undeploy_snapshot || return $?
-    confirm_cleanup || { release_lock; return 130; }
     undeploy_delete_plan || return $?
     release_lock
 }
@@ -838,7 +844,7 @@ tool_version() {
 }
 # 编译器最低兼容版本以实际后端模块为准。
 minimum_go_version() {
-    awk '$1 == "go" {print $2; exit}' "$REPO/代码/后端/Go/go.mod"
+    awk '$1 == "go" {print $2; exit}' "$REPO/代码/项目代码/后端/Go/go.mod"
 }
 # 引导和离线动作尚未准备外部版本解析器，直接比较稳定数字版本。
 version_meets_numeric_floor() {
@@ -983,7 +989,7 @@ check_module_updates() {
 }
 # 后端和二维码各自独立检查，客户端工具链不在本部署中暗中升级。
 check_business_dependencies() {
-  check_module_updates backend "$PROJECT_DIR/代码/后端/Go"
+  check_module_updates backend "$PROJECT_DIR/代码/项目代码/后端/Go"
   if [[ "${DEPLOY_MODE:-}" != local || "${LOCAL_ACCESS:-private}" != private ]]; then
     check_module_updates qr "$PROJECT_DIR/部署/公共组件/地址二维码"
   fi
@@ -1195,7 +1201,7 @@ select_native_node() {
     local -a candidates
     NODE_NATIVE_PATH=""; NODE_NATIVE_VERSION=0.0.0
     if [[ -z "$target" ]]; then
-        engine="$(/usr/bin/plutil -extract engines.node raw -o - "$REPO/代码/前端/Web/package.json")" || return 2
+        engine="$(/usr/bin/plutil -extract engines.node raw -o - "$REPO/代码/项目代码/前端/Web/package.json")" || return 2
         [[ "$engine" =~ '^[[:space:]]*>=[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$' ]] ||
             { print -u2 'Web package.json 缺少可验证的 Node 最低版本。'; return 2; }
         minimum="$match[1]"
@@ -1406,7 +1412,7 @@ render_im_qr() {
     fi
     local label=用户端 qr_url="$url/"
     if [[ "${LOCAL_ACCESS:-private}" == lan ]]; then label=同一Wi-Fi真机调试; qr_url="$url"; fi
-    local -a entries; entries=(--entry "$label|$qr_url")
+    local -a entries; entries=(--entry "$label|$qr_url" --entry "后端管理|$url/admin/" --entry "项目官网|$url/website/")
     local display="$RUN_DIR/qr-display.tmp"
     "$QR_BINARY" --output-dir "$RUN_DIR/AccessQR" --title 'JobsIM访问入口' "${entries[@]}" --terminal-width "$width" --terminal-height "$height" "${display_options[@]}" > "$display" 2>&1 || { print -u2 '二维码生成失败；保留URL，业务继续。'; return 0; }
     /usr/bin/sed -E $'s/\033\\[[0-9;]*[[:alpha:]]//g' "$display" > "$RUN_DIR/qr-output.txt"
@@ -1437,6 +1443,7 @@ recover_private_after_tunnel() {
     launch_im_backend "$JOBS_IM_PUBLIC_URL" || return $?
     write_connection || return $?
     prepare_im_qr
+    show_im_web_entries || return $?
     print '公开入口已撤销；已严格恢复局域网 HTTPS。'
 }
 # Preflight on the deployment host before a public tunnel can be created.
@@ -1475,7 +1482,7 @@ attempt_public_access() {
         return 0
     fi
     LOCAL_ACCESS=quick
-    if start_im_tunnel && write_connection; then
+    if start_im_tunnel && write_connection && show_im_web_entries; then
         expire_im_qr; prepare_im_qr
         print '本轮临时公网 HTTPS 健康通过。'
     else
@@ -1509,6 +1516,28 @@ expire_im_qr() {
     fi
     QR_PAGE=""
 }
+# 打开本轮已确认的活动入口，失败时保留可复制地址。
+open_im_web_entry() {
+    local url="${PUBLIC_URL:-$JOBS_IM_PUBLIC_URL}$1"
+    open "$url" || print -r -- "浏览器打开失败，请复制：$url"
+}
+# 检查 Web 运行资产的 HTTPS 路由并打印实际地址。
+show_im_web_entries() {
+    local origin="${PUBLIC_URL:-$JOBS_IM_PUBLIC_URL}" route name
+    for route in / /admin/ /website/; do
+        if [[ -n "$PUBLIC_URL" ]]; then
+            curl --fail --silent --show-error --max-time 5 --output /dev/null "$origin$route" || return $?
+        else
+            local_api_json "$route" 5 > /dev/null || return $?
+        fi
+        case "$route" in
+            /) name='前端 Web';;
+            /admin/) name='后端管理';;
+            /website/) name='项目官网';;
+        esac
+        log_message '32;4' "${name}：$origin$route"
+    done
+}
 # 菜单独占备用屏，避免窗口缩放将旧边框卷入主缓冲；仍只登记本轮进程身份。
 start_im_browser_menu() {
     local sent_device sent_install sent_folder
@@ -1516,7 +1545,7 @@ start_im_browser_menu() {
     if [[ "$DEPLOY_MODE" == server || "${LOCAL_ACCESS:-private}" == lan || -n "$PUBLIC_URL" ]]; then
         header+=' 手机导入地址见终端上方的 connection.json。'
     fi
-    : > "$menu_file"
+    printf 'web\t打开前端 Web\nadmin\t打开后端管理\nwebsite\t打开项目官网\n' > "$menu_file"
     if [[ "$DEPLOY_MODE" == server ]]; then
         printf 'server\t服务器配置入口\n' >> "$menu_file"
     elif [[ "${LOCAL_ACCESS:-private}" == lan ]]; then
@@ -1595,7 +1624,9 @@ monitor_im_session() {
                             handoff_lan_files_to_iphone retry || log_message '0' 'iPhone 联调文件补送失败。'
                             paused=1
                             ;;
-                        public) open "$PUBLIC_URL/" || print '浏览器打开失败，可再次选择。' ;;
+                        public|web) open_im_web_entry / ;;
+                        admin) open_im_web_entry /admin/ ;;
+                        website) open_im_web_entry /website/ ;;
                         qr)
                             render_im_qr
                             paused=1
@@ -1671,7 +1702,7 @@ prepare_state() {
     [[ ! -e "$STATE" ]] || existed=1
     mkdir -p -- "$STATE" || return $?
     [[ -d "$STATE" && ! -L "$STATE" && -O "$STATE" ]] || return 2
-    acquire_lock || return $?
+    (( LOCK_HELD == 1 )) || acquire_lock || return $?
     origin_begin "$existed" || return $?
     local relative
     for relative in Processes Logs Secrets TLS Application Bin Sockets ToolEnvironment; do origin_directory "$relative"; done
@@ -1955,7 +1986,7 @@ prepare_lan_tls() {
 # 独立构建后端，前端产物等待部署地址验证。
 build_backend() {
     require_host_space 0 "$STATE" || return $?
-    GOTOOLCHAIN=local run_deploy_stage '编译 Go 后端' "$REPO/代码/后端/Go" "$GO_TOOL" build -buildvcs=false -trimpath -o "$STATE/Bin/JobsIMd.new" ./cmd/jobsimd || return $?
+    GOTOOLCHAIN=local run_deploy_stage '编译 Go 后端' "$REPO/代码/项目代码/后端/Go" "$GO_TOOL" build -buildvcs=false -trimpath -o "$STATE/Bin/JobsIMd.new" ./cmd/jobsimd || return $?
     mv -- "$STATE/Bin/JobsIMd.new" "$STATE/Bin/JobsIMd"
 }
 prepare_web_runtime() {
@@ -1964,10 +1995,13 @@ prepare_web_runtime() {
 }
 build_web() {
     local receipt="${1:-}" ca="${2:-}" candidate="$WEB_RUNTIME/.candidate"
-    local web="$REPO/代码/前端/Web"
+    local web="$REPO/代码/项目代码/前端/Web"
     run_deploy_stage '检查 Web 类型' "$web" node "$web/node_modules/typescript/bin/tsc" --noEmit || return $?
     JOBS_IM_FRONTEND_BUILD_RECEIPT="$receipt" JOBS_IM_FRONTEND_PUBLIC_CA_FILE="$ca" run_deploy_stage '编译 Web 客户端' "$web" node "$web/node_modules/vite/bin/vite.js" build --outDir "$candidate" || return $?
-    [[ -f "$candidate/index.html" && ! -L "$candidate/index.html" ]] || { print -u2 'Web运行资产不完整。'; return 2; }
+    local asset
+    for asset in index.html website/index.html website/style.css; do
+        [[ -f "$candidate/$asset" && ! -L "$candidate/$asset" ]] || { print -u2 "Web运行资产不完整：$asset"; return 2; }
+    done
     if [[ -n "$receipt" ]]; then
         [[ -f "$candidate/frontend-build.json" && ! -L "$candidate/frontend-build.json" ]] || return 2
         tar -czf "$RUN_DIR/.frontend-web.tar.gz" -C "$candidate" . &&
@@ -2487,6 +2521,12 @@ run_instance() {
     fi
     configure_instance_paths || return $?
     assert_owner || return $?
+    local RESET_COMPLETED=0
+    if [[ "$ACTION" != host-run ]]; then
+        source "$REPO/部署/公共组件/数据库数据归零/macos.sh" || return $?
+        source "$REPO/部署/公共组件/数据库数据归零/reset.sh" || return $?
+        RESET_KEEP_LOCK=1 jobsim_reset_maybe deploy || return $?
+    fi
     if [[ "$DEPLOY_MODE" == local ]]; then JOBS_IM_PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"; fi
     require_host_space 0 "$STATE" || return $?
     if [[ "$ACTION" == host-run ]]; then
@@ -2496,6 +2536,10 @@ run_instance() {
         prepare_im_tools || return $?
     fi
     prepare_state; apply_owner_relocation
+    if [[ -e "$STATE/Application/database-reset.pending" || -L "$STATE/Application/database-reset.pending" ]]; then
+        print -u2 '数据库归零尚未全部完成，请重新运行「数据库数据归零」。'
+        return 2
+    fi
     if [[ "$ACTION" == host-run && ! -f "$STATE/host-chat-debug-owner" ]]; then
         printf '%s\n' 'jobsim-host-chat-debug-v1' > "$STATE/host-chat-debug-owner" || return $?
         origin_record created host-chat-debug-owner || return $?
@@ -2504,7 +2548,7 @@ run_instance() {
         printf '%s %s %s %s %s\n' "$HTTPS_PORT" "$MAIN_PORT" "$JOURNAL_PORT" "$NATS_PORT" "$ROLE_PORT" > "$STATE/host-chat-ports" || return $?
         origin_record created host-chat-ports || return $?
     fi
-    if [[ -f "$STATE/Application/instance.json" ]]; then backup_instance; stop_clusters; fi
+    if [[ "$RESET_COMPLETED" != 1 && -f "$STATE/Application/instance.json" ]]; then backup_instance; stop_clusters; fi
     stop_backend; stop_nats; stop_clusters; check_ports
     prepare_clusters; prepare_databases; prepare_tls; prepare_lan_tls; build_backend; prepare_web_runtime
     start_nats
@@ -2526,6 +2570,7 @@ run_instance() {
         wait "$SERVER_PID"
         return $?
     fi
+    show_im_web_entries || return $?
     show_ngrok_ca_share
     handoff_lan_files_to_iphone || log_message '0' 'iPhone 自动交付未完成，请通过上方文件路径传输两份公开材料。'
     release_lock
@@ -2542,7 +2587,7 @@ publish_host_chat_ready() {
     ca="$(/usr/bin/plutil -extract caFile raw -expect string -o - "$pending")" || return $?
     [[ "$url" == "https://127.0.0.1:$HTTPS_PORT" && "$ca" == "$STATE/TLS/ca.crt" ]] || { print -u2 '宿主调试收据与本轮 TLS 地址不一致。'; return 2; }
     local_api_json /JobsIMHostChat.js 5 > "$RUN_DIR/host-chat-widget.js" || return $?
-    cmp -s "$RUN_DIR/host-chat-widget.js" "$REPO/代码/前端/Web/Public/JobsIMHostChat.js" || { print -u2 'JobsIM 网关提供的宿主组件与当前源码不一致。'; return 2; }
+    cmp -s "$RUN_DIR/host-chat-widget.js" "$REPO/代码/项目代码/前端/Web/Public/JobsIMHostChat.js" || { print -u2 'JobsIM 网关提供的宿主组件与当前源码不一致。'; return 2; }
     [[ ! -L "$target" && ( ! -e "$target" || ( -f "$target" && -O "$target" ) ) ]] || return 2
     mv -f -- "$pending" "$target" || return $?
     HOST_READY_ID="$(stat -f '%d:%i' "$target")" || return $?
@@ -2649,6 +2694,12 @@ dispatch_action() {
         demo-run) run_demo_instance ;;
         sync-iphone) sync_running_iphone ;;
         undeploy) undeploy_instance ;;
+        reset-database)
+            source "$REPO/部署/公共组件/数据库数据归零/macos.sh" || return $?
+            source "$REPO/部署/公共组件/数据库数据归零/reset.sh" || return $?
+            find_database_reset_tools || return $?
+            jobsim_reset_main
+            ;;
         stop|backup)
             find_tools; assert_owner; [[ -f "$STATE/owner" ]] || { print '本实例尚未创建；没有停止或清理任何资源。'; return 0; }
             confirm_action; prepare_state; apply_owner_relocation
@@ -2657,7 +2708,7 @@ dispatch_action() {
             stop_nats; stop_clusters; RUN_ACTIVE=0; release_lock
             print '本实例已停止；数据库、对象、CA/私钥、独立journal与既有备份均保留。'
             ;;
-        help) print '用法：部署／反部署JobsIM.command check|plan|status|run|host-run|undeploy|backup|stop|sync-iphone [--state 绝对目录] [--yes] [--no-backup]；host-run 仅用于已确认的隔离宿主调试实例。' ;;
+        help) print '用法：部署／反部署JobsIM.command check|plan|status|run|host-run|undeploy|backup|stop|reset-database|sync-iphone [--state 绝对目录] [--yes] [--no-backup]；host-run 仅用于已确认的隔离宿主调试实例。' ;;
         *) print -u2 '未知动作；使用--help。'; return 2 ;;
     esac
 }

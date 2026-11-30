@@ -1,6 +1,6 @@
 # Android／HarmonyOS 普通个人历史迁移
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -27,7 +27,7 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">协议与原责任</span><!-- jobs-toc:heading-end -->
 
-依据[普通迁移合同](../../../代码/后端/Go/接口契约/普通迁移/README.md)。先登记原sync physical store，再使用原store header。原nonce／本人／device／store／epoch／family、原选择ID／CV／附件模式、源摘要和目标公开元组先耐久；密码／OTP／配对proof／AES key不入Room／RDB／日志。第一次及未知都先查原results；not_found不自动创建，只由原family显式重试原body。旧family／device／store责任可读，不借后继发写请求。
+依据[普通迁移合同](../../../代码/项目代码/后端/Go/接口契约/普通迁移/README.md)。先登记原sync physical store，再使用原store header。原nonce／本人／device／store／epoch／family、原选择ID／CV／附件模式、源摘要和目标公开元组先耐久；密码／OTP／配对proof／AES key不入Room／RDB／日志。第一次及未知都先查原results；not_found不自动创建，只由原family显式重试原body。旧family／device／store责任可读，不借后继发写请求。
 
 接收严格核原manifestEnvelope字节SHA、scope／user／personal／两端device-store／epoch、对象关系与计数、capsule SHA及JIMMIGR1／nonce／AES256-GCM AAD。primaryDigest对解密UTF8中完整Go JSON对象的原片段计算，保留字段序、HTML转义、时间精度和十进制字符串，不重编码Go正文。5秒mi1绑定本机当前store／epoch／digest；最终本地FULL事务再次核guard、auth生命周期、global floor、原创建元组，原件先校字节／SHA并文件及目录fsync。旧较新正文不被覆盖；cursor／Outbox／资格／ACK保持独立。
 

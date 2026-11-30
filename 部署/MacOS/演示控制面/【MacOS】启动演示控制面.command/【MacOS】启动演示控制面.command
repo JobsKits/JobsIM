@@ -55,10 +55,10 @@ initialize() {
     umask 077
     SCRIPT_DIR="${${(%):-%x}:A:h}"
     REPO="${SCRIPT_DIR}/../../../.."; REPO="${REPO:A}"
-    [[ -f "$REPO/代码/后端/Go/go.mod" ]] || { print -u2 '缺同目录布局下的JobsIM源码。'; return 2; }
+    [[ -f "$REPO/代码/项目代码/后端/Go/go.mod" ]] || { print -u2 '缺同目录布局下的JobsIM源码。'; return 2; }
     local minimum candidate
     local -a candidates
-    minimum="$(awk '$1 == "go" {print $2; exit}' "$REPO/代码/后端/Go/go.mod")"
+    minimum="$(awk '$1 == "go" {print $2; exit}' "$REPO/代码/项目代码/后端/Go/go.mod")"
     [[ "$minimum" =~ '^[0-9]+\.[0-9]+(\.[0-9]+)?$' ]] || { print -u2 '后端 go.mod 缺少有效的 Go 最低版本。'; return 2; }
     if [[ -n "${JOBS_IM_GO:-}" ]]; then
         candidate="$JOBS_IM_GO"
@@ -99,7 +99,7 @@ prepare_product() {
     mkdir -p "$products"
     local build_dir="$(mktemp -d "$products/build.XXXXXXXX")"
     PRODUCT="$build_dir/JobsIMDemoHost"
-    (cd "$REPO/代码/后端/Go" && GOROOT= GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOMAXPROCS=2 "$GO_TOOL" build -p 1 -o "$PRODUCT" ./cmd/jobsimdemo) || return $?
+    (cd "$REPO/代码/项目代码/后端/Go" && GOROOT= GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOMAXPROCS=2 "$GO_TOOL" build -p 1 -o "$PRODUCT" ./cmd/jobsimdemo) || return $?
     shasum -a 256 "$PRODUCT" > "$PRODUCT.sha256"
     "$PRODUCT" prepare || return $?
 }

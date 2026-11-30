@@ -6,7 +6,7 @@
 
 当前只Jobs CLI自有源码／外置测试／本端文档，未连接S2服务、修改PG或启停realm。旧S1 binary、原报告和跨平台产物保留。Go1.27.4，GOMAXPROCS=2、-p=1、GOPROXY=off；复用本任务幸存的AppSupport私有Go Cache，Products／Temp／报告独立。每进程180秒及空闲4GiB门禁。
 
-入口／行为／默认／持久化／生命周期见[CLI README](../../../../代码/前端/CLI/README.md#schema2本人状态与云草稿)。重要区别：协议S2不改变本地schema4、物理UUID或认证32hex绑定；只允许专用事务封存旧流后重新快照，普通更新不得更换nonce。新增metadata的owner引用revision不等于对象自身version。视图影响会话默认排序／隐藏，`conversations all`保留恢复入口；字号是本人云偏好，不伪称改终端字体。
+入口／行为／默认／持久化／生命周期见[CLI README](../../../../代码/项目代码/前端/CLI/README.md#schema2本人状态与云草稿)。重要区别：协议S2不改变本地schema4、物理UUID或认证32hex绑定；只允许专用事务封存旧流后重新快照，普通更新不得更换nonce。新增metadata的owner引用revision不等于对象自身version。视图影响会话默认排序／隐藏，`conversations all`保留恢复入口；字号是本人云偏好，不伪称改终端字体。
 
 所有本人写意图先耐久保存原method／route／body／hash；未知先只读原结果，明确动作才可按原请求续跑一次，prepared非成功、retired冻结。普通local draft不被云投影或旧成功自动覆盖，明确采纳按当前本地原文CAS。history／sync没有自动read观察，正式消息也不会因相同clientMsgId或云草稿变更销队列。
 

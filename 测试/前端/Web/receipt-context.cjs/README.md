@@ -1,6 +1,6 @@
 # Web 逐存储收讫协商
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 

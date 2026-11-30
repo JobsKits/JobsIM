@@ -357,10 +357,35 @@ ALTER TABLE auth.users ADD CONSTRAINT users_username_check CHECK(username~'^[a-z
 	deletionBody(t, uiRegressionCall(f.nodes["message"], "DELETE", "/api/messages/"+m["id"].(string), f.token, retract), 409)
 	retract.ExpectedVersion = edit["version"].(string)
 	deletionBody(t, uiRegressionCall(f.nodes["message"], "DELETE", "/api/messages/"+m["id"].(string), f.token, retract), 200)
+	deletionExec(t, f.ctx, f.nodes["message"], `UPDATE message.messages SET created_at=clock_timestamp()-interval '301 seconds' WHERE id=$1`, m["id"])
 	retract.ExpectedVersion = m["version"].(string)
 	deleted := deletionBody(t, uiRegressionCall(f.nodes["message"], "DELETE", "/api/messages/"+m["id"].(string), f.token, retract), 200)
 	if deleted["deleted"] != true || deleted["text"] != "" {
 		t.Fatal("original retraction replay revived selected text")
+	}
+
+	expired := uiRegressionSend(t, f, f.user.ID, f.token, c["id"].(string), "expired recall")
+	expiredID := expired["id"].(string)
+	deletionExec(t, f.ctx, f.nodes["message"], `UPDATE message.messages SET created_at=clock_timestamp()-interval '301 seconds' WHERE id=$1`, expiredID)
+	path := "/api/messages/" + expiredID
+	input := messageRetractionRequest{ExpectedVersion: expired["version"].(string), RequestID: newID()}
+	for _, body := range []any{input, nil} {
+		rejected := deletionBody(t, uiRegressionCall(f.nodes["message"], "DELETE", path, f.token, body), 409)
+		if rejected["error"].(map[string]any)["code"] != "RECALL_WINDOW_EXPIRED" {
+			t.Fatalf("unexpected expired retraction response: %v", rejected)
+		}
+	}
+	if pcCount(t, f.ctx, f.nodes["message"], `SELECT count(*) FROM message.messages WHERE id=$1 AND NOT deleted AND export_pending_operation_id IS NULL`, expiredID) != 1 {
+		t.Fatal("expired request altered or froze the message")
+	}
+
+	admitted := uiRegressionSend(t, f, f.user.ID, f.token, c["id"].(string), "admitted recall")
+	admittedID := admitted["id"].(string)
+	deletionExec(t, f.ctx, f.nodes["message"], `UPDATE message.messages SET created_at=clock_timestamp()-interval '301 seconds',export_pending_operation_id=$2 WHERE id=$1`, admittedID, "retract:"+admittedID)
+	input = messageRetractionRequest{ExpectedVersion: admitted["version"].(string), RequestID: newID()}
+	replayed := deletionBody(t, uiRegressionCall(f.nodes["message"], "DELETE", "/api/messages/"+admittedID, f.token, input), 200)
+	if replayed["deleted"] != true {
+		t.Fatal("previously admitted retraction did not complete past its deadline")
 	}
 }
 
@@ -403,6 +428,82 @@ func TestUIExactUsernameAndRemoteDeviceRevocationPG(t *testing.T) {
 	if len(after["items"].([]any)) != 1 {
 		t.Fatal("revocation did not remove only the remote device")
 	}
+}
+
+func TestUIInitialLoginFieldFeedbackPG(t *testing.T) {
+	f := newDeletionPG(t, 7)
+	a := f.nodes["identity"]
+	identity := func(prefix string) string {
+		return prefix + strings.ReplaceAll(newID(), "-", "")[:12]
+	}
+	credentials := func(username, password string) registerRequest {
+		return registerRequest{Username: username, Password: password, RequestID: newID(), DeviceName: "Field feedback fixture"}
+	}
+	call := func(operation string, q registerRequest, feedback, web bool) *httptest.ResponseRecorder {
+		t.Helper()
+		raw, err := json.Marshal(q)
+		if err != nil {
+			t.Fatal("fixture credential request could not be encoded")
+		}
+		r := httptest.NewRequest("POST", "/api/auth/"+operation, bytes.NewReader(raw))
+		r.Header.Set("Content-Type", "application/json")
+		if web {
+			r.Header.Set("Origin", a.Config.PublicURL)
+			r.Header.Set("X-JobsIM-Client", "web")
+		}
+		if feedback {
+			r.Header.Set("X-JobsIM-Auth-Feedback", "fields-v1")
+		}
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, r)
+		return w
+	}
+	checkCode := func(check string, response *httptest.ResponseRecorder, status int, code string) {
+		t.Helper()
+		result := deletionBody(t, response, status)
+		err, _ := result["error"].(map[string]any)
+		if err["code"] != code {
+			t.Fatalf("%s: expected %s, received %v", check, code, err["code"])
+		}
+	}
+	missing := identity("missing_")
+	wrongPassword := "Wrong passphrase accepted by input policy"
+	checkCode("absent", call("login", credentials(missing, wrongPassword), true, false), 401, "USERNAME_NOT_FOUND")
+	checkCode("absent with short input", call("login", credentials(missing, "bad"), true, false), 401, "USERNAME_NOT_FOUND")
+	checkCode("absent with oversized input", call("login", credentials(missing, strings.Repeat("p", 513)), true, false), 401, "USERNAME_NOT_FOUND")
+	checkCode("legacy absent", call("login", credentials(missing, wrongPassword), false, false), 401, "INVALID_CREDENTIALS")
+	previous := credentials(missing, wrongPassword)
+	previous.PreviousRequestID = newID()
+	checkCode("controlled reauthentication", call("reauthenticate", previous, true, false), 401, "INVALID_CREDENTIALS")
+	checkCode("wrong", call("login", credentials(f.user.Username, wrongPassword), true, false), 401, "INCORRECT_PASSWORD")
+	checkCode("short", call("login", credentials(f.user.Username, "bad"), true, false), 401, "INCORRECT_PASSWORD")
+	checkCode("legacy wrong", call("login", credentials(f.user.Username, wrongPassword), false, false), 401, "INVALID_CREDENTIALS")
+	checkCode("legacy short", call("login", credentials(f.user.Username, "bad"), false, false), 400, "INVALID_PASSWORD")
+	checkCode("Web opt-in ignored", call("login", credentials(f.user.Username, wrongPassword), true, true), 401, "INVALID_CREDENTIALS")
+
+	password := "Fixture initial authentication passphrase 81"
+	replay := credentials(identity("Replay_"), password)
+	registration := deletionBody(t, call("register", replay, false, false), 200)
+	checkCode("case-sensitive absent", call("login", credentials(strings.ToLower(replay.Username), password), true, false), 401, "USERNAME_NOT_FOUND")
+	checkCode("duplicate registration", call("register", credentials(replay.Username, password), true, false), 409, "USERNAME_TAKEN")
+	loginRequest := credentials(replay.Username, password)
+	first := deletionBody(t, call("login", loginRequest, false, false), 200)
+	second := deletionBody(t, call("login", loginRequest, true, false), 200)
+	if first["familyId"] == nil || first["familyId"] != second["familyId"] {
+		t.Fatal("feedback header changed successful authentication replay")
+	}
+	uid := registration["user"].(map[string]any)["id"]
+	deletionExec(t, f.ctx, a, `DELETE FROM auth.rate_windows WHERE subject=$1`, "user:"+strings.ToLower(replay.Username))
+	deletionExec(t, f.ctx, a, `UPDATE auth.users SET state='suspended' WHERE id=$1`, uid)
+	checkCode("suspended account", call("login", credentials(replay.Username, password), true, false), 401, "INVALID_CREDENTIALS")
+	deletionExec(t, f.ctx, a, `UPDATE auth.users SET state='active',deletion_state='requested' WHERE id=$1`, uid)
+	checkCode("deletion pending", call("login", credentials(replay.Username, password), true, false), 401, "INVALID_CREDENTIALS")
+	deletionExec(t, f.ctx, a, `UPDATE auth.users SET state='tombstoned',deletion_state='completed',password_hash='' WHERE id=$1`, uid)
+	checkCode("deletion completed", call("login", credentials(replay.Username, "bad"), true, false), 401, "INVALID_CREDENTIALS")
+
+	deletionExec(t, f.ctx, a, `INSERT INTO auth.rate_windows(subject,window_start,count)
+VALUES($1,date_trunc('minute',now()),5) ON CONFLICT(subject,window_start) DO UPDATE SET count=5`, "user:"+missing)
+	checkCode("limit before lookup", call("login", credentials(missing, "bad"), true, false), 429, "RATE_LIMITED")
 }
 
 func TestUIReportSelectedAttachmentAndMissingEvidencePG(t *testing.T) {

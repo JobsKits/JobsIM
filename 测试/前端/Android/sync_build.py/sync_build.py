@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[4]
-ANDROID = ROOT / "代码/前端/Android"
+ANDROID = ROOT / "代码/项目代码/前端/Android"
 MIN_FREE = 4 * 1024 ** 3
 AUTH_SHA = "e295688485e0caa73932670e48da227eae804108416625b62fba5b0e01cee8b3"
 

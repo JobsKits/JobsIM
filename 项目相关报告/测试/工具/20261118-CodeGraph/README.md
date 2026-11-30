@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM CodeGraph 项目索引</span>
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -51,7 +51,7 @@ CODEGRAPH_QUERY_POOL_SIZE=1 codegraph status --json --strict .
 CODEGRAPH_TELEMETRY=0 CODEGRAPH_NO_DOWNLOAD=1 \
 CODEGRAPH_NO_WATCH=1 CODEGRAPH_NO_DAEMON=1 \
 CODEGRAPH_QUERY_POOL_SIZE=1 codegraph explore --path . --max-files 1 \
-'代码/前端/Web/Src/useVisibleViewport.ts isRectInVisibleViewport'
+'代码/项目代码/前端/Web/Src/useVisibleViewport.ts isRectInVisibleViewport'
 ```
 
 首次 `init --yes` 在禁用 watcher 时会自动添加 Git 同步钩子。本轮已精确撤回仅由初建新建的三个 marker-only 钩子，恢复其原不存在状态，其他钩子保留；[撤回审计](./自动Git钩子撤回.json)记录原件、身份与字节核对。当前原生项目 schema 没有 disableHooks 选项，后续仅用 `index`／`sync`，不重复 `init`。本任务未改全局或项目 AGENTS、Agent 连接配置及 OS@Extension。

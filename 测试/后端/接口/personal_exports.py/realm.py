@@ -98,7 +98,7 @@ def build(environment, gocache, report):
     child = clean_environment()
     child.update({"GOMAXPROCS": "2", "GOTOOLCHAIN": "local", "GOPROXY": "off",
                   "GOSUMDB": "off", "CGO_ENABLED": "0", "GOCACHE": str(gocache)})
-    source = REPOSITORY / "代码/后端/Go"
+    source = REPOSITORY / "代码/项目代码/后端/Go"
     inputs = {str(path.relative_to(REPOSITORY)): hashlib.sha256(path.read_bytes()).hexdigest()
               for path in sorted(source.rglob("*.go")) + [source / "go.mod", source / "go.sum"]}
     for name, target in [("jobsimd", "./cmd/jobsimd"), ("jobsimops", "./cmd/jobsimops")]:
@@ -259,7 +259,7 @@ def create(arguments):
                   "GOMAXPROCS": "2"})
     server = [environment["binary"], "--service=all", "--addr", "127.0.0.1:58443", "--internal-base-port", "59101",
               "--state-dir", environment["stateDir"], "--tls-cert", environment["tlsCert"], "--tls-key", environment["tlsKey"],
-              "--web-dir", str(REPOSITORY / "代码/前端/Web/Dist")]
+              "--web-dir", str(REPOSITORY / "代码/项目代码/前端/Web/Dist")]
     environment["serverCommand"] = server
     environment["serverPID"] = start_process(server, run, run / "Run/server.log", child)
     private_json(seed, environment)

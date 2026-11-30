@@ -387,7 +387,7 @@ def prepare(seed_file, go, public_port=32443, internal_port=33101):
     realm.stop_owned(info)
     binary = run / 'jobsimd-refresh'
     root = Path(__file__).resolve().parents[4]
-    realm.run_private([go, '-C', str(root / '代码/后端/Go'), 'build', '-o', str(binary), './cmd/jobsimd'])
+    realm.run_private([go, '-C', str(root / '代码/项目代码/后端/Go'), 'build', '-o', str(binary), './cmd/jobsimd'])
     info['binary'] = str(binary)
     _, boot = realm.start_owned(info, Path(seed['caPath']).parent)
     assert boot['features'].get('auth_refresh') is True

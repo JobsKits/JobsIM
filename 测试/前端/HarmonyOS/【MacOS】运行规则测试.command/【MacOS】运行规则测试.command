@@ -15,7 +15,7 @@ WORK="$(mktemp -d "$CACHE/HostRules.XXXXXX")"
 REPORT="${JOBS_IM_HARMONY_REPORT_DIR:-$REPO/项目相关报告/测试/前端/HarmonyOS/$(date +%Y%m%d-%H%M%S)-主机规则}"
 REPORT="${REPORT:A}"
 mkdir -p "$REPORT"
-"$NODE" - "$TYPESCRIPT" "$REPO/代码/前端/HarmonyOS/entry/src/main/ets/Data" "$WORK" <<'JS'
+"$NODE" - "$TYPESCRIPT" "$REPO/代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data" "$WORK" <<'JS'
 const fs=require('fs'),path=require('path');
 const ts=require(process.argv[2]);
 for(const name of ['Models','Strings']){
@@ -25,4 +25,4 @@ for(const name of ['Models','Strings']){
 }
 JS
 print '运行当前自有纯规则源码的主机回归；不代表ArkUI、RDB、AssetStore或设备Hypium已执行。'
-JOBS_IM_HARMONY_UI_SOURCE="$REPO/代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets" JOBS_IM_HARMONY_HOST_MODELS="$WORK/Models.cjs" JOBS_IM_HARMONY_HOST_STRINGS="$WORK/Strings.cjs" "$NODE" --test "$REPO/测试/前端/HarmonyOS/Unit/Policies.test.mjs" 2>&1 | tee "$REPORT/规则结果.txt"
+JOBS_IM_HARMONY_UI_SOURCE="$REPO/代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets" JOBS_IM_HARMONY_HOST_MODELS="$WORK/Models.cjs" JOBS_IM_HARMONY_HOST_STRINGS="$WORK/Strings.cjs" "$NODE" --test "$REPO/测试/前端/HarmonyOS/Unit/Policies.test.mjs" 2>&1 | tee "$REPORT/规则结果.txt"

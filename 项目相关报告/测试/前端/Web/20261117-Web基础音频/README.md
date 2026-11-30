@@ -1,6 +1,6 @@
 # <span id="前言">Web 基础录音与播放续点候选</span>
 
-![JobsIM](../../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -30,7 +30,7 @@
 | 本机续点 | 绑定本人完整namespace、消息／会话、contentVersion和实际媒体字节SHA；恢复位置不自动播放 | 最多256条metadata，无URL／正文／文件名／凭据；forward及演示Blob不持久化；非有限时长提示不能可靠保存 |
 | 失权／撤回／global／换身份 | 停旧播放，撤Blob URL；晚到旧版本／不同摘要不能删或写新位置 | 续点读写同严格事务核global与auth-active／auth-frozen；global同原事务清未挂载namespace与archive对应项 |
 
-源码与实际入口见[Web说明](../../../../../代码/前端/Web/README.md#web-audio-messages)和[代码地图](../../../../../代码/前端/Web/代码地图/README.md)。原生平台本轮未运行；iOS旧录音仅作为显式权限入口参考，没有照搬停止即发送或临时文件清理行为。
+源码与实际入口见[Web说明](../../../../../代码/项目代码/前端/Web/README.md#web-audio-messages)和[代码地图](../../../../../代码/项目代码/前端/Web/代码地图/README.md)。原生平台本轮未运行；iOS旧录音仅作为显式权限入口参考，没有照搬停止即发送或临时文件清理行为。
 
 **当前发送前半段仍未耐久闭环。** 点击发送到`/media`返回前只有RAM录音；进程退出会丢本次发送意图。本候选验证现有upload／Outbox接线与本机恢复，不代表稳定上传nonce、原Blob先严格落盘、上传丢响应原结果查询或重启明确同体重试已实现。后续按后端最终合同接入，不能把这些下一步写成已通过。FE-028／FE-053／FE-069及基础阶段整体均保持相应未验范围。
 

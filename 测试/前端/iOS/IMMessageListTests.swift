@@ -6,6 +6,8 @@
 //
 
 import Foundation
+import GKNavigationBarSwift
+import JobsByUIKit
 import JobsIMCore
 import JobsIMTransport
 import UIKit
@@ -15,6 +17,176 @@ import XCTest
 
 @MainActor
 final class IMMessageListTests: XCTestCase {
+
+    func testEmptyMessageHomeDoesNotOfferBatchEditing() {
+        let home = IMConversationsVC()
+        let navigation = UINavigationController.make(home)
+        home.loadViewIfNeeded()
+        XCTAssertTrue(navigation.topViewController === home)
+        XCTAssertFalse(home.hasEditableConversations)
+        XCTAssertNil(home.gk_navLeftBarButtonItem)
+        home.setBatchEditing(true, animated: false)
+        XCTAssertFalse(home.isBatchEditing)
+        XCTAssertNil(home.gk_navLeftBarButtonItem)
+    }
+
+    func testJobsNavigationRejectsASecondPushFromTheOriginalScreen() {
+        let home = IMConversationsVC()
+        let navigation = UINavigationController.make(home)
+        let destination = IMListVC(kind: .saved)
+        home.byIMPush(destination)
+        home.byIMPush(IMListVC(kind: .saved))
+        XCTAssertEqual(navigation.viewControllers.count, 2)
+        XCTAssertTrue(navigation.topViewController === destination)
+        destination.byIMPop(animated: false)
+        XCTAssertEqual(navigation.viewControllers.count, 1)
+        XCTAssertTrue(navigation.topViewController === home)
+    }
+
+    func testChatBubbleSizesTextAndMediaIndependently() {
+        let cell = IMMessageCell(style: .default, reuseIdentifier: nil)
+        let short: IMJSON = .object([
+            "type": .string("text"),
+            "text": .string("OK"),
+            "createdAt": .string("2026-11-28T02:01:02.125Z"),
+        ])
+        let voice = short.setting("type", .string("audio"))
+            .setting("id", .string("voice"))
+            .setting("attachmentId", .string("attachment"))
+        let long = short.setting("text", .string(String(repeating: "A long message needs wrapping. ", count: 12)))
+
+        func measure(_ message: IMJSON) -> CGSize {
+            let width: CGFloat = 360
+            cell.configure(message, own: true, receipt: "✓")
+            cell.frame = CGRect(x: 0, y: 0, width: width, height: 100)
+            cell.layoutIfNeeded()
+            let fitted = cell.contentView.systemLayoutSizeFitting(
+                CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+            cell.frame.size.height = fitted.height
+            cell.layoutIfNeeded()
+            return cell.observableMessageView.bounds.size
+        }
+
+        let voiceSize = measure(voice)
+        let shortSize = measure(short)
+        let longSize = measure(long)
+        XCTAssertLessThan(shortSize.width, voiceSize.width - 24)
+        XCTAssertGreaterThan(longSize.width, shortSize.width + 24)
+        XCTAssertGreaterThan(longSize.height, shortSize.height + 24)
+    }
+
+    func testRecallWindowUsesOriginalSendTimeAndClosesAtFiveMinutes() throws {
+        let sent = "2026-11-28T02:01:02.125Z"
+        let start = try XCTUnwrap(IMSyncProtocol.date(sent))
+        let item: IMJSON = .object([
+            "createdAt": .string(sent),
+            "updatedAt": .string("2026-11-28T02:04:00Z"),
+        ])
+        XCTAssertEqual(IMMessageRecallWindow.remainingSeconds(for: item, at: start), 300)
+        XCTAssertEqual(IMMessageRecallWindow.remainingSeconds(for: item, at: start.addingTimeInterval(1)), 299)
+        XCTAssertEqual(IMMessageRecallWindow.remainingSeconds(for: item, at: start.addingTimeInterval(299.99)), 1)
+        XCTAssertNil(IMMessageRecallWindow.remainingSeconds(for: item, at: start.addingTimeInterval(300)))
+        XCTAssertNil(IMMessageRecallWindow.remainingSeconds(for: item, at: start.addingTimeInterval(301)))
+        XCTAssertNil(IMMessageRecallWindow.remainingSeconds(for: .null, at: start))
+    }
+
+    func testChatTimestampFollowsTextAndSharesTheVoiceDurationRow() throws {
+        let cell = IMMessageCell(style: .default, reuseIdentifier: nil)
+        cell.frame = CGRect(x: 0, y: 0, width: 285, height: 230)
+        let createdAt = "2026-11-29T08:09:43.000Z"
+        let timestamp = IMMessageCell.messageTimestamp(createdAt)
+        XCTAssertNotNil(timestamp.range(of: #"^[0-9]{2}:[0-9]{2}$"#, options: .regularExpression))
+
+        func labels(in view: UIView) -> [UILabel] {
+            guard !view.isHidden else { return [] }
+            return (view as? UILabel).map { [$0] } ?? view.subviews.flatMap { labels(in: $0) }
+        }
+
+        let text = String(repeating: "消息正文 ", count: 8) + "最后一句"
+        let message: IMJSON = .object([
+            "id": .string("row"), "type": .string("text"), "text": .string(text), "createdAt": .string(createdAt),
+        ])
+        cell.configure(message, own: true, receipt: "✓✓")
+        cell.layoutIfNeeded()
+        let body = try XCTUnwrap(labels(in: cell).first { $0.attributedText?.string.hasPrefix(text) == true })
+        XCTAssertEqual(body.attributedText?.string, text + "\u{00A0}\u{00A0}" + timestamp + "\u{00A0}\u{00A0}✓✓")
+        XCTAssertGreaterThan(body.bounds.height, 24)
+        let metadata = (body.accessibilityElements as? [UIAccessibilityElement])?.first {
+            $0.accessibilityIdentifier == "message.metadata"
+        }
+        XCTAssertEqual(metadata?.accessibilityLabel, timestamp + "  ✓✓")
+
+        let voice = message.setting("type", .string("audio")).setting("attachmentId", .string("media"))
+        cell.configureForwardHistory(voice, own: false, sender: .null, day: nil, duration: 2)
+        cell.layoutIfNeeded()
+        let visibleLabels = labels(in: cell)
+        let duration = try XCTUnwrap(visibleLabels.first { $0.accessibilityIdentifier == "message.voice.duration" })
+        let voiceTimestamp = try XCTUnwrap(visibleLabels.first { $0.accessibilityIdentifier == "message.metadata" })
+        XCTAssertEqual(duration.text, "0:02")
+        XCTAssertEqual(voiceTimestamp.text, timestamp)
+        let durationFrame = duration.convert(duration.bounds, to: cell)
+        let timestampFrame = voiceTimestamp.convert(voiceTimestamp.bounds, to: cell)
+        XCTAssertEqual(durationFrame.midY, timestampFrame.midY, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(timestampFrame.minX, durationFrame.maxX)
+        if #available(iOS 17.0, *) {
+            cell.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+            cell.layoutIfNeeded()
+            XCTAssertEqual((duration.superview as? UIStackView)?.axis, .horizontal)
+            XCTAssertEqual(voiceTimestamp.numberOfLines, 1)
+            XCTAssertEqual(voiceTimestamp.text, timestamp)
+            cell.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
+        }
+
+        let person = IMJSON.object(["id": .string("sender"), "username": .string("lin")])
+        let card = message.setting("senderId", person["id"]).setting("contactCard", .bool(true))
+        for cardText in ["林\n@lin", "林"] {
+            cell.configure(card.setting("text", .string(cardText)), own: false, sender: person)
+            cell.layoutIfNeeded()
+            let lastLine = cardText.components(separatedBy: "\n").last ?? ""
+            let value = lastLine + "\u{00A0}\u{00A0}" + timestamp
+            XCTAssertTrue(labels(in: cell).contains { $0.attributedText?.string == value })
+            XCTAssertFalse(labels(in: cell).contains { $0.accessibilityIdentifier == "message.metadata" })
+        }
+    }
+
+    func testDefaultListEmptyButtonUsesEffectiveThemeForTitleAndTemplateImage() throws {
+        let button = IMUI.defaultListEmptyButton()
+        let configuration = try XCTUnwrap(button.configuration)
+        let titleColor = try XCTUnwrap(configuration.baseForegroundColor)
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        let dark = UITraitCollection(userInterfaceStyle: .dark)
+        XCTAssertEqual(configuration.image?.renderingMode, .alwaysTemplate)
+        XCTAssertEqual(titleColor.resolvedColor(with: dark), .white)
+        XCTAssertEqual(button.tintColor.resolvedColor(with: dark), .white)
+        XCTAssertEqual(titleColor.resolvedColor(with: light), IMUI.foreground.resolvedColor(with: light))
+        XCTAssertNotEqual(IMUI.secondary.resolvedColor(with: dark), IMUI.background.resolvedColor(with: dark))
+    }
+
+    func testConnectionRetryIsOneActionUnderTheMessagesTitle() throws {
+        let controller = IMConversationsVC()
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        let subtitle = try XCTUnwrap(controller.messageListSubtitle as? UIStackView)
+        let status = try XCTUnwrap(subtitle.arrangedSubviews.first as? UILabel)
+        let retry = try XCTUnwrap(subtitle.arrangedSubviews.last as? UIButton)
+        XCTAssertEqual(retry.accessibilityIdentifier, "messages.retryConnection")
+
+        controller.renderConnectionStatus(.failed)
+        controller.view.layoutIfNeeded()
+        XCTAssertFalse(subtitle.isHidden)
+        XCTAssertFalse(retry.isHidden)
+        XCTAssertEqual(retry.currentTitle, IMStrings.text("messagesConnectionRetry"))
+        XCTAssertTrue(status.isHidden)
+        XCTAssertGreaterThanOrEqual(retry.bounds.height, 43.5)
+        XCTAssertGreaterThanOrEqual(subtitle.convert(subtitle.bounds, to: controller.view).minY,
+                                    controller.gk_navigationBar.frame.maxY)
+        controller.renderConnectionStatus(.connecting)
+        XCTAssertTrue(retry.isHidden)
+        XCTAssertFalse(status.isHidden)
+        controller.renderConnectionStatus(.connected)
+        XCTAssertTrue(subtitle.isHidden)
+    }
 
     func testDeviceHistoryCutoffUsesMessageCreationAndOriginalClientID() {
         let cutoff: IMJSON = .object([

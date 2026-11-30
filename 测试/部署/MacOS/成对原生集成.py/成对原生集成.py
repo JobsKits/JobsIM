@@ -30,7 +30,7 @@ UNDEPLOY = ROOT / "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/
 def build_inputs():
     """只记录自有构建输入，排除缓存、生成物及第三方挂载。"""
     paths = [RUN, UNDEPLOY, ROOT / "部署/deploy-tools.lock.tsv"]
-    for directory in [ROOT / "代码/后端/Go", ROOT / "代码/前端/Web", ROOT / "部署/公共组件/依赖版本", ROOT / "部署/公共组件/地址二维码"]:
+    for directory in [ROOT / "代码/项目代码/后端/Go", ROOT / "代码/项目代码/前端/Web", ROOT / "部署/公共组件/依赖版本", ROOT / "部署/公共组件/地址二维码"]:
         for path in directory.rglob("*"):
             if path.is_file() and not path.is_symlink() and not any(part in {"node_modules", "Dist", ".git", "第三方依赖", "vendor"} for part in path.relative_to(directory).parts) and path.suffix in {".go", ".mod", ".sum", ".ts", ".tsx", ".css", ".json", ".html", ".svg"}:
                 paths.append(path)
@@ -164,7 +164,7 @@ def main():
                            JOBS_IM_TEST_FORMAL_CA=str(tls / "ca.crt"),
                            JOBS_IM_TEST_FORMAL_RESOLVE=f"{formal_host}:{ports[2]}:127.0.0.1")
     before = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in [RUN, UNDEPLOY]}
-    summary = {"mode": "local-lan-stop" if args.local_only else "server-backup-undeploy", "privateFixture": str(private), "ports": ports, "roleBase": role_base, "inputs": before, "buildInputs": build_inputs(), "realInstanceTouched": False, "physicalJournalDeletionAuthorized": False}
+    summary = {"mode": "local-lan-stop" if args.local_only else "server-preserving-undeploy", "privateFixture": str(private), "ports": ports, "roleBase": role_base, "inputs": before, "buildInputs": build_inputs(), "realInstanceTouched": False, "physicalJournalDeletionAuthorized": False}
     controller = None
     try:
         controller, master = start_pty(["/bin/zsh", str(RUN), "run", "--yes", "--state", str(state)], environment)
@@ -235,11 +235,13 @@ def main():
                 raise RuntimeError("同网调试启动／不建穿透／仅停保留验证失败")
             return
         unchild, unmaster = start_pty(["/bin/zsh", str(UNDEPLOY), "undeploy", "--yes", "--state", str(state)], environment)
-        summary["undeployment"] = wait_pty(unchild, unmaster, report / "反部署PTY.log", [("反部署 >", b"\x1b[B\r"), ("数据处理 >", b"\r"), ("按回车执行以上清理", b"\r")], timeout=420)
+        summary["undeployment"] = wait_pty(unchild, unmaster, report / "反部署PTY.log", [("反部署 >", b"\x1b[B\r"), ("按回车执行以上清理", b"\r")], timeout=420)
         os.close(unmaster)
         if summary["undeployment"].get("exitCode") != 0:
             raise RuntimeError("正式反部署未成功；保留源资料")
-        summary["businessRemoved"] = not (state / "MainDatabase").exists() and not (state / "Bin").exists() and [p.name for p in (state / "Application").iterdir()] == ["instance.json"]
+        summary["deploymentBinaryRemoved"] = not (state / "Bin").exists()
+        summary["businessDataRetained"] = all((state / p).exists() for p in ["MainDatabase/PG_VERSION", "Application/instance.json"])
+        summary["dataPolicy"] = (state / ".Deployment/undeploy/data-choice").read_text().strip()
         summary["journalAndKeysPreserved"] = all((state / p).exists() for p in ["JournalDatabase/PG_VERSION", "Application/instance.json", "Secrets/operator.password", "Secrets/journal.password", "TLS/server.key", ".Deployment/undeploy/phase"])
         summary["archives"] = [p.name for p in backups.glob("*.cms")]
         summary["recoveryKeyPreserved"] = (recovery / "key.pem").is_file()
@@ -248,7 +250,7 @@ def main():
             with socket.socket() as probe:
                 if probe.connect_ex(("127.0.0.1", port)) == 0:
                     summary["portsReleased"] = False
-        summary["status"] = "passed-partial-protected-retained" if all([summary["businessRemoved"], summary["journalAndKeysPreserved"], summary["archives"], summary["recoveryKeyPreserved"], summary["portsReleased"]]) else "failed"
+        summary["status"] = "passed-partial-protected-retained" if all([summary["deploymentBinaryRemoved"], summary["businessDataRetained"], summary["dataPolicy"] == "preserve", summary["journalAndKeysPreserved"], summary["portsReleased"]]) else "failed"
         summary["after"] = {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in [RUN, UNDEPLOY]}
         summary["inputStable"] = summary["after"] == before
         summary["buildInputsAfter"] = build_inputs()

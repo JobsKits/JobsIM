@@ -358,7 +358,7 @@ def main():
         report["testedAtUTC"] = datetime.now(timezone.utc).isoformat()
         project = Path(__file__).resolve().parents[4]
         report["backendSHA256"] = {
-            name: hashlib.sha256((project / "代码/后端/Go" / name).read_bytes()).hexdigest()
+            name: hashlib.sha256((project / "代码/项目代码/后端/Go" / name).read_bytes()).hexdigest()
             for name in ("message.go", "mentions_announcements.go", "types.go", "conversation.go", "control.go", "send_admission.go", "operations.go", "server.go")
         }
         report["scriptSHA256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()

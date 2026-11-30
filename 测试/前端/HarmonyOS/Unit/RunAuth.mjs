@@ -14,7 +14,7 @@ const ts = require(path.join(clt, 'sdk/default/openharmony/ets/build-tools/ets-l
 const workRoot = path.join(os.homedir(), 'Library/Application Support/JobsIM/Build/Harmony');
 fs.mkdirSync(workRoot, { recursive: true });
 const work = fs.mkdtempSync(path.join(workRoot, 'AuthRules-'));
-const data = path.join(repository, '代码/前端/HarmonyOS/entry/src/main/ets/Data');
+const data = path.join(repository, '代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data');
 const hashes = {};
 for (const name of ['Models', 'Strings', 'AuthCoordinator', 'SyncProtocol', 'SelfProtocol', 'ExportProtocol', 'Api']) {
   const file = path.join(data, name + '.ets');
@@ -27,10 +27,10 @@ for (const name of ['Models', 'Strings', 'AuthCoordinator', 'SyncProtocol', 'Sel
   fs.writeFileSync(path.join(work, name + '.ts'), source);
   hashes[path.relative(repository, file)] = crypto.createHash('sha256').update(source).digest('hex');
 }
-for (const relative of ['代码/前端/HarmonyOS/entry/src/main/ets/Data/Store.ets',
-  '代码/前端/HarmonyOS/entry/src/main/ets/Data/NativeServices.ets',
-  '代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets',
-  '代码/前端/HarmonyOS/entry/src/main/ets/entryability/EntryAbility.ets',
+for (const relative of ['代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/Store.ets',
+  '代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/NativeServices.ets',
+  '代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets',
+  '代码/项目代码/前端/HarmonyOS/entry/src/main/ets/entryability/EntryAbility.ets',
   '测试/前端/HarmonyOS/OhosTest/ets/test/List.test.ets',
   ...['RunAuth.mjs', 'Policies.test.mjs', 'Auth.test.cjs', 'AuthApi.test.cjs'].map(file => '测试/前端/HarmonyOS/Unit/' + file)]) {
   hashes[relative] = crypto.createHash('sha256').update(fs.readFileSync(path.join(repository, relative))).digest('hex');
@@ -48,7 +48,7 @@ const result = spawnSync(process.execPath, ['--test', ...files], {
   encoding: 'utf8', timeout: 30000,
   env: { ...process.env, JOBS_IM_HARMONY_HOST_MODELS: path.join(work, 'Models.js'), JOBS_IM_HARMONY_HOST_STRINGS: path.join(work, 'Strings.js'),
     JOBS_IM_HARMONY_HOST_AUTH: path.join(work, 'AuthCoordinator.js'), JOBS_IM_HARMONY_HOST_API: path.join(work, 'Api.js'),
-    JOBS_IM_HARMONY_UI_SOURCE: path.join(repository, '代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets') }
+    JOBS_IM_HARMONY_UI_SOURCE: path.join(repository, '代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets') }
 });
 const output = (result.stdout || '') + (result.stderr || '');
 fs.writeFileSync(path.join(work, 'Results.txt'), output);

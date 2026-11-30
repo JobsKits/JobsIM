@@ -23,12 +23,12 @@ Web 设置增加本人注销表单，登录／注册／恢复弹窗增加无普�
 
 | 文件 | 当前行为 |
 | --- | --- |
-| [AccountDeletionPanel.tsx](../../../代码/前端/Web/Src/AccountDeletionPanel.tsx)／[App.tsx](../../../代码/前端/Web/Src/App.tsx) | 当前本人发起、原单列表／完整空态／重载、已有注销ID登记、凭据选择、明确确认、服务器截止、未知撤销与原nonce展示；匿名入口直接复用同一组件 |
-| [AccountDeletionProtocol.ts](../../../代码/前端/Web/Src/AccountDeletionProtocol.ts) | 结果／proof白名单、NFC密码、不trim显著空格、字符串大版本、当前用途／时效／主体绑定及单调结果 |
-| [AccountDeletionStore.ts](../../../代码/前端/Web/Src/AccountDeletionStore.ts) | 原创建身份和nonce、所见注销ID／版本、取消nonce及阶段先严格IDB提交；家庭门禁跨冷启动保留，不存密码、恢复码、OTP、proof、证明body或无钥hash |
-| [AccountDeletionActions.ts](../../../代码/前端/Web/Src/AccountDeletionActions.ts) | 有界32KiB JSON、15秒请求、redirect拒绝、无缓存；匿名只查与已准备续尾、原family／CSRF首写、query/cancel用途隔离及双层WebLocks |
-| [api.ts](../../../代码/前端/Web/Src/api.ts) | 普通API及冷BFF context学习先核原family是否已有未知／既成注销责任；IDB等待后重验原身份，不能借新family继续 |
-| [AccountDeletionLabels.ts](../../../代码/前端/Web/Src/AccountDeletionLabels.ts)／styles | 简中、繁中、藏、英、日、法、西、德、俄、韩完整文案；继承全局白天／黑夜／跟随系统语义色和字号，窄屏不越界 |
+| [AccountDeletionPanel.tsx](../../../代码/项目代码/前端/Web/Src/AccountDeletionPanel.tsx)／[App.tsx](../../../代码/项目代码/前端/Web/Src/App.tsx) | 当前本人发起、原单列表／完整空态／重载、已有注销ID登记、凭据选择、明确确认、服务器截止、未知撤销与原nonce展示；匿名入口直接复用同一组件 |
+| [AccountDeletionProtocol.ts](../../../代码/项目代码/前端/Web/Src/AccountDeletionProtocol.ts) | 结果／proof白名单、NFC密码、不trim显著空格、字符串大版本、当前用途／时效／主体绑定及单调结果 |
+| [AccountDeletionStore.ts](../../../代码/项目代码/前端/Web/Src/AccountDeletionStore.ts) | 原创建身份和nonce、所见注销ID／版本、取消nonce及阶段先严格IDB提交；家庭门禁跨冷启动保留，不存密码、恢复码、OTP、proof、证明body或无钥hash |
+| [AccountDeletionActions.ts](../../../代码/项目代码/前端/Web/Src/AccountDeletionActions.ts) | 有界32KiB JSON、15秒请求、redirect拒绝、无缓存；匿名只查与已准备续尾、原family／CSRF首写、query/cancel用途隔离及双层WebLocks |
+| [api.ts](../../../代码/项目代码/前端/Web/Src/api.ts) | 普通API及冷BFF context学习先核原family是否已有未知／既成注销责任；IDB等待后重验原身份，不能借新family继续 |
+| [AccountDeletionLabels.ts](../../../代码/项目代码/前端/Web/Src/AccountDeletionLabels.ts)／styles | 简中、繁中、藏、英、日、法、西、德、俄、韩完整文案；继承全局白天／黑夜／跟随系统语义色和字号，窄屏不越界 |
 
 新建必须实时`own_account_deletion`、当前本人／原family／device／epoch及当前密码，管理员另需OTP。服务端接受或结果未知后只暂停原family，原namespace退休由其已成结果驱动；取消后不复活旧session。只认明确前置拒绝错误码可以解除未建原单；依赖的403保unknown，不能凭HTTP状态码断言未创建。
 
@@ -72,11 +72,11 @@ Web 设置增加本人注销表单，登录／注册／恢复弹窗增加无普�
 JOBSIM_PLAYWRIGHT_MODULE=/已有/playwright模块 \
 JOBSIM_DELETION_REPORT=/本轮未使用的新目录 \
 node 测试/前端/Web/account-deletion.cjs/account-deletion.cjs
-node 代码/前端/Web/node_modules/typescript/bin/tsc --noEmit -p 代码/前端/Web/tsconfig.json
+node 代码/项目代码/前端/Web/node_modules/typescript/bin/tsc --noEmit -p 代码/项目代码/前端/Web/tsconfig.json
 ```
 
 Node24.22.1、现有Playwright1.65.1与Chrome；随机Vite不读开发代理，实际`/api`全部阻断。外层每秒核4GiB门禁、每子进程180秒，只能结束自己的进程组；末轮最低余量约7.3GiB。未清理缓存、旧报告、真实账号或第三方源码，没有提交／推送。
 
-本片实际证明浏览器产品／存储／恢复边界，密码校验、MFA消费、journal与实际内容抹除属于[后端注销](../../../代码/后端/Go/account_deletion.go)及独立真实PG验证；真实HTTPS、本次部署的新包和真实账号全设备失效仍须独立联调，不借旧CLI／后端结果外推。
+本片实际证明浏览器产品／存储／恢复边界，密码校验、MFA消费、journal与实际内容抹除属于[后端注销](../../../代码/项目代码/后端/Go/account_deletion.go)及独立真实PG验证；真实HTTPS、本次部署的新包和真实账号全设备失效仍须独立联调，不借旧CLI／后端结果外推。
 
 completed后密码／MFA／恢复码已清，不能据旧密码新签本人证明。原创建完整上下文及原密码仍能只查本人原单；之前签出的query证明在其短有效期内仍可观察completed。跨浏览器仅有注销ID和旧密码不能新签证明；需原创建上下文或受控管理员查询最小安全记录，不降低删除后的凭据清理要求。

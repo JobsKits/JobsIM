@@ -28,7 +28,7 @@
 测试/前端/Android/运行测试.command/运行测试.command device
 ```
 
-`check` 检查 Java/Gradle 与 SDK；`unit`／`build` 编译 APK 并运行 JVM 测试。`emulator`／`device` 只使用已经启动／连接且 adb 已授权的对应目标，安装并运行仪器测试，不下载镜像或改其它设备。多个目标使用 fzf 方向键／回车选择，Esc取消；无交互可用 `ANDROID_SERIAL` 指定已枚举的目标。真机须开发者模式和 USB 调试，并在设备确认授权；模拟器由 Android Studio Device Manager 启动。Ctrl+C 终止本次测试，不卸载用户其他应用。
+`check` 检查 Java/Gradle 与 SDK；`unit`／`build` 编译 APK 并运行 JVM 测试。`emulator`／`device` 只使用已经启动／连接且 adb 已授权的对应目标，安装并运行仪器测试，不下载镜像或改其它设备。交互时使用 fzf 选择目标；列表始终提供「刷新设备」，用 Esc 取消。无交互可用 `ANDROID_SERIAL` 指定已枚举的目标。真机须开发者模式和 USB 调试，并在设备确认授权；模拟器由 Android Studio Device Manager 启动。Ctrl+C 终止本次测试，不卸载用户其他应用。
 
 Gradle connected 测试可能安装后清理本测试包；执行只使用独立测试实例，不在个人正式账户上测试。日志与截图生成在工程根 `项目相关报告/测试/前端/Android/`，失败保留非零退出码；APK另导出到工程 `Dist/`。报告不包含账号密码、令牌或消息秘密。
 
@@ -77,7 +77,7 @@ StorageLifecycleTest 当前源码已改为 history 同 clientID 不自动清 Out
 
 访问／刷新家族及新CA定向结果见 [访问刷新限定报告](../../../项目相关报告/测试/前端/Android/20261115-访问刷新/README.md)；该认证历史包6 JVM＋10仪器通过，原始失败与中间轮保留，不与旧轮相加。引用式转发与当前受影响回归见 [引用转发限定证据](../../../项目相关报告/测试/前端/Android/20261115-引用转发/README.md)。此前搜索协作和角色资格的定向证据见 [搜索协作限定证据](../../../项目相关报告/测试/前端/Android/20261115-搜索协作/README.md)。原生功能的 6 JVM／8 仪器基线与限定截图保存在 [20261115 基础闭环](../../../项目相关报告/测试/前端/Android/20261115-基础闭环/README.md)；此前发送准入围栏源码／APK 的实际结果见 [发送准入限定证据](../../../项目相关报告/测试/前端/Android/20261115-发送准入围栏/README.md)。旧报告保持当时范围，不把跳过的 live 测试计作通过。未真机验收，尚未证明全部页面、十语／主题／字体组合、断电／灾备或完整 I 业务通过。
 
-[被测工程](../../../代码/前端/Android/README.md) · [本端代码地图](../../../代码/前端/Android/代码地图/README.md)。
+[被测工程](../../../代码/项目代码/前端/Android/README.md) · [本端代码地图](../../../代码/项目代码/前端/Android/代码地图/README.md)。
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、本地 HTTPS 与截图 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

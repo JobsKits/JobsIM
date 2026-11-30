@@ -1,6 +1,6 @@
 # JobsIM 稳定媒体上传与原结果验证
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -43,13 +43,13 @@
 
 | 位置 | 职责 |
 | --- | --- |
-| [模型与迁移](../../../../代码/后端/Go/media_upload_model.go) | 原请求表、不可变 manifest 绑定、字段约束、响应 DTO 和 multipart 单值校验。`(scope_id,request_id)` 唯一，原对象号在 scope 内唯一；有 prepared 与 owner 清理索引。 |
-| [上传与纯查](../../../../代码/后端/Go/media_upload.go) | 准备、原结果查询、实际文件完整性检查、no-replace 发布与事务提交；不把纯查变成续跑。 |
-| [身份资格](../../../../代码/后端/Go/media_upload_identity.go) | 复用原普通授权规则，再按实际访问凭据解析当前原会话；只向媒体 owner 提供绑定信息。 |
-| [最小安全事实](../../../../代码/后端/Go/media_upload_safety.go) | journal 仅含请求号、身份代际、对象号及不透明绑定摘要，不含文件名、原体、明文摘要或凭据；恢复缺失责任时只建 retired 拒绝记录，保留精确对象号。 |
-| [准备原体清理](../../../../代码/后端/Go/media_upload_cleanup.go) | 按原 owner 有界清除精确 staging／未登记 final；拒绝非普通文件。登记对象继续走原 export-holder 排空与媒体 owner 生命周期。离线恢复清除退休及旧 prepared 的精确源。 |
+| [模型与迁移](../../../../代码/项目代码/后端/Go/media_upload_model.go) | 原请求表、不可变 manifest 绑定、字段约束、响应 DTO 和 multipart 单值校验。`(scope_id,request_id)` 唯一，原对象号在 scope 内唯一；有 prepared 与 owner 清理索引。 |
+| [上传与纯查](../../../../代码/项目代码/后端/Go/media_upload.go) | 准备、原结果查询、实际文件完整性检查、no-replace 发布与事务提交；不把纯查变成续跑。 |
+| [身份资格](../../../../代码/项目代码/后端/Go/media_upload_identity.go) | 复用原普通授权规则，再按实际访问凭据解析当前原会话；只向媒体 owner 提供绑定信息。 |
+| [最小安全事实](../../../../代码/项目代码/后端/Go/media_upload_safety.go) | journal 仅含请求号、身份代际、对象号及不透明绑定摘要，不含文件名、原体、明文摘要或凭据；恢复缺失责任时只建 retired 拒绝记录，保留精确对象号。 |
+| [准备原体清理](../../../../代码/项目代码/后端/Go/media_upload_cleanup.go) | 按原 owner 有界清除精确 staging／未登记 final；拒绝非普通文件。登记对象继续走原 export-holder 排空与媒体 owner 生命周期。离线恢复清除退休及旧 prepared 的精确源。 |
 
-共享入口仅作窄接线：[媒体路由与上传](../../../../代码/后端/Go/media.go)、[身份注册](../../../../代码/后端/Go/export_identity.go)、[迁移](../../../../代码/后端/Go/migrations.go)、[owner SH](../../../../代码/后端/Go/send_admission.go)／[网关 SH](../../../../代码/后端/Go/forward_media.go)、[journal 分发](../../../../代码/后端/Go/journal.go)、[安全重放](../../../../代码/后端/Go/operations.go)、[账户媒体擦除](../../../../代码/后端/Go/account_deletion_owner.go)与[离线恢复](../../../../代码/后端/Go/restore_runner.go)。已有 retention／迁移分支保留。
+共享入口仅作窄接线：[媒体路由与上传](../../../../代码/项目代码/后端/Go/media.go)、[身份注册](../../../../代码/项目代码/后端/Go/export_identity.go)、[迁移](../../../../代码/项目代码/后端/Go/migrations.go)、[owner SH](../../../../代码/项目代码/后端/Go/send_admission.go)／[网关 SH](../../../../代码/项目代码/后端/Go/forward_media.go)、[journal 分发](../../../../代码/项目代码/后端/Go/journal.go)、[安全重放](../../../../代码/项目代码/后端/Go/operations.go)、[账户媒体擦除](../../../../代码/项目代码/后端/Go/account_deletion_owner.go)与[离线恢复](../../../../代码/项目代码/后端/Go/restore_runner.go)。已有 retention／迁移分支保留。
 
 上传、能力和原结果三个路径在网关及媒体 owner 持有同一共享 admission 边界；账号安全变化、恢复和清理的排他边界先排空这些请求。准备原体清理每页 32 个，仍有剩余就返回待清理，不能提前确认 owner 完成；实际 33 原责任反例验证首轮未 ACK、第二轮全部精确清源后才完成。元数据擦除清掉重复名称、类型、大小和原始字节摘要，保留拒绝重放所需的最小绑定。
 

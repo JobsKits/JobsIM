@@ -3,8 +3,8 @@ const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright
 const root = path.resolve(__dirname, "../../../.."), origin = process.env.JOBSIM_WEB_URL || "http://127.0.0.1:5189";
 const out = path.join(root, "项目相关报告/测试/前端/Web/执行记录", "business-global-" + Date.now() + "-" + process.pid);
 fs.mkdirSync(out, { recursive: true });
-const inputs = ["MessageFacts.ts", "GlobalMessages.ts", "StorageDatabase.ts", "api.ts", "AuthSession.ts", "storage.ts", "SyncStore.ts", "SyncView.ts", "SyncProtocol.ts", "forward.ts", "types.ts", "App.tsx"].map(file => "代码/前端/Web/Src/" + file);
-inputs.push("代码/前端/Web/Src/PrivateMedia.tsx", path.relative(root, __filename));
+const inputs = ["MessageFacts.ts", "GlobalMessages.ts", "StorageDatabase.ts", "api.ts", "AuthSession.ts", "storage.ts", "SyncStore.ts", "SyncView.ts", "SyncProtocol.ts", "forward.ts", "types.ts", "App.tsx"].map(file => "代码/项目代码/前端/Web/Src/" + file);
+inputs.push("代码/项目代码/前端/Web/Src/PrivateMedia.tsx", path.relative(root, __filename));
 const hashes = Object.fromEntries(inputs.map(file => {
   const bytes = fs.readFileSync(path.join(root, file)), target = path.join(out, "输入源码", file);
   fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, bytes);

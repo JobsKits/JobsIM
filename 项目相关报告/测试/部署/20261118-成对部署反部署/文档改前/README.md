@@ -1,6 +1,6 @@
 # JobsIM
 
-![JobsIM](./代码/前端/Web/Public/Logo.svg)
+![JobsIM](./代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 
@@ -14,7 +14,7 @@ JobsIM 是面向个人和小团队的自托管即时通讯软件，目前在研�
 
 | 目录 | 内容 |
 | --- | --- |
-| [代码](./代码/README.md) | 五端与后端独立工程、接口契约和各单元代码地图 |
+| [代码](./代码/项目代码/README.md) | 五端与后端独立工程、接口契约和各单元代码地图 |
 | [测试](./测试/README.md) | 按端组织的外置测试源码与固定执行入口 |
 | [项目相关报告](./项目相关报告/README.md) | 资产盘点、各端实际证据、实现进度、项目统计及迁移校验 |
 | [五端资产盘点](./项目相关报告/资产盘点/README.md) | 功能对齐与每次 App 修改前必读，区分源码、默认行为、生命周期及实际已验 |
@@ -193,7 +193,7 @@ stateDiagram-v2
 | pgx/v5 | 5.13.0 | 公库Go模块 | MIT | 后端PostgreSQL／是 |
 | x/crypto、x/text、x/sys | 0.59.0／0.44.0／0.50.0 | Go官方公库 | BSD-3-Clause | 后端密码、文本、文件锁／是 |
 | x/term | 0.48.0 | Go官方公库 | BSD-3-Clause | CLI秘密输入／是 |
-| modernc.org/sqlite | 1.62.0 | 公库Go模块 | BSD-3-Clause及所含SQLite公共领域等，见原文 | CLI持久化／是；[含传递许可清单](./代码/前端/CLI/第三方许可/清单.json) |
+| modernc.org/sqlite | 1.62.0 | 公库Go模块 | BSD-3-Clause及所含SQLite公共领域等，见原文 | CLI持久化／是；[含传递许可清单](./代码/项目代码/前端/CLI/第三方许可/清单.json) |
 | React、ReactDOM | 均19.3.1 | npm官方公库 | MIT | Web／是 |
 | lucide-react | 1.73.0 | npm官方公库 | ISC／部分Feather MIT | Web图标／是 |
 | Activity Compose／Material3／Material Icons Core／Lifecycle Compose | 1.12.4／后两Material按BOM2026.09.00／2.10.0 | AndroidX公库 | Apache-2.0 | Android UI／是 |
@@ -201,7 +201,7 @@ stateDiagram-v2
 | kotlinx-coroutines-android | 1.10.2 | Kotlin公库 | Apache-2.0 | Android异步／是 |
 | iOS直接第三方Pod | 锁定版本逐项见Podfile.lock及Dependencies来源清单 | 公开上游原文只读复用 | 以各原始podspec／LICENSE为准，不用自有Apache覆盖 | GRDB、Alamofire、SnapKit等；模板附带依赖与业务直接调用区分 |
 
-完整来源／摘要与许可入口见[Web资源出处](./代码/前端/Web/Public/资源出处.md)、[iOS逐项许可清单](./代码/前端/iOS/Dependencies/ThirdPartyLicenses.json)、[Android构建声明](./代码/前端/Android/app/build.gradle.kts)、[Go许可清单](./代码/后端/Go/第三方依赖/README.md)。鸿蒙工具链及Hypium为构建／测试依赖，实际下载固定用户指定镜像；工具许可不随自有代码重新授权。
+完整来源／摘要与许可入口见[Web资源出处](./代码/项目代码/前端/Web/Public/资源出处.md)、[iOS逐项许可清单](./代码/项目代码/前端/iOS/Dependencies/ThirdPartyLicenses.json)、[Android构建声明](./代码/项目代码/前端/Android/app/build.gradle.kts)、[Go许可清单](./代码/项目代码/后端/Go/第三方依赖/README.md)。鸿蒙工具链及Hypium为构建／测试依赖，实际下载固定用户指定镜像；工具许可不随自有代码重新授权。
 
 本次未进行完整漏洞数据库扫描，不能据此声称无已知漏洞。版本显式锁定不等同永久安全；模板附带旧依赖的维护状态与最终发行最小依赖集仍需单独复核。传递许可保留原文，发现GPL／AGPL等约束时须单列处理，不能直接套用项目LICENSE。
 

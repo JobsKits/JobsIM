@@ -1,6 +1,6 @@
 # <span id="前言">【Linux】反部署JobsIM.sh</span>
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -22,7 +22,7 @@
 /bin/bash './【Linux】反部署JobsIM.sh' check
 ```
 
-默认真正反部署；先仅停保留／清理，清理再默认备份或明确清零，--yes不会省去最后回车。路径、工具与全部参数见[本平台说明](../../README.md)。
+先选择仅停止保留或进入反部署清理。确认范围后可按回车进入[共用归零流程](../../../README.md#database-reset)，输入任意字符后回车跳过。路径、工具与参数见[本平台说明](../../README.md)。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、安全与记录 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

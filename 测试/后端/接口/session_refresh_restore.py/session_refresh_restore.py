@@ -30,7 +30,7 @@ def run(seed, go):
     binary, ops = directory / 'jobsimd-refresh-restore', directory / 'jobsimops'
     shutil.copy2(seed['binary'], binary)
     root = Path(__file__).resolve().parents[4]
-    realm.run_private([go, '-C', str(root / '代码/后端/Go'), 'build', '-o', str(ops), './cmd/jobsimops'])
+    realm.run_private([go, '-C', str(root / '代码/项目代码/后端/Go'), 'build', '-o', str(ops), './cmd/jobsimops'])
     pg = Path(seed['pgBin'])
     private_env = dict(os.environ)
     if seed.get('pgPassFile'):

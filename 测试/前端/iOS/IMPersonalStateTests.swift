@@ -150,6 +150,20 @@ final class IMPersonalStateTests: XCTestCase {
                                                                    observations: [], cutoff: nil, explicitRead: marker), 0)
     }
 
+    func testMessageBatchEditingShakeRestoresNormalMode() {
+        let controller = IMConversationsVC()
+        controller.loadViewIfNeeded()
+        controller.setBatchEditing(true, animated: false)
+        XCTAssertTrue(controller.isBatchEditing)
+        XCTAssertTrue(controller.canBecomeFirstResponder)
+
+        controller.motionEnded(.motionShake, with: nil)
+
+        XCTAssertFalse(controller.isBatchEditing)
+        XCTAssertFalse(controller.hasBatchSelection)
+        XCTAssertFalse(controller.canBecomeFirstResponder)
+    }
+
     func testLottieTabSelectionRendersGlyphAndRestoresNativeImage() async throws {
         let animation = IMTabSelectionAnimation()
         let tabs = [(0, "Contacts", IMRootVC.contactsSymbol),

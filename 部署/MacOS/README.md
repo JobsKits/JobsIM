@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM MacOS 原生部署与反部署</span>
 
-![JobsIM](../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -24,9 +24,10 @@
 此入口在普通用户下原生构建[**Go**](https://go.dev/)与WebDist，创建两个物理独立的 [**PostgreSQL**](https://www.postgresql.org/)18 集群：业务集群内按 identity、directory、conversation、message、media、control、sync 分七库七用户；journal 位于第二集群。网关同源提供 HTTPS 与 WebDist。当前是可运行开发切片，不能作为生产容量、完整管理后台、强保护或 RPO0 验收。
 
 - [双击部署（快捷入口）](./【MacOS】双击部署（快捷入口）.command)：自述确认后经fzf选择本地调试或正式上线；关闭运行终端将结束本轮服务和两集群。
-- [双击反部署（快捷入口）](./【MacOS】双击反部署（快捷入口）.command)：先选择仅停止保留或进入清理，再选择默认备份／显式清零，最后独立回车确认。
+- [双击反部署（快捷入口）](./【MacOS】双击反部署（快捷入口）.command)先选择仅停止保留或进入清理。确认撤回范围后，按回车归零或输入字符跳过。
+- [数据库数据归零](./【MacOS】数据库数据归零.command)用于本机受管调试实例，使用 `fzf` 方向键选模式与目录，默认先备份到系统桌面。[操作与数据范围](../README.md#database-reset)
 - [Deployment部署源码](./Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command)与[Undeployment反部署源码](./Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command)各自内嵌生命周期，不依赖外置状态函数库；动作包括 `check / plan / status / run / sync-iphone / undeploy / backup / stop`。
-- [代码地图](./代码地图/README.md)、[测试与实际记录](../../测试/部署/MacOS/README.md)、[后端契约](../../代码/后端/Go/接口契约/README.md)。
+- [代码地图](./代码地图/README.md)、[测试与实际记录](../../测试/部署/MacOS/README.md)、[后端契约](../../代码/项目代码/后端/Go/接口契约/README.md)。
 
 ```sh
 ./Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command --check
@@ -43,7 +44,7 @@
 
 JobsIM 在标记后的专用实例内生成并配对 `customer`、`customer2` 与 `admin` 的合成聊天账号。凭据存放在该实例的私有目录。`host-chat-ready.json` 为模式 `0600` 的运行期交接文件，包含 `url`、`caFile`、`bearer`、`deploymentId`。宿主后端以专用 CA 验证 JobsIM HTTPS，浏览器和 iOS 模拟器只使用宿主自己的服务地址。关闭宿主运行终端时回收本轮 JobsIM 进程和交接收据，数据库与 CA 随独立实例保留。
 
-正式上线独立运行正常 JobsIM HTTPS 实例，通过 `JOBS_IM_HOST_CHAT_CONFIG` 配置真实专用账号，学术服务平台按正式域名和服务端凭据连接。 [服务契约](../../代码/后端/Go/接口契约/README.md#host-chat-implementation)
+正式上线独立运行正常 JobsIM HTTPS 实例，通过 `JOBS_IM_HOST_CHAT_CONFIG` 配置真实专用账号，学术服务平台按正式域名和服务端凭据连接。 [服务契约](../../代码/项目代码/后端/Go/接口契约/README.md#host-chat-implementation)
 
 ## 二、<span id="environment">环境与外置资源</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -92,7 +93,7 @@ MacOS 实例原点收据 `.Deployment/origin` 核对当前用户、实例路径�
 - 让 Mac 和 iPhone 接入同一 Wi-Fi。双击部署入口，选择「本地调试（同一 Wi-Fi 真机）」和所需的证书交付方式。脚本在接管既有服务前检查 Mac Wi-Fi 的私有 IPv4。健康检查通过后，复制终端显示的 HTTPS 地址。支持样式的终端把前端使用的地址整段红色加粗。Apple Terminal 或 xterm 宽度足够时另显示双倍字高，二维码使用同一个地址。
 - 部署成功后，终端显示本轮 `connection.json`、公开 `ca.crt` 的实际路径和局域网下载 URL，并打印 CA 的完整 SHA256 指纹及六位「iOS Debug 同 Wi-Fi 证书联调码」。唯一已配对的实体 iPhone 和目标 JobsIM 文件容器可用时，脚本会尝试在 iPhone 的 JobsIM 文件区写入 `部署地址.json` 和 `信任证书.crt`，结果与目录见终端。两份新文件都从手机读回并核对后，脚本才尝试用已安装的 `ios-deploy` 逐个清理能确认归属的旧交付，工具从 PATH 或当前 Flutter SDK 缓存查找。旧目录须符合脚本生成格式且只含一对标准旧文件，连接收据与公开 CA 均须读回验证。旧目录清空后才可移除。根目录旧 `connection.json` 须和本轮描述逐字节一致。工具缺失、无法核实或清理失败时，终端报告保留或未完成。浏览器已经信任签发 CA 时，可使用终端上现有网关的 HTTPS 下载链接。首次尚无信任时，从部署机按所列路径取两份公开文件，经设备文件传输保存到手机。
 - 保持同 Wi-Fi 部署终端开启。iPhone 稍后连接、重连或 JobsIM 安装／重装后，后台会按间隔核对并补送缺失资料。当前容器内已经核对一致的资料可直接使用。也可用运行终端菜单的「重新发送 iPhone 联调文件」。对仍在运行的既有同网实例，可在另一个终端运行新版部署入口的 `sync-iphone`，通过收据和 HTTPS 核验后补送，当前服务继续运行。
-- 在 iPhone 的 JobsIM 登录页点右上角齿轮，打开「服务器连接」，在「导入部署地址」选择直传的 `部署地址.json` 或下载的 `connection.json`，也可手工填入终端的 HTTPS 地址。在「实例专用证书信任」选择直传的 `信任证书.crt` 或下载的 `ca.crt`。iOS Debug 的同网私有 IPv4 HTTPS 地址带明确端口时，可以输入终端六位调试校验码，也可以输入完整 SHA256 指纹。按原流程核对并确认实例信任，再点「验证并连接」。如系统请求访问本地网络，允许 JobsIM 访问。
+- 在 iPhone 的 JobsIM 登录页点右上角齿轮，打开「服务器连接」，再点右上角的导入图标。两个只读路径可选直传文件夹中的 `部署地址.json` 和 `信任证书.crt`，也支持下载的 `connection.json` 和 `ca.crt`。返回后使用所选文件。新证书须与终端 SHA256 指纹独立核对，iOS Debug 的同网私有 IPv4 HTTPS 地址带明确端口时也可输入终端六位调试校验码。仍可在连接页手输 HTTPS 地址，再通过「更多设置 → 实例专用证书信任」单独导入证书。确认实例信任后点「验证并连接」。如系统请求访问本地网络，允许 JobsIM 访问。
 - 如需用 Safari，先传入并手动安装同一公开 CA 证书，再在「设置」→「通用」→「关于本机」→「证书信任设置」中为该证书开启完全信任。JobsIM App 使用上一条的实例专用信任。 [Apple 的手动证书信任指引](https://support.apple.com/zh-cn/102390)
 - 局域网仅开放这一个 Wi-Fi 地址的 HTTPS 网关。数据库、NATS、内部 Go 角色仍在回环，临时穿透由独立模式控制。当前 IP 已在有效证书的 SAN 中时复用证书，缺少该 IP 时用原 CA 和服务端密钥签发本轮临时证书，原实例数据、CA 和基准 TLS 文件保留。Wi-Fi 地址变化时重新启动局域网模式并导入新一轮的连接文件，或手工填写新日志中的地址。
 
@@ -116,7 +117,7 @@ TLS 首次生成先写实例内私有 `.TLS-pending.*` 目录，补齐 CA 的签
 
 备份包含独立 journal 的导出以供取证／重建，但**不允许将当前 journal 随业务库回滚**。目前没有自动恢复／升级迁移／回滚向导；加密归档可解密、dump 可列目录，仅证明归档结构有效，不等于数据库恢复、媒体完整性、恢复后旧 epoch／会话拒绝或跨机恢复已通过。恢复应在隔离环境按后端受控恢复合同继续实现并验证；不要直接覆盖当前业务目录或独立 journal。此入口运行账号兼具其域数据库建表／迁移权限，尚未宣称生产级迁移账号与运行账号分离。
 
-反部署先以fzf选择“仅停止并保留全部资料”（默认）或“进入反部署清理”。清理层默认“数据库数据备份”，可明确选“数据库数据清零”；最终展示准确范围并独立读取回车，非空或EOF取消，`--yes`不旁路。备份生成state与源码之外的加密归档，解密验真并核原摘要后才清理；备份失败、来源变化或归档被替换时保留源与原备份，不重新备份后默默清零。
+反部署先以 `fzf` 选择「仅停止并保留全部资料」（默认）或「进入反部署清理」。清理分支独立确认撤回范围后，按回车进入[共用归零流程](../README.md#database-reset)，输入任意字符再回车跳过。已有实例的部署方向相反，回车跳过，输入字符进入归零。新反部署保留 MainDatabase 和 Application，既有反部署断点沿用此前已确认的计划。
 
 只删除原点标为本实例新建且身份相符的业务库、程序、媒体及运行资源。独立 `JournalDatabase`、`Application/instance.json`及其父目录、`Secrets`、`TLS`、外置备份、恢复私钥和归属审计默认保留；销毁独立恢复事实及匹配钥须另行授权，backup／clear都不能扩大到此范围。清理成功仍报告 `partial`，不称完整还原部署前环境；复用或未知资源保留，缺有效原点的旧部署不能追认清理资格。
 

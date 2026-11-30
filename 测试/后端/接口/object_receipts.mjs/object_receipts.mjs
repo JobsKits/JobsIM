@@ -28,7 +28,7 @@ const output = path.join(root, '项目相关报告/测试/后端/20261116-完整
 fs.mkdirSync(output, { recursive: true });
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'jobsim-object-tests-'));
 const testFiles = ['sync_receipts_test.go', 'sync_receipts_pg_test.go', 'sync_object_receipts_test.go', 'sync_register_pg_test.go', 'sync_schemas_test.go', 's2_pg_guard_test.go'];
-const replacements = Object.fromEntries(testFiles.map(name => [path.join(root, '代码/后端/Go', name), path.join(root, '测试/后端/接口', name)]));
+const replacements = Object.fromEntries(testFiles.map(name => [path.join(root, '代码/项目代码/后端/Go', name), path.join(root, '测试/后端/接口', name)]));
 const overlay = path.join(temporary, 'overlay.json');
 fs.writeFileSync(overlay, JSON.stringify({ Replace: replacements }));
 function goSources(directory) {
@@ -38,8 +38,8 @@ function goSources(directory) {
     return entry.isFile() && entry.name.endsWith('.go') ? [file] : [];
   });
 }
-const production = goSources(path.join(root, '代码/后端/Go'));
-const inputs = [...production, ...Object.values(replacements), path.join(root, '代码/后端/Go/go.mod'), path.join(root, '代码/后端/Go/go.sum'), fileURLToPath(import.meta.url)];
+const production = goSources(path.join(root, '代码/项目代码/后端/Go'));
+const inputs = [...production, ...Object.values(replacements), path.join(root, '代码/项目代码/后端/Go/go.mod'), path.join(root, '代码/项目代码/后端/Go/go.sum'), fileURLToPath(import.meta.url)];
 const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const before = Object.fromEntries(inputs.map(file => [path.relative(root, file), digest(file)]));
 fs.writeFileSync(path.join(output, '输入SHA256.json'), JSON.stringify(before, null, 2) + '\n');
@@ -49,7 +49,7 @@ const results = [];
 function run(name, selection) {
   const command = ['test', '-p', '1', '-count=1', '-json', '-overlay', overlay, '-run', selection, '-timeout', '150s', '.'];
   const began = Date.now();
-  const result = spawnSync(go, command, { cwd: path.join(root, '代码/后端/Go'), env: environment, encoding: 'utf8', timeout: 180000, maxBuffer: 16 << 20 });
+  const result = spawnSync(go, command, { cwd: path.join(root, '代码/项目代码/后端/Go'), env: environment, encoding: 'utf8', timeout: 180000, maxBuffer: 16 << 20 });
   fs.writeFileSync(path.join(output, name + '.jsonl'), result.stdout || '');
   fs.writeFileSync(path.join(output, name + '.stderr.log'), result.stderr || '');
   const events = (result.stdout || '').split('\n').filter(Boolean).map(line => { try { return JSON.parse(line); } catch { return {}; } });

@@ -18,7 +18,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-本切片实现本人独立文本云草稿、同会话reply纯引用、原body查单与prepared续跑、typed journal floor／恢复拒旧、holder撤权和S2同步。源变化只去reply资格，不误删本人独立输入；不自动改写正式消息Outbox。字段见[契约9.6](../../../../代码/后端/Go/接口契约/README.md#cloud-text-drafts)。
+本切片实现本人独立文本云草稿、同会话reply纯引用、原body查单与prepared续跑、typed journal floor／恢复拒旧、holder撤权和S2同步。源变化只去reply资格，不误删本人独立输入；不自动改写正式消息Outbox。字段见[契约9.6](../../../../代码/项目代码/后端/Go/接口契约/README.md#cloud-text-drafts)。
 
 ## 一、<span id="evidence">实际证据</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

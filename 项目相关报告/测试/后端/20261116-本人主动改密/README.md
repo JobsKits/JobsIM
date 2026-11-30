@@ -1,6 +1,6 @@
 # 本人主动改密实现检查点
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -18,11 +18,11 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、实现与默认值</span><!-- jobs-toc:heading-end -->
 
-[主动改密](../../../../代码/后端/Go/password_change.go)提供创建／显式原单重试和只读原结果两条入口，只读能力`own_password_change=true`。首次必须当前本人／原设备／epoch及旧密码，管理员另需当前TOTP。密码不持久化、不返回新凭据，完成后重新登录；不重置MFA或解除封禁。协议见[HTTP合同2.3](../../../../代码/后端/Go/接口契约/README.md#own-password-change)。
+[主动改密](../../../../代码/项目代码/后端/Go/password_change.go)提供创建／显式原单重试和只读原结果两条入口，只读能力`own_password_change=true`。首次必须当前本人／原设备／epoch及旧密码，管理员另需当前TOTP。密码不持久化、不返回新凭据，完成后重新登录；不重置MFA或解除封禁。协议见[HTTP合同2.3](../../../../代码/项目代码/后端/Go/接口契约/README.md#own-password-change)。
 
 auth.password_changes保存原nonce、身份、带服务端钥的意图摘要及prepared替换哈希密文。密文AAD绑定实例／本人／设备／epoch／操作，原密码对与OTP不入表／日志；journal只有本人／凭据代际／安全代际。新操作先关闭旧准入，再保护intent及跨owner清理，本域提交替换哈希并撤全family、RT、BFF、初始交付、旧恢复码与重置凭证。提交即清密文，result与导出清理完成后标completed。
 
-[恢复worker](../../../../代码/后端/Go/password_change_worker.go)复用identity的实际外层EX，按有界批次及last_attempt_at续原责任，不需要原密码。旧epoch或失去原责任则退休，不解除处罚／恢复状态、不降floor。结果接口不创建／重投／追加安全事实，仅写每IP限流计数；回放旧成功不清后来登录的Cookie。current=true须额外核独立日志epoch，恢复门禁不齐则503。
+[恢复worker](../../../../代码/项目代码/后端/Go/password_change_worker.go)复用identity的实际外层EX，按有界批次及last_attempt_at续原责任，不需要原密码。旧epoch或失去原责任则退休，不解除处罚／恢复状态、不降floor。结果接口不创建／重投／追加安全事实，仅写每IP限流计数；回放旧成功不清后来登录的Cookie。current=true须额外核独立日志epoch，恢复门禁不齐则503。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、实际验证</span><!-- jobs-toc:heading-end -->
 

@@ -18,7 +18,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-[测试脚本](./self_state_sync.py)只验证显式新建的S2 PhaseB双物理PG／HTTPS／JetStream后端，不启动通用共享服务，也不替代客户端存储资格、ACK或完整I验收。字段见[9.5契约](../../../../代码/后端/Go/接口契约/README.md#sync-self-state)。
+[测试脚本](./self_state_sync.py)只验证显式新建的S2 PhaseB双物理PG／HTTPS／JetStream后端，不启动通用共享服务，也不替代客户端存储资格、ACK或完整I验收。字段见[9.5契约](../../../../代码/项目代码/后端/Go/接口契约/README.md#sync-self-state)。
 
 ## 一、<span id="run">运行前提和副作用</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

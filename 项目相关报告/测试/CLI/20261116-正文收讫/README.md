@@ -24,7 +24,7 @@
 
 ## 一、<span id="implementation">实现与入口</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-[工程README局部资产表](../../../../代码/前端/CLI/README.md#content-receipts)列入口／行为／默认／持久化／生命周期；[receipt.go](../../../../代码/前端/CLI/cmd/jobsim/receipt.go)实现能力、存储批准原声明、纯文本challenge及原单续跑。沿本地schema4与原physical UUID／current device／epoch，新增`storage_declarations`和`receipt_outbox`，不迁移认证32hex绑定或正式Outbox。
+[工程README局部资产表](../../../../代码/项目代码/前端/CLI/README.md#content-receipts)列入口／行为／默认／持久化／生命周期；[receipt.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/receipt.go)实现能力、存储批准原声明、纯文本challenge及原单续跑。沿本地schema4与原physical UUID／current device／epoch，新增`storage_declarations`和`receipt_outbox`，不迁移认证32hex绑定或正式Outbox。
 
 `receive-text`核原bodyEnvelope／SHA、完整DTO及rc1原tuple后，同SQLite事务装正文和收据原nonce／body／hash，再请求原结果和首写。rc1在客户端只解码核一致性，不自称验证服务端HMAC。receipt_outbox仅含正文事实tuple与原收据proof，不存第二份聊天正文；global清正文后仍可只读查历史已成收据。纯查404、503及坏200均不当作确认；显式retry只沿原body，不换qualification／proof／epoch。已完成404不新建，过期未成冻结但仍可查询原事实。
 

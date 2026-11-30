@@ -31,13 +31,22 @@
 
 **JobsIM：围绕消息通信，打造免费、完整源码公开、可快速自托管的通用 IM。** IM 即即时通信，核心是把消息可靠地发出去、收下来，并让同一账号的多个终端保持一致；核心代码稳定后再建设面向其他产品的 SDK 与宿主接入能力。
 
-**已按用户授权开始第一阶段编码；243 个主验收项仍全部未验收。** 本目录保留编码前全部需求、配套架构、数据库设计、通信图解和验收台账，只维护一套现行需求。工程与实测证据分别见[代码](../代码/README.md)、[测试](../测试/README.md)和[实现进度](../项目相关报告/实现进度/README.md)；[部署交付](./IM需求明细表.md/IM需求明细表.md#guided-installation)明确以李林哲工程现行六系统目录、双击部署／反部署及完整交互为基准；当前原生路线、模式、原点回退、受保护journal及逐系统证据与[部署架构](./IM后端架构表.md/IM后端架构表.md#guided-deployment)和T-44～46／ARCH-33同源核对。工程交付包含项目根`.codegraph`机器索引、可交互终端可见二维码，以及Xcode与磁盘一致的蓝色同步文件夹和有效真机签名；目录显示、源码索引、编译与设备安装分别验收。以下完整能力仍是实施目标，SDK 留到核心代码稳定后，不以文档检查或编译成功代替业务验收。
+**已按用户授权开始第一阶段编码；243 个主验收项仍全部未验收。** 本目录保留编码前全部需求、配套架构、数据库设计、通信图解和验收台账，只维护一套现行需求。工程与实测证据分别见[代码](../代码/项目代码/README.md)、[测试](../测试/README.md)和[实现进度](../项目相关报告/实现进度/README.md)；[部署交付](./IM需求明细表.md/IM需求明细表.md#guided-installation)明确以李林哲工程现行六系统目录、双击部署／反部署及完整交互为基准；当前原生路线、模式、原点回退、受保护journal及逐系统证据与[部署架构](./IM后端架构表.md/IM后端架构表.md#guided-deployment)和T-44～46／ARCH-33同源核对。工程交付包含项目根`.codegraph`机器索引、可交互终端可见二维码，以及Xcode与磁盘一致的蓝色同步文件夹和有效真机签名；目录显示、源码索引、编译与设备安装分别验收。以下完整能力仍是实施目标，SDK 留到核心代码稳定后，不以文档检查或编译成功代替业务验收。
 
 - **看产品** · [当前功能与标段](#product-editions) · [完整需求](./IM需求明细表.md/IM需求明细表.md#前言) · [竞品优势吸收](./IM需求明细表.md/IM需求明细表.md#competitive-requirements)
 - **看文档** · [按角色选择阅读入口](#document-entry) · [目录与资源](#repository-layout) · [通信方式图解](./IM通信方式图解.md/IM通信方式图解.md)
 - **看进度** · [分阶段实施与验收](#delivery-stages) · [逐项验收台账](./IM功能验收表.md/IM功能验收表.md)
 - **看合同** · [检查范围](#audit-scope) · [稳定检查项](#audit-findings) · [主链门禁](#audit-closed-rules) · [用户旅程回归](#current-journey-regression) · [数据库约束](#audit-20261018) · [异常反例](#regression-audit-20261018) · [已有检查证据与边界](#audit-regression)
 - **看消息弱网合同** · [产品规则](./IM需求明细表.md/IM需求明细表.md#weak-network-message-contract) · [网络与业务边界](./IM通信方式图解.md/IM通信方式图解.md#weak-network-message-flow) · [客户端行为](./IM前端架构表.md/IM前端架构表.md#weak-network-client-contract) · [服务端交付](./IM后端架构表.md/IM后端架构表.md#weak-network-delivery-architecture) · [事务与恢复](./JobsIM数据库设计.md/JobsIM数据库设计.md#weak-network-storage-contract) · [故障注入](./IM功能验收表.md/IM功能验收表.md#weak-network-cases)
+
+- **看移动端** · [iOS 消息摘要、搜索与档案](./IM需求明细表.md/IM需求明细表.md#ios-previews-search-profile-20261127) · [移动端视觉细化](./IM需求明细表.md/IM需求明细表.md#mobile-visual-refinement-20261127) · [iOS 搜索入口、聊天反馈与设置](./IM需求明细表.md/IM需求明细表.md#ios-search-composer-settings-20261128) · [iOS 登录设置、诊断与个人二维码](./IM需求明细表.md/IM需求明细表.md#ios-auth-settings-qr-20261128) · [iOS 相册扫码和好友申请附件](./IM需求明细表.md/IM需求明细表.md#ios-qr-contact-request-20261128)
+- **看本轮移动端变更** · [服务器连接与认证分组](./IM需求明细表.md/IM需求明细表.md#mobile-auth-section-states-20261128) · [登录资料、撤回与个人名片](./IM需求明细表.md/IM需求明细表.md#ios-initial-profile-recall-contact-card-20261128) · [个人中心与联系人字母索引](./IM需求明细表.md/IM需求明细表.md#ios-me-tab-and-contact-index-20261128) · [iOS 双文件导入与认证反馈](./IM需求明细表.md/IM需求明细表.md#ios-auth-import-history-feedback-20261128) · [iOS 导入诊断、头像与会话编辑](./IM需求明细表.md/IM需求明细表.md#ios-import-crash-avatar-message-edit-20261128) · [头像下拉轮播与认证门跨端复用](./IM需求明细表.md/IM需求明细表.md#avatar-auth-reusable-demos-20261128)
+
+- **看移动端个人中心、好友与聊天交互** · [头像、扫码、地址、表情、录音和消息状态](./IM需求明细表.md/IM需求明细表.md#mobile-profile-chat-polish-20261129)
+
+- **看调试数据库归零** · [六系统入口与备份及续跑边界](./IM需求明细表.md/IM需求明细表.md#deployment-database-reset)
+- **看工程持续集成** · [前后端工作流要求](./IM需求明细表.md/IM需求明细表.md#jobsim-ci)
+- **看头像和聊天分享** · [JobsIM iOS](./IM需求明细表.md/IM需求明细表.md#ios-avatar-chat-sharing-20261128) · [头像轮播与联系人索引组件](./IM需求明细表.md/IM需求明细表.md#avatar-contact-index-component-parity-20261128)
 
 ## 一、<span id="product-editions">产品全貌与实施标段</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

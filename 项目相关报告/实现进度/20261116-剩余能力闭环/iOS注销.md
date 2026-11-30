@@ -15,7 +15,7 @@
 
 ## <span id="前言">前言</span>
 
-2026-11-17，本轮新增[注销服务](../../../代码/前端/iOS/JobsIM/Services/IMAccountDeletionService/IMAccountDeletionService.swift)、[文件清理](../../../代码/前端/iOS/JobsIM/Services/IMAccountDeletionService/IMAccountDeletionFiles.swift)及[原生表单](../../../代码/前端/iOS/JobsIM/UI/IMAccountDeletionVC/IMAccountDeletionVC.swift)，与现有设置和认证页接线。本报告分清源码、编译、模拟器本地执行与真实网络，不把局部通过称完整第一阶段验收。
+2026-11-17，本轮新增[注销服务](../../../代码/项目代码/前端/iOS/JobsIM/Services/IMAccountDeletionService/IMAccountDeletionService.swift)、[文件清理](../../../代码/项目代码/前端/iOS/JobsIM/Services/IMAccountDeletionService/IMAccountDeletionFiles.swift)及[原生表单](../../../代码/项目代码/前端/iOS/JobsIM/UI/IMAccountDeletionVC/IMAccountDeletionVC.swift)，与现有设置和认证页接线。本报告分清源码、编译、模拟器本地执行与真实网络，不把局部通过称完整第一阶段验收。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、入口与责任 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -26,7 +26,7 @@
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、本机清理与门禁 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-[自有存储](../../../代码/前端/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift)新增明确账号归属登记、不可逆本地拒绝事实与私有导出暂存归属。服务端completed先耐久，再对精确profile／deployment／user所有已登记epoch和设备命名空间清理；消息、Outbox、同步页／原引用／资格、头像原单、私有媒体缓存和登记的导出暂存一并处理。外部Files已保存文件、别账号、别profile和Demo不动。
+[自有存储](../../../代码/项目代码/前端/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift)新增明确账号归属登记、不可逆本地拒绝事实与私有导出暂存归属。服务端completed先耐久，再对精确profile／deployment／user所有已登记epoch和设备命名空间清理；消息、Outbox、同步页／原引用／资格、头像原单、私有媒体缓存和登记的导出暂存一并处理。外部Files已保存文件、别账号、别profile和Demo不动。
 
 清理失败保留completed原责任与本地拒绝事实，启动／连接／页面重载继续，不以失败清理恢复业务；SQLite安全删除与WAL截断失败不标本机完成。秘密存储清理只匹配该账号；迟到认证在写Keychain前再次检查拒绝事实，已清理命名空间拒读拒写。早期无部署字段的合法旧namespace还按精确已登记key拒绝；此最后一项增强已进入[78项新候选](./iOS改密/注销群控78结果及冻结.json)，0失败／跳过，输入逐字节一致；77原件保留，不追认旧结果。
 

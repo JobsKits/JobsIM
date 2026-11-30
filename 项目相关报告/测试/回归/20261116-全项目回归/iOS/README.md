@@ -1,6 +1,6 @@
 # JobsIM · iOS 当前源码回归
 
-![JobsIM](../../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 
@@ -44,6 +44,6 @@ Release 配置曾作诊断探测：Xcode 27.2 不支持 `-dry-run`，该命令�
 
 原始输入见[首次输入 SHA](./输入SHA256.json)，主题修正输入见[修正输入 SHA](./主题修正输入SHA256.json)；结果包与截图保持原件。模拟器仅用于本轮测试，结束核对为 Shutdown，不删除其数据。
 
-[返回全项目回归](../README.md) · [返回 iOS 工程](../../../../../代码/前端/iOS/README.md)
+[返回全项目回归](../README.md) · [返回 iOS 工程](../../../../../代码/项目代码/前端/iOS/README.md)
 
 <a id="🔚" href="#前言">返回前言</a>

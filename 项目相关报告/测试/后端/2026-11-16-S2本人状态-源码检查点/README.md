@@ -87,7 +87,7 @@
 
 GET 隐式匹配的 HEAD、框架生成的 404／405、网关转发前缀、静态 Web 文件、内部 `/internal/` RPC、未挂函数不另计。schema1／schema2 使用相同的 7 条 `/api/sync/` method/path，以 body/query/manifest 协商协议流；schema2 不增加 HTTP 子路由。本人状态入口另增上述 10 条普通注册，不能将分支数量再加到路由数。
 
-生产 [**Go**](https://go.dev/) 源码为 **69 份**：递归统计 `代码/后端/Go` 中自有 `*.go`，含两个 `cmd` 入口，排除 `*_test.go`、供应商及构建目录。固定 57 的源清单是 56 份；其普通接口 **69 条**仍为历史实测口径，不能与当前源码文件数混用。
+生产 [**Go**](https://go.dev/) 源码为 **69 份**：递归统计 `代码/项目代码/后端/Go` 中自有 `*.go`，含两个 `cmd` 入口，排除 `*_test.go`、供应商及构建目录。固定 57 的源清单是 56 份；其普通接口 **69 条**仍为历史实测口径，不能与当前源码文件数混用。
 
 角色为 `identity→auth`、`directory`、`conversation`、`message`、`media`、`control`、`journal`、`governance`、`sync` 共 **9 个 owner**，加 `gateway` 为 **10 个逻辑 HTTP 单元**。`--role all` 在同一 `jobsimd` 进程启动这些 listener，不能据此写成 10 个独立进程；逐角色部署的进程数另看实际部署。同步事件来源为 schema1 的 4 个 owner，以及 schema2 加上 `sync` 的 5 个，均不改变 9 owner 角色总数。
 

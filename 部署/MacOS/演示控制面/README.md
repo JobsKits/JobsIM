@@ -17,7 +17,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-当前 Mac 为 iPhone 提供一个独立的原生演示实例。入口为[启动演示控制面](./【MacOS】启动演示控制面.command/【MacOS】启动演示控制面.command)，实现源码为 [Go 控制器](../../../代码/后端/Go/cmd/jobsimdemo/main.go)。完整项目目录可移动，入口从自身位置解析依赖；生成的控制器产品保存在本目录 `Products/`，独立运行数据从当前用户系统目录解析，不固化开发机路径。
+当前 Mac 为 iPhone 提供一个独立的原生演示实例。入口为[启动演示控制面](./【MacOS】启动演示控制面.command/【MacOS】启动演示控制面.command)，实现源码为 [Go 控制器](../../../代码/项目代码/后端/Go/cmd/jobsimdemo/main.go)。完整项目目录可移动，入口从自身位置解析依赖；生成的控制器产品保存在本目录 `Products/`，独立运行数据从当前用户系统目录解析，不固化开发机路径。
 
 ## 一、<span id="usage">使用</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -30,7 +30,7 @@
 
 固定实例位于用户应用支持目录 `JobsIM/Demo/NativeDemo-v1/`，控制面19544、业务 HTTPS19543只绑定明确的本机私有 LAN IPv4；业务 PG19545、物理独立 journal PG19546、NATS19547及角色19560～19568使用各自归属。原9443实例不参与此流程。NATS按既有最低资源合同配置512MiB磁盘与32MiB内存，重型准备保留4GiB宿主空间。
 
-控制面和业务使用同一专属 CA，证书含实际 IP SAN，客户端核对 CA 指纹、证书链、主机名和 bootstrap 部署身份。公开描述生成至 `代码/前端/iOS/JobsIM/Resource/DemoHost/demo-host.json`，仅包含 controllerURL、CA公钥证书、SHA256及demo标记；没有密码、私钥或数据路径。该文件和 `Products/` 是本机生成物，不作为通用静态配置提交。换机须在目标 Mac 准备并重新配对，地址／CA改变时拒绝静默覆盖原信任。
+控制面和业务使用同一专属 CA，证书含实际 IP SAN，客户端核对 CA 指纹、证书链、主机名和 bootstrap 部署身份。公开描述生成至 `代码/项目代码/前端/iOS/JobsIM/Resource/DemoHost/demo-host.json`，仅包含 controllerURL、CA公钥证书、SHA256及demo标记；没有密码、私钥或数据路径。该文件和 `Products/` 是本机生成物，不作为通用静态配置提交。换机须在目标 Mac 准备并重新配对，地址／CA改变时拒绝静默覆盖原信任。
 
 ## 三、<span id="protocol">固定控制接口</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

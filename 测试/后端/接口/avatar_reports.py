@@ -4,6 +4,7 @@ Creates named test accounts only. An optional private administrator fixture adds
 step-up governance checks without printing credentials or authenticator codes.
 """
 import argparse,base64,concurrent.futures,hashlib,hmac,json,os,pathlib,secrets,ssl,struct,subprocess,time,urllib.error,urllib.request,uuid,zlib
+import threading
 
 parser=argparse.ArgumentParser();parser.add_argument('--environment-file',required=True);parser.add_argument('--admin-fixture');parser.add_argument('--video-fixture');args=parser.parse_args()
 info=json.loads(pathlib.Path(args.environment_file).read_text());base=info['serverURL'];ctx=ssl.create_default_context(cafile=info['caPath']);checks=0;tokens=[]
@@ -29,11 +30,87 @@ def binary(path,token,expect=200):
 def png(rgb):
  def chunk(kind,data):return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
  return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',200,100,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(b'\0'+bytes(rgb)*200 for _ in range(100))))+chunk(b'IEND',b'')
-def upload(token,image,version,operation=None,expect=200):
+def avatar_multipart(image,version,operation):
  boundary='JobsIMAvatar'+secrets.token_hex(12);operation=operation or str(uuid.uuid4())
  fields=b''.join(b'--'+boundary.encode()+b'\r\nContent-Disposition: form-data; name="'+name.encode()+b'"\r\n\r\n'+value.encode()+b'\r\n' for name,value in [('requestId',operation),('expectedVersion',version)])
  raw=fields+b'--'+boundary.encode()+b'\r\nContent-Disposition: form-data; name="file"; filename="static.png"\r\nContent-Type: image/png\r\n\r\n'+image+b'\r\n--'+boundary.encode()+b'--\r\n'
- return call('POST','/api/me/avatar',token=token,raw=raw,headers={'Content-Type':'multipart/form-data; boundary='+boundary},expect=expect)
+ return raw, {'Content-Type':'multipart/form-data; boundary='+boundary}
+def upload(token,image,version,operation=None,expect=200):
+ raw,headers=avatar_multipart(image,version,operation)
+ return call('POST','/api/me/avatar',token=token,raw=raw,headers=headers,expect=expect)
+def upload_with_paused_body(token,image,version,operation,sending,release):
+ raw,headers=avatar_multipart(image,version,operation)
+ def chunks():
+  split=len(raw)//2
+  yield raw[:split]
+  sending.set()
+  assert release.wait(10),'Timed out waiting to finish the synthetic upload'
+  yield raw[split:]
+ return call('POST','/api/me/avatar',token=token,raw=chunks(),headers=headers,expect=409)
+def upload_report_evidence(session,name,data,expected_status=200):
+ boundary='JobsIMReport'+secrets.token_hex(12)
+ fields={
+  'requestId':str(uuid.uuid4()),
+  'userId':session['user']['id'],
+  'deviceId':session['deviceId'],
+  'familyId':session['familyId'],
+  'restoreEpoch':session['restoreEpoch'],
+  'name':name,
+  'size':str(len(data)),
+  'sha256':hashlib.sha256(data).hexdigest(),
+ }
+ raw=bytearray()
+ for key,value in fields.items():
+  raw.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+ raw.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{name}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode())
+ raw.extend(data)
+ raw.extend(f'\r\n--{boundary}--\r\n'.encode())
+ token=session['token']
+ result=call('POST','/api/reports/evidence',token=token,raw=bytes(raw),
+  headers={'Content-Type':'multipart/form-data; boundary='+boundary},expect=expected_status)
+ if expected_status==200:
+  assert result['uploadState']=='committed' and result['sha256']==fields['sha256']
+  assert call('POST','/api/reports/evidence/upload-results',fields,token)==result
+ return result
+def mixed_report_evidence(owner,other,video):
+ # Complete GIF89a with two independent red and blue frames.
+ animated=base64.b64decode('R0lGODlhAgACAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACAAAACwAAAAAAgACAID/AAAAAP8CAoRRACH5BAAIAAAALAAAAAACAAIAgP8AAAAA/wICjFMAOw==')
+ evidence_path='/api/reports/evidence'
+ token=owner['token']
+ other_token=other['token']
+ caps=call('GET',evidence_path+'/capabilities',token=token)
+ assert caps['maxImageBytes']==str(20<<20) and caps['maxVideoBytes']==str(64<<20)
+ materials=[
+  ('static.png','image/png',png((20,45,100))),
+  ('animation.gif','image/gif',animated),
+  ('movie.mp4','video/mp4',video),
+ ]
+ originals={}
+ for name,mime,data in materials:
+  created=upload_report_evidence(owner,name,data)
+  object_id=created['id']
+  assert created['contentType']==mime and created['url']==evidence_path+'/'+object_id
+  assert binary(created['url'],token)==(data,mime)
+  binary(created['url'],other_token,404)
+  binary('/api/media/'+object_id,token,404)
+  originals[object_id]=(data,mime)
+ rejected=upload_report_evidence(owner,'truncated.gif',animated[:-1],400)
+ assert rejected['error']['code']=='INVALID_GIF'
+ payload={'targetType':'user','targetId':other['user']['id'],'reason':'Selected static, animated and video evidence',
+  'requestId':str(uuid.uuid4()),'evidenceIds':list(originals)}
+ report=call('POST','/api/reports',payload,token)
+ assert call('POST','/api/reports',payload,token)==report
+ report_path='/api/reports/'+report['id']
+ items=call('GET',report_path,token=token)['evidence']
+ assert len(items)==len(materials)
+ for item in items:
+  data,mime=originals[item['id']]
+  assert item['available'] and item['contentType']==mime and item['sha256']==hashlib.sha256(data).hexdigest()
+  assert binary(item['url'],token)==(data,mime)
+ call('GET',report_path,token=other_token,expect=404)
+ stolen=dict(payload,targetId=owner['user']['id'],requestId=str(uuid.uuid4()))
+ call('POST','/api/reports',stolen,other_token,404)
+ return report['id'],originals
 def jpeg_size(data):
  assert data[:2]==b'\xff\xd8';p=2
  while p+4<=len(data):
@@ -98,12 +175,34 @@ try:
  history=call('GET',history_path,token=at)['items']
  assert [item['id'] for item in history]==[second_id] and not history[0]['current']
  binary(parallel[0]['user']['avatarURL'],at,404)
+ mixed_evidence=None
  if args.video_fixture:
   video=pathlib.Path(args.video_fixture).read_bytes();poster=png((30,60,200));prefix=b'JIMV1'+struct.pack('>I',len(poster))+poster
   version=call('GET','/api/me',token=at)['profileVersion']
   assert b'vide' in video
   upload(at,prefix+video.replace(b'vide',b'soun',1),version,expect=400)
-  moving=upload(at,prefix+video,version);assert moving['current']
+  video_operation=str(uuid.uuid4())
+  sending,release=threading.Event(),threading.Event()
+  latest_name='Renamed while avatar was uploading'
+  with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+   paused=pool.submit(upload_with_paused_body,at,prefix+video,version,video_operation,sending,release)
+   try:
+    assert sending.wait(4),'The synthetic avatar upload did not begin'
+    time.sleep(.2)
+    location=pool.submit(call,'PUT','/api/me/location',{'region':'Chengdu','latitudeTenths':307,'longitudeTenths':1041},at)
+    renamed=pool.submit(call,'PATCH','/api/me',{'displayName':latest_name},at)
+    assert renamed.result(timeout=5)['displayName']==latest_name
+    assert location.result(timeout=5)=={'enabled':True,'region':'Chengdu'}
+    current=call('GET','/api/me',token=at)
+    assert current['displayName']==latest_name and current['profileVersion']!=version
+   finally:
+    release.set()
+   assert paused.result(timeout=10)['error']['code']=='VERSION_CONFLICT'
+  call('GET','/api/me/avatar/operations/'+video_operation,token=at,expect=404)
+  moving=upload(at,prefix+video,current['profileVersion'],video_operation)
+  assert moving['current'] and moving['user']['displayName']==latest_name
+  assert upload(at,prefix+video,current['profileVersion'],video_operation)['result']==moving['result']
+  assert call('GET','/api/me/location',token=at)=={'enabled':True,'region':'Chengdu'}
   avatar=moving['user'];movie_id=moving['result']['avatarId']
   assert binary(avatar['avatarURL'],at)==(video,'video/mp4')
   assert jpeg_size(binary(avatar['avatarThumbnailURL'],at)[0])==(128,128)
@@ -112,6 +211,7 @@ try:
   binary(avatar['avatarURL'],ct,404)
   assert call('DELETE',history_path+'/'+movie_id,token=at)=={'deleted':True}
   binary(avatar['avatarURL'],at,404)
+  mixed_evidence=mixed_report_evidence(a,c,video)
  # Report only a currently authorized live source. No chat body is copied into the governance record.
  msg=call('POST','/api/conversations/'+group['id']+'/messages',{'clientMsgId':str(uuid.uuid4()),'type':'text','text':'explicit selected source','restoreEpoch':boot['restoreEpoch'],'sendAdmission':group['sendAdmission']},at)
  report_body={'targetType':'message','targetId':msg['id'],'reason':'User-selected report reason','requestId':str(uuid.uuid4())};report=call('POST','/api/reports',report_body,ct);assert call('POST','/api/reports',report_body,ct)['id']==report['id']
@@ -130,11 +230,18 @@ try:
    last=max(last+1,int(time.time())//30);digest=hmac.new(secret,struct.pack('>Q',last),hashlib.sha1).digest();offset=digest[-1]&15;return f'{(struct.unpack(">I",digest[offset:offset+4])[0]&0x7fffffff)%1000000:06d}'
   session=call('POST','/api/auth/login',{'username':admin['username'],'password':admin['password'],'requestId':str(uuid.uuid4()),'deviceName':'report-admin-regression','otp':next_code()});token=session['token'];tokens.append(token)
   visible=call('GET','/api/admin/reports',token=token);assert any(x['id']==report['id'] for x in visible['items']) and visible['includesChatBodies'] is False
+  if mixed_evidence:
+   report_id,originals=mixed_evidence
+   official=call('GET','/api/admin/reports/'+report_id,token=token)['evidence']
+   assert len(official)==len(originals)
+   for item in official:
+    binary('/api/reports/evidence/'+item['id'],token,404)
+    assert binary(item['url'],token)==originals[item['id']]
   request=str(uuid.uuid4());payload={'state':'reviewed','reason':'Isolated review audit','expectedVersion':report['version']};proof=call('POST','/api/auth/step-up',{'action':'report.resolve','targetId':report['id'],'requestId':request,'otp':next_code(),'payload':payload},token);mutation=dict(payload,requestId=request,stepUpId=proof['authorizationId'])
   call('PATCH','/api/admin/reports/'+report['id'],dict(mutation,state='dismissed'),token,403)
   changed=call('PATCH','/api/admin/reports/'+report['id'],mutation,token);assert changed['state']=='reviewed' and changed['version']!='1';assert call('PATCH','/api/admin/reports/'+report['id'],mutation,token)==changed
   record=call('GET','/api/admin/report-operations/'+request,token=token);assert record['state']=='completed' and record['result']==changed;admin_checked=True
- report={'status':'passed','httpAssertions':checks,'canonicalJPEGOutputs':True,'avatarACL':True,'avatarOriginalResultSurvivesReplacement':True,'ownerOnlyAvatarHistoryAndDelete':True,'invalidImagePreservesOldAvatar':True,'chatMediaCannotBypassAvatarACL':True,'reportSourceAuthorization':True,'reportsDoNotCopyChatBodies':True,'adminStepUpGovernance':admin_checked,'scope':'avatar and minimal report integration only; evidence uploads, appeals, group avatars and full I remain unaccepted'}
+ report={'status':'passed','httpAssertions':checks,'canonicalJPEGOutputs':True,'avatarACL':True,'avatarOriginalResultSurvivesReplacement':True,'ownerOnlyAvatarHistoryAndDelete':True,'invalidImagePreservesOldAvatar':True,'chatMediaCannotBypassAvatarACL':True,'reportSourceAuthorization':True,'reportsDoNotCopyChatBodies':True,'mixedReportEvidenceOriginalBytesAndOwnerScope':mixed_evidence is not None,'adminStepUpGovernance':admin_checked,'scope':'avatar and selected report integration only; appeals, group avatars and full I remain unaccepted'}
  print(json.dumps(report))
 finally:
  for token in tokens:

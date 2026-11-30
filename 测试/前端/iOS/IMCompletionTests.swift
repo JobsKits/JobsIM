@@ -7,6 +7,7 @@
 
 import AVFoundation
 import CryptoKit
+import JobsContactIndex
 import JobsIMCore
 import JobsIMStorage
 import JobsIMTransport
@@ -283,6 +284,30 @@ final class IMCompletionTests: XCTestCase {
         IMMediaCache.purge(messageID: message["id"].text, namespace: ns)
         XCTAssertFalse(FileManager.default.fileExists(atPath: online.path))
     }
+    func testContactPlaceholderColorUsesNormalizedUsername() throws {
+        let contact = IMJSON.object([
+            "id": .string(UUID().uuidString),
+            "username": .string(" ＪＯＢＳＧＯ "),
+            "displayName": .string("陈羽"),
+        ])
+        let view = IMAvatarView.make()
+        view.show(contact, showsContactInitial: true)
+
+        let imageView = try XCTUnwrap(view.subviews.compactMap { $0 as? UIImageView }.first)
+        let label = try XCTUnwrap(view.subviews.compactMap { $0 as? UILabel }.first)
+        XCTAssertEqual(label.text, "陈")
+        XCTAssertEqual(label.textColor, UIColor.white)
+        XCTAssertEqual(imageView.backgroundColor, JobsContactIndexView.avatarBackgroundColor(for: "jobsgo"))
+        XCTAssertEqual(JobsContactIndexView.avatarPaletteIndex(for: "É"),
+                       JobsContactIndexView.avatarPaletteIndex(for: "é"))
+        XCTAssertEqual(Set(["Alice Lin", "Benjamin Wu", "陈羽", "👩🏽‍💻 Studio", "123 Studio"]
+            .map { JobsContactIndexView.avatarPaletteIndex(for: $0) }).count > 2, true)
+
+        view.show(.null)
+        XCTAssertTrue(label.isHidden)
+        XCTAssertEqual(imageView.backgroundColor, UIColor.clear)
+    }
+
     func testAvatarDecodesStaticPNGAndTimedGIF() throws {
         let png = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Avatar", withExtension: "data"))
         let still = try XCTUnwrap(UIImage.makeAvatar(contentsOfFile: png.path, maxPixelSize: 120))

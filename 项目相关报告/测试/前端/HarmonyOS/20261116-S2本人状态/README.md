@@ -4,7 +4,7 @@
 
 `App-01`／`Test-01`首双HAP通过；随后仅修Index的empty draft显示及聊天列表manualUnread独立标记，最终`App-02`／`Test-02`再次通过，未扩测试矩阵，旧日志保留。每步180秒及4GiB门禁，Hvigor no-daemon／no-parallel／memory，不改SDK／第三方／全局CA／代理。旧S1 Dist在`上一S1-Dist/`，不覆盖旧报告，不把旧包追认为修后源。
 
-入口／行为／默认／持久化／生命周期见[工程局部资产表](../../../../../代码/前端/HarmonyOS/README.md#schema2本人状态)与[代码地图](../../../../../代码/前端/HarmonyOS/代码地图/README.md)。核心新增SelfProtocol／SelfState／SelfText，Index真实接线；S1→S2按旧stream事务封控制、refs、events、stages，物理UUID、namespace、Outbox与global责任保留。已注册空库不能借协议选择绕设备围栏，已有S2不能降级。
+入口／行为／默认／持久化／生命周期见[工程局部资产表](../../../../../代码/项目代码/前端/HarmonyOS/README.md#schema2本人状态)与[代码地图](../../../../../代码/项目代码/前端/HarmonyOS/代码地图/README.md)。核心新增SelfProtocol／SelfState／SelfText，Index真实接线；S1→S2按旧stream事务封控制、refs、events、stages，物理UUID、namespace、Outbox与global责任保留。已注册空库不能借协议选择绕设备围栏，已有S2不能降级。
 
 35项主机包括原修后25项：全页原字节SHA＋结构、finalvalidate／首次changes、未知零proof不挡global、原路由完整消息证明／CAS、合法普通retained与跨holder终态／cleanup、owner引用revision独立于Message.version。新10项覆盖自动S2归档／nonce保护；本人projection及对象version；RFC3339 offset；默认空draft／剔临时许可及拒quote；真实SelfState prepared原body与server UUID／completed纯查current；完成404与自动unknown零创建；本地输入及生命周期同SQLite事务CAS；旧成员代际观察拒建；十语控件与状态覆盖。HAP另编译旧32＋5 S2纯规则方法，不等于37项执行通过。
 

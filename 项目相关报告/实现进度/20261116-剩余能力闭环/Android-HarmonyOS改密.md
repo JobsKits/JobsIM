@@ -22,7 +22,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-2026-11-17 落地[本人主动改密协议](../../../代码/后端/Go/接口契约/README.md#own-password-change)的两端原生入口。这里交付实际页面、原责任服务、持久化与旧家族围栏；设备、真实 HTTPS 与全项目剩余能力分别验收，不能把本切片写成全部 I 完成。前一轮回归中的“两个原生端没有改密接线”属于当时范围，本报告记录当前源码与独立证据。
+2026-11-17 落地[本人主动改密协议](../../../代码/项目代码/后端/Go/接口契约/README.md#own-password-change)的两端原生入口。这里交付实际页面、原责任服务、持久化与旧家族围栏；设备、真实 HTTPS 与全项目剩余能力分别验收，不能把本切片写成全部 I 完成。前一轮回归中的“两个原生端没有改密接线”属于当时范围，本报告记录当前源码与独立证据。
 
 冻结源码、构建日志、测试 XML／原始输出、独立安装包及 SHA256 见[改密证据目录](./Android-HarmonyOS改密证据/)。旧 Dist 与原回归报告不覆盖，没有安装工具、清理环境、使用实际用户账号或提交／推送。
 
@@ -46,8 +46,8 @@
 
 | 端 | 源码与持久化 |
 | --- | --- |
-| [**Android**](https://developer.android.com/) | [OwnPassword](../../../代码/前端/Android/app/src/main/java/com/jobs/im/OwnPassword.kt)负责输入／结果校验、Room `sync_records` 原责任CAS、匿名查询与明确重试；[原生页](../../../代码/前端/Android/app/src/main/java/com/jobs/im/OwnPasswordScreen.kt)使用Compose Dialog／安全密码键盘；[十语](../../../代码/前端/Android/app/src/main/java/com/jobs/im/OwnPasswordText.kt)。`ChatModel`的普通API／轮询及SessionCoordinator捕获owner包含改密暂停，restore先读原责任；changed旧family不恢复成普通登录 |
-| [**HarmonyOS**](https://developer.huawei.com/consumer/cn/) | [PasswordChange](../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordChange.ets)是平台中立协议服务；[PasswordStore](../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordStore.ets)在原RDB内保存非秘密责任，原责任与auth scope的family暂停marker在同一事务提交；[PasswordText](../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordText.ets)及`Index.passwordPage`接原生页面。`AuthCoordinator.before／refresh／restore`检查持久marker，旧晚到业务结果也因stamp变化被拒绝 |
+| [**Android**](https://developer.android.com/) | [OwnPassword](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/OwnPassword.kt)负责输入／结果校验、Room `sync_records` 原责任CAS、匿名查询与明确重试；[原生页](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/OwnPasswordScreen.kt)使用Compose Dialog／安全密码键盘；[十语](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/OwnPasswordText.kt)。`ChatModel`的普通API／轮询及SessionCoordinator捕获owner包含改密暂停，restore先读原责任；changed旧family不恢复成普通登录 |
+| [**HarmonyOS**](https://developer.huawei.com/consumer/cn/) | [PasswordChange](../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordChange.ets)是平台中立协议服务；[PasswordStore](../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordStore.ets)在原RDB内保存非秘密责任，原责任与auth scope的family暂停marker在同一事务提交；[PasswordText](../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordText.ets)及`Index.passwordPage`接原生页面。`AuthCoordinator.before／refresh／restore`检查持久marker，旧晚到业务结果也因stamp变化被拒绝 |
 
 两端信任仍由已有实例档案与CA策略承接，不改变系统CA、全局代理或正式认证合同；改密原结果不通过普通会自动刷新／重新认证的业务客户端发送。第一次准备与后续查询不互相借用新family。
 

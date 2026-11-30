@@ -1,6 +1,6 @@
 # <span id="前言">CLI 权威快照与增量：源码检查点</span>
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -27,13 +27,13 @@
 
 | 入口 | 当前源码行为／默认值 | 位置 |
 | --- | --- | --- |
-| `sync`／`sync 会话ID` | schema1；无责任先核实时 authoritative_sync／sync_jetstream；责任耐久后缺能力不回旧轮询 | [sync_engine.go](../../../../代码/前端/CLI/cmd/jobsim/sync_engine.go) |
+| `sync`／`sync 会话ID` | schema1；无责任先核实时 authoritative_sync／sync_jetstream；责任耐久后缺能力不回旧轮询 | [sync_engine.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/sync_engine.go) |
 | `conversations`／`history 会话ID` | 能力启用后走权威库；全局串行 sync，旧 history cursor 不冒充 stream cursor | 同上 |
 | `sync-status` | 仅本地绑定／位置／限制，无 HTTP；qualifiedAck、afterReceipt false | 同上 |
-| `local-history 会话ID` | 明确只读、只限同来源同 epoch 曾验证且 hash 相等的普通副本；不授予云端／媒体访问 | [sync_store.go](../../../../代码/前端/CLI/cmd/jobsim/sync_store.go) |
-| `reconcile`／自动 sync 查单 | 只读原会话路由＋原完整 body；完整 DTO／本人 CID／conv＋原 hash CAS 才确认 | [local.go](../../../../代码/前端/CLI/cmd/jobsim/local.go) |
+| `local-history 会话ID` | 明确只读、只限同来源同 epoch 曾验证且 hash 相等的普通副本；不授予云端／媒体访问 | [sync_store.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/sync_store.go) |
+| `reconcile`／自动 sync 查单 | 只读原会话路由＋原完整 body；完整 DTO／本人 CID／conv＋原 hash CAS 才确认 | [local.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/local.go) |
 | `retry` | 用户明确动作先只读查；仅 404、未冻结及当前保护均有效可重投原 ID／body／资格；不补新 proof | 同上 |
-| HTTP 业务响应 | 精确 route／过滤条件绑定后才接受 deleted global；guard 防迟到；401／epoch／实例异常退休原身份 | [auth.go](../../../../代码/前端/CLI/cmd/jobsim/auth.go) |
+| HTTP 业务响应 | 精确 route／过滤条件绑定后才接受 deleted global；guard 防迟到；401／epoch／实例异常退休原身份 | [auth.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/auth.go) |
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、持久化与生命周期</span><!-- jobs-toc:heading-end -->
 

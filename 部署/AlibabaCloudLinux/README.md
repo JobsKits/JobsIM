@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM · AlibabaCloudLinux 原生部署与反部署</span>
 
-![JobsIM](../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -26,6 +26,7 @@
 | --- | --- |
 | [双击部署](./双击部署（快捷入口）.desktop) | 图形终端打开后回车授权，fzf选择本地调试或正式上线 |
 | [双击反部署](./双击反部署（快捷入口）.desktop) | fzf先选实例模式，再选仅停保留或资源清理 |
+| [数据库数据归零](./数据库数据归零.sh) | 终端执行，默认先备份到桌面，再清空本地受管调试实例的业务数据。[操作与数据范围](../README.md#database-reset) |
 | [Deployment](./Deployment/README.md) | `menu / run / check / plan / status / stop / backup` |
 | [Undeployment](./Undeployment/README.md) | 真正的原点清理、备份默认／清零、检查点与受保护保留项 |
 | [代码地图](./代码地图/README.md) | 资源归属、工具、进程、TLS、二维码与恢复定位 |
@@ -90,7 +91,7 @@ Quick公开描述使用真实公网URL与`tlsTrust=system`；`originCaSha256`只
 
 ## <span id="jobs-toc-heading-5" data-jobs-toc="v2">五、反部署、备份与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-反部署首先选择仅停止保留或进入清理。进入清理后fzf默认“数据库数据备份”，也可明确选清零；最终准确范围需独立回车，任何非空、EOF、空选或Esc取消，`--yes`不旁路。备份在全部匹配服务冷停后覆盖两个PG冷态目录、业务／附件、TLS及匹配秘密，CMS AES256-GCM归档外置，校验恢复钥匹配并实际解密逐文件比对；失败或确认后的源内容变化保留源与原备份，不静默重备份后继续删。broker清单必须生成并在解密副本逐字核对；任何步骤失败均沿调用条件链返回。运维逻辑备份另验全部八域dump的pg_restore清单，并从CMS实际解密出broker清单和八dump逐项比对；与反部署完整冷态目录备份分别记录。冷备份有效不等于受控恢复演练；journal不可随业务回滚。
+反部署首先选择仅停止保留或进入清理。范围确认后按回车进入[共用归零流程](../README.md#database-reset)，输入任意字符再回车跳过。已有实例的部署方向相反，回车跳过，输入字符进入归零。新清理计划保留 MainDatabase 和 Application，只撤回原点登记的运行资源。旧断点沿已确认的数据策略继续，若原计划包含冷备份，仍须核对 broker 清单、恢复钥和解密内容。业务逻辑备份继续验证八域 dump 与 CMS 内容。独立 journal 保留。
 
 只对created清单资源以原身份／内容快照逐文件unlink及逐目录rmdir；遇软链接、硬链接、挂载边界、未知对象、身份／权限改变或并发写入拒绝清理。检查点记录原计划、数据策略和已尝试项，中断只能沿原计划核对重试。**JournalDatabase、Secrets、TLS、owner及Application／instance.json默认保留**，与已有备份／恢复钥、共享SDK、源码同样不由普通清零销毁；有保留项时返回未完全还原状态，禁止把原state直接初始化成新身份。销毁受保护资料须另行明确授权。
 

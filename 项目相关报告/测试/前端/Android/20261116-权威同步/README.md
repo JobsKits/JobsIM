@@ -38,8 +38,8 @@
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、源码与下一验证</span><!-- jobs-toc:heading-end -->
 
-- [工程入口与边界](../../../../../代码/前端/Android/README.md)、[代码地图](../../../../../代码/前端/Android/代码地图/README.md)。
-- [SyncProtocol](../../../../../代码/前端/Android/app/src/main/java/com/jobs/im/SyncProtocol.kt)、[SyncStore](../../../../../代码/前端/Android/app/src/main/java/com/jobs/im/SyncStore.kt)、[SyncEngine](../../../../../代码/前端/Android/app/src/main/java/com/jobs/im/SyncEngine.kt)、[SyncGuardApi](../../../../../代码/前端/Android/app/src/main/java/com/jobs/im/SyncGuardApi.kt)、[SyncCleanup](../../../../../代码/前端/Android/app/src/main/java/com/jobs/im/SyncCleanup.kt)。
+- [工程入口与边界](../../../../../代码/项目代码/前端/Android/README.md)、[代码地图](../../../../../代码/项目代码/前端/Android/代码地图/README.md)。
+- [SyncProtocol](../../../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/SyncProtocol.kt)、[SyncStore](../../../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/SyncStore.kt)、[SyncEngine](../../../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/SyncEngine.kt)、[SyncGuardApi](../../../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/SyncGuardApi.kt)、[SyncCleanup](../../../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/SyncCleanup.kt)。
 - [外置测试入口](../../../../../测试/前端/Android/README.md)：当前JVM10项（4新＋6旧），仪器10项（8同步＋1旧Api family＋1可靠V8迁移）；最终10项整组重跑，不把旧9＋新1重复累计。后续真实HTTPS及UI另行协调，不新下载镜像。
 
 未知Outbox没有原body查单关联，原始payload仍完整保留；不声称清除了无法关联的原始正文。

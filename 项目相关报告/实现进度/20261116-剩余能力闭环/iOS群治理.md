@@ -14,7 +14,7 @@
 
 ## <span id="前言">前言</span>
 
-2026-11-17，[群管理页](../../../代码/前端/iOS/JobsIM/UI/IMGroupGovernanceVC/IMGroupGovernanceVC.swift)与[原操作服务](../../../代码/前端/iOS/JobsIM/Services/IMGroupGovernanceService/IMGroupGovernanceService.swift)已挂应用target，群成员页进入高级群管理，设置页凭邀请码加入。原成员列表保留，新增服务端分页，不将前200名显示当全量。
+2026-11-17，[群管理页](../../../代码/项目代码/前端/iOS/JobsIM/UI/IMGroupGovernanceVC/IMGroupGovernanceVC.swift)与[原操作服务](../../../代码/项目代码/前端/iOS/JobsIM/Services/IMGroupGovernanceService/IMGroupGovernanceService.swift)已挂应用target，群成员页进入高级群管理，设置页凭邀请码加入。原成员列表保留，新增服务端分页，不将前200名显示当全量。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、行为与持久化 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

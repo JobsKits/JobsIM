@@ -1,6 +1,6 @@
 # <span id="前言">Web 附件耐久发送候选与验证</span>
 
-![JobsIM](../../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 
@@ -16,15 +16,15 @@
 
 | 入口 | 实现与生命周期 | 当前验证 |
 | --- | --- | --- |
-| [录音面板](../../../../../代码/前端/Web/Src/AudioRecorderPanel.tsx)／[控制器](../../../../../代码/前端/Web/Src/AudioRecorderController.ts) | 显式开始、停止试听／取消、明确发送；1秒～5分钟／8 MiB，迟到许可／隐藏／卸载／身份切换关track；同步双击只交接一次 | 初始16 MiB冻包22纯／19Chrome已验；本候选增量待新验 |
-| [App](../../../../../代码/前端/Web/Src/App.tsx)／[Actions](../../../../../代码/前端/Web/Src/AttachmentSendActions.ts) | 捕获原family／epoch／会话／准入／回复CV，Blob先落盘；原8字段查单，明确同nonce／bytes重试，无能力不回退非幂等上传 | 源码接通；实际新HTTP／浏览器待验 |
-| [Store](../../../../../代码/前端/Web/Src/AttachmentSendStore.ts)／[storage](../../../../../代码/前端/Web/Src/storage.ts) | 32项／64 MiB同scope，linked与原Outbox同strict tx且保Blob，接受后释放；本机取消精确冻结原队列，最终POST锁防确认后新增发送 | 新实际IDB待验 |
-| [Panel](../../../../../代码/前端/Web/Src/AttachmentSendPanel.tsx)／[十语](../../../../../代码/前端/Web/Src/AttachmentSendLabels.ts) | 默认空态／重载，原单分页、纯查／明确继续、导出、确认停止；旧family仅本机保存／清理，坏holder／repair提示清理不足；继承三主题 | 文案纯规则已验，UI待新Chrome |
-| [原责任规则](../../../../../代码/前端/Web/Src/AttachmentSendProtocol.ts) | 身份／manifest／原body／收据白名单，prepared非可用收据；物理holder键、server ID与完整user／conversation／client关联 | 27纯规则覆盖相关边界 |
-| [最小拒旧floor](../../../../../代码/前端/Web/Src/AttachmentErasureProtocol.ts) | 独立四标识事实，原单GC后仍拒旧seed；坏floor保原值＋repair，Store同tx拒写 | 纯规则已验，实际IDB待验 |
-| [Global](../../../../../代码/前端/Web/Src/GlobalMessages.ts)／[注销清理](../../../../../代码/前端/Web/Src/AccountDeletionCleanup.ts) | Root维护双cursor、先floor再清holder、坏值保Blob／精确pending；原completed同scope全epoch／device擦除与late-write门禁 | Root新纯key规则另报，本候选实际IDB待验 |
+| [录音面板](../../../../../代码/项目代码/前端/Web/Src/AudioRecorderPanel.tsx)／[控制器](../../../../../代码/项目代码/前端/Web/Src/AudioRecorderController.ts) | 显式开始、停止试听／取消、明确发送；1秒～5分钟／8 MiB，迟到许可／隐藏／卸载／身份切换关track；同步双击只交接一次 | 初始16 MiB冻包22纯／19Chrome已验；本候选增量待新验 |
+| [App](../../../../../代码/项目代码/前端/Web/Src/App.tsx)／[Actions](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendActions.ts) | 捕获原family／epoch／会话／准入／回复CV，Blob先落盘；原8字段查单，明确同nonce／bytes重试，无能力不回退非幂等上传 | 源码接通；实际新HTTP／浏览器待验 |
+| [Store](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendStore.ts)／[storage](../../../../../代码/项目代码/前端/Web/Src/storage.ts) | 32项／64 MiB同scope，linked与原Outbox同strict tx且保Blob，接受后释放；本机取消精确冻结原队列，最终POST锁防确认后新增发送 | 新实际IDB待验 |
+| [Panel](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendPanel.tsx)／[十语](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendLabels.ts) | 默认空态／重载，原单分页、纯查／明确继续、导出、确认停止；旧family仅本机保存／清理，坏holder／repair提示清理不足；继承三主题 | 文案纯规则已验，UI待新Chrome |
+| [原责任规则](../../../../../代码/项目代码/前端/Web/Src/AttachmentSendProtocol.ts) | 身份／manifest／原body／收据白名单，prepared非可用收据；物理holder键、server ID与完整user／conversation／client关联 | 27纯规则覆盖相关边界 |
+| [最小拒旧floor](../../../../../代码/项目代码/前端/Web/Src/AttachmentErasureProtocol.ts) | 独立四标识事实，原单GC后仍拒旧seed；坏floor保原值＋repair，Store同tx拒写 | 纯规则已验，实际IDB待验 |
+| [Global](../../../../../代码/项目代码/前端/Web/Src/GlobalMessages.ts)／[注销清理](../../../../../代码/项目代码/前端/Web/Src/AccountDeletionCleanup.ts) | Root维护双cursor、先floor再清holder、坏值保Blob／精确pending；原completed同scope全epoch／device擦除与late-write门禁 | Root新纯key规则另报，本候选实际IDB待验 |
 
-可移植工程／准备／运行入口见[Web README](../../../../../代码/前端/Web/README.md)，完整当前代码地图见[Web代码地图](../../../../../代码/前端/Web/代码地图/README.md)。稳定协议定义以[后端媒体上传测试说明](../../../../../测试/后端/接口/media_upload/README.md)及后端当前契约为准；当前用户运行服务未在本轮替换。
+可移植工程／准备／运行入口见[Web README](../../../../../代码/项目代码/前端/Web/README.md)，完整当前代码地图见[Web代码地图](../../../../../代码/项目代码/前端/Web/代码地图/README.md)。稳定协议定义以[后端媒体上传测试说明](../../../../../测试/后端/接口/media_upload/README.md)及后端当前契约为准；当前用户运行服务未在本轮替换。
 
 ## 三、验证入口与保留原件 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

@@ -15,7 +15,7 @@ const ts = createRequire(import.meta.url)(path.join(clt, 'sdk/default/openharmon
 const out = path.join(root, '项目相关报告/测试/前端/HarmonyOS/20261116-正式本人导出'); fs.mkdirSync(out, { recursive: true });
 const work = fs.mkdtempSync(path.join(out, 'Host-')); const hashes = {};
 for (const name of ['Models', 'SyncProtocol', 'SelfProtocol', 'ExportProtocol', 'ExportService', 'ExportStore', 'ExportFiles', 'ExportText', 'Api']) {
-  const file = path.join(root, '代码/前端/HarmonyOS/entry/src/main/ets/Data', name + '.ets'); const text = fs.readFileSync(file, 'utf8');
+  const file = path.join(root, '代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data', name + '.ets'); const text = fs.readFileSync(file, 'utf8');
   hashes[path.relative(root, file)] = crypto.createHash('sha256').update(text).digest('hex');
   const result = ts.transpileModule(text, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS }, reportDiagnostics: true, fileName: name + '.ts' });
   if ((result.diagnostics || []).some(row => row.category === ts.DiagnosticCategory.Error)) throw Error(name + ' syntax');
@@ -24,7 +24,7 @@ for (const name of ['Models', 'SyncProtocol', 'SelfProtocol', 'ExportProtocol', 
 const pure = ['Models', 'SyncProtocol', 'SelfProtocol', 'ExportProtocol', 'ExportService', 'ExportText'].map(name => path.join(work, name + '.ts'));
 const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram(pure, { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, strict: true, noEmit: true, skipLibCheck: true }));
 fs.writeFileSync(path.join(work, '类型检查.log'), diagnostics.map(row => ts.flattenDiagnosticMessageText(row.messageText, ' ')).join('\n'));
-const inputs = ['代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets', '代码/前端/HarmonyOS/entry/src/main/ets/Data/AuthCoordinator.ets', '测试/前端/HarmonyOS/OhosTest/ets/test/List.test.ets', '测试/前端/HarmonyOS/Unit/RunExport.mjs', '测试/前端/HarmonyOS/Unit/Export.test.cjs', '测试/前端/HarmonyOS/Unit/SyncSqlite.py'];
+const inputs = ['代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets', '代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/AuthCoordinator.ets', '测试/前端/HarmonyOS/OhosTest/ets/test/List.test.ets', '测试/前端/HarmonyOS/Unit/RunExport.mjs', '测试/前端/HarmonyOS/Unit/Export.test.cjs', '测试/前端/HarmonyOS/Unit/SyncSqlite.py'];
 for (const input of inputs) hashes[input] = crypto.createHash('sha256').update(fs.readFileSync(path.join(root, input))).digest('hex');
 let status = 1;
 if (!diagnostics.length) {

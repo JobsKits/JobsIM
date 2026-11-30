@@ -1,6 +1,6 @@
 # Android／HarmonyOS 逐物理库正文与对象收讫
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -30,7 +30,7 @@ Harmony当前迁移22／收讫23／同步36与注销16项host按各自冻结输�
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">不漂移的本机测量与批准</span><!-- jobs-toc:heading-end -->
 
-依据[当前合格收讫合同](../../../代码/后端/Go/接口契约/合格收讫/README.md)。独立GET receipt-context使用当前原store header，旧bootstrap／sync/device／sync/context的transport_only与false保持原义。新context分开本库qualification、服务端readiness与after-body／after-object能力；读取Profile不创建资格。
+依据[当前合格收讫合同](../../../代码/项目代码/后端/Go/接口契约/合格收讫/README.md)。独立GET receipt-context使用当前原store header，旧bootstrap／sync/device／sync/context的transport_only与false保持原义。新context分开本库qualification、服务端readiness与after-body／after-object能力；读取Profile不创建资格。
 
 探针报告只绑定profile／deployment／user／device／namespace／physical store／epoch／当前安装build和存储合同；不绑定每次sync变化的guard或family。单次动作仍核当前guard、原family和精确身份，不能借后继原请求发写。
 

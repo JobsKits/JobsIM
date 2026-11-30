@@ -16,7 +16,7 @@ const ts = require(path.join(clt, 'sdk/default/openharmony/ets/build-tools/ets-l
 const base = path.join(os.homedir(), 'Library/Application Support/JobsIM/Build/Harmony');
 fs.mkdirSync(base, { recursive: true });
 const work = fs.mkdtempSync(path.join(base, 'Authoritative-'));
-const data = path.join(root, '代码/前端/HarmonyOS/entry/src/main/ets/Data');
+const data = path.join(root, '代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data');
 const hashes = {};
 for (const name of ['NativeStorageBudget', 'Models', 'SyncProtocol', 'SelfProtocol', 'SelfState', 'SelfText', 'SyncEngine', 'SyncStore', 'SyncText', 'MigrationProtocol', 'MigrationStore', 'ReceiptCleanup']) {
   const file = path.join(data, name + '.ets');

@@ -5,8 +5,10 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import XCTest
+import ImageIO
 import UIKit
+import UniformTypeIdentifiers
+import XCTest
 
 import JobsByUIKit
 import JobsIMCore
@@ -15,6 +17,111 @@ import JobsIMTransport
 
 @MainActor
 final class IMSessionTests: XCTestCase {
+    func testChatPhotoPickerPreservesOriginalAnimatedGIF() throws {
+        let gif = try XCTUnwrap(Data(base64Encoded:
+            "R0lGODlhAQABAIAAAAAAAP///yH5BAAKAAAALAAAAAABAAEAAAICRAEAIfkEAAoAAAAsAAAAAAEAAQAAAgJMAQA7"))
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try gif.write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let selected = try XCTUnwrap(IMChatPhotoSelection.preferredType([
+            UTType.data.identifier, UTType.jpeg.identifier, UTType.gif.identifier,
+        ]))
+        XCTAssertEqual(selected, .gif)
+        let staged = try IMChatPhotoSelection.stage(source, type: selected, suggestedName: "animation")
+        defer { try? FileManager.default.removeItem(at: staged.directory) }
+        XCTAssertEqual(staged.messageType, "image")
+        XCTAssertEqual(staged.file.lastPathComponent, "animation.gif")
+        XCTAssertEqual(try Data(contentsOf: staged.file), gif)
+        let frames = try XCTUnwrap(CGImageSourceCreateWithURL(staged.file as CFURL, nil))
+        XCTAssertEqual(CGImageSourceGetCount(frames), 2)
+        XCTAssertEqual(IMChatPhotoSelection.preferredType([UTType.quickTimeMovie.identifier]), .quickTimeMovie)
+    }
+
+    func testChatMediaBubbleKeepsControlsAndPlainFileName() {
+        func views(_ view: UIView) -> [UIView] {
+            return view.isHidden ? [] : [view] + view.subviews.flatMap(views)
+        }
+        let fileName = "report-attachment.pdf"
+        let attachment = IMJSON.object([
+            "id": .string("message"), "attachmentId": .string("media"),
+            "type": .string("video"), "text": .string("photo-library-video.mov"),
+            "createdAt": .string("2026-11-29T12:00:00Z"),
+        ])
+        let cell = IMMessageCell(style: .default, reuseIdentifier: nil)
+        cell.configure(attachment, own: true)
+        let videoViews = views(cell.observableMessageView)
+        XCTAssertTrue(videoViews.contains { $0.accessibilityIdentifier == "message.video.play" })
+        XCTAssertTrue(videoViews.contains { $0.accessibilityIdentifier == "message.metadata" })
+        XCTAssertFalse(videoViews.compactMap { ($0 as? UILabel)?.text }.contains { $0.contains(attachment["text"].text) })
+        cell.configure(attachment.setting("type", .string("file")).setting("text", .string(fileName)), own: true)
+        let fileViews = views(cell.observableMessageView)
+        XCTAssertFalse(fileViews.contains { $0.accessibilityIdentifier == "message.video.play" })
+        XCTAssertTrue(fileViews.compactMap { ($0 as? UILabel)?.text }.contains { $0.contains(fileName) })
+        let legacy = attachment.setting("type", .null).setting("attachmentContentType", .string("image/gif"))
+        XCTAssertEqual(IMMessageCell.inlineMediaKind(legacy), .image)
+        XCTAssertNil(IMMessageCell.inlineMediaKind(legacy.setting("deleted", .bool(true))))
+    }
+
+    func testUploadedAvatarPosterReadsBothBundleVersionsWithoutVideoBytes() throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: source)
+        }
+        let poster = Data([0xff, 0xd8, 0xff, 0xe0])
+        for version in ["JIMV1", "JIMV2"] {
+            var bundle = Data(version.utf8) + Data([0, 0, 0, UInt8(poster.count)])
+            if version == "JIMV2" {
+                bundle.append(contentsOf: [0, 0, 0, 2])
+            }
+            bundle.append(poster)
+            bundle.append(contentsOf: [1, 2, 3, 4])
+            try bundle.write(to: source)
+            XCTAssertEqual(try IMAvatarLoader.uploadedVideoPoster(at: source), poster)
+        }
+        try (Data("JIMV1".utf8) + Data([0, 0, 0, 16]) + poster).write(to: source)
+        XCTAssertNil(try IMAvatarLoader.uploadedVideoPoster(at: source))
+    }
+
+    func testUnreservedAvatarUploadRebasesOnlyUnrelatedProfileChanges() {
+        let operation = IMJSON.object([
+            "id": .string("same-request"), "expectedVersion": .string("7"),
+            "expectedAvatarURL": .string("/api/avatars/original"),
+        ])
+        let concurrentEdit = IMJSON.object([
+            "profileVersion": .string("8"), "displayName": .string("new nickname"),
+            "avatarURL": .string("/api/avatars/original"),
+        ])
+        let retry = IMAvatarService.rebaseUnreservedUpload(operation, onto: concurrentEdit)
+        XCTAssertEqual(retry?["id"], operation["id"])
+        XCTAssertEqual(retry?["expectedVersion"], .string("8"))
+        XCTAssertNil(IMAvatarService.rebaseUnreservedUpload(
+            operation, onto: concurrentEdit.setting("avatarURL", .string("/api/avatars/new"))
+        ))
+        XCTAssertNil(IMAvatarService.rebaseUnreservedUpload(
+            operation, onto: concurrentEdit.setting("profileVersion", .string("7"))
+        ))
+        XCTAssertNil(IMAvatarService.rebaseUnreservedUpload(
+            operation.setting("expectedAvatarURL", .null), onto: concurrentEdit
+        ))
+    }
+
+    func testVideoUploadIndicatorShowsProgressAndResetsAtCompletion() {
+        let indicator = IMAvatarUploadIndicator()
+        XCTAssertTrue(indicator.isHidden)
+        indicator.show(nil)
+        XCTAssertFalse(indicator.isHidden)
+        XCTAssertNil(indicator.accessibilityValue)
+        indicator.show(0.45)
+        let first = indicator.accessibilityValue
+        XCTAssertNotNil(first)
+        indicator.show(0.2)
+        XCTAssertEqual(indicator.accessibilityValue, first)
+        indicator.hide()
+        XCTAssertTrue(indicator.isHidden)
+        indicator.show(nil)
+        XCTAssertNil(indicator.accessibilityValue)
+    }
+
     func testLogoEmptyButtonStartsTheInstalledPullRefresh() async throws {
         let table = UITableView.make()
         let refreshed = expectation(description: "The installed pull-down handler runs")

@@ -32,9 +32,9 @@
 | 入群／审批 | 设置→通过分享码入群；管理员审批列表50项分页、批准／拒绝 | 耐久仅nonce＋inviteId；重启重输同码复用原单，待审批明确区别已批准；后端独立核原issuer四代际 |
 | 原操作 | 本人操作列表，20项展开，按当前群筛选；空态与重载 | GET原nonce先查；只有原404且明确重试才POST／DELETE原body；原namespace（含device）与原family必须精确匹配；旧行缺family不补资格，仅查原结果。旧epoch只查，未知不换nonce，不把403当未创建 |
 
-Android实现为[GroupTools](../../../代码/前端/Android/app/src/main/java/com/jobs/im/GroupTools.kt)、[GroupScreen](../../../代码/前端/Android/app/src/main/java/com/jobs/im/GroupScreen.kt)、[GroupText](../../../代码/前端/Android/app/src/main/java/com/jobs/im/GroupText.kt)，通过ChatModel与现有设置／成员页接线。原责任保存同一Room的sync_records/group-operation，不加实体版本。
+Android实现为[GroupTools](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/GroupTools.kt)、[GroupScreen](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/GroupScreen.kt)、[GroupText](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/GroupText.kt)，通过ChatModel与现有设置／成员页接线。原责任保存同一Room的sync_records/group-operation，不加实体版本。
 
-HarmonyOS实现为[GroupTools](../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupTools.ets)、[GroupStore](../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupStore.ets)、[GroupText](../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupText.ets)及Index原生页；公开原责任存group_action_intents，复用LocalStore串行SQL/CAS。注销completed将该表按精确本人前缀清除，其他账户及独立注销责任保留。
+HarmonyOS实现为[GroupTools](../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupTools.ets)、[GroupStore](../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupStore.ets)、[GroupText](../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupText.ets)及Index原生页；公开原责任存group_action_intents，复用LocalStore串行SQL/CAS。注销completed将该表按精确本人前缀清除，其他账户及独立注销责任保留。
 
 两端沿既有白天／黑夜／跟随系统与十语37键，列表有完整Logo空态／重载。页面离开／后台清输入与RAM邀请；重新加载发现失去管理权限也清邀请。晚到身份／页面／family不发布结果；Harmony剪贴板回调同样检查生命周期。
 

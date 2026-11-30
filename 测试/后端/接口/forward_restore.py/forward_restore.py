@@ -101,7 +101,7 @@ def main():
     binary, ops = run / 'jobsimd', run / 'jobsimops'
     shutil.copy2(seed['binary'], binary)
     root = Path(__file__).resolve().parents[4]
-    run_private([args.go, '-C', str(root / '代码/后端/Go'), 'build', '-o', str(ops), './cmd/jobsimops'])
+    run_private([args.go, '-C', str(root / '代码/项目代码/后端/Go'), 'build', '-o', str(ops), './cmd/jobsimops'])
     pg = Path(seed['pgBin'])
     business = database_url(seed['businessURL'], 'jobsim_fwd_restore_' + suffix)
     journal = database_url(seed['journalURL'], 'jobsim_fwd_journal_' + suffix)

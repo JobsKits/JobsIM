@@ -1,6 +1,6 @@
 # JobsIM
 
-![JobsIM](./代码/前端/Web/Public/Logo.svg)
+![JobsIM](./代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -37,12 +37,14 @@ JobsIM 是面向个人和小团队的自托管即时通讯软件，目前在研�
 
 | 目录 | 内容 |
 | --- | --- |
-| [代码](./代码/README.md) | 五端与后端独立工程、接口契约和各单元代码地图 |
+| [代码](./代码/项目代码/README.md) | 五端与后端独立工程、接口契约和各单元代码地图 |
 | [测试](./测试/README.md) | 按端组织的外置测试源码与固定执行入口 |
 | [项目相关报告](./项目相关报告/README.md) | 资产盘点、各端实际证据、实现进度、项目统计及迁移校验 |
 | [五端资产盘点](./项目相关报告/资产盘点/README.md) | 功能对齐与每次 App 修改前必读，区分源码、默认行为、生命周期及实际已验 |
+
+业务源码从 [项目代码](./代码/项目代码/README.md) 进入。部署成功后，终端提供 Web 客户端、现有管理员面板的独立入口以及项目官网的访问地址。[部署访问入口](./部署/README.md#web-entries) · [官网源码](./代码/项目官网/README.md)
 | [需求](./需求/README.md) | 编码前的全部需求、架构、数据库、验收、原始xlsx和配图 |
-| [部署](./部署/README.md) | 六系统成对部署／反部署快捷入口、Deployment／Undeployment、原生双模式及原点回退 |
+| [部署](./部署/README.md) | 六系统成对部署／反部署快捷入口、Deployment／Undeployment、原生双模式及原点回退。[调试库归零](./部署/README.md#database-reset)由独立入口、部署前和反部署清理共用，使用 `fzf` 方向键选择 |
 | [当前实现状态](./项目相关报告/实现进度/README.md) | 已实现范围、未完成项与后续接续位置 |
 | [弱网收发合同](./需求/IM需求明细表.md/IM需求明细表.md#weak-network-message-contract) | 基础消息的提交、确认、掉线补齐、翻历史与端侧持久化规则 |
 
@@ -50,19 +52,25 @@ JobsIM 是面向个人和小团队的自托管即时通讯软件，目前在研�
 
 iOS 的消息列表和聊天页采用 Jobs 自有 Objective-C Demo 的布局，正式会话连接原业务数据，头像支持静态图片和 GIF。源码和验证范围见[消息 UI 与头像资产盘点](./项目相关报告/资产盘点/README.md#ios-oc-jobsim-layout)。
 
+iOS 登录历史按安装与已验证实例隔离，入口复用 Swift UIKit Demo 的用户名下拉。聊天录音居中显示并可上滑取消，多选保留工具栏，转发按操作与取消分组，气泡时间只显示时分。添加朋友空态随当前主题更新。[本轮资产盘点](./项目相关报告/资产盘点/README.md#ios-login-and-composer-refinement-20261129)
+
+iOS 冷启动使用包内朝阳山景。后端管理页可发布或撤下开屏图，客户端仅使用已完整下载并校验的图片。调试设置可对明确启用的私有实例归零，并在服务器确认后清理本机该实例的登录后数据、回到登录页。[开屏与调试归零盘点](./项目相关报告/资产盘点/README.md#ios-splash-and-debug-reset)
+
+iOS 聊天的「相册」支持三类视觉媒体并在消息内直接展示。空聊天提供占位和刷新。举报用方形媒体网格、全屏分页预览与提交确认。[聊天媒体和举报盘点](./项目相关报告/资产盘点/README.md#ios-chat-media-report-assets)
+
 ## 二、<span id="run">运行与验证</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 优先阅读[资产盘点](./项目相关报告/资产盘点/README.md)和对应工程README。可重建开发缓存与持久运行状态分开，工程只维护声明、锁和受控链接；业务数据、实例CA／密钥位于工程外的平台用户数据目录，备份另置独立持久目录；MacOS使用Application Support、Windows使用LocalApplicationData、Linux使用XDG目录，具体见各平台部署说明。正式前端使用同源HttpOnly会话，原生使用系统秘密存储，独立演示不会回放给真实用户。
 
 iOS、Android 和 HarmonyOS 的「登录设置 → 服务器连接」优先使用已存地址，其次使用本次构建带入的部署地址。两者都没有时，空白输入聚焦提供可编辑的 `http://`。提交按严格 HTTPS 验证，近期成功地址可回填草稿。六系统同 Wi-Fi 模式就绪后自动提供本轮 `connection.json` 和公开 `ca.crt` 的下载与实际文件路径。MacOS 在唯一已配对 iPhone 和 JobsIM 文件容器均可用时另尝试直传 `部署地址.json` 和 `信任证书.crt`。两份新文件读回核对后，脚本可用已有工具精确清理已确认归属的旧件。同网会话运行期间可在 iPhone 重连或 App 重装后补送资料，也可从终端菜单重试或运行 `sync-iphone`。手机在「导入部署地址」选择取得的地址 JSON，也可手动填写本轮 HTTPS 地址。地址改变后可用同一安装包导入新文件。「清除」只清空地址草稿，已保存的连接及 CA 信任保留。使用自建 CA 时另行导入并核对指纹，随后验证和确认。iOS Debug 在支持的 MacOS 局域网地址上亦可输入终端六位调试校验码，信任记录沿用完整 SHA256。Web 使用页面实际 HTTPS origin，缺失时也提供空白聚焦模板，按网站保存通过验证的地址。显式提交可打开目标站点，API 和会话保持同源。 [实例连接合同](./需求/IM需求明细表.md/IM需求明细表.md#instance-connection-contract)
 
-六系统本地调试、Web 开发与预览、CLI 连接均使用 HTTPS。首次用浏览器访问本地实例时，核对终端指纹并手动信任本实例公开 CA。 [部署及浏览器信任](./部署/README.md#local-browser-trust) · [Web 本地开发](./代码/前端/Web/README.md#local-https)
+六系统本地调试、Web 开发与预览、CLI 连接均使用 HTTPS。首次用浏览器访问本地实例时，核对终端指纹并手动信任本实例公开 CA。 [部署及浏览器信任](./部署/README.md#local-browser-trust) · [Web 本地开发](./代码/项目代码/前端/Web/README.md#local-https)
 
 AI查问题使用项目根实际`.codegraph/`，配置为`codegraph.json`；使用本机现有CodeGraph重建并核对真实符号／路径，见[机器索引说明](./项目相关报告/测试/工具/20261118-CodeGraph/README.md)。各目录原有“代码地图”README保留为人工源码导航，不能替代该索引。工程目录、终端二维码及iPhone签名交付的当前结果见[工程交付验证](./项目相关报告/测试/回归/20261118-工程交付修正/README.md)。
 
 Web已提供可运行界面；后端采用真实PostgreSQL及按域HTTP角色，开发入口可组合启动。完整平台构建、集成、恢复和第一阶段验收仍按实际测试结果更新，不把源码存在视为全部完成。支付／钱包、SDK产品化、地图、RTC与E2EE专项按需求留在后续标段。
 
-学术服务平台的宿主接入归 II-06。Web 聊天组件默认同页小窗，显式新页时由宿主导航。Flutter 通过同一接入语义使用 JobsIM 组件。服务独立部署，界面通过宿主中间件取得会话，订单协作保留在宿主。MacOS Debug 可从宿主启动独立回环 HTTPS 实例并生成合成聊天账号。正式接入由独立 JobsIM 实例配置专用账号。 [Web 接入](./代码/前端/Web/README.md#web-host-chat) · [Flutter 组件](./代码/前端/Flutter/Packages/JobsIMHostChat) · [Debug 部署](./部署/MacOS/README.md#host-chat-debug-deployment) · [服务契约](./代码/后端/Go/接口契约/README.md#host-chat-implementation) · [专项验收](./需求/IM功能验收表.md/IM功能验收表.md#host-chat-acceptance)
+学术服务平台的宿主接入归 II-06。Web 聊天组件默认同页小窗，显式新页时由宿主导航。Flutter 通过同一接入语义使用 JobsIM 组件。服务独立部署，界面通过宿主中间件取得会话，订单协作保留在宿主。MacOS Debug 可从宿主启动独立回环 HTTPS 实例并生成合成聊天账号。正式接入由独立 JobsIM 实例配置专用账号。 [Web 接入](./代码/项目代码/前端/Web/README.md#web-host-chat) · [Flutter 组件](./代码/项目代码/前端/Flutter/Packages/JobsIMHostChat) · [Debug 部署](./部署/MacOS/README.md#host-chat-debug-deployment) · [服务契约](./代码/项目代码/后端/Go/接口契约/README.md#host-chat-implementation) · [专项验收](./需求/IM功能验收表.md/IM功能验收表.md#host-chat-acceptance)
 
 当前源码与各端验证以[资产盘点](./项目相关报告/资产盘点/README.md)和[剩余能力闭环](./项目相关报告/实现进度/20261116-剩余能力闭环/README.md)为准。四图形端主动改密、注销、普通迁移及群治理已分别接线，实际范围按专项核对。服务端[稳定媒体上传](./项目相关报告/测试/后端/20261117-稳定媒体上传/README.md)有隔离PG与构建证据；[Web耐久队列](./项目相关报告/测试/前端/Web/20261117-附件耐久发送/README.md)保留原41项真实IDB证据，后续两文件收讫／查询清理增量有13收讫组、3实际IDB组及匹配当前源码的新类型／私有成品，[Android语音队列原145固定候选](./项目相关报告/实现进度/20261117-Android原生录音/README.md)通过46 JVM及双APK构建；随后迁移／收讫与真实模拟器发现的修复按当前专项封新源与新包。原生仪器、真实设备／麦克风／HTTPS与完整基础验收另列；Web旧09双tab认证失败仍未归因，固定5次绿不当修复。
 
@@ -93,6 +101,8 @@ MacOS部署菜单使用备用屏全屏重绘，退出归还原终端屏幕，Ctr
 开发、集成测试、部署实例使用各自独立数据目录与配置；测试夹具不随源码分发。正式部署采用HTTPS、独立秘密文件及按域数据库权限。自建CA需显式配置，不能关闭校验。网页离线预览执行Web环境准备及 `npm run dev`，无需先部署服务器；接口失败会保留演示，恢复后的真实响应自动覆盖真实空间。
 
 启动问题按端排查：Node缺失先检查准备脚本；HTTPS失败先核CA／SAN／端口；iOS模板缺失显式设置 `JOBS_SWIFT_TEMPLATE`；鸿蒙工具缺件按固定镜像补齐；数据库端口占用由部署入口停止并报告，不接管外部进程。
+
+iOS 的头像历史、照片来源、联系人索引和语音播放引用 Swift UIKit 模板的本地 Pod。随库 `Stability` 用例由模板工程运行。2026-11-29 通过 CocoaPods 重新解析上述 Pod 并同步规格校验值。[iOS 依赖声明](./代码/项目代码/前端/iOS/Podfile.deps) · [依赖锁](./代码/项目代码/前端/iOS/Podfile.lock)
 
 ## 五、<span id="statistics">项目统计</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -220,7 +230,7 @@ stateDiagram-v2
 | 数据 | Web IndexedDB、iOS GRDB、Android Room／BundledSQLite、鸿蒙RDB、CLI modernc SQLite；空间、账号和恢复代次隔离；完整同步／收讫资格未全量验收 |
 | 消息与治理 | 基础文本／附件、编辑撤回、回复、原引用转发、反应、置顶收藏、好友与群、结构化提及及群公告；头像、举报、账户封禁墓碑服务已实测；各端UI覆盖程度见实现进度 |
 | 端能力 | 文件／图片选择及iOS原生录音已有实测；通知为本地能力，第三方推送未接入；蓝牙、定位、扫码、NFC、生物识别、支付、钱包暂未接入 |
-| 工程 | 十语言、白天／黑夜／系统主题、字号、演示回退；没有热更新／外部崩溃收集／生产CI/CD交付声明；诊断和测试日志在各自报告目录 |
+| 工程 | 十语言、白天／黑夜／系统主题、字号、演示回退。前后端持续集成见[工作流说明](./项目相关报告/README.md#jobsim-ci)。诊断和测试日志在各自报告目录。 |
 | 后端 | 原操作幂等、版本比较、资格围栏、限流、事务交接与能力开关；正式本人导出后端已验，端侧全链路未齐；强保护／after_receipt关闭，未宣称全局分布式锁或完整链路追踪 |
 | 隐私与权限 | 真实秘密在项目外；报告不存Token；麦克风／文件／通知由用户动作申请。跨平台隐私清单及商店发布还需对应平台验收 |
 
@@ -231,10 +241,10 @@ stateDiagram-v2
 | 直接依赖 | 版本 | 来源 | 许可 | 用途／仍使用 |
 | --- | --- | --- | --- | --- |
 | pgx/v5 | 5.13.0 | 公库Go模块 | MIT | 后端PostgreSQL／是 |
-| Coder WebSocket | 1.8.15 | 公开 Go 模块 | ISC | 后端实时同步提示／是，保留[许可原文](./代码/后端/Go/第三方依赖/许可证/coder-websocket.txt) |
+| Coder WebSocket | 1.8.15 | 公开 Go 模块 | ISC | 后端实时同步提示／是，保留[许可原文](./代码/项目代码/后端/Go/第三方依赖/许可证/coder-websocket.txt) |
 | x/crypto、x/text、x/sys | 0.59.0／0.44.0／0.50.0 | Go官方公库 | BSD-3-Clause | 后端密码、文本、文件锁／是 |
 | x/term | 0.48.0 | Go官方公库 | BSD-3-Clause | CLI秘密输入／是 |
-| modernc.org/sqlite | 1.62.0 | 公库Go模块 | BSD-3-Clause及所含SQLite公共领域等，见原文 | CLI持久化／是；[含传递许可清单](./代码/前端/CLI/第三方许可/清单.json) |
+| modernc.org/sqlite | 1.62.0 | 公库Go模块 | BSD-3-Clause及所含SQLite公共领域等，见原文 | CLI持久化／是；[含传递许可清单](./代码/项目代码/前端/CLI/第三方许可/清单.json) |
 | 部署辅助 go-qrcode | v0.0.0-20200617195104-da1b6568686e | 固定Go模块与go.sum | MIT，保留[原许可](./部署/公共组件/地址二维码/LICENSE-go-qrcode.txt) | 离线二维码构建／是，不作为IM业务依赖 |
 | React、ReactDOM | 均19.3.1 | npm官方公库 | MIT | Web／是 |
 | lucide-react | 1.73.0 | npm官方公库 | ISC／部分Feather MIT | Web图标／是 |
@@ -243,7 +253,7 @@ stateDiagram-v2
 | kotlinx-coroutines-android | 1.10.2 | Kotlin公库 | Apache-2.0 | Android异步／是 |
 | iOS直接第三方Pod | 锁定版本逐项见Podfile.lock及Dependencies来源清单 | 公开上游原文只读复用 | 以各原始podspec／LICENSE为准，不用自有Apache覆盖 | GRDB、Alamofire、SnapKit等；模板附带依赖与业务直接调用区分 |
 
-完整来源／摘要与许可入口见[Web资源出处](./代码/前端/Web/Public/资源出处.md)、[iOS逐项许可清单](./代码/前端/iOS/Dependencies/ThirdPartyLicenses.json)、[Android构建声明](./代码/前端/Android/app/build.gradle.kts)、[Go许可清单](./代码/后端/Go/第三方依赖/README.md)。鸿蒙工具链及Hypium为构建／测试依赖，实际下载固定用户指定镜像；工具许可不随自有代码重新授权。
+完整来源／摘要与许可入口见[Web资源出处](./代码/项目代码/前端/Web/Public/资源出处.md)、[iOS逐项许可清单](./代码/项目代码/前端/iOS/Dependencies/ThirdPartyLicenses.json)、[Android构建声明](./代码/项目代码/前端/Android/app/build.gradle.kts)、[Go许可清单](./代码/项目代码/后端/Go/第三方依赖/README.md)。鸿蒙工具链及Hypium为构建／测试依赖，实际下载固定用户指定镜像；工具许可不随自有代码重新授权。
 
 本次未进行完整漏洞数据库扫描，不能据此声称无已知漏洞。版本显式锁定不等同永久安全；模板附带旧依赖的维护状态与最终发行最小依赖集仍需单独复核。传递许可保留原文，发现GPL／AGPL等约束时须单列处理，不能直接套用项目LICENSE。
 

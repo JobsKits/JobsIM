@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM MacOS 部署代码地图</span>
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -22,7 +22,7 @@
 | [部署快捷入口](../【MacOS】双击部署（快捷入口）.command) | 从自身位置转交Deployment，保留参数和退出码 |
 | [反部署快捷入口](../【MacOS】双击反部署（快捷入口）.command) | 从自身位置转交Undeployment，默认undeploy |
 | [部署实现](../Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command) | `initialize`、`parse_arguments`、`dispatch_action`确定真实路径、模式及只读边界；`select_im_mode`、`prepare_im_tools`处理键盘选择与官方目标/能力核验 |
-| [反部署实现](../Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command) | 独立内嵌相同生命周期，`undeploy_instance`编排仅停/清理、备份/清零及最终确认 |
+| [反部署实现](../Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command) | 独立内嵌相同生命周期，`undeploy_instance` 编排范围确认、共用归零和原点登记的运行资源撤回 |
 
 `origin_begin`、`origin_record`、`origin_load`、`origin_verify_tree` 记录并验证新建和复用资源。`origin_upgrade` 持实例锁接续可验证的旧收据。设备编号变化时同时核对部署 ID 和已登记的顶层资源。`resource_protected` 及 Application 最小身份保护保留独立恢复事实和匹配钥。`undeploy_snapshot`、`undeploy_verify_plan`、`undeploy_delete_plan` 按冷态快照逐项核对卷 UUID、inode、SHA 和目录全集。旧快照继续按原设备编号校验，`remove_instance_reference` 只处理当前实例匹配引用。
 

@@ -1,6 +1,6 @@
 # JobsIM · 当前源码回归
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -28,10 +28,10 @@
 | 问题 | 最小修改及复验 |
 | --- | --- |
 | CLI常规入口漏测 | [运行器](../../../../测试/CLI/运行测试.mjs/运行测试.mjs)由手工名单改为发现同目录普通测试文件。原13份／117方法漏掉迁移10和收讫12方法；修后15份／139方法逐名核齐，137通过、2环境跳过、0失败。[漏挂证据](./后端CLI/CLI漏挂证据.json)与[集合对账](./后端CLI/CLI顶层集合对账.json)保留原入口结果 |
-| 鸿蒙群界面翻译键缺失 | [Strings](../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Strings.ets)补齐十语成员列表，[Index](../../../../代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)复用已有未知用户文案；原认证44过／1失败，修后45过及双HAP构建通过 |
-| 后端迁移误报磁盘不足 | [磁盘探针](../../../../代码/后端/Go/deployment_disk.go)在非Windows系统明确调用系统 /bin/df，避免PATH中的同名工具被误执行；原4GiB及预算拒绝门禁保留。原真实PG回归11项507失败、伪df反例修前红均保留，修后反例及14迁移定向通过 |
-| Web身份切换出现未接住的取消异常 | [App](../../../../代码/前端/Web/Src/App.tsx)在等待认证锁的外层接住bootstrap取消，沿用既有错误处理；保留旧身份／原请求围栏 |
-| Web附件事务二次取消遮蔽原错误 | [附件存储](../../../../代码/前端/Web/Src/AttachmentSendStore.ts)仅容忍已结束事务的InvalidStateError，其他异常照常抛出，原存储失败仍拒绝。原QuotaExceededError名称及消息需完整保留；[真实浏览器门禁](../../../../测试/前端/Web/attachment-browser.cjs/attachment-browser.cjs)将非预期pageerror纳入失败条件，修前3异常退出1、修后41组通过，仅保留精确绑定的故意注入异常 |
+| 鸿蒙群界面翻译键缺失 | [Strings](../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/Strings.ets)补齐十语成员列表，[Index](../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)复用已有未知用户文案；原认证44过／1失败，修后45过及双HAP构建通过 |
+| 后端迁移误报磁盘不足 | [磁盘探针](../../../../代码/项目代码/后端/Go/deployment_disk.go)在非Windows系统明确调用系统 /bin/df，避免PATH中的同名工具被误执行；原4GiB及预算拒绝门禁保留。原真实PG回归11项507失败、伪df反例修前红均保留，修后反例及14迁移定向通过 |
+| Web身份切换出现未接住的取消异常 | [App](../../../../代码/项目代码/前端/Web/Src/App.tsx)在等待认证锁的外层接住bootstrap取消，沿用既有错误处理；保留旧身份／原请求围栏 |
+| Web附件事务二次取消遮蔽原错误 | [附件存储](../../../../代码/项目代码/前端/Web/Src/AttachmentSendStore.ts)仅容忍已结束事务的InvalidStateError，其他异常照常抛出，原存储失败仍拒绝。原QuotaExceededError名称及消息需完整保留；[真实浏览器门禁](../../../../测试/前端/Web/attachment-browser.cjs/attachment-browser.cjs)将非预期pageerror纳入失败条件，修前3异常退出1、修后41组通过，仅保留精确绑定的故意注入异常 |
 
 修复按本轮改前快照复核；不把仓库HEAD到当前的全部既有差异归为本次改动。原始失败日志与历史构建未覆盖。
 

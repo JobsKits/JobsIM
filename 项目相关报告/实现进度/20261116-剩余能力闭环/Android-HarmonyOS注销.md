@@ -24,11 +24,11 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、源码已实现 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-- Android设置→[OwnDeletionScreen](../../../代码/前端/Android/app/src/main/java/com/jobs/im/OwnDeletionScreen.kt)，鸿蒙设置→[Index.deletionPage](../../../代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)，均保留三主题、十语、明确首次／取消确认、空态／重载、20行分页及绝对冷静截止。不是演示注销；当前实例支持且当前本人登录后才能首次提交。
-- [Android协议与责任](../../../代码/前端/Android/app/src/main/java/com/jobs/im/OwnDeletion.kt)／[鸿蒙协议](../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Deletion.ets)先持久非秘密原nonce、profile／origin／deployment／user／device／family／epoch／namespace，匿名查原体，只有用户明确重试且当前能力／原epoch仍在才续跑；查404首次创建必须原家族AT，后继家族不能代发。密码、OTP、恢复码与5分钟proof仅在内存，不写Room／RDB、普通日志或无钥摘要。
+- Android设置→[OwnDeletionScreen](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/OwnDeletionScreen.kt)，鸿蒙设置→[Index.deletionPage](../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)，均保留三主题、十语、明确首次／取消确认、空态／重载、20行分页及绝对冷静截止。不是演示注销；当前实例支持且当前本人登录后才能首次提交。
+- [Android协议与责任](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/OwnDeletion.kt)／[鸿蒙协议](../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/Deletion.ets)先持久非秘密原nonce、profile／origin／deployment／user／device／family／epoch／namespace，匿名查原体，只有用户明确重试且当前能力／原epoch仍在才续跑；查404首次创建必须原家族AT，后继家族不能代发。密码、OTP、恢复码与5分钟proof仅在内存，不写Room／RDB、普通日志或无钥摘要。
 - 发送前先保存unknown并封普通API／RT；冷启动先读责任，原family未知时只留原证明核对通道。已确认请求撤本地原family，迟到响应不清后来登录者。后台／离页清空输入与敏感操作上下文；最终状态或取消不会复活旧family，正常使用重新登录。
 - 原结果、purpose=query证明及purpose=cancel证明相互区分。取消nonce在mutation前耐久保存，未知时保留同一nonce，先查原申请的cancelRequestId；取消确认冻结所见requestVersion，不悄悄刷新重基。结果强校原申请／deletionId／epoch及十进制版本单调性，拒绝替换身份。
-- [Android本地完成清理](../../../代码/前端/Android/app/src/main/java/com/jobs/im/OwnDeletionCleanup.kt)及[鸿蒙RDB清理](../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/DeletionStore.ets)仅在服务器completed后按原profile／deployment／user前缀清本人全部epoch的消息／待发／草稿／sync视图／快照／操作数据，保公共注销责任及原family暂停标记。先清有归属索引的精确附件、头像原件／缓存与导出暂存，再删索引；失败可在重启／再查询时沿completed责任重做，其他账号空间保留。
+- [Android本地完成清理](../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/OwnDeletionCleanup.kt)及[鸿蒙RDB清理](../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/DeletionStore.ets)仅在服务器completed后按原profile／deployment／user前缀清本人全部epoch的消息／待发／草稿／sync视图／快照／操作数据，保公共注销责任及原family暂停标记。先清有归属索引的精确附件、头像原件／缓存与导出暂存，再删索引；失败可在重启／再查询时沿completed责任重做，其他账号空间保留。
 - 鸿蒙导出暂存新增原namespace子目录，头像缓存逐文件登记本人归属；文件删除只接受受控应用目录的原UUID路径。外部系统保存的ZIP与用户原选文件不会由本地清理擅自删除。服务端范围见[注销后端报告](./注销后端.md)。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、实际已验 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->

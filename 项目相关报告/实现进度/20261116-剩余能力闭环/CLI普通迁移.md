@@ -50,6 +50,6 @@
 
 旧[49输入只编译检查点](./逐store收讫证据/CLI候选编译-结果.json)及首轮[133 PASS／1 FAIL／2 SKIP](./逐store收讫证据/CLI-完整候选-20261117-130619/完整本地结果.json)保留；失败为global测试夹具在合并SQL中复用位置参数，拆开Exec并增加实际messageId读回断言后，窄global及完整回归通过。未放宽生产global删除条件或零残留断言。后续134通过检查点与最终135轮分别封存，详见[逐store报告](./逐store合格收讫.md)和[最终源码／产物映射](./逐store收讫证据/最终已验源码与可执行候选-142600.json)。
 
-[返回进度](./README.md) · [后端普通迁移合同](../../../代码/后端/Go/接口契约/普通迁移/README.md)
+[返回进度](./README.md) · [后端普通迁移合同](../../../代码/项目代码/后端/Go/接口契约/普通迁移/README.md)
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

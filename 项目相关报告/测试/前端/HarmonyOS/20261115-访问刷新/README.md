@@ -1,6 +1,6 @@
 # 鸿蒙访问刷新限定验证
 
-![Jobs出品，必属精品](../../../../../代码/前端/Web/Public/Logo.svg)
+![Jobs出品，必属精品](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -48,14 +48,14 @@ JSON、文件上传／下载与头像统一经过AuthCoordinator；只有明确A
 | 当前主机合计 | [41/41，0失败／跳过](./Host-1/Results.txt)；[对应源摘要](./Host-1/SourceManifest.json) | Node18.20.1＋同镜像TypeScript；Models／Coordinator严格类型检查0诊断；未执行系统服务 |
 | 应用HAP | [Build-2](./Build-2/运行日志.txt)，63.670秒，exit0 | 真实ArkTS编译／打包，unsigned；字节码含AuthCoordinator |
 | 外置测试HAP | [TestBuild-1](./TestBuild-1/运行日志.txt)，46.394秒，exit0 | 29个Hypium方法名全部进入字节码，**未执行**；四个新增方法只调用纯AuthRules |
-| 包／源码 | [结果与产物摘要](./结果.json)、[当前源码SHA256](./源码摘要.json)、[Dist基线](../../../../../代码/前端/HarmonyOS/Dist/认证刷新基线.json) | 两包ZIP CRC完整，8个App源和外置测试源与两轮构建快照相符 |
+| 包／源码 | [结果与产物摘要](./结果.json)、[当前源码SHA256](./源码摘要.json)、[Dist基线](../../../../../代码/项目代码/前端/HarmonyOS/Dist/认证刷新基线.json) | 两包ZIP CRC完整，8个App源和外置测试源与两轮构建快照相符 |
 | HDC | [Empty](./HDC目标.txt) | 无目标、无签名安装、无设备截图／HTTPS／系统服务结果 |
 
 应用HAP SHA256：`dd7775def9b34bc78d08446e3b5bcaa5b94aae4c8d00cf08174469a45eb8bc31`。测试HAP SHA256：`986862148d6548288b7fde9013bde5cace0e1d6589a1a5f9e0fd8e115b1345b1`。正式分发位置仍是工程Dist；原两份HAP已先在用户持久Build目录归档并记录摘要，原报告／JSON／图片未覆盖。
 
 首轮[原失败日志](./Build-1/运行日志.txt)记录00303168 SDK扫描错误；[后续真实缺库](./Build-1/SDK-probe.txt)为11201001／libsec_shared.dylib。root从同一用户指定libsdl ZIP补原元数据和动态库闭包后，Build-2通过。未切换下载源、修改SDK源码、安装全局库或降低TLS；ETag／CRC／SHA是完整性依据，不声称厂商签名验证。
 
-构建保留平台API弃用、异常处理、测试资源同名与包版本格式告警，本轮未用改SDK或无关重构消除。相应源码位置见[代码地图](../../../../../代码/前端/HarmonyOS/代码地图/README.md)。
+构建保留平台API弃用、异常处理、测试资源同名与包版本格式告警，本轮未用改SDK或无关重构消除。相应源码位置见[代码地图](../../../../../代码/项目代码/前端/HarmonyOS/代码地图/README.md)。
 
 ## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、仍待验收 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

@@ -7,7 +7,7 @@ initialize() {
     SCRIPT_DIR="${${(%):-%x}:A:h}"
     PROJECT_ROOT="${SCRIPT_DIR}/../../../.."
     PROJECT_ROOT="${PROJECT_ROOT:A}"
-    HARMONY_PROJECT="${PROJECT_ROOT}/代码/前端/HarmonyOS"
+    HARMONY_PROJECT="${PROJECT_ROOT}/代码/项目代码/前端/HarmonyOS"
     REPORT_DIR="${JOBS_IM_HARMONY_REPORT_DIR:-${PROJECT_ROOT}/项目相关报告/测试/前端/HarmonyOS/$(date +%Y%m%d-%H%M%S)-$$}"
     REPORT_DIR="${REPORT_DIR:A}"
     mkdir -p "$REPORT_DIR"
@@ -81,7 +81,7 @@ function walk(dir){
     const original=fs.readFileSync(file);
     let current=original;
     if(file.includes('/ohosTest/')&&file.endsWith('.ets')){
-      current=Buffer.from(original.toString().replaceAll('../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/','../../../main/ets/'));
+      current=Buffer.from(original.toString().replaceAll('../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/','../../../main/ets/'));
       if(!original.equals(current))fs.writeFileSync(file,current);
     }
     manifest.push({file:path.relative(root,file),sourceSha256:crypto.createHash('sha256').update(original).digest('hex'),buildSha256:crypto.createHash('sha256').update(current).digest('hex')});
@@ -121,21 +121,54 @@ JS
 }
 
 choose_device() {
-    local mode="$1" target
+    local mode="$1" kind target listing selected result actual
     local -a targets
-    targets=()
     [[ -x "$HDC" ]] || { print -u2 '缺HDC；设置HDC_COMMAND或HARMONY_SDK_HOME。'; return 2; }
-    while IFS= read -r target; do [[ -n "$target" && "$target" != '[Empty]' ]] && targets+=("$target"); done < <("$HDC" list targets)
-    (( ${#targets} > 0 )) || { print -u2 '无已连接/授权目标。模拟器在DevEco启动；真机启用开发者模式和USB调试。'; return 2; }
-    if [[ -n "${HDC_TARGET:-}" ]]; then
-        [[ "${targets[(Ie)$HDC_TARGET]}" != '0' ]] || return 2
-        TARGET="$HDC_TARGET"
-    elif (( ${#targets} == 1 )); then TARGET="${targets[1]}"
-    elif [[ -t 0 ]] && command -v fzf >/dev/null; then TARGET="$(printf '%s\n' "${targets[@]}" | fzf --prompt='选择鸿蒙目标（Esc取消）> ')" || return 130
-    else print -u2 '多个目标；使用fzf选择或指定已枚举的HDC_TARGET。'; return 2
-    fi
-    local actual
-    actual="$("$HDC" -t "$TARGET" shell param get const.product.devicetype | tr -d '\r')"
+    [[ "$mode" == emulator ]] && kind='模拟器' || kind='真机'
+    while true; do
+        listing="$("$HDC" list targets)" || return $?
+        targets=()
+        while IFS= read -r target; do
+            target="${target%$'\r'}"
+            [[ -n "$target" && "$target" != '[Empty]' ]] && targets+=("$target")
+        done <<< "$listing"
+        if [[ -n "${HDC_TARGET:-}" ]]; then
+            [[ "${targets[(Ie)$HDC_TARGET]}" != 0 ]] || {
+                print -u2 -- 'HDC_TARGET 不在当前可用的设备列表中。'
+                return 2
+            }
+            TARGET="$HDC_TARGET"
+            break
+        fi
+        (( ${#targets} > 0 )) || print -u2 -- '暂无可用的鸿蒙设备。请在 DevEco Studio 启动模拟器，或为真机启用开发者模式和 USB 调试。'
+        if [[ ! -t 0 ]]; then
+            if (( ${#targets} == 1 )); then
+                TARGET="${targets[1]}"
+                break
+            fi
+            print -u2 -- '请在终端选择目标，或设置已枚举的 HDC_TARGET。'
+            return 2
+        fi
+        if ! command -v fzf >/dev/null || ! fzf --version >/dev/null 2>&1; then
+            print -u2 -- '设备选择需要可用的 fzf。请安装或修复 fzf，或设置已枚举的 HDC_TARGET。'
+            return 2
+        fi
+        result=0
+        selected="$(print -rl -- '取消本轮' "${targets[@]}" '刷新设备' | env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND fzf --no-multi --prompt="选择鸿蒙 ${kind} > " --header='回车确认；Esc / Ctrl+C 取消')" || result=$?
+        case "$result" in
+            1|130) return 130 ;;
+            0) ;;
+            *) return "$result" ;;
+        esac
+        case "$selected" in
+            ''|'取消本轮') return 130 ;;
+            '刷新设备') continue ;;
+        esac
+        [[ "${targets[(Ie)$selected]}" != 0 ]] || return 2
+        TARGET="$selected"
+        break
+    done
+    actual="$("$HDC" -t "$TARGET" shell param get const.product.devicetype | tr -d '\r')" || return $?
     print "请求模式=$mode；目标=$TARGET；设备类型=$actual"
     if [[ "$mode" == emulator && "$TARGET" != 127.0.0.1:* && "$actual" != *emulator* ]]; then print -u2 '所选目标未识别为模拟器，拒绝混记为模拟器验收。'; return 2; fi
     if [[ "$mode" == device && ( "$TARGET" == 127.0.0.1:* || "$actual" == *emulator* ) ]]; then print -u2 '所选目标为模拟器，不记真机通过。'; return 2; fi

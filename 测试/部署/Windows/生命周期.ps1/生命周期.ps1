@@ -18,6 +18,7 @@ $fixtureBase=if($IsWindows){[IO.Path]::GetTempPath()}else{Join-Path $HOME 'Libra
 $fixture=Join-Path $fixtureBase ('JobsIM-Windows-Undo-'+[Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($fixture)|Out-Null
 $results=[Collections.Generic.List[object]]::new()
+$script:Action='run';$script:HostChatCleaningUp=$false
 $script:QrTerminalPresented=$false
 $script:DeploymentProgress=$null;$script:Origin=$null;$script:Lock=$null;$script:NgrokCaShare=$false;$script:BindAddress='127.0.0.1';$script:FzfExecutable='';$script:Mode='local';$script:PublicURL='https://127.0.0.1:9443';$script:HttpsPort=9443;$script:RepoId='host-fixture';$script:ToolArch='amd64';$script:DatabaseURLs=@{};$script:Roles=@('identity','directory','conversation','message','media','control','sync','journal');$script:DataChoice='clear'
 # Explicit host shims replace only Windows SID/ACL and process probes, not resource/undo/backup decisions.
@@ -57,11 +58,40 @@ function New-FixtureState([string]$Name,[bool]$Existing=$false){
     Write-PrivateJson (Join-Path $State 'owner.json') @{project=$Repo;user='HOST-FIXTURE-SID'}
     Seal-Origin
 }
-Test-Case 'PowerShell pair parses and lifecycle bodies are identical except default action' {
+Test-Case 'PowerShell pair parses and shares lifecycle with explicit deployment-only actions' {
     $right=Get-Content -LiteralPath $other -Raw
-    Assert-True ($right.Replace("[string]`$Action = 'undeploy'","[string]`$Action = 'run'") -ceq (Get-Content -LiteralPath $source -Raw)) 'Pair bodies drifted.'
+    $left=(Get-Content -LiteralPath $source -Raw).
+        Replace("'run','host-run','stop','backup','reset-database','undeploy','help')][string]`$Action = 'run'", "'run','stop','backup','undeploy','help')][string]`$Action = 'undeploy'").
+        Replace('check|plan|status|run|host-run|stop|backup|reset-database|undeploy', 'check|plan|status|run|stop|backup|undeploy').
+        Replace('    if($Action -eq ''reset-database''){Reset-BusinessDatabases;return}'+"`n", '')
+    Assert-True ($right -ceq $left) 'Pair bodies drifted.'
     $e=$null;$t=$null;[void][Management.Automation.Language.Parser]::ParseFile($other,[ref]$t,[ref]$e)
     Assert-True (!$e.Count) 'Undeployment parser failed.'
+}
+Test-Case 'host chat allocates disjoint loopback service ports and rejects malformed layouts' {
+    $script:Services=@('identity','directory','conversation','message','media','control','sync','journal','governance')
+    $allocated = New-HostChatPortLayout @{}
+    $ports = @(Get-HostChatPorts $allocated)
+    Assert-True ($ports.Count -eq 13 -and $ports[4] -eq $allocated.roles -and $ports[12] -eq $allocated.roles+8) 'Layout does not include both PG clusters and all roles.'
+    Assert-Rejected { Get-HostChatPorts @{schema=1;https=20000;business=20000;journal=20002;broker=20003;roles=20004} }
+    Assert-Rejected { Get-HostChatPorts @{schema=1;https=20000;business=20001;journal=20002;broker=20003;roles=65530} }
+    Assert-Rejected { Get-HostChatPorts @{schema=1;https='20000';business=20001;journal=20002;broker=20003;roles=20004} }
+}
+Test-Case 'host chat receipt cleanup is bound to the published file identity' {
+    New-FixtureState 'host-chat-ready'
+    function Get-HostChatPrivateFileIdentity([string]$Path,[long]$Limit){Get-ResourceIdentity $Path}
+    $ready = Join-Path $State 'host-chat-ready.json'
+    [IO.File]::WriteAllText($ready, 'test only')
+    $script:HostChatReadyIdentity = Get-ResourceIdentity $ready
+    $saved = $ready+'.prior'
+    [IO.File]::Move($ready,$saved)
+    [IO.File]::WriteAllText($ready, 'test only')
+    Assert-Rejected { Remove-HostChatReady }
+    Assert-True (Test-Path -LiteralPath $ready -PathType Leaf) 'Replacement ready file was removed.'
+    [IO.File]::Delete($ready)
+    [IO.File]::Move($saved,$ready)
+    Remove-HostChatReady
+    Assert-True (!(Test-Path -LiteralPath $ready)) 'Exact original ready file was not removed.'
 }
 Test-Case 'clear performs an actual local inverse and retains external backup/key files' {
     New-FixtureState 'clear'

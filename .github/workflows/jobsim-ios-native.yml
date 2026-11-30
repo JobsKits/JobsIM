@@ -1,0 +1,54 @@
+name: JobsIM iOS Native CI
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    name: iOS simulator build with locked Pods
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ARM64, jobsim-ios]
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: '代码/项目代码/前端/iOS'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Prepare iOS dependencies
+        env:
+          JOBS_SWIFT_TEMPLATE: ${{ vars.JOBSIM_SWIFT_TEMPLATE }}
+        run: |
+          if [[ -z "$JOBS_SWIFT_TEMPLATE" || ! -d "$JOBS_SWIFT_TEMPLATE" ]]; then
+            echo 'Set JOBSIM_SWIFT_TEMPLATE to the locked Swift template on the runner.' >&2
+            exit 1
+          fi
+          xcode_version=$(xcodebuild -version)
+          printf '%s\n' "$xcode_version"
+          [[ "$xcode_version" == 'Xcode 27.'* ]]
+          mkdir -p Vendor
+          ruby Scripts/PrepareDependencies.rb
+      - name: Stage public certificates for the XCTest target
+        env:
+          JOBSIM_IOS_TEST_FIXTURES: ${{ vars.JOBSIM_IOS_TEST_FIXTURES }}
+        run: |
+          if [[ -z "$JOBSIM_IOS_TEST_FIXTURES" || ! -d "$JOBSIM_IOS_TEST_FIXTURES" ]]; then
+            echo 'Set JOBSIM_IOS_TEST_FIXTURES to the directory of public iOS integration test certificates.' >&2
+            exit 1
+          fi
+          fixtures='../../../测试/前端/iOS/Fixtures'
+          for name in IntegrationCA.pem IntegrationServer.pem; do
+            openssl x509 -in "$JOBSIM_IOS_TEST_FIXTURES/$name" -out "$fixtures/$name"
+          done
+      - name: Build app and XCTest target for iOS simulator
+        env:
+          JOBS_IM_ALLOW_UNCONFIGURED_BUILD: '1'
+        run: |
+          xcodebuild -workspace JobsIM.xcworkspace -scheme JobsIM \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/jobsim-ios-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            CODE_SIGNING_ALLOWED=NO build-for-testing

@@ -23,7 +23,7 @@
 
 管理员举报列表可按 `reporterId`／`targetUserId` 两项可选 UUID 过滤，并可清除筛选。点击一条举报先读取 `/admin/reports/{id}`，显示举报原因、举报人／目标用户、主动提交材料及主动选择的消息；必须收到 `includesWholeConversation:false`，不展示整段会话。
 
-详情中的“管理”继续进入原有 MFA 处置表单，保留原 requestId、step-up 证明、expectedVersion、未知结果与重试流程；只读查看不扩大写权限。新增 [AdminReportDetail](../../../../../代码/前端/Web/Src/AdminReportDetail.tsx)、[协议校验](../../../../../代码/前端/Web/Src/AdminReportProtocol.ts)、[十语标签](../../../../../代码/前端/Web/Src/AdminReportLabels.ts)和局部样式；[AdminPanel](../../../../../代码/前端/Web/Src/AdminPanel.tsx)只接入这些入口，基础词库仅接新增标签回退。
+详情中的“管理”继续进入原有 MFA 处置表单，保留原 requestId、step-up 证明、expectedVersion、未知结果与重试流程；只读查看不扩大写权限。新增 [AdminReportDetail](../../../../../代码/项目代码/前端/Web/Src/AdminReportDetail.tsx)、[协议校验](../../../../../代码/项目代码/前端/Web/Src/AdminReportProtocol.ts)、[十语标签](../../../../../代码/项目代码/前端/Web/Src/AdminReportLabels.ts)和局部样式；[AdminPanel](../../../../../代码/项目代码/前端/Web/Src/AdminPanel.tsx)只接入这些入口，基础词库仅接新增标签回退。
 
 ## 二、<span id="media">证据媒体与权限边界</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

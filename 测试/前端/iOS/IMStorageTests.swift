@@ -7,9 +7,54 @@
 
 import JobsIMCore
 import JobsIMStorage
+import UIKit
 import XCTest
 
+@testable import JobsIM
+
 final class IMStorageTests: XCTestCase {
+
+    @MainActor
+    func testProfileQRCodeDiskReloadsOnlyCurrentAccountAndRejectsLateWrites() async throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathExtension("plist")
+        defer {
+            try? FileManager.default.removeItem(at: file)
+        }
+        let owner = IMProfileQRCodeDisk.Scope(namespace: "owner", family: "one", deployment: "home", preview: false)
+        let other = IMProfileQRCodeDisk.Scope(namespace: "other", family: "two", deployment: "home", preview: false)
+        let first = IMProfileQRCodeDisk(file: file)
+        let link = try XCTUnwrap(IMProfileQRPayload.url(kind: .contact,
+                                                       deployment: UUID().uuidString,
+                                                       code: UUID().uuidString))
+        let raster = await first.render(link)
+        let png = try XCTUnwrap(raster)
+        let photo = file.appendingPathExtension("png")
+        defer {
+            try? FileManager.default.removeItem(at: photo)
+        }
+        try png.write(to: photo)
+        XCTAssertEqual(IMProfileQRScannerVC.decode(photo), link)
+        let qrImage = try XCTUnwrap(UIImage(data: png))
+        let avatar = try XCTUnwrap(IMAvatarView.fallbackImage)
+        let branded = IMProfileQRCodeVC.makeCodeArtwork(qrImage, avatar: avatar,
+                                                       username: "sample_contact_username_01234567")
+        try XCTUnwrap(branded.pngData()).write(to: photo)
+        XCTAssertEqual(IMProfileQRScannerVC.decode(photo), link)
+        let record = IMProfileQRCodeDisk.Record(link: link,
+                                                expires: Date().addingTimeInterval(300),
+                                                png: png)
+        await first.save(["contact": record], scope: owner, generation: 1)
+        let reopened = IMProfileQRCodeDisk(file: file)
+        let loaded = await reopened.load(scope: owner, generation: 1)["contact"]
+        XCTAssertEqual(loaded?.link, record.link)
+        XCTAssertEqual(loaded?.expires, record.expires)
+        XCTAssertEqual(loaded?.png, record.png)
+        let rejected = await reopened.load(scope: other, generation: 2)
+        XCTAssertTrue(rejected.isEmpty)
+        await reopened.save(["contact": record], scope: owner, generation: 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
 
     func testNamespacesIsolateAccountsInstancesAndDemo() throws {
         let store = try IMLocalStore(path: ":memory:")
@@ -75,6 +120,58 @@ final class IMStorageTests: XCTestCase {
         try store.save([.object(["id": .string("old")])], collection: "contacts", namespace: namespace)
         try store.replace([], collection: "contacts", namespace: namespace)
         XCTAssertEqual(try store.list("contacts", namespace: namespace), [])
+    }
+
+    func testDebugResetRetiresOnlyTheSelectedDeploymentAcrossAccountsAndEpochs() throws {
+        let store = try IMLocalStore(path: ":memory:")
+        let resetDeployment = UUID().uuidString
+        let otherDeployment = UUID().uuidString
+        let own = UUID().uuidString
+        let other = UUID().uuidString
+        let current = IMNamespace(profile: "A", account: own, demo: false, restoreEpoch: "1",
+                                  deploymentID: resetDeployment, sourceContextID: "personal")
+        let previous = IMNamespace(profile: "B", account: other, demo: false, restoreEpoch: "2",
+                                   deploymentID: resetDeployment, sourceContextID: "personal")
+        let preserved = IMNamespace(profile: "C", account: own, demo: false,
+                                    deploymentID: otherDeployment, sourceContextID: "personal")
+        let demo = IMNamespace(profile: "A", account: own, demo: true)
+        let oldAuth = IMNamespace(profile: "B", account: "__auth_state__", demo: false, restoreEpoch: "2",
+                                  deploymentID: resetDeployment, sourceContextID: "personal")
+        let keepAuth = IMNamespace(profile: "C", account: "__auth_state__", demo: false,
+                                   deploymentID: otherDeployment, sourceContextID: "personal")
+        let sample = IMJSON.object(["id": .string("private-data")])
+        for namespace in [current, previous, preserved, demo] {
+            try store.save([sample], collection: "contacts", namespace: namespace)
+        }
+        for namespace in [oldAuth, keepAuth] {
+            let binding: IMJSON = .object(["id": .string("binding:" + own), "profile": .string(namespace.profile),
+                                            "deploymentId": .string(namespace.deploymentID), "userId": .string(own)])
+            try store.save([binding, sample], collection: "auth-state", namespace: namespace)
+        }
+        let accounts = try store.debugResetAccounts(deployment: resetDeployment)
+        XCTAssertEqual(accounts, ["A": Set([own]), "B": Set([other])])
+        for (profile, users) in accounts {
+            for user in users {
+                _ = try store.beginAccountDeletionCleanup(profile: profile, deployment: resetDeployment,
+                                                          user: user, originalNamespace: "")
+            }
+        }
+        try store.finishDebugResetMetadata(deployment: resetDeployment, profiles: Set(accounts.keys), epochs: ["1"])
+        for (profile, users) in accounts {
+            for user in users {
+                try store.finishAccountDeletionCleanup(profile: profile, deployment: resetDeployment, user: user)
+            }
+        }
+        XCTAssertThrowsError(try store.list("contacts", namespace: current))
+        XCTAssertThrowsError(try store.save([sample], collection: "contacts", namespace: previous))
+        XCTAssertEqual(try store.list("auth-state", namespace: oldAuth), [])
+        XCTAssertEqual(try store.list("auth-state", namespace: keepAuth).count, 2)
+        XCTAssertEqual(try store.list("contacts", namespace: preserved), [sample])
+        XCTAssertEqual(try store.list("contacts", namespace: demo), [sample])
+        let fresh = IMNamespace(profile: current.profile, account: UUID().uuidString, demo: false, restoreEpoch: "3",
+                                deploymentID: resetDeployment, sourceContextID: "personal")
+        try store.save([sample], collection: "contacts", namespace: fresh)
+        XCTAssertEqual(try store.list("contacts", namespace: fresh), [sample])
     }
 
     func testStringIdentifiersKeepLargeValuesExact() throws {

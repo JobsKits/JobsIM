@@ -7,25 +7,59 @@ initialize() {
     SCRIPT_DIR="${${(%):-%x}:A:h}"
     PROJECT_ROOT="${SCRIPT_DIR}/../../../.."
     PROJECT_ROOT="${PROJECT_ROOT:A}"
-    ANDROID_PROJECT="${PROJECT_ROOT}/代码/前端/Android"
+    ANDROID_PROJECT="${PROJECT_ROOT}/代码/项目代码/前端/Android"
     REPORT_DIR="${PROJECT_ROOT}/项目相关报告/测试/前端/Android/$(date +%Y%m%d-%H%M%S)-$$"
     mkdir -p "$REPORT_DIR"
 }
 choose_target() {
-    local mode="$1" line serial
+    local mode="$1" kind serial state rest listing selected result
     local -a devices
-    devices=()
-    while IFS= read -r line; do
-        serial="${line%%[[:space:]]*}"
-        [[ "$line" == *$'\tdevice'* ]] || continue
-        if [[ "$mode" == "emulator" && "$serial" == emulator-* ]] || [[ "$mode" == "device" && "$serial" != emulator-* ]]; then devices+=("$serial"); fi
-    done < <("$ADB" devices)
-    (( ${#devices} > 0 )) || { print -u2 "无可用${mode}目标；先在 Android Studio启动模拟器，或连接并授权真机。"; return 2; }
-    if (( ${#devices} == 1 )); then TARGET="${devices[1]}"
-    elif [[ -n "${ANDROID_SERIAL:-}" && "${devices[(Ie)$ANDROID_SERIAL]}" != "0" ]]; then TARGET="$ANDROID_SERIAL"
-    elif [[ -t 0 ]] && command -v fzf >/dev/null; then TARGET="$(printf '%s\n' "${devices[@]}" | fzf --prompt='选择Android目标（Esc取消）> ')" || return 130
-    else print -u2 '多个目标；交互时安装fzf选择，或显式设置已枚举的ANDROID_SERIAL。'; return 2
-    fi
+    [[ "$mode" == emulator ]] && kind='模拟器' || kind='真机'
+    while true; do
+        listing="$("$ADB" devices)" || return $?
+        devices=()
+        while read -r serial state rest; do
+            [[ "$state" == device ]] || continue
+            if [[ "$mode" == emulator && "$serial" == emulator-* ]] || [[ "$mode" == device && "$serial" != emulator-* ]]; then
+                devices+=("$serial")
+            fi
+        done <<< "$listing"
+        if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+            [[ "${devices[(Ie)$ANDROID_SERIAL]}" != 0 ]] || {
+                print -u2 -- "ANDROID_SERIAL 不在当前可用的 Android ${kind}列表中。"
+                return 2
+            }
+            TARGET="$ANDROID_SERIAL"
+            return 0
+        fi
+        (( ${#devices} > 0 )) || print -u2 -- "暂无可用的 Android ${kind}。请在 Android Studio 启动模拟器，或连接并授权真机。"
+        if [[ ! -t 0 ]]; then
+            if (( ${#devices} == 1 )); then
+                TARGET="${devices[1]}"
+                return 0
+            fi
+            print -u2 -- '请在终端选择目标，或设置已枚举的 ANDROID_SERIAL。'
+            return 2
+        fi
+        if ! command -v fzf >/dev/null || ! fzf --version >/dev/null 2>&1; then
+            print -u2 -- '设备选择需要可用的 fzf。请安装或修复 fzf，或设置已枚举的 ANDROID_SERIAL。'
+            return 2
+        fi
+        result=0
+        selected="$(print -rl -- '取消本轮' "${devices[@]}" '刷新设备' | env -u FZF_DEFAULT_OPTS -u FZF_DEFAULT_OPTS_FILE -u FZF_DEFAULT_COMMAND fzf --no-multi --prompt="选择 Android ${kind} > " --header='回车确认；Esc / Ctrl+C 取消')" || result=$?
+        case "$result" in
+            1|130) return 130 ;;
+            0) ;;
+            *) return "$result" ;;
+        esac
+        case "$selected" in
+            ''|'取消本轮') return 130 ;;
+            '刷新设备') continue ;;
+        esac
+        [[ "${devices[(Ie)$selected]}" != 0 ]] || return 2
+        TARGET="$selected"
+        return 0
+    done
 }
 run_tests() {
     local mode="$1"

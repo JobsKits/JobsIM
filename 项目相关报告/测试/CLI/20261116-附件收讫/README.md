@@ -26,7 +26,7 @@ preparation修订现已独立验证完整80 PASS／0FAIL／2环境跳过及MacOS
 
 ## 一、<span id="implementation">入口与耐久边界</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-[工程README资产增量](../../../../代码/前端/CLI/README.md#object-receipts)列命令／默认／持久化／生命周期，[代码地图](../../../../代码/前端/CLI/代码地图/README.md#object-receipts)定位本轮源文件。保本地schema4／原physical UUID／原认证32hex命名空间；不新增依赖。`receive-message`接普通媒体描述，原`receive-text`仍拒附件；独立`receive-object`鉴权下载原件，`receive-object-file`校验复制本地原件，转发仍拒。
+[工程README资产增量](../../../../代码/项目代码/前端/CLI/README.md#object-receipts)列命令／默认／持久化／生命周期，[代码地图](../../../../代码/项目代码/前端/CLI/代码地图/README.md#object-receipts)定位本轮源文件。保本地schema4／原physical UUID／原认证32hex命名空间；不新增依赖。`receive-message`接普通媒体描述，原`receive-text`仍拒附件；独立`receive-object`鉴权下载原件，`receive-object-file`校验复制本地原件，转发仍拒。
 
 服务端优先：实时能力＋批准的`native_sqlite_full_file_fsync_v1`／objectQualified是门禁，旧`native_sqlite_full_v1`及缺字段不默认升级。父message_content必须同device／store／epoch／qualification已recorded，ro1核tuple、期限、对象ID及精确字符串size／SHA；客户端只核一致性，不自称验证后端签名。
 

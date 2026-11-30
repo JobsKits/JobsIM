@@ -1,7 +1,7 @@
 // Created by Jobs on 2026年11月17日，星期二.
 // Production pure rules only: no browser, IndexedDB or network.
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto"), assert = require("node:assert/strict"), { pathToFileURL } = require("node:url");
-const root = path.resolve(__dirname, "../../../.."), files = ["代码/前端/Web/Src/AttachmentSendProtocol.ts", "代码/前端/Web/Src/AttachmentSendLabels.ts", "代码/前端/Web/Src/AudioRecorderController.ts", "代码/前端/Web/Src/AttachmentErasureProtocol.ts", path.relative(root, __filename)], report = process.env.JOBSIM_ATTACHMENT_RULE_REPORT || path.join(root, "项目相关报告/测试/前端/Web/20261117-附件耐久发送", "纯规则-" + Date.now());
+const root = path.resolve(__dirname, "../../../.."), files = ["代码/项目代码/前端/Web/Src/AttachmentSendProtocol.ts", "代码/项目代码/前端/Web/Src/AttachmentSendLabels.ts", "代码/项目代码/前端/Web/Src/AudioRecorderController.ts", "代码/项目代码/前端/Web/Src/AttachmentErasureProtocol.ts", path.relative(root, __filename)], report = process.env.JOBSIM_ATTACHMENT_RULE_REPORT || path.join(root, "项目相关报告/测试/前端/Web/20261117-附件耐久发送", "纯规则-" + Date.now());
 if (fs.existsSync(report)) throw Error("Choose a new report directory"); fs.mkdirSync(report, { recursive: true });
 const hashes = () => Object.fromEntries(files.map(file => [file, crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex")]));
 const before = hashes(), checks = [], startedAt = new Date().toISOString();

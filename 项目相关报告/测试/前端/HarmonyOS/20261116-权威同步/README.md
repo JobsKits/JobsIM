@@ -13,7 +13,7 @@
 | 测试HAP | Test-01通过 | 旧29＋新增3项源码，32项仅编译，未执行Hypium |
 | 设备／HTTPS | 未验 | 没有可用已授权HDC target；unsigned HAP不是安装或原生运行证明 |
 
-新源码为[SyncProtocol](../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncProtocol.ets)、[SyncEngine](../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncEngine.ets)、[SyncStore](../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncStore.ets)、[SyncText](../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncText.ets)，并接[前台Index](../../../../../代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、LocalStore、NativeServices和EntryAbility。详细入口／默认／持久化／生命周期见[工程README](../../../../../代码/前端/HarmonyOS/README.md#权威同步schema1)。
+新源码为[SyncProtocol](../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncProtocol.ets)、[SyncEngine](../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncEngine.ets)、[SyncStore](../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncStore.ets)、[SyncText](../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncText.ets)，并接[前台Index](../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、LocalStore、NativeServices和EntryAbility。详细入口／默认／持久化／生命周期见[工程README](../../../../../代码/项目代码/前端/HarmonyOS/README.md#权威同步schema1)。
 
 主机反例覆盖：完整页与首次changes之前零正文发布；原字节哈希／外层对象矛盾；缺页、权限ABA、分类水位、精确大计数、连续位置；原nonce复用；peer同CID不确认；辅助503／坏200／损坏原体零proof而global仍落地；原route／sender／body hash与guard CAS；事务失败回滚；低版本global胜过新正文；同来源旧device／epoch持有者清理且不跨用户；forward许可和正文／公告来源不持久；清理失败续跑；能力消失不回退；已注册物理UUID缺失拒绝重建。
 

@@ -1,6 +1,6 @@
 # JobsIM Web 逐存储收讫协商
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -17,14 +17,14 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、源码已实现</span><!-- jobs-toc:heading-end -->
 
-依据[合格收讫合同](../../../代码/后端/Go/接口契约/合格收讫/README.md)，设置→本机收讫资格分别显示服务器当前运行保护、服务器观察到的当前physical store资格，以及本浏览器尚无等价耐久实证的阻断声明。默认仍为transport_only／cloud_history，旧SyncEngine与旧同步cursor／Outbox不改变。
+依据[合格收讫合同](../../../代码/项目代码/后端/Go/接口契约/合格收讫/README.md)，设置→本机收讫资格分别显示服务器当前运行保护、服务器观察到的当前physical store资格，以及本浏览器尚无等价耐久实证的阻断声明。默认仍为transport_only／cloud_history，旧SyncEngine与旧同步cursor／Outbox不改变。
 
 | 源码 | 入口／默认／持久化／生命周期 |
 | --- | --- |
-| [ReceiptContext.ts](../../../代码/前端/Web/Src/ReceiptContext.ts) | 精确当前store、schema、本人／family／device／epoch；receipt-context严格响应、readiness逻辑一致性；不读取批准列表冒充本端验证 |
-| [ReceiptPanel.tsx](../../../代码/前端/Web/Src/ReceiptPanel.tsx) | 设置入口、资格／服务器保护分列、七项阻断检查、完整空态／重载；后台、关闭与身份变化取消请求并销毁RAM输入 |
-| [ReceiptLabels.ts](../../../代码/前端/Web/Src/ReceiptLabels.ts) | 十语27键，继承白天／黑夜／跟随系统语义色与字号；原声明列表分页 |
-| [SyncStore.ts](../../../代码/前端/Web/Src/SyncStore.ts) | 只读既有registered physical store／schema，不新造登记或资格 |
+| [ReceiptContext.ts](../../../代码/项目代码/前端/Web/Src/ReceiptContext.ts) | 精确当前store、schema、本人／family／device／epoch；receipt-context严格响应、readiness逻辑一致性；不读取批准列表冒充本端验证 |
+| [ReceiptPanel.tsx](../../../代码/项目代码/前端/Web/Src/ReceiptPanel.tsx) | 设置入口、资格／服务器保护分列、七项阻断检查、完整空态／重载；后台、关闭与身份变化取消请求并销毁RAM输入 |
+| [ReceiptLabels.ts](../../../代码/项目代码/前端/Web/Src/ReceiptLabels.ts) | 十语27键，继承白天／黑夜／跟随系统语义色与字号；原声明列表分页 |
+| [SyncStore.ts](../../../代码/项目代码/前端/Web/Src/SyncStore.ts) | 只读既有registered physical store／schema，不新造登记或资格 |
 
 高级原声明查询只接完整原六字段，严格白名单、同nonce异体拒绝。先在当前namespace的`receipt-queries|namespace`严格IDB事务保存非秘密原body／时间／状态，再POST只读storage-results。未知、404和已成原事实分别显示；404不创建声明，不生成新nonce，重查沿同体。历史结果兼容旧七字段与成对增加`qualified`／`objectQualified`的新版九字段，严格检查bool与合同一致性，拒绝未知／缺对；快照flag不用于当前资格。撤回批准后的历史结果不覆盖当前context资格。查询表单允许输入既有原记录，不提供批准列表自动复制或PUT资格声明。
 

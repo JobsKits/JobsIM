@@ -37,7 +37,7 @@ completed先落公开回执，再在原profile根耐久写最小AccountErasure�
 
 ReceiptObjects中只删除原epoch目录下UUID.bin托管原件并同步父目录；未知路径／符号链接中止并保清理责任，不遍历其他profile／user。CLI头像上传读取用户所选原文件，导出／下载明确写用户所选位置，没有把这些外部文件冒称应用私有缓存；此处不删除外部原件或已导出的ZIP。清理失败保completed+localCleared=false，原账号元数据重开或查单可续；不把服务器completed等同所有设备／历史备份物理清空。
 
-源码为[own_deletion.go](../../../代码/前端/CLI/cmd/jobsim/own_deletion.go)、[own_deletion_command.go](../../../代码/前端/CLI/cmd/jobsim/own_deletion_command.go)、[own_deletion_cleanup.go](../../../代码/前端/CLI/cmd/jobsim/own_deletion_cleanup.go)。auth／main／store仅加最小门禁与命令hooks，群文件仅按主代理授权gofmt；不替换其新family和typed结果改动。
+源码为[own_deletion.go](../../../代码/项目代码/前端/CLI/cmd/jobsim/own_deletion.go)、[own_deletion_command.go](../../../代码/项目代码/前端/CLI/cmd/jobsim/own_deletion_command.go)、[own_deletion_cleanup.go](../../../代码/项目代码/前端/CLI/cmd/jobsim/own_deletion_cleanup.go)。auth／main／store仅加最小门禁与命令hooks，群文件仅按主代理授权gofmt；不替换其新family和typed结果改动。
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、实际验证与未验增量 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

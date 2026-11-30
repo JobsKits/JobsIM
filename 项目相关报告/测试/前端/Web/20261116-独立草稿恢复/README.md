@@ -25,11 +25,11 @@
 
 | 入口 | 行为／默认 | 持久化／生命周期／代码位置 | 实际验证 |
 | --- | --- | --- | --- |
-| 设置→独立草稿恢复 | 正式当前family且S2／cloud_drafts支持、sync ready才显示；候选只标会话标识，不预览旧body | [App Settings](../../../../../代码/前端/Web/Src/App.tsx)接[SelfDraftRecovery](../../../../../代码/前端/Web/Src/SelfDraftRecovery.tsx)；沿sync-personal／self-state-operations原namespace读取，不新建库／会话 | TypeScript＋10组组件注入；未实际登录走正式Settings／真接口 |
+| 设置→独立草稿恢复 | 正式当前family且S2／cloud_drafts支持、sync ready才显示；候选只标会话标识，不预览旧body | [App Settings](../../../../../代码/项目代码/前端/Web/Src/App.tsx)接[SelfDraftRecovery](../../../../../代码/项目代码/前端/Web/Src/SelfDraftRecovery.tsx)；沿sync-personal／self-state-operations原namespace读取，不新建库／会话 | TypeScript＋10组组件注入；未实际登录走正式Settings／真接口 |
 | 查看文字 | 非当前或writable=false的本人draft，以及pending／prepared／retired原draft CID；点选精确GET | 当前GET ownedText及服务端明确返回的recovery仅RAM展示；不取原body／quote／proof作云当前值，不读source／云history | retired-only无投影、错误kind／channel／UUID／scope及未知GET反例通过 |
 | 复制／清空 | 复制前重取并比对所见version／文字／恢复ID；清空需确认并送原所见version CAS | 不采纳到其它会话，不发消息；新clear仍由原服务保存原operation，旧pending不被本页退休或换proof | stale copy／clear拒、另会话完整输入不变；剪贴板是注入sink |
 | 只核对原操作 | 固定resume(id,false)，未知不重投PUT／DELETE，结果不当当前正文 | 原method／route／body／nonce／hash只读；family／namespace／mount序号及排队锁检查，不借新上下文续旧动作 | 原IDB读回、404零写、迟到GET和锁尾排空后零写均通过 |
-| 空态／重载／十语主题 | 无候选、失败及加载都有状态与reload，原会话选择有边框／底色 | 复用已有theme tokens／字体／响应式class；[SelfStateLabels](../../../../../代码/前端/Web/Src/SelfStateLabels.ts)新增11键×10语，不新加框架或素材 | 10语×light／dark／解析system的390宽无横溢出；中英藏3截图已查看 |
+| 空态／重载／十语主题 | 无候选、失败及加载都有状态与reload，原会话选择有边框／底色 | 复用已有theme tokens／字体／响应式class；[SelfStateLabels](../../../../../代码/项目代码/前端/Web/Src/SelfStateLabels.ts)新增11键×10语，不新加框架或素材 | 10语×light／dark／解析system的390宽无横溢出；中英藏3截图已查看 |
 
 当前活动会话仍用原details面板。本组件不伪造Conversation以绕当前列表，也不把陌生源、旧epoch、旧family或schema责任缺失当作合法恢复。原channel存在pending／prepared且纯查未知时，既有服务会阻止新clear；显示失败／保原单并保留只读核对，不擅自重投或退休它。
 

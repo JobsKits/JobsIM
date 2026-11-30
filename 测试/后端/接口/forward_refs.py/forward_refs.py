@@ -52,6 +52,49 @@ class ForwardSuite(module.Suite):
         body = self.forward_body(actor, destination, source)
         return self.send(actor, destination, body), body
 
+    def check_merged_forward(self, author, actor, recipient, outsider, source, target):
+        first = self.send(author, source, self.payload(author, source, 'merged first'))
+        second = self.send(actor, source, self.payload(actor, source, 'merged second'))
+        name = 'merged.txt'
+        data = b'merged attachment bytes\n'
+        asset = self.upload(author, name, data)
+        file = self.send(author, source, self.payload(author, source, name, type='file', attachmentId=asset['id']))
+        references = []
+        for item in (second, file, first):
+            original = self.forward_body(actor, target, item)
+            references.append({key: original[key] for key in ('forwardOfId', 'forwardSourceVersion', 'forwardAdmission')})
+        body = {'clientMsgId': str(uuid.uuid4()), 'type': 'forward', 'restoreEpoch': self.epoch,
+                'sendAdmission': self.conversation(actor, target)['sendAdmission'], 'forwardSources': references}
+        self.send(actor, target, dict(body, forwardSources=[references[0], references[0]]), 400)
+        self.send(actor, target, dict(body, text='client supplied body'), 400)
+        message = self.send(actor, target, body)
+        mid = message['id']
+        self.check(message['forwardBundleCount'] == 3 and not message['text'] and 'items' not in message, 'ordinary history projects only the merged shell')
+        self.check(self.send(actor, target, body)['id'] == mid, 'a merged bundle retries as one logical message')
+        result_path = '/api/conversations/' + target + '/message-results'
+        self.check(self.call('POST', result_path, body, actor)['id'] == mid, 'the stable merged intent is queryable without resending')
+        self.call('POST', result_path, dict(body, forwardSources=references[::-1]), actor, 409)
+        detail_path = '/api/messages/' + mid + '/forward-bundle'
+        detail = self.call('GET', detail_path, session=recipient)['items']
+        self.check([item['text'] for item in detail] == [first['text'], second['text'], file['text']], 'merge preserves original chronology')
+        self.check([item['createdAt'] for item in detail] == [first['createdAt'], second['createdAt'], file['createdAt']], 'merge preserves authoritative timestamps')
+        self.check([item['senderId'] for item in detail] == [author['user']['id'], actor['user']['id'], author['user']['id']], 'merge preserves original senders')
+        media_path = detail[-1]['attachmentURL']
+        self.check(media_path == detail_path + '/3' and 'attachmentId' not in detail[-1], 'merged attachment carries only the scoped target route')
+        self.binary(recipient, '/api/media/' + asset['id'], 403)
+        received, headers = self.binary(recipient, media_path)
+        self.check(received == data and headers['X-Content-SHA256'] == hashlib.sha256(data).hexdigest(), 'the merged media route relays verified bytes')
+        partial, _ = self.binary(recipient, media_path, 206, {'Range': 'bytes=0-5'})
+        self.check(partial == data[:6], 'merged attachment supports byte ranges')
+        self.binary(outsider, media_path, 403)
+        self.call('GET', detail_path, session=outsider, expect=403)
+        self.message(recipient, first['id'], 403)
+        self.call('PATCH', '/api/messages/' + second['id'],
+                  {'text': 'merged source changed', 'expectedVersion': second['version'], 'requestId': str(uuid.uuid4())}, actor)
+        self.call('GET', detail_path, session=recipient, expect=404)
+        self.binary(recipient, media_path, 404)
+        self.check(self.message(recipient, mid)['forwardUnavailable'], 'editing any source revokes the whole bundle')
+
     def upload(self, actor, name, data):
         boundary = 'JobsIMForward' + secrets.token_hex(12)
         raw = b'--' + boundary.encode() + b'\r\nContent-Disposition: form-data; name="file"; filename="' + name.encode() + b'"\r\nContent-Type: application/octet-stream\r\n\r\n' + data + b'\r\n--' + boundary.encode() + b'--\r\n'
@@ -100,6 +143,8 @@ class ForwardSuite(module.Suite):
         target_group = self.call('POST', '/api/conversations', {'kind': 'group', 'title': 'Forward destination', 'memberIds': [recipient['user']['id']]}, actor)
         onward_group = self.call('POST', '/api/conversations', {'kind': 'group', 'title': 'Forward chain', 'memberIds': [outsider['user']['id']]}, recipient)
         sg, tg, og = source_group['id'], target_group['id'], onward_group['id']
+        if bootstrap['features'].get('forward_bundles'):
+            self.check_merged_forward(author, actor, recipient, outsider, sg, tg)
         source = self.send(author, sg, self.payload(author, sg, 'dynamic forward needle'))
         self.message(recipient, source['id'], 403)
         body = self.forward_body(actor, tg, source)

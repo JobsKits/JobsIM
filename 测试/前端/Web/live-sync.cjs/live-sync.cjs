@@ -4,7 +4,7 @@ const { test } = require("node:test");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 
-const source = name => import(pathToFileURL(path.resolve(__dirname, "../../../../代码/前端/Web/Src", name)).href);
+const source = name => import(pathToFileURL(path.resolve(__dirname, "../../../../代码/项目代码/前端/Web/Src", name)).href);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
   let finish;

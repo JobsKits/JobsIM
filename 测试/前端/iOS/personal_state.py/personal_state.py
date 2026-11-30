@@ -16,7 +16,7 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[4]
-IOS = ROOT / "代码/前端/iOS"
+IOS = ROOT / "代码/项目代码/前端/iOS"
 MIN_FREE = 4 * 1024 ** 3
 
 

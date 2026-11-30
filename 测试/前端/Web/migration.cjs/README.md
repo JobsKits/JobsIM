@@ -1,6 +1,6 @@
 # Web 普通迁移验证
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 

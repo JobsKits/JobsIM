@@ -45,6 +45,6 @@
 
 ## 三、<span id="reproduce">执行入口</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-接口字段／安装顺序见[同步契约](../../../../代码/后端/Go/接口契约/README.md#authoritative-sync)，运行及自托管依赖见[后端说明](../../../../代码/后端/Go/README.md)，脚本与副作用见[HTTPS测试说明](../../../../测试/后端/接口/sync_snapshot.py/README.md)。Go摘要保留实际overlay与命令；私密seed须由执行者显式选择，不把本机路径固化为分发运行依赖。
+接口字段／安装顺序见[同步契约](../../../../代码/项目代码/后端/Go/接口契约/README.md#authoritative-sync)，运行及自托管依赖见[后端说明](../../../../代码/项目代码/后端/Go/README.md)，脚本与副作用见[HTTPS测试说明](../../../../测试/后端/接口/sync_snapshot.py/README.md)。Go摘要保留实际overlay与命令；私密seed须由执行者显式选择，不把本机路径固化为分发运行依赖。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

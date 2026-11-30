@@ -35,18 +35,18 @@
 
 | 项目 | 当前源码行为 | 验证与待核 |
 | --- | --- | --- |
-| [App图标](../../../../../代码/前端/iOS/JobsIM/Resource/Assets.xcassets/AppIcon.appiconset/Contents.json) | 1024不透明原Logo衍生图；Debug／Release与生成器绑定AppIcon | 尺寸、Alpha与签名成品AppIcon绑定已核；手机主屏目视仍待核 |
-| [AppDoor登录门](../../../../../代码/前端/iOS/JobsIM/UI/IMAuthVC/IMAuthVC.swift) | Style1卡片及双侧切换；图片／视频背景、毛玻璃中卡、描边输入、居中标题、密码眼睛、记住密码；齿轮推独立登录设置 | 当前系统UI已过认证控件布局、显隐切换与登录／注册换边；视频实播和完整真机布局仍待核 |
-| [品牌与演示标记](../../../../../代码/前端/iOS/JobsIM/UI/IMDemoEnvironmentOverlay/IMDemoEnvironmentOverlay.swift) | 根页隐藏重复标题；演示只保留可拖拽、点击退出到登录的单浮标 | 当前系统UI已过拖拽、首屏可见及真实演示退出；不自动切回正式账户 |
-| [三Tab与个人中心](../../../../../代码/前端/iOS/JobsIM/UI/IMRootVC/IMRootVC.swift) | 联系人／消息／当前用户名头像；收藏设置及账户切换收进个人中心 | 当前UI已过三Tab顺序、个人中心与收藏设置入口；真实多账户切换完整矩阵仍待核 |
-| [联系人关系与举报](../../../../../代码/前端/iOS/JobsIM/UI/IMChatSettingsVC/IMChatSettingsVC.swift) | 点联系人直聊；拉黑保关系；确认／侧滑删除；选择图片视频与多条聊天举报 | 当前UI已过本地演示拉黑保好友、删除取消及系统图片选择→私有副本→预览关闭→移除→再选→提交；完整真实材料上传至后台另验 |
-| [设置深色cell](../../../../../代码/前端/iOS/JobsIM/UI/IMUI/IMUI.swift) | 导航、cell容器、主副文字及选中态统一语义色；移除模板强制浅色的本地绑定 | 当前UI已过白天／黑夜／跟随系统与返回个人中心；截图目视与系统UI证据分列 |
-| [消息页入口](../../../../../代码/前端/iOS/JobsIM/UI/IMConversationsVC/IMConversationsVC.swift) | 移除编辑／新建对话按钮 | 源码已核，当前消息Tab导航流程通过 |
-| [收键盘](../../../../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift) | 点击输入框外及交互滚动收起；不吞cell动作 | 当前系统UI已过聊天输入与点击非输入区域收键盘 |
-| [聊天独占](../../../../../代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift) | 聊天push隐藏Tab，返回恢复；单聊使用已获权对方昵称，群聊保群名 | 当前本地演示及真实Mac聊天导航通过；两项标题隔离单元通过 |
-| [头像与资料](../../../../../代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift) | 长按头像进资料；他人只读；本人点头像设置静态／GIF，昵称／签名可改，UID／注册时间和联系状态只读，保存置底 | 当前UI已过他人只读、本人头像入口、资料字段与完整保存按钮滚动边界；真实资料／GIF后端另有证据，真机GIF上传播放仍待核 |
-| [消息动作与草稿](../../../../../代码/前端/iOS/JobsIM/Services/IMMessageEditingService/IMMessageEditingService.swift) | 回复、收藏、置顶、撤回、举报、先撤回再编辑；覆盖／保存及可恢复草稿 | 当前UI已过保存现有草稿再载原文并恢复旧草稿；真实撤回冲突／丢响应矩阵仍待核 |
-| [通讯录组织](../../../../../代码/前端/iOS/JobsIM/UI/IMContactsVC/IMContactsVC.swift) | 滚动搜索、新朋友／群聊／星标、普通好友及🌟A～Z#索引；独立添加／搜索页 | 当前真实Mac两好友与单聊可见；同步通知合并刷新、命名空间与任务代次等6项单元通过，长列表索引边界仍待核 |
+| [App图标](../../../../../代码/项目代码/前端/iOS/JobsIM/Resource/Assets.xcassets/AppIcon.appiconset/Contents.json) | 1024不透明原Logo衍生图；Debug／Release与生成器绑定AppIcon | 尺寸、Alpha与签名成品AppIcon绑定已核；手机主屏目视仍待核 |
+| [AppDoor登录门](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMAuthVC/IMAuthVC.swift) | Style1卡片及双侧切换；图片／视频背景、毛玻璃中卡、描边输入、居中标题、密码眼睛、记住密码；齿轮推独立登录设置 | 当前系统UI已过认证控件布局、显隐切换与登录／注册换边；视频实播和完整真机布局仍待核 |
+| [品牌与演示标记](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMDemoEnvironmentOverlay/IMDemoEnvironmentOverlay.swift) | 根页隐藏重复标题；演示只保留可拖拽、点击退出到登录的单浮标 | 当前系统UI已过拖拽、首屏可见及真实演示退出；不自动切回正式账户 |
+| [三Tab与个人中心](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMRootVC/IMRootVC.swift) | 联系人／消息／当前用户名头像；收藏设置及账户切换收进个人中心 | 当前UI已过三Tab顺序、个人中心与收藏设置入口；真实多账户切换完整矩阵仍待核 |
+| [联系人关系与举报](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMChatSettingsVC/IMChatSettingsVC.swift) | 点联系人直聊；拉黑保关系；确认／侧滑删除；选择图片视频与多条聊天举报 | 当前UI已过本地演示拉黑保好友、删除取消及系统图片选择→私有副本→预览关闭→移除→再选→提交；完整真实材料上传至后台另验 |
+| [设置深色cell](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMUI/IMUI.swift) | 导航、cell容器、主副文字及选中态统一语义色；移除模板强制浅色的本地绑定 | 当前UI已过白天／黑夜／跟随系统与返回个人中心；截图目视与系统UI证据分列 |
+| [消息页入口](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMConversationsVC/IMConversationsVC.swift) | 移除编辑／新建对话按钮 | 源码已核，当前消息Tab导航流程通过 |
+| [收键盘](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift) | 点击输入框外及交互滚动收起；不吞cell动作 | 当前系统UI已过聊天输入与点击非输入区域收键盘 |
+| [聊天独占](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift) | 聊天push隐藏Tab，返回恢复；单聊使用已获权对方昵称，群聊保群名 | 当前本地演示及真实Mac聊天导航通过；两项标题隔离单元通过 |
+| [头像与资料](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMUserProfileVC/IMUserProfileVC.swift) | 长按头像进资料；他人只读；本人点头像设置静态／GIF，昵称／签名可改，UID／注册时间和联系状态只读，保存置底 | 当前UI已过他人只读、本人头像入口、资料字段与完整保存按钮滚动边界；真实资料／GIF后端另有证据，真机GIF上传播放仍待核 |
+| [消息动作与草稿](../../../../../代码/项目代码/前端/iOS/JobsIM/Services/IMMessageEditingService/IMMessageEditingService.swift) | 回复、收藏、置顶、撤回、举报、先撤回再编辑；覆盖／保存及可恢复草稿 | 当前UI已过保存现有草稿再载原文并恢复旧草稿；真实撤回冲突／丢响应矩阵仍待核 |
+| [通讯录组织](../../../../../代码/项目代码/前端/iOS/JobsIM/UI/IMContactsVC/IMContactsVC.swift) | 滚动搜索、新朋友／群聊／星标、普通好友及🌟A～Z#索引；独立添加／搜索页 | 当前真实Mac两好友与单聊可见；同步通知合并刷新、命名空间与任务代次等6项单元通过，长列表索引边界仍待核 |
 
 ## 二、<span id="identity-materials">账户、草稿与材料</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

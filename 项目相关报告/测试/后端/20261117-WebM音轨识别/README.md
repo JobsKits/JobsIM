@@ -1,6 +1,6 @@
 # JobsIM [**WebM**](https://www.webmproject.org/) 纯音频识别与结构边界
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -28,8 +28,8 @@
 
 | 入口 | 行为 |
 | --- | --- |
-| [文件类型入口](../../../../代码/后端/Go/media_format.go) | 打开实际文件并取其大小；遇 EBML 签名后用同一文件描述符解析轨道，不沿用通用嗅探器对所有 WebM 返回的视频类型。解析失败返回 `400 INVALID_MEDIA_CONTAINER`。 |
-| [WebM 轨道解析器](../../../../代码/后端/Go/media_webm.go) | 要求 `DocType=webm`、单一 Segment、首个 Cluster 前唯一的有效 Tracks；TrackEntry 必须有唯一且非零的 TrackNumber／TrackUID、明确 TrackType 和 CodecID。 |
+| [文件类型入口](../../../../代码/项目代码/后端/Go/media_format.go) | 打开实际文件并取其大小；遇 EBML 签名后用同一文件描述符解析轨道，不沿用通用嗅探器对所有 WebM 返回的视频类型。解析失败返回 `400 INVALID_MEDIA_CONTAINER`。 |
+| [WebM 轨道解析器](../../../../代码/项目代码/后端/Go/media_webm.go) | 要求 `DocType=webm`、单一 Segment、首个 Cluster 前唯一的有效 Tracks；TrackEntry 必须有唯一且非零的 TrackNumber／TrackUID、明确 TrackType 和 CodecID。 |
 | [外置反例与回归](../../../../测试/后端/接口/media_webm_test.go) | 覆盖实际文件入口、ReaderAt 结构解析、伪装、截断、资源边界、流式未知长度，以及原 BMFF 分类。 |
 
 纯音频轨道只接受 `TrackType=2` 且 CodecID 为 `A_OPUS` 或 `A_VORBIS`。`TrackType=1` 必须配非空 `V_` 视频 CodecID；任一视频轨道存在即返回 `video/webm`。这只决定容器媒体类型，不证明具体编码包可解码；未知音频编码、其它轨道类型、多 Segment、重复／过晚 Tracks 等不在当前支持范围，按无效容器拒绝，不能宣称完整 WebM／Matroska 兼容。
@@ -71,7 +71,7 @@ VINT 与未知长度规则参考 [**RFC 8794**](https://www.rfc-editor.org/rfc/r
 | [原跑前输入 SHA256](../../../实现进度/20261116-剩余能力闭环/工作树搬迁/重启前Go纯回归/跑前输入.json) | 完整后端源码、模块文件与外置测试输入，共 172 项。 |
 | [原始 JSONL](../../../实现进度/20261116-剩余能力闭环/工作树搬迁/重启前Go纯回归/原始.jsonl)、[stderr](../../../实现进度/20261116-剩余能力闭环/工作树搬迁/重启前Go纯回归/stderr.txt)与[原汇总](../../../实现进度/20261116-剩余能力闭环/工作树搬迁/重启前Go纯回归/结果.json) | 六个 WebM 顶层测试及其所有子项的实际通过事件；原运行 `changedInputs=[]`。 |
 | [复用核验](./复用核验.json) | 记录原件摘要、172 项当前 SHA 全部一致、六组事件计数和本专项未另启 Go 的事实。 |
-| [已验输入保全](./已验输入/) | 执行后按原跑前 SHA256 逐字节核齐再复制的输入；不是运行前已存在该封存目录的追认。三个关键文件可分别核对[类型入口](./已验输入/代码/后端/Go/media_format.go)、[解析器](./已验输入/代码/后端/Go/media_webm.go)和[测试](./已验输入/测试/后端/接口/media_webm_test.go)。 |
+| [已验输入保全](./已验输入/) | 执行后按原跑前 SHA256 逐字节核齐再复制的输入；不是运行前已存在该封存目录的追认。三个关键文件可分别核对[类型入口](./已验输入/代码/项目代码/后端/Go/media_format.go)、[解析器](./已验输入/代码/项目代码/后端/Go/media_webm.go)和[测试](./已验输入/测试/后端/接口/media_webm_test.go)。 |
 | [备用验证入口](./验证.mjs) | 仅 `node --check` 通过，未执行；为后续源码变化后的独立回归保留，不能用它证明本轮测试已运行。 |
 
 备用入口会重新冻结完整后端与递归外置测试，拒绝同名冲突，在副本执行 WebM／BMFF 和已有头像／纯媒体规则；成功后可编译两个 cmd。限定现有本地 Go 工具链和暖缓存，`GOMAXPROCS=2`、`-p=1`、`GOPROXY=off`、`GOTOOLCHAIN=local`，每阶段有超时及 4 GiB 磁盘监控。不会启动 [**PostgreSQL**](https://www.postgresql.org/)、真实服务或浏览器，也不下载依赖、清缓存或删除原证据。仅在源码变化、失败或新的覆盖缺口需要复验时使用，不因已有脚本而重复已过的相同输入。

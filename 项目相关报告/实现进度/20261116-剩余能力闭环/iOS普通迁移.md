@@ -1,6 +1,6 @@
 # JobsIM iOS 普通迁移
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -22,11 +22,11 @@
 
 | 文件 | 责任与生命周期 |
 | --- | --- |
-| [IMMigrationService.swift](../../../代码/前端/iOS/JobsIM/Services/IMMigrationService/IMMigrationService.swift) | 当前namespace／family／registered physical store，非秘密原nonce及所见选择先FULL CAS；未知先原query，旧family／epoch／store只读；源GET原JSON白名单与稳定普通摘要、原件完整字节 |
-| [IMMigrationVC.swift](../../../代码/前端/iOS/JobsIM/UI/IMMigrationVC/IMMigrationVC.swift)／[设置](../../../代码/前端/iOS/JobsIM/UI/IMSettingsVC/IMSettingsVC.swift) | Jobs工厂／DSL／SnapKit，配对／文件／原责任／档案；提交后清输入，后台和离开取消任务、退休旧生命周期，前台重建当前服务 |
-| [IMMigrationProtocol.swift](../../../代码/前端/iOS/JobsIM/Services/IMMigrationService/IMMigrationProtocol.swift)／[IMMigrationJSON.swift](../../../代码/前端/iOS/JobsIM/Services/IMMigrationService/IMMigrationJSON.swift) | 主代理维护的严格DTO、原manifest与原message JSON片段SHA、重复key、AES-GCM和整批原件校验；客户端不重编码猜Go摘要 |
-| [IMAPIClient.swift](../../../代码/前端/iOS/JobsByPods/JobsIMTransport/Core/IMAPIClient/IMAPIClient.swift)／专用transport | 主代理维护的严格HTTPS实例CA、固定路由、无Cookie／redirect、取消及64／128MiB界限，独立取钥 |
-| [IMLocalStore.swift](../../../代码/前端/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift) | 主代理维护的19字段原责任CAS、私有密文stage、完整同步guard／physical／membership／global的FULL原子archive；cursor／Outbox／资格不动 |
+| [IMMigrationService.swift](../../../代码/项目代码/前端/iOS/JobsIM/Services/IMMigrationService/IMMigrationService.swift) | 当前namespace／family／registered physical store，非秘密原nonce及所见选择先FULL CAS；未知先原query，旧family／epoch／store只读；源GET原JSON白名单与稳定普通摘要、原件完整字节 |
+| [IMMigrationVC.swift](../../../代码/项目代码/前端/iOS/JobsIM/UI/IMMigrationVC/IMMigrationVC.swift)／[设置](../../../代码/项目代码/前端/iOS/JobsIM/UI/IMSettingsVC/IMSettingsVC.swift) | Jobs工厂／DSL／SnapKit，配对／文件／原责任／档案；提交后清输入，后台和离开取消任务、退休旧生命周期，前台重建当前服务 |
+| [IMMigrationProtocol.swift](../../../代码/项目代码/前端/iOS/JobsIM/Services/IMMigrationService/IMMigrationProtocol.swift)／[IMMigrationJSON.swift](../../../代码/项目代码/前端/iOS/JobsIM/Services/IMMigrationService/IMMigrationJSON.swift) | 主代理维护的严格DTO、原manifest与原message JSON片段SHA、重复key、AES-GCM和整批原件校验；客户端不重编码猜Go摘要 |
+| [IMAPIClient.swift](../../../代码/项目代码/前端/iOS/JobsByPods/JobsIMTransport/Core/IMAPIClient/IMAPIClient.swift)／专用transport | 主代理维护的严格HTTPS实例CA、固定路由、无Cookie／redirect、取消及64／128MiB界限，独立取钥 |
+| [IMLocalStore.swift](../../../代码/项目代码/前端/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift) | 主代理维护的19字段原责任CAS、私有密文stage、完整同步guard／physical／membership／global的FULL原子archive；cursor／Outbox／资格不动 |
 
 非秘密原责任位于真实user的`migration-protocol` metadata namespace、collection `migration-intents`。目标密文在当前真实namespace `migration-stages`，key／密码／OTP／proof永不入库。发布后独立`migration-archives`、`migration-messages:<id>`与`migration-objects:<id>`；成功同事务删stage，取消／退休只移除本stage，源与已有历史保留。管理员OTP只随明确本人授权调用，不新造或继承原收讫资格。
 

@@ -1,6 +1,6 @@
 # <span id="前言">Web／CLI 当前源码回归</span>
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 
@@ -18,13 +18,13 @@
 
 | 链路 | 源码已实现／入口 | 本轮实际已验 | 仍待核／缺口 |
 | --- | --- | --- | --- |
-| 注册／登录／会话刷新 | Web [App](../../../../代码/前端/Web/Src/App.tsx)、[认证协调](../../../../代码/前端/Web/Src/AuthSession.ts)；CLI [auth.go](../../../../代码/前端/CLI/cmd/jobsim/auth.go) | Web模拟BFF16组；CLI原nonce、未知退休链、并发刷新、身份切换及安全库失败反例纳完整97组 | 当前候选真实BFF／Cookie／CA及CLI实际TTY、系统安全库正向；两个显式环境SKIP保持未验 |
-| 发送／会话／历史 | Web严格IDB原Outbox；CLI [store.go](../../../../代码/前端/CLI/cmd/jobsim/store.go)与[main.go](../../../../代码/前端/CLI/cmd/jobsim/main.go) | Web演示发送、旧view保护、原完整body／路由／sender的只读proof；CLI真实SQLite先提交后HTTP、丢响应重开、原准入保留／冻结 | 当前候选五端真实互通、移动浏览器矩阵、实服务器媒体与权限／故障窗口；演示发送不当真实消息 |
-| 权威快照／增量 | Web [SyncEngine](../../../../代码/前端/Web/Src/SyncEngine.ts)／[SyncStore](../../../../代码/前端/Web/Src/SyncStore.ts)；CLI [sync_engine.go](../../../../代码/前端/CLI/cmd/jobsim/sync_engine.go) | 原始字节摘要、连续位置、缺页／未知、IDB／SQLite回滚、global终态、跨持有者清理、晚到媒体与原队列CAS | 新候选真实HTTPS／NATS；合格ACK、目标累计范围及after_receipt不可由同步游标推定 |
-| 本人状态／草稿 | Web [SelfStateActions](../../../../代码/前端/Web/Src/SelfStateActions.ts)／[SelfDraftRecovery](../../../../代码/前端/Web/Src/SelfDraftRecovery.tsx)；CLI [self_state.go](../../../../代码/前端/CLI/cmd/jobsim/self_state.go) | Web本人状态26组、独立恢复10组；CLI原操作／CAS／保本机输入纳完整本地集 | 当前候选真实离群／只读草稿恢复授权、OS剪贴板与跨端真实一致性 |
-| 正式本人导出 | Web设置 [DataExportPanel](../../../../代码/前端/Web/Src/DataExportPanel.tsx)；CLI [data_export.go](../../../../代码/前端/CLI/cmd/jobsim/data_export.go)与[file](../../../../代码/前端/CLI/cmd/jobsim/data_export_file.go) | Web最终19组真实组件／IDB／WebLocks、ZIP反例、原创建／取消与身份围栏；CLI实际SQLite／本地HTTP、ZIP校验与不覆盖发布 | 真实导出API／worker／签名源证明、浏览器用户保存及CLI目标OS；RAM票不进入URL或持久库的既定边界保持 |
-| 本人主动改密 | CLI [password_change.go](../../../../代码/前端/CLI/cmd/jobsim/password_change.go)四命令已接主路由 | 非秘密原责任、原family显式首写、匿名纯查、OTP等待后身份／cap复核及后继family保护纳完整97组 | **Web入口仍未接线**，登录／恢复表单不能替代；CLI真实TTY／管理员TOTP／HTTPS／OS库与后端撤全family尚待独立验证 |
-| 正文／对象可靠收讫 | CLI [receipt.go](../../../../代码/前端/CLI/cmd/jobsim/receipt.go)、[receipt_objects.go](../../../../代码/前端/CLI/cmd/jobsim/receipt_objects.go) | 本地真实文件／fsync、SQL／子进程崩溃反例纳完整集 | 本轮无真实批准API／签名／断电；Web保持transport-only；冻结targets／累计收讫／云删除不能宣称完成 |
+| 注册／登录／会话刷新 | Web [App](../../../../代码/项目代码/前端/Web/Src/App.tsx)、[认证协调](../../../../代码/项目代码/前端/Web/Src/AuthSession.ts)；CLI [auth.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/auth.go) | Web模拟BFF16组；CLI原nonce、未知退休链、并发刷新、身份切换及安全库失败反例纳完整97组 | 当前候选真实BFF／Cookie／CA及CLI实际TTY、系统安全库正向；两个显式环境SKIP保持未验 |
+| 发送／会话／历史 | Web严格IDB原Outbox；CLI [store.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/store.go)与[main.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/main.go) | Web演示发送、旧view保护、原完整body／路由／sender的只读proof；CLI真实SQLite先提交后HTTP、丢响应重开、原准入保留／冻结 | 当前候选五端真实互通、移动浏览器矩阵、实服务器媒体与权限／故障窗口；演示发送不当真实消息 |
+| 权威快照／增量 | Web [SyncEngine](../../../../代码/项目代码/前端/Web/Src/SyncEngine.ts)／[SyncStore](../../../../代码/项目代码/前端/Web/Src/SyncStore.ts)；CLI [sync_engine.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/sync_engine.go) | 原始字节摘要、连续位置、缺页／未知、IDB／SQLite回滚、global终态、跨持有者清理、晚到媒体与原队列CAS | 新候选真实HTTPS／NATS；合格ACK、目标累计范围及after_receipt不可由同步游标推定 |
+| 本人状态／草稿 | Web [SelfStateActions](../../../../代码/项目代码/前端/Web/Src/SelfStateActions.ts)／[SelfDraftRecovery](../../../../代码/项目代码/前端/Web/Src/SelfDraftRecovery.tsx)；CLI [self_state.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/self_state.go) | Web本人状态26组、独立恢复10组；CLI原操作／CAS／保本机输入纳完整本地集 | 当前候选真实离群／只读草稿恢复授权、OS剪贴板与跨端真实一致性 |
+| 正式本人导出 | Web设置 [DataExportPanel](../../../../代码/项目代码/前端/Web/Src/DataExportPanel.tsx)；CLI [data_export.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/data_export.go)与[file](../../../../代码/项目代码/前端/CLI/cmd/jobsim/data_export_file.go) | Web最终19组真实组件／IDB／WebLocks、ZIP反例、原创建／取消与身份围栏；CLI实际SQLite／本地HTTP、ZIP校验与不覆盖发布 | 真实导出API／worker／签名源证明、浏览器用户保存及CLI目标OS；RAM票不进入URL或持久库的既定边界保持 |
+| 本人主动改密 | CLI [password_change.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/password_change.go)四命令已接主路由 | 非秘密原责任、原family显式首写、匿名纯查、OTP等待后身份／cap复核及后继family保护纳完整97组 | **Web入口仍未接线**，登录／恢复表单不能替代；CLI真实TTY／管理员TOTP／HTTPS／OS库与后端撤全family尚待独立验证 |
+| 正文／对象可靠收讫 | CLI [receipt.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/receipt.go)、[receipt_objects.go](../../../../代码/项目代码/前端/CLI/cmd/jobsim/receipt_objects.go) | 本地真实文件／fsync、SQL／子进程崩溃反例纳完整集 | 本轮无真实批准API／签名／断电；Web保持transport-only；冻结targets／累计收讫／云删除不能宣称完成 |
 
 现行完整I、注销／普通迁移、录音录像等尚未交付内容保持原要求，本报告不以通用附件或本地测试补齐缺失能力。
 
@@ -61,7 +61,7 @@ CLI源码注册99个顶层方法，PASS／SKIP名称与源码集合完全相等�
 NODE="$HOME/Library/Application Support/JobsIM/Toolchains/node-v24.22.1-darwin-arm64/bin/node"
 GO_BINARY="$HOME/Library/Application Support/JobsIM/Toolchains/go1.27.4/go/bin/go"
 JOBSIM_PLAYWRIGHT_MODULE="$HOME/Library/Application Support/JobsIM/Toolchains/Playwright-1.65.1/node_modules/playwright"
-"$NODE" 代码/前端/Web/node_modules/typescript/bin/tsc --noEmit -p 代码/前端/Web/tsconfig.json
+"$NODE" 代码/项目代码/前端/Web/node_modules/typescript/bin/tsc --noEmit -p 代码/项目代码/前端/Web/tsconfig.json
 JOBSIM_SYNC_REPORT="$PWD/项目相关报告/测试/回归/20261116-全项目回归/Web-CLI/协议" \
   "$NODE" 测试/前端/Web/sync-protocol.cjs/sync-protocol.cjs
 GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOMAXPROCS=2 GOFLAGS=-p=1 \

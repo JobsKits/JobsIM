@@ -1,6 +1,6 @@
 # <span id="前言">Web 群治理与邀请原单验证</span>
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 

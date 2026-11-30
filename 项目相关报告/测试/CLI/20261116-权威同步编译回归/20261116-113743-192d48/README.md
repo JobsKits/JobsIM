@@ -1,6 +1,6 @@
 # <span id="前言">CLI schema1 本地编译与完整回归</span>
 
-![JobsIM](../../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -39,7 +39,7 @@
 
 旧夹具更新为完整业务 Message（UUID 消息／会话／sender、contentVersion、显式 deleted、type），旧 history GET 查单改为纯只读 `message-results` 的原 body，区分 readonly POST 与创建 POST，schema 断言从 3 到 4，恢复 epoch 变化改为零 HTTP。数值大 ID／版本缓存测试仍保留其原目的，不把 opaque clientMsgId UUID 化，不放松生产 DTO 校验。
 
-同时修复一处实际客户端边界：[retry](../../../../../代码/前端/CLI/cmd/jobsim/local.go)对于旧行缺原 sendAdmission，即使只读返回 404，也只冻结并保留原 body／hash，不首次消息 POST、不取新资格。原 admission 测试已断言缺值路径创建 POST 次数不变。原 frozen 行只能只读核对，不被用户 retry 自动复活。
+同时修复一处实际客户端边界：[retry](../../../../../代码/项目代码/前端/CLI/cmd/jobsim/local.go)对于旧行缺原 sendAdmission，即使只读返回 404，也只冻结并保留原 body／hash，不首次消息 POST、不取新资格。原 admission 测试已断言缺值路径创建 POST 次数不变。原 frozen 行只能只读核对，不被用户 retry 自动复活。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、资源、命令与产物</span><!-- jobs-toc:heading-end -->
 

@@ -19,7 +19,7 @@ const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const candidateJS = /assets\/(index-[^" ]+\.js)/.exec(fs.readFileSync(path.join(info.webDir, "index.html"), "utf8"))?.[1];
 assert(candidateJS, "Frozen candidate JS required");
 const candidateSHA = hash(fs.readFileSync(path.join(info.webDir, "assets", candidateJS)));
-const sources = fs.readdirSync(path.join(root, "代码/前端/Web/Src")).filter(name => /\.(tsx?|css)$/.test(name)).map(name => "代码/前端/Web/Src/" + name);
+const sources = fs.readdirSync(path.join(root, "代码/项目代码/前端/Web/Src")).filter(name => /\.(tsx?|css)$/.test(name)).map(name => "代码/项目代码/前端/Web/Src/" + name);
 sources.push(path.relative(root, __filename));
 const hashes = () => Object.fromEntries(sources.map(file => [file, hash(fs.readFileSync(path.join(root, file)))]));
 const sourceSHA = hashes(), checks = [], cleanup = [], network = [], pageErrors = [], controls = [], browserSessions = [];

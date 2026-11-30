@@ -65,7 +65,7 @@ JobsIM当前原MacOS入口已在本机接续原实例并从最新源码重建，
 
 “基础／标准／高级”是同一套需求与代码的实施标段简称，并非三个独立工程或收费套餐；当前不另设“轻质版”。表中包含规划目标，实际完成度以验收记录为准。划分依据见[需求明细](./JobsIM/需求/IM需求明细表.md/IM需求明细表.md)。
 
-详细入口：[项目说明](./JobsIM/README.md) · [工程导航](./JobsIM/代码/README.md) · [当前实现进度](./JobsIM/项目相关报告/实现进度/README.md)。
+详细入口：[项目说明](./JobsIM/README.md) · [工程导航](./JobsIM/代码/项目代码/README.md) · [当前实现进度](./JobsIM/项目相关报告/实现进度/README.md)。
 
 ### 3.3、<span id="repair">啄木鸟维修平台 · 维修业务协同</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
@@ -73,7 +73,7 @@ JobsIM当前原MacOS入口已在本机接续原实例并从最新源码重建，
 
 工程提供业务网页、移动客户端、管理后台与[**微信小程序**](https://developers.weixin.qq.com/miniprogram/dev/framework/)，共用业务服务端。用户端产品显示名统一为“啄木鸟维修平台”，管理端附加“管理工作台”或“管理端”等职责说明。目前处于开发验证阶段，演示采用合成账号和样例，真实支付尚未接入。
 
-详细入口：[项目说明](./啄木鸟维修平台/README.md) · [工程与使用说明](./啄木鸟维修平台/代码/README.md) · [部署说明](./啄木鸟维修平台/部署/README.md) · [名称资产盘点](./啄木鸟维修平台/项目相关报告/README.md)。
+详细入口：[项目说明](./啄木鸟维修平台/README.md) · [工程与使用说明](./啄木鸟维修平台/代码/项目代码/README.md) · [部署说明](./啄木鸟维修平台/部署/README.md) · [名称资产盘点](./啄木鸟维修平台/项目相关报告/README.md)。
 
 ### 3.4、<span id="academic">学术服务平台 · 自营课程与服务商城</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
@@ -81,7 +81,7 @@ JobsIM当前原MacOS入口已在本机接续原实例并从最新源码重建，
 
 工程包含桌面端、移动端、管理端、微信小程序及后端。当前[**支付宝**](https://open.alipay.com/)／[**微信支付**](https://pay.weixin.qq.com/)采用模拟收银台，确认后记录模拟付款成功，不会实际扣款；正式支付渠道仍待接入。
 
-详细入口：[项目说明](./学术服务平台/README.md) · [工程说明](./学术服务平台/代码/README.md) · [部署说明](./学术服务平台/部署/README.md)。
+详细入口：[项目说明](./学术服务平台/README.md) · [工程说明](./学术服务平台/代码/项目代码/README.md) · [部署说明](./学术服务平台/部署/README.md)。
 
 ### 3.5、<span id="language-learning">语言学习（单机版）· 多语种离线学习</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

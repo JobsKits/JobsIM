@@ -1,6 +1,6 @@
 # JobsIM 项目相关报告
 
-![Jobs出品，必属精品](../代码/前端/Web/Public/Logo.svg)
+![Jobs出品，必属精品](../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -10,6 +10,7 @@
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
 - [一、统一入口](#jobs-toc-heading-2)
 - [二、维护边界](#jobs-toc-heading-3)
+- [三、前后端持续集成](#jobsim-ci)
 
 </details>
 <!-- jobs-toc:end -->
@@ -27,6 +28,7 @@
 | [五端资产盘点](./资产盘点/README.md) | 修改 App 前必读；同步入口、行为、默认值、持久化、生命周期、源码、差异和证据 |
 | [实现进度](./实现进度/README.md) | 第一阶段已实现／未交付／待验；不将原 243 项写成完成 |
 | [测试证据](./测试/README.md) | 后端、五端与部署各轮原始输出；不同轮次不累加 |
+| [前后端持续集成](#jobsim-ci) | 作业、触发范围和验证 |
 | [工程交付验证](./测试/回归/20261118-工程交付修正/README.md) | 实际.codegraph、可见二维码、Xcode物理目录及iPhone签名／安装／启动分层证据 |
 | [部署需求对照](./测试/部署/20261118-成对部署反部署/README.md) | 六系统原生入口／真实反部署；逐平台与保护边界分别取证 |
 | [桌面与手机H5](./测试/前端/Web/20261118-H5适配/README.md) | 可见视口、触控、短视口阅读、十语三主题；真机与模拟分开 |
@@ -51,5 +53,21 @@
 - 原始 JSON、PNG、log、旧校验清单和冻结包字节保留；导航允许更新相对链接，原导航另存。JSON 内历史 sourceSHA／旧路径保留原意，不能按新路径重解释。
 - 原 `测试/**/报告` 和 `需求/实现进度` 为相对兼容链接，只用于历史导航；各工具默认直接解析新中央目录，不依赖 Windows 能运行目录软链接。
 - 私密环境、数据库、CA 私钥、凭据与唯一备份均在工程外，不收进报告。开发持久状态使用系统 Application Support，备份使用独立 Documents 目录。
+
+## 三、<span id="jobsim-ci">前后端持续集成</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+后端与前端各自按源码、测试和 workflow 路径触发。相关变更提交至 `main` 或出现在 PR 时运行，也支持手动运行。CI 使用隔离配置，发布、部署和真机走各自入口。
+
+| 工作流 | 作业 |
+| --- | --- |
+| [后端](../.github/workflows/jobsim-backend.yml) | Go vet、外置回归、两套独立 PostgreSQL 集群的空库迁移、编译服务端与运维程序 |
+| [前端](../.github/workflows/jobsim-frontend.yml) | Web 类型检查与构建、CLI 编译与 SQLite 回归、Android Debug APK 与 JVM 测试、Flutter 宿主包静态分析、HarmonyOS 未签名 HAP、iOS Swift／Xcode 工程语法 |
+| [iOS 原生](../.github/workflows/jobsim-ios-native.yml) | 仅 `main` 手动运行。在 `jobsim-ios` 标签的 macOS ARM64 runner 上，以 `JOBSIM_SWIFT_TEMPLATE` 指定已准备的 Swift 模板，以 `JOBSIM_IOS_TEST_FIXTURES` 指定现有 iOS 集成测试的公开证书目录。使用 Xcode 27 和 [iOS 脚本依赖](../代码/项目代码/前端/iOS/Scripts/README.md#examples)构建模拟器 App 和 XCTest target。 |
+
+GitHub 托管 macOS 流水线使用官方 arm64 镜像，iOS 语法检查专用 `xcode-27` 镜像。[GitHub Runner 镜像清单](https://github.com/actions/runner-images#available-images)
+
+2026-11-28 本地验证通过 actionlint 和所有 `run` 步骤的 Bash 语法检查。Go 1.27.4 挂载 59 份外置后端测试，两套隔离 PostgreSQL 18 的迁移回归、vet 和三个程序编译通过。CLI 137 项通过、2 项需要外部环境而跳过。Node 24 的 Web 构建、Android Debug APK 和 55 项 JVM 测试、HarmonyOS 未签名 HAP、Xcode 27.2 的 iOS 模拟器与 XCTest 构建通过。Flutter 分析有一条既有 API 弃用提示，保留诊断，warning 和 error 仍会失败。
+
+iOS 本机从隔离源码副本准备 54 个 Pods，并从原集成夹具提取公开证书。此次核验只构建 XCTest target。GitHub 托管与专用 runner 尚未执行这些工作流。
 
 <a id="🔚" href="#前言">我是有底线的➤点我回到首页</a>

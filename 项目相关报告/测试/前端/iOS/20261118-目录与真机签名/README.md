@@ -36,7 +36,7 @@
 
 ## 二、<span id="source-product">源与产物对应</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-修改范围为[工程文件](../../../../../代码/前端/iOS/JobsIM.xcodeproj/project.pbxproj)、[生成器](../../../../../代码/前端/iOS/Scripts/GenerateProject.rb)及[客户端说明](../../../../../代码/前端/iOS/README.md)。脚本职责见[Scripts README](../../../../../代码/前端/iOS/Scripts/README.md)；第三方源码、Pods 生成文件和业务 Swift 源码均未作为此次修复对象。
+修改范围为[工程文件](../../../../../代码/项目代码/前端/iOS/JobsIM.xcodeproj/project.pbxproj)、[生成器](../../../../../代码/项目代码/前端/iOS/Scripts/GenerateProject.rb)及[客户端说明](../../../../../代码/项目代码/前端/iOS/README.md)。脚本职责见[Scripts README](../../../../../代码/项目代码/前端/iOS/Scripts/README.md)；第三方源码、Pods 生成文件和业务 Swift 源码均未作为此次修复对象。
 
 [构建输入](./build-inputs.json)保存 111 项自有源码及工程 SHA；[最终输入](./input-after.json)共 118 项，含配置和当时文档，核对无漂移。改前配置保存在 [before/](./before/)，改前 SHA 见 [input-before.json](./input-before.json)。本 README 及 Scripts README 均在封存后新增，不属于旧 118 项验证输入。
 

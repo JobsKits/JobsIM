@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require(process.env.JOBSIM_PLAYWRIGHT_MODULE||'playwright');
-const root=path.resolve(__dirname,'../../../..'),web=path.join(root,'代码/前端/Web');
+const root=path.resolve(__dirname,'../../../..'),web=path.join(root,'代码/项目代码/前端/Web');
 const out=process.env.JOBSIM_H5_OUTPUT||path.join(root,'项目相关报告/测试/前端/Web/20261118-H5适配',String(Date.now()));
 fs.mkdirSync(out,{recursive:true});
 const results=[],errors=[];

@@ -1,6 +1,6 @@
 # JobsIM · 剩余基础能力闭环
 
-![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | 原快捷入口→部署→客户端连接／登录／收发 | [最终原入口](./最终默认实例/实际原入口-严格HTTPS与产物.json)已从当前源码重建默认实例，独立双PG／NATS／九角色／严格原CA HTTPS及B3首页资源均就绪，228输入0漂移；原部署身份与数据保留、加密备份已验真，保持9443运行 | 原入口实际验收；生产不造测试账号，真实业务在独立Canonical域验证 |
 | 四图形端主动改密 | [四端源码已接](../../资产盘点/README.md)，十语三主题；iOS改密含当前122轮真实HTTPS复验，Web／Android／Harmony按各专项区分浏览器／host／原生包与真实网络。[当前Web同B3包真实HTTPS7链路](./Web真实HTTPS改密/1794900127874-989/结果.json)已通过，覆盖改密、旧Cookie与旧密码拒绝、新family、原结果匿名只查及退出；前三次驱动定位／等待失败保留，首轮测试family未显式退出，隔离域现已停止 | 本地原责任与密码仅RAM、实际系统构建和当前后端HTTPS分别记录；管理员TOTP／真机矩阵仍另验 |
-| 收讫目标、累计确认与保留清理 | 后端冻结目标／累计事实／保留worker和[逐store合同](../../../代码/后端/Go/接口契约/合格收讫/README.md)已实现，真实独立双PG＋JetStream正反3项、相关PG59项分别通过；[iOS](./iOS逐存储收讫.md)8Storage＋14Service随122方法全过；CLI12专项纳135本地通过，Web13定向及新包已过；Android4收讫真实Room／文件方法通过，Harmony23 host及当前双HAP已编，最终输入／产物分别封存 | 默认cloud_history；本build／本库实际probe与部署批准精确匹配后才显式声明。Web仍transport_only，不自动批准a4；真实全端合格耐久链未验 |
+| 收讫目标、累计确认与保留清理 | 后端冻结目标／累计事实／保留worker和[逐store合同](../../../代码/项目代码/后端/Go/接口契约/合格收讫/README.md)已实现，真实独立双PG＋JetStream正反3项、相关PG59项分别通过；[iOS](./iOS逐存储收讫.md)8Storage＋14Service随122方法全过；CLI12专项纳135本地通过，Web13定向及新包已过；Android4收讫真实Room／文件方法通过，Harmony23 host及当前双HAP已编，最终输入／产物分别封存 | 默认cloud_history；本build／本库实际probe与部署批准精确匹配后才显式声明。Web仍transport_only，不自动批准a4；真实全端合格耐久链未验 |
 | 媒体独立保留与清理 | 后端媒体计划与原件累计事实已接，正文云副本清除后仅原冻结目标可续传；iOS／CLI完整文件和索引围栏、global／注销清理反例已实际执行，A/H／Web按专项的原件存储与删除范围分别登记 | 原件长度／SHA、文件及目录fsync、权限撤回、global先撤交付再清文件均独立核验，不用正文ACK冒充原件ACK |
 | 账号注销 | [后端](./注销后端.md)申请／受限证明／取消／等待期／worker及群主不可用已接，处理期拒读和公平续跑专项分别有PG证据；[Web23](./Web注销.md)及3真实IDB清理增量通过；iOS原注销与ReceiptObjects清理随当前122全过，CLI原注销随135全过；[Android9注销原生](./Android-HarmonyOS注销.md)及Harmony16 host通过，鸿蒙当前双HAP已编；鸿蒙NAPI设备未验 | 默认7天，原nonce／cancelVersion不重基，completed全本人空间擦除并持久floor拒晚写；不删除外部用户文件。完整真实HTTPS／目标设备另验 |
 | 群治理 | 禁言／慢速、管理员、解散、邀请／审批、版本化转让和独立运营授权恢复已接；[Web29](./Web群治理.md)及iOS治理随当前122通过，CLI5专项纳135通过；[Android7群治理原生与Harmony20 host](./Android-HarmonyOS群控.md)按当前候选分别登记，管理员MFA真实网络仍另验 | 原观察版本与MG／RG固定，未知只查、跨family禁首次写；当前合法本地历史与global清理分别处理，独立grant／管理员MFA真实矩阵仍待核 |

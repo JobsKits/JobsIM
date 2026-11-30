@@ -34,7 +34,7 @@
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、Xcode 与本地 Pods <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-搬迁后本地Pod默认相对层级也失效，首次构建在Jobsl10n／JobsSwiftTimer隐私资源处停止。[工程Podfile](../../../../代码/前端/iOS/Podfile)现从自身目录的祖先链寻找同族Swift基础工程；多份候选拒绝猜测，明确的 `JOBS_SWIFT_TEMPLATE` 优先。必要的 `pod install --no-repo-update` 已执行，46依赖的版本和spec校验和与原锁一致，只更新外部源相对路径和Podfile校验；Pods根仍为PBXProject，Storage／Transport等targets及两红钻Ruby引用完整。未手改生成Pods或上游源码。修正后完整应用／测试包实际编译通过，后续96项候选另记。
+搬迁后本地Pod默认相对层级也失效，首次构建在Jobsl10n／JobsSwiftTimer隐私资源处停止。[工程Podfile](../../../../代码/项目代码/前端/iOS/Podfile)现从自身目录的祖先链寻找同族Swift基础工程；多份候选拒绝猜测，明确的 `JOBS_SWIFT_TEMPLATE` 优先。必要的 `pod install --no-repo-update` 已执行，46依赖的版本和spec校验和与原锁一致，只更新外部源相对路径和Podfile校验；Pods根仍为PBXProject，Storage／Transport等targets及两红钻Ruby引用完整。未手改生成Pods或上游源码。修正后完整应用／测试包实际编译通过，后续96项候选另记。
 
 已实际打开新根JobsIM工作区并点击两个Behaviors菜单，两者均启动对应可执行脚本，且传入该工作区 `--xcode-path`，见[Install](./Xcode菜单Install.json)／[Update](./Xcode菜单Update.json)。确认前取消本次验证进程；菜单路径已实证，未借Pod Update升级依赖。Terminal界面操作被工具限制，交接核对采用本次自有进程／当前工作区实参，不称已完成交互式完整安装流程。
 

@@ -6,9 +6,10 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [运行方式](#jobs-toc-heading-1)
-- [2026-11-14 实际结果](#jobs-toc-heading-2)
-- [自托管 NATS 独立专项](#jobs-toc-heading-3)
-- [成对反部署的当前入口](#jobs-toc-heading-4)
+- [数据库数据归零专项](#jobs-toc-heading-2)
+- [2026-11-14 实际结果](#jobs-toc-heading-3)
+- [自托管 NATS 独立专项](#jobs-toc-heading-4)
+- [成对反部署的当前入口](#jobs-toc-heading-5)
 
 </details>
 <!-- jobs-toc:end -->
@@ -25,17 +26,27 @@
 
 验证MacOS及Ubuntu／Debian／RockyLinux／AlibabaCloudLinux当前实现语法、check／plan不创建state、拒绝陌生非空state并保留哨兵文件。PowerShell解析与非Windows拒绝是另外执行的宿主检查，不在此unit入口中冒充Windows测试。
 
-[成对原生集成](./成对原生集成.py/README.md)使用已有Python作为测试驱动，自动创建全新的源码外私密目录、独立端口、合成SAN证书及真实测试账户，实际经PTY/fzf操作正式服务器部署和默认备份反部署；不使用已有state或全局信任：
+[成对原生集成](./成对原生集成.py/README.md)使用已有Python作为测试驱动，自动创建全新的源码外私密目录、独立端口、合成SAN证书及真实测试账户，实际经PTY/fzf操作正式服务器部署和保留数据的反部署；不使用已有state或全局信任：
 
 ```sh
 ./运行测试.command/运行测试.command integration --yes
 ```
 
-端口由本轮动态选择；冲突拒绝接管，不指向用户已运行实例。当前正式反部署按原点清理业务资源，保留独立journal、Application/instance.json、Secrets/TLS、外置备份和恢复钥，结果为partial。日志、完整域dump目录验真、前后SHA和源码/严格HTTPS静态资产绑定由独立报告记录；真实公网Quick和生产服务器可达性另验。
+端口由本轮动态选择；冲突拒绝接管，不指向用户已运行实例。正式反部署按原点撤回运行资源，保留业务数据库、Application、独立 journal、Secrets/TLS、已有外置备份和恢复钥，结果为部分完成。原生集成对照日志、前后 SHA 和严格 HTTPS 静态资产；完整加密归档由归零专项独立验证。
 
 [ContractSmoke.mjs](./ContractSmoke.mjs)要求显式 HTTPS 地址和当前进程专用 `NODE_EXTRA_CA_CERTS`。只注册测试账户、接受联系人、创建单聊、发送带原restoreEpoch／sendAdmission的文本、以原clientMsgId重试、使用epoch:seq读取对端历史并登出；不放宽TLS或把账号令牌打印到日志。不能指向生产账号实例。
 
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">2026-11-14 实际结果</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">数据库数据归零专项</span><!-- jobs-toc:heading-end -->
+
+[隔离归零测试](./数据库数据归零.py)仅操作随机端口和独立临时目录。准备可用的 `fzf`，传入当前 Go 源码构建的 `jobsimd` 与已有 PostgreSQL 18、NATS 和 OpenSSL 工具。
+
+```sh
+python3 数据库数据归零.py --pg-bin "/path/to/pg/bin" --jobsimd "/path/to/jobsimd" --nats-server "/path/to/nats-server" --openssl "/path/to/openssl"
+```
+
+通过伪终端按回车选择默认的备份方式，再按 ↓ 和回车选择自定义目录。覆盖实际九角色迁移、注册、带外键的会话及消息记录、加密备份及归零。使用原部署身份重启双 PostgreSQL 和 JetStream，验证旧账号、消息及同步引用未恢复，原用户名可再次注册。另核对删除地板、同步时钟、独立恢复日志和本地附件保留。 两套原生反部署实现使用隔离文件夹验证跳过归零后撤回已登记运行资源、保护数据库和业务文件，以及归零备份失败时停止。
+
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">2026-11-14 实际结果</span><!-- jobs-toc:heading-end -->
 
 [自动集成记录](../../../项目相关报告/测试/部署/MacOS/20261114-233934/result.txt)、[启动日志](../../../项目相关报告/测试/部署/MacOS/20261114-233934/run.log)、[聊天结果](../../../项目相关报告/测试/部署/MacOS/20261114-233934/smoke.log)、[备份停止日志](../../../项目相关报告/测试/部署/MacOS/20261114-233934/backup-stop.log)均来自本机实际执行。工具为 Go1.27.4、PostgreSQL18.7、Node26.13.1、OpenSSL4.1.0；这些是本轮实际版本，未声称第三方最新。
 
@@ -47,7 +58,7 @@
 
 历史该轮未执行真实断电、数据库还原／恢复代次演练、升级回滚、异机恢复、目标容量、二维码、完整管理后台或生产强保护验收。备份目录可解密不等于数据库能恢复。独立journal不能随业务库回滚，部署入口未提供自动restore。
 
-## <span id="jobs-toc-heading-3" data-jobs-toc="v2">自托管 NATS 独立专项</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">自托管 NATS 独立专项</span><!-- jobs-toc:heading-end -->
 
 [专用入口](./NATS专项.command/NATS专项.command)只启动本轮随机端口broker，不构建Go／Web、不初始化PG、不接管既有realm。必须显式`--yes`；可用`JOBS_IM_NATS_BIN`指定已安装工具，测试另支持`JOBS_IM_TEST_NODE`指定既有健康Node。token只从私有文件读取，协议测试不把秘密放argv／报告。
 
@@ -59,8 +70,8 @@ zsh ./NATS专项.command/NATS专项.command --yes
 
 双集群长路径的限定验证见[双PG长路径报告](../../../项目相关报告/测试/部署/MacOS/20261116-双PG长路径/README.md)：真实执行两份 MacOS 实现的集群函数，在中文、空格且旧式 socket 路径为189字节的隔离目录中启停双集群，并验证禁用 Unix socket、仅回环 TCP、重启保持身份／密码／测试行及最终端口释放。该专项未执行应用、NATS或加密备份流程，未操作既有实例。
 
-## <span id="jobs-toc-heading-4" data-jobs-toc="v2">成对反部署的当前入口</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">成对反部署的当前入口</span><!-- jobs-toc:heading-end -->
 
-[安全夹具](./反部署安全.mjs/README.md)读取两份正式MacOS源码，验证真实文件系统清理与协议注入反例；[原生集成](./成对原生集成.py/README.md)独立验证真实双PG/NATS、严格TLS、双账户、完整加密备份及保护性partial清理。失败与后续审计单独保留，不改历史SHA，不凭退出0或旧summary追认缺项归档。
+[安全夹具](./反部署安全.mjs/README.md)读取两份正式MacOS源码，验证真实文件系统清理与协议注入反例；[原生集成](./成对原生集成.py/README.md)独立验证真实双PG/NATS、严格TLS、双账户、保留数据库和业务文件的反部署。失败与后续审计单独保留，不改历史SHA，不凭退出0或旧summary追认缺项归档。
 
 [菜单缩放专项](./菜单缩放.py/README.md)只运行真实PTY／fzf和临时假服务，覆盖备用屏尺寸变化、选择／收起／重开及控制器中断，不为菜单验证重启真实部署。

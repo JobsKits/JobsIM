@@ -5,12 +5,12 @@ const { createHash, randomUUID } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const os = require("node:os");
 const root = path.resolve(__dirname, "../../../..");
-const sourceFile = path.join(root, "代码/前端/Web/Src/SyncProtocol.ts");
+const sourceFile = path.join(root, "代码/项目代码/前端/Web/Src/SyncProtocol.ts");
 const source = fs.readFileSync(sourceFile, "utf8");
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "JobsIM-SyncProtocol-"));
 let protocol;
 try {
-  execFileSync(process.execPath, [path.join(root, "代码/前端/Web/node_modules/typescript/bin/tsc"), sourceFile, "--ignoreConfig", "--target", "ES2022", "--module", "CommonJS", "--lib", "ES2022,DOM", "--strict", "--skipLibCheck", "--outDir", scratch], { cwd: scratch, stdio: "pipe" });
+  execFileSync(process.execPath, [path.join(root, "代码/项目代码/前端/Web/node_modules/typescript/bin/tsc"), sourceFile, "--ignoreConfig", "--target", "ES2022", "--module", "CommonJS", "--lib", "ES2022,DOM", "--strict", "--skipLibCheck", "--outDir", scratch], { cwd: scratch, stdio: "pipe" });
   protocol = require(path.join(scratch, "SyncProtocol.js"));
 } finally {
   for (const entry of fs.readdirSync(scratch, { withFileTypes: true })) {

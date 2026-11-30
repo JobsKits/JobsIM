@@ -47,6 +47,6 @@ python3 测试/后端/接口/cloud_drafts.py/restore.py \
 
 [中央报告](../../../../项目相关报告/测试/后端/20261116-云草稿/README.md)分列6纯规则、初始9HTTP、6组89HTTP／114语义／6页、prepared原事实续验、恢复51HTTP／130语义／9页与final标记窄验。严格CA／hostname／validity不放宽，privates／正文／proof不写公开报告；普通独立text保留、回复失效和备份floor拒旧分别核验。
 
-没有验收五端UI、qualified ACK、after_receipt删除、云附件待上传队列、正式本人导出、注销或普通迁移；不能因HTTP200便把prepared／retired说成保存成功。字段见[契约9.6](../../../../代码/后端/Go/接口契约/README.md#cloud-text-drafts)。
+没有验收五端UI、qualified ACK、after_receipt删除、云附件待上传队列、正式本人导出、注销或普通迁移；不能因HTTP200便把prepared／retired说成保存成功。字段见[契约9.6](../../../../代码/项目代码/后端/Go/接口契约/README.md#cloud-text-drafts)。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

@@ -10,6 +10,7 @@ import Foundation
 import JobsIMCore
 import JobsIMStorage
 import JobsIMTransport
+import UIKit
 import XCTest
 
 @testable import JobsIM
@@ -40,6 +41,97 @@ private final class IMForwardRaceGate {
 
 @MainActor
 final class IMForwardTests: XCTestCase {
+    func testTranscriptVoicePreservesSenderAndUsesAnInlinePlayableRow() throws {
+        let entry: IMJSON = .object([
+            "senderId": .string("original-sender"), "senderName": .string("Original sender"),
+            "avatarThumbnailURL": .string("/api/avatars/original"),
+            "type": .string("audio"), "text": .string("original.m4a"),
+            "durationMs": .number(2500), "attachmentURL": .string("/api/messages/bundle/forward-bundle/1"),
+        ])
+        let row = IMForwardHistoryRow(position: 0, entry: entry)
+        XCTAssertTrue(row.isFrom(.string("original-sender")))
+        XCTAssertFalse(row.isFrom(.string("viewer")))
+        XCTAssertEqual(row.sender(fallback: .null)["avatarThumbnailURL"], entry["avatarThumbnailURL"])
+        XCTAssertEqual(row.message["attachmentURL"], entry["attachmentURL"])
+        XCTAssertEqual(row.voiceDuration, 2.5)
+        XCTAssertTrue(IMMessageCell.isPlayableVoice(row.message))
+        XCTAssertFalse(IMMessageCell.isPlayableVoice(
+            IMForwardHistoryRow(position: 0, entry: entry.setting("attachmentURL", .null)).message))
+
+        let cell = IMMessageCell(style: .default, reuseIdentifier: nil)
+        cell.frame = CGRect(x: 0, y: 0, width: 390, height: 110)
+        func position(relativeTo forwarder: IMJSON) -> CGFloat {
+            cell.configureForwardHistory(row.message, own: row.isFrom(forwarder), sender: .null,
+                                         day: nil, duration: row.voiceDuration)
+            cell.layoutIfNeeded()
+            let bubble = cell.observableMessageView
+            return bubble.convert(bubble.bounds, to: cell).midX
+        }
+        XCTAssertGreaterThan(position(relativeTo: .string("original-sender")), cell.bounds.midX)
+        XCTAssertLessThan(position(relativeTo: .string("another-forwarder")), cell.bounds.midX)
+
+        func visibleView(_ identifier: String, in view: UIView) -> UIView? {
+            guard !view.isHidden else {
+                return nil
+            }
+            if view.accessibilityIdentifier == identifier {
+                return view
+            }
+            return view.subviews.lazy.compactMap { visibleView(identifier, in: $0) }.first
+        }
+        let waveform = try XCTUnwrap(visibleView("message.voice.waveform", in: cell))
+        XCTAssertGreaterThan(waveform.bounds.height, 0)
+        XCTAssertNotNil(visibleView("message.voice", in: cell) as? UIButton)
+        let duration = try XCTUnwrap(visibleView("message.voice.duration", in: cell) as? UILabel)
+        XCTAssertEqual(duration.text, "0:02")
+    }
+
+    func testForwardModeGroupsOptionsAndSeparatesCancel() throws {
+        let sheet = IMForwardModeSheetVC(allowsMerge: false) { _ in
+            XCTFail("The grouped sheet must wait for an available action.")
+        }
+        sheet.loadViewIfNeeded()
+
+        func child(_ identifier: String, in parent: UIView) -> UIView? {
+            if parent.accessibilityIdentifier == identifier {
+                return parent
+            }
+            return parent.subviews.lazy.compactMap { child(identifier, in: $0) }.first
+        }
+
+        let group = try XCTUnwrap(child("chat.forward.mode.options", in: sheet.view) as? UIStackView)
+        let individual = try XCTUnwrap(child("chat.forward.mode.individual", in: group) as? UIButton)
+        let merge = try XCTUnwrap(child("chat.forward.mode.merge", in: group) as? UIButton)
+        let cancel = try XCTUnwrap(child("chat.forward.mode.cancel", in: sheet.view) as? UIButton)
+        XCTAssertEqual(group.arrangedSubviews.count, 3)
+        XCTAssertTrue(group.arrangedSubviews.first === individual)
+        XCTAssertTrue(group.arrangedSubviews.last === merge)
+        XCTAssertFalse(cancel.isDescendant(of: group))
+        XCTAssertTrue(individual.isEnabled)
+        XCTAssertFalse(merge.isEnabled)
+        XCTAssertTrue(cancel.isEnabled)
+    }
+
+    func testLocalForwardPlaceholderPreservesOnlyItsAuthorizedProjection() {
+        let verified: IMJSON = .object([
+            "id": .string("message"), "conversationId": .string("target"),
+            "forwarded": .bool(true), "version": .string("4"), "contentVersion": .string("3"),
+            "forwardProjectionGeneration": .string("2"), "text": .string("authorized presentation"),
+        ])
+        let durable = verified.setting("text", .null).setting("contentUnavailable", .bool(true))
+        XCTAssertFalse(IMSession.invalidatesCachedForward(durable))
+        XCTAssertTrue(IMSession.matchesForwardProjection(verified, stored: durable))
+
+        for (key, value) in [
+            ("deleted", IMJSON.bool(true)), ("forwardUnavailable", .bool(true)),
+            ("forwardProjectionUnknown", .bool(true)), ("forwardProjectionGeneration", .string("3")),
+            ("version", .string("5")), ("contentVersion", .string("4")), ("conversationId", .string("other")),
+        ] {
+            XCTAssertFalse(IMSession.matchesForwardProjection(verified, stored: durable.setting(key, value)), key)
+        }
+        XCTAssertTrue(IMSession.invalidatesCachedForward(durable.setting("forwarded", .bool(false))))
+    }
+
     func testProjectionFencePersistsAndAcknowledgementsCannotUnmask() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(
             UUID().uuidString + ".sqlite")

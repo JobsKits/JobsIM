@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM Web 正式本人导出</span>
 
-![JobsIM](../../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -44,6 +44,6 @@
 | [独立生产包](./Validation-20261116-200436-a6c217/生产构建.json) | 私有Dist与逐文件SHA，`index-D15iqubR.js`；源码前后一致，未部署到服务 |
 | [界面检测](./Validation-20261116-200436-a6c217/界面检测.log) | scoped detector返回`[]` |
 
-构建保留Lucide `use client`与既有大chunk提示，未为隐藏提示修改供应商源码或构建门禁。截图位于Chrome结果同目录。测试入口见[验证说明](../../../../../测试/前端/Web/data-export.cjs/README.md)，实现见[Web工程](../../../../../代码/前端/Web/README.md#web-personal-export)。所有主243验收状态保持未验收。
+构建保留Lucide `use client`与既有大chunk提示，未为隐藏提示修改供应商源码或构建门禁。截图位于Chrome结果同目录。测试入口见[验证说明](../../../../../测试/前端/Web/data-export.cjs/README.md)，实现见[Web工程](../../../../../代码/项目代码/前端/Web/README.md#web-personal-export)。所有主243验收状态保持未验收。
 
 <a id="🔚" href="#前言">回到首页</a>

@@ -20,7 +20,7 @@
 | P2 | 新导出接入后 `Api` 增加 `ExportProtocol` 运行时依赖，认证主机入口没有转译其依赖闭包，fixture 又从测试源目录解析相对 require，当前 41 项实际 36 过／5 失败 | 转译 ExportProtocol／SyncProtocol／SelfProtocol，使用编译文件的 `createRequire` 解析同目录依赖，仍只替换原生网络与文件端口。[原失败](./Android-HarmonyOS证据/Harmony认证首轮/Results.txt)保留；[修后 41／41](./Android-HarmonyOS证据/Harmony认证复验/Results.txt)，0 失败／跳过 |
 | P3 | Android 原生导出页十语的任务标题及本机记录说明仍写“浏览器／站点数据”，误导用户理解任务保存位置与清除边界 | 仅替换 `exportLocalList`／`exportLocalOnly` 两键，复用同源设备语境译文，并纠正两端德语遗留的浏览器语境；十语键完整性、16 项 JVM、应用与测试 APK 编译通过。没有改变任务持久化、请求或取消行为 |
 
-相关源码：[鸿蒙文件保存](../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/ExportFiles.ets)、[鸿蒙页面](../../../../代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、[认证入口](../../../../测试/前端/HarmonyOS/Unit/RunAuth.mjs)、[API 测试适配](../../../../测试/前端/HarmonyOS/Unit/AuthApi.test.cjs)、[Android 十语](../../../../代码/前端/Android/app/src/main/java/com/jobs/im/PersonalExportStrings.kt)。
+相关源码：[鸿蒙文件保存](../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/ExportFiles.ets)、[鸿蒙页面](../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、[认证入口](../../../../测试/前端/HarmonyOS/Unit/RunAuth.mjs)、[API 测试适配](../../../../测试/前端/HarmonyOS/Unit/AuthApi.test.cjs)、[Android 十语](../../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/PersonalExportStrings.kt)。
 
 ## 二、当前业务链路及未完项 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -54,7 +54,7 @@ node 测试/前端/HarmonyOS/Unit/RunSync.mjs
 node 测试/前端/HarmonyOS/Unit/RunExport.mjs
 ```
 
-在 Android 工程目录，先按[工程运行说明](../../../../代码/前端/Android/README.md#前言)使用已有 JDK／SDK，再执行：
+在 Android 工程目录，先按[工程运行说明](../../../../代码/项目代码/前端/Android/README.md#前言)使用已有 JDK／SDK，再执行：
 
 ```shell
 ./gradlew --offline --no-daemon --max-workers=1 --console=plain \

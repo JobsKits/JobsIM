@@ -34,11 +34,11 @@
 
 | 业务 | 已有路径与代码证据 | 不应混称为已交付的部分 |
 | --- | --- | --- |
-| 好友／拉黑／重开 | [directory.go](../../../代码/后端/Go/directory.go)142～150行注册好友、接受拒绝、删除、block／unblock、reopen；341～400行同关系锁接受并建双方friend；[contact_relationship.go](../../../代码/后端/Go/contact_relationship.go)19～42行仅返回本人门禁 | contacts/requests是好友申请；接受会建立friend，不是“陌生消息请求仅接受会话” |
-| 群基础管理 | [conversation.go](../../../代码/后端/Go/conversation.go)169～260行建群／自聊，312～370行加人，372～453行按原member generation踢／退出，455～510行改名／转让；[owner_lifecycle.go](../../../代码/后端/Go/owner_lifecycle.go)8～52行已有墓碑群主导致只读 | 不是完整群管理员／禁言／解散／邀请审批或独立接管 |
-| 举报与管理处置 | [reports.go](../../../代码/后端/Go/reports.go)38～62行注册提交、本人／管理员列表、管理员处置与原operation查询；64～132行核目标、限频和幂等，215～271行绑定step-up／CAS／prepared结果 | 不是没有举报接口；现处置只是工单状态，非处罚执行／申诉闭环 |
-| 管理员强验证 | [mfa.go](../../../代码/后端/Go/mfa.go)55～103行TOTP时间步防重放＋journal；116～142行绑定设备／动作／原请求／payload／安全代际；146～232行公开step-up和内部check／consume | 验证已有因子，不代表因子登记／轮换／丢失恢复／权限审批管理完成 |
-| 管理员处罚／恢复／重置 | [admin_identity.go](../../../代码/后端/Go/admin_identity.go)77～255行已有封禁／墓碑／恢复、原操作和跨owner撤权；[reset_grant.go](../../../代码/后端/Go/reset_grant.go)21行起有受控密码重置资格；[identity.go](../../../代码/后端/Go/identity.go)884～995行严格区分恢复码和reset grant并撤旧会话 | 密码重置不能取代MFA因子恢复；记录banUntil不等于期限任务已执行 |
+| 好友／拉黑／重开 | [directory.go](../../../代码/项目代码/后端/Go/directory.go)142～150行注册好友、接受拒绝、删除、block／unblock、reopen；341～400行同关系锁接受并建双方friend；[contact_relationship.go](../../../代码/项目代码/后端/Go/contact_relationship.go)19～42行仅返回本人门禁 | contacts/requests是好友申请；接受会建立friend，不是“陌生消息请求仅接受会话” |
+| 群基础管理 | [conversation.go](../../../代码/项目代码/后端/Go/conversation.go)169～260行建群／自聊，312～370行加人，372～453行按原member generation踢／退出，455～510行改名／转让；[owner_lifecycle.go](../../../代码/项目代码/后端/Go/owner_lifecycle.go)8～52行已有墓碑群主导致只读 | 不是完整群管理员／禁言／解散／邀请审批或独立接管 |
+| 举报与管理处置 | [reports.go](../../../代码/项目代码/后端/Go/reports.go)38～62行注册提交、本人／管理员列表、管理员处置与原operation查询；64～132行核目标、限频和幂等，215～271行绑定step-up／CAS／prepared结果 | 不是没有举报接口；现处置只是工单状态，非处罚执行／申诉闭环 |
+| 管理员强验证 | [mfa.go](../../../代码/项目代码/后端/Go/mfa.go)55～103行TOTP时间步防重放＋journal；116～142行绑定设备／动作／原请求／payload／安全代际；146～232行公开step-up和内部check／consume | 验证已有因子，不代表因子登记／轮换／丢失恢复／权限审批管理完成 |
+| 管理员处罚／恢复／重置 | [admin_identity.go](../../../代码/项目代码/后端/Go/admin_identity.go)77～255行已有封禁／墓碑／恢复、原操作和跨owner撤权；[reset_grant.go](../../../代码/项目代码/后端/Go/reset_grant.go)21行起有受控密码重置资格；[identity.go](../../../代码/项目代码/后端/Go/identity.go)884～995行严格区分恢复码和reset grant并撤旧会话 | 密码重置不能取代MFA因子恢复；记录banUntil不等于期限任务已执行 |
 
 静态头像、公告／结构化@、普通转发、本人font／view／read／文本草稿、搜索收藏均已有独立Go模块，不在本轮重复列为“没有后端”。本人read不等于peer公开已读，私人view.mutedUntil也不是群禁言。
 
@@ -50,13 +50,13 @@
 
 当前`/internal/member`只按active／owner_unavailable及direct好友判断发信（conversation.go53～85行），群没有禁言或慢速判定。实际创建／转让仅owner／member，所有群治理仍检查ownerId；PATCH DTO只有title和ownerId（460～463行）。全Go出现的muted_until属于本人通知view，不限制群发言。
 
-可落地路径：扩展conversation本域的角色／发言策略及其独立单调代际；父群锁内幂等发布，发消息最终准入、成员／公告／@权限统一重验。复用`sendAdmission`（[send_admission.go](../../../代码/后端/Go/send_admission.go)368～381行）的opaque资格，把群发言策略代际纳入，不用membershipGeneration／joinedAt承载禁言而误砍阅读历史。禁言→解除和角色转出→转回不能复活旧未提交意图；慢速按user而非device串行并保留原已成ID读取优先。角色例外及期限应有可读DTO，不能只关按钮。
+可落地路径：扩展conversation本域的角色／发言策略及其独立单调代际；父群锁内幂等发布，发消息最终准入、成员／公告／@权限统一重验。复用`sendAdmission`（[send_admission.go](../../../代码/项目代码/后端/Go/send_admission.go)368～381行）的opaque资格，把群发言策略代际纳入，不用membershipGeneration／joinedAt承载禁言而误砍阅读历史。禁言→解除和角色转出→转回不能复活旧未提交意图；慢速按user而非device串行并保留原已成ID读取优先。角色例外及期限应有可读DTO，不能只关按钮。
 
 ### <span id="jobs-toc-heading-5" data-jobs-toc="v2">2.2、解散与owner_unavailable独立接管 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 对应FE-041／043、T-06／22／47／50、ARCH-05／10；主需求561～566行与验收表126～128行。现有removeMember明确拒绝群主直接退出（408～409／432～433行），updateConversation仅转让；没有公开解散业务或接管操作。owner_lifecycle已有进入只读的安全路径，但所有普通治理写要求state=active且actor为当前owner，不能从该受限状态执行获权接管。
 
-可落地路径：在conversation新增稳定原operation／expected群版本的解散与独立接管流程。复用`protect`、现有同机准入EX围栏及`freezeMembershipExportsAt`（[export_identity.go](../../../代码/后端/Go/export_identity.go)69行起）的跨owner撤权／排空；prepared先阻新发信／加入，再完整交接成员资格、邀请、forward／draft／导出持有者与同步元数据。解散撤云访问并产生可信原因，不把每个原成员合法本地历史标global。接管须独立治理权限、step-up、审计和原结果查询，不能因普通管理员admin=true自动获群内容或静默抢群主。
+可落地路径：在conversation新增稳定原operation／expected群版本的解散与独立接管流程。复用`protect`、现有同机准入EX围栏及`freezeMembershipExportsAt`（[export_identity.go](../../../代码/项目代码/后端/Go/export_identity.go)69行起）的跨owner撤权／排空；prepared先阻新发信／加入，再完整交接成员资格、邀请、forward／draft／导出持有者与同步元数据。解散撤云访问并产生可信原因，不把每个原成员合法本地历史标global。接管须独立治理权限、step-up、审计和原结果查询，不能因普通管理员admin=true自动获群内容或静默抢群主。
 
 现有改名／转让DTO没有原requestId、expectedVersion或原role generation；它们已能执行，不应重写为“缺转让”，但新增管理闭环须补原操作／CAS，不能让响应未知的旧页面指令在角色ABA后当新操作执行。
 
@@ -71,8 +71,8 @@
 对应FE-012～018、BE-003／004／008／021、T-06／11／47／53；验收表97～103行分别为I，通讯录发现FE-015仍II。
 
 - **陌生文本消息请求缺业务路径。** createConversation205～212行要求friend；`/internal/member`75～79行也只允许friend发direct。目录关系RPC只返回blocked／friends／permissionGeneration（directory.go61～75行）。当前没有“受限文本请求→接受该会话但不成为好友”对象、配额、接受／拒绝与目标会话准入事实。不能拿contacts申请页或reopen门禁当作该功能。
-- **允许名单与按媒体／受众隐私缺模型及处理。** [source_preferences.go](../../../代码/后端/Go/source_preferences.go)17～46行的实际表／DTO只有fontPreset等版本元数据；没有隐私策略。users搜索（identity.go538～562行）按username前缀查active，再聚合profile，没有用户可发现性选择；允许名单、谁可加群及文本／图片／音频／文件许可未进入上述relationship判定。
-- **好友私有备注标签、群昵称／简介仍缺写读模型。** 实际contacts表是owner／peer／state／gate／generation（[migrations.go](../../../代码/后端/Go/migrations.go)23～25行）；PATCH me只改displayName（directory.go92～118行），群PATCH只有title／ownerId，members DTO只有全局User＋role／代际（conversation.go276～308行）。不宜宣称现profile改名等于私有备注或群内昵称。
+- **允许名单与按媒体／受众隐私缺模型及处理。** [source_preferences.go](../../../代码/项目代码/后端/Go/source_preferences.go)17～46行的实际表／DTO只有fontPreset等版本元数据；没有隐私策略。users搜索（identity.go538～562行）按username前缀查active，再聚合profile，没有用户可发现性选择；允许名单、谁可加群及文本／图片／音频／文件许可未进入上述relationship判定。
+- **好友私有备注标签、群昵称／简介仍缺写读模型。** 实际contacts表是owner／peer／state／gate／generation（[migrations.go](../../../代码/项目代码/后端/Go/migrations.go)23～25行）；PATCH me只改displayName（directory.go92～118行），群PATCH只有title／ownerId，members DTO只有全局User＋role／代际（conversation.go276～308行）。不宜宣称现profile改名等于私有备注或群内昵称。
 - **好友申请取消／到期也未闭合。** 现路由只有创建、接收方accept／reject、reopen；contact_requests实际表没有截止，不能从前端删行当作持久取消或过期拒旧。
 
 可落地路径：保留现`relationLock`、block双向阻断、request_generation／permission_generation、原operation和私有relationship DTO。新增本人版本化privacy选择与明确允许名单；统一目录授权RPC给出当前动作许可／受众，并把新的权限代际纳入opaque sendAdmission。陌生消息请求建立独立会话许可与受限正文流，接受仅授该会话，不能调用resolveContact自动建双方friend。拒绝／撤销／block及解除后的ABA继续沿现单调门禁；未接受不预载附件、在线态或公开已读，所有直接API也重验。扩展sync own metadata和导出字段前保持最小化，不向peer泄露本人策略或备注。
@@ -91,7 +91,7 @@
 
 现有TOTP校验／step-up不应重复开发，但因子生命周期确需补后端。mfa.go唯一写入因子的路径是BootstrapAdministrator（350行）；它在已有任意admin时直接拒绝初始化（334～339行），不是轮换／恢复已有管理员的入口。未见登记确认、轮换、撤销／丢失恢复、MFA专用恢复码的公开或受控运维业务；`revoked_at`只有读取判定，没有因子撤销状态机。
 
-主需求230及530行明确MFA恢复不解除处罚、账号恢复码与MFA用途分开。实际恢复码批次只有user／generation／active（migrations.go16～18行），identity.recoverWithCredential仅账号码或password_reset grant，不能将其别名当作MFA恢复。单一admin布尔（[types.go](../../../代码/后端/Go/types.go)25行）也无法表达FE-082的审批／最小权限和独立群治理权；所有admin操作目前共用这个布尔。
+主需求230及530行明确MFA恢复不解除处罚、账号恢复码与MFA用途分开。实际恢复码批次只有user／generation／active（migrations.go16～18行），identity.recoverWithCredential仅账号码或password_reset grant，不能将其别名当作MFA恢复。单一admin布尔（[types.go](../../../代码/项目代码/后端/Go/types.go)25行）也无法表达FE-082的审批／最小权限和独立群治理权；所有admin操作目前共用这个布尔。
 
 可落地路径：复用`consumeMFA`／`checkStepUpTx`／admin_operations、journal与security generation，新增本人或独立授权操作者的因子prepare／确认／轮换／撤销／受控恢复原operation；新因子确认前不撤唯一旧有效因子，恢复后撤相关旧证明并要求新认证。MFA恢复材料按独立purpose／generation持久化，不改密码、不代授一般管理员step-up。角色授予／撤销另有动作权限与审计，不能放宽bootstrap覆盖已有身份或用reset grant代替MFA证明。实体模型已有设计可复用，落DDL时保留现账号恢复历史。
 
@@ -101,8 +101,8 @@
 | --- | --- | --- |
 | 本人主动改密 | 主需求530行要求与恢复码／管理员重置分别授权；现identity.go803～809行的改密请求只能以code或grant验证，884～897行没有当前密码证明支路 | 新增已登录本人＋当前密码的专用原operation，复用密码规范／哈希、pending拒新准入、freezeUserExports、凭据与security代际、撤全family及原结果；不消耗恢复码或赋予管理员reset能力 |
 | 可信设备／账号扫码授权FE-008 | sessions列表／撤销已存在；POST auth/confirm仅当前Cookie的confirmBrowser（identity.go140～147行），不是新设备一次性挑战／旧设备主动批准；jobsimops也只有bootstrap-admin等运维模式 | 新建短期单次device-link challenge／批准／取消／凭据交付，绑定待登录端与当前本人授权；可复用初始认证交付窗／原nonce／设备family与撤销，不把公开实例连接二维码当账号授权二维码 |
-| 在线／正在输入FE-018与对外已读FE-036 | 当前同步coverage明确排除peer_presence／peer_public_read_receipts（[sync_service.go](../../../代码/后端/Go/sync_service.go)220行），全Go无presence／typing／公开read可见性处理。本人read／精确unread及manualUnread已实现 | 另建按当前受众／隐私过滤的短期在线／输入态；对外已读按用户聚合、可关闭／大群降级，不把设备数当人数，不混为正文耐久ACK；先补隐私矩阵，不以本人S2同步外推peer公开能力 |
-| 私人消息置顶FE-035 | [migrations.go](../../../代码/后端/Go/migrations.go)38行为单message_id主键的共享pins；[message.go](../../../代码/后端/Go/message.go)569～618行仅该pin接口，群要求owner，删除按message_id，没有user维度私人消息pin | 现共享群pin已存在；另补个人message pin的user复合键／scope授权／本人同步，保群pin角色路径。不要拿conversation_views.pinnedRank当个人消息pin，也不让一人取消另一人私人置顶 |
+| 在线／正在输入FE-018与对外已读FE-036 | 当前同步coverage明确排除peer_presence／peer_public_read_receipts（[sync_service.go](../../../代码/项目代码/后端/Go/sync_service.go)220行），全Go无presence／typing／公开read可见性处理。本人read／精确unread及manualUnread已实现 | 另建按当前受众／隐私过滤的短期在线／输入态；对外已读按用户聚合、可关闭／大群降级，不把设备数当人数，不混为正文耐久ACK；先补隐私矩阵，不以本人S2同步外推peer公开能力 |
+| 私人消息置顶FE-035 | [migrations.go](../../../代码/项目代码/后端/Go/migrations.go)38行为单message_id主键的共享pins；[message.go](../../../代码/项目代码/后端/Go/message.go)569～618行仅该pin接口，群要求owner，删除按message_id，没有user维度私人消息pin | 现共享群pin已存在；另补个人message pin的user复合键／scope授权／本人同步，保群pin角色路径。不要拿conversation_views.pinnedRank当个人消息pin，也不让一人取消另一人私人置顶 |
 
 这些条目是源码明确存在的能力边界，不是本轮实测失败；不能用缺勾选推断，也不能未经授权改为II。复杂频道／企业／机器人、支付／钱包、RTC／外部push、公开SDK继续按原阶段，不挤入本次缺口。
 

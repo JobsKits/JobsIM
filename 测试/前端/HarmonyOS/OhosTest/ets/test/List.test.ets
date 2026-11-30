@@ -1,23 +1,23 @@
 import { describe, it, expect } from '@ohos/hypium';
-import { Isolation, Rules, ContactRequest, GroupMember, Conversation, SessionPointer, AuthContext, Message, Bootstrap, AnnouncementMutation, AuthRules, AuthConnection, AuthResult, AuthRecord } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Models';
-import { Strings } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Strings';
-import { DeploymentAddress } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/DeploymentAddress';
-import { SyncRules, SyncJSON, SyncIdentity, SyncRef } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncProtocol';
-import { SelfRules, SelfOperation } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SelfProtocol';
-import { SelfText } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/SelfText';
-import { ExportRules, ExportIntent } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/ExportProtocol';
-import { ExportText } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/ExportText';
-import { PasswordRules, PasswordIntent } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordChange';
-import { DeletionRules, DeletionIntent } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Deletion';
-import { DeletionText } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/DeletionText';
-import { PasswordText } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordText';
-import { GroupRules, GroupIntent } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupTools';
-import { GroupText } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupText';
-import { MigrationNative } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/MigrationNative';
-import { MigrationRules } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/MigrationProtocol';
-import { MigrationText } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/MigrationText';
-import { ReceiptRules } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/ReceiptProtocol';
-import { ReceiptText } from '../../../../../../代码/前端/HarmonyOS/entry/src/main/ets/Data/ReceiptText';
+import { Isolation, Rules, ContactRequest, GroupMember, Conversation, SessionPointer, AuthContext, Message, Bootstrap, AnnouncementMutation, AuthRules, AuthConnection, AuthResult, AuthRecord } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/Models';
+import { Strings } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/Strings';
+import { DeploymentAddress } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/DeploymentAddress';
+import { SyncRules, SyncJSON, SyncIdentity, SyncRef } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/SyncProtocol';
+import { SelfRules, SelfOperation } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/SelfProtocol';
+import { SelfText } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/SelfText';
+import { ExportRules, ExportIntent } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/ExportProtocol';
+import { ExportText } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/ExportText';
+import { PasswordRules, PasswordIntent } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordChange';
+import { DeletionRules, DeletionIntent } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/Deletion';
+import { DeletionText } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/DeletionText';
+import { PasswordText } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/PasswordText';
+import { GroupRules, GroupIntent } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupTools';
+import { GroupText } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/GroupText';
+import { MigrationNative } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/MigrationNative';
+import { MigrationRules } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/MigrationProtocol';
+import { MigrationText } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/MigrationText';
+import { ReceiptRules } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/ReceiptProtocol';
+import { ReceiptText } from '../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/ReceiptText';
 export default function testsuite(): void {
   describe('JobsIMIsolation', () => {
     it('nativeMigrationEmptyOriginalHashIsARealObjectDigest', 0, async () => {

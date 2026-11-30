@@ -1,6 +1,6 @@
 # JobsIM 项目相关报告
 
-![Jobs出品，必属精品](../代码/前端/Web/Public/Logo.svg)
+![Jobs出品，必属精品](../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 

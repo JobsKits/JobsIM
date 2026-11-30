@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM 部署入口</span>
 
-![JobsIM](../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../代码/项目代码/前端/Web/Public/Logo.svg)
 
 [toc]
 
@@ -26,7 +26,7 @@ MacOS 持久状态与已安装工具使用 `~/Library/Application Support/JobsIM
 
 平台脚本的加密备份范围增加已停止 broker 的数据及清单；它与 `jobsimops` 的业务快照／独立 journal 取证归档分别描述，不能把一份 PG dump 当成包含 broker 的完整恢复。三平台静态检查和 Mac 独立 NATS 认证、重启持久化、配置漂移及进程保护已验；八域数据库＋broker 的部署入口全链恢复、Linux／Windows 原生执行仍未验，见[限定报告](../项目相关报告/测试/部署/NATS/README.md)。后端独立同步恢复证据只证明其报告列明的单业务库测试环境。
 
-Web 构建由网关同源提供，普通 API 请求优先；未部署后端时可立即进入明确标识的本地演示。演示操作不补发，素材随包提供，离线预览见[Web 说明](../代码/前端/Web/README.md)。
+Web 构建由网关同源提供，普通 API 请求优先；未部署后端时可立即进入明确标识的本地演示。演示操作不补发，素材随包提供，离线预览见[Web 说明](../代码/项目代码/前端/Web/README.md)。
 
 本期外部推送、RTC、地图、支付及强保护能力保持关闭。后续标段按[需求](../需求/README.md)接入；当前测试结果及已知缺口见[实现进度](../项目相关报告/实现进度/README.md)。
 

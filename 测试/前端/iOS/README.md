@@ -27,7 +27,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 测试源码外置，测试target由[原生工程生成器](../../../代码/前端/iOS/Scripts/GenerateProject.rb)挂载；不改模板或第三方测试，不以局部通过代表243项全量验收。
+> 测试源码外置，测试target由[原生工程生成器](../../../代码/项目代码/前端/iOS/Scripts/GenerateProject.rb)挂载；不改模板或第三方测试，不以局部通过代表243项全量验收。
 
 当前工作树的[跨端回归](../../../项目相关报告/测试/回归/20261116-全项目回归/iOS/README.md)在独立 iOS 27.2 模拟器完成 65 项本地原生测试和 1 项演示 UI，同轮 0 失败／跳过。`IMSessionTests` 增加有效明暗 trait 下的文字／背景与白字实心底对比度反例；原 64 项与首轮 UI 原件另存，不相加。当前切片无真实服务／系统保存／真机验证，后续各节保留其原历史范围。
 
@@ -51,30 +51,31 @@
 从仓库根运行：
 
 ```sh
-ruby 代码/前端/iOS/Scripts/Build.rb --test <模拟器UUID>
+ruby 代码/项目代码/前端/iOS/Scripts/Build.rb --test <模拟器UUID>
 ```
 
 基础旧证据使用JobsIM Native；当前严格信任测试使用全新的JobsIM Instance Trust模拟器，不能预装测试CA到设备系统信任。真实HTTPS测试需要本轮Go实例在`https://127.0.0.1:8443`就绪，其公开CA／server证书位于[Fixtures](./Fixtures)，固定指纹来源于受控实例。原生测试显式导入应用内实例配置；普通系统信任客户端必须拒绝该本地CA，不关闭TLS、不安装设备或Mac全局CA。更新测试实例CA须同步公开fixture和指纹断言，不复制私钥。测试用户名／密码运行时随机生成，不放入启动参数、源码常量或日志。UI测试通过Debug专用非秘密标记让App内部生成密码，避免XCTest的typeText活动回显；仍走真实注册及Keychain。系统“保存密码”浮窗正常关闭后重启App验证凭据恢复，首次注册后即时可访问性不据此判为通过。
 
 ### 1.1、<span id="deployment-address-import-fixture">部署地址文件选择器夹具</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-> 在隔离模拟器安装 JobsIM 测试构建。进入该模拟器的 `data/Containers/Shared/AppGroup/`，找到元数据 `MCMMetadataIdentifier` 为 `group.com.apple.FileProvider.LocalStorage` 的目录。把以下文件放到其中的 `File Provider Storage/`，运行测试前在模拟器「文件 → 我的 iPhone」确认可选。
+> 在隔离模拟器安装 JobsIM 测试构建并启动一次。用 `xcrun simctl get_app_container <模拟器UUID> com.jobs.im data` 找到应用数据容器，在其 `Documents/JobsIM-LAN-TEST1234/` 下放入以下文件。运行测试前在模拟器「文件 → 我的 iPhone → JobsIM」确认可选。
 
 | 文件 | 内容 |
 | --- | --- |
-| `JobsIM-Address-First.json` | `{"url":"https://192.0.2.11:9443"}` |
-| `JobsIM-Address-Invalid.json` | `{"url":"http://192.0.2.99:9443"}` |
-| `JobsIM-Address-Second.json` | `{"url":"https://192.0.2.12:10443"}` |
+| `部署地址.json` | `{"url":"https://192.0.2.11:9443"}` |
+| `信任证书.crt` | 一份测试用公开 CA 证书，可复用隔离环境的 CA 公开证书 |
+| `Nested/JobsIM-Address-Invalid.json` | `{"url":"http://192.0.2.99:9443"}` |
+| `Nested/JobsIM-Address-Second.json` | `{"url":"https://192.0.2.12:10443"}` |
 
-运行 [IMUITests](./UI/IMUITests.swift) 的 `testDeploymentAddressImportReadsEachReceiptAndPreservesBinding`。测试经系统文件选择器检查两次导入、非法地址后保留草稿，以及重新打开时恢复原已存地址。夹具使用合成地址，只验证表单状态。
+运行 [IMUITests](./UI/IMUITests.swift) 的 `testDeploymentAddressImportReadsEachReceiptAndPreservesBinding`。测试检查两个只读路径的部署预填、子目录选取、回填后返回才应用、外部 CA 的独立验证提示、非法地址保留草稿和持久化选择。夹具使用合成地址。
 
 ### 1.2、<span id="avatar-photo-library-fixture">头像相册夹具</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-从仓库根向隔离模拟器导入带固定时间的 [JobsIM AppIcon](../../../代码/前端/iOS/JobsIM/Resource/Assets.xcassets/AppIcon.appiconset/AppIcon.png)。测试通过拍摄时间与模拟器内置图片区分，并且只选中唯一符合的图片。
+从仓库根向隔离模拟器导入带固定时间的 [JobsIM AppIcon](../../../代码/项目代码/前端/iOS/JobsIM/Resource/Assets.xcassets/AppIcon.appiconset/AppIcon.png)。测试通过拍摄时间与模拟器内置图片区分，并且只选中唯一符合的图片。
 
 ```sh
 fixture_dir="$(mktemp -d)"
-cp 代码/前端/iOS/JobsIM/Resource/Assets.xcassets/AppIcon.appiconset/AppIcon.png "$fixture_dir/JobsIM-Avatar-Picker.png"
+cp 代码/项目代码/前端/iOS/JobsIM/Resource/Assets.xcassets/AppIcon.appiconset/AppIcon.png "$fixture_dir/JobsIM-Avatar-Picker.png"
 xcrun SetFile -d '09/24/2024 12:34:00' -m '09/24/2024 12:34:00' "$fixture_dir/JobsIM-Avatar-Picker.png"
 xcrun simctl addmedia <模拟器UUID> "$fixture_dir/JobsIM-Avatar-Picker.png"
 ```
@@ -83,13 +84,13 @@ xcrun simctl addmedia <模拟器UUID> "$fixture_dir/JobsIM-Avatar-Picker.png"
 
 ## 二、<span id="native-results">证据与边界</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-2026-11-15，Xcode 27.2／iOS 27.2 独立JobsIM Native模拟器完成完整测试：7项SQLite／游标测试、1项真实M4A HTTPS测试、2项原生UI测试，共10项通过。完整结果为`代码/前端/iOS/build/DerivedData/Logs/Test/Test-JobsIM-2026.11.15_00-02-41-+0800.xcresult`。随后将演示发送文案改为每轮唯一串并断言isHittable，修正发送后滚至最新，单独复核发送可见性、重启持久化和外观语言切换仍通过，排除旧气泡／不可见节点匹配造成假阳性；复核结果为`Test-JobsIM-2026.11.15_00-09-10-+0800.xcresult`。系统构造审计39个自有Swift文件，调用方issues=0；十语各79个文案键一致，Pods两份Ruby引用各唯一且类型正确。
+2026-11-15，Xcode 27.2／iOS 27.2 独立JobsIM Native模拟器完成完整测试：7项SQLite／游标测试、1项真实M4A HTTPS测试、2项原生UI测试，共10项通过。完整结果为`代码/项目代码/前端/iOS/build/DerivedData/Logs/Test/Test-JobsIM-2026.11.15_00-02-41-+0800.xcresult`。随后将演示发送文案改为每轮唯一串并断言isHittable，修正发送后滚至最新，单独复核发送可见性、重启持久化和外观语言切换仍通过，排除旧气泡／不可见节点匹配造成假阳性；复核结果为`Test-JobsIM-2026.11.15_00-09-10-+0800.xcresult`。系统构造审计39个自有Swift文件，调用方issues=0；十语各79个文案键一致，Pods两份Ruby引用各唯一且类型正确。
 
 结构化证据：[测试摘要](../../../项目相关报告/测试/前端/iOS/测试摘要.json)及[SHA256校验](../../../项目相关报告/测试/前端/iOS/SHA256SUMS)随源码跟踪；大体积xcresult留在本机构建目录，摘要同时记录结果位置和Info.plist摘要。
 
 实际截图：[正式HTTPS消息](../../../项目相关报告/测试/前端/iOS/JobsIM-Native-Formal-HTTPS.png)、[白天中文聊天](../../../项目相关报告/测试/前端/iOS/JobsIM-Native-Chat-Light-Chinese.png)、[黑夜英文会话](../../../项目相关报告/测试/前端/iOS/JobsIM-Native-Conversations-Dark-English.png)。已实际查看，正式图同时显示在线上下文和服务器接受状态。演示数据仍使用中文人名与用户正文，切换语言不改写这些业务内容。
 
-原始日志与xcresult位于`代码/前端/iOS/build`。UI测试通过XCTest保存实际模拟器截图；正式发送必须出现服务器接受结果，单纯画出待发气泡不能通过该断言。
+原始日志与xcresult位于`代码/项目代码/前端/iOS/build`。UI测试通过XCTest保存实际模拟器截图；正式发送必须出现服务器接受结果，单纯画出待发气泡不能通过该断言。
 
 本组不证明真机麦克风／相机、厂商推送、端侧云清理资格ACK、全量同步／备份恢复、全部I能力或全十语设备组合通过。执行结果以实际日志为准，未执行或失败项如实保留。已保留AVAudioSession同步激活的主线程性能诊断，后续应改为兼容目标系统的异步激活流程；模拟器媒体测试不据此证明真机性能。
 
@@ -100,7 +101,7 @@ xcrun simctl addmedia <模拟器UUID> "$fixture_dir/JobsIM-Avatar-Picker.png"
 - [当前结构化摘要与精确运行路径](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/测试摘要.json)、[SHA256SUMS](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/SHA256SUMS)。
 - [群主已转让的实际UI](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/群主转让-原生UI.png)、[通知授权和默认正文隐藏](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/通知授权与默认隐私-原生UI.png)、[正式HTTPS发送](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/正式HTTPS消息-原生UI.png)。
 - 头像使用标准PNG原始字节；fixture按.data资源复制并断言SHA256，避免Xcode CopyPNG重编码造成非标准PNG。服务端格式校验没有放宽。
-- 第三方[22项许可清单](../../../代码/前端/iOS/Dependencies/ThirdPartyLicenses.json)保持原作者／原始LICENSE，只区分业务使用和模板依赖。
+- 第三方[22项许可清单](../../../代码/项目代码/前端/iOS/Dependencies/ThirdPartyLicenses.json)保持原作者／原始LICENSE，只区分业务使用和模板依赖。
 
 通知API验证使用明确的端侧通知fixture，验证OS投递与隐私隔离；不能据此冒充APNs或真机锁屏／勿扰全组合验收。静态头像、举报和严格信任机制经原生HTTPS验证；该轮头像／CA文件选择器全流程尚未覆盖；下面的新一轮已在iOS26.5补验。未知结果的全部UI组合、真机媒体、完整同步与删除资格、受控迁移／备份恢复仍待继续。全I与243项不据此判为完成。
 
@@ -117,7 +118,7 @@ xcrun simctl addmedia <模拟器UUID> "$fixture_dir/JobsIM-Avatar-Picker.png"
 
 原生文件选择器在iOS27.2的远程Files层多轮出现AX可读但点击／搜索无输入效果，失败结果`Test-JobsIM-2026.11.15_09-38-53-+0800.xcresult`保留，未通过更改供应商或注入选取结果绕过。只读确认本机已有健康iOS26.5运行时后，新建本任务专用`JobsIM Picker iOS26.5`（无系统root安装）；实际点选PNG→上传→当前头像、点选公开CA→独立指纹确认→连接成功均通过。随后进一步验证移除应用内CA后连接拒绝、再由原生选择器导入后成功；不是关闭TLS或安装设备全局CA。27.2选择器兼容和真机仍待复核。
 
-Debug测试选择参数`--ui-test-profile picker|governance`只选择测试先前经真实API建立并将凭据存入Keychain的隔离档案，避免两套UI准备场景互相覆盖；不绕过服务端鉴权，也不进入Release。全套在全新模拟器首次运行前应先跑真实注册和通知授权UI，否则本地通知API场景会明确skip。当前完整30/30通过（24项数据／API＋6条原生UI，0跳过），结果包为`代码/前端/iOS/build/Results/Test-JobsIM-2026.11.15_10-02-58-+0800.xcresult`。最终缓存fixture改为证书策略匹配的不可达端点后，4/4定向复核通过；再以1/1存储用例实跑验证独立结果路径。构建包含在实际test动作中，未跑真机。
+Debug测试选择参数`--ui-test-profile picker|governance`只选择测试先前经真实API建立并将凭据存入Keychain的隔离档案，避免两套UI准备场景互相覆盖；不绕过服务端鉴权，也不进入Release。全套在全新模拟器首次运行前应先跑真实注册和通知授权UI，否则本地通知API场景会明确skip。当前完整30/30通过（24项数据／API＋6条原生UI，0跳过），结果包为`代码/项目代码/前端/iOS/build/Results/Test-JobsIM-2026.11.15_10-02-58-+0800.xcresult`。最终缓存fixture改为证书策略匹配的不可达端点后，4/4定向复核通过；再以1/1存储用例实跑验证独立结果路径。构建包含在实际test动作中，未跑真机。
 
 [本轮摘要](../../../项目相关报告/测试/前端/iOS/2026-11-15-头像与本地闭环/测试摘要.json)与[SHA256SUMS](../../../项目相关报告/测试/前端/iOS/2026-11-15-头像与本地闭环/SHA256SUMS)；实际截图：[群成员鉴权头像](../../../项目相关报告/测试/前端/iOS/2026-11-15-头像与本地闭环/群成员鉴权头像-原生UI.png)、[鉴权图片及重启草稿](../../../项目相关报告/测试/前端/iOS/2026-11-15-头像与本地闭环/鉴权图片与草稿恢复-原生UI.png)、[头像发布完成](../../../项目相关报告/测试/前端/iOS/2026-11-15-头像与本地闭环/头像发布完成-原生UI.png)、[实例指纹确认](../../../项目相关报告/测试/前端/iOS/2026-11-15-头像与本地闭环/实例指纹确认-原生UI.png)、[原生导出分享面板](../../../项目相关报告/测试/前端/iOS/2026-11-15-头像与本地闭环/本地历史导出分享-原生UI.png)。另存[iOS27选择器受阻时画面](../../../项目相关报告/测试/前端/iOS/2026-11-15-头像与本地闭环/iOS27-文件选择器受阻-观测.png)，画面本身不证明点击失败，交互诊断来自当时实际XCTest执行。
 

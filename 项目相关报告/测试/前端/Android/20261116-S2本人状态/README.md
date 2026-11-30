@@ -18,7 +18,7 @@
 
 沿用 Kotlin／Compose／Room9／BundledSQLite。本人偏好、会话显示、读点及稀疏观察通过 S2 安装；schema1 原登记／游标独立归档，不把升级当新物理库。原始 envelope SHA、字符串计数、完整页＋final validation＋首次权限 changes、同 Room 事务与持久 guard 沿用。原消息同 clientID 仍不是 Outbox 证明，正式 Outbox 查单规则不改。
 
-原生界面已接阅读与本机缓存计数分离、独立手动未读、置顶／静音／归档／隐藏及三档字号。云草稿另受 live `cloud_drafts` 门禁，独立文字与引用分开、原 CAS／da1／dr1 意图持久，显式载入不自动覆盖当前输入／发送。原操作未知先只读结果，不补新许可／成员快照／nonce。入口与生命周期详见[Android README](../../../../../代码/前端/Android/README.md)。
+原生界面已接阅读与本机缓存计数分离、独立手动未读、置顶／静音／归档／隐藏及三档字号。云草稿另受 live `cloud_drafts` 门禁，独立文字与引用分开、原 CAS／da1／dr1 意图持久，显式载入不自动覆盖当前输入／发送。原操作未知先只读结果，不补新许可／成员快照／nonce。入口与生命周期详见[Android README](../../../../../代码/项目代码/前端/Android/README.md)。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、验证状态 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

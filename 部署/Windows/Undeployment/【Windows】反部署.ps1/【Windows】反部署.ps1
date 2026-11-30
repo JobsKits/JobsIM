@@ -13,6 +13,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ExplicitState = ![string]::IsNullOrWhiteSpace($State)
+$HostChatPathSupplied = $PSBoundParameters.ContainsKey('State') -and $ExplicitState -and [IO.Path]::IsPathFullyQualified($State)
+$HostChatPortLayout = $null
+$HostChatReadyIdentity = $null
+$HostChatCleaningUp = $false
 $PgBin = ''
 $PgProfile = $null
 $DatabaseURLs = @{}
@@ -23,6 +27,7 @@ $ExitStatus = 0
 $Origin = $null
 $DataChoice = ''
 $FzfExecutable = ''
+$ResetCompleted = $false
 $QrBinary = ''
 $QrPage = ''
 $QrTerminalPresented = $false
@@ -40,7 +45,8 @@ $ActiveBackend = $null
 $TunnelProcess = $null
 $Repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../..'))
 $RepoId = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Repo))).Substring(0,16).ToLowerInvariant()
-if (!$State) { $State = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "JobsIM/Instances/$RepoId/local" }
+$DefaultLocalState = [IO.Path]::GetFullPath((Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "JobsIM/Instances/$RepoId/local"))
+if (!$State) { $State = $DefaultLocalState }
 $State = [IO.Path]::GetFullPath($State)
 $Parent = Split-Path $State -Parent
 $Backups = if ($env:JOBS_IM_BACKUP_DIR) { [IO.Path]::GetFullPath($env:JOBS_IM_BACKUP_DIR) } else { Join-Path $Parent "Backups/$(Split-Path $State -Leaf)" }
@@ -54,7 +60,7 @@ $NatsConfig = Join-Path $State 'Secrets/nats.conf'
 $NatsStore = Join-Path $State 'Application/JetStream'
 $NatsTokenFile = if ($env:JOBS_IM_NATS_TOKEN_FILE) { [IO.Path]::GetFullPath($env:JOBS_IM_NATS_TOKEN_FILE) } else { Join-Path $State 'Secrets/nats.token' }
 $NatsUrl = if ($env:JOBS_IM_NATS_URL) { $env:JOBS_IM_NATS_URL } else { "nats://127.0.0.1:$NatsPort" }
-$roleSource=Get-Content -LiteralPath (Join-Path $Repo '代码/后端/Go/cmd/jobsimd/main.go') -Raw
+$roleSource=Get-Content -LiteralPath (Join-Path $Repo '代码/项目代码/后端/Go/cmd/jobsimd/main.go') -Raw
 $roleMatch=[regex]::Match($roleSource,'(?m)^\s*roles := \[\]string\{([^}]+)\}')
 if (!$roleMatch.Success) { throw '无法读取当前Go角色顺序；不猜测端口。' }
 $Services=@([regex]::Matches($roleMatch.Groups[1].Value,'"([a-z_]+)"')|ForEach-Object{$_.Groups[1].Value})
@@ -282,6 +288,119 @@ function Assert-Owner {
         if ($record.project -ne $Repo -or $record.user -ne (Get-CurrentOwnerSID)) { throw '收据不属于本项目或当前用户，拒绝接管。' }
     } elseif ((Test-Path -LiteralPath $State) -and @(Get-ChildItem -LiteralPath $State -Force).Count -gt 0) { throw '非空state无归属收据，拒绝接管。' }
 }
+# 复用文件对象身份和当前用户 SID，检查凭据只容许可信主体读取。
+function Get-HostChatPrivateFileIdentity([string]$Path,[long]$Limit) {
+    Assert-PlainPath $Path
+    $file = Get-Item -LiteralPath $Path -Force
+    if ($file.PSIsContainer -or $file.Length -gt $Limit) { throw '宿主调试收据须为有界普通文件。' }
+    $identity = Get-ResourceIdentity $Path
+    if ($identity.ownerSid -cne (Get-CurrentOwnerSID) -or $identity.links -ne 1) {
+        throw '宿主调试收据的文件对象或用户归属不匹配。'
+    }
+    $acl = Get-Acl -LiteralPath $Path
+    $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+    $allowed = @($identity.ownerSid, 'S-1-5-18', 'S-1-5-32-544')
+    if (!$rules.Count -or @($rules | Where-Object {
+        $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed
+    }).Count) { throw '宿主调试收据 ACL 允许额外主体访问。' }
+    return $identity
+}
+
+function Get-HostChatPortOverrides {
+    $inputs = @{ https=$env:JOBS_IM_HTTPS_PORT; business=$env:JOBS_IM_BUSINESS_PG_PORT; journal=$env:JOBS_IM_JOURNAL_PG_PORT; broker=$env:JOBS_IM_NATS_PORT; roles=$env:JOBS_IM_INTERNAL_PORT }
+    foreach ($alias in @(@('business',$env:JOBS_IM_PG_PORT),@('journal',$env:JOBS_IM_JOURNAL_PORT))) {
+        if (!$alias[1]) { continue }
+        if ($inputs[$alias[0]] -and $inputs[$alias[0]] -cne $alias[1]) { throw '宿主调试 PostgreSQL 端口参数冲突。' }
+        $inputs[$alias[0]] = $alias[1]
+    }
+    $values = @{}
+    foreach ($key in $inputs.Keys) {
+        if (!$inputs[$key]) { continue }
+        if ($inputs[$key] -cnotmatch '^[1-9][0-9]{0,4}$') { throw '宿主调试端口必须是十进制整数。' }
+        $values[$key] = [int]$inputs[$key]
+    }
+    return $values
+}
+function Get-HostChatPorts($Layout) {
+    if ($Layout.schema -ne 1 -or ($Layout.roles -isnot [int] -and $Layout.roles -isnot [long]) -or
+        $Layout.roles -lt 1025 -or $Layout.roles + $Services.Count -gt 65536) {
+        throw '宿主调试角色端口范围无效。'
+    }
+    $ports = @($Layout.https, $Layout.business, $Layout.journal, $Layout.broker) + @($Layout.roles..($Layout.roles+$Services.Count-1))
+    if (@($ports | Where-Object { $_ -isnot [long] -and $_ -isnot [int] -or $_ -lt 1025 -or $_ -gt 65535 }).Count -or
+        @($ports | Select-Object -Unique).Count -ne $ports.Count) { throw '宿主调试端口重复或越界。' }
+    return $ports
+}
+function New-HostChatPortLayout([hashtable]$Overrides) {
+    $offsets = [ordered]@{https=0;business=1;journal=2;broker=3;roles=4}
+    $occupied = [Collections.Generic.HashSet[int]]::new()
+    foreach ($listener in [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) {
+        $null = $occupied.Add($listener.Port)
+    }
+    foreach ($port in $Overrides.Values) {
+        if ($port -lt 1025 -or $port -gt 65535 -or $occupied.Contains($port)) { throw '指定的宿主调试端口不可用。' }
+    }
+    if (($Overrides.ContainsKey('roles') -and $Overrides.roles+$Services.Count -gt 65536) -or
+        @($Overrides.Values | Select-Object -Unique).Count -ne $Overrides.Count) { throw '指定的宿主调试端口重叠或越界。' }
+    for ($attempt=0; $attempt -lt 128; $attempt++) {
+        $base = [Security.Cryptography.RandomNumberGenerator]::GetInt32(20000, 38000)
+        $layout = @{schema=1}
+        foreach ($key in $offsets.Keys) {
+            $layout[$key] = if ($Overrides.ContainsKey($key)) { $Overrides[$key] } else { $base+$offsets[$key] }
+        }
+        try { $ports = @(Get-HostChatPorts $layout) } catch { continue }
+        if (!@($ports | Where-Object { $occupied.Contains($_) }).Count) { return $layout }
+    }
+    throw '未找到宿主调试可用端口布局。'
+}
+# 所有动作复用原实例登记的端口，停止及反部署也按原归属定位。
+function Initialize-HostChatState([switch]$ForRun) {
+    $marker = Join-Path $State 'host-chat-debug-owner'
+    $receipt = Join-Path $State 'host-chat-ports.json'
+    Assert-PlainPath $marker
+    Assert-PlainPath $receipt
+    $marked = Test-Path -LiteralPath $marker
+    $recorded = Test-Path -LiteralPath $receipt
+    if (!$ForRun -and !$marked -and !$recorded) { return }
+    if ($Action -eq 'run') { throw '本目录属于宿主调试实例，请使用 host-run。' }
+    $overrides = Get-HostChatPortOverrides
+    if ($marked -or $recorded) {
+        Assert-Owner
+        if (!$marked -or !$recorded) { throw '宿主调试归属或端口收据不完整，保留原实例。' }
+        $null = Get-HostChatPrivateFileIdentity $marker 100
+        $null = Get-HostChatPrivateFileIdentity $receipt 4096
+        if ([IO.File]::ReadAllText($marker) -cne "jobsim-host-chat-debug-v1`n") { throw '宿主调试归属标记无效。' }
+        $layout = [IO.File]::ReadAllText($receipt) | ConvertFrom-Json -AsHashtable
+        $null = Get-HostChatPorts $layout
+        foreach ($name in $overrides.Keys) {
+            if ($layout[$name] -ne $overrides[$name]) { throw '指定的端口与宿主调试实例原收据不一致。' }
+        }
+    } else {
+        Assert-Owner
+        if (Test-Path -LiteralPath (Join-Path $State 'owner.json')) { throw '普通 JobsIM 实例没有宿主调试归属，未接管。' }
+        $layout = New-HostChatPortLayout $overrides
+    }
+    $script:HostChatPortLayout = $layout
+    $script:HttpsPort = $layout.https
+    $script:RolePort = $layout.roles
+    $script:RoleLast = $RolePort+$Services.Count-1
+    $script:NatsPort = $layout.broker
+    $script:NatsUrl = "nats://127.0.0.1:$NatsPort"
+}
+function Save-HostChatOwnership {
+    $marker = Join-Path $State 'host-chat-debug-owner'
+    if (Test-Path -LiteralPath $marker) { return }
+    $stream = [IO.File]::Open($marker, [IO.FileMode]::CreateNew)
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes("jobsim-host-chat-debug-v1`n")
+        $stream.Write($bytes, 0, $bytes.Length)
+    }
+    finally { $stream.Dispose() }
+    Protect-SecretFile $marker
+    $receipt = Join-Path $State 'host-chat-ports.json'
+    Write-PrivateJson $receipt $HostChatPortLayout
+    Protect-SecretFile $receipt
+}
 function Tool([string]$Name,[string]$Override) {
     if ($Override -match "://|[\r\n]") { throw '工具须为本地可执行路径，无效输入不回显。' }
     if ($Override) { if (!(Test-Path -LiteralPath $Override)) { throw "指定工具不存在：$Name；检查位置=$Override" }; return $Override }
@@ -290,6 +409,7 @@ function Tool([string]$Name,[string]$Override) {
     return $command.Source
 }
 function Invoke-Tool([string]$Exe,[string[]]$Arguments,[hashtable]$Environment=@{},[string]$OutputFile='',[string]$WorkingDirectory=$Repo,[switch]$CaptureUtf8) {
+    if ($Action -eq 'host-run' -and !$HostChatCleaningUp) { Assert-NoHostStop }
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName=$Exe; $start.WorkingDirectory=$WorkingDirectory; $start.UseShellExecute=$false
     $start.RedirectStandardOutput=$true; $start.RedirectStandardError=$true
@@ -303,6 +423,7 @@ function Invoke-Tool([string]$Exe,[string[]]$Arguments,[hashtable]$Environment=@
     $stdout=$process.StandardOutput.ReadToEndAsync(); $stderr=$process.StandardError.ReadToEndAsync()
     try {
         while (!$process.WaitForExit(500)) {
+            if ($Action -eq 'host-run' -and !$HostChatCleaningUp) { Assert-NoHostStop }
             Assert-DiskBudget $State 0
             if (Test-Path -LiteralPath $Backups) { Assert-DiskBudget $Backups 0 }
             Update-DeploymentProgress
@@ -340,11 +461,76 @@ function Find-Tools {
     if($script:Origin){$Origin.externalPostgreSQL=$(if($DatabaseRoute -eq 'managed'){'owned-business-and-retained-independent-journal'}else{'retained-not-owned'});$Origin|Add-Member -NotePropertyName sharedToolPaths -NotePropertyValue @($Go,$FzfExecutable,$Node,$NatsBin,$PgBin) -Force}
     Invoke-Tool $OpenSSL @('version');Invoke-Tool $PgRestore @('--version')
 }
+# 调试宿主只复用已准备好的原生工具；标准 run 才负责交互引导。
+function Find-InstalledHostChatTool([string]$Name,[string]$Override) {
+    if ($Override) {
+        $binary = Tool ($Name+'.exe') $Override
+        if (!(Test-ToolCandidate $binary $Name)) { throw "显式工具不满足宿主调试原生要求：$Name。" }
+        return $binary
+    }
+    foreach ($candidate in @(Get-Command ($Name+'.exe') -CommandType Application -All -ErrorAction SilentlyContinue)) {
+        try {
+            if (Test-ToolCandidate $candidate.Source $Name) { return $candidate.Source }
+        } catch {
+            Write-Host "忽略不可核验的 $Name PATH 候选：$($candidate.Source)"
+        }
+    }
+    $cache = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "JobsIM/ManagedTools/$RepoId/$Name"
+    Assert-PlainPath $cache
+    if (Test-Path -LiteralPath $cache -PathType Container) {
+        $pattern = '^\d+\.\d+\.\d+-' + $ToolArch + '$'
+        $directories = Get-ChildItem -LiteralPath $cache -Directory | Where-Object { $_.Name -cmatch $pattern } |
+            Sort-Object { [version]($_.Name.Split('-')[0]) } -Descending
+        foreach ($directory in $directories) {
+            $receipt = Join-Path $directory.FullName 'asset.json'
+            Assert-PlainPath $receipt
+            if (!(Test-Path -LiteralPath $receipt -PathType Leaf)) { continue }
+            $metadata = [IO.File]::ReadAllText($receipt) | ConvertFrom-Json -AsHashtable
+            if ($metadata.tool -cne $Name -or $metadata.version -cne $directory.Name.Split('-')[0] -or
+                !$metadata.executable -or [IO.Path]::IsPathRooted($metadata.executable)) { throw '已准备工具的归属收据无效。' }
+            $binary = [IO.Path]::GetFullPath((Join-Path $directory.FullName $metadata.executable))
+            if (!$binary.StartsWith($directory.FullName + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+                throw '已准备工具的收据路径越界。'
+            }
+            Assert-PlainPath $binary
+            if ((Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash -cne $metadata.executableSHA) { throw '已准备工具的内容已变化，未执行。' }
+            if (Test-ToolCandidate $binary $Name) { return $binary }
+        }
+    }
+    throw "缺少已准备的原生 $Name；请先准备可用工具。"
+}
+function Find-HostChatTools {
+    $script:ToolArch = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
+        'X64' { 'amd64' }
+        'Arm64' { 'arm64' }
+        default { throw '未支持本机原生架构。' }
+    }
+    $script:Go = Find-InstalledHostChatTool 'go' $env:JOBS_IM_GO
+    $script:Node = Find-InstalledHostChatTool 'node' $env:JOBS_IM_NODE
+    $script:NatsBin = Find-InstalledHostChatTool 'nats-server' $env:JOBS_IM_NATS_BIN
+    $script:Curl = Tool 'curl.exe' ''
+    Select-DatabaseRoute -HostChat
+    if (!$PgBin) { Select-PostgresTools -HostChat }
+    Find-OperationalTools
+    $pgVersion = Invoke-Capture $PgDump @('--version') 8
+    if ($pgVersion.code -ne 0 -or $pgVersion.text -notmatch '^pg_dump \(PostgreSQL\) 18\.\d+' -or !(Test-ToolCandidate $PgDump 'postgres')) {
+        throw '宿主调试需要原生 PostgreSQL 18。'
+    }
+    if ($HostChatPortLayout -and $PgProfile -and ($PgProfile.businessPort -ne $HostChatPortLayout.business -or $PgProfile.journalPort -ne $HostChatPortLayout.journal)) {
+        throw '宿主调试 PostgreSQL 端口与已登记的集群不一致。'
+    }
+    Invoke-Tool $OpenSSL @('version')
+    Invoke-Tool $PgRestore @('--version')
+    if ($script:Origin) {
+        $Origin.externalPostgreSQL = 'owned-business-and-retained-independent-journal'
+        $Origin | Add-Member -NotePropertyName sharedToolPaths -NotePropertyValue @($Go,$Node,$NatsBin,$PgBin) -Force
+    }
+}
 function Confirm-Action {
     Write-Host "JobsIM Windows · $Action`nstate=$State`nHTTPS=$HttpsPort；内部角色=$RolePort～$RoleLast"
     Write-Host '默认自动准备本实例原生双PG；已安装PG18工具需核验，外部PG仅高级路线且不接管。'
     if (!$Yes -and [Console]::IsInputRedirected){throw '需要交互终端；非交互只读检查或明确-Yes（不绕过危险菜单）。'}
-    if ($Action -eq 'run') { Write-Host '关闭此运行终端，服务将结束' -ForegroundColor Red }
+    if ($Action -in @('run','host-run')) { Write-JobsEnterChoiceText '关闭此运行终端，服务将结束' }
     if(!$Yes){$answer=Read-JobsEnterChoiceHost '按回车确认，输入任意文字取消';if($null -eq $answer -or $answer -cne ''){throw '用户取消。'}}
 }
 function Protect-Directory([string]$Directory) {
@@ -715,7 +901,7 @@ function Run-Instance {
     Initialize-OwnedConsole
     if([JobsIMOwnedConsole]::GetConsoleCP() -eq 0){throw 'run需要真实Windows控制台以便精确优雅回收本实例进程组。'}
     Stop-Backend;Require-Stopped;Stop-Nats
-    if (Test-Path -LiteralPath (Join-Path $State 'Application/instance.json')) { Backup-Instance }
+    if (!$ResetCompleted -and (Test-Path -LiteralPath (Join-Path $State 'Application/instance.json'))) { Backup-Instance }
     $ports=@($HttpsPort,$NatsPort)+@($RolePort..$RoleLast)
     if (@($ports|Select-Object -Unique).Count -ne $ports.Count) { throw '监听端口重复。' }
     foreach ($port in $ports) { if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) { throw "端口$port 被占用，不接管。" } }
@@ -728,7 +914,7 @@ function Run-Instance {
     Prepare-TLS
     $certificate = Resolve-BackendCertificate
     Set-DeploymentPhase '编译 Go 后端'
-    Invoke-Tool $Go @('build','-buildvcs=false','-trimpath','-o',"$State/Bin/JobsIMd.exe",'./cmd/jobsimd') $environment '' (Join-Path $Repo '代码/后端/Go')
+    Invoke-Tool $Go @('build','-buildvcs=false','-trimpath','-o',"$State/Bin/JobsIMd.exe",'./cmd/jobsimd') $environment '' (Join-Path $Repo '代码/项目代码/后端/Go')
     Set-DeploymentPhase '启动服务并验证 HTTPS'
     if ($Mode -eq 'local' -and $AccessMode -eq 'lan' -and $BindAddress -notin @(Get-WifiPrivateIPv4)) { throw 'Wi-Fi 地址已变更，请重新选择局域网真机调试。' }
     Start-Nats
@@ -737,8 +923,11 @@ function Run-Instance {
     $webRuntime=Join-Path $webRoot 'site'
     $arguments=[string[]]@('--service','all','--addr',"$BindAddress`:$HttpsPort",'--internal-base-port',"$RolePort",'--state-dir',"$State/Application",'--tls-cert',$certificate,'--tls-key',"$State/TLS/server.key",'--web-dir',$webRuntime)
     if ($Mode -eq 'local') { $arguments += '--local-test-registration' }
-    $hostProcess=Get-Process -Id $PID
-    Write-PrivateJson (Join-Path $State 'host-process.json') @{pid=$PID;started=$hostProcess.StartTime.ToUniversalTime().Ticks.ToString();runId=$RunId;active=$true}
+    if ($Action -eq 'host-run') {
+        $arguments += '--host-chat-debug'
+    } else {
+        Write-CurrentHostProcess
+    }
     $script:BackendArguments=$arguments;$script:BackendEnvironment=$environment
     $server=Start-BackendProcess $arguments $environment
     Wait-BackendReady $server
@@ -750,16 +939,92 @@ function Run-Instance {
     Write-JobsEnterChoiceText '关闭此运行终端，服务将结束'
     Write-Host "deploymentId=$($bootstrap.deploymentId)；CA SHA256=$fingerprint"
     $script:ExpectedDeploymentId=$bootstrap.deploymentId;$script:CaFingerprint=$fingerprint
-    Publish-CurrentConnection -SkipQR
+    Publish-CurrentConnection -SkipQR -HostChat:($Action -eq 'host-run')
     Build-Web $webRoot $webRuntime
+    if ($Action -eq 'host-run') {
+        Publish-HostChatReady $bootstrap.deploymentId
+        Complete-DeploymentProgress '宿主调试已就绪'
+        $Lock.Dispose();$script:Lock=$null
+        Wait-HostChatSession $server
+        return
+    }
     Show-NgrokCaShare
-    Write-Host '本项目无独立管理网页；原生/CLI使用同一API origin，仍须核对部署身份与CA。'
+    Write-PublishedWebEntries
     Write-Host "本CA=$State/TLS/ca.crt；客户端须受控核对，不安装全局CA，不绕过证书告警。"
     Complete-DeploymentProgress '部署就绪'
     New-AccessQR
     $Lock.Dispose();$script:Lock=$null
     try { Wait-InstanceSession $script:ActiveBackend }
     finally { Stop-Backend;Require-Stopped;Stop-Nats }
+}
+# The launch receipt binds ready publication and a subsequent stop request to this process.
+function Write-CurrentHostProcess {
+    $hostProcess = Get-Process -Id $PID
+    try {
+        Write-PrivateJson (Join-Path $State 'host-process.json') @{
+            pid=$PID; started=$hostProcess.StartTime.ToUniversalTime().Ticks.ToString(); runId=$RunId; active=$true
+        }
+    } finally { $hostProcess.Dispose() }
+}
+# 只发布通过 TLS、CA 归属、部署 ID 与实际组件字节核验的本轮私有交接。
+function Publish-HostChatReady([string]$DeploymentId) {
+    Assert-NoHostStop
+    $pending = Join-Path $State 'Application/host-chat-pending.json'
+    $ready = Join-Path $State 'host-chat-ready.json'
+    $publicCA = Join-Path $State 'TLS/ca.crt'
+    $identity = Get-HostChatPrivateFileIdentity $pending 32768
+    Assert-PlainPath $ready
+    Assert-PlainPath $publicCA
+    $raw = [IO.File]::ReadAllText($pending)
+    $value = $raw | ConvertFrom-Json -AsHashtable
+    if ($value -isnot [System.Collections.IDictionary] -or $value.Count -ne 4 -or
+        @('url','caFile','bearer','deploymentId' | Where-Object { $value[$_] -isnot [string] }).Count -or
+        $value.url -cne $PublicURL -or
+        $value.url -cne "https://127.0.0.1:$HttpsPort" -or $value.deploymentId -cne $DeploymentId -or
+        [string]::IsNullOrWhiteSpace($DeploymentId) -or [string]$value.bearer -cnotmatch '^[A-Za-z0-9_-]{32,512}$' -or
+        [string]::IsNullOrWhiteSpace($value.caFile) -or ![IO.Path]::IsPathFullyQualified($value.caFile) -or
+        [IO.Path]::GetFullPath($value.caFile) -ine [IO.Path]::GetFullPath($publicCA)) {
+        throw '宿主调试收据与本轮回环 HTTPS、CA 或部署身份不一致。'
+    }
+    $copy = Join-Path $State "Logs/host-chat-widget-$RunId.tmp"
+    Assert-PlainPath $copy
+    if (Test-Path -LiteralPath $copy) { throw '本轮组件核验暂存已存在，保留原件。' }
+    try {
+        Invoke-Tool $Curl @('--disable','--proto','=https','--fail','--silent','--show-error','--noproxy','*','--cacert',$publicCA,'--max-time','5','--max-filesize','1048576','--output',$copy,"$PublicURL/JobsIMHostChat.js")
+        $source = Join-Path $Repo '代码/项目代码/前端/Web/Public/JobsIMHostChat.js'
+        if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash) {
+            throw 'JobsIM 网关提供的宿主组件与当前源码不一致。'
+        }
+        Assert-NoHostStop
+        if ((Get-SnapshotHash @($identity)) -cne (Get-SnapshotHash @((Get-HostChatPrivateFileIdentity $pending 32768))) -or
+            [IO.File]::ReadAllText($pending) -cne $raw) {
+            throw '宿主调试候选身份或内容在发布前改变。'
+        }
+        [IO.File]::Move($pending, $ready)
+        $script:HostChatReadyIdentity = $identity
+    } finally {
+        Assert-PlainPath $copy
+        [IO.File]::Delete($copy)
+    }
+    Write-Host "宿主调试已就绪。私有连接收据：$ready"
+}
+function Remove-HostChatReady {
+    if (!$HostChatReadyIdentity) { return }
+    $ready = Join-Path $State 'host-chat-ready.json'
+    Assert-PlainPath $ready
+    if (Test-Path -LiteralPath $ready) {
+        if ((Get-SnapshotHash @($HostChatReadyIdentity)) -cne (Get-SnapshotHash @((Get-HostChatPrivateFileIdentity $ready 32768)))) {
+            throw '宿主就绪收据已被替换，保留原件。'
+        }
+        [IO.File]::Delete($ready)
+    }
+    $script:HostChatReadyIdentity = $null
+}
+function Wait-HostChatSession([Diagnostics.Process]$Server) {
+    while (!$Server.WaitForExit(500)) {
+        if (Test-HostStopRequest) { return }
+    }
+    if (!(Test-HostStopRequest)) { throw "宿主调试后端已提前退出，退出码 $($Server.ExitCode)。" }
 }
 # Resolve owner identity only on the real Windows operation path; tests may inject their own explicit fixture identity.
 function Get-CurrentOwnerSID {
@@ -902,7 +1167,7 @@ function Read-Origin {
     $record=Get-Content -LiteralPath $path -Raw|ConvertFrom-Json
     if($record.schema -ne 1 -or $record.project -cne $Repo -or $record.state -cne $State -or $record.user -cne (Get-CurrentOwnerSID) -or $record.before -cnotin @('absent','empty-directory')){throw '原点归属或模式不匹配，未清理。'}
     if(!$record.PSObject.Properties['rootIdentity'] -or (Get-SnapshotHash @($record.rootIdentity)) -cne (Get-SnapshotHash @((Get-ResourceIdentity $State)))){throw '原点缺文件身份或state目录已换壳/换归属，保留并停止。'}
-    $allowed=@('Application','TLS','Bin','Logs','Secrets','WebDist','Tools','AccessQR','owner.json','process.json','nats-process.json','nats-runtime.pid','bootstrap.json','ca.sha256','connection.json','frontend-build.json','host-process.json','tunnel-process.json','Postgres','JournalDatabase','pg-business-process.json','pg-journal-process.json','stop-request.json')
+    $allowed=@('Application','TLS','Bin','Logs','Secrets','WebDist','Tools','AccessQR','owner.json','process.json','nats-process.json','nats-runtime.pid','bootstrap.json','ca.sha256','connection.json','frontend-build.json','host-process.json','tunnel-process.json','Postgres','JournalDatabase','pg-business-process.json','pg-journal-process.json','stop-request.json','host-chat-debug-owner','host-chat-ports.json','host-chat-ready.json')
     foreach($row in @($record.snapshot)){
         if(!$row.PSObject.Properties['objectId'] -or !$row.PSObject.Properties['ownerSid'] -or !$row.PSObject.Properties['links'] -or !$row.PSObject.Properties['attributes']){throw '旧清单缺Windows文件身份，保留并阻断清理。'}
         if($row.path -match '(^[\\/]|:|(^|/)\.\.(/|$))' -or $row.type -notin @('file','directory') -or $row.path.Split('/')[0] -notin $allowed){throw '原点包含未知/越界资源，保留并停止。'}
@@ -920,15 +1185,21 @@ function Seal-Origin {
     Write-PrivateJson (Join-Path $State 'origin.json') $Origin
 }
 # Use fzf with explicit rows, a default first row and no inherited shell/default commands.
-function Select-KeyboardChoice([string[]]$Items,[string]$Header) {
+function Select-KeyboardChoice([string[]]$Items,[string]$Header,[switch]$KeyboardOnly,[switch]$AllowBack) {
     $fzf=Find-InstalledFzf
     $start=[Diagnostics.ProcessStartInfo]::new();$start.FileName=$fzf;$start.UseShellExecute=$false;$start.RedirectStandardInput=$true;$start.RedirectStandardOutput=$true
     $start.StandardInputEncoding=[Text.UTF8Encoding]::new($false);$start.StandardOutputEncoding=[Text.UTF8Encoding]::new($false)
     foreach($name in @('FZF_DEFAULT_OPTS','FZF_DEFAULT_OPTS_FILE','FZF_DEFAULT_COMMAND')){[void]$start.Environment.Remove($name)}
     foreach($argument in @('--no-multi','--layout=reverse','--height=60%','--border','--delimiter=|','--with-nth=2',('--header='+$Header))){$start.ArgumentList.Add($argument)}
+    if ($KeyboardOnly) {
+        foreach ($argument in @('--no-sort','--disabled','--bind=up:up,down:down,esc:abort,ctrl-c:abort')) {
+            $start.ArgumentList.Add($argument)
+        }
+    }
+    if ($AllowBack) { $start.ArgumentList.Add('--expect=left') }
     $process=[Diagnostics.Process]::Start($start)
     try{
-        if($IsWindows){[JobsIMOwnedConsole]::Track($process)}
+        if($IsWindows -and ('JobsIMOwnedConsole' -as [type])){[JobsIMOwnedConsole]::Track($process)}
         $reply=$process.StandardOutput.ReadToEndAsync()
         foreach($item in $Items){$process.StandardInput.WriteLine($item)};$process.StandardInput.Close()
         while(!$process.WaitForExit(150)){
@@ -938,6 +1209,7 @@ function Select-KeyboardChoice([string[]]$Items,[string]$Header) {
             if($script:TunnelProcess -and $TunnelProcess.HasExited -and !$script:RecoveringTunnel){$process.Kill($true);$process.WaitForExit();return 'recover-tunnel'}
         }
         $text=$reply.GetAwaiter().GetResult().TrimEnd("`r","`n");$lines=@($text -split '\r?\n'|Where-Object{$_ -ne ''})
+        if ($AllowBack -and $process.ExitCode -in @(0,1) -and $lines.Count -gt 0 -and $lines[0] -ceq 'left') { return 'back' }
         if($process.ExitCode -eq 130 -or ($process.ExitCode -eq 1 -and !$lines.Count)){return 'cancel'}
         if($process.ExitCode -ne 0 -or $lines.Count -ne 1 -or $Items -cnotcontains [string]$lines[0]){throw '选择器失败/空选/非法返回，取消且未清理。'}
         return ([string]$lines[0]).Split('|')[0]
@@ -946,22 +1218,29 @@ function Select-KeyboardChoice([string[]]$Items,[string]$Header) {
 # Default cancel is followed by an independent empty-line confirmation; -Yes cannot bypass either.
 function Read-UndeployConfirmation {return [Console]::ReadLine()}
 function Confirm-Undeploy {
-    $script:DataChoice=Select-KeyboardChoice @('backup|数据库/文件数据备份（默认），验证后清理本地源','clear|本地数据直接清零（不备份，不删除外部PG）','cancel|取消') '反部署数据策略；Esc取消'
-    if($DataChoice -eq 'cancel'){return $false}
+    $checkpoint = Join-Path $State 'undo.json'
+    $script:DataChoice = 'preserve'
+    if (Test-Path -LiteralPath $checkpoint) {
+        Assert-PlainPath $checkpoint
+        $script:DataChoice = (Get-Content -LiteralPath $checkpoint -Raw | ConvertFrom-Json).choice
+        if ($DataChoice -cnotin @('backup','clear','preserve')) { throw '反部署检查点的数据策略无法识别。' }
+    }
     Write-Host "反部署准确范围：$State；外部八域PG、共享SDK、源码、外置备份和解密钥全部保留。"
-    Write-Host '外部PG不属于本入口，反部署会报告未还原项；不会自动DROP数据库/角色。'
+    if ($DataChoice -eq 'preserve') {
+        Write-Host '保留业务数据库与 Application 业务资料；数据库内容取决于此前是否完成归零。'
+    }
     if((Select-KeyboardChoice @('cancel|取消并保留全部资源','execute|执行上述反部署') '默认取消，核对范围后选择执行') -ne 'execute'){return $false}
     Write-Host '最后复核：仅直接回车执行；任意非空输入或EOF取消。'
     $answer=Read-UndeployConfirmation
     return $null -ne $answer -and $answer -ceq ''
 }
 # Verify stopped host finalization before obtaining the exclusive mutation lock.
-function Wait-RunFinalization {
+function Wait-RunFinalization([int]$Iterations = 100) {
     $file=Join-Path $State 'host-process.json'
     if(!(Test-Path -LiteralPath $file)){return}
     $record=Get-Content -LiteralPath $file -Raw|ConvertFrom-Json
     if([int]$record.pid -eq $PID){return}
-    for($index=0;$index -lt 100;$index++){
+    for($index=0;$index -lt $Iterations;$index++){
         $latest=Get-Content -LiteralPath $file -Raw|ConvertFrom-Json
         if($latest.PSObject.Properties['active'] -and !$latest.active){$originFile=Join-Path $State 'origin.json';if(!(Test-Path -LiteralPath $originFile) -or (Get-Content -LiteralPath $originFile -Raw|ConvertFrom-Json).sealed){return}}
         $hostProcess=Get-Process -Id $record.pid -ErrorAction SilentlyContinue
@@ -1003,9 +1282,14 @@ function Undeploy-Instance {
         if($journal.choice -eq 'backup' -and (!(Test-Path -LiteralPath $journal.backup) -or (Get-FileHash -LiteralPath $journal.backup -Algorithm SHA256).Hash -cne $journal.backupHash)){throw '原备份缺失/变化，禁止续清。'}
         if($journal.choice -eq 'backup' -and $journal.PSObject.Properties['recoveryKey'] -and (!(Test-Path -LiteralPath $journal.recoveryKey) -or (Get-FileHash -LiteralPath $journal.recoveryKey -Algorithm SHA256).Hash -cne $journal.recoveryKeyHash)){throw '原匹配解密钥已变化/丢失，未继续。'}
         if($journal.status -in @('local-business-removed-journal-retained','business-removed-recovery-retained')){
-            if((Get-SnapshotHash (Get-ResourceSnapshot)) -cne (Get-SnapshotHash (Get-RetainedRecoveryRows $journal.snapshot))){throw '保留journal在反部署后发生变化，未接管。'}
+            if((Get-SnapshotHash (Get-ResourceSnapshot)) -cne (Get-SnapshotHash (Get-RetainedRecoveryRows $journal.snapshot $journal.choice))){throw '保留journal在反部署后发生变化，未接管。'}
             $script:ExitStatus=2
-            Write-Host '本轮业务资源已撤回；独立journal/实例身份/匹配恢复材料仍保留，无需重复清理。';return
+            if ($journal.choice -eq 'preserve') {
+                Write-Host '运行资源已撤回。业务数据库、Application 和恢复资料均保留。'
+            } else {
+                Write-Host '本轮业务资源已撤回；独立journal/实例身份/匹配恢复材料仍保留，无需重复清理。'
+            }
+            return
         }
     }else{
         $current=@(Get-ResourceSnapshot)
@@ -1022,7 +1306,7 @@ function Undeploy-Instance {
         $origin.undoStarted=$true;Write-PrivateJson (Join-Path $State 'origin.json') $origin;Write-PrivateJson $journalPath $journal
     }
     $snapshot=if($journal.PSObject.Properties['snapshot']){@($journal.snapshot)}else{@($origin.snapshot)}
-    $retained=@(Get-RetainedRecoveryRows $snapshot)
+    $retained=@(Get-RetainedRecoveryRows $snapshot $journal.choice)
     Remove-VerifiedSnapshot $snapshot $journal $retained
     if((Get-SnapshotHash (Get-ResourceSnapshot)) -cne (Get-SnapshotHash $retained)){throw '反部署后仍有未知对象，未宣称回到原点。'}
     Protect-Directory $Backups
@@ -1036,7 +1320,11 @@ function Undeploy-Instance {
     if($retained.Count){
         $journal.status='business-removed-recovery-retained';Write-PrivateJson $journalPath $journal
         $script:ExitStatus=2
-        Write-Host "部分反部署：本地业务已撤回；独立journal、Application/instance.json身份、TLS/Secrets/owner及匹配恢复材料保留；state=$State；外置备份/解密钥未清理。"
+        if ($journal.choice -eq 'preserve') {
+            Write-Host "部分反部署：运行资源已撤回。业务数据库、Application 与恢复资料保留于 $State。"
+        } else {
+            Write-Host "部分反部署：本地业务已撤回；独立journal、Application/instance.json身份、TLS/Secrets/owner及匹配恢复材料保留；state=$State；外置备份/解密钥未清理。"
+        }
         return
     }
     foreach($name in @('transaction.lock','undo.json','origin.json')){
@@ -1052,7 +1340,8 @@ function Undeploy-Instance {
 function Show-Introduction {
     Write-Host 'JobsIM Windows 成对部署/反部署：本地部署（仅本机／模拟器、同一 Wi-Fi 真机调试、可选临时穿透）或服务器 HTTPS。'
     Write-Host 'check/plan/status/help只读；run写入本项目私有实例，默认自动准备原生业务PG与物理独立journal PG。'
-    Write-Host '仅停止保留与完整反部署分别选择；清理默认先外置加密备份验真，清零需独立键盘复核。'
+    Write-Host '宿主调试仅通过 host-run 明确选择独立路径，只提供本机回环 HTTPS。'
+    Write-Host '仅停止保留与反部署清理分别选择。已有本机调试实例可先归零，归零采用独立键盘确认。'
     Write-Host '不DROP外部PG，不清共享SDK、旧备份或匹配恢复钥；缺原点/冲突/取消均保留。'
     Write-Host '运行日志在实例Logs；Ctrl+C/关窗回收本次进程组，数据保留；Windows原生验收另列。'
 }
@@ -1072,7 +1361,7 @@ function Show-ReadOnlyPlan {
             }
         }
     }
-    [pscustomobject]@{action=$Action;project=$Repo;state=$shownState;mode=$(if($Mode){$Mode}else{'interactive-fzf'});roles=$Services;httpsPort=$HttpsPort;nats=$NatsUrl;databaseRoute='default native owned business PG + physically independent retained journal; explicit external option; healthy PG18 bin required';undo='origin-bound local inverse, external PG/shared tools retained';windowsNativeVerified=$false}|ConvertTo-Json -Depth 5|Write-Host
+    [pscustomobject]@{action=$Action;project=$Repo;state=$shownState;mode=$(if($HostChatPortLayout){'host-debug-loopback'}elseif($Mode){$Mode}else{'interactive-fzf'});roles=$Services;httpsPort=$HttpsPort;nats=$NatsUrl;databaseRoute='default native owned business PG + physically independent retained journal; explicit external option; healthy PG18 bin required';undo='origin-bound local inverse, external PG/shared tools retained';windowsNativeVerified=$false}|ConvertTo-Json -Depth 5|Write-Host
 }
 # Capture short bounded tool probes without leaking inherited database credentials into their environment.
 function Invoke-Capture([string]$Exe,[string[]]$Arguments,[int]$Seconds=30) {
@@ -1170,14 +1459,14 @@ function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
 function Get-RequiredToolVersion([string]$ToolName) {
     switch($ToolName){
         'go' {
-            $module=Get-Content -LiteralPath (Join-Path $Repo '代码/后端/Go/go.mod') -Raw
+            $module=Get-Content -LiteralPath (Join-Path $Repo '代码/项目代码/后端/Go/go.mod') -Raw
             if($module -notmatch '(?m)^go[ \t]+(\d+\.\d+(?:\.\d+)?)[ \t]*\r?$'){throw '后端 go.mod 缺少有效的 Go 最低版本。'}
             $minimum=$Matches[1]
             if($minimum.Split('.').Count -eq 2){$minimum+='.0'}
             return [version]$minimum
         }
         'node' {
-            $package=Get-Content -LiteralPath (Join-Path $Repo '代码/前端/Web/package.json') -Raw | ConvertFrom-Json -AsHashtable
+            $package=Get-Content -LiteralPath (Join-Path $Repo '代码/项目代码/前端/Web/package.json') -Raw | ConvertFrom-Json -AsHashtable
             $engine=$package['engines']['node']
             if($engine -notmatch '^\s*>=\s*(\d+\.\d+\.\d+)\s*$'){throw 'Web package.json 缺少可验证的 Node 最低版本。'}
             return [version]$Matches[1]
@@ -1371,7 +1660,7 @@ function Wait-BackendReady($Server,[bool]$Public=$false) {
         if ($Server.HasExited) { throw '本次应用在健康检查前退出。' }
         Update-DeploymentProgress
         try {
-            $arguments=@('--fail','--silent','--show-error','--max-time','2')
+            $arguments=@('--disable','--proto','=https','--fail','--silent','--show-error','--max-time','2')
             if (!$Public) { $arguments+=@('--noproxy','*','--cacert',"$State/TLS/ca.crt") + $script:HealthResolve }
             Invoke-Tool $Curl ($arguments+@($script:PublicURL+'/api/bootstrap')) @{} (Join-Path $State 'bootstrap.json')
             return
@@ -1431,8 +1720,8 @@ function Build-Web([string]$WebRoot,[string]$Runtime) {
         JOBS_IM_FRONTEND_PUBLIC_CA_FILE=$(if ($Mode -eq 'local') { Join-Path $State 'TLS/ca.crt' } else { '' })
     }
     Set-DeploymentPhase '编译 Web'
-    Invoke-Tool $Node @($npmCLI,'run','build','--','--outDir',$candidate) $frontend '' (Join-Path $Repo '代码/前端/Web')
-    foreach ($leaf in @('index.html','frontend-build.json')) {
+    Invoke-Tool $Node @($npmCLI,'run','build','--','--outDir',$candidate) $frontend '' (Join-Path $Repo '代码/项目代码/前端/Web')
+    foreach ($leaf in @('index.html','website/index.html','website/style.css','frontend-build.json')) {
         $asset=Join-Path $candidate $leaf
         Assert-PlainPath $asset
         if (!(Test-Path -LiteralPath $asset -PathType Leaf)) { throw 'Web 运行资产不完整。' }
@@ -1503,6 +1792,8 @@ function Show-AccessQR {
         }
         $arguments = @('--output-dir',$output,'--title','JobsIM 访问入口',
             '--entry',($label+'|'+$script:PublicURL),
+            '--entry',('后端管理|'+$script:PublicURL+'/admin/'),
+            '--entry',('项目官网|'+$script:PublicURL+'/website/'),
             '--terminal-width',[string]$width,'--terminal-height',[string]$height)
         if ($width -gt 0 -and $Host.UI.SupportsVirtualTerminal -and
             $PSStyle.OutputRendering -ne 'PlainText' -and (Test-JobsEnterChoiceColor)) {
@@ -1544,21 +1835,41 @@ function Expire-AccessQR {
     }
     $script:QrPage = ''
 }
+# Verify and print the actual pages for this deployment after Web assets are published.
+function Write-PublishedWebEntries {
+    $arguments=@('--disable','--proto','=https','--fail','--silent','--show-error','--max-time','5','--output','NUL')
+    if ($AccessMode -ne 'quick') {
+        $arguments+=@('--noproxy','*','--cacert',(Join-Path $State 'TLS/ca.crt'))+$script:HealthResolve
+    }
+    foreach ($entry in @(@{name='前端 Web';path='/'},@{name='后端管理';path='/admin/'},@{name='项目官网';path='/website/'})) {
+        $url=$script:PublicURL+$entry.path
+        Invoke-Tool $Curl ($arguments+@($url))
+        $line=$entry.name+'：'+$url
+        Write-Host $line
+        $line | Add-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Encoding utf8
+    }
+}
+# Open only a known route at the currently active deployment origin.
+function Open-WebEntry([string]$Path) {
+    $url=$script:PublicURL+$Path
+    try { Start-Process $url -ErrorAction Stop } catch { Write-Host ('浏览器打开失败，请复制：'+$url) }
+}
 # Poll service/tunnel liveness while a native keyboard menu can be reopened; no API payload or secret enters URLs.
 function Wait-InstanceSession($Server) {
     $script:ActiveBackend=$Server
     Write-Host ('当前用户/API origin：'+$script:PublicURL)
     Write-Host '默认保留本机服务；按 O/回车打开菜单，Ctrl+C停止本次会话。'
-    $show = !$script:QrTerminalPresented
+    $interactive = $Host.Name -ceq 'ConsoleHost' -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected
+    $show = $interactive -and !$script:QrTerminalPresented
     while($script:ActiveBackend -and !$ActiveBackend.HasExited){
         if ($script:TunnelProcess -and $TunnelProcess.HasExited) {
             $script:QrTerminalPresented = $false
             Recover-TunnelToLocal '本次隧道晚退'
-            $show = !$script:QrTerminalPresented
+            $show = $interactive -and !$script:QrTerminalPresented
         }
         if($show){
             $script:QrTerminalPresented = $false
-            $items=@('public|打开当前用户网页（默认浏览器）')
+            $items=@('public|打开前端 Web','admin|打开后端管理','website|打开项目官网')
             if((Test-AccessQR) -and $QrPage){$items+='qr|在终端重新显示二维码'}
             if($Mode -eq 'local' -and $AccessMode -eq 'lan'){$items+='retry|明确尝试/重试本次Quick公网入口'}
             $items+=@('diagnose|查看本机与隧道诊断范围','pause|收起菜单（本机服务继续）','stop|停止本次会话并保留数据')
@@ -1566,7 +1877,9 @@ function Wait-InstanceSession($Server) {
             if (Test-AccessQR) { $menuHeader += ' 手机导入地址见终端上方的 connection.json。' }
             $choice=Select-KeyboardChoice $items $menuHeader
             switch($choice){
-                'public'{Start-Process $script:PublicURL}
+                'public'{Open-WebEntry '/'}
+                'admin'{Open-WebEntry '/admin/'}
+                'website'{Open-WebEntry '/website/'}
                 'qr'{
                     Show-AccessQR
                     Write-Host '按 O/回车可再次打开菜单。'
@@ -1579,7 +1892,7 @@ function Wait-InstanceSession($Server) {
                 default{$show=$false}
             }
             if ($script:QrTerminalPresented) { $show = $false }
-        }elseif([Console]::KeyAvailable){$key=[Console]::ReadKey($true);if($key.Key -in @([ConsoleKey]::Enter,[ConsoleKey]::O)){$show=$true}}
+        }elseif($interactive -and [Console]::KeyAvailable){$key=[Console]::ReadKey($true);if($key.Key -in @([ConsoleKey]::Enter,[ConsoleKey]::O)){$show=$true}}
         Start-Sleep -Milliseconds 200
     }
     if($ActiveBackend -and $ActiveBackend.ExitCode -ne 0){throw '本次后端异常退出，保留数据与原始日志。'}
@@ -1626,7 +1939,7 @@ function Remove-LanHandoff {
 }
 # Public connection and QR publication happens only after strict bootstrap and matching deployment identity.
 function Publish-CurrentConnection {
-    param([switch]$SkipQR)
+    param([switch]$SkipQR,[switch]$HostChat)
     $bootstrap=Get-Content -LiteralPath (Join-Path $State 'bootstrap.json') -Raw|ConvertFrom-Json
     if($bootstrap.deploymentId -cne $script:ExpectedDeploymentId){throw '当前入口部署身份不一致，未发布连接描述。'}
     Expire-AccessQR
@@ -1634,10 +1947,10 @@ function Publish-CurrentConnection {
     Write-PrivateJson $descriptor (New-ConnectionDescriptor $bootstrap $script:CaFingerprint)
     $downloadReady = $false
     if ($Mode -eq 'local' -and $AccessMode -eq 'lan') { $downloadReady = Publish-LanHandoff $descriptor }
-    if (!$SkipQR) { New-AccessQR }
+    if (!$SkipQR) { Write-PublishedWebEntries; New-AccessQR }
     Write-Host ('当前用户/API origin：'+$script:PublicURL)
     Write-Host ('公开连接描述：'+$descriptor)
-    Write-PhoneSetup -DownloadReady:$downloadReady
+    if (!$HostChat) { Write-PhoneSetup -DownloadReady:$downloadReady }
 }
 # Only show the URL written after the gateway verifies the public certificate bytes.
 function Show-NgrokCaShare {
@@ -1778,7 +2091,7 @@ function Try-EnableQuick {
     }finally{$script:RecoveringTunnel=$false}
 }
 # Discover native PostgreSQL18 tools; manual input is a bin directory, never eight connection strings.
-function Select-PostgresTools {
+function Select-PostgresTools([switch]$HostChat) {
     $candidates=[Collections.Generic.List[string]]::new()
     if($env:JOBS_IM_PG_BIN){$candidates.Add([IO.Path]::GetFullPath($env:JOBS_IM_PG_BIN))}
     $command=Get-Command 'initdb.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -1792,12 +2105,21 @@ function Select-PostgresTools {
             $complete=$true;foreach($leaf in @('initdb.exe','postgres.exe','pg_ctl.exe','psql.exe','pg_dump.exe','pg_restore.exe')){if(!(Test-Path -LiteralPath (Join-Path $candidate $leaf) -PathType Leaf)){$complete=$false}}
             if(!$complete){continue}
             $reply=Invoke-Capture (Join-Path $candidate 'pg_dump.exe') @('--version') 8
-            if($reply.code -eq 0 -and $reply.text -match '^pg_dump \(PostgreSQL\) 18\.\d+'){$healthy+=$candidate}
+            if($reply.code -eq 0 -and $reply.text -match '^pg_dump \(PostgreSQL\) 18\.\d+'){
+                if (!$HostChat -or (Test-ToolCandidate (Join-Path $candidate 'pg_dump.exe') 'postgres')) {
+                    $healthy+=$candidate
+                }
+            }
         }catch{}
     }
-    $items=@();for($index=0;$index -lt $healthy.Count;$index++){$items+=('candidate'+$index+'|已发现健康PG18工具：'+$healthy[$index])}
-    $items+=@('manual|选择/拖入本机已安装PostgreSQL18 bin目录','cancel|取消（不下载无摘要EDB包）')
-    $choice=Select-KeyboardChoice $items '选择已有原生PG18工具，自动创建本实例双集群；共享安装保留'
+    if ($HostChat) {
+        if (!$healthy.Count) { throw '宿主调试需要已有原生 PostgreSQL 18；请设置 JOBS_IM_PG_BIN。' }
+        $choice = 'candidate0'
+    } else {
+        $items=@();for($index=0;$index -lt $healthy.Count;$index++){$items+=('candidate'+$index+'|已发现健康PG18工具：'+$healthy[$index])}
+        $items+=@('manual|选择/拖入本机已安装PostgreSQL18 bin目录','cancel|取消（不下载无摘要EDB包）')
+        $choice=Select-KeyboardChoice $items '选择已有原生PG18工具，自动创建本实例双集群；共享安装保留'
+    }
     if($choice -eq 'cancel'){throw '已取消PG准备，未创建数据库。'}
     if($choice -eq 'manual'){
         $path=Read-JobsEnterChoiceHost '拖入/输入已有PG18 bin目录；空行取消'
@@ -1812,7 +2134,7 @@ function Select-PostgresTools {
     if($version.text -notmatch '^pg_dump \(PostgreSQL\) 18\.\d+'){throw '本项目当前支持PG18；不跨major升级用户已有集群。'}
 }
 # Choose automatic instance-owned clusters by default; existing external database configuration is an explicit advanced route.
-function Select-DatabaseRoute {
+function Select-DatabaseRoute([switch]$HostChat) {
     $profile=Join-Path $State 'Postgres/journal.connection-profile.json'
     if(Test-Path -LiteralPath $profile){
         Assert-PlainPath $profile;$script:PgProfile=Get-Content -LiteralPath $profile -Raw|ConvertFrom-Json
@@ -1820,7 +2142,9 @@ function Select-DatabaseRoute {
         if(!$PgProfile.initialized){throw '上次PG初始化未完成，保留原件并停止。'}
         $script:DatabaseRoute='managed';$script:PgBin=$PgProfile.bin;$script:DatabaseURLs=@{};foreach($property in $PgProfile.urls.PSObject.Properties){$DatabaseURLs[$property.Name]=[string]$property.Value};return
     }
-    $choice=Select-KeyboardChoice @('managed|本实例原生双PG自动准备（默认，无需填写数据库URL）','external|高级：复用维护者已注入的8域外部PG（永不DROP）','cancel|取消') '数据源路线；首次不会接管既有外部数据库'
+    $choice = if ($HostChat) { 'managed' } else {
+        Select-KeyboardChoice @('managed|本实例原生双PG自动准备（默认，无需填写数据库URL）','external|高级：复用维护者已注入的8域外部PG（永不DROP）','cancel|取消') '数据源路线；首次不会接管既有外部数据库'
+    }
     if($choice -eq 'cancel'){throw '已取消数据库准备。'}
     if($choice -eq 'managed' -and (Test-Path -LiteralPath (Join-Path $State 'Application/instance.json'))){throw '已有实例未登记托管PG，不能自动切换数据源；请选择原外部库或新state，迁移须走恢复合同。'}
     $script:DatabaseRoute=$choice
@@ -1848,8 +2172,8 @@ function Initialize-ManagedPg {
     if($profile){$script:PgProfile=$profile;Start-ManagedPg;return}
     $root=Join-Path $State 'Postgres';Protect-Directory $root
     if(@(Get-ChildItem -LiteralPath $root -Force).Count){throw '未登记PG目录非空，保留且不初始化/接管。'}
-    $businessPort=if($env:JOBS_IM_BUSINESS_PG_PORT){[int]$env:JOBS_IM_BUSINESS_PG_PORT}else{17432}
-    $journalPort=if($env:JOBS_IM_JOURNAL_PG_PORT){[int]$env:JOBS_IM_JOURNAL_PG_PORT}else{17433}
+    $businessPort=if($Action -eq 'host-run'){$HostChatPortLayout.business}elseif($env:JOBS_IM_BUSINESS_PG_PORT){[int]$env:JOBS_IM_BUSINESS_PG_PORT}else{17432}
+    $journalPort=if($Action -eq 'host-run'){$HostChatPortLayout.journal}elseif($env:JOBS_IM_JOURNAL_PG_PORT){[int]$env:JOBS_IM_JOURNAL_PG_PORT}else{17433}
     foreach($port in @($businessPort,$journalPort)){
         if($port -lt 1025 -or $port -gt 65535 -or $port -eq $HttpsPort -or $port -eq $NatsPort -or $port -in @($RolePort..$RoleLast) -or (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)){throw '专属PG端口无效/占用，不接管现有服务。'}
     }
@@ -1924,7 +2248,10 @@ function Stop-ManagedPg {
     }
 }
 # Retain the independent journal, matching instance secret, trust/credential material and ownership proof in every ordinary mode.
-function Get-RetainedRecoveryRows($Rows) {
+function Get-RetainedRecoveryRows($Rows, [string]$Choice = 'clear') {
+    if ($Choice -eq 'preserve') {
+        return @($Rows | Where-Object { $_.path -ceq 'owner.json' -or $_.path -match '^(Application|Postgres|JournalDatabase|Secrets|TLS)(/|$)' })
+    }
     $retained=@($Rows|Where-Object{
         $_.path -ceq 'owner.json' -or $_.path -ceq 'Application/instance.json' -or
         $_.path -match '^(JournalDatabase|Secrets|TLS)(/|$)' -or
@@ -1978,10 +2305,16 @@ function Request-HostStop {
     }finally{$process.Dispose()}
 }
 # A stop already requested for this host prevents a late Quick callback from reviving its backend.
-function Assert-NoHostStop {
+function Test-HostStopRequest {
     $file=Join-Path $State 'stop-request.json';if(!(Test-Path -LiteralPath $file)){return}
     Assert-PlainPath $file;$request=Get-Content -LiteralPath $file -Raw|ConvertFrom-Json
-    if($request.PSObject.Properties['runId'] -and $request.runId -ceq $script:RunId -and [int]$request.pid -eq $PID -and $request.started -ceq (Get-Process -Id $PID).StartTime.ToUniversalTime().Ticks.ToString()){throw '本宿主已收到配对停止请求，不再重启本轮应用。'}
+    if (!$request.PSObject.Properties['runId'] -or $request.runId -cne $script:RunId -or [int]$request.pid -ne $PID) { return $false }
+    $process = Get-Process -Id $PID
+    try { return $request.started -ceq $process.StartTime.ToUniversalTime().Ticks.ToString() }
+    finally { $process.Dispose() }
+}
+function Assert-NoHostStop {
+    if (Test-HostStopRequest) { throw '本宿主已收到配对停止请求，不再重启本轮应用。' }
 }
 # Query the actual destination volume; this is a reserve policy, not a claimed Windows minimum configuration.
 function Get-FreeDiskBytes([string]$Path) {
@@ -2045,32 +2378,65 @@ function Get-DatabaseBudgetBytes([string]$Role,[string]$OutputFile) {
 }
 # One native launch boundary keeps PID/Job creation injectable in explicitly isolated host tests.
 function Start-ConsoleProcess([string]$Executable,[string[]]$Arguments,[string]$Directory,[hashtable]$Environment){
+    if ($Action -eq 'host-run') { Assert-NoHostStop }
     return [JobsIMOwnedConsole]::Start($Executable,$Arguments,$Directory,$Environment)
 }
+. (Join-Path $Repo '部署/公共组件/数据库数据归零/reset.ps1')
+
 # Only main orchestrates actions; check/plan/help do not create locks, secrets, caches or services.
 function Main {
     Show-Introduction
     if($Check){$script:Action='check'};if($Plan){$script:Action='plan'}
     if($Check -and $Plan){throw '-Check/-Plan不可同时使用。'}
+    $hostChat = $Action -eq 'host-run'
+    if ($hostChat -and (!$Yes -or !$HostChatPathSupplied -or
+        [IO.Path]::TrimEndingDirectorySeparator($State) -ieq $DefaultLocalState -or $Mode)) {
+        throw '宿主调试须显式提供 -Yes 与独立绝对 -State，不接受默认实例或 -Mode。'
+    }
     Assert-StatePath
     if($Action -eq 'help'){Write-Host '部署/反部署.ps1 check|plan|status|run|stop|backup|undeploy [-State 目录] [-Mode local|server（仅计划）] [-Yes] [-NoBackup（仅stop）]';return}
-    if($Action -in @('check','plan','status')){Show-ReadOnlyPlan;return}
+    if ($Action -in @('check','plan')) { Show-ReadOnlyPlan; return }
+    if ($IsWindows) {
+        Initialize-HostChatState -ForRun:$hostChat
+        Assert-StatePath
+    }
+    if ($Action -eq 'status') { Show-ReadOnlyPlan; return }
     if(!$IsWindows){throw '真实部署/反部署只支持Windows；当前宿主仅解析/隔离检查。'}
     Confirm-Action
-    if($Action -eq 'run'){
+    if($Action -in @('run','host-run')){
         Initialize-OwnedConsole
-        Select-RunMode
+        if ($hostChat) {
+            if ([JobsIMOwnedConsole]::GetConsoleCP() -eq 0) { throw '宿主调试需与启动方共享 Windows 控制台。' }
+            $script:Mode='local'
+            $script:AccessMode='loopback'
+            $script:BindAddress='127.0.0.1'
+            $script:PublicURL="https://127.0.0.1:$HttpsPort"
+            $script:HealthResolve=@()
+        } else {
+            Select-RunMode
+            Initialize-HostChatState
+        }
         Assert-StatePath;Assert-Owner
+        if (!$hostChat) { Invoke-OptionalDatabaseReset deploy }
         Request-HostStop
+        if ($hostChat) { Wait-RunFinalization 600 }
         Stop-Backend;Require-Stopped;Stop-Nats;Wait-RunFinalization;Stop-ManagedPg
-        Enter-Transaction
+        if (!$script:Lock) { Enter-Transaction }
+        $pendingReset = Join-Path $State 'Application/database-reset.pending'
+        Assert-PlainPath $pendingReset
+        if (Test-Path -LiteralPath $pendingReset) { throw '数据库归零尚未全部完成，请重新运行「数据库数据归零」。' }
         Prepare-State
         $preparationResult = '部署已取消'
         try {
-            Select-DatabaseRoute
-            if ($DatabaseRoute -eq 'managed' -and !$PgBin) { Select-PostgresTools }
+            if ($hostChat) {
+                Save-HostChatOwnership
+                Write-CurrentHostProcess
+            } else {
+                Select-DatabaseRoute
+                if ($DatabaseRoute -eq 'managed' -and !$PgBin) { Select-PostgresTools }
+            }
             Start-DeploymentProgress
-            Find-Tools
+            if ($hostChat) { Find-HostChatTools } else { Find-Tools }
             Set-DeploymentPhase '准备数据库'
             Initialize-ManagedPg
             Run-Instance
@@ -2082,6 +2448,9 @@ function Main {
         } finally {
             if ($DeploymentProgress) { Complete-DeploymentProgress $preparationResult }
             if(!$script:Lock){Enter-Transaction}
+            $script:HostChatCleaningUp = $true
+            try { Remove-HostChatReady }
+            catch { Write-Host '宿主调试就绪收据未能按本轮身份清理，保留以供核对。' }
             Stop-Backend;Require-Stopped;Stop-Nats
             if($script:TunnelProcess -and !$TunnelProcess.HasExited){Stop-Tunnel}
             Expire-AccessQR
@@ -2102,12 +2471,16 @@ function Main {
         if($entry -eq 'cancel'){return}
         if($entry -eq 'stop'){$script:Action='stop';$script:NoBackup=$true}
         elseif(!(Confirm-Undeploy)){return}
-        if($Action -eq 'undeploy'){$null=Read-Origin}
+        if($Action -eq 'undeploy'){
+            $null=Read-Origin
+            if(!(Test-Path -LiteralPath (Join-Path $State 'undo.json'))){Invoke-OptionalDatabaseReset undeploy}
+        }
     }
     if($Action -eq 'backup' -or ($Action -eq 'undeploy' -and $DataChoice -eq 'backup') -or ($Action -eq 'stop' -and !$NoBackup)){Find-OperationalTools}
     Request-HostStop
+    if ($HostChatPortLayout) { Wait-RunFinalization 600 }
     Stop-Backend;Require-Stopped;Stop-Nats;Wait-RunFinalization;Stop-ManagedPg
-    Enter-Transaction
+    if (!$script:Lock) { Enter-Transaction }
     if($Action -eq 'undeploy'){Undeploy-Instance;return}
     if($Action -eq 'backup' -or !$NoBackup){
         if(Test-Path -LiteralPath (Join-Path $State 'origin.json')){$existingOrigin=Read-Origin;if($existingOrigin.sealed -and !$existingOrigin.undoStarted){$script:Origin=$existingOrigin}}

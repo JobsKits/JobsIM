@@ -95,11 +95,11 @@ final class IMSelfStateUITests: XCTestCase {
         let archive = app.tables.cells["conversation.archive.folder"]
         XCTAssertTrue(archive.waitForExistence(timeout: 15))
         XCTAssertEqual(app.tables.cells.element(boundBy: 0).identifier, archive.identifier)
-        tap(app.segmentedControls.buttons["Unread"], app: app)
+        tap(app.descendants(matching: .any)["messages.filter.1"], app: app)
         XCTAssertFalse(archive.exists)
-        tap(app.segmentedControls.buttons["Groups"], app: app)
+        tap(app.descendants(matching: .any)["messages.filter.2"], app: app)
         XCTAssertFalse(archive.exists)
-        tap(app.segmentedControls.buttons["All"], app: app)
+        tap(app.descendants(matching: .any)["messages.filter.0"], app: app)
         tap(archive, app: app)
         let restoredConversation = app.tables.cells.containing(.staticText, identifier: "Native S2 controls").firstMatch
         XCTAssertTrue(restoredConversation.waitForExistence(timeout: 15))

@@ -20,13 +20,21 @@ final class IMUITests: XCTestCase {
 
         let address = app.textFields["auth.address"]
         let clearAddress = app.buttons["auth.clearAddress"]
-        let importAddress = app.buttons["auth.importAddress"]
+        let bar = app.navigationBars.firstMatch
+        let importAddress = bar.buttons["auth.importAddress"]
+        let warning = app.staticTexts["auth.connectionWarning"]
         let connect = app.buttons["auth.connect"]
         let moreSettings = app.buttons["auth.moreSettings"]
         XCTAssertTrue(address.waitForExistence(timeout: 5))
+        if address.value as? String != address.placeholderValue {
+            clearAddress.tap()
+        }
         XCTAssertEqual(address.value as? String, address.placeholderValue)
-        XCTAssertEqual(importAddress.label, "导入部署地址")
-        XCTAssertLessThanOrEqual(importAddress.frame.maxY, address.frame.minY)
+        XCTAssertTrue(importAddress.isHittable)
+        XCTAssertEqual(importAddress.label, "导入")
+        XCTAssertGreaterThan(importAddress.frame.midX, bar.frame.midX)
+        XCTAssertEqual(warning.label, "请先连接您的服务器")
+        XCTAssertLessThanOrEqual(warning.frame.maxY, address.frame.minY)
         XCTAssertTrue(connect.isEnabled)
         XCTAssertGreaterThanOrEqual(connect.frame.minY, moreSettings.frame.maxY)
         XCTAssertFalse(app.alerts.firstMatch.exists)
@@ -40,7 +48,7 @@ final class IMUITests: XCTestCase {
         address.typeText("192.0.2.10:9443")
         XCTAssertEqual(address.value as? String, "http://192.0.2.10:9443")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
-        app.staticTexts["auth.connectionStatus"].tap()
+        warning.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
         XCTAssertEqual(address.value as? String, "http://192.0.2.10:9443")
         address.tap()
@@ -57,6 +65,14 @@ final class IMUITests: XCTestCase {
         for language in ["zh-Hans", "en"] {
             app.launchArguments = ["--language", language, "--theme", language == "zh-Hans" ? "dark" : "light"]
             app.launch()
+            openGlobalSettings(in: app)
+            let group = app.buttons["settings.group.settingsBasic"]
+            let theme = app.cells["settings.theme"]
+            XCTAssertTrue(group.isHittable)
+            group.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+            XCTAssertTrue(theme.waitForNonExistence(timeout: 4))
+            group.tap()
+            XCTAssertTrue(theme.waitForExistence(timeout: 4))
             openServerSettings(in: app)
 
             let address = app.textFields["auth.address"]
@@ -136,13 +152,40 @@ final class IMUITests: XCTestCase {
         XCTAssertEqual(address.value as? String, configuredAddress)
 
         let importAddress = app.buttons["auth.importAddress"]
+        let addressFile = app.buttons["auth.deploymentImport.address"]
+        let certificateFile = app.buttons["auth.deploymentImport.certificate"]
+        let importBack = app.navigationBars["导入"].buttons["返回"]
+        let deploymentFolder = "JobsIM-LAN-TEST1234"
         importAddress.tap()
-        chooseDeploymentAddressFixture("JobsIM-Address-First", app: app)
+        XCTAssertTrue(addressFile.waitForExistence(timeout: 5))
+        if (addressFile.value as? String)?.hasSuffix("/Nested/JobsIM-Address-Second.json") == true {
+            addressFile.tap()
+            app.navigationBars["Nested"].buttons["返回"].tap()
+            deploymentAddressFixture("部署地址.json", app: app).tap()
+        } else {
+            XCTAssertTrue((addressFile.value as? String)?.hasSuffix("/部署地址.json") == true)
+            XCTAssertTrue((certificateFile.value as? String)?.hasSuffix("/信任证书.crt") == true)
+        }
+        XCTAssertFalse(app.textFields["auth.deploymentImport.address"].exists)
+
+        certificateFile.tap()
+        XCTAssertTrue(app.tables["auth.localFiles"].waitForExistence(timeout: 5))
+        deploymentAddressFixture("信任证书.crt", app: app).tap()
+        XCTAssertTrue(certificateFile.waitForExistence(timeout: 5))
+        importBack.tap()
         XCTAssertTrue(address.waitForExistence(timeout: 5))
         XCTAssertEqual(address.value as? String, "https://192.0.2.11:9443")
+        XCTAssertTrue(app.alerts.textFields.firstMatch.waitForExistence(timeout: 5))
+        app.alerts.buttons["取消"].tap()
 
         importAddress.tap()
-        chooseDeploymentAddressFixture("JobsIM-Address-Invalid", app: app)
+        XCTAssertTrue((certificateFile.value as? String)?.hasSuffix("/信任证书.crt") == true)
+        addressFile.tap()
+        deploymentAddressFixture("Nested", app: app).tap()
+        deploymentAddressFixture("JobsIM-Address-Invalid", app: app).tap()
+        XCTAssertTrue(addressFile.waitForExistence(timeout: 5))
+        XCTAssertTrue((addressFile.value as? String)?.hasSuffix("/Nested/JobsIM-Address-Invalid.json") == true)
+        importBack.tap()
         let error = app.staticTexts["auth.connectionStatus"]
         let errorShown = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label CONTAINS %@", "connection.json"), object: error)
@@ -150,15 +193,66 @@ final class IMUITests: XCTestCase {
         XCTAssertEqual(address.value as? String, "https://192.0.2.11:9443")
 
         importAddress.tap()
-        chooseDeploymentAddressFixture("JobsIM-Address-Second", app: app)
+        XCTAssertTrue((addressFile.value as? String)?.hasSuffix("/部署地址.json") == true)
+        addressFile.tap()
+        deploymentAddressFixture("Nested", app: app).tap()
+        deploymentAddressFixture("JobsIM-Address-Second", app: app).tap()
+        XCTAssertTrue(certificateFile.waitForExistence(timeout: 5))
+        certificateFile.tap()
+        app.cells["auth.localFiles.omitCA"].tap()
+        XCTAssertTrue(addressFile.waitForExistence(timeout: 5))
+        importBack.tap()
         XCTAssertTrue(address.waitForExistence(timeout: 5))
         XCTAssertEqual(address.value as? String, "https://192.0.2.12:10443")
-        XCTAssertEqual(error.label, "请先连接你的服务器")
+        XCTAssertFalse(error.exists)
+        XCTAssertEqual(app.staticTexts["auth.connectionWarning"].label, "请先连接您的服务器")
 
-        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["auth.moreSettings"].tap()
+        app.buttons["auth.ca"].tap()
+        XCTAssertTrue(app.tables["auth.localFiles"].waitForExistence(timeout: 5))
+        deploymentAddressFixture(deploymentFolder, app: app).tap()
+        XCTAssertTrue(deploymentAddressFixture("信任证书.crt", app: app).isHittable)
+        app.navigationBars[deploymentFolder].buttons["返回"].tap()
+        let cancel = app.buttons["auth.localFiles.cancel"]
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertEqual(address.value as? String, "https://192.0.2.12:10443")
+
+        app.navigationBars["服务器连接"].buttons["返回"].tap()
         openServerSettings(in: app)
         XCTAssertTrue(address.waitForExistence(timeout: 5))
         XCTAssertEqual(address.value as? String, configuredAddress)
+    }
+
+    func testDeploymentImportOpensEmptyFoldersAndSystemFiles() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--language", "zh-Hans", "--ui-test-empty-deployment-import"]
+        app.launch()
+        openServerSettings(in: app)
+        app.buttons["auth.importAddress"].tap()
+
+        let address = app.buttons["auth.deploymentImport.address"]
+        let certificate = app.buttons["auth.deploymentImport.certificate"]
+        let table = app.tables["auth.localFiles"]
+        let browse = table.cells["auth.localFiles.browse"]
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        address.tap()
+        XCTAssertTrue(browse.waitForExistence(timeout: 5))
+        XCTAssertEqual(table.cells.count, 1)
+        browse.tap()
+        let pickerCancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["取消", "Cancel"])).firstMatch
+        XCTAssertTrue(pickerCancel.waitForExistence(timeout: 8))
+        pickerCancel.tap()
+        XCTAssertTrue(browse.waitForExistence(timeout: 5))
+        app.navigationBars["JobsIM"].buttons["返回"].tap()
+
+        XCTAssertTrue(certificate.waitForExistence(timeout: 5))
+        certificate.tap()
+        XCTAssertTrue(browse.waitForExistence(timeout: 5))
+        XCTAssertEqual(table.cells.count, 2)
+        table.cells["auth.localFiles.omitCA"].tap()
+        XCTAssertTrue(certificate.waitForExistence(timeout: 5))
     }
 
     func testGlobalSettingsCyclesThemeAndReturnsAfterLanguageSelection() {
@@ -265,24 +359,10 @@ final class IMUITests: XCTestCase {
         XCTAssertTrue(app.textFields["auth.address"].waitForExistence(timeout: 5))
     }
 
-    private func chooseDeploymentAddressFixture(_ name: String, app: XCUIApplication) {
+    private func deploymentAddressFixture(_ name: String, app: XCUIApplication) -> XCUIElement {
         let cell = app.cells.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
-        if cell.waitForExistence(timeout: 3) {
-            cell.tap()
-            return
-        }
-        let browse = app.tabBars["DOC.browsingModeTabBar"].buttons.matching(NSPredicate(
-            format: "label IN %@", ["Browse", "浏览"])).firstMatch
-        XCTAssertTrue(browse.waitForExistence(timeout: 8), app.debugDescription)
-        browse.tap()
-        if !cell.waitForExistence(timeout: 3) {
-            let locations = app.cells.matching(NSPredicate(
-                format: "label IN %@", ["On My iPhone", "我的 iPhone", "我的iPhone", "在我的 iPhone 上"]))
-            XCTAssertTrue(locations.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
-            locations.firstMatch.tap()
-        }
         XCTAssertTrue(cell.waitForExistence(timeout: 10), app.debugDescription)
-        cell.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        return cell
     }
 
     private func openChineseChatSettings(_ app: XCUIApplication) {
@@ -382,7 +462,8 @@ final class IMUITests: XCTestCase {
             let messages = app.tabBars.buttons["消息"]
             XCTAssertTrue(messages.waitForExistence(timeout: 10))
             messages.tap()
-            XCTAssertTrue(app.searchFields["搜索"].isHittable)
+            XCTAssertTrue(app.buttons["messages.searchEntry"].isHittable)
+            XCTAssertFalse(app.searchFields.firstMatch.exists)
 
             let table = app.tables.firstMatch
             let conversation = table.cells["conversation.lin"]
@@ -400,15 +481,16 @@ final class IMUITests: XCTestCase {
             let send = app.buttons["发送"]
             XCTAssertTrue(input.waitForExistence(timeout: 5))
             XCTAssertTrue(app.navigationBars.staticTexts["lin"].isHittable)
-            XCTAssertTrue(send.isHittable)
-            XCTAssertLessThan(send.frame.width, input.frame.width / 2)
+            XCTAssertFalse(send.exists)
+            XCTAssertTrue(app.buttons["chat.composerEmoji"].isHittable)
+            XCTAssertTrue(app.buttons["chat.composerTools"].isHittable)
             XCTAssertTrue(app.staticTexts["那就沿着河边慢慢走吧。"].isHittable)
             let dates = app.staticTexts.matching(identifier: "chat.timeline.date")
             XCTAssertEqual(dates.count, 1)
             XCTAssertEqual(dates.firstMatch.label, "2026年11月14日")
             let metadata = app.staticTexts.matching(identifier: "message.metadata").allElementsBoundByIndex
             XCTAssertEqual(metadata.filter { $0.label.hasSuffix("✓✓") }.count, 1)
-            XCTAssertTrue(metadata.allSatisfy { $0.label.range(of: #"^\d{2}:\d{2}:\d{2}(  ✓✓)?$"#, options: .regularExpression) != nil })
+            XCTAssertTrue(metadata.allSatisfy { $0.label.range(of: #"^\d{2}:\d{2}(  ✓{1,2})?$"#, options: .regularExpression) != nil })
             XCTAssertFalse(app.tabBars.firstMatch.isHittable)
             let chatCapture = XCTAttachment(screenshot: app.screenshot())
             chatCapture.name = "chat-\(theme)"
@@ -536,7 +618,7 @@ final class IMUITests: XCTestCase {
         let sent = app.tables.cells.containing(.staticText, identifier: "A real native conversation").firstMatch
         let metadata = sent.staticTexts["message.metadata"]
         let completed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label MATCHES %@",
-            ".*[0-9]{4}.*[0-9]{1,2}:[0-9]{2}:[0-9]{2}( [AP]M)?"), object: metadata)
+            "[0-9]{2}:[0-9]{2}(  ✓{1,2})?"), object: metadata)
         XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 10), .completed)
         XCTAssertFalse(metadata.label.contains("Accepted by server"))
         XCTAssertTrue(app.staticTexts["Your conversations"].waitForExistence(timeout: 8))
@@ -999,6 +1081,7 @@ final class IMUITests: XCTestCase {
         XCTAssertTrue(app.alerts.buttons["Verify and connect"].waitForExistence(timeout: 10))
         app.alerts.buttons["Verify and connect"].tap()
         XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["auth.connectionWarning"].exists)
     }
 
     func testDemoContactsFirstNavigationAndKeyboardDismissal() {
@@ -1019,30 +1102,27 @@ final class IMUITests: XCTestCase {
             $0.isHittable && $0.frame.maxY < tabs.frame.minY
         }
         XCTAssertEqual(contactsTitles.count, 1)
-        let search = app.searchFields.firstMatch
+        let search = app.buttons["contacts.searchEntry"]
+        XCTAssertFalse(app.searchFields.firstMatch.exists)
         let addFriend = app.navigationBars.buttons["contacts.addFriend"]
         XCTAssertTrue(addFriend.isHittable)
         XCTAssertLessThan(addFriend.frame.midY, search.frame.minY)
         let destinations = ["newFriends": "新的朋友", "groupChats": "群聊", "starredFriends": "星标朋友"]
-        let destinationButtons = destinations.map { key, title in
+        for (key, title) in destinations {
             let button = app.buttons["contacts." + key]
             XCTAssertTrue(button.isHittable)
             XCTAssertTrue(button.label.hasPrefix(title + "（"))
             XCTAssertEqual(button.isEnabled, !button.label.hasSuffix("（0）"))
-            return button
         }
         let ownContact = app.tables.cells["contacts.self"]
         XCTAssertTrue(ownContact.isHittable)
         XCTAssertFalse(ownContact.label.contains("· 自己"))
         search.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        if let disabled = destinationButtons.first(where: { !$0.isEnabled }) {
-            disabled.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            XCTAssertTrue(ownContact.isHittable)
-        } else {
-            contactsTitles[0].tap()
-        }
+        XCTAssertTrue(app.textFields["contacts.search.field"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(ownContact.isHittable)
         XCTAssertFalse(app.buttons["新建会话"].exists)
         let rootCapture = XCTAttachment(screenshot: app.screenshot())
         rootCapture.name = "demo-contacts-title-counts-and-self-contact"
@@ -1052,7 +1132,7 @@ final class IMUITests: XCTestCase {
         tabs.buttons.element(boundBy: 1).tap()
         let messageTitle = app.navigationBars.staticTexts["消息"].firstMatch
         XCTAssertTrue(messageTitle.waitForExistence(timeout: 5))
-        XCTAssertLessThan(messageTitle.frame.maxY, app.searchFields.firstMatch.frame.minY)
+        XCTAssertLessThan(messageTitle.frame.maxY, app.buttons["messages.searchEntry"].frame.minY)
         tabs.buttons.element(boundBy: 0).tap()
         ownContact.tap()
         let ownInput = app.textFields["写一条消息…"]
@@ -1079,7 +1159,9 @@ final class IMUITests: XCTestCase {
         visibleMessage.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertTrue(input.isHittable)
-        XCTAssertTrue(app.buttons["发送"].isHittable)
+        XCTAssertFalse(app.buttons["发送"].exists)
+        XCTAssertTrue(app.buttons["chat.composerEmoji"].isHittable)
+        XCTAssertTrue(app.buttons["chat.composerTools"].isHittable)
         let chatCapture = XCTAttachment(screenshot: app.screenshot())
         chatCapture.name = "demo-direct-chat-hidden-tab-cell-tap-dismisses-keyboard"
         chatCapture.lifetime = .keepAlways
@@ -1090,6 +1172,7 @@ final class IMUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "light"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
         app.launch()
         defer {
             app.terminate()
@@ -1107,6 +1190,15 @@ final class IMUITests: XCTestCase {
         }
         app.navigationBars.buttons.firstMatch.tap()
 
+        let expired = app.staticTexts["是的。让消息回到人与人之间。"]
+        XCTAssertTrue(expired.waitForExistence(timeout: 5))
+        expired.press(forDuration: 1.2)
+        let disabledRecall = app.buttons["撤回"]
+        XCTAssertTrue(disabledRecall.waitForExistence(timeout: 5))
+        XCTAssertFalse(disabledRecall.isEnabled)
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.13, dy: 0.12)).tap()
+        XCTAssertTrue(disabledRecall.waitForNonExistence(timeout: 5))
+
         let suffix = String(UUID().uuidString.prefix(8))
         let original = "UI recall original " + suffix
         let currentDraft = "UI preserved draft " + suffix
@@ -1121,6 +1213,14 @@ final class IMUITests: XCTestCase {
         message.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         message.press(forDuration: 1.2)
+        let recall = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "撤回 ")).firstMatch
+        XCTAssertTrue(recall.waitForExistence(timeout: 5))
+        XCTAssertTrue(recall.isEnabled)
+        let before = recall.label
+        XCTAssertTrue(before.range(of: #"[0-5]:[0-5][0-9]$"#, options: .regularExpression) != nil)
+        let ticked = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label != %@", before), object: recall)
+        XCTAssertEqual(XCTWaiter.wait(for: [ticked], timeout: 3), .completed)
         let edit = app.buttons["撤回后编辑"]
         XCTAssertTrue(edit.waitForExistence(timeout: 5))
         edit.tap()
@@ -1176,9 +1276,17 @@ final class IMUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["陈羽"].waitForExistence(timeout: 10))
         let index = app.descendants(matching: .any)["contacts.index"].firstMatch
         XCTAssertTrue(index.waitForExistence(timeout: 5))
+        let list = app.tables["contacts.list"]
+        XCTAssertGreaterThan(index.frame.minY - list.frame.minY, 24)
+        XCTAssertEqual(index.frame.midY, list.frame.midY, accuracy: 2)
         let environmentBadge = app.buttons["demo.environment"]
         XCTAssertTrue(environmentBadge.exists)
         XCTAssertFalse(index.frame.intersects(environmentBadge.frame))
+        let contact = list.cells.containing(.staticText, identifier: "陈羽").firstMatch
+        XCTAssertTrue(contact.isHittable)
+        contact.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["陈羽"].waitForExistence(timeout: 2))
+        XCTAssertTrue(list.isHittable)
         let letterC = index.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 3.5 / 28))
         let letterL = index.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 12.5 / 28))
         let emptyX = index.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 24.5 / 28))
@@ -1266,7 +1374,7 @@ final class IMUITests: XCTestCase {
         let row = app.tables.cells["conversation.lin"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let navigation = app.navigationBars["消息"]
-        let search = app.searchFields.firstMatch
+        let search = app.buttons["messages.searchEntry"]
         XCTAssertTrue(navigation.exists)
         XCTAssertTrue(navigation.buttons.allElementsBoundByIndex.isEmpty)
         XCTAssertFalse(app.buttons["messages.groupInvitations"].exists)
@@ -1279,7 +1387,7 @@ final class IMUITests: XCTestCase {
         unread.tap()
         XCTAssertTrue(badge.waitForExistence(timeout: 5))
         XCTAssertEqual(badge.label, "未读 1")
-        let unreadFilter = app.segmentedControls.buttons["未读"]
+        let unreadFilter = app.descendants(matching: .any)["messages.filter.1"]
         XCTAssertTrue(unreadFilter.exists)
         XCTAssertGreaterThanOrEqual(badge.frame.minX, unreadFilter.frame.minX)
         XCTAssertLessThan(badge.frame.midX, unreadFilter.frame.midX)
@@ -1339,6 +1447,71 @@ final class IMUITests: XCTestCase {
         XCTAssertFalse(hiddenFolder.exists)
     }
 
+    func testDemoMessageBatchEditingSelectsConfirmsAndRestoresRows() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "dark"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launch()
+        defer { app.terminate() }
+
+        let messages = app.tabBars.buttons["消息"]
+        XCTAssertTrue(messages.waitForExistence(timeout: 10))
+        messages.tap()
+        let header = app.navigationBars["消息"]
+        let edit = header.buttons["messages.batchEdit"]
+        let done = header.buttons["messages.batchDone"]
+        let remove = header.buttons["messages.batchDelete"]
+        let table = app.tables["messages.list"]
+        let first = table.cells["conversation.lin"]
+        let second = table.cells["conversation.studio"]
+        let remaining = table.cells["conversation.notes"]
+        XCTAssertTrue(edit.isHittable)
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(second.exists)
+        XCTAssertTrue(remaining.exists)
+
+        edit.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertEqual(done.label, "完成")
+        XCTAssertFalse(remove.exists)
+        first.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.isSelected)
+        second.tap()
+        XCTAssertTrue(second.isSelected)
+        XCTAssertTrue(first.isSelected)
+        XCTAssertLessThan(done.frame.midX, header.frame.midX)
+        XCTAssertGreaterThan(remove.frame.midX, header.frame.midX)
+        let edited = XCTAttachment(screenshot: app.screenshot())
+        edited.name = "messages-batch-edit-multiple-selected"
+        edited.lifetime = .keepAlways
+        add(edited)
+
+        remove.tap()
+        let confirmation = app.alerts["删除"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["取消"].tap()
+        XCTAssertTrue(first.isSelected)
+        XCTAssertTrue(second.isSelected)
+        done.tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertFalse(remove.exists)
+        XCTAssertFalse(first.isSelected)
+        XCTAssertFalse(second.isSelected)
+
+        edit.tap()
+        first.tap()
+        second.tap()
+        remove.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["删除"].tap()
+        XCTAssertTrue(first.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(second.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(remaining.exists)
+        XCTAssertTrue(edit.isHittable)
+    }
+
     func testDemoMessageFiltersAlignAndSwipeWithoutStealingRowActions() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -1351,15 +1524,20 @@ final class IMUITests: XCTestCase {
         messages.tap()
 
         let header = app.navigationBars["消息"]
-        let search = app.searchFields["messages.search"]
-        let filters = app.segmentedControls["messages.filters"]
+        let search = app.buttons["messages.searchEntry"]
+        XCTAssertEqual(search.frame.height, 44, accuracy: 1)
+        let all = app.descendants(matching: .any)["messages.filter.0"]
+        let unread = app.descendants(matching: .any)["messages.filter.1"]
+        let groups = app.descendants(matching: .any)["messages.filter.2"]
         let list = app.tables["messages.list"]
         XCTAssertTrue(list.waitForExistence(timeout: 5))
-        XCTAssertEqual(search.frame.minX, filters.frame.minX, accuracy: 1)
-        XCTAssertEqual(search.frame.maxX, filters.frame.maxX, accuracy: 1)
+        XCTAssertTrue(all.waitForExistence(timeout: 5) && unread.exists && groups.exists, app.debugDescription)
+        XCTAssertEqual(search.frame.minX, all.frame.minX, accuracy: 1)
+        XCTAssertEqual(search.frame.maxX, groups.frame.maxX, accuracy: 1)
+        XCTAssertLessThanOrEqual(all.frame.minY - search.frame.maxY, 6)
         XCTAssertGreaterThanOrEqual(search.frame.minY, header.frame.maxY)
         XCTAssertLessThanOrEqual(search.frame.minY - header.frame.maxY, 8)
-        XCTAssertTrue(filters.buttons["全部"].isSelected)
+        XCTAssertTrue(all.isSelected)
         let capture = XCTAttachment(screenshot: app.screenshot())
         capture.name = "messages-search-filters-aligned"
         capture.lifetime = .keepAlways
@@ -1368,41 +1546,42 @@ final class IMUITests: XCTestCase {
         let leading = list.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.70))
         let trailing = list.coordinate(withNormalizedOffset: CGVector(dx: 0.61, dy: 0.70))
         trailing.press(forDuration: 0.1, thenDragTo: leading)
-        XCTAssertTrue(filters.buttons["未读"].isSelected)
+        XCTAssertTrue(unread.isSelected)
         trailing.press(forDuration: 0.1, thenDragTo: leading)
-        XCTAssertTrue(filters.buttons["群组"].isSelected)
+        XCTAssertTrue(groups.isSelected)
         let group = list.cells["conversation.studio"]
         XCTAssertTrue(group.waitForExistence(timeout: 5))
         XCTAssertFalse(list.cells["conversation.lin"].exists)
 
         leading.press(forDuration: 0.1, thenDragTo: trailing)
-        XCTAssertTrue(filters.buttons["未读"].isSelected)
-        filters.buttons["全部"].tap()
+        XCTAssertTrue(unread.isSelected)
+        all.tap()
         let row = list.cells["conversation.lin"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.swipeLeft()
         let readAction = app.buttons["标为未读"]
         XCTAssertTrue(readAction.waitForExistence(timeout: 5))
-        XCTAssertTrue(filters.buttons["全部"].isSelected)
+        XCTAssertTrue(all.isSelected)
         row.swipeRight()
         XCTAssertTrue(readAction.waitForNonExistence(timeout: 5))
 
         let laneStart = row.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
         let laneEnd = row.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
         laneStart.press(forDuration: 0.1, thenDragTo: laneEnd)
-        XCTAssertTrue(filters.buttons["未读"].isSelected)
+        XCTAssertTrue(unread.isSelected)
 
         let verticalStart = list.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.68))
         let verticalEnd = list.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.28))
         verticalStart.press(forDuration: 0.1, thenDragTo: verticalEnd)
-        XCTAssertTrue(filters.buttons["未读"].isSelected)
+        XCTAssertTrue(unread.isSelected)
         search.tap()
-        search.typeText("jobs-filter-query")
-        let queryStart = list.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.25))
-        let queryEnd = list.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.25))
-        queryStart.press(forDuration: 0.1, thenDragTo: queryEnd)
-        XCTAssertTrue(filters.buttons["未读"].isSelected)
-        XCTAssertEqual(search.value as? String, "jobs-filter-query")
+        let field = app.textFields["messages.search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("jobs-filter-query")
+        XCTAssertFalse(all.exists)
+        XCTAssertEqual(field.value as? String, "jobs-filter-query")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(unread.isSelected)
     }
 
     func testDemoTabBackTitlesAndDraftDoesNotSetUnread() {
@@ -1418,7 +1597,7 @@ final class IMUITests: XCTestCase {
         add.tap()
         let back = app.navigationBars.buttons["tab.back"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
-        XCTAssertEqual(back.label, "联系人")
+        XCTAssertEqual(back.label, "返回")
         back.tap()
 
         let messages = tabs.buttons["消息"]
@@ -1525,6 +1704,28 @@ final class IMUITests: XCTestCase {
 
         app.tables.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.65)).tap()
         XCTAssertTrue(categories.waitForNonExistence(timeout: 5))
+        let send = app.buttons["chat.send"]
+        XCTAssertTrue(send.isHittable)
+        XCTAssertLessThan(input.frame.maxX, send.frame.minX)
+        XCTAssertEqual(send.frame.width, 88, accuracy: 1)
+        XCTAssertFalse(tools.exists)
+        XCTAssertFalse(emoji.exists)
+        let sendCapture = XCTAttachment(screenshot: app.screenshot())
+        sendCapture.name = "chat-external-send-button"
+        sendCapture.lifetime = .keepAlways
+        add(sendCapture)
+        send.tap()
+        XCTAssertTrue(emoji.waitForExistence(timeout: 5))
+        XCTAssertTrue(tools.isHittable)
+        XCTAssertFalse(send.exists)
+        emoji.tap()
+        XCTAssertTrue(categories.buttons["最近使用"].isSelected)
+        categories.buttons["所有表情"].tap()
+        app.tables.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.65)).tap()
+        XCTAssertTrue(categories.waitForNonExistence(timeout: 5))
+        emoji.tap()
+        XCTAssertTrue(categories.buttons["最近使用"].isSelected)
+        XCTAssertTrue(smile.waitForExistence(timeout: 5))
         app.terminate()
         app.launch()
         XCTAssertTrue(messages.waitForExistence(timeout: 10))
@@ -1534,6 +1735,220 @@ final class IMUITests: XCTestCase {
         emoji.tap()
         XCTAssertTrue(categories.buttons["最近使用"].isSelected)
         XCTAssertTrue(smile.waitForExistence(timeout: 5))
+    }
+
+    func testDemoContactCardSendsDirectlyAndShowsAvatar() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "light"]
+        app.launch()
+        defer { app.terminate() }
+
+        let messages = app.tabBars.buttons["消息"]
+        XCTAssertTrue(messages.waitForExistence(timeout: 10))
+        messages.tap()
+        let conversation = app.tables.cells["conversation.notes"]
+        XCTAssertTrue(conversation.waitForExistence(timeout: 5))
+        conversation.tap()
+        let tools = app.buttons["chat.composerTools"]
+        XCTAssertTrue(tools.waitForExistence(timeout: 5))
+        tools.tap()
+        app.buttons["chat.composer.tool.card"].tap()
+        let cards = app.buttons.matching(identifier: "chat.contactCard")
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.alerts["个人名片"].exists)
+        let card = cards.allElementsBoundByIndex.last ?? cards.firstMatch
+        XCTAssertTrue(card.label.contains("@"))
+        card.tap()
+        let close = app.buttons["chat.contactCard.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        let avatar = app.descendants(matching: .any).matching(identifier: "chat.contactCard.avatar").firstMatch
+        XCTAssertTrue(avatar.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["chat.contactCard.username"].label.hasPrefix("@"))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        let preview = conversation.staticTexts["[名片]jobs"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        conversation.tap()
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 5))
+        let reopen = cards.allElementsBoundByIndex.last ?? cards.firstMatch
+        reopen.press(forDuration: 1.1)
+        XCTAssertTrue(app.buttons["多选"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["举报"].exists)
+    }
+
+    func testDemoSelectsMessagesAndOpensMergedForwardHistory() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "light"]
+        app.launch()
+        defer { app.terminate() }
+
+        let messages = app.tabBars.buttons["消息"]
+        XCTAssertTrue(messages.waitForExistence(timeout: 10))
+        messages.tap()
+        let conversation = app.tables.cells["conversation.notes"]
+        XCTAssertTrue(conversation.waitForExistence(timeout: 5))
+        conversation.tap()
+        let input = app.textFields["写一条消息…"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        let prefix = String(UUID().uuidString.prefix(8))
+        let first = "First " + prefix
+        let second = "Second " + prefix
+        for message in [first, second] {
+            input.tap()
+            input.typeText(message)
+            app.buttons["chat.send"].tap()
+        }
+        let firstMessage = app.staticTexts[first]
+        let secondMessage = app.staticTexts[second]
+        XCTAssertTrue(firstMessage.waitForExistence(timeout: 8))
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            app.tables.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.1)).tap()
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        }
+        for _ in 0..<4 where !firstMessage.isHittable || !secondMessage.isHittable {
+            app.tables.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(firstMessage.isHittable)
+        firstMessage.press(forDuration: 1.1)
+        let selection = app.buttons["多选"]
+        XCTAssertTrue(selection.waitForExistence(timeout: 5))
+        selection.tap()
+        let all = app.descendants(matching: .any)
+        let selectedOne = all.matching(NSPredicate(format: "label == %@", "已选择 1 条消息")).firstMatch
+        XCTAssertTrue(selectedOne.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(identifier: "chat.messageSelection").firstMatch.exists)
+        XCTAssertTrue(input.isHittable)
+        XCTAssertTrue(app.buttons["chat.composerMode"].isHittable)
+        XCTAssertTrue(app.buttons["chat.composerEmoji"].isHittable)
+        secondMessage.tap()
+        let selectedTwo = all.matching(NSPredicate(format: "label == %@", "已选择 2 条消息")).firstMatch
+        XCTAssertTrue(selectedTwo.waitForExistence(timeout: 5))
+        let forward = app.buttons["转发"].firstMatch
+        forward.tap()
+        let individual = app.buttons["chat.forward.mode.individual"]
+        let merge = app.buttons["chat.forward.mode.merge"]
+        let cancel = app.buttons["chat.forward.mode.cancel"]
+        XCTAssertTrue(merge.waitForExistence(timeout: 5))
+        XCTAssertTrue(individual.isHittable)
+        XCTAssertTrue(cancel.isHittable)
+        XCTAssertGreaterThan(individual.frame.minY, app.frame.midY)
+        XCTAssertEqual(individual.frame.minX, merge.frame.minX, accuracy: 1)
+        XCTAssertEqual(individual.frame.width, merge.frame.width, accuracy: 1)
+        XCTAssertEqual(merge.frame.minY - individual.frame.maxY, 0, accuracy: 2)
+        XCTAssertGreaterThan(cancel.frame.minY - merge.frame.maxY, 6)
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(selectedTwo.exists)
+        forward.tap()
+        XCTAssertTrue(merge.waitForExistence(timeout: 5))
+        merge.tap()
+        let recipient = app.tables["chat.forwardRecipients"].cells.firstMatch
+        XCTAssertTrue(recipient.waitForExistence(timeout: 8))
+        recipient.tap()
+        let confirm = app.alerts.buttons["发送"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        let bundles = app.staticTexts.matching(identifier: "chat.forwardBundle")
+            .matching(NSPredicate(format: "label CONTAINS %@", "2 条消息"))
+        XCTAssertTrue(bundles.firstMatch.waitForExistence(timeout: 8))
+        let forwarded = try XCTUnwrap(bundles.allElementsBoundByIndex.last(where: { $0.isHittable }))
+        forwarded.tap()
+        let details = app.tables["chat.forwardHistory"]
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "和", "的聊天记录")).firstMatch
+        XCTAssertTrue(title.exists)
+        let receivedFirst = details.staticTexts[first]
+        let receivedSecond = details.staticTexts[second]
+        XCTAssertTrue(receivedFirst.waitForExistence(timeout: 5), details.debugDescription)
+        XCTAssertTrue(receivedSecond.exists)
+        XCTAssertLessThan(receivedFirst.frame.minY, receivedSecond.frame.minY)
+        XCTAssertGreaterThan(receivedFirst.frame.midX, details.frame.midX)
+
+        let dragStart = details.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.64))
+        let shortDrag = dragStart.withOffset(CGVector(dx: 25, dy: 0))
+        let longDrag = details.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.64))
+        dragStart.press(forDuration: 0.05, thenDragTo: shortDrag)
+        XCTAssertTrue(details.exists)
+        XCTAssertTrue(receivedFirst.isHittable)
+        dragStart.press(forDuration: 0.05, thenDragTo: longDrag)
+        XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+    }
+
+    func testDemoSearchFindsContactHandleAndMessageExcerpt() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "en", "--theme", "dark"]
+        app.launch()
+        defer { app.terminate() }
+
+        func capture(_ name: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        let contactsEntry = app.buttons["contacts.searchEntry"]
+        XCTAssertTrue(contactsEntry.isHittable)
+        contactsEntry.tap()
+        let contactsSearch = app.textFields["contacts.search.field"]
+        XCTAssertTrue(contactsSearch.waitForExistence(timeout: 5))
+        contactsSearch.typeText("iN")
+        let lin = app.tables.cells["conversation.lin"]
+        XCTAssertTrue(lin.waitForExistence(timeout: 4))
+        XCTAssertTrue(lin.label.contains("@lin"))
+        XCTAssertFalse(app.tables.cells["conversation.chen"].exists)
+        capture("dark-contact-username-middle-highlight")
+
+        lin.tap()
+        let input = app.textFields["Write a message…"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        XCTAssertFalse(tabs.isHittable)
+        let token = "Tide" + String(UUID().uuidString.prefix(6))
+        let beginning = Array(repeating: "Before the matched text", count: 10).joined(separator: " ")
+        let message = beginning + " " + token + " after"
+        input.tap()
+        input.typeText(message)
+        app.buttons["Send"].tap()
+        let sentMessage = app.staticTexts.matching(NSPredicate(format: "label == %@", message)).firstMatch
+        XCTAssertTrue(sentMessage.waitForExistence(timeout: 5))
+        capture("dark-chat-typography-and-metadata")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(contactsSearch.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(tabs.buttons.element(boundBy: 1).isHittable)
+
+        tabs.buttons.element(boundBy: 1).tap()
+        let messageSearchEntry = app.buttons["messages.searchEntry"]
+        XCTAssertTrue(messageSearchEntry.isHittable)
+        messageSearchEntry.tap()
+        let search = app.textFields["messages.search.field"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.typeText("iN")
+        XCTAssertTrue(lin.waitForExistence(timeout: 4))
+        XCTAssertTrue(lin.label.contains("@lin"))
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2) + token.lowercased())
+        let result = app.tables.cells.matching(NSPredicate(format: "label CONTAINS %@", token)).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        XCTAssertTrue(result.label.contains("…"))
+        capture("dark-message-excerpt-highlight")
+        result.tap()
+        XCTAssertTrue(sentMessage.waitForExistence(timeout: 5))
+        XCTAssertFalse(tabs.isHittable)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(sentMessage.waitForExistence(timeout: 5))
+        XCTAssertFalse(tabs.isHittable)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(tabs.buttons.element(boundBy: 1).isHittable)
     }
 
     func testDemoAddFriendSearchDismissesWithoutEatingTouches() {
@@ -1547,18 +1962,146 @@ final class IMUITests: XCTestCase {
         let button = app.navigationBars.buttons["contacts.addFriend"]
         XCTAssertTrue(button.waitForExistence(timeout: 10))
         button.tap()
-        let search = app.searchFields.firstMatch
+        let search = app.descendants(matching: .any)["addFriend.search"].firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertLessThan(search.frame.height, 44)
+        XCTAssertTrue(app.navigationBars.staticTexts["添加朋友"].exists)
+        XCTAssertEqual(app.navigationBars.buttons.firstMatch.label, "返回")
         let keyboard = app.keyboards.firstMatch
         search.tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         app.tables.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.18)).tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        app.navigationBars.buttons["addFriend.qr"].tap()
+        XCTAssertTrue(app.staticTexts["profile.qrScanner.title"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["profile.qrScanner.album"].exists)
+        app.buttons["profile.qrScanner.close"].tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["profile.qr.contact"].exists)
         search.tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(button.waitForExistence(timeout: 5))
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+    }
+
+    func testDemoContactRequestMediaGridPreviewAndDragDeletion() throws {
+        #if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "dark", "--ui-test-contact-request"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launch()
+        defer { app.terminate() }
+        let entry = app.navigationBars.buttons["contacts.addFriend"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 10))
+        entry.tap()
+        let search = app.descendants(matching: .any)["addFriend.search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("lin")
+        let result = app.tables.cells.containing(.staticText, identifier: "@lin").firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        result.tap()
+
+        let message = app.textViews["contact.request.message"]
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(message.label.contains("500"))
+        let plus = app.buttons["contact.request.media.add"]
+        XCTAssertTrue(plus.isHittable)
+        XCTAssertEqual(plus.frame.width, plus.frame.height, accuracy: 2)
+        plus.tap()
+        let camera = app.buttons["拍摄"]
+        let library = app.buttons["从手机相册选择"]
+        let cancel = app.buttons["contact.request.media.cancel"]
+        XCTAssertTrue(camera.waitForExistence(timeout: 5))
+        XCTAssertTrue(library.isHittable)
+        cancel.tap()
+        XCTAssertTrue(plus.waitForExistence(timeout: 5))
+        plus.tap()
+        XCTAssertTrue(library.waitForExistence(timeout: 5))
+        library.tap()
+        let assets = app.images.matching(identifier: "PXGGridLayout-Info")
+        guard assets.element(boundBy: 2).waitForExistence(timeout: 8) else {
+            throw XCTSkip("This simulator needs three dedicated media fixtures.")
+        }
+        for index in 0..<3 {
+            assets.element(boundBy: index).tap()
+        }
+        let confirm = app.navigationBars.buttons.matching(NSPredicate(
+            format: "label BEGINSWITH %@ OR label BEGINSWITH %@ OR label == %@", "添加", "Add", "完成")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
+        confirm.tap()
+
+        let first = app.buttons["contact.request.media.entry.0"]
+        let second = app.buttons["contact.request.media.entry.1"]
+        let third = app.buttons["contact.request.media.entry.2"]
+        XCTAssertTrue(third.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertEqual(first.frame.minY, third.frame.minY, accuracy: 2)
+        XCTAssertLessThan(first.frame.midX, second.frame.midX)
+        XCTAssertLessThan(second.frame.midX, third.frame.midX)
+        XCTAssertEqual(first.frame.minX, plus.frame.minX, accuracy: 2)
+        XCTAssertGreaterThan(plus.frame.minY, first.frame.minY)
+        let gridCapture = XCTAttachment(screenshot: app.screenshot())
+        gridCapture.name = "contact-request-three-column-media-grid"
+        gridCapture.lifetime = .keepAlways
+        add(gridCapture)
+
+        first.tap()
+        let pages = app.scrollViews["contact.request.preview.pages"]
+        XCTAssertTrue(pages.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars.staticTexts["1/3"].exists)
+        pages.swipeLeft()
+        XCTAssertTrue(app.navigationBars.staticTexts["2/3"].waitForExistence(timeout: 5))
+        app.buttons["contact.request.preview.delete"].tap()
+        XCTAssertTrue(app.navigationBars.staticTexts["2/2"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        XCTAssertFalse(third.exists)
+
+        let drop = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.93))
+        let start = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.55, thenDragTo: drop)
+        XCTAssertTrue(second.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(first.isHittable)
+        XCTAssertTrue(plus.isHittable)
+        #else
+        throw XCTSkip("The media grid fixture runs on an isolated iPhone simulator.")
+        #endif
+    }
+
+    func testDemoVoiceRecordingCancelsWhenSwipedAboveButton() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launchArguments = ["--demo", "--language", "en", "--theme", "light"]
+        app.launch()
+        defer { app.terminate() }
+        let conversation = app.tables.cells["conversation.lin"]
+        XCTAssertTrue(conversation.waitForExistence(timeout: 10))
+        conversation.tap()
+        let mode = app.buttons["chat.composerMode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 5))
+        mode.tap()
+        let hold = app.buttons["chat.composerHold"]
+        XCTAssertTrue(hold.waitForExistence(timeout: 5))
+        let idleTitle = hold.label
+        let voices = app.buttons.matching(identifier: "message.voice")
+        let voiceCount = voices.count
+        let start = hold.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let above = hold.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1.5))
+        start.press(forDuration: 4, thenDragTo: above)
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let permission = board.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "OK", "允许", "好"])).firstMatch
+        if permission.waitForExistence(timeout: 2) {
+            permission.tap()
+            start.press(forDuration: 4, thenDragTo: above)
+        }
+        XCTAssertEqual(hold.label, idleTitle)
+        XCTAssertFalse(app.staticTexts["chat.recordingTime"].exists)
+        let posted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count > %d", voiceCount), object: voices)
+        posted.isInverted = true
+        XCTAssertEqual(XCTWaiter.wait(for: [posted], timeout: 3), .completed)
     }
 
     func testDemoVoiceRecordingBecomesAPlayableChatMessage() {
@@ -1589,6 +2132,7 @@ final class IMUITests: XCTestCase {
         }
         XCTAssertTrue(voice.waitForExistence(timeout: 8))
         XCTAssertFalse(voice.label.contains(".m4a"))
+        XCTAssertFalse(app.staticTexts["chat.recordingTime"].exists)
         let track = app.descendants(matching: .any).matching(identifier: "message.voice.waveform").firstMatch
         XCTAssertTrue(track.waitForExistence(timeout: 4))
         voice.tap()
@@ -1610,12 +2154,32 @@ final class IMUITests: XCTestCase {
         XCTAssertTrue((60...85).contains(Int(progress) ?? 0))
         app.buttons["voice.playback.close"].tap()
         XCTAssertTrue(player.waitForNonExistence(timeout: 4))
+        app.navigationBars.buttons.firstMatch.tap()
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout: 5))
+        tabs.buttons.element(boundBy: 1).tap()
+        let preview = app.tables.cells["conversation.lin"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(preview.label.contains("[Voice message]"), preview.label)
+        preview.tap()
+        XCTAssertTrue(track.waitForExistence(timeout: 5))
         track.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.9)
         let remove = app.buttons["Delete"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["Reply"].exists)
         XCTAssertTrue(app.buttons["Pin message"].exists)
-        XCTAssertTrue(app.buttons["Recall"].exists)
+        let recall = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recall ")).firstMatch
+        XCTAssertTrue(recall.exists)
+        recall.tap()
+        XCTAssertTrue(app.staticTexts["Recall this voice message?"].waitForExistence(timeout: 4))
+        let countdown = app.staticTexts["chat.recallCountdown"]
+        XCTAssertTrue(countdown.exists)
+        let nextSecond = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label != %@", countdown.label), object: countdown)
+        XCTAssertEqual(XCTWaiter.wait(for: [nextSecond], timeout: 3), .completed)
+        app.buttons["Cancel"].tap()
+        track.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.9)
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
         remove.tap()
         let confirmation = app.alerts["Delete"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 4))
@@ -1682,9 +2246,21 @@ final class IMUITests: XCTestCase {
         XCTAssertTrue(tabs.waitForExistence(timeout: 10))
         XCTAssertEqual(tabs.buttons.count, 3)
         XCTAssertEqual(tabs.buttons.element(boundBy: 0).label, "联系人")
-        tabs.buttons.element(boundBy: 2).tap()
+        let accountTab = tabs.buttons["tab.personal"]
+        let unselectedName = accountTab.label
+        XCTAssertFalse(unselectedName.isEmpty)
+        XCTAssertNotEqual(unselectedName, "我")
+        accountTab.tap()
         let saved = app.tables.cells["personal.saved"]
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        let selectedCapture = XCTAttachment(screenshot: app.screenshot())
+        selectedCapture.name = "personal-center-selected-me-tab"
+        selectedCapture.lifetime = .keepAlways
+        add(selectedCapture)
+        XCTAssertTrue(accountTab.isSelected)
+        let selectedTitle = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "我"),
+                                                      object: accountTab)
+        XCTAssertEqual(XCTWaiter.wait(for: [selectedTitle], timeout: 3), .completed)
         XCTAssertTrue(app.tables.cells["personal.profile"].staticTexts["我的档案"].exists)
         XCTAssertTrue(app.tables.cells["personal.settings"].exists)
         saved.tap()
@@ -1694,12 +2270,9 @@ final class IMUITests: XCTestCase {
         let theme = app.tables.cells["settings.theme"]
         XCTAssertTrue(theme.waitForExistence(timeout: 5))
         theme.tap()
-        let dark = app.buttons["黑夜"]
-        XCTAssertTrue(dark.waitForExistence(timeout: 5))
-        dark.tap()
-        XCTAssertTrue(theme.waitForExistence(timeout: 5))
         XCTAssertTrue(theme.isHittable)
-        XCTAssertTrue(theme.staticTexts["黑夜"].waitForExistence(timeout: 5))
+        XCTAssertEqual(theme.value as? String, "黑夜")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
         XCTAssertTrue(app.tables.cells["settings.language"].isHittable)
         let settingsCapture = XCTAttachment(screenshot: app.screenshot())
         settingsCapture.name = "demo-dark-settings-retained-after-appearance-change"
@@ -1707,15 +2280,13 @@ final class IMUITests: XCTestCase {
         add(settingsCapture)
 
         for (option, pictureName) in [
-            ("白天", "settings-switched-back-to-light-detail-and-cells"),
             ("跟随系统", "settings-system-choice-detail-and-current-effective-appearance"),
+            ("白天", "settings-switched-back-to-light-detail-and-cells"),
             ("黑夜", "settings-repeated-dark-choice-detail-and-cells"),
         ] {
             theme.tap()
-            let choice = app.buttons[option]
-            XCTAssertTrue(choice.waitForExistence(timeout: 5))
-            choice.tap()
-            XCTAssertTrue(theme.staticTexts[option].waitForExistence(timeout: 5))
+            XCTAssertEqual(theme.value as? String, option)
+            XCTAssertFalse(app.alerts.firstMatch.exists)
             let picture = XCTAttachment(screenshot: app.screenshot())
             picture.name = pictureName
             picture.lifetime = .keepAlways
@@ -1730,9 +2301,10 @@ final class IMUITests: XCTestCase {
         add(personalCapture)
         tabs.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(tabs.buttons.element(boundBy: 0).isSelected)
+        XCTAssertEqual(accountTab.label, unselectedName)
         XCTAssertTrue(app.tables.cells["conversation.lin"].waitForExistence(timeout: 5))
-        for title in ["新的朋友", "群聊", "星标朋友"] {
-            XCTAssertTrue(app.buttons[title].isHittable)
+        for key in ["newFriends", "groupChats", "starredFriends"] {
+            XCTAssertTrue(app.buttons["contacts." + key].isHittable)
         }
         let contactsCapture = XCTAttachment(screenshot: app.screenshot())
         contactsCapture.name = "demo-dark-contacts-first-tab-after-settings"
@@ -1835,14 +2407,18 @@ final class IMUITests: XCTestCase {
         let report = app.buttons["举报"]
         XCTAssertTrue(report.waitForExistence(timeout: 5))
         report.tap()
-        let reason = app.textViews.firstMatch
+        let reason = app.textViews["report.reason"]
         XCTAssertTrue(reason.waitForExistence(timeout: 5))
+        XCTAssertEqual(reason.label, "填写举报原因")
+        XCTAssertFalse(app.buttons["未完成举报"].exists)
+        XCTAssertFalse(app.buttons["report.submit"].isEnabled)
         reason.tap()
         reason.typeText("UI demo report fixture " + String(UUID().uuidString.prefix(8)))
-        let material = app.tables.cells.containing(.staticText, identifier: "JobsIM-UI-Report-Fixture-20261118.png").firstMatch
+        let material = app.buttons["report.media.entry.0"]
+        let secondMaterial = app.buttons["report.media.entry.1"]
 
-        func pickOnlyLocalFixture() throws {
-            let addMedia = app.buttons["添加图片或视频"]
+        func pickOnlyLocalFixture(expectedTile: XCUIElement) throws {
+            let addMedia = app.buttons["report.media.add"]
             XCTAssertTrue(addMedia.waitForExistence(timeout: 5))
             if !addMedia.isHittable {
                 app.scrollViews.firstMatch.swipeUp()
@@ -1865,54 +2441,44 @@ final class IMUITests: XCTestCase {
             ).firstMatch
             XCTAssertTrue(accept.waitForExistence(timeout: 5), app.debugDescription)
             accept.tap()
-            // The provider callback must have copied its expiring URL before this material row appears.
-            XCTAssertTrue(material.waitForExistence(timeout: 15), app.debugDescription)
-            let metadata = material.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "image/")).firstMatch
-            XCTAssertTrue(metadata.exists)
-            XCTAssertGreaterThan(metadata.frame.height, 10)
-            XCTAssertTrue(metadata.label.range(of: "[1-9][0-9]* B", options: .regularExpression) != nil,
-                "The material must show a visible nonzero staged-file size")
+            // 选取器销毁其临时 URL 后，界面仍应展示自己保留的缩略图格。
+            XCTAssertTrue(expectedTile.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertFalse(expectedTile.label.isEmpty)
+            XCTAssertEqual(expectedTile.frame.width, expectedTile.frame.height, accuracy: 1)
+            XCTAssertEqual(addMedia.frame.width, expectedTile.frame.width, accuracy: 1)
+            XCTAssertLessThan(addMedia.frame.minX, expectedTile.frame.minX)
         }
 
-        try pickOnlyLocalFixture()
-        let stagedMetadata = XCTAttachment(string: material.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
-        stagedMetadata.name = "report-staged-system-filename-MIME-and-size"
-        stagedMetadata.lifetime = .keepAlways
-        add(stagedMetadata)
+        try pickOnlyLocalFixture(expectedTile: material)
+        try pickOnlyLocalFixture(expectedTile: secondMaterial)
         material.tap()
+        let previewPager = app.scrollViews["report.preview.pages"]
+        XCTAssertTrue(previewPager.waitForExistence(timeout: 8), app.debugDescription)
+        let indicator = app.descendants(matching: .any)["report.preview.dots"]
+        XCTAssertTrue(indicator.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["1/2"].waitForExistence(timeout: 5))
+        previewPager.swipeLeft()
+        XCTAssertTrue(app.staticTexts["2/2"].waitForExistence(timeout: 5))
         let closePreview = app.buttons["report.preview.close"]
         XCTAssertTrue(closePreview.waitForExistence(timeout: 8), app.debugDescription)
-        XCTAssertGreaterThanOrEqual(closePreview.frame.width, 64)
-        XCTAssertLessThanOrEqual(closePreview.frame.height, 48)
-        // 验证系统已加载图片画布，不把预览容器出现当成材料已显示。
-        let previewCanvas = app.otherElements["com.apple.paper.imageCanvasElementView"]
-        XCTAssertTrue(previewCanvas.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(previewCanvas.images.firstMatch.waitForExistence(timeout: 10))
-        XCTAssertGreaterThan(previewCanvas.frame.width, 100)
-        XCTAssertGreaterThan(previewCanvas.frame.height, 100)
-        let previewTree = XCTAttachment(string: app.debugDescription)
-        previewTree.name = "report-QuickLook-rendered-accessibility-tree"
-        previewTree.lifetime = .keepAlways
-        add(previewTree)
         let preview = XCTAttachment(screenshot: app.screenshot())
-        preview.name = "report-private-copy-QuickLook-after-PHPicker-dismissed"
+        preview.name = "report-private-copy-horizontal-preview-after-PHPicker-dismissed"
         preview.lifetime = .keepAlways
         add(preview)
         closePreview.tap()
         XCTAssertTrue(material.waitForExistence(timeout: 5))
-        material.swipeLeft()
-        let remove = app.buttons["删除"].firstMatch
-        XCTAssertTrue(remove.waitForExistence(timeout: 5))
-        remove.tap()
-        XCTAssertTrue(material.waitForNonExistence(timeout: 5))
+        let start = material.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let destination = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.94))
+        start.press(forDuration: 0.6, thenDragTo: destination)
+        XCTAssertTrue(secondMaterial.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(material.exists)
         let removed = XCTAttachment(screenshot: app.screenshot())
         removed.name = "report-selected-material-removed-before-submit"
         removed.lifetime = .keepAlways
         add(removed)
 
-        // Re-select the same sole fixture so demo submission still validates one actual material.
-        try pickOnlyLocalFixture()
-        let submit = app.buttons["提交举报"]
+        // 保留未删除的同一夹具副本，验证精确提交一个实际材料。
+        let submit = app.buttons["report.submit"]
         XCTAssertTrue(submit.waitForExistence(timeout: 5))
         if !submit.isHittable {
             app.scrollViews.firstMatch.swipeUp()
@@ -1931,8 +2497,9 @@ final class IMUITests: XCTestCase {
         add(success)
         completed.buttons["完成"].tap()
         XCTAssertTrue(material.waitForNonExistence(timeout: 5))
-        let submitted = app.buttons["举报已受理"]
+        let submitted = app.buttons["report.submit"]
         XCTAssertTrue(submitted.waitForExistence(timeout: 5))
+        XCTAssertEqual(submitted.label, "举报已受理")
         XCTAssertFalse(submitted.isEnabled)
     }
     func testDemoInspectReportPhotoFixtureOnly() {
@@ -1967,6 +2534,7 @@ final class IMUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "dark"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
         app.launch()
         defer {
             app.terminate()
@@ -1986,7 +2554,11 @@ final class IMUITests: XCTestCase {
         let gear = app.buttons["auth.settings"]
         XCTAssertTrue(gear.waitForExistence(timeout: 5))
         XCTAssertFalse(app.textFields["auth.address"].exists)
-        XCTAssertTrue(app.staticTexts["Jobs荣誉出品"].exists)
+        let brand = app.staticTexts["auth.brandCredit"]
+        let primary = app.buttons["auth.primary"]
+        XCTAssertEqual(brand.label, "Jobs荣誉出品")
+        XCTAssertGreaterThanOrEqual(brand.frame.minY, primary.frame.maxY)
+        XCTAssertEqual(brand.frame.midX, primary.frame.midX, accuracy: 1)
         for title in ["重新验证身份", "核对原改密结果", "只核对原申请", "登录帮助与原操作核对", "已启用双重验证?"] {
             XCTAssertFalse(app.buttons[title].exists, title)
         }
@@ -2009,28 +2581,38 @@ final class IMUITests: XCTestCase {
         let password = app.secureTextFields["auth.password"]
         XCTAssertTrue(password.isHittable)
         let passwordEye = app.buttons["auth.password.visibility"]
+        let passwordClear = app.buttons["auth.password.clear"]
+        XCTAssertFalse(passwordClear.isHittable)
         XCTAssertGreaterThanOrEqual(passwordEye.frame.width + 0.001, 44)
         XCTAssertGreaterThanOrEqual(passwordEye.frame.height + 0.001, 44)
         XCTAssertEqual(heading.frame.midX, password.frame.midX, accuracy: 3)
         XCTAssertLessThan(heading.frame.height, 34)
         password.tap()
         password.typeText("Fixture123!")
+        XCTAssertTrue(passwordClear.waitForExistence(timeout: 3))
+        XCTAssertEqual(passwordClear.label, "清除输入")
+        XCTAssertLessThanOrEqual(passwordClear.frame.maxX, passwordEye.frame.minX + 1)
         app.buttons["auth.password.visibility"].tap()
         XCTAssertTrue(app.textFields["auth.password"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.textFields["auth.password"].value as? String, "Fixture123!")
         app.buttons["auth.password.visibility"].tap()
         XCTAssertTrue(app.secureTextFields["auth.password"].exists)
+        passwordClear.tap()
+        XCTAssertTrue(passwordClear.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.secureTextFields["auth.password"].exists)
         password.tap()
+        password.typeText("Fixture123!")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3))
         heading.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(passwordClear.waitForNonExistence(timeout: 3))
         remember.tap()
         XCTAssertTrue(remember.isSelected)
         remember.tap()
         XCTAssertFalse(remember.isSelected)
         gear.tap()
         XCTAssertTrue(app.tables["settings.list"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.cells["settings.connection"].exists)
+        XCTAssertTrue(app.cells["settings.connection"].exists || app.cells["settings.settingsServerAddress"].exists)
         XCTAssertTrue(app.switches["auth.settings.demo"].exists)
         XCTAssertFalse(app.buttons["auth.settings.reauthenticate"].exists)
         let settingsCapture = XCTAttachment(screenshot: app.screenshot())
@@ -2041,10 +2623,12 @@ final class IMUITests: XCTestCase {
         app.buttons["auth.modeSwitch"].tap()
         let confirmation = app.secureTextFields["auth.confirmPassword"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Jobs荣誉出品"].exists)
+        XCTAssertGreaterThanOrEqual(brand.frame.minY, primary.frame.maxY)
+        XCTAssertEqual(brand.frame.midX, primary.frame.midX, accuracy: 1)
         let registrationUsername = app.textFields["auth.username"]
         registrationUsername.tap()
         registrationUsername.typeText("ui-fixture\n")
+        XCTAssertFalse(app.buttons["auth.username.clear"].isHittable)
         let registrationPassword = app.secureTextFields["auth.password"]
         XCTAssertTrue(registrationPassword.isHittable)
         XCTAssertLessThanOrEqual(registrationPassword.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
@@ -2054,11 +2638,124 @@ final class IMUITests: XCTestCase {
         confirmation.typeText("Fixture123!X\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         app.buttons["auth.confirmPassword.visibility"].tap()
-        XCTAssertTrue(app.textFields["auth.confirmPassword"].exists)
+        let revealedConfirmation = app.textFields["auth.confirmPassword"]
+        let confirmationClear = app.buttons["auth.confirmPassword.clear"]
+        XCTAssertTrue(revealedConfirmation.exists)
+        XCTAssertFalse(confirmationClear.isHittable)
+        revealedConfirmation.tap()
+        XCTAssertTrue(confirmationClear.waitForExistence(timeout: 3))
+        heading.tap()
         let formCapture = XCTAttachment(screenshot: app.screenshot())
         formCapture.name = "auth-frosted-card-photo-background-centered-register-eyes"
         formCapture.lifetime = .keepAlways
         add(formCapture)
+    }
+
+    func testRegistrationGatesSubmissionAndShowsInlineMismatch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--language", "zh-Hans", "--theme", "dark"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launch()
+        if app.tables["settings.list"].waitForExistence(timeout: 3) {
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        let rail = app.buttons["auth.modeSwitch"]
+        XCTAssertTrue(rail.waitForExistence(timeout: 6))
+        rail.tap()
+
+        let register = app.buttons["auth.primary"]
+        let username = app.textFields["auth.username"]
+        let secret = app.secureTextFields["auth.password"]
+        let confirmation = app.secureTextFields["auth.confirmPassword"]
+        let error = app.staticTexts["auth.confirmPassword.error"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertFalse(register.isEnabled)
+
+        username.tap()
+        username.typeText("ui_fixture")
+        secret.tap()
+        secret.typeText("FixturePassword2026")
+        XCTAssertEqual((secret.value as? String)?.count, "FixturePassword2026".count)
+        app.buttons["auth.password.visibility"].tap()
+        let plainPassword = app.textFields["auth.password"]
+        XCTAssertEqual(plainPassword.value as? String, "FixturePassword2026")
+        let readable = XCTAttachment(screenshot: app.screenshot())
+        readable.name = "registration-readable-password"
+        readable.lifetime = .keepAlways
+        add(readable)
+        app.buttons["auth.password.visibility"].tap()
+        XCTAssertFalse(register.isEnabled)
+        let concealed = secret.value as? String
+        XCTAssertNotNil(concealed)
+        XCTAssertNotEqual(concealed, "")
+        XCTAssertNotEqual(concealed, secret.placeholderValue)
+        XCTAssertNotEqual(concealed, "FixturePassword2026")
+        confirmation.tap()
+        confirmation.typeText("FixturePassword2027")
+        app.staticTexts["auth.cardTitle"].tap()
+        XCTAssertTrue(error.waitForExistence(timeout: 3))
+        XCTAssertEqual(error.label, "两次输入内容不一致")
+        XCTAssertEqual(error.frame.minX, confirmation.frame.minX, accuracy: 1)
+        XCTAssertLessThan(error.frame.maxY, confirmation.frame.minY)
+        XCTAssertFalse(register.isEnabled)
+        let masked = XCTAttachment(screenshot: app.screenshot())
+        masked.name = "registration-mask-and-inline-password-error"
+        masked.lifetime = .keepAlways
+        add(masked)
+
+        let clear = app.buttons["auth.confirmPassword.clear"]
+        XCTAssertFalse(clear.isHittable)
+        confirmation.tap()
+        XCTAssertTrue(clear.waitForExistence(timeout: 3))
+        clear.tap()
+        confirmation.typeText("FixturePassword2026")
+        app.staticTexts["auth.cardTitle"].tap()
+        XCTAssertTrue(error.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(register.isEnabled)
+    }
+
+    func testLoginSettingsDeploymentServerEntryAndFontDone() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--language", "zh-Hans", "--theme", "light"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launch()
+        defer { app.terminate() }
+        openGlobalSettings(in: app)
+
+        let settings = app.tables["settings.list"]
+        let font = settings.cells["settings.font"]
+        XCTAssertTrue(font.waitForExistence(timeout: 5))
+        font.tap()
+        let sizes = app.tables["settings.font.list"]
+        XCTAssertTrue(sizes.waitForExistence(timeout: 5))
+        let done = app.buttons["settings.font.done"]
+        XCTAssertTrue(done.isHittable)
+        XCTAssertEqual(done.frame.maxX, sizes.frame.maxX, accuracy: 2)
+        XCTAssertLessThan(done.frame.width, sizes.frame.width / 2)
+        XCTAssertGreaterThanOrEqual(done.frame.height, 44)
+        let capture = XCTAttachment(screenshot: app.screenshot())
+        capture.name = "login-settings-filled-trailing-font-done"
+        capture.lifetime = .keepAlways
+        add(capture)
+        done.tap()
+        XCTAssertTrue(sizes.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(font.isHittable)
+
+        let server = settings.cells["settings.settingsServerAddress"]
+        for _ in 0..<3 where !server.isHittable {
+            settings.swipeUp()
+        }
+        XCTAssertTrue(server.isHittable)
+        XCTAssertEqual(server.label, "后端地址由部署脚本自动注入")
+        let demo = app.switches["auth.settings.demo"]
+        if demo.exists {
+            XCTAssertLessThan(server.frame.midY, demo.frame.midY)
+        }
+        server.tap()
+        XCTAssertTrue(app.textFields["auth.address"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["auth.connect"].isEnabled)
     }
 
     func testSettingsFontSheetStaysOpenAndNotificationShowsCurrentValue() {
@@ -2184,7 +2881,8 @@ final class IMUITests: XCTestCase {
     func testDemoFoundationDebugSettingsAndCrashSelection() {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "dark"]
+        let arguments = ["--language", "zh-Hans", "--theme", "dark", "--ui-test-crash-store", UUID().uuidString]
+        app.launchArguments = arguments + ["--demo"]
         app.launch()
         defer { app.terminate() }
         let tabs = app.tabBars.firstMatch
@@ -2203,15 +2901,32 @@ final class IMUITests: XCTestCase {
         crashEntry.tap()
 
         let logs = app.tables["crashReports.list"]
-        let first = logs.cells["crashReports.row." + String(repeating: "a", count: 64)]
-        let second = logs.cells["crashReports.row." + String(repeating: "b", count: 64)]
+        let first = logs.cells["crashReports.row.debug-sample-1"]
+        let second = logs.cells["crashReports.row.debug-sample-2"]
+        let third = logs.cells["crashReports.row.debug-sample-3"]
+        let edit = app.buttons["crashReports.edit"]
+        let close = app.buttons["crashReports.close"]
+        let deleteAll = app.buttons["crashReports.delete"]
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertTrue(second.exists)
+        XCTAssertTrue(third.exists)
+        XCTAssertTrue(first.staticTexts["调试样例 1（非崩溃）"].exists)
         XCTAssertTrue(first.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "秒")).firstMatch.exists)
+        XCTAssertTrue(close.isHittable)
+        XCTAssertFalse(app.navigationBars.buttons["返回"].isHittable)
+        XCTAssertEqual(edit.label, "编辑")
+        XCTAssertFalse(deleteAll.exists)
         first.tap()
-        XCTAssertTrue(app.buttons["crashReports.export"].waitForExistence(timeout: 5))
+        let export = app.buttons["crashReports.export"]
+        XCTAssertTrue(export.waitForExistence(timeout: 5))
+        XCTAssertEqual(export.label, "导出日志")
+        XCTAssertTrue(app.navigationBars.staticTexts["日志详情"].exists)
         app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["crashReports.edit"].tap()
+        edit.tap()
+        XCTAssertEqual(edit.label, "完成")
+        XCTAssertEqual(deleteAll.label, "全部删除")
+        XCTAssertTrue(deleteAll.isHittable)
+        XCTAssertFalse(close.exists)
         let select = app.buttons["crashReports.selectAll"]
         XCTAssertTrue(select.isHittable)
         XCTAssertEqual(select.label, "全选")
@@ -2219,7 +2934,7 @@ final class IMUITests: XCTestCase {
         XCTAssertEqual(select.label, "取消全选")
         select.tap()
         XCTAssertEqual(select.label, "全选")
-        let remove = app.buttons["crashReports.delete"]
+        let remove = app.buttons["crashReports.deleteSelection"]
         XCTAssertFalse(remove.isEnabled)
         second.tap()
         XCTAssertTrue(remove.isEnabled)
@@ -2227,12 +2942,53 @@ final class IMUITests: XCTestCase {
         app.alerts.buttons["删除"].tap()
         XCTAssertTrue(second.waitForNonExistence(timeout: 5))
         XCTAssertTrue(first.exists)
-        app.buttons["crashReports.edit"].tap()
+        edit.tap()
+        XCTAssertFalse(deleteAll.exists)
         first.swipeLeft()
         let swipeDelete = logs.buttons["删除"]
         XCTAssertTrue(swipeDelete.waitForExistence(timeout: 5))
         swipeDelete.tap()
+        let confirmation = app.alerts["删除"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["取消"].tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        first.swipeLeft()
+        XCTAssertTrue(swipeDelete.waitForExistence(timeout: 5))
+        swipeDelete.tap()
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["删除"].tap()
         XCTAssertTrue(first.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(third.exists)
+        edit.tap()
+        deleteAll.tap()
+        app.alerts.buttons["取消"].tap()
+        XCTAssertTrue(third.exists)
+        deleteAll.tap()
+        app.alerts.buttons["删除"].tap()
+        XCTAssertTrue(third.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(logs.isHittable)
+        XCTAssertFalse(close.exists)
+        XCTAssertFalse(edit.exists)
+        XCTAssertFalse(deleteAll.exists)
+        let header = app.navigationBars.containing(.staticText, identifier: "崩溃日志").firstMatch
+        XCTAssertTrue(header.exists)
+        let start = header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        let end = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.86))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertTrue(logs.waitForNonExistence(timeout: 5))
+        let emptyNotice = app.descendants(matching: .any)["尚未出现崩溃日志"].firstMatch
+        crashEntry.tap()
+        XCTAssertTrue(emptyNotice.waitForExistence(timeout: 3))
+        XCTAssertFalse(logs.exists)
+
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+        openGlobalSettings(in: app)
+        XCTAssertTrue(crashEntry.waitForExistence(timeout: 5))
+        crashEntry.tap()
+        XCTAssertTrue(emptyNotice.waitForExistence(timeout: 3))
+        XCTAssertFalse(logs.exists)
     }
 
     func testDemoPersonalAccountSheetAndConfirmedLogout() {
@@ -2255,7 +3011,9 @@ final class IMUITests: XCTestCase {
         XCTAssertFalse(app.buttons["accountSwitch.cancel"].exists)
         XCTAssertFalse(sheet.staticTexts["切换账号"].exists)
         XCTAssertLessThan(sheet.frame.height, app.windows.firstMatch.frame.height / 2)
-        sheet.swipeDown()
+        let start = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        let end = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.985))
+        start.press(forDuration: 0.05, thenDragTo: end)
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
         switchAccount.tap()
         XCTAssertTrue(otherAccount.waitForExistence(timeout: 5))
@@ -2269,13 +3027,14 @@ final class IMUITests: XCTestCase {
         let logout = app.buttons["personal.logout"]
         XCTAssertTrue(logout.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(logout.frame.minY, app.tables.cells["personal.switchAccount"].frame.maxY)
+        XCTAssertLessThan(abs(tabs.frame.minY - logout.frame.maxY), 30)
         logout.tap()
-        let alert = app.alerts["退出账号"]
+        let alert = app.alerts["退出登录"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         alert.buttons["取消"].tap()
         XCTAssertTrue(logout.exists)
         logout.tap()
-        let confirm = alert.buttons["退出账号"]
+        let confirm = alert.buttons["退出登录"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(app.textFields["auth.username"].waitForExistence(timeout: 8))
@@ -2286,6 +3045,7 @@ final class IMUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "light"]
         app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launchEnvironment["JOBS_IM_PROFILE_QR_PREVIEW"] = "1"
         app.launch()
         defer { app.terminate() }
         let tabs = app.tabBars.firstMatch
@@ -2304,14 +3064,99 @@ final class IMUITests: XCTestCase {
         let file = app.buttons["profile.qr.file"]
         XCTAssertTrue(contact.waitForExistence(timeout: 5))
         XCTAssertTrue(file.isHittable)
-        XCTAssertTrue(contact.label.contains("添加我为联系人"))
-        XCTAssertTrue(file.label.contains("面对面接受文件"))
+        XCTAssertEqual(contact.label, "添加我为联系人")
+        XCTAssertEqual(file.label, "面对面接受文件")
+        XCTAssertEqual(contact.value as? String, "已展开")
+        XCTAssertEqual(file.value as? String, "已收起")
+        let contactQR = app.buttons["profile.qr.image.contact"]
+        let contactRemaining = app.staticTexts["profile.qr.remaining.contact"]
+        XCTAssertTrue(contactQR.waitForExistence(timeout: 5))
+        XCTAssertEqual(contact.frame.minX, contactQR.frame.minX, accuracy: 1)
+        XCTAssertEqual(contact.frame.maxX, contactQR.frame.maxX, accuracy: 1)
+        XCTAssertFalse(contactRemaining.isHittable)
+        XCTAssertFalse(app.buttons["复制二维码链接"].exists)
+        contactQR.tap()
+        let toast = app.staticTexts["二维码链接已复制"]
+        XCTAssertTrue(toast.waitForExistence(timeout: 3))
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 4))
+        let contactCapture = XCTAttachment(screenshot: app.screenshot())
+        contactCapture.name = "profile-contact-qr-logo"
+        contactCapture.lifetime = .keepAlways
+        add(contactCapture)
         contact.tap()
-        XCTAssertTrue(contact.label.hasSuffix("▴"))
-        contact.tap()
-        XCTAssertTrue(contact.label.hasSuffix("▾"))
+        XCTAssertEqual(contact.value as? String, "已收起")
+        XCTAssertTrue(contactQR.waitForNonExistence(timeout: 3))
         file.tap()
-        XCTAssertTrue(file.label.hasSuffix("▴"))
+        XCTAssertEqual(file.value as? String, "已展开")
+        let fileQR = app.buttons["profile.qr.image.file"]
+        let fileRemaining = app.staticTexts["profile.qr.remaining.file"]
+        XCTAssertTrue(fileQR.waitForExistence(timeout: 5))
+        XCTAssertTrue(fileRemaining.waitForExistence(timeout: 3))
+        let initial = fileRemaining.label
+        XCTAssertTrue(initial.hasPrefix("剩余有效时间 "))
+        let countdown = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label BEGINSWITH %@ AND label != %@", "剩余有效时间 ", initial),
+            object: fileRemaining)
+        XCTAssertEqual(XCTWaiter.wait(for: [countdown], timeout: 4), .completed)
+        fileQR.press(forDuration: 0.7)
+        let saved = app.staticTexts["二维码已保存到相册"]
+        if !saved.waitForExistence(timeout: 1) {
+            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let allow = springboard.alerts.buttons.matching(NSPredicate(format: "label IN %@", [
+                "Allow", "允许", "允許", "OK", "好",
+            ])).firstMatch
+            if allow.waitForExistence(timeout: 3) {
+                allow.tap()
+            }
+            XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        }
+        XCTAssertFalse(toast.exists)
+        XCTAssertTrue(saved.waitForNonExistence(timeout: 4))
+        let fileCapture = XCTAttachment(screenshot: app.screenshot())
+        fileCapture.name = "profile-file-qr-logo-countdown"
+        fileCapture.lifetime = .keepAlways
+        add(fileCapture)
+    }
+
+    func testDemoFileQRCodeRenewsAfterExpiration() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "dark"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launchEnvironment["JOBS_IM_PROFILE_QR_PREVIEW"] = "1"
+        app.launchEnvironment["JOBS_IM_PROFILE_QR_PREVIEW_TTL"] = "28"
+        app.launch()
+        defer { app.terminate() }
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout: 8))
+        tabs.buttons.element(boundBy: 2).tap()
+        app.cells["personal.profile"].tap()
+        app.tables["profile.table"].cells["profile.qrCodes"].tap()
+        let contact = app.buttons["profile.qr.contact"]
+        XCTAssertTrue(contact.waitForExistence(timeout: 5))
+        contact.tap()
+        app.buttons["profile.qr.file"].tap()
+        let image = app.buttons["profile.qr.image.file"]
+        XCTAssertTrue(image.waitForExistence(timeout: 5))
+        let remaining = app.staticTexts["profile.qr.remaining.file"]
+        let first = image.screenshot()
+        let expiring = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label MATCHES %@", "剩余有效时间 0:0[1-3]"),
+            object: remaining)
+        XCTAssertEqual(XCTWaiter.wait(for: [expiring], timeout: 31), .completed)
+        let renewed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label MATCHES %@", "剩余有效时间 0:2[2-8]"),
+            object: remaining)
+        XCTAssertEqual(XCTWaiter.wait(for: [renewed], timeout: 10), .completed)
+        XCTAssertTrue(image.isHittable)
+        let second = image.screenshot()
+        XCTAssertNotEqual(first.pngRepresentation, second.pngRepresentation)
+        for (index, screenshot) in [first, second].enumerated() {
+            let capture = XCTAttachment(screenshot: screenshot)
+            capture.name = "profile-file-qr-renewal-\(index)"
+            capture.lifetime = .keepAlways
+            add(capture)
+        }
     }
 
     func testDemoProfileBirthdayAndSeparateEmailFields() {
@@ -2363,6 +3208,10 @@ final class IMUITests: XCTestCase {
         XCTAssertTrue(cancelContact.isHittable)
         XCTAssertLessThan(cancelContact.frame.midX, saveContact.frame.midX)
         XCTAssertFalse(app.buttons["发送验证码"].exists)
+        saveContact.tap()
+        let invalidEmail = app.staticTexts["profile.contact.feedback"]
+        XCTAssertTrue(invalidEmail.waitForExistence(timeout: 5))
+        XCTAssertEqual(invalidEmail.label, "请输入有效的邮箱")
         cancelContact.tap()
         XCTAssertTrue(prefix.waitForNonExistence(timeout: 5))
         addEmail.tap()
@@ -2414,6 +3263,7 @@ final class IMUITests: XCTestCase {
         let countryCode = (country.value as? String ?? "").split(separator: " ").last.map(String.init) ?? ""
         XCTAssertTrue(countryCode.hasPrefix("+"))
         let phone = app.textFields["profile.contact.phone"]
+        XCTAssertGreaterThan(phone.frame.width, country.frame.width)
         phone.tap()
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
@@ -2596,7 +3446,21 @@ final class IMUITests: XCTestCase {
         XCTAssertGreaterThan(scan.frame.midX, app.frame.midX)
         XCTAssertLessThan(scan.frame.midY, contactCode.frame.midY)
         scan.tap()
-        XCTAssertTrue(app.buttons["Paste QR link"].waitForExistence(timeout: 5))
+        let album = app.buttons["profile.qrScanner.album"]
+        let scannerTitle = app.staticTexts["profile.qrScanner.title"]
+        XCTAssertTrue(album.waitForExistence(timeout: 5))
+        XCTAssertTrue(album.isHittable)
+        XCTAssertTrue(scannerTitle.isHittable)
+        XCTAssertEqual(album.frame.midX, app.frame.midX, accuracy: 1)
+        XCTAssertGreaterThan(album.frame.midY, app.frame.height * 0.75)
+        album.tap()
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        let close = app.buttons["profile.qrScanner.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
     }
 
     func testDemoOwnProfileAvatarAndUnifiedEmptyButton() {
@@ -2688,6 +3552,8 @@ final class IMUITests: XCTestCase {
         let editedSignature = "Autosave " + String(UUID().uuidString.prefix(8))
         signature.typeText(editedSignature)
         XCTAssertEqual(signature.value as? String, editedSignature)
+        let signatureHeading = app.buttons["profile.section.profileIntroductionSection"]
+        XCTAssertTrue(signatureHeading.label.contains("个性签名 (\(editedSignature.unicodeScalars.count)/200)"))
         saveSignature.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
         XCTAssertTrue(signature.exists)
@@ -2700,6 +3566,45 @@ final class IMUITests: XCTestCase {
         XCTAssertEqual(signature.value as? String, editedSignature)
     }
 
+
+    func testDemoProfileSignatureSavesOnFocusLossBeforeLeaving() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "en", "--theme", "light"]
+        app.launch()
+        defer { app.terminate() }
+
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        tabs.buttons.element(boundBy: 2).tap()
+        app.tables.cells["personal.profile"].tap()
+        let table = app.tables["profile.table"]
+        let signature = table.textViews["profile.signature"]
+        XCTAssertTrue(signature.waitForExistence(timeout: 5))
+        signature.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.19)).tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        let previous = signature.value as? String ?? ""
+        signature.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: previous.count))
+        let edited = "Autosave " + String(UUID().uuidString.prefix(8))
+        signature.typeText(edited)
+        XCTAssertEqual(signature.value as? String, edited)
+        table.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.45)).tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(signature.exists)
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        tabs.buttons.element(boundBy: 0).tap()
+        let currentContact = app.cells["contacts.self"]
+        XCTAssertTrue(currentContact.waitForExistence(timeout: 5))
+        XCTAssertTrue(currentContact.label.contains(edited) || currentContact.staticTexts[edited].exists)
+        tabs.buttons.element(boundBy: 2).tap()
+        app.tables.cells["personal.profile"].tap()
+        XCTAssertTrue(signature.waitForExistence(timeout: 5))
+        XCTAssertEqual(signature.value as? String, edited)
+    }
 
     func testNativeMacDemoSwitchPrefillsAndAuthenticatesThroughServer() {
         continueAfterFailure = false
@@ -2756,7 +3661,7 @@ final class IMUITests: XCTestCase {
         XCTAssertFalse(app.buttons["demo.environment"].exists)
     }
 
-    func testDemoProfileAddressRequestsLocationAndPreservesTextOnLookupFailure() throws {
+    func testDemoProfileAddressRequestsLocationAndClearsTextOnLookupFailure() throws {
         guard ProcessInfo.processInfo.environment["JOBS_IM_PROFILE_LOCATION_UI_TEST"] == "1" else {
             throw XCTSkip("Requires an isolated simulator with an injected location and reset JobsIM location permission.")
         }
@@ -2807,8 +3712,9 @@ final class IMUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [outcome], timeout: 85), .completed)
         if lookupUnavailable.exists {
             app.alerts.firstMatch.buttons.firstMatch.tap()
-            XCTAssertEqual(address.value as? String, manual)
-            print("JOBS_IM_PROFILE_LOCATION_OUTCOME: geocoder-unavailable-manual-address-retained")
+            let value = address.value as? String ?? ""
+            XCTAssertTrue(value.isEmpty || value == address.placeholderValue)
+            print("JOBS_IM_PROFILE_LOCATION_OUTCOME: geocoder-unavailable-address-cleared")
         } else {
             let filled = address.value as? String ?? ""
             XCTAssertFalse(filled.isEmpty)

@@ -1,8 +1,8 @@
 // Created by Jobs on 2026年11月16日，星期一.
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os"), crypto = require("node:crypto"), { pathToFileURL } = require("node:url");
 const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright");
-const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/前端/Web");
-const sources = ["App.tsx", "api.ts", "DataExportActions.ts", "DataExportArchive.ts", "DataExportLabels.ts", "DataExportPanel.tsx", "DataExportProtocol.ts", "DataExportStore.ts", "styles.css"].map(name => "代码/前端/Web/Src/" + name).concat("测试/前端/Web/data-export.cjs/data-export.cjs");
+const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/前端/Web");
+const sources = ["App.tsx", "api.ts", "DataExportActions.ts", "DataExportArchive.ts", "DataExportLabels.ts", "DataExportPanel.tsx", "DataExportProtocol.ts", "DataExportStore.ts", "styles.css"].map(name => "代码/项目代码/前端/Web/Src/" + name).concat("测试/前端/Web/data-export.cjs/data-export.cjs");
 const hash = () => Object.fromEntries(sources.map(file => [file, crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex")]));
 const out = process.env.JOBSIM_EXPORT_REPORT || path.join(root, "项目相关报告/测试/前端/Web/正式本人导出", Date.now() + "-" + process.pid);
 const startedAt = new Date().toISOString(), before = hash(), checks = [];

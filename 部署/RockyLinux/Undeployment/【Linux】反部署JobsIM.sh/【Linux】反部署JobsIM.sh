@@ -571,7 +571,7 @@ initialize() {
 # 从当前Go入口读取端口顺序；治理沿用既有identity数据库，journal保持独立集群。
 discover_roles() {
     local raw role
-    raw="$(sed -n 's/^[[:space:]]*roles := \[\]string{\(.*\)}/\1/p' "$REPO/代码/后端/Go/cmd/jobsimd/main.go" | tr '", ' '   ')"
+    raw="$(sed -n 's/^[[:space:]]*roles := \[\]string{\(.*\)}/\1/p' "$REPO/代码/项目代码/后端/Go/cmd/jobsimd/main.go" | tr '", ' '   ')"
     read -r -a SERVICES <<< "$raw"; ROLES=()
     (( ${#SERVICES[@]} > 0 )) || { print -u2 '无法从Go入口取得角色顺序，拒绝猜测端口。'; return 2; }
     for role in "${SERVICES[@]}"; do
@@ -707,6 +707,7 @@ parse_arguments() {
             *) print -u2 "未知参数：$1"; return 2 ;;
         esac
     done
+    if [[ "$ACTION" == reset-database && "$MODE_EXPLICIT" == 0 ]]; then DEPLOY_MODE=local; fi
     [[ "$DEPLOY_MODE" == local || "$DEPLOY_MODE" == server ]] || return 2
     if [[ "$ACCESS_EXPLICIT" == 1 && "$LOCAL_ACCESS" != lan && ( "$ACTION" == run || "$ACTION" == menu ) ]]; then
         print -u2 '本地部署使用局域网；穿透只在严格 HTTPS 就绪后另行确认。'
@@ -1136,7 +1137,7 @@ prepare_lan_tls() {
 }
 # 后端先运行并验证；Web 使用本轮真实地址作为构建输入。
 build_backend() {
-    GOROOT= GOWORK=off GOOS=linux GOARCH="$MACHINE_ARCH" GOTOOLCHAIN=local run_deploy_stage '编译 Go 后端' "$REPO/代码/后端/Go" "$GO_TOOL" build -buildvcs=false -mod=readonly -trimpath -o "$STATE/Bin/JobsIMd.new" ./cmd/jobsimd || return $?
+    GOROOT= GOWORK=off GOOS=linux GOARCH="$MACHINE_ARCH" GOTOOLCHAIN=local run_deploy_stage '编译 Go 后端' "$REPO/代码/项目代码/后端/Go" "$GO_TOOL" build -buildvcs=false -mod=readonly -trimpath -o "$STATE/Bin/JobsIMd.new" ./cmd/jobsimd || return $?
     mv -- "$STATE/Bin/JobsIMd.new" "$STATE/Bin/JobsIMd"
 }
 prepare_web_runtime() {
@@ -1144,10 +1145,13 @@ prepare_web_runtime() {
     record_resource_if_managed "${WEB_RUNTIME##*/}"
 }
 build_web() (
-    local receipt="$1" ca="$2" candidate="$WEB_RUNTIME/.candidate" web="$REPO/代码/前端/Web"
+    local receipt="$1" ca="$2" candidate="$WEB_RUNTIME/.candidate" web="$REPO/代码/项目代码/前端/Web"
     run_deploy_stage '检查 Web 类型' "$web" node "$web/node_modules/typescript/bin/tsc" --noEmit || return $?
     JOBS_IM_FRONTEND_BUILD_RECEIPT="$receipt" JOBS_IM_FRONTEND_PUBLIC_CA_FILE="$ca" run_deploy_stage '编译 Web 客户端' "$web" node "$web/node_modules/vite/bin/vite.js" build --outDir "$candidate" || return $?
-    [[ -f "$candidate/index.html" && ! -L "$candidate/index.html" ]] || { print -u2 'Web运行资产不完整。'; return 2; }
+    local asset
+    for asset in index.html website/index.html website/style.css; do
+        [[ -f "$candidate/$asset" && ! -L "$candidate/$asset" ]] || { print -u2 "Web运行资产不完整：$asset"; return 2; }
+    done
     [[ -f "$candidate/frontend-build.json" && ! -L "$candidate/frontend-build.json" ]] || return 2
     tar -czf "$RUN_DIR/.frontend-web.tar.gz" -C "$candidate" . &&
         mv -- "$RUN_DIR/.frontend-web.tar.gz" "$RUN_DIR/frontend-web.tar.gz" || return $?
@@ -1347,9 +1351,15 @@ show_ngrok_ca_share() {
 # 本地和服务器各自使用独立实例；公网就绪后才发布菜单。
 run_instance() {
     confirm_action || return $?
+    source "$REPO/部署/公共组件/数据库数据归零/reset-linux.sh" || return $?
+    RESET_KEEP_LOCK=1 jobsim_reset_maybe deploy || return $?
     capture_resource_origin || return $?
     prepare_state || return $?
-    acquire_lock || return $?
+    if (( LOCK_HELD == 0 )); then acquire_lock || return $?; fi
+    if [[ -e "$STATE/Application/database-reset.pending" || -L "$STATE/Application/database-reset.pending" ]]; then
+        print -u2 '数据库归零尚未全部完成，请重新运行「数据库数据归零」。'
+        return 2
+    fi
     initialize_resource_ledger || return $?
     apply_owner_relocation || return $?
     [[ ! -e "$STATE/.Deployment/undeploy" ]] || { print -u2 '此实例已有反部署检查点；须先核对原备份和受保护journal，禁止重建身份。'; return 2; }
@@ -1357,7 +1367,10 @@ run_instance() {
     prepare_current_tools || return $?
     RUN_ACTIVE=1
     stop_tunnel || return $?
-    if [[ -f "$STATE/Application/instance.json" ]]; then backup_instance || return $?; stop_clusters || return $?; fi
+    if [[ -f "$STATE/Application/instance.json" && "${RESET_COMPLETED:-0}" != 1 ]]; then
+        backup_instance || return $?
+        stop_clusters || return $?
+    fi
     stop_backend || return $?
     stop_nats || return $?
     stop_clusters || return $?
@@ -1382,9 +1395,9 @@ run_instance() {
     bind_resource_deployment "$deployment"
     [[ ! -f "$STATE/connection.json" ]] || record_resource connection.json
     [[ ! -f "$STATE/connection.png" ]] || record_resource connection.png
+    show_im_web_entries || return $?
     prepare_access_qr
     show_endpoint "$PUBLIC_URL"
-    print '管理端未实现，不生成管理端URL。关闭此终端，服务将结束。'
     release_lock; start_parent_guardian; terminal_notice; monitor_instance
 }
 # 只读发现工具、归属和状态，不初始化资源。
@@ -1527,21 +1540,47 @@ bind_resource_deployment() {
     sed "s/^deployment=.*/deployment=$deployment/" "$file" > "$output"; mv -- "$output" "$file"
 }
 undeploy_protected() {
-    # 独立journal及匹配秘密需另外授权销毁，普通清零不具备此授权。
-    case "$1" in JournalDatabase|JournalDatabase/*|Secrets|Secrets/*|TLS|TLS/*|owner|Application|Application/instance.json) return 0 ;; *) return 1 ;; esac
+    case "$1" in
+        JournalDatabase|JournalDatabase/*|Secrets|Secrets/*|TLS|TLS/*|owner|Application|Application/instance.json) return 0 ;;
+        MainDatabase|MainDatabase/*|Application/*) [[ "${DATA_POLICY:-}" == preserve ]] ;;
+        *) return 1 ;;
+    esac
 }
 undeploy_select() {
     local selected
-    selected="$(printf '%s\n' $'stop\t仅停止并保留部署资料' $'cleanup\t进入反部署资源清理' | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='反部署范围 > ')" || return 130
-    case "$selected" in $'stop\t'*) UNDEPLOY_CHOICE=stop; return 0 ;; $'cleanup\t'*) UNDEPLOY_CHOICE=cleanup ;; *) return 130 ;; esac
-    selected="$(printf '%s\n' $'backup\t数据库数据备份（默认）：外置验真后清理本项目源数据' $'wipe\t数据库数据清零：不新增备份，永久清理所选源数据' | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='数据处理 > ' --header='独立journal、匹配密钥及已有备份始终保留；Esc取消。')" || return 130
-    case "$selected" in $'backup\t'*) DATA_POLICY=backup ;; $'wipe\t'*) DATA_POLICY=wipe ;; *) return 130 ;; esac
+    selected="$(printf '%s\n' $'stop\t仅停止并保留部署资料' $'cleanup\t进入反部署资源清理' | FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --bind='up:up,down:down' --prompt='反部署范围 > ' --header='↑/↓ 选择，回车确认，Esc 取消')" || return 130
+    case "$selected" in
+        $'stop\t'*) UNDEPLOY_CHOICE=stop ;;
+        $'cleanup\t'*) UNDEPLOY_CHOICE=cleanup; DATA_POLICY=preserve ;;
+        *) return 130 ;;
+    esac
 }
 undeploy_confirm() {
     print "反部署实例：$STATE"
-    print "处理：${DATA_POLICY:-stop}；仅清单created资源；JournalDatabase、Secrets、TLS、owner、Application/instance.json及外置备份和恢复钥保留。"
-    print '清理后实例不可直接继续运行；独立journal不可回滚。'
+    if [[ "${UNDEPLOY_CHOICE:-cleanup}" == stop ]]; then
+        print '只停止当前实例，保留数据与部署资料。'
+    elif [[ "$DATA_POLICY" == preserve ]]; then
+        print '按本次登记清理部署资源，保留数据库目录、应用数据、密钥和备份。进入归零后另行选择业务表数据的处理方式。'
+    else
+        print "继续原反部署检查点（${DATA_POLICY}），按原数据策略与已登记资源范围执行。"
+    fi
     confirm_enter '确认此准确范围（--yes不跳过）'
+}
+undeploy_read_checkpoint() {
+    local checkpoint="$1" control phase policy
+    [[ -d "$checkpoint" && ! -L "$checkpoint" && -O "$checkpoint" ]] || return 2
+    for control in phase policy plan.tsv attempted.txt; do
+        [[ -f "$checkpoint/$control" && ! -L "$checkpoint/$control" && -O "$checkpoint/$control" && "$(stat -c %a "$checkpoint/$control")" == 600 ]] || {
+            print -u2 '反部署检查点不是可信普通文件，保留现场。'; return 2;
+        }
+    done
+    phase="$(cat -- "$checkpoint/phase")" || return $?
+    policy="$(cat -- "$checkpoint/policy")" || return $?
+    case "$phase:$policy" in
+        prepared:backup|prepared:wipe|prepared:preserve|deleting:backup|deleting:wipe|deleting:preserve|partial:backup|partial:wipe|partial:preserve|complete:preserve) ;;
+        *) print -u2 '反部署检查点尚未完成准备，保留源与备份供核对。'; return 2 ;;
+    esac
+    printf '%s\t%s\n' "$phase" "$policy"
 }
 undeploy_snapshot() {
     local base="$1" destination="$2" absolute relative top kind identity mode size digest links
@@ -1552,6 +1591,7 @@ undeploy_snapshot() {
     while IFS= read -r -d '' absolute; do
         relative="${absolute#"$base/"}"; top="${relative%%/*}"
         case "$top" in Lock|.Deployment) continue ;; esac
+        if [[ "${DATA_POLICY:-}" == preserve ]] && undeploy_protected "$relative"; then continue; fi
         resource_top_known "$top" || { print -u2 "未知顶层资源保留，反部署未完成：$relative"; return 2; }
         [[ "$relative" != *$'\t'* && "$relative" != *$'\n'* && "$relative" != *$'\r'* && ! -L "$absolute" && -O "$absolute" ]] || return 2
         kind=file; size=0; digest=-
@@ -1637,26 +1677,40 @@ undeploy_instance() {
     [[ -d "$STATE" && -f "$STATE/owner" ]] || { print '实例尚未部署，没有移除资源。'; return 0; }
     resource_ledger_validate || return $?
     undeploy_select || return $?
+    local checkpoint="$STATE/.Deployment/undeploy" observed='' phase='' current count=0
+    if [[ "$UNDEPLOY_CHOICE" == cleanup && ( -e "$checkpoint" || -L "$checkpoint" ) ]]; then
+        observed="$(undeploy_read_checkpoint "$checkpoint")" || return $?
+        IFS=$'\t' read -r phase DATA_POLICY <<< "$observed"
+        if [[ "$phase" == complete ]]; then
+            print '已完成反部署。数据库目录、应用数据与密钥按约定保留。'
+            return 0
+        fi
+    fi
     undeploy_confirm || return $?
-    acquire_lock || return $?
+    if [[ "$UNDEPLOY_CHOICE" == cleanup && -z "$observed" && "$DATA_POLICY" == preserve ]]; then
+        source "$REPO/部署/公共组件/数据库数据归零/reset-linux.sh" || return $?
+        RESET_KEEP_LOCK=1 jobsim_reset_maybe undeploy || return $?
+    fi
+    if (( LOCK_HELD == 0 )); then acquire_lock || return $?; fi
+    resource_ledger_validate || return $?
+    if [[ "$UNDEPLOY_CHOICE" == cleanup ]]; then
+        if [[ -e "$checkpoint" || -L "$checkpoint" ]]; then
+            current="$(undeploy_read_checkpoint "$checkpoint")" || return $?
+        else
+            current=''
+        fi
+        [[ "$current" == "$observed" ]] || { print -u2 '反部署检查点在确认期间变化，请重新核对。'; return 2; }
+    fi
     RUN_ACTIVE=0
     stop_tunnel || return $?
     stop_backend || return $?
     stop_nats || return $?
     stop_clusters || return $?
     if [[ "$UNDEPLOY_CHOICE" == stop ]]; then release_lock; print '仅停止；部署资料和数据保留，未执行反部署清理。'; return 0; fi
-    local checkpoint="$STATE/.Deployment/undeploy" phase='' count=0
-    if [[ -d "$checkpoint" ]]; then
-        [[ ! -L "$checkpoint" && -O "$checkpoint" ]] || return 2
-        local control
-        for control in phase policy plan.tsv attempted.txt; do [[ -f "$checkpoint/$control" && ! -L "$checkpoint/$control" && -O "$checkpoint/$control" && "$(stat -c %a "$checkpoint/$control")" == 600 ]] || { print -u2 '反部署检查点不是可信普通文件，保留现场。'; return 2; }; done
-        phase="$(cat "$checkpoint/phase" 2>/dev/null || true)"
-        [[ "$phase" == prepared || "$phase" == deleting || "$phase" == partial ]] || { print -u2 '旧反部署检查点尚未完成准备，保留源与备份供核对。'; return 2; }
-        [[ "$(cat "$checkpoint/policy")" == "$DATA_POLICY" ]] || { print -u2 '中断重试不得改变原数据策略。'; return 2; }
-    else
+    if [[ -z "$observed" ]]; then
         mkdir "$checkpoint" || return $?
         printf '%s\n' "$DATA_POLICY" > "$checkpoint/policy" || return $?
-        write_nats_backup_manifest "$checkpoint/broker-manifest.txt" || return $?
+        if [[ "$DATA_POLICY" != preserve ]]; then write_nats_backup_manifest "$checkpoint/broker-manifest.txt" || return $?; fi
         undeploy_snapshot "$STATE" "$checkpoint/plan.tsv" || return $?
         if [[ "$DATA_POLICY" == backup ]]; then undeploy_verify_backup "$checkpoint/plan.tsv" || return $?; fi
         undeploy_snapshot "$STATE" "$checkpoint/check.tsv" || return $?
@@ -1667,14 +1721,19 @@ undeploy_instance() {
     print deleting > "$checkpoint/phase" || return $?
     undeploy_delete_plan || return $?
     remove_matching_reference || return $?
-    local child
+    local child relative
     while IFS= read -r -d '' child; do
-        case "${child##*/}" in Lock|.Deployment) continue ;; esac
+        relative="${child##*/}"
+        case "$relative" in Lock|.Deployment) continue ;; esac
+        if [[ "$DATA_POLICY" == preserve ]] && undeploy_protected "$relative"; then
+            print "按约定保留：$child"
+            continue
+        fi
         print "保留资源／原点尚未完全还原：$child"; (( count+=1 ))
     done < <(find -P "$STATE" -mindepth 1 -maxdepth 1 -print0)
     if (( count > 0 )); then print partial > "$checkpoint/phase"; release_lock; print -u2 '反部署部分完成；受保护journal／密钥、复用或未知资源保留。禁止将此实例当新部署重建。'; return 2; fi
     print complete > "$checkpoint/phase"; release_lock
-    print '已清理清单中本次新建资源；原点审计、外置备份及恢复钥保留。'
+    print '已清理清单中本次新建的部署资源，原点审计及应保留的数据仍在。'
 }
 
 # 只对本入口持锁且已有清单的实际创建点登记。
@@ -1911,7 +1970,7 @@ collect_module_update_report() {
 prepare_current_tools() {
     local go="${JOBS_IM_GO:-$(command -v go || true)}" tool row status delay version explicit candidate target best best_version args go_minimum
     local -a resolver_args
-    go_minimum="$(awk '$1 == "go" {print $2; exit}' "$REPO/代码/后端/Go/go.mod")" || return $?
+    go_minimum="$(awk '$1 == "go" {print $2; exit}' "$REPO/代码/项目代码/后端/Go/go.mod")" || return $?
     [[ "$go_minimum" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { print -u2 '后端 go.mod 缺少有效的 Go 最低版本。'; return 2; }
     if ! tool_healthy go "$go"; then bootstrap_tool go || return $?; go="$TOOL_RESULT"; fi
     GO_TOOL="$go"
@@ -1954,12 +2013,12 @@ prepare_current_tools() {
     [[ "$("$PG_BIN/pg_ctl" --version)" =~ PostgreSQL\)\ 18\. ]] || { print -u2 '须配置既有PG18，未自动安装其他主版本。'; return 2; }
     "$PG_BIN/pg_dump" --version; "$PG_BIN/pg_restore" --version
     local module name temp
-    for module in "$REPO/代码/后端/Go" "$REPO/部署/公共组件/地址二维码"; do
+    for module in "$REPO/代码/项目代码/后端/Go" "$REPO/部署/公共组件/地址二维码"; do
         if [[ "$module" == */地址二维码 && "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == local ]]; then continue; fi
         name="$(basename -- "$module")"; temp="$RUN_DIR/$name.mod"; cp "$module/go.mod" "$temp"; [[ ! -f "$module/go.sum" ]] || cp "$module/go.sum" "$RUN_DIR/$name.sum"
         run_deploy_stage "检查 ${name} 依赖（最多 30 秒）" "$module" collect_module_update_report "$RUN_DIR/module-$name.tsv" --go-bin "$GO_TOOL" --module-dir "$module" --modfile "$temp" --timeout-seconds 30 || { status=$?; [[ "$status" == 3 ]] || return "$status"; print "业务库 ${name} 更新检查超时，按已有锁构建，未确认最新。"; }
     done
-    timeout 30 npm --prefix "$REPO/代码/前端/Web" outdated --json > "$RUN_DIR/web-updates.json" || { status=$?; [[ "$status" == 1 || "$status" == 124 ]] || print 'Web业务库只读更新检查未完成；未改变依赖锁。'; }
+    timeout 30 npm --prefix "$REPO/代码/项目代码/前端/Web" outdated --json > "$RUN_DIR/web-updates.json" || { status=$?; [[ "$status" == 1 || "$status" == 124 ]] || print 'Web业务库只读更新检查未完成；未改变依赖锁。'; }
 }
 import_server_tls() {
     [[ "$DEPLOY_MODE" == server ]] || return 0
@@ -2099,6 +2158,7 @@ recover_local_access() {
     start_backend_for_url "$PUBLIC_URL" || { print -u2 '本地严格健康恢复失败，保留数据与日志，不报告可用。'; return 2; }
     write_connection || return $?
     prepare_access_qr || return $?
+    show_im_web_entries || return $?
     show_endpoint "$PUBLIC_URL"
     print '公开入口已撤回；局域网服务健康，仍可在菜单重试穿透、查看诊断或停止。'
 }
@@ -2125,7 +2185,7 @@ attempt_quick_access() {
     stop_parent_guardian || return $?
     withdraw_access || return $?
     stop_tunnel || return $?
-    if start_quick_tunnel && write_connection && prepare_access_qr; then
+    if start_quick_tunnel && write_connection && show_im_web_entries && prepare_access_qr; then
         show_endpoint "$PUBLIC_URL"
     else
         print -u2 '穿透未就绪，收回公开描述并恢复本机入口。'
@@ -2166,7 +2226,7 @@ render_access_qr() {
     fi
     [[ "$LOCAL_ACCESS" != lan ]] || label='同一局域网真机调试'
     local display="$RUN_DIR/qr-display.tmp"
-    if ! "$QR_BINARY" --output-dir "$QR_DIR" --title JobsIM --entry "$label|$PUBLIC_URL" --terminal-width "$width" --terminal-height "$height" "${qr_options[@]}" > "$display" 2>&1; then
+    if ! "$QR_BINARY" --output-dir "$QR_DIR" --title JobsIM --entry "$label|$PUBLIC_URL" --entry "后端管理|$PUBLIC_URL/admin/" --entry "项目官网|$PUBLIC_URL/website/" --terminal-width "$width" --terminal-height "$height" "${qr_options[@]}" > "$display" 2>&1; then
         rm -- "$display"
         print "二维码生成失败，仍可复制：$PUBLIC_URL"
         return 0
@@ -2183,9 +2243,32 @@ expire_access_qr() {
     [[ -n "${QR_BINARY:-}" && -n "${QR_DIR:-}" && -d "$QR_DIR" ]] || return 0
     "$QR_BINARY" --expire --output-dir "$QR_DIR" >/dev/null || print -u2 '旧二维码页标失效失败，请勿复用旧码。'
 }
+# 检查活动 HTTPS 地址及本轮 Web 入口，再打印完整 URL。
+show_im_web_entries() {
+    local route name
+    for route in / /admin/ /website/; do
+        if [[ "$LOCAL_ACCESS" == quick ]]; then
+            curl --fail --silent --show-error --max-time 5 --output /dev/null "$PUBLIC_URL$route" || return $?
+        else
+            local_api_json "$route" 5 > /dev/null || return $?
+        fi
+        case "$route" in
+            /) name='前端 Web';;
+            /admin/) name='后端管理';;
+            /website/) name='项目官网';;
+        esac
+        deploy_notice '32;4' "${name}：$PUBLIC_URL$route"
+    done
+}
+# 浏览器不可用时仍保留本轮地址。
+open_im_web_entry() {
+    local url="$PUBLIC_URL$1"
+    command -v xdg-open >/dev/null && xdg-open "$url" >/dev/null 2>&1 || print "浏览器不可用，请复制：$url"
+}
+# 退出选择器只收起菜单，主动停止另有明确选项。
 browser_menu_loop() {
     trap - EXIT ERR INT TERM HUP
-    local selected selector_pid='' header='关闭终端或Esc停止本轮服务。' pause_for_qr=0 menu_input
+    local selected selector_pid='' header='回车打开；Esc收起菜单；Ctrl+C停止本轮服务。' pause_for_qr=0 menu_input
     if [[ -f "$RUN_DIR/qr-active" ]]; then pause_for_qr=1; fi
     if [[ "$DEPLOY_MODE" == server || "$LOCAL_ACCESS" == lan || ( "$LOCAL_ACCESS" == quick && "$PUBLIC_URL" == https://*.trycloudflare.com ) ]]; then
         header+=' 手机导入地址见终端上方的 connection.json。'
@@ -2200,15 +2283,19 @@ browser_menu_loop() {
             done
             pause_for_qr=0
         fi
-        printf '%s\n' $'open\t打开用户端' > "$RUN_DIR/menu-options"
+        printf '%s\n' $'open\t打开前端 Web' $'admin\t打开后端管理' $'website\t打开项目官网' > "$RUN_DIR/menu-options"
         if [[ -f "$RUN_DIR/qr-active" ]]; then printf '%s\n' $'qr\t在终端重新显示二维码' >> "$RUN_DIR/menu-options"; fi
         if [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == lan ]]; then printf '%s\n' $'quick\t开启／重试公开临时穿透（另确认）' >> "$RUN_DIR/menu-options"; fi
-        printf '%s\n' $'diagnose\t查看健康与部署日志' $'stop\t停止本轮部署' >> "$RUN_DIR/menu-options"
-        FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='JobsIM访问 > ' --header="$header" < "$RUN_DIR/menu-options" > "$RUN_DIR/menu-selected" &
-        selector_pid=$!; selected='stop'; if wait "$selector_pid"; then selected="$(cat "$RUN_DIR/menu-selected")"; fi; selector_pid=''
-        case "$selected" in open$'\t'*) printf 'open\n' > "$RUN_DIR/menu-request.new" ;; qr$'\t'*) printf 'qr\n' > "$RUN_DIR/menu-request.new" ;; quick$'\t'*) printf 'quick\n' > "$RUN_DIR/menu-request.new" ;; diagnose$'\t'*) printf 'diagnose\n' > "$RUN_DIR/menu-request.new" ;; *) printf 'stop\n' > "$RUN_DIR/menu-request.new" ;; esac
+        printf '%s\n' $'diagnose\t查看健康与部署日志' $'pause\t收起菜单（服务继续，回车重开）' $'stop\t停止本轮部署' >> "$RUN_DIR/menu-options"
+        FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$FZF_BIN" --no-sort --no-multi --delimiter=$'\t' --with-nth=2 --height=40% --border --prompt='JobsIM访问 > ' --bind='ctrl-c:print(__jobsim_interrupt)+accept' --header="$header" < "$RUN_DIR/menu-options" > "$RUN_DIR/menu-selected" &
+        selector_pid=$!; selected=''; if wait "$selector_pid"; then selected="$(cat "$RUN_DIR/menu-selected")"; fi; selector_pid=''
+        case "\${selected%%$'\t'*}" in
+            open|admin|website|qr|quick|diagnose|stop) printf '%s\n' "\${selected%%$'\t'*}" > "$RUN_DIR/menu-request.new" ;;
+            __jobsim_interrupt) printf 'stop\n' > "$RUN_DIR/menu-request.new" ;;
+            *) pause_for_qr=1; continue ;;
+        esac
         mv -- "$RUN_DIR/menu-request.new" "$RUN_DIR/menu-request"
-        [[ "$selected" != stop$'\t'* && "$selected" != stop ]] || return 0
+        [[ "$selected" != stop$'\t'* && "$selected" != stop && "$selected" != __jobsim_interrupt ]] || return 0
         while [[ -e "$RUN_DIR/menu-request" ]]; do sleep 0.1; done
         if [[ "$selected" == qr$'\t'* ]]; then pause_for_qr=1; fi
     done
@@ -2232,7 +2319,9 @@ monitor_instance() {
             # 等终端二维码输出完成再允许选择器重绘。
             [[ "$action" == qr ]] || rm -- "$RUN_DIR/menu-request"
             case "$action" in
-                open) command -v xdg-open >/dev/null && xdg-open "$PUBLIC_URL/" >/dev/null 2>&1 || print "浏览器不可用，请复制：$PUBLIC_URL/" ;;
+                open) open_im_web_entry / ;;
+                admin) open_im_web_entry /admin/ ;;
+                website) open_im_web_entry /website/ ;;
                 qr)
                     if [[ -n "${QR_PAGE:-}" && -x "${QR_BINARY:-}" && -f "$RUN_DIR/qr-active" ]]; then
                         render_access_qr
@@ -2269,6 +2358,11 @@ dispatch_action() {
             assert_owner; run_instance
             ;;
         undeploy) prepare_menu_tools; if [[ "$MODE_EXPLICIT" == 0 && "$STATE_EXPLICIT" == 0 ]]; then select_instance_mode; parse_arguments; fi; find_management_tools; assert_owner; undeploy_instance ;;
+        reset-database)
+            source "$REPO/部署/公共组件/数据库数据归零/reset-linux.sh" || return $?
+            find_database_reset_tools || return $?
+            jobsim_reset_main
+            ;;
         stop|backup)
             find_management_tools; assert_owner; [[ -f "$STATE/owner" ]] || { print '本实例尚未创建；没有停止或清理任何资源。'; return 0; }
             confirm_action || return $?
@@ -2287,7 +2381,7 @@ dispatch_action() {
 }
 main() {
     show_script_intro
-    case "${1:-}" in help|--help) print '用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|undeploy] [--mode local|server] [--access lan] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。'; return 0 ;; esac
+    case "${1:-}" in help|--help) print '用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|reset-database|undeploy] [--mode local|server] [--access lan] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。'; return 0 ;; esac
     linux_platform_check || return $?
     initialize
     parse_arguments "$@"

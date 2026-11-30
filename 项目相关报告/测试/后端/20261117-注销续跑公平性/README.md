@@ -1,6 +1,6 @@
 # JobsIM 注销续跑公平性与完成回执验证
 
-![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -28,9 +28,9 @@
 
 | 路径 | 已验证行为 |
 | --- | --- |
-| [注销迁移](../../../../代码/后端/Go/account_deletion.go) | `auth.account_deletions` 与 `governance.account_deletions` 均有非空 `last_attempt_at`，默认 `'-infinity'`，并有各自 schema 下的 `account_deletion_retry` 部分索引。 |
-| [注销恢复 worker](../../../../代码/后端/Go/account_deletion_governance.go) | 按 `last_attempt_at,updated_at,id` 选取有界批次，在每次跨角色调用前持久化尝试时间。身份侧恢复 `prepared`；治理侧恢复 `prepared/cancel_pending/processing` 及已到截止时间的 `requested`。失败保留原责任，继续尝试批内其它责任，取消上下文时停止。 |
-| [受限证明与管理员审计](../../../../代码/后端/Go/account_deletion_proof.go) | 完成状态只允许管理员审计路径签发 `query` 证明；绑定原用户、注销单、当前请求版本、安全版本和恢复 epoch，有效期 5 分钟。管理员申请 `cancel` 返回 `409 DELETION_CANCEL_CLOSED`；普通用户旧凭据仍不能签发证明。 |
+| [注销迁移](../../../../代码/项目代码/后端/Go/account_deletion.go) | `auth.account_deletions` 与 `governance.account_deletions` 均有非空 `last_attempt_at`，默认 `'-infinity'`，并有各自 schema 下的 `account_deletion_retry` 部分索引。 |
+| [注销恢复 worker](../../../../代码/项目代码/后端/Go/account_deletion_governance.go) | 按 `last_attempt_at,updated_at,id` 选取有界批次，在每次跨角色调用前持久化尝试时间。身份侧恢复 `prepared`；治理侧恢复 `prepared/cancel_pending/processing` 及已到截止时间的 `requested`。失败保留原责任，继续尝试批内其它责任，取消上下文时停止。 |
+| [受限证明与管理员审计](../../../../代码/项目代码/后端/Go/account_deletion_proof.go) | 完成状态只允许管理员审计路径签发 `query` 证明；绑定原用户、注销单、当前请求版本、安全版本和恢复 epoch，有效期 5 分钟。管理员申请 `cancel` 返回 `409 DELETION_CANCEL_CLOSED`；普通用户旧凭据仍不能签发证明。 |
 
 身份侧索引为 `(last_attempt_at,updated_at,id) WHERE state='prepared'`；治理侧索引为相同列、条件 `state IN('prepared','cancel_pending','processing','requested')`。尝试时间只决定恢复排队，不改冷静期、请求版本、安全 journal 或清理资格；治理查询仍须筛掉尚未到期的 `requested`。
 
