@@ -3,57 +3,88 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="JobsIM 是自托管即时通讯软件，支持私聊、群聊、文件共享和多端接入。">
+  <meta name="description" content="JobsIM 是面向个人和团队的自托管即时通讯软件。了解基础版、标准版和进阶版的功能方向。">
+  <meta name="theme-color" content="#102822">
   <meta name="color-scheme" content="light dark">
   <title>JobsIM · 自托管即时通讯</title>
   <link rel="icon" href="/Logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <header class="masthead wrap">
-    <a class="brand" href="./"><img src="/Logo.svg" alt="" width="36" height="36">JobsIM</a>
-    <nav aria-label="网站导航">
-      <a href="#features">功能</a>
-      <a href="/">打开 Web</a>
-    </nav>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" href="./">
+        <img src="/Logo.svg" alt="" width="33" height="33">
+        <span>JobsIM</span>
+      </a>
+      <button class="entry-trigger" type="button" popovertarget="deployment-links">
+        实例入口<span class="chevron" aria-hidden="true"></span>
+      </button>
+      <nav class="entry-panel" id="deployment-links" popover aria-label="实例入口">
+        <a href="/">前端 Web</a>
+        <a href="/admin/">后端管理</a>
+      </nav>
+    </div>
   </header>
 
-  <main class="wrap">
+  <main>
     <section class="hero" aria-labelledby="title">
-      <div>
-        <p class="eyebrow">自托管即时通讯</p>
-        <h1 id="title">用自己的服务器，<br>聊自己的事。</h1>
-        <p class="intro">把私聊、群聊、联系人和文件共享放在同一个地方。从浏览器或手机连接到你部署的 JobsIM 实例。</p>
-        <div class="actions">
-          <a class="button primary" href="/">打开 Web 客户端</a>
-          <a class="button secondary" href="/admin/">进入管理后台</a>
-        </div>
-      </div>
-      <div class="network" aria-label="Web、iOS、Android 和 HarmonyOS 都可连接到同一台自托管服务器">
-        <div class="server">
-          <img src="/Logo.svg" alt="" width="48" height="48">
-          <div><strong>JobsIM</strong><span>你的服务器</span></div>
-        </div>
-        <div class="connection" aria-hidden="true"></div>
-        <ul class="endpoints">
-          <li>Web</li><li>iOS</li><li>Android</li><li>HarmonyOS</li>
-        </ul>
+      <img class="hero-image" src="./signal-valley.webp" alt="" fetchpriority="high" width="1536" height="1024">
+      <div class="shell hero-content">
+        <p class="category">自托管即时通讯</p>
+        <h1 id="title">让沟通留在<br>自己的服务器</h1>
+        <p class="hero-intro">为个人和团队搭建自己的聊天空间。从私聊、群聊到文件共享，在手机和浏览器中接续对话。</p>
       </div>
     </section>
 
-    <section class="features" id="features" aria-labelledby="features-title">
-      <h2 id="features-title">熟悉的沟通方式</h2>
-      <div class="feature-grid">
-        <article><h3>私聊与群聊</h3><p>添加联系人、发起会话，分享图片、视频和文件。</p></article>
-        <article><h3>同一实例，多端接入</h3><p>Web 和原生客户端使用同一服务器地址。自建服务的连接配置由部署者掌握。</p></article>
-        <article><h3>实例管理</h3><p>授权管理员在管理页查看账号、处理举报并维护服务能力。敏感操作沿用实例的多因子验证。</p></article>
+    <section class="shell characteristics" aria-label="项目特色">
+      <article>
+        <h2>自己部署</h2>
+        <p>在自己的环境运行服务，由部署者管理账号、访问权限与备份。</p>
+      </article>
+      <article>
+        <h2>日常沟通</h2>
+        <p>围绕联系人与群聊协作，分享文本、照片、语音、影片和文件。</p>
+      </article>
+      <article>
+        <h2>多端接续</h2>
+        <p>Web、iOS、Android 和 HarmonyOS 可连接同一实例。</p>
+      </article>
+    </section>
+
+    <section class="editions" aria-labelledby="editions-title">
+      <div class="shell edition-layout">
+        <div class="edition-heading">
+          <h2 id="editions-title">版本与功能</h2>
+          <p>从日常通讯出发，逐步覆盖协作集成与更复杂的通信场景。</p>
+        </div>
+        <div class="edition-list">
+          <article class="edition">
+            <div class="edition-name"><h3>基础版</h3></div>
+            <div>
+              <h4>日常自托管通讯</h4>
+              <p>联系人、私聊和群聊，多媒体消息、查找与提及，以及多端同步、实例管理和备份恢复。</p>
+            </div>
+          </article>
+          <article class="edition">
+            <div class="edition-name"><h3>标准版</h3><span>规划</span></div>
+            <div>
+              <h4>把聊天接入协作流程</h4>
+              <p>扩展到音视频通话、位置共享和远程通知，支持频道、自动化及宿主应用接入。</p>
+            </div>
+          </article>
+          <article class="edition">
+            <div class="edition-name"><h3>进阶版</h3><span>规划</span></div>
+            <div>
+              <h4>私密通信和组织级部署</h4>
+              <p>面向端到端加密、高可用与灾备，以及企业、社区、客服与专项业务集成。</p>
+            </div>
+          </article>
+        </div>
       </div>
     </section>
   </main>
 
-  <footer class="footer wrap">
-    <span>JobsIM</span>
-    <a href="/admin/">后端管理</a>
-  </footer>
+  <footer class="shell footer"><strong>JobsIM</strong><span>自托管即时通讯</span></footer>
 </body>
 </html>

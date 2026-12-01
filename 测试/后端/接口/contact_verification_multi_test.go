@@ -31,8 +31,14 @@ func TestContactVerificationOrderedMaterialInput(t *testing.T) {
 	if err != nil || len(ids) != 9 {
 		t.Fatal("nine materials should be accepted")
 	}
+	for _, optional := range []string{"", "  "} {
+		if message, ids, err := (contactVerificationInput{Text: &optional}).contents(); err != nil || message != "" || len(ids) != 0 {
+			t.Fatal("an empty verification application should be accepted")
+		}
+	}
+	overlong := strings.Repeat("字", 501)
 	for _, input := range []contactVerificationInput{
-		{Text: &empty},
+		{Text: &overlong},
 		{Attachment: first, Attachments: []string{second}},
 		{Attachments: []string{second, strings.ToUpper(second)}},
 		{Attachments: []string{"malformed"}},

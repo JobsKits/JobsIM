@@ -6,7 +6,7 @@ const out = process.env.JOBSIM_SYNC_REPORT || path.join(root, "项目相关报�
 if (fs.existsSync(out)) throw Error("Choose a new report directory");
 fs.mkdirSync(out, { recursive: true });
 const checks = [], started = new Date().toISOString();
-const files = ["SyncStore.ts", "SyncEngine.ts", "SyncProtocol.ts", "SyncView.ts", "storage.ts", "types.ts", "forward.ts"].map(name => "代码/项目代码/前端/Web/Src/" + name);
+const files = ["SyncStore.ts", "SyncEngine.ts", "SyncProtocol.ts", "SyncView.ts", "storage.ts", "types.ts", "forward.ts"].map(name => "代码/项目代码/项目代码/Web/Src/" + name);
 files.push("测试/前端/Web/sync-store.cjs/sync-store.cjs");
 const hashes = () => Object.fromEntries(files.map(name => [name, crypto.createHash("sha256").update(fs.readFileSync(path.join(root, name))).digest("hex")]));
 const sourceSHA256 = hashes();

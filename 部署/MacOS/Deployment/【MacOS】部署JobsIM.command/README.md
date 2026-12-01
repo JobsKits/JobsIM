@@ -1,6 +1,6 @@
 # <span id="前言">【MacOS】部署JobsIM.command</span>
 
-![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/项目代码/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -19,6 +19,8 @@
 同名[原生入口](./【MacOS】部署JobsIM.command)内嵌生命周期及资源原点，按[平台说明](../../README.md)操作。默认进入fzf双模式部署；服务器模式须明确URL及SAN证书，本地模式有独立公开确认。普通stop/backup为运维子动作，不代替反部署。
 
 学术服务平台的已确认 Debug 流程可调用 `host-run --yes --state <独立绝对目录>`。入口复用本机受管工具，单独启动回环 HTTPS、双 PostgreSQL 与 NATS，配对专用调试账号并发布仅宿主后端可读的本轮接入收据。 [调用合同](../../README.md#host-chat-debug-deployment)
+
+宿主调试构建 Web 并从同一源码目录核验网关提供的聊天组件。[Web 源码路径](../../../README.md#web-entries)
 
 「本地调试（同一 Wi-Fi 真机）」按实际 Wi-Fi 私有 IPv4 绑定网关并核验证书。终端打印同一 HTTPS 根地址和前端构建收据，提供真机的实例专用信任步骤。正式上线采用公信链和明确端口。 [平台真机说明](../../README.md#wifi-device-debug)
 

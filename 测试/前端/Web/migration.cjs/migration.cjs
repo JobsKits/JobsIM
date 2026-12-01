@@ -2,13 +2,13 @@
 // Actual Chrome/React/IDB/WebCrypto; HTTP, device identity and clipboard are isolated fixtures.
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os"), crypto = require("node:crypto"), { pathToFileURL } = require("node:url");
 const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright");
-const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/前端/Web");
+const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/项目代码/Web");
 const out = process.env.JOBSIM_MIGRATION_REPORT || path.join(root, "项目相关报告/测试/前端/Web/执行记录", "migration-" + Date.now() + "-" + process.pid);
 const free = () => { const state = fs.statfsSync(root); return Number(state.bavail) * Number(state.bsize); };
 if (free() < 4 * 1024 ** 3) throw Error("4GiB disk gate");
 if (fs.existsSync(out)) throw Error("Choose a new evidence directory");
 fs.mkdirSync(out, { recursive: true });
-const sources = fs.readdirSync(path.join(web, "Src")).filter(name => /\.(tsx?|css)$/.test(name)).map(name => "代码/项目代码/前端/Web/Src/" + name).concat(path.relative(root, __filename));
+const sources = fs.readdirSync(path.join(web, "Src")).filter(name => /\.(tsx?|css)$/.test(name)).map(name => "代码/项目代码/项目代码/Web/Src/" + name).concat(path.relative(root, __filename));
 const hashes = () => Object.fromEntries(sources.map(name => [name, crypto.createHash("sha256").update(fs.readFileSync(path.join(root, name))).digest("hex")]));
 const before = hashes(), checks = [], startedAt = new Date().toISOString();
 (async () => {

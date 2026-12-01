@@ -84,7 +84,7 @@ func (a *App) inviteGroupMemberIfRequired(ctx context.Context, tx pgx.Tx, actor 
 	_, err = tx.Exec(ctx, `INSERT INTO conversation.targeted_group_invites
           (id,conversation_id,inviter_id,recipient_id,restore_epoch,inviter_membership,inviter_role,inviter_security,relationship_generation,expires_at)
           SELECT $1,$2,$3,$4,$5,membership_generation,role_generation,$6,$7,now()+interval '24 hours'
-          FROM conversation.members WHERE conversation_id=$2 AND user_id=$3 AND state='active' AND role IN('owner','admin')
+          FROM conversation.members WHERE conversation_id=$2 AND user_id=$3 AND state='active' AND export_pending_operation_id IS NULL
           ON CONFLICT(conversation_id,recipient_id) DO UPDATE SET id=EXCLUDED.id,inviter_id=EXCLUDED.inviter_id,
           restore_epoch=EXCLUDED.restore_epoch,inviter_membership=EXCLUDED.inviter_membership,inviter_role=EXCLUDED.inviter_role,
           inviter_security=EXCLUDED.inviter_security,relationship_generation=EXCLUDED.relationship_generation,expires_at=EXCLUDED.expires_at,
@@ -124,12 +124,16 @@ func (a *App) targetedGroupInviteInbox(w http.ResponseWriter, r *http.Request) e
 
 func (a *App) listTargetedGroupInvites(w http.ResponseWriter, r *http.Request, u User, group string) error {
 	ctx := r.Context()
-	rows, err := a.DB.Query(ctx, `SELECT i.id::text,i.conversation_id::text,c.title,i.inviter_id::text,i.recipient_id::text,i.inviter_security::text,i.relationship_generation,i.expires_at
+	rows, err := a.DB.Query(ctx, `SELECT i.id::text,i.conversation_id::text,
+          CASE WHEN c.title='' THEN '群聊（'||(SELECT count(*) FROM conversation.members active WHERE active.conversation_id=c.id AND active.state='active')||'）' ELSE c.title END,
+          i.inviter_id::text,i.recipient_id::text,i.inviter_security::text,i.relationship_generation,i.expires_at
           FROM conversation.targeted_group_invites i JOIN conversation.conversations c ON c.id=i.conversation_id
           JOIN conversation.members m ON m.conversation_id=i.conversation_id AND m.user_id=i.inviter_id
+          LEFT JOIN conversation.group_settings policy ON policy.conversation_id=i.conversation_id
           WHERE c.state='active' AND i.restore_epoch=$2 AND i.expires_at>now() AND i.accepted_generation IS NULL
           AND (($3::text='' AND i.recipient_id=$1) OR ($3<>'' AND i.conversation_id::text=$3))
-          AND m.state='active' AND m.role IN('owner','admin') AND m.membership_generation=i.inviter_membership AND m.role_generation=i.inviter_role
+          AND m.state='active' AND m.export_pending_operation_id IS NULL AND m.membership_generation=i.inviter_membership AND m.role_generation=i.inviter_role
+          AND (m.role='owner' OR policy.invite_permission='members' OR (m.role='admin' AND policy.invite_permission='admins'))
           AND NOT EXISTS(SELECT 1 FROM conversation.members present WHERE present.conversation_id=i.conversation_id AND present.user_id=i.recipient_id AND present.state='active')
           ORDER BY i.expires_at DESC LIMIT 100`, u.ID, u.RestoreEpoch, group)
 	if err != nil {
@@ -236,13 +240,20 @@ func (a *App) acceptTargetedGroupInvite(w http.ResponseWriter, r *http.Request) 
 			return groupTargetInviteUnavailable()
 		}
 	} else {
-		var current bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM conversation.members WHERE conversation_id=$1 AND user_id=$2 AND role IN('owner','admin')
-              AND state='active' AND role_generation=$3 AND membership_generation=$4 AND export_pending_operation_id IS NULL)`, group, inviter, role, membership).Scan(&current)
+		var currentRole string
+		err = tx.QueryRow(ctx, `SELECT role FROM conversation.members WHERE conversation_id=$1 AND user_id=$2
+              AND state='active' AND role_generation=$3 AND membership_generation=$4 AND export_pending_operation_id IS NULL`, group, inviter, role, membership).Scan(&currentRole)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return groupTargetInviteUnavailable()
+		}
 		if err != nil {
 			return err
 		}
-		if !current {
+		policy, err := readGroupPolicy(ctx, tx, group)
+		if err != nil {
+			return err
+		}
+		if !groupAllowsRole(policy.InvitePermission, currentRole) {
 			return groupTargetInviteUnavailable()
 		}
 		issuer, err := a.groupInvitationIssuer(ctx, inviter)

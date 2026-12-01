@@ -30,7 +30,13 @@ UNDEPLOY = ROOT / "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/
 def build_inputs():
     """只记录自有构建输入，排除缓存、生成物及第三方挂载。"""
     paths = [RUN, UNDEPLOY, ROOT / "部署/deploy-tools.lock.tsv"]
-    for directory in [ROOT / "代码/项目代码/后端/Go", ROOT / "代码/项目代码/前端/Web", ROOT / "部署/公共组件/依赖版本", ROOT / "部署/公共组件/地址二维码"]:
+    for directory in [
+        ROOT / "代码/项目代码/后端/Go",
+        ROOT / "代码/项目代码/项目代码/Web",
+        ROOT / "代码/项目官网",
+        ROOT / "部署/公共组件/依赖版本",
+        ROOT / "部署/公共组件/地址二维码",
+    ]:
         for path in directory.rglob("*"):
             if path.is_file() and not path.is_symlink() and not any(part in {"node_modules", "Dist", ".git", "第三方依赖", "vendor"} for part in path.relative_to(directory).parts) and path.suffix in {".go", ".mod", ".sum", ".ts", ".tsx", ".css", ".json", ".html", ".svg"}:
                 paths.append(path)
@@ -174,11 +180,15 @@ def main():
 
         def healthy():
             receipt = state / "frontend-build.json"
-            if not receipt.is_file() or web_runtime() is None:
+            if not receipt.is_file() or web_runtime() is None or (state / "Lock").exists():
+                return False
+            console = (report / "部署PTY.log").read_bytes()
+            if not all(label.encode() in console for label in ("前端 Web：", "后端管理：", "项目官网：")):
                 return False
             origin = json.loads(receipt.read_text())["url"] if args.local_only else f"https://localhost:{ports[2]}"
             return subprocess.run(["/usr/bin/curl", "--noproxy", "*", "--fail", "--silent", "--cacert", str(state / "TLS/ca.crt"), "--max-time", "1", f"{origin}/api/health"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
         responders = [("部署模式 >", b"\r"), ("本地证书交付 >", b"\r")] if args.local_only else [("部署模式 >", b"\x1b[B\r")]
+        responders.append(("部署前是否归零", b"\r"))
         # 二维码先留屏，测试若读到提示则显式回车打开菜单；健康等待不依赖菜单选择。
         responders.append(("二维码保留在终端供查看", b"\r"))
         summary["deployment"] = wait_pty(controller, master, report / "部署PTY.log", responders, healthy)
@@ -200,6 +210,18 @@ def main():
         assets = re.findall(rb'(?:src|href)="(/assets/[^"?#]+)"', homepage)
         summary["servedAssets"] = []
         runtime = web_runtime()
+        summary["verifiedWebEntries"] = {}
+        for route, asset in [
+            ("/", "index.html"),
+            ("/admin/", "index.html"),
+            ("/website/", "website/index.html"),
+            ("/website/style.css", "website/style.css"),
+            ("/website/signal-valley.webp", "website/signal-valley.webp"),
+        ]:
+            with opener.open(f"{origin}{route}", timeout=5) as response:
+                if response.status != 200 or response.read() != (runtime / asset).read_bytes():
+                    raise RuntimeError(f"严格 HTTPS 页面与发布资源不同 {route}")
+            summary["verifiedWebEntries"][route] = 200
         for asset in assets:
             route = asset.decode()
             with opener.open(f"{origin}{route}", timeout=5) as response:

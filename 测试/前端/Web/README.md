@@ -19,7 +19,7 @@
 
 | 入口 | 验证内容 | 依赖 |
 | --- | --- | --- |
-| [browser.cjs](./browser.cjs/README.md) | 演示发送、主题、十语言、字号、桌面／移动溢出、页面异常 | 已运行的 Web、Playwright、Chrome |
+| [browser.cjs](./browser.cjs/README.md) | 未登录入口、认证后发送、主题、十语言、字号、桌面／移动溢出、页面异常 | 已运行的 Web、Playwright、Chrome、独立会话接口夹具 |
 | [integration.cjs](./integration.cjs/README.md) | 真实HTTPS注册、Cookie、好友、双向消息、原ID重试、头像持久操作／历史头像不回滚、举报／群治理、原发送资格与本人关系治理 | 已运行的Go网关、两套PostgreSQL、CA／公开服务器证书 |
 | [admin-integration.cjs](./admin-integration.cjs/README.md) | 管理员MFA、目标／版本绑定、写入丢响应原授权对账、开关恢复 | 独立测试服务、CA、私有管理员fixture；不要连接生产 |
 | [auth-session.cjs](./auth-session.cjs/README.md) | 认证续期、跨标签页、原证明与退休链门禁；明确模拟 BFF | Vite、Chrome、Playwright |

@@ -60,6 +60,8 @@ $debugState = Join-Path $env:LOCALAPPDATA 'JobsIM\AcademicDebug\local'
 
 严格 HTTPS 健康通过且网关提供的聊天组件与当前源码一致后，脚本在实例根发布私有 `host-chat-ready.json`，提供 `url`、`caFile`、`bearer`、`deploymentId`。宿主须核对 `host-process.json` 归属、本轮启动身份及严格 HTTPS，才使用收据。收据与密钥由本用户的文件 ACL 保护。宿主关闭时只回收本轮受管进程，正常停止撤回本轮就绪文件并保留调试数据与 CA。强制退出后重新接入时必须重新核验进程及健康。 [学术服务平台需求](../../../学术服务平台/需求/项目需求与开发评审/项目需求与开发评审.md#jobsim-business-bridge)
 
+入口使用同一个 Web 源码目录读取 Node 版本要求、构建页面及核验网关组件。[Web 源码路径](../README.md#web-entries)
+
 ## 二、<span id="database">原生数据库与工具</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 默认由 fzf 选择“本实例原生双 PG 自动准备”：发现 `JOBS_IM_PG_BIN`、PATH 的 initdb、Program Files 的 PostgreSQL 安装，或拖入已安装的 PG18 `bin` 目录。脚本核验原生架构与版本后，在本实例建立物理独立的业务／journal 集群，生成随机管理员和八域非超级用户、数据库及必要的 `pg_control_system()` 查询资格。无需手填八个 URL；治理独占 schema 沿用 identity 库。连接资料仅进入实例私有 profile；角色密码通过 psql stdin 输入，管理员证明通过私有环境与 pwfile 使用，不进参数／报告。
@@ -78,7 +80,7 @@ OpenSSL 必须支持 CMS AES256-GCM；还需系统 tar／curl 与 PG 的 pg_dump
 
 健康检查通过后，终端显示实例目录内 `connection.json` 的实际路径。同 Wi-Fi 模式自动提供 `connection.json` 与公开 `ca.crt` 的局域网下载，终端显示完整 URL、文件路径和可信 CA SHA256 指纹。浏览器已信任证书时可用 HTTPS 下载，首次未建立信任时，从部署机按终端路径取两份公开文件，经设备文件传输保存到手机。在 JobsIM 选择「导入部署地址」导入地址，在「实例专用证书信任」导入 CA 并核对指纹，再主动验证并连接。地址变化时取新一轮文件。
 
-完成部署并通过健康检查后，按终端打印的本轮 `frontend-build.json` 设置 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 再构建前端。已经安装的手机应用仍可通过本轮 `connection.json` 导入连接地址。支持样式时终端地址红色加粗。支持 VT 双倍字高且宽度足够的 Windows Terminal 会另显示大字。需要取得自建 CA 时，证书专用 ngrok 辅助入口须独立确认，完整指纹以可信终端为准。
+完成部署并通过健康检查后，按终端打印的本轮 `frontend-build.json` 设置 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 再构建前端。已经安装的手机应用仍可通过本轮 `connection.json` 导入连接地址。支持样式时终端地址显示为绿色下划线。支持 VT 双倍字高且宽度足够的 Windows Terminal 会另显示大字。需要取得自建 CA 时，证书专用 ngrok 辅助入口须独立确认，完整指纹以可信终端为准。
 
 明确选临时公网并单独确认后，才核其工具并启动本次 Cloudflare Quick Tunnel。隧道使用空会话配置、清空本子进程 TUNNEL 变量，明确指定本机 CA 和 `localhost` SAN 校验；不使用 `no-tls-verify`。菜单独立确认公开临时访问，只允许合成资料；任何得到 URL 的人可到达登录入口，JobsIM 自身账号与 CSRF 认证仍必须完成。
 
@@ -102,6 +104,8 @@ OpenSSL 必须支持 CMS AES256-GCM；还需系统 tar／curl 与 PG 的 pg_dump
 NATS 秘密仅在实例 `Secrets/`，只通过配置路径启动；JetStream 位于 `Application/JetStream/`，不放 Caches。启动核工具／配置摘要和认证 PING／JetStream，关停先应用、后 broker、再本实例 PG。共享 broker／系统服务和未知端口不接管。
 
 ## 四、<span id="access">访问、扫码与生命周期</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+官网通过当前 Windows 帐户的正常 HTTPS 信任检查后才自动打开。本地调试首次使用时，核对终端显示的实例公开 `TLS/ca.crt` 与完整 SHA256。运行 `certmgr.msc`，在当前用户的「受信任的根证书颁发机构」导入这份公开 CA。回到部署终端，按回车或 O，从运行菜单选择「打开项目官网」。撤销时在同一存储按原指纹移除。脚本不替使用者导入或删除证书。[Windows 当前用户证书存储](https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/inspect-certificates-manage-certificate-stores)
 
 启动后显示同一真实 origin，Web、原生与 CLI 的 API 位于其 `/api`，现阶段提供用户网页。Wi-Fi 真机调试、有效的临时穿透和服务器 HTTPS 由[公共组件](../公共组件/地址二维码/README.md)直接在当前控制台绘码。二维码会留在控制台供扫码。按回车或 O 打开运行菜单，可从中打开用户网页。Esc 只收起菜单。内部回环地址用于依赖和探针。空间不足时可放大窗口，在运行菜单选择「在终端重新显示二维码」。完整 URL 可复制，本轮离线文件可按需手动打开。绘码失败保留 URL，正常退出使旧页面失效。Windows 目标控制台和实体设备扫码待实测。
 

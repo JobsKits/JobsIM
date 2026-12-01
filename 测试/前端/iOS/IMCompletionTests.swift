@@ -308,6 +308,61 @@ final class IMCompletionTests: XCTestCase {
         XCTAssertEqual(imageView.backgroundColor, UIColor.clear)
     }
 
+    func testContactSeparatorFollowsDisplayedNameInBothDirections() throws {
+        let cell = IMConversationCell(style: .default, reuseIdentifier: "contact")
+        cell.frame = CGRect(x: 0, y: 0, width: 390, height: 90)
+        cell.setContactInsets(leading: 12, trailing: 34)
+        let separator = try XCTUnwrap(cell.contentView.subviews.first {
+            $0.accessibilityIdentifier == "contacts.separator"
+        })
+        XCTAssertTrue(separator.isHidden)
+        cell.setContactSeparatorVisible(true)
+
+        let contact = IMJSON.object([
+            "id": .string(UUID().uuidString),
+            "username": .string("contact"),
+            "displayName": .string("联系人"),
+        ])
+        for (direction, person, title): (UISemanticContentAttribute, IMJSON, String) in [
+            (.forceLeftToRight, contact, "联系人"),
+            (.forceRightToLeft, contact.setting("displayName", .null), "contact"),
+        ] {
+            cell.semanticContentAttribute = direction
+            cell.configure(person, showsContactInitial: true)
+            cell.setNeedsLayout()
+            cell.layoutIfNeeded()
+            let name = try XCTUnwrap(cell.contentView.subviews.compactMap {
+                $0 as? UILabel
+            }.first {
+                $0.text == title
+            })
+            XCTAssertFalse(separator.isHidden)
+            XCTAssertGreaterThan(separator.bounds.width, 0)
+            if direction == .forceLeftToRight {
+                XCTAssertEqual(separator.frame.minX, name.frame.minX, accuracy: 0.5)
+                XCTAssertEqual(separator.frame.maxX, cell.contentView.bounds.maxX, accuracy: 0.5)
+            } else {
+                XCTAssertEqual(separator.frame.maxX, name.frame.maxX, accuracy: 0.5)
+                XCTAssertEqual(separator.frame.minX, cell.contentView.bounds.minX, accuracy: 0.5)
+            }
+        }
+
+        cell.prepareForReuse()
+        XCTAssertTrue(separator.isHidden)
+    }
+
+    func testContactRowKeepsAvatarInsideSparseRow() {
+        let cell = IMConversationCell(style: .default, reuseIdentifier: "contact")
+        cell.configure(.object(["id": .string(UUID().uuidString), "username": .string("JobsGo")]),
+                       contactSignature: true, showsContactInitial: true)
+        let height = cell.contentView.systemLayoutSizeFitting(
+            CGSize(width: 390, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
+        XCTAssertGreaterThanOrEqual(height, 74)
+    }
+
     func testAvatarDecodesStaticPNGAndTimedGIF() throws {
         let png = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Avatar", withExtension: "data"))
         let still = try XCTUnwrap(UIImage.makeAvatar(contentsOfFile: png.path, maxPixelSize: 120))

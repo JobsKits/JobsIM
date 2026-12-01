@@ -215,7 +215,8 @@ class DiscoveryLifecycleTest {
             val pendingLookup =
                 withContext(Dispatchers.Main) { model.discovery.start("search", keyword) }
             withTimeout(10000) { entered.await() }
-            success { model.preview() }
+            success { model.logout() }
+            selfApi = null
             release.complete(Unit)
             pendingLookup.join()
             assertTrue(model.discovery.items.isEmpty())

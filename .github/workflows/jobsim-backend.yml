@@ -83,4 +83,4 @@ jobs:
         working-directory: '代码/项目代码/后端/Go'
         run: |
           mkdir -p "$RUNNER_TEMP/jobsim-backend"
-          go build -trimpath -o "$RUNNER_TEMP/jobsim-backend/" ./cmd/jobsimd ./cmd/jobsimdemo ./cmd/jobsimops
+          go build -trimpath -o "$RUNNER_TEMP/jobsim-backend/" ./cmd/jobsimd ./cmd/jobsimops

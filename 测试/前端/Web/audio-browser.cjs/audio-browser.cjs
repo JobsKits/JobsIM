@@ -2,11 +2,12 @@
 // Native browser media + synthetic audio track only. API and identities are explicit fixtures.
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os"), crypto = require("node:crypto"), assert = require("node:assert/strict"), { pathToFileURL } = require("node:url");
 const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright");
-const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/前端/Web"), out = process.env.JOBSIM_AUDIO_BROWSER_REPORT || path.join(root, "项目相关报告/测试/前端/Web/20261117-Web基础音频", "浏览器-" + Date.now());
+const { installChatFixture } = require("../会话接口夹具.cjs");
+const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/项目代码/Web"), out = process.env.JOBSIM_AUDIO_BROWSER_REPORT || path.join(root, "项目相关报告/测试/前端/Web/20261117-Web基础音频", "浏览器-" + Date.now());
 const free = () => { const s = fs.statfsSync(root); return Number(s.bavail) * Number(s.bsize); };
 if (free() < 4 * 1024 ** 3) throw Error("4GiB disk gate");
 if (fs.existsSync(out)) throw Error("Choose a new report directory"); fs.mkdirSync(out, { recursive: true });
-const sources = fs.readdirSync(path.join(web, "Src")).filter(name => /\.(ts|tsx|css)$/.test(name)).map(name => path.join("代码/项目代码/前端/Web/Src", name)).concat(path.relative(root, __filename));
+const sources = fs.readdirSync(path.join(web, "Src")).filter(name => /\.(ts|tsx|css)$/.test(name)).map(name => path.join("代码/项目代码/项目代码/Web/Src", name)).concat(path.relative(root, __filename), path.relative(root, require.resolve("../会话接口夹具.cjs")));
 const hashes = () => Object.fromEntries(sources.map(file => [file, crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex")]));
 const before = hashes(), checks = [], startedAt = new Date().toISOString();
 (async () => {
@@ -100,17 +101,28 @@ const before = hashes(), checks = [], startedAt = new Date().toISOString();
     }));
     await test("global ledger blocks a late checkpoint save from resurrecting deleted metadata", () => page.evaluate(async () => { const f = audioTest, binding = { namespace: f.namespace, messageId: f.ids.message, conversationId: f.ids.conversation, contentVersion: "1", mediaDigest: "a".repeat(64), kind: "audio" }; const value = await f.store.savePlaybackCheckpoint(binding, 1, 8, true, () => true); return value === undefined && !(await f.read("playback-checkpoints|" + f.namespace)).entries.some(entry => entry.messageId === f.ids.message); }));
     await test("real IDB new-version first save succeeds and late old save or forget preserves it", () => page.evaluate(async () => { const f = audioTest, binding = { namespace: f.namespace, messageId: crypto.randomUUID(), conversationId: f.ids.conversation, contentVersion: "1", mediaDigest: "a".repeat(64), kind: "audio" }; await f.store.savePlaybackCheckpoint(binding, 1, 8, true, () => true); const next = { ...binding, contentVersion: "2", mediaDigest: "b".repeat(64) }; const saved = await f.store.savePlaybackCheckpoint(next, 2, 8, true, () => true); let rejected = false; try { await f.store.savePlaybackCheckpoint(binding, 3, 8, true, () => true); } catch { rejected = true; } await f.store.forgetPlaybackCheckpoint(binding, () => true); return saved.contentVersion === "2" && rejected && (await f.store.loadPlaybackCheckpoint(next, () => true)).mediaDigest === next.mediaDigest; }));
-    await page.evaluate(() => { audioTest.locale = "bo"; audioTest.owner = "demo|tibetan-fixture"; document.documentElement.dataset.theme = "dark"; audioTest.renderRecorder(); }); await page.setViewportSize({ width: 390, height: 844 }); await fixture.locator("button").first().waitFor(); await fixture.screenshot({ path: path.join(out, "录音-藏文-黑夜.png") });
+    await page.evaluate(() => { audioTest.locale = "bo"; audioTest.owner += "|tibetan-fixture"; document.documentElement.dataset.theme = "dark"; audioTest.renderRecorder(); }); await page.setViewportSize({ width: 390, height: 844 }); await fixture.locator("button").first().waitFor(); await fixture.screenshot({ path: path.join(out, "录音-藏文-黑夜.png") });
     await test("Tibetan narrow layout keeps visible recorder controls within the viewport", () => fixture.locator("button").evaluateAll(elements => elements.every(element => element.getBoundingClientRect().left >= 0 && element.getBoundingClientRect().right <= innerWidth + 1)));
-    await page.evaluate(() => { audioTest.empty(); audioTest.mode = "normal"; window.fetch = audioTest.nativeFetch; document.getElementById("audio-fixture").style.display = "none"; document.getElementById("root").style.display = ""; });
-    await page.setViewportSize({ width: 1280, height: 900 });
-    const appRecorder = page.locator("#root .composer .audio-recorder"), audioBefore = await page.locator("#root .thread-body audio").count();
-    await appRecorder.getByRole("button", { name: "录制语音", exact: true }).click(); await appRecorder.getByRole("button", { name: "停止并试听", exact: true }).waitFor(); await page.waitForTimeout(1200); await appRecorder.getByRole("button", { name: "停止并试听", exact: true }).click(); await appRecorder.locator("audio").waitFor();
-    await test("actual App composer uses native recording and requires preview before its upload entry", async () => (await page.locator("#root .thread-body audio").count()) === audioBefore);
-    await appRecorder.getByRole("button", { name: "发送这段录音", exact: true }).click(); await page.waitForFunction(count => document.querySelectorAll("#root .thread-body audio").length === count + 1, audioBefore);
-    await test("actual App demo upload handoff displays the new audio message without a server write", async () => (await appRecorder.locator("audio").count()) === 0 && (await page.locator("#root .thread-body audio").count()) === audioBefore + 1);
-    await page.locator("#root .composer").screenshot({ path: path.join(out, "App录音入口-中文-黑夜.png") });
     await page.evaluate(async () => { for (const item of audioTest.audioContexts ?? []) { item.oscillator.stop(); await item.audio.close(); } });
+    const app = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const chat = await installChatFixture(app);
+    await app.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = async () => {
+        const audio = new AudioContext(), oscillator = audio.createOscillator(), output = audio.createMediaStreamDestination();
+        oscillator.connect(output); oscillator.start(); await audio.resume();
+        return output.stream;
+      };
+    });
+    await app.goto(vite.resolvedUrls.local[0]);
+    const appRecorder = app.locator("#root .composer .audio-recorder"), audioBefore = await app.locator("#root .thread-body audio").count();
+    await appRecorder.getByRole("button", { name: "录制语音", exact: true }).click(); await appRecorder.getByRole("button", { name: "停止并试听", exact: true }).waitFor(); await page.waitForTimeout(1200); await appRecorder.getByRole("button", { name: "停止并试听", exact: true }).click(); await appRecorder.locator("audio").waitFor();
+    await test("actual App composer uses native recording and requires preview before its upload entry", async () => (await app.locator("#root .thread-body audio").count()) === audioBefore);
+    const accepted = app.waitForResponse(response => /\/api\/conversations\/[^/]+\/messages$/.test(response.url()) && response.request().method() === "POST" && response.ok());
+    await appRecorder.getByRole("button", { name: "发送这段录音", exact: true }).click();
+    await accepted;
+    await app.waitForFunction(count => document.querySelectorAll("#root .thread-body audio").length === count + 1, audioBefore);
+    await test("actual App publishes the new audio message through the isolated authenticated API", async () => (await appRecorder.locator("audio").count()) === 0 && chat.messages.some(message => message.type === "audio"));
+    await app.locator("#root .composer").screenshot({ path: path.join(out, "App录音入口-中文.png") });
     const after = hashes(); assert.deepEqual(after, before); for (const file of sources) { const target = path.join(out, "输入源码", file); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.copyFileSync(path.join(root, file), target); }
     fs.writeFileSync(path.join(out, "结果.json"), JSON.stringify({ startedAt, finishedAt: new Date().toISOString(), passed: checks.length, checks, sourceBefore: before, sourceAfter: after, nativeRecording: recorded, realMicrophone: false, realAPI: false, allHTTPFixtures: true, realIndexedDB: true, realMediaRecorder: true }, null, 2)); console.log(JSON.stringify({ out, passed: checks.length }));
   } catch (error) { fs.writeFileSync(path.join(out, "失败.json"), JSON.stringify({ startedAt, checks, error: String(error.stack ?? error), sourceBefore: before, sourceAfter: hashes() }, null, 2)); throw error; }

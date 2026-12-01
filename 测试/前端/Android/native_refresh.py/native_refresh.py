@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[4]
-ANDROID = ROOT / "代码/项目代码/前端/Android"
+ANDROID = ROOT / "代码/项目代码/项目代码/Android"
 UUID = re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\Z")
 
 

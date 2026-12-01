@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM MacOS 原生部署与反部署</span>
 
-![JobsIM](../../代码/项目代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../代码/项目代码/项目代码/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -43,6 +43,8 @@
 学术服务平台在部署时选择 JobsIM 工程路径，并以 `host-run --yes --state <独立绝对目录>` 调用该项目的 [MacOS 部署主入口](./Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command)。自动接入只绑定 `https://127.0.0.1:<端口>`，使用独立业务数据库、journal 数据库和 NATS。首次运行自动挑选可用端口。操作者也可通过 `JOBS_IM_HTTPS_PORT`、`JOBS_IM_PG_PORT`、`JOBS_IM_JOURNAL_PORT`、`JOBS_IM_INTERNAL_PORT`、`JOBS_IM_NATS_PORT` 指定端口。重启同一调试实例沿用其已保存端口，换端口时使用另一独立 `--state`。部署复用本机受管工具，待当前 Web 组件经严格 TLS 和字节核验后才宣布就绪。
 
 JobsIM 在标记后的专用实例内生成并配对 `customer`、`customer2` 与 `admin` 的合成聊天账号。凭据存放在该实例的私有目录。`host-chat-ready.json` 为模式 `0600` 的运行期交接文件，包含 `url`、`caFile`、`bearer`、`deploymentId`。宿主后端以专用 CA 验证 JobsIM HTTPS，浏览器和 iOS 模拟器只使用宿主自己的服务地址。关闭宿主运行终端时回收本轮 JobsIM 进程和交接收据，数据库与 CA 随独立实例保留。
+
+部署从同一个 Web 源码目录读取 Node 版本要求、构建页面与核验聊天组件。当前 Web 布局优先，目录不存在时兼容旧布局。[Web 源码路径](../README.md#web-entries)
 
 正式上线独立运行正常 JobsIM HTTPS 实例，通过 `JOBS_IM_HOST_CHAT_CONFIG` 配置真实专用账号，学术服务平台按正式域名和服务端凭据连接。 [服务契约](../../代码/项目代码/后端/Go/接口契约/README.md#host-chat-implementation)
 
@@ -90,7 +92,7 @@ MacOS 实例原点收据 `.Deployment/origin` 核对当前用户、实例路径�
 
 ### 3.1、<span id="wifi-device-debug">同一 Wi-Fi 真机调试</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-- 让 Mac 和 iPhone 接入同一 Wi-Fi。双击部署入口，选择「本地调试（同一 Wi-Fi 真机）」和所需的证书交付方式。脚本在接管既有服务前检查 Mac Wi-Fi 的私有 IPv4。健康检查通过后，复制终端显示的 HTTPS 地址。支持样式的终端把前端使用的地址整段红色加粗。Apple Terminal 或 xterm 宽度足够时另显示双倍字高，二维码使用同一个地址。
+- 让 Mac 和 iPhone 接入同一 Wi-Fi。双击部署入口，选择「本地调试（同一 Wi-Fi 真机）」和所需的证书交付方式。脚本在接管既有服务前检查 Mac Wi-Fi 的私有 IPv4。健康检查通过后，复制终端显示的 HTTPS 地址。支持样式的终端给前端 URL 加绿色下划线，地址外保留原样式。Apple Terminal 或 xterm 宽度足够时另显示双倍字高，二维码使用同一个地址。
 - 部署成功后，终端显示本轮 `connection.json`、公开 `ca.crt` 的实际路径和局域网下载 URL，并打印 CA 的完整 SHA256 指纹及六位「iOS Debug 同 Wi-Fi 证书联调码」。唯一已配对的实体 iPhone 和目标 JobsIM 文件容器可用时，脚本会尝试在 iPhone 的 JobsIM 文件区写入 `部署地址.json` 和 `信任证书.crt`，结果与目录见终端。两份新文件都从手机读回并核对后，脚本才尝试用已安装的 `ios-deploy` 逐个清理能确认归属的旧交付，工具从 PATH 或当前 Flutter SDK 缓存查找。旧目录须符合脚本生成格式且只含一对标准旧文件，连接收据与公开 CA 均须读回验证。旧目录清空后才可移除。根目录旧 `connection.json` 须和本轮描述逐字节一致。工具缺失、无法核实或清理失败时，终端报告保留或未完成。浏览器已经信任签发 CA 时，可使用终端上现有网关的 HTTPS 下载链接。首次尚无信任时，从部署机按所列路径取两份公开文件，经设备文件传输保存到手机。
 - 保持同 Wi-Fi 部署终端开启。iPhone 稍后连接、重连或 JobsIM 安装／重装后，后台会按间隔核对并补送缺失资料。当前容器内已经核对一致的资料可直接使用。也可用运行终端菜单的「重新发送 iPhone 联调文件」。对仍在运行的既有同网实例，可在另一个终端运行新版部署入口的 `sync-iphone`，通过收据和 HTTPS 核验后补送，当前服务继续运行。
 - 在 iPhone 的 JobsIM 登录页点右上角齿轮，打开「服务器连接」，再点右上角的导入图标。两个只读路径可选直传文件夹中的 `部署地址.json` 和 `信任证书.crt`，也支持下载的 `connection.json` 和 `ca.crt`。返回后使用所选文件。新证书须与终端 SHA256 指纹独立核对，iOS Debug 的同网私有 IPv4 HTTPS 地址带明确端口时也可输入终端六位调试校验码。仍可在连接页手输 HTTPS 地址，再通过「更多设置 → 实例专用证书信任」单独导入证书。确认实例信任后点「验证并连接」。如系统请求访问本地网络，允许 JobsIM 访问。

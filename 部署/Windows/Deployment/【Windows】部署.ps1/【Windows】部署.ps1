@@ -106,6 +106,65 @@ function Write-JobsEnterChoiceText {
     }
 }
 
+# 只为交互终端着色，PowerShell Transcript 保留纯文本。
+function Write-DeploymentUrls([string]$Text,[string]$Style = '') {
+    if (-not (Test-JobsEnterChoiceColor)) {
+        Write-Host $Text
+        return
+    }
+    $hostStyle = @{}
+    switch ($Style) {
+        '32' { $hostStyle.ForegroundColor = 'DarkGreen' }
+        '36' { $hostStyle.ForegroundColor = 'DarkCyan' }
+        '1;31' { $hostStyle.ForegroundColor = 'Red' }
+    }
+    $capability = $Host.UI.PSObject.Properties['SupportsVirtualTerminal']
+    if ($null -eq $capability -or -not [bool]$capability.Value) {
+        Write-Host $Text @hostStyle
+        return
+    }
+    $escape = [string][char]27
+    $reset = $escape + '[0m'
+    $baseStyle = if ($Style) { $escape + '[' + $Style + 'm' } else { '' }
+    $offset = 0
+    $hasUrls = $false
+    $styled = [Text.StringBuilder]::new($baseStyle)
+    foreach ($match in [regex]::Matches($Text, '[A-Za-z][A-Za-z0-9+.-]*://[^\s<>"''，。；：！？、（）【】《》「」『』“”‘’]+')) {
+        $url = $match.Value
+        while ($url.Length) {
+            $last = $url[$url.Length-1]
+            $open = switch ($last) { ')' { '(' } ']' { '[' } '}' { '{' } default { $null } }
+            if ('.,;:!?'.Contains([string]$last) -or
+                ($open -and [regex]::Matches($url,[regex]::Escape([string]$last)).Count -gt [regex]::Matches($url,[regex]::Escape($open)).Count)) {
+                $url = $url.Substring(0,$url.Length-1)
+            } else { break }
+        }
+        $hasUrls = $true
+        $prefix = $Text.Substring($offset,$match.Index-$offset)
+        if ($PSVersionTable.PSVersion.Major -ge 7) {
+            $null = $styled.Append($prefix).Append($escape + '[32;4m').Append($url).Append($reset).Append($baseStyle)
+        } else {
+            # 5.1 的 Host 会实际设置色值，逐段保留 Transcript 的纯文本。
+            if ($prefix) { Write-Host $prefix -NoNewline @hostStyle }
+            [Console]::Write($escape + '[32;4m')
+            try { Write-Host $url -ForegroundColor DarkGreen -NoNewline }
+            finally { [Console]::Write($reset) }
+        }
+        $offset = $match.Index + $url.Length
+    }
+    if ((-not $hasUrls -and -not $Style) -or $PSVersionTable.PSVersion.Major -lt 7) {
+        Write-Host $Text.Substring($offset) @hostStyle
+        return
+    }
+    $null = $styled.Append($Text.Substring($offset)).Append($reset)
+    $rendering = $PSStyle.OutputRendering
+    try {
+        $PSStyle.OutputRendering = 'Ansi'
+        Write-Host $styled.ToString()
+    } finally {
+        $PSStyle.OutputRendering = $rendering
+    }
+}
 # Read-Host retains its original input mode, cancellation and result type.
 function Read-JobsEnterChoiceHost {
     [CmdletBinding()]
@@ -936,7 +995,9 @@ function Run-Instance {
     Write-FrontendBuildReceipt $bootstrap
     Invoke-Tool $OpenSSL @('x509','-in',"$State/TLS/ca.crt",'-noout','-fingerprint','-sha256') @{} "$State/ca.sha256"
     $fingerprint=(Get-Content -LiteralPath "$State/ca.sha256" -Raw).Trim().Split('=',2)[1]
-    Write-JobsEnterChoiceText '关闭此运行终端，服务将结束'
+    $lifetimeNotice = '关闭此运行终端，服务将结束'
+    Write-JobsEnterChoiceText $lifetimeNotice
+    $lifetimeNotice | Add-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Encoding utf8
     Write-Host "deploymentId=$($bootstrap.deploymentId)；CA SHA256=$fingerprint"
     $script:ExpectedDeploymentId=$bootstrap.deploymentId;$script:CaFingerprint=$fingerprint
     Publish-CurrentConnection -SkipQR -HostChat:($Action -eq 'host-run')
@@ -954,6 +1015,7 @@ function Run-Instance {
     Complete-DeploymentProgress '部署就绪'
     New-AccessQR
     $Lock.Dispose();$script:Lock=$null
+    if ([Environment]::UserInteractive -and !$env:SSH_CONNECTION) { Open-WebEntry '/website/' }
     try { Wait-InstanceSession $script:ActiveBackend }
     finally { Stop-Backend;Require-Stopped;Stop-Nats }
 }
@@ -991,7 +1053,8 @@ function Publish-HostChatReady([string]$DeploymentId) {
     if (Test-Path -LiteralPath $copy) { throw '本轮组件核验暂存已存在，保留原件。' }
     try {
         Invoke-Tool $Curl @('--disable','--proto','=https','--fail','--silent','--show-error','--noproxy','*','--cacert',$publicCA,'--max-time','5','--max-filesize','1048576','--output',$copy,"$PublicURL/JobsIMHostChat.js")
-        $source = Join-Path $Repo '代码/项目代码/前端/Web/Public/JobsIMHostChat.js'
+        $source = Join-Path (Resolve-WebSource) 'Public/JobsIMHostChat.js'
+        Assert-PlainPath $source
         if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash) {
             throw 'JobsIM 网关提供的宿主组件与当前源码不一致。'
         }
@@ -1416,7 +1479,7 @@ function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
     Assert-DiskBudget $cache (1024*1024)
     $temporary=$cache+'.pending-'+[Guid]::NewGuid().ToString('N');Protect-Directory $temporary
     $archive=Join-Path $temporary $Asset.filename
-    Write-Host ('官方工具：'+$Asset.tool+' '+$Asset.version+'；来源='+$Asset.url)
+    Write-DeploymentUrls ('官方工具：'+$Asset.tool+' '+$Asset.version+'；来源='+$Asset.url)
     $delay=1
     while($true){
         try{Invoke-WebRequest -Uri $Asset.url -OutFile $archive -MaximumRedirection 0 -TimeoutSec 90;break}
@@ -1455,6 +1518,40 @@ function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
     [IO.Directory]::Move($temporary,$cache)
     return Join-Path $cache $relative
 }
+function Resolve-WebSource {
+    $web = Join-Path $Repo '代码/项目代码/项目代码/Web'
+    Assert-PlainPath $web
+    try {
+        $null = Get-Item -LiteralPath $web -Force -ErrorAction Stop
+    } catch [Management.Automation.ItemNotFoundException] {
+        $web = Join-Path $Repo '代码/项目代码/前端/Web'
+    }
+    $package = Join-Path $web 'package.json'
+    Assert-PlainPath $package
+    if (!(Test-Path -LiteralPath $web -PathType Container) -or !(Test-Path -LiteralPath $package -PathType Leaf)) {
+        throw "无法核验 JobsIM Web 源码目录或 package.json：$web"
+    }
+    return $web
+}
+# 核对源码后才允许进入数据库归零或服务生命周期。
+function Assert-DeploymentSources {
+    $web = Resolve-WebSource
+    $sources = @(
+        (Join-Path $web 'package-lock.json')
+        (Join-Path $Repo '代码/项目代码/后端/Go/go.mod')
+        (Join-Path $Repo '代码/项目代码/后端/Go/cmd/jobsimd/main.go')
+        (Join-Path $Repo '代码/项目官网/index.html')
+        (Join-Path $Repo '代码/项目官网/style.css')
+        (Join-Path $Repo '代码/项目官网/signal-valley.webp')
+    )
+    foreach ($source in $sources) {
+        Assert-PlainPath $source
+        if (!(Test-Path -LiteralPath $source -PathType Leaf) -or (Get-Item -LiteralPath $source).Length -eq 0) {
+            throw "部署源码预检失败，文件缺失或为空：$source"
+        }
+    }
+    Write-DeploymentUrls '部署源码预检通过。' -Style '32'
+}
 # Compatibility comes from the modules built by this entry point.
 function Get-RequiredToolVersion([string]$ToolName) {
     switch($ToolName){
@@ -1466,7 +1563,7 @@ function Get-RequiredToolVersion([string]$ToolName) {
             return [version]$minimum
         }
         'node' {
-            $package=Get-Content -LiteralPath (Join-Path $Repo '代码/项目代码/前端/Web/package.json') -Raw | ConvertFrom-Json -AsHashtable
+            $package=Get-Content -LiteralPath (Join-Path (Resolve-WebSource) 'package.json') -Raw | ConvertFrom-Json -AsHashtable
             $engine=$package['engines']['node']
             if($engine -notmatch '^\s*>=\s*(\d+\.\d+\.\d+)\s*$'){throw 'Web package.json 缺少可验证的 Node 最低版本。'}
             return [version]$Matches[1]
@@ -1683,7 +1780,7 @@ function Write-LargeDebugOrigin([string]$Origin) {
     try {
         if (!$Host.UI.SupportsVirtualTerminal -or [Console]::WindowHeight -lt 3 -or [Console]::WindowWidth -le 2*$Origin.Length) { return }
         $esc=[string][char]27
-        [Console]::Write("`r${esc}#3${esc}[1;31m${Origin}${esc}[0m`r`n${esc}#4${esc}[1;31m${Origin}${esc}[0m`r`n${esc}#5")
+        [Console]::Write("`r${esc}#3${esc}[32;4m${Origin}${esc}[0m`r`n${esc}#4${esc}[32;4m${Origin}${esc}[0m`r`n${esc}#5")
     } catch {
         # A host that cannot provide console dimensions retains the ordinary copyable URL.
     }
@@ -1700,11 +1797,11 @@ function Write-FrontendBuildReceipt($Bootstrap) {
     $label=if ($buildMode -eq 'debug') { '本地调试（同一 Wi-Fi）' } else { '正式上线' }
     $receipt=Join-Path $State 'frontend-build.json'
     Write-PrivateJson $receipt @{mode=$buildMode;url=$origin;deploymentId=$deployment}
-    $lines=@("部署方式：$label","前端 HTTPS 地址：$origin","前端构建收据：$receipt")
+    $lines=@("部署方式：$label","JobsIM HTTPS 网关：$origin","前端构建收据：$receipt")
     if ($buildMode -eq 'debug') { $lines+=("调试公开 CA："+(Join-Path $State 'TLS/ca.crt')) }
     $lines | Add-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Encoding utf8
     Write-JobsEnterChoiceText $lines[0]
-    Write-JobsEnterChoiceText $lines[1]
+    Write-DeploymentUrls $lines[1] -Style '1;31'
     if ($buildMode -eq 'debug') { Write-LargeDebugOrigin $origin }
     $lines | Select-Object -Skip 2 | ForEach-Object { Write-Host $_ }
 }
@@ -1720,8 +1817,8 @@ function Build-Web([string]$WebRoot,[string]$Runtime) {
         JOBS_IM_FRONTEND_PUBLIC_CA_FILE=$(if ($Mode -eq 'local') { Join-Path $State 'TLS/ca.crt' } else { '' })
     }
     Set-DeploymentPhase '编译 Web'
-    Invoke-Tool $Node @($npmCLI,'run','build','--','--outDir',$candidate) $frontend '' (Join-Path $Repo '代码/项目代码/前端/Web')
-    foreach ($leaf in @('index.html','website/index.html','website/style.css','frontend-build.json')) {
+    Invoke-Tool $Node @($npmCLI,'run','build','--','--outDir',$candidate) $frontend '' (Resolve-WebSource)
+    foreach ($leaf in @('index.html','website/index.html','website/style.css','website/signal-valley.webp','frontend-build.json')) {
         $asset=Join-Path $candidate $leaf
         Assert-PlainPath $asset
         if (!(Test-Path -LiteralPath $asset -PathType Leaf)) { throw 'Web 运行资产不完整。' }
@@ -1837,27 +1934,62 @@ function Expire-AccessQR {
 }
 # Verify and print the actual pages for this deployment after Web assets are published.
 function Write-PublishedWebEntries {
-    $arguments=@('--disable','--proto','=https','--fail','--silent','--show-error','--max-time','5','--output','NUL')
+    $arguments=@('--disable','--proto','=https','--fail','--silent','--show-error','--max-time','5','--output','NUL','--write-out','%{http_code}')
     if ($AccessMode -ne 'quick') {
         $arguments+=@('--noproxy','*','--cacert',(Join-Path $State 'TLS/ca.crt'))+$script:HealthResolve
     }
-    foreach ($entry in @(@{name='前端 Web';path='/'},@{name='后端管理';path='/admin/'},@{name='项目官网';path='/website/'})) {
-        $url=$script:PublicURL+$entry.path
-        Invoke-Tool $Curl ($arguments+@($url))
-        $line=$entry.name+'：'+$url
-        Write-Host $line
+    $entries=@(@{name='前端 Web';path='/'},@{name='后端管理';path='/admin/'},@{name='项目官网';path='/website/'})
+    foreach ($path in @($entries.path) + '/website/signal-valley.webp') {
+        $status=Invoke-Tool $Curl ($arguments+@($script:PublicURL+$path)) -CaptureUtf8
+        if ($status -cne '200') { throw "Web 入口 HTTPS 验证失败：$path（HTTP $status）" }
+    }
+    foreach ($entry in $entries) {
+        $line=$entry.name+'：'+$script:PublicURL+$entry.path
+        Write-DeploymentUrls $line
         $line | Add-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Encoding utf8
+    }
+}
+# Use the Windows trust store and the actual address before launching the default browser.
+function Test-WebsiteDesktopHttps([string]$Url) {
+    if (!$Url.StartsWith('https://', [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    $handler=[Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect=$false
+    if ($Mode -eq 'local' -and $AccessMode -ne 'quick') { $handler.UseProxy=$false }
+    $client=[Net.Http.HttpClient]::new($handler)
+    $client.Timeout=[TimeSpan]::FromSeconds(5)
+    try {
+        $response=$client.GetAsync($Url, [Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        try { return [int]$response.StatusCode -eq 200 }
+        finally { $response.Dispose() }
+    } catch {
+        return $false
+    } finally {
+        $client.Dispose()
+    }
+}
+# Show the current deployment root and guide the user through the current-user trust store.
+function Write-WebsiteTrustInstructions([string]$Url) {
+    Write-DeploymentUrls ('官网尚未通过本机 HTTPS 信任检查。服务继续，官网：' + $Url)
+    if ($Mode -eq 'local' -and $AccessMode -ne 'quick') {
+        Write-Host ('请核对本实例公开根证书：' + (Join-Path $State 'TLS/ca.crt') + '（SHA256 ' + $script:CaFingerprint + '）')
+        Write-Host '运行 certmgr.msc，在当前用户的「受信任的根证书颁发机构」导入核对过的公开 CA，再从运行菜单选择「打开项目官网」。'
+    } else {
+        Write-Host '请核对当前域名、连接及公有证书链，再从运行菜单选择「打开项目官网」。'
     }
 }
 # Open only a known route at the currently active deployment origin.
 function Open-WebEntry([string]$Path) {
     $url=$script:PublicURL+$Path
-    try { Start-Process $url -ErrorAction Stop } catch { Write-Host ('浏览器打开失败，请复制：'+$url) }
+    if ($Path -ceq '/website/' -and !(Test-WebsiteDesktopHttps $url)) {
+        Write-WebsiteTrustInstructions $url
+        return
+    }
+    try { Start-Process $url -ErrorAction Stop } catch { Write-DeploymentUrls ('浏览器打开失败，请复制：'+$url) }
 }
 # Poll service/tunnel liveness while a native keyboard menu can be reopened; no API payload or secret enters URLs.
 function Wait-InstanceSession($Server) {
     $script:ActiveBackend=$Server
-    Write-Host ('当前用户/API origin：'+$script:PublicURL)
+    Write-DeploymentUrls ('当前用户/API origin：'+$script:PublicURL)
     Write-Host '默认保留本机服务；按 O/回车打开菜单，Ctrl+C停止本次会话。'
     $interactive = $Host.Name -ceq 'ConsoleHost' -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected
     $show = $interactive -and !$script:QrTerminalPresented
@@ -1886,7 +2018,7 @@ function Wait-InstanceSession($Server) {
                     $show = $false
                 }
                 'retry'{$null=Try-EnableQuick}
-                'diagnose'{Write-Host "当前 HTTPS origin=$PublicURL；本轮日志=$State/Logs。"}
+                'diagnose'{Write-DeploymentUrls "当前 HTTPS origin=$PublicURL；本轮日志=$State/Logs。"}
                 'recover-tunnel'{Recover-TunnelToLocal '菜单期间隧道退出'}
                 'stop'{return}
                 default{$show=$false}
@@ -1948,7 +2080,7 @@ function Publish-CurrentConnection {
     $downloadReady = $false
     if ($Mode -eq 'local' -and $AccessMode -eq 'lan') { $downloadReady = Publish-LanHandoff $descriptor }
     if (!$SkipQR) { Write-PublishedWebEntries; New-AccessQR }
-    Write-Host ('当前用户/API origin：'+$script:PublicURL)
+    Write-DeploymentUrls ('当前用户/API origin：'+$script:PublicURL)
     Write-Host ('公开连接描述：'+$descriptor)
     if (!$HostChat) { Write-PhoneSetup -DownloadReady:$downloadReady }
 }
@@ -2332,24 +2464,55 @@ function Receive-ToolArchive([string]$URL,[string]$Destination) {
     $client=[Net.Http.HttpClient]::new();$client.Timeout=[TimeSpan]::FromSeconds(90)
     $response=$null;$input=$null;$output=$null
     try{
-        $response=$client.GetAsync($URL,[Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        Write-DeploymentUrls "依赖下载｜$URL → $Destination"
+        $timer=[Diagnostics.Stopwatch]::StartNew()
+        $nextNotice=5
+        $headers=$client.GetAsync($URL,[Net.Http.HttpCompletionOption]::ResponseHeadersRead)
+        while (!$headers.IsCompleted) {
+            Start-Sleep -Milliseconds 200
+            $elapsed=[int][Math]::Floor($timer.Elapsed.TotalSeconds)
+            if ($elapsed -ge $nextNotice -and !$headers.IsCompleted) {
+                Write-Host "依赖下载｜正在等待服务器响应，已用 ${elapsed}s"
+                $nextNotice=$elapsed+5
+            }
+        }
+        $response=$headers.GetAwaiter().GetResult()
         [void]$response.EnsureSuccessStatusCode()
         if($response.RequestMessage.RequestUri.Scheme -cne 'https'){throw '工具下载离开HTTPS，拒绝写入。'}
         $length=$response.Content.Headers.ContentLength
         if($null -ne $length -and $length -gt 0){Assert-DiskBudget $Destination ([long]$length)}else{Assert-DiskBudget $Destination 0}
         $input=$response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
         $output=[IO.File]::Open($Destination,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
-        $buffer=[byte[]]::new(65536);$written=0L;$timer=[Diagnostics.Stopwatch]::StartNew()
+        $buffer=[byte[]]::new(65536);$written=0L
         while($true){
             if($timer.Elapsed.TotalSeconds -gt 180){throw [TimeoutException]::new('本次工具下载总时限已到，保留原环境。')}
             $timeout=[Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(30))
-            try{$count=$input.ReadAsync($buffer,0,$buffer.Length,$timeout.Token).GetAwaiter().GetResult()}catch [OperationCanceledException]{throw [TimeoutException]::new('本次工具下载流超时，保留原环境。')}finally{$timeout.Dispose()}
+            try {
+                $read=$input.ReadAsync($buffer,0,$buffer.Length,$timeout.Token)
+                while (!$read.IsCompleted) {
+                    Start-Sleep -Milliseconds 200
+                    $elapsed=[int][Math]::Floor($timer.Elapsed.TotalSeconds)
+                    if ($elapsed -ge $nextNotice -and !$read.IsCompleted) {
+                        Write-Host "依赖下载｜已用 ${elapsed}s，已写入 $written 字节"
+                        $nextNotice=$elapsed+5
+                    }
+                }
+                $count=$read.GetAwaiter().GetResult()
+            } catch [OperationCanceledException] {
+                throw [TimeoutException]::new('本次工具下载流超时，保留原环境。')
+            } finally { $timeout.Dispose() }
             if($count -le 0){break}
             Assert-DiskBudget $Destination $count
             $output.Write($buffer,0,$count);$written+=$count
+            $elapsed=[int][Math]::Floor($timer.Elapsed.TotalSeconds)
+            if ($elapsed -ge $nextNotice) {
+                Write-Host "依赖下载｜已用 ${elapsed}s，已写入 $written 字节"
+                $nextNotice=$elapsed+5
+            }
         }
         $output.Flush($true)
         if($null -ne $length -and $length -ge 0 -and $written -ne $length){throw '下载实际字节数与Content-Length不符，未执行工具。'}
+        Write-Host "依赖下载｜已接收 $written 字节，正在核对完整性。"
     }finally{if($output){$output.Dispose()};if($input){$input.Dispose()};if($response){$response.Dispose()};$client.Dispose()}
 }
 # Derive backup headroom from actual source and dump sizes, with room for tar/CMS/decrypt copies and metadata.
@@ -2418,6 +2581,7 @@ function Main {
             Initialize-HostChatState
         }
         Assert-StatePath;Assert-Owner
+        Assert-DeploymentSources
         if (!$hostChat) { Invoke-OptionalDatabaseReset deploy }
         Request-HostStop
         if ($hostChat) { Wait-RunFinalization 600 }

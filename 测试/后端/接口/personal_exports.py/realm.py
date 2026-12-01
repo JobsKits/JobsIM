@@ -259,7 +259,7 @@ def create(arguments):
                   "GOMAXPROCS": "2"})
     server = [environment["binary"], "--service=all", "--addr", "127.0.0.1:58443", "--internal-base-port", "59101",
               "--state-dir", environment["stateDir"], "--tls-cert", environment["tlsCert"], "--tls-key", environment["tlsKey"],
-              "--web-dir", str(REPOSITORY / "代码/项目代码/前端/Web/Dist")]
+              "--web-dir", str(REPOSITORY / "代码/项目代码/项目代码/Web/Dist")]
     environment["serverCommand"] = server
     environment["serverPID"] = start_process(server, run, run / "Run/server.log", child)
     private_json(seed, environment)

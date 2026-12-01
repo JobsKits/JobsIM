@@ -158,6 +158,47 @@ func TestUIContactDeletionNewRoundsAndPendingPG(t *testing.T) {
 	}
 }
 
+func TestUIContactListReturnsUniqueProfilesAfterMutualAddsPG(t *testing.T) {
+	f := newDeletionPG(t, 7)
+	directory := f.nodes["directory"]
+	peers := map[string]User{}
+	for _, nickname := range []string{"JobsGo", "JobsMe", "JobsOK"} {
+		peer, token := uiRegressionPeer(t, f)
+		peer.DisplayName = nickname
+		deletionExec(t, f.ctx, directory, `UPDATE directory.profiles SET display_name=$1 WHERE user_id=$2`, nickname, peer.ID)
+		peers[peer.ID] = peer
+		uiRegressionFriend(t, f, peer, token)
+
+		reverse := deletionBody(t, uiRegressionCall(directory, "GET", "/api/contacts", token, nil), 200)
+		items := reverse["items"].([]any)
+		if len(items) != 1 || items[0].(map[string]any)["id"] != f.user.ID || items[0].(map[string]any)["username"] != f.user.Username {
+			t.Fatal("reciprocal contacts did not return the original account's profile")
+		}
+		deletionBody(t, uiRegressionCall(directory, "DELETE", "/api/contacts/"+peer.ID, f.token, nil), 200)
+		request := deletionBody(t, uiRegressionCall(directory, "POST", "/api/contacts/requests", token, map[string]string{
+			"userId": f.user.ID, "requestId": newID(),
+		}), 200)
+		deletionBody(t, uiRegressionCall(directory, "POST", "/api/contacts/requests/"+request["id"].(string)+"/accept", f.token, map[string]any{}), 200)
+	}
+	for range 2 {
+		response := deletionBody(t, uiRegressionCall(directory, "GET", "/api/contacts", f.token, nil), 200)
+		items := response["items"].([]any)
+		if len(items) != len(peers) {
+			t.Fatalf("expected %d friends, got %d", len(peers), len(items))
+		}
+		seen := map[string]bool{}
+		for _, item := range items {
+			profile := item.(map[string]any)
+			id := profile["id"].(string)
+			peer, found := peers[id]
+			if !found || seen[id] || profile["username"] != peer.Username || profile["displayName"] != peer.DisplayName {
+				t.Fatal("contact list included a duplicate, blank or unrelated profile")
+			}
+			seen[id] = true
+		}
+	}
+}
+
 func TestUIBlockKeepsFriendGroupAndRejectsOldDirectGrantPG(t *testing.T) {
 	f := newDeletionPG(t, 7)
 	peer, token := uiRegressionPeer(t, f)

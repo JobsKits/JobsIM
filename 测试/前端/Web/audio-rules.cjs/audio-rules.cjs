@@ -1,7 +1,7 @@
 // Created by Jobs on 2026年11月17日，星期二.
 // Node 24 type stripping only: production rules, fake recorder ports, no browser or microphone.
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto"), assert = require("node:assert/strict"), { pathToFileURL } = require("node:url");
-const root = path.resolve(__dirname, "../../../.."), source = path.join(root, "代码/项目代码/前端/Web/Src"), report = process.env.JOBSIM_AUDIO_RULE_REPORT || path.join(root, "项目相关报告/测试/前端/Web/20261117-Web基础音频", "纯规则-" + Date.now());
+const root = path.resolve(__dirname, "../../../.."), source = path.join(root, "代码/项目代码/项目代码/Web/Src"), report = process.env.JOBSIM_AUDIO_RULE_REPORT || path.join(root, "项目相关报告/测试/前端/Web/20261117-Web基础音频", "纯规则-" + Date.now());
 if (fs.existsSync(report)) throw Error("Choose a new report directory");
 fs.mkdirSync(report, { recursive: true });
 const files = ["AudioRecorderController.ts", "PlaybackCheckpointProtocol.ts", "AudioMessageLabels.ts"].map(name => path.join(source, name)).concat(__filename);

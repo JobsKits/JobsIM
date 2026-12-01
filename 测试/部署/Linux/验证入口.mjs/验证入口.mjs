@@ -69,6 +69,21 @@ undeploy_select() { UNDEPLOY_CHOICE=cleanup; DATA_POLICY=wipe; }
 undeploy_confirm() { :; }
 `;
 const cases=[
+['web-source-prefers-moved-layout-and-rejects-invalid-current-tree',String.raw`
+  REPO="$WORK/Web 源码 $CASE"
+  legacy="$REPO/代码/项目代码/前端/Web"
+  current="$REPO/代码/项目代码/项目代码/Web"
+  mkdir -p "$legacy"
+  printf '{}\n' > "$legacy/package.json"
+  [[ "$(resolve_web_source)" == "$legacy" ]]
+  mkdir -p "$current"
+  if resolve_web_source; then exit 76; fi
+  printf '{}\n' > "$current/package.json"
+  [[ "$(resolve_web_source)" == "$current" ]]
+  mv "$current" "$current.original"
+  ln -s "$legacy" "$current"
+  if resolve_web_source; then exit 77; fi
+`],
 ['created-origin',String.raw`fresh; resource_ledger_validate; grep -F $'created\tdirectory' "$STATE/.Deployment/resources.tsv" >/dev/null`],
 ['legacy-preserved',String.raw`mkdir -p "$STATE/Application"; printf old > "$STATE/Application/data"; printf '%s\n%s\n' "$REPO" "$(id -u)" > "$STATE/owner"; set +e; undeploy_instance; code=$?; set -e; [[ "$code" == 2 && -f "$STATE/Application/data" ]]`],
 ['wipe-protected-journal-keys-source',String.raw`fresh; set +e; undeploy_instance; code=$?; set -e; [[ "$code" == 2 && ! -e "$STATE/MainDatabase" && ! -e "$STATE/Application/media" && -f "$STATE/JournalDatabase/data" && -f "$STATE/Secrets/journal.password" && -f "$STATE/owner" && -d "$REPO" ]]`],
@@ -114,6 +129,13 @@ RESET_FIXTURE
 `],
 ['reset-deploy-runs-before-deployment-writes',String.raw`
   TRACE="$WORK/reset-deploy-trace"
+  web="$REPO/代码/项目代码/项目代码/Web"
+  backend="$REPO/代码/项目代码/后端/Go"
+  website="$REPO/代码/项目官网"
+  mkdir -p "$web" "$backend/cmd/jobsimd" "$website"
+  for leaf in "$web/package.json" "$web/package-lock.json" "$backend/go.mod" "$backend/cmd/jobsimd/main.go" "$website/index.html"; do
+    printf 'isolated test fixture\n' > "$leaf"
+  done
   mkdir -p "$REPO/部署/公共组件/数据库数据归零"
   cat > "$REPO/部署/公共组件/数据库数据归零/reset-linux.sh" <<'RESET_FIXTURE'
 jobsim_reset_maybe() {
@@ -126,6 +148,14 @@ RESET_FIXTURE
   capture_resource_origin() { printf 'capture\n' >> "$TRACE"; }
   prepare_state() { printf 'prepare\n' >> "$TRACE"; return 47; }
   RESET_FIXTURE_STATUS=0
+  if run_instance; then exit 78; else [[ "$?" == 2 ]]; fi
+  [[ "$(cat "$TRACE")" == confirm && ! -e "$STATE" ]]
+  : > "$TRACE"
+  printf 'body {}' > "$website/style.css"
+  if run_instance; then exit 78; else [[ "$?" == 2 ]]; fi
+  [[ "$(cat "$TRACE")" == confirm && ! -e "$STATE" ]]
+  : > "$TRACE"
+  printf 'isolated test image\n' > "$website/signal-valley.webp"
   if run_instance; then exit 78; else [[ "$?" == 47 ]]; fi
   [[ "$(cat "$TRACE")" == $'confirm\nreset\ncapture\nprepare' ]]
   : > "$TRACE"
@@ -161,17 +191,70 @@ RESET_FIXTURE
   write_frontend_build_receipt
   grep -Fq '"mode":"online","url":"https://chat.example.test:443"' "$STATE/frontend-build.json"
   resource_ledger_validate
-  grep -Fxq '前端 HTTPS 地址：https://chat.example.test:443' "$LOG_FILE"
+  grep -Fxq 'JobsIM HTTPS 网关：https://chat.example.test:443' "$LOG_FILE"
   ! grep -Fq $'\033' "$LOG_FILE"
   release_lock
+`],
+['frontend-entry-probes-complete-before-printing',String.raw`
+  PUBLIC_URL=https://example.test; LOCAL_ACCESS=lan
+  output="$WORK/web-routes-$CASE"
+  route_trace="$output.trace"
+  local_api_json() {
+    [[ "$2" == 5 && "$3" == --output && "$4" == /dev/null &&
+       "$5" == --write-out && "$6" == '%{http_code}' ]] || return 71
+    printf '%s\n' "$1" >> "$route_trace"
+    if [[ "$1" == /website/signal-valley.webp && "$FAIL_WEB" == 1 ]]; then printf 302; else printf 200; fi
+  }
+  FAIL_WEB=1
+  if show_im_web_entries > "$output"; then exit 72; else [[ "$?" == 2 ]]; fi
+  [[ ! -s "$output" && "$(cat "$route_trace")" == $'/\n/admin/\n/website/\n/website/signal-valley.webp' ]]
+  : > "$route_trace"
+  FAIL_WEB=0
+  show_im_web_entries > "$output"
+  [[ "$(cat "$route_trace")" == $'/\n/admin/\n/website/\n/website/signal-valley.webp' ]]
+  grep -Fxq '前端 Web：https://example.test/' "$output"
+  grep -Fxq '后端管理：https://example.test/admin/' "$output"
+  grep -Fxq '项目官网：https://example.test/website/' "$output"
+`],
+['desktop-website-requires-default-https-trust',String.raw`
+  DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_URL=https://192.168.50.7:9443
+  export CURL_CA_BUNDLE="$STATE/TLS/ca.crt" SSL_CERT_FILE="$STATE/TLS/ca.crt" SSL_CERT_DIR="$STATE/TLS"
+  output="$WORK/website-trust-$CASE"; OPENSSL=fixture_openssl
+  fixture_openssl() { printf 'sha256 Fingerprint=TEST:FINGERPRINT\n'; }
+  curl() {
+    if env | grep -Eq '^(CURL_CA_BUNDLE|SSL_CERT_FILE|SSL_CERT_DIR)='; then return 71; fi
+    [[ "$1" == --disable && "$2" == --proto && "$3" == '=https' ]] || return 71
+    [[ " $* " != *' --cacert '* && " $* " != *' --insecure '* && " $* " != *' --resolve '* && " $* " != *' --location '* ]] || return 72
+    [[ "$*:" == *"--noproxy * -- $PUBLIC_URL/website/:" ]] || return 73
+    [[ "$probe_status" != untrusted ]] || return 60
+    printf '%s' "$probe_status"
+  }
+  xdg-open() { printf '%s\n' "$1" >> "$output.opened"; }
+  probe_status=untrusted
+  open_im_web_entry /website/ > "$output"
+  [[ ! -e "$output.opened" ]]
+  grep -Fq '官网尚未通过本机 HTTPS 信任检查' "$output"
+  grep -Fq "公开根证书：$STATE/TLS/ca.crt" "$output"
+  grep -Fq '公开 CA SHA256：TEST:FINGERPRINT' "$output"
+  probe_status=302
+  open_im_web_entry /website/ > "$output"
+  [[ ! -e "$output.opened" ]]
+  probe_status=200
+  open_im_web_entry /website/
+  [[ "$(cat "$output.opened")" == "$PUBLIC_URL/website/" ]]
+  PUBLIC_URL=http://192.168.50.7:9443
+  open_im_web_entry /website/ > "$output"
+  (( $(wc -l < "$output.opened") == 1 ))
 `],
 ['local-loopback-does-not-build-or-offer-qr',String.raw`
   DEPLOY_MODE=local; LOCAL_ACCESS=local; PUBLIC_URL=https://127.0.0.1:9443
   RUN_DIR="$WORK/run-$CASE"; mkdir "$RUN_DIR"; QR_PAGE=stale; QR_DIR=''; QR_BINARY=''
-  GO_TOOL=/nonexistent-go; FZF_BIN=/usr/bin/false
+  GO_TOOL=/nonexistent-go; FZF_BIN=fixture_selector
+  fixture_selector() { printf '%s\n' $'stop\t停止本轮部署'; }
   prepare_access_qr > "$RUN_DIR/output"; browser_menu_loop
   [[ ! -s "$RUN_DIR/output" && -z "$QR_PAGE" && ! -e "$RUN_DIR/AccessQR" ]]
   grep -q '^open' "$RUN_DIR/menu-options"; ! grep -q '^qr' "$RUN_DIR/menu-options"
+  grep -Fxq stop "$RUN_DIR/menu-request"
 `],
 ['explicit-lan-ip-must-be-active-private',String.raw`
   DEPLOY_MODE=local; LOCAL_ACCESS=lan
@@ -195,7 +278,7 @@ RESET_FIXTURE
     esac
   }
   write_instance_reference() { :; }
-  FZF_BIN=fixture_selector; fixture_selector() { printf '%s\n' "$@" > "$RUN_DIR/menu-arguments"; return 1; }
+  FZF_BIN=fixture_selector; fixture_selector() { printf '%s\n' "$@" > "$RUN_DIR/menu-arguments"; printf '%s\n' stop; }
   printf 'previous receipt' > "$STATE/connection.json"
   previous_id="$(resource_identity "$STATE/connection.json")"
   for route in lan quick server local; do
@@ -255,7 +338,10 @@ FAKE
     DEPLOY_MODE=local; LOCAL_ACCESS="$route"; PUBLIC_HOST=127.0.0.1
     if [[ "$route" == server ]]; then DEPLOY_MODE=server; fi
     if [[ "$route" == lan || "$route" == quick ]]; then PUBLIC_HOST=192.168.50.77; fi
+    # macOS Bash 3.2 rejects empty arrays under nounset; the target Linux shell is Bash 4+.
+    if (( BASH_VERSINFO[0] < 4 )); then set +u; fi
     start_backend_for_url "https://$PUBLIC_HOST:9443"
+    set -u
     if [[ "$route" == lan ]]; then
       grep -Fxq "$RUN_DIR/phone-connection.json" "$FIXTURE_ENVIRONMENT"
       [[ ! -e "$RUN_DIR/phone-connection.json" ]]
@@ -350,6 +436,7 @@ start_backend_for_url() { [[ "$1" == https://192.168.50.7:9443 ]] || return 88; 
 write_connection() { printf '{"url":"%s"}\n' "$PUBLIC_URL" > "$STATE/connection.json"; }; prepare_access_qr() { printf 'local-qr\n' >> "$TRACE"; }
 stop_parent_guardian() { :; }; start_parent_guardian() { printf 'guardian\n' >> "$TRACE"; }
 stop_nats() { return 89; }; stop_clusters() { return 89; }
+local_api_json() { if [[ "$1" != /api/health ]]; then printf 200; fi; }
 `;
 cases.push(['cloudflare-accepts-the-alternate-tcp-edge',String.raw`
 NC=fixture_nc
@@ -361,7 +448,7 @@ if cloudflare_network_ready; then exit 67; fi
 `]);
 cases.push(['quick-failure-keeps-local',accessFixture+String.raw`
 LOCAL_ACCESS=lan; PUBLIC_URL=https://192.168.50.7:9443
-local_api_json(){ return 0; }; confirm_enter(){ return 0; }; prepare_quick_tool(){ return 0; }
+confirm_enter(){ return 0; }; prepare_quick_tool(){ return 0; }
 cloudflare_network_ready(){ print 'fixture network not ready'; return 72; }
 start_quick_tunnel(){ printf 'unexpected launch\n' >> "$TRACE"; return 71; }
 attempt_quick_access

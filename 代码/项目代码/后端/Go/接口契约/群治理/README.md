@@ -1,6 +1,6 @@
 # 群治理、邀请与原操作结果
 
-![JobsIM](../../../../前端/Web/Public/Logo.svg)
+![JobsIM](../../../../项目代码/Web/Public/Logo.svg)
 
 [toc]
 
@@ -8,7 +8,9 @@
 
 ## 一、原权限快照
 
-`GET /api/conversations/{id}/governance`返回`{version,membershipGeneration,roleGeneration,role,state,readOnly,policy:{version,muteAll,slowSeconds,maxMembers},mutedUntil,canRecover}`。所有版本／代际都是精确十进制字符串。默认全员禁言关闭、普通成员发言间隔0秒、容量200；管理员／群主免全员禁言和慢速，单人禁言独立检查。
+`GET /api/conversations/{id}/governance`返回`{version,membershipGeneration,roleGeneration,role,state,readOnly,policy:{version,muteAll,slowSeconds,maxMembers,renamePermission,invitePermission},mutedUntil,canRecover}`。所有版本／代际都是精确十进制字符串。默认全员禁言关闭、普通成员发言间隔0秒、容量200；管理员／群主免全员禁言和慢速，单人禁言独立检查。
+
+改名默认开放给成员，联系人邀请默认由群主发起。权限取值为 `members`（所有成员）、`admins`（群主与管理员）或 `owner`（群主）。群返回 `memberCount` 和最终显示名。空群名显示「群聊（n）」，n 为实际有效成员数，并返回 `usesDefaultTitle: true`。自定义名称和成员人数独立更新。
 
 用户确认之前取得所见快照。新写携原`version/membershipGeneration/roleGeneration`；目标写另携原`targetMembershipGeneration/targetRoleGeneration`。服务端在同一事务锁群和actor行后逐项比较，退重入、角色ABA或群变化返回`409 GROUP_PERMISSION_CHANGED`／`GROUP_TARGET_CHANGED`，不能自动换新资格重发。
 
@@ -19,6 +21,7 @@
 | action | 其它字段／授权 |
 | --- | --- |
 | `settings` | `muteAll:boolean,slowSeconds:0..3600,maxMembers:2..10000`；仅群主，容量不得低于当前成员数 |
+| `permissions` | `renamePermission?` 或 `invitePermission?`，至少填写一项。群主可设置两项，管理员可设置改名权限。恢复重放仅收紧权限 |
 | `mute` | `targetId,targetMembershipGeneration,targetRoleGeneration,mutedUntil`；空字符串解除，未来绝对截止最多一年；管理员不能操作群主或同级管理员 |
 | `role` | 同一目标三元组＋`role:admin\|member`；仅群主 |
 | `transfer` | 同一目标三元组；仅群主，当前有效继任者。旧PATCH ownerId入口已关闭 |
@@ -45,6 +48,8 @@
 分享格式统一为`JobsIM-Invite-1:<标准base64的UTF-8 JSON>`，JSON仅`{deploymentId,conversationId,inviteId,token}`。token只RAM／用户明确复制；客户端只持久入群nonce和inviteId，不保存token或其无钥hash。冷启动若需要首次重试，必须重新输入同一code并核实例／群／invite一致，原nonce不变。
 
 ## 四、分页与公开资料
+
+`PATCH /api/conversations/{id}` 按当前改名权限校验，空名称可恢复默认显示。`POST .../members` 按当前联系人邀请权限校验，定向邀请需继续遵从对方确认设置并在接受时复核原邀请人资格。`DELETE .../members/{userId}` 使用目标原成员代际。群主可以移除其他成员，管理员可以移除普通成员，群成员可显式退出。群主退出前须完成转让。
 
 `GET .../members`、`.../invites`、`.../join-requests`支持`limit=1..100&after=<原UUID>`，返回`{items,nextCursor}`；空游标表示结束。成员返回当前role和精确成员／角色代际。邀请列表中的token只供当前manager显式分享，不能持久化或当成已批准本地存储资格。
 

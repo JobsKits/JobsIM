@@ -81,10 +81,11 @@ final class IMMessageListUITests: XCTestCase {
         XCTAssertEqual(message.frame.midY, messagePosition, accuracy: 3)
     }
 
-    func testEmptyChatPlaceholderFollowsVisibleMessages() {
+    func testEmptyChatKeepsComposerWithoutTimelinePlaceholder() {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "dark"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
         app.launch()
         defer { app.terminate() }
 
@@ -98,9 +99,8 @@ final class IMMessageListUITests: XCTestCase {
         let input = app.textFields["写一条消息…"]
         let empty = app.buttons["empty.state"]
         XCTAssertTrue(input.waitForExistence(timeout: 5))
-        XCTAssertTrue(empty.isHittable)
-        empty.tap()
-        XCTAssertTrue(empty.isHittable)
+        XCTAssertTrue(input.isHittable)
+        XCTAssertFalse(empty.exists)
 
         let text = "Empty chat " + UUID().uuidString.prefix(8)
         input.tap()
@@ -108,7 +108,7 @@ final class IMMessageListUITests: XCTestCase {
         app.buttons["chat.send"].tap()
         let message = app.staticTexts[text]
         XCTAssertTrue(message.waitForExistence(timeout: 5))
-        XCTAssertTrue(empty.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(empty.exists)
 
         message.press(forDuration: 1)
         let delete = app.buttons["删除"].firstMatch
@@ -116,7 +116,8 @@ final class IMMessageListUITests: XCTestCase {
         delete.tap()
         app.alerts.buttons["删除"].tap()
         XCTAssertTrue(message.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        XCTAssertTrue(input.isHittable)
+        XCTAssertFalse(empty.exists)
     }
 
     func testSavedPaginationAndExactSearchSource() {
@@ -219,6 +220,21 @@ final class IMMessageListUITests: XCTestCase {
         input.typeText("Native structured UI mention")
         app.buttons["Send"].tap()
         XCTAssertTrue(app.staticTexts["Native structured UI mention"].waitForExistence(timeout: 10))
+        input.tap()
+        input.typeText("@")
+        let suggestions = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "chat.mention."))
+        let suggestion = suggestions.firstMatch
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 10))
+        XCTAssertEqual(suggestions.count, 1)
+        XCTAssertTrue(suggestion.label.hasPrefix("Native mention peer"))
+        XCTAssertLessThan(suggestion.frame.maxY, input.frame.minY)
+        suggestion.tap()
+        XCTAssertTrue((input.value as? String)?.hasPrefix("@") == true)
+        XCTAssertTrue(suggestion.waitForNonExistence(timeout: 5))
+        input.typeText("Native inline UI mention")
+        app.buttons["Send"].tap()
+        let inline = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Native inline UI mention"))
+        XCTAssertTrue(inline.firstMatch.waitForExistence(timeout: 10))
         app.buttons["Mention"].tap()
         app.buttons["Mention all members"].tap()
         input.tap()

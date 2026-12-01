@@ -187,7 +187,7 @@ async function captureVerified(request) {
     viewport: { width: 1440, height: 960 },
   });
   // The isolated API fixture has no WebDir; serve the actual built files at the same HTTPS origin.
-  const dist = path.resolve(__dirname, "../../../../代码/项目代码/前端/Web/Dist");
+  const dist = path.resolve(__dirname, "../../../../代码/项目代码/项目代码/Web/Dist");
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== server || url.pathname.startsWith("/api/"))

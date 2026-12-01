@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func pairKey(a, b string) string { v := []string{a, b}; sort.Strings(v); return strings.Join(v, ":") }
@@ -305,6 +306,11 @@ func (a *App) contactRequest(w http.ResponseWriter, r *http.Request) error {
 	if e = decode(r, &q); e != nil {
 		return e
 	}
+	var target pgtype.UUID
+	if e = target.Scan(q.UserID); e != nil || !target.Valid {
+		return fail(400, "INVALID_CONTACT_USER", "A valid contact user ID is required")
+	}
+	q.UserID = target.String()
 	if u.ID == q.UserID {
 		return fail(400, "SELF_CONTACT", "Cannot add yourself")
 	}

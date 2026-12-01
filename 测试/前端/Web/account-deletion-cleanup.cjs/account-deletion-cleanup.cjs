@@ -6,7 +6,7 @@ const { pathToFileURL } = require("node:url");
 
 async function main() {
   const root = path.resolve(__dirname, "../../../..");
-  const inputs = ["代码/项目代码/前端/Web/Src/AccountDeletionCleanup.ts", "代码/项目代码/前端/Web/Src/AccountDeletionStore.ts", "代码/项目代码/前端/Web/Src/storage.ts", path.relative(root, __filename)];
+  const inputs = ["代码/项目代码/项目代码/Web/Src/AccountDeletionCleanup.ts", "代码/项目代码/项目代码/Web/Src/AccountDeletionStore.ts", "代码/项目代码/项目代码/Web/Src/storage.ts", path.relative(root, __filename)];
   const hashes = () => Object.fromEntries(inputs.map(file => [file, crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex")]));
   const before = hashes(), checks = [];
   const { completedErasureScope, completedErasureKey, completedErasureKeyForNamespace } = await import(pathToFileURL(path.join(root, inputs[0])).href);

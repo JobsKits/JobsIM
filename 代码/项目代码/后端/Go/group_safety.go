@@ -14,6 +14,7 @@ func groupJournalKinds() map[string][]string {
 	fields := func(extra ...string) []string { return append(append([]string{}, base...), extra...) }
 	return map[string][]string{
 		"conversation.group_policy":          fields("groupMuteAll", "groupSlowSeconds", "groupMaxMembers"),
+		"conversation.group_permissions":     fields("groupRenamePermission", "groupInvitePermission"),
 		"conversation.group_member":          fields("targetId", "membershipGeneration", "groupRoleGeneration", "groupRole", "groupMutedUntil"),
 		"conversation.group_dissolve":        fields(),
 		"conversation.group_transfer":        fields("ownerId", "targetId", "membershipGeneration"),
@@ -30,6 +31,8 @@ func validateGroupJournalField(field string, raw any) (bool, error) {
 	switch field {
 	case "groupMuteAll":
 		valid = ok && (value == "true" || value == "false")
+	case "groupRenamePermission", "groupInvitePermission":
+		valid = ok && (value == "" || validGroupPermission(value))
 	case "groupSlowSeconds", "groupMaxMembers", "groupInviteUses":
 		n, e := strconv.Atoi(value)
 		valid = ok && e == nil && strconv.Itoa(n) == value
@@ -76,6 +79,18 @@ func ReplayGroupSafety(ctx context.Context, business *pgx.Conn, q journalRecord)
 		_, err = tx.Exec(ctx, `DELETE FROM conversation.governance_grants WHERE user_id=$1`, text("userId"))
 	case "conversation.group_policy":
 		_, err = tx.Exec(ctx, `INSERT INTO conversation.group_settings(conversation_id,policy_version,mute_all,slow_seconds,max_members) SELECT id,$2,$3,$4,$5 FROM conversation.conversations WHERE id=$1 ON CONFLICT(conversation_id) DO UPDATE SET policy_version=GREATEST(conversation.group_settings.policy_version,EXCLUDED.policy_version),mute_all=conversation.group_settings.mute_all OR EXCLUDED.mute_all,slow_seconds=GREATEST(conversation.group_settings.slow_seconds,EXCLUDED.slow_seconds),max_members=LEAST(conversation.group_settings.max_members,EXCLUDED.max_members)`, text("conversationId"), text("version"), text("groupMuteAll"), text("groupSlowSeconds"), text("groupMaxMembers"))
+	case "conversation.group_permissions":
+		_, err = tx.Exec(ctx, `INSERT INTO conversation.group_settings(conversation_id,rename_permission)
+			SELECT id,COALESCE(NULLIF($2,''),'members') FROM conversation.conversations WHERE id=$1
+			ON CONFLICT(conversation_id) DO UPDATE SET
+				rename_permission=CASE
+					WHEN $2='owner' THEN 'owner'
+					WHEN $2='admins' AND group_settings.rename_permission='members' THEN 'admins'
+					ELSE group_settings.rename_permission END,
+				invite_permission=CASE
+					WHEN $3='owner' THEN 'owner'
+					WHEN $3='admins' AND group_settings.invite_permission='members' THEN 'admins'
+					ELSE group_settings.invite_permission END`, text("conversationId"), text("groupRenamePermission"), text("groupInvitePermission"))
 	case "conversation.group_member":
 		_, err = tx.Exec(ctx, `UPDATE conversation.members SET role=CASE WHEN $4='member' THEN 'member' ELSE role END,role_generation=GREATEST(role_generation,$5::bigint) WHERE conversation_id=$1 AND user_id=$2 AND membership_generation=$3::bigint AND role<>'owner'`, text("conversationId"), text("targetId"), text("membershipGeneration"), text("groupRole"), text("groupRoleGeneration"))
 		if err == nil && text("groupMutedUntil") != "" {

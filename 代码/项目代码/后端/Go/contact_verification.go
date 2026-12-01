@@ -1,6 +1,9 @@
 package jobsim
 
 import (
+	"bytes"
+	"encoding/base64"
+	"image/jpeg"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,8 +16,15 @@ import (
 const contactVerificationPurpose = "contact_verification"
 const contactVerificationUploadPath = "/api/media/contact-verification"
 const contactVerificationAttachmentLimit = 9
+const contactVerificationPosterLimit = 128 << 10
+const contactVerificationPosterDimension = 360
 
 func init() {
+	migrations["media"] += `
+CREATE TABLE IF NOT EXISTS media.contact_verification_posters(
+ object_id uuid PRIMARY KEY REFERENCES media.objects(id) ON DELETE CASCADE,
+ jpeg bytea NOT NULL CHECK(octet_length(jpeg) BETWEEN 1 AND 131072)
+);`
 	migrations["directory"] += `
 ALTER TABLE directory.contact_requests ADD COLUMN IF NOT EXISTS verification_text text NOT NULL DEFAULT '';
 ALTER TABLE directory.contact_requests ADD COLUMN IF NOT EXISTS verification_attachment uuid;
@@ -72,9 +82,6 @@ func (v contactVerificationInput) contents() (string, []string, error) {
 	text := ""
 	if v.Text != nil {
 		text = strings.TrimSpace(*v.Text)
-		if text == "" && len(normalized) == 0 {
-			return "", nil, fail(400, "CONTACT_VERIFICATION_REQUIRED", "Add a message, photo, or video")
-		}
 	}
 	if utf8.RuneCountInString(text) > 500 || strings.ContainsRune(text, 0) {
 		return "", nil, fail(400, "CONTACT_VERIFICATION_INVALID", "Use up to 500 characters")
@@ -86,7 +93,13 @@ func (a *App) contactVerificationMediaRoutes(h func(string, func(http.ResponseWr
 	h("POST "+contactVerificationUploadPath, func(w http.ResponseWriter, r *http.Request) error {
 		return a.uploadForPurpose(w, r, contactVerificationPurpose)
 	})
-	h("GET "+contactVerificationUploadPath+"/{id}", a.downloadContactVerification)
+	h("GET "+contactVerificationUploadPath+"/{id}", func(w http.ResponseWriter, r *http.Request) error {
+		return a.downloadContactVerification(w, r, false)
+	})
+	h("GET "+contactVerificationUploadPath+"/{id}/poster", func(w http.ResponseWriter, r *http.Request) error {
+		return a.downloadContactVerification(w, r, true)
+	})
+	h("PUT "+contactVerificationUploadPath+"/{id}/poster", a.saveContactVerificationPoster)
 	h("POST /internal/contact-verification/object", internal(a.contactVerificationObject))
 }
 
@@ -160,7 +173,60 @@ func (a *App) contactVerificationAccess(w http.ResponseWriter, r *http.Request) 
 	return nil
 }
 
-func (a *App) downloadContactVerification(w http.ResponseWriter, r *http.Request) error {
+func (a *App) saveContactVerificationPoster(w http.ResponseWriter, r *http.Request) error {
+	u, err := a.current(r)
+	if err != nil {
+		return err
+	}
+	id := r.PathValue("id")
+	if !validAssetID(id) {
+		return fail(404, "CONTACT_VERIFICATION_UNAVAILABLE", "Verification media unavailable")
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, int64(base64.StdEncoding.EncodedLen(contactVerificationPosterLimit)+128))
+	var q struct {
+		JPEG string `json:"jpeg"`
+	}
+	if err = decode(r, &q); err != nil {
+		return err
+	}
+	poster, err := decodeContactVerificationPoster(q.JPEG)
+	if err != nil {
+		return err
+	}
+	tag, err := a.DB.Exec(r.Context(), `INSERT INTO media.contact_verification_posters(object_id,jpeg)
+		SELECT o.id,$3 FROM media.objects o WHERE o.id=$1 AND o.owner_id=$2
+		AND o.purpose=$4 AND o.message_id IS NULL AND o.content_type LIKE 'video/%'
+		AND NOT EXISTS(SELECT 1 FROM media.account_erasure_floors f WHERE f.user_id=o.owner_id)
+		ON CONFLICT(object_id) DO UPDATE SET jpeg=media.contact_verification_posters.jpeg`,
+		id, u.ID, poster, contactVerificationPurpose)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return fail(404, "CONTACT_VERIFICATION_UNAVAILABLE", "Verification media unavailable")
+	}
+	respond(w, 200, map[string]bool{"stored": true})
+	return nil
+}
+
+func decodeContactVerificationPoster(encoded string) ([]byte, error) {
+	invalid := fail(400, "CONTACT_VERIFICATION_POSTER_INVALID", "Use a JPEG video poster no larger than 360 pixels or 128 KiB")
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(data) > contactVerificationPosterLimit ||
+		len(data) < 4 || !bytes.HasSuffix(data, []byte{0xff, 0xd9}) {
+		return nil, invalid
+	}
+	config, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	if err != nil || config.Width > contactVerificationPosterDimension || config.Height > contactVerificationPosterDimension {
+		return nil, invalid
+	}
+	if _, err = jpeg.Decode(bytes.NewReader(data)); err != nil {
+		return nil, invalid
+	}
+	return data, nil
+}
+
+func (a *App) downloadContactVerification(w http.ResponseWriter, r *http.Request, poster bool) error {
 	u, err := a.current(r)
 	if err != nil {
 		return err
@@ -185,6 +251,19 @@ func (a *App) downloadContactVerification(w http.ResponseWriter, r *http.Request
 	}
 	if err = a.requireMediaOwnerReadable(r.Context(), id); err != nil {
 		return err
+	}
+	if poster {
+		var data []byte
+		err = a.DB.QueryRow(r.Context(), `SELECT jpeg FROM media.contact_verification_posters WHERE object_id=$1`, id).Scan(&data)
+		if err == pgx.ErrNoRows {
+			return fail(404, "CONTACT_VERIFICATION_POSTER_UNAVAILABLE", "Video poster unavailable")
+		}
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Cache-Control", "private,no-store")
+		respond(w, 200, map[string]string{"jpeg": base64.StdEncoding.EncodeToString(data)})
+		return nil
 	}
 	return a.servePrivateMedia(w, r, id, name, ct, key, "")
 }

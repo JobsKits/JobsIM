@@ -30,6 +30,105 @@ final class IMMessageListTests: XCTestCase {
         XCTAssertNil(home.gk_navLeftBarButtonItem)
     }
 
+    func testConversationListShowsActualPreviewsAndClearsReusedPresence() {
+        let cell = IMConversationCell(style: .default, reuseIdentifier: IMConversationCell.messageListReuseIdentifier)
+        let direct: IMJSON = .object([
+            "id": .string("friend-thread"), "kind": .string("direct"),
+            "title": .string("Friend"), "username": .string("friend"),
+        ])
+        cell.configure(direct)
+        XCTAssertEqual(cell.accessibilityLabel, "Friend")
+
+        cell.configure(direct.setting("lastMessage", .string("direct")))
+        XCTAssertEqual(cell.accessibilityLabel, "Friend, direct")
+        cell.setContactPresence(false)
+        XCTAssertEqual(cell.accessibilityValue, IMPresence.title(false))
+        cell.prepareForReuse()
+        XCTAssertNil(cell.accessibilityValue)
+
+        let personal: IMJSON = .object(["signature": .string("My signature")])
+        cell.configure(direct.setting("kind", .string("self")), avatarProfile: personal)
+        XCTAssertEqual(cell.accessibilityLabel, "Friend, My signature")
+    }
+
+    func testGroupMentionPrefixColorsOnlyTheNoticeAndKeepsLatestPreview() throws {
+        let cell = IMConversationCell(style: .default, reuseIdentifier: IMConversationCell.messageListReuseIdentifier)
+        let message = "Latest group message"
+        let prefix = "[" + IMStrings.text("conversationListMentionPrefix") + "]"
+        let group: IMJSON = .object([
+            "id": .string("group-thread"), "kind": .string("group"),
+            "title": .string("Group"), "lastMessage": .string(message),
+        ])
+        cell.configure(group.setting("hasUnreadMention", .bool(true)), draft: "Unsent draft")
+        XCTAssertEqual(cell.accessibilityLabel, "Group, " + prefix + " " + message)
+
+        func labels(in view: UIView) -> [UILabel] {
+            return (view as? UILabel).map { [$0] } ?? view.subviews.flatMap { labels(in: $0) }
+        }
+        let label = try XCTUnwrap(labels(in: cell).first { $0.text == prefix + " " + message })
+        let preview = try XCTUnwrap(label.attributedText)
+        let noticeColor = preview.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
+        let messageColor = preview.attribute(.foregroundColor, at: prefix.utf16.count + 1, effectiveRange: nil) as? UIColor
+        XCTAssertEqual(noticeColor, UIColor.systemRed)
+        XCTAssertEqual(messageColor, IMUI.secondary)
+
+        cell.configure(group)
+        XCTAssertEqual(cell.accessibilityLabel, "Group, " + message)
+    }
+
+    func testLegacyGroupTitleUsesCurrentMemberCountAndHonorsExplicitNames() {
+        let legacy: IMJSON = .object([
+            "id": .string("legacy-group"), "kind": .string("group"), "title": .string("群聊"),
+            "memberIds": .array(["owner", "friend-a", "friend-b", "friend-b", ""].map(IMJSON.string)),
+        ])
+        let groupName = IMStrings.text("groupChats")
+        XCTAssertEqual(legacy.groupDisplayTitle, groupName + "（3）")
+        XCTAssertEqual(IMChatVC.displayTitle(conversation: legacy, members: [], currentUserID: "owner"),
+                       groupName + "（3）")
+
+        let updated = legacy.setting("usesDefaultTitle", .bool(true)).setting("memberCount", .number(42))
+        XCTAssertEqual(updated.groupDisplayTitle, groupName + "（42）")
+        XCTAssertEqual(updated.setting("memberCount", .number(1)).groupDisplayTitle, groupName + "（1）")
+
+        let explicit = updated.setting("usesDefaultTitle", .bool(false))
+        XCTAssertEqual(explicit.groupDisplayTitle, "群聊")
+        XCTAssertEqual(explicit.setting("title", .string("Family")).groupDisplayTitle, "Family")
+        XCTAssertNil(legacy.setting("kind", .string("direct")).groupDisplayTitle)
+    }
+
+    func testComposerMentionQueryFollowsUnicodeCaretAndRejectsCompletedTokens() throws {
+        let prefix = "👋 @jo"
+        let text = prefix + " more"
+        let query = try XCTUnwrap(IMChatMentionDraft.query(in: text, caret: prefix.utf16.count))
+        XCTAssertEqual(query.keyword, "jo")
+        XCTAssertEqual(String(text[query.range]), "@jo")
+        XCTAssertNil(IMChatMentionDraft.query(in: text, caret: text.utf16.count))
+        let wide = "你好＠"
+        XCTAssertEqual(IMChatMentionDraft.query(in: wide, caret: wide.utf16.count)?.keyword, "")
+        XCTAssertNotNil(IMChatMentionDraft.restoreLegacy(userID: "member", token: "@jobs", in: "Hi @jobs, can you look?"))
+        XCTAssertNil(IMChatMentionDraft.restoreLegacy(userID: "member", token: "@jobs", in: "Hi @jobs_2"))
+        XCTAssertNil(IMChatMentionDraft.restoreLegacy(userID: "member", token: "@jobs", in: "@jobs @jobs"))
+    }
+
+    func testComposerMentionTracksOnlyTheSelectedOccurrenceDuringEdits() {
+        let first = "👋 @jobs "
+        let token = "@jobs"
+        let occurrence = IMChatMentionDraft.Occurrence(userID: "member", token: token, location: first.utf16.count)
+        let text = first + token
+        XCTAssertTrue(occurrence.isValid(in: text))
+        XCTAssertFalse(occurrence.isValid(in: text + "_2"))
+        XCTAssertTrue(IMChatMentionDraft.afterEdit([occurrence], replacing: occurrence.range, with: "").isEmpty)
+        XCTAssertTrue(IMChatMentionDraft.afterEdit([occurrence], replacing: occurrence.range, with: token).isEmpty)
+
+        let editingBeforeMention = NSRange(location: 0, length: 2)
+        let shifted = IMChatMentionDraft.afterEdit([occurrence], replacing: editingBeforeMention, with: "Hi")
+        XCTAssertEqual(shifted, [occurrence])
+        let deleteLeadingText = NSRange(location: 0, length: first.utf16.count)
+        let retained = IMChatMentionDraft.afterEdit([occurrence], replacing: deleteLeadingText, with: "")
+        XCTAssertEqual(retained.first?.location, 0)
+        XCTAssertTrue(retained.first?.isValid(in: token) == true)
+    }
+
     func testJobsNavigationRejectsASecondPushFromTheOriginalScreen() {
         let home = IMConversationsVC()
         let navigation = UINavigationController.make(home)

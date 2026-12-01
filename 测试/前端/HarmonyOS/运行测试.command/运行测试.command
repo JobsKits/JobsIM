@@ -7,7 +7,7 @@ initialize() {
     SCRIPT_DIR="${${(%):-%x}:A:h}"
     PROJECT_ROOT="${SCRIPT_DIR}/../../../.."
     PROJECT_ROOT="${PROJECT_ROOT:A}"
-    HARMONY_PROJECT="${PROJECT_ROOT}/代码/项目代码/前端/HarmonyOS"
+    HARMONY_PROJECT="${PROJECT_ROOT}/代码/项目代码/项目代码/HarmonyOS"
     REPORT_DIR="${JOBS_IM_HARMONY_REPORT_DIR:-${PROJECT_ROOT}/项目相关报告/测试/前端/HarmonyOS/$(date +%Y%m%d-%H%M%S)-$$}"
     REPORT_DIR="${REPORT_DIR:A}"
     mkdir -p "$REPORT_DIR"
@@ -81,7 +81,7 @@ function walk(dir){
     const original=fs.readFileSync(file);
     let current=original;
     if(file.includes('/ohosTest/')&&file.endsWith('.ets')){
-      current=Buffer.from(original.toString().replaceAll('../../../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/','../../../main/ets/'));
+      current=Buffer.from(original.toString().replaceAll('../../../../../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/','../../../main/ets/'));
       if(!original.equals(current))fs.writeFileSync(file,current);
     }
     manifest.push({file:path.relative(root,file),sourceSha256:crypto.createHash('sha256').update(original).digest('hex'),buildSha256:crypto.createHash('sha256').update(current).digest('hex')});

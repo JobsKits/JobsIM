@@ -2,10 +2,10 @@
 // Actual Chrome/React/IndexedDB/Web Locks; every HTTP, identity and file is an isolated fixture.
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os"), crypto = require("node:crypto"), assert = require("node:assert/strict"), { pathToFileURL } = require("node:url");
 const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright");
-const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/前端/Web"), out = process.env.JOBSIM_ATTACHMENT_BROWSER_REPORT || path.join(root, "项目相关报告/测试/前端/Web/20261117-附件耐久发送", "浏览器-" + Date.now());
+const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/项目代码/Web"), out = process.env.JOBSIM_ATTACHMENT_BROWSER_REPORT || path.join(root, "项目相关报告/测试/前端/Web/20261117-附件耐久发送", "浏览器-" + Date.now());
 const free = () => { const s = fs.statfsSync(root); return Number(s.bavail) * Number(s.bsize); };
 if (free() < 4 * 1024 ** 3) throw Error("4GiB disk gate"); if (fs.existsSync(out)) throw Error("Choose a new report directory"); fs.mkdirSync(out, { recursive: true });
-const sources = fs.readdirSync(path.join(web, "Src")).filter(name => /\.(ts|tsx|css)$/.test(name)).map(name => "代码/项目代码/前端/Web/Src/" + name).concat(path.relative(root, __filename));
+const sources = fs.readdirSync(path.join(web, "Src")).filter(name => /\.(ts|tsx|css)$/.test(name)).map(name => "代码/项目代码/项目代码/Web/Src/" + name).concat(path.relative(root, __filename));
 const hashes = () => Object.fromEntries(sources.map(file => [file, crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex")]));
 const before = hashes(), checks = [], startedAt = new Date().toISOString();
 const pageErrors = [];

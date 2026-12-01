@@ -113,6 +113,40 @@ func TestGroupSlowRateSameTransactionRollbackAndParallelUserPG(t *testing.T) {
 	if e=a.enforceGroupRate(ctx,tx,meta,newID(),id);e!=nil { t.Fatal("one user rate blocked another user") }
 }
 
+func TestGroupMemberRemovalRespectsRoleBoundariesPG(t *testing.T) {
+	app, _ := groupDatabaseFixture(t)
+	ctx := context.Background()
+	group, owner, admin, otherAdmin, member := newID(), newID(), newID(), newID(), newID()
+	tx, err := app.DB.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `INSERT INTO conversation.conversations(id,kind,title,owner_id) VALUES($1,'group','fixture',$2)`, group, owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO conversation.members(conversation_id,user_id,role)
+		VALUES($1,$2,'owner'),($1,$3,'admin'),($1,$4,'admin'),($1,$5,'member')`, group, owner, admin, otherAdmin, member); err != nil {
+		t.Fatal(err)
+	}
+	for _, scenario := range []struct {
+		actor, target string
+		allowed       bool
+	}{
+		{owner, admin, true},
+		{admin, member, true},
+		{admin, otherAdmin, false},
+		{admin, owner, false},
+		{admin, admin, true}, // The same endpoint also handles explicit voluntary departure.
+		{member, admin, false},
+		{owner, owner, false},
+	} {
+		if err := requireGroupMemberRemoval(ctx, tx, group, scenario.target, scenario.actor); (err == nil) != scenario.allowed {
+			t.Errorf("group removal permission differs, expected allowed=%t and received %v", scenario.allowed, err)
+		}
+	}
+}
+
 func TestGroupSafetyReplayRestrictsWithoutGrantOrMembershipABAPG(t *testing.T) {
 	a,conn:=groupDatabaseFixture(t)
 	ctx:=context.Background()
@@ -140,6 +174,15 @@ func TestGroupSafetyReplayRestrictsWithoutGrantOrMembershipABAPG(t *testing.T) {
 	replay("conversation.group_policy",p)
 	policy,e:=a.readGroupPolicy(ctx,id)
 	if e!=nil || !policy.MuteAll || policy.SlowSeconds!=60 || policy.MaxMembers!=500 { t.Fatal("historical replay relaxed original denial policy") }
+	p = base()
+	p["groupRenamePermission"], p["groupInvitePermission"] = "admins", "members"
+	replay("conversation.group_permissions", p)
+	p["version"], p["groupRenamePermission"] = "11", "members"
+	replay("conversation.group_permissions", p)
+	policy, e = a.readGroupPolicy(ctx, id)
+	if e != nil || policy.RenamePermission != "admins" || policy.InvitePermission != "owner" {
+		t.Fatal("historical permission replay relaxed current group restrictions")
+	}
 	if _,e=a.DB.Exec(ctx,`INSERT INTO conversation.group_invites(id,conversation_id,creator_id,request_id,digest,expires_at,max_uses,uses,approval_required) VALUES($1,$2,$3,'original-invite','x',now()+interval '1 hour',2,0,true)`,invite,id,owner);e!=nil { t.Fatal(e) }
 	replay("conversation.group_invite_use",map[string]any{"conversationId":id,"userId":target,"inviteId":invite,"groupInviteUses":"2"})
 	replay("conversation.group_invite_use",map[string]any{"conversationId":id,"userId":target,"inviteId":invite,"groupInviteUses":"1"})

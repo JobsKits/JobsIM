@@ -3,6 +3,8 @@ package jobsim
 import (
 	"context"
 	"net/http"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func init() {
@@ -67,18 +69,49 @@ func (a *App) freezeMembershipExports(ctx context.Context, conversation, user, a
 	return a.freezeMembershipExportsAt(ctx, conversation, user, actor, 0)
 }
 
+func requireGroupMemberRemoval(ctx context.Context, tx pgx.Tx, conversation, user, actor string) error {
+	var owner, kind, state string
+	if err := tx.QueryRow(ctx, `SELECT owner_id::text,kind,state FROM conversation.conversations WHERE id=$1 FOR UPDATE`, conversation).
+		Scan(&owner, &kind, &state); err != nil {
+		return err
+	}
+	denied := fail(403, "MEMBER_CHANGE_FORBIDDEN", "Current member removal permission required")
+	if kind != "group" || user == owner {
+		return denied
+	}
+	if user == actor {
+		return nil
+	}
+	if state != "active" {
+		return denied
+	}
+	if actor == owner {
+		return nil
+	}
+	var allowed bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(
+		SELECT 1 FROM conversation.members manager JOIN conversation.members target
+		ON target.conversation_id=manager.conversation_id AND target.user_id=$2
+		WHERE manager.conversation_id=$1 AND manager.user_id=$3 AND manager.state='active'
+		AND manager.export_pending_operation_id IS NULL AND manager.role='admin' AND target.role='member')`,
+		conversation, user, actor).Scan(&allowed)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return denied
+	}
+	return nil
+}
+
 func (a *App) freezeMembershipExportsAt(ctx context.Context, conversation, user, actor string, expectedGeneration int64) (string, error) {
 	tx, e := a.DB.Begin(ctx)
 	if e != nil {
 		return "", e
 	}
 	defer tx.Rollback(ctx)
-	var owner, kind string
-	if e = tx.QueryRow(ctx, `SELECT owner_id::text,kind FROM conversation.conversations WHERE id=$1 FOR UPDATE`, conversation).Scan(&owner, &kind); e != nil {
+	if e = requireGroupMemberRemoval(ctx, tx, conversation, user, actor); e != nil {
 		return "", e
-	}
-	if kind != "group" || user == owner || (actor != owner && actor != user) {
-		return "", fail(403, "MEMBER_CHANGE_FORBIDDEN", "Current removal permission required")
 	}
 	var generation int64
 	var state string

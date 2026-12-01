@@ -264,6 +264,8 @@ const cases = [
     PUBLIC_URL=''; QR_PAGE=''; CLOUDFLARED_EXECUTABLE=''
     FZF_EXECUTABLE=/usr/bin/true
     confirm_action(){ return 0; }
+    require_web_source(){ return 0; }
+    local_api_json(){ printf 200; }
     configure_instance_paths(){ return 0; }
     prepare_selector(){ return 0; }
     pick_operation(){
@@ -891,12 +893,14 @@ SCRIPT
   ['仅本机跳过二维码编译和菜单且穿透退出复位扫码状态', String.raw`
     RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"
     DEPLOY_MODE=local; LOCAL_ACCESS=private; PUBLIC_URL=''
-    QR_PAGE="$RUN_DIR/stale.html"; QR_BINARY=''; QR_TERMINAL_SHOWN=1
+    QR_PAGE="$RUN_DIR/stale.html"; QR_BINARY=''
     GO_TOOL=/nonexistent-go; FZF_EXECUTABLE=/usr/bin/true
     prepare_im_qr > "$RUN_DIR/output"
     start_im_browser_menu
     wait "$BROWSER_MENU_PID"
-    [[ ! -s "$RUN_DIR/output" && ! -e "$RUN_DIR/AccessQR" && -z "$QR_PAGE" && "$QR_TERMINAL_SHOWN" == 0 ]]
+    [[ ! -s "$RUN_DIR/output" && ! -e "$RUN_DIR/AccessQR" && -z "$QR_PAGE" ]]
+    grep -Fxq $'admin\t打开后端管理' "$RUN_DIR/menu.tsv"
+    grep -Fxq $'website\t打开项目官网' "$RUN_DIR/menu.tsv"
     grep -q '^stop[[:space:]]' "$RUN_DIR/menu.tsv"
     ! grep -Eq '^(local|retry|qr)[[:space:]]' "$RUN_DIR/menu.tsv"
     if grep -q '^qr' "$RUN_DIR/menu.tsv"; then exit 47; fi
@@ -932,6 +936,92 @@ SCRIPT
     [[ "$NODE_NATIVE_PATH" == "$old/node" && "$NODE_NATIVE_VERSION" == 24.22.1 ]]
     JOBS_IM_NODE="$2/不存在"; select_native_node 26.13.1
     [[ -z "$NODE_NATIVE_PATH" && "$NODE_NATIVE_VERSION" == 0.0.0 ]]
+  `],
+  ['Web 路径迁移同时覆盖 Node、构建和宿主收据', String.raw`
+    current="$REPO/代码/项目代码/项目代码/Web"
+    legacy="$REPO/代码/项目代码/前端/Web"
+    mkdir -p "$current/Public" "$legacy/Public" "$2/工具"
+    mkdir -p "$REPO/代码/项目官网" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd"
+    touch "$current/package-lock.json" "$current/vite.config.ts" "$legacy/package-lock.json" "$legacy/vite.config.ts"
+    touch "$REPO/代码/项目官网/index.html" "$REPO/代码/项目官网/style.css" "$REPO/代码/项目官网/signal-valley.webp" \
+        "$REPO/代码/项目代码/后端/Go/go.mod" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd/main.go"
+    print '{"engines":{"node":">=22.12.0"}}' > "$current/package.json"
+    print '{"engines":{"node":">=99.0.0"}}' > "$legacy/package.json"
+    print 'current widget' > "$current/Public/JobsIMHostChat.js"
+    print 'legacy widget' > "$legacy/Public/JobsIMHostChat.js"
+    printf '#!/bin/sh\nprintf "v24.22.1\\n"\n' > "$2/工具/node"
+    printf '#!/bin/sh\nnode --version\n' > "$2/工具/npm"
+    chmod +x "$2/工具/node" "$2/工具/npm"
+    JOBS_IM_NODE="$2/工具/node"
+
+    resolve_web_source
+    [[ "$WEB_SOURCE" == "$current" ]]
+    select_native_node ''
+    [[ "$NODE_NATIVE_PATH" == "$JOBS_IM_NODE" ]]
+    WEB_RUNTIME="$2/网页产物"; mkdir "$WEB_RUNTIME"
+    run_deploy_stage() {
+        [[ "$2" == "$current" && "$3" == node && "$4" == "$current/node_modules/"* ]] || return 41
+        if [[ "$1" == '编译 Web 客户端' ]]; then
+            local output="$7"
+            mkdir -p "$output/website"
+            touch "$output/index.html" "$output/website/index.html" "$output/website/style.css" "$output/website/signal-valley.webp"
+        fi
+    }
+    build_web
+    [[ -f "$WEB_RUNTIME/index.html" && -f "$WEB_RUNTIME/website/style.css" && -f "$WEB_RUNTIME/website/signal-valley.webp" ]]
+
+    if typeset -f publish_host_chat_ready >/dev/null; then
+        RUN_DIR="$2/宿主回执"; mkdir "$RUN_DIR"
+        printf '{"url":"https://127.0.0.1:%s","caFile":"%s"}\n' "$HTTPS_PORT" "$STATE/TLS/ca.crt" > "$STATE/Application/host-chat-pending.json"
+        local_api_json() { [[ "$1" == /JobsIMHostChat.js && "$2" == 5 ]] && cat "$current/Public/JobsIMHostChat.js"; }
+        publish_host_chat_ready
+        [[ -s "$STATE/host-chat-ready.json" ]]
+    fi
+
+    mv "$current" "$2/原新版网页"
+    resolve_web_source
+    [[ "$WEB_SOURCE" == "$legacy" ]]
+    require_web_source
+    select_native_node ''
+    [[ -z "$NODE_NATIVE_PATH" ]]
+    ln -s "$legacy" "$current"
+    resolve_web_source
+    [[ "$WEB_SOURCE" == "$current" ]]
+    if require_web_source; then exit 42; fi
+    mode_called="$2/mode-called"
+    confirm_action(){ return 0; }
+    select_im_mode(){ touch "$mode_called"; return 42; }
+    code=0
+    run_instance || code=$?
+    [[ "$code" == 2 && ! -e "$mode_called" ]]
+  `],
+  ['三个 Web 入口和官网主图均返回 HTTPS 200 后才打印地址', String.raw`
+    PUBLIC_URL=''; JOBS_IM_PUBLIC_URL='https://fixture.invalid:443'; code=0; response=302
+    local_api_json() {
+        [[ "$2" == 5 && "$3" == --output && "$4" == /dev/null && "$5" == --write-out ]] || return 41
+        if [[ "$1" == /website/signal-valley.webp ]]; then printf '%s' "$response"; else printf 200; fi
+    }
+    show_im_web_entries > "$2/entries" 2> "$2/entry-errors" || code=$?
+    [[ "$code" == 2 && ! -s "$2/entries" ]]
+    grep -Fq 'HTTP 302' "$2/entry-errors"
+    response=200
+    show_im_web_entries > "$2/entries"
+    grep -Fxq '前端 Web：https://fixture.invalid:443/' "$2/entries"
+    grep -Fxq '后端管理：https://fixture.invalid:443/admin/' "$2/entries"
+    grep -Fxq '项目官网：https://fixture.invalid:443/website/' "$2/entries"
+  `],
+  ['官网须通过部署机默认信任才打开', String.raw`
+    PUBLIC_URL=''; JOBS_IM_PUBLIC_URL='https://fixture.invalid:443'
+    DEPLOY_MODE=server; trusted=0
+    open() { printf '%s\n' "$1" >> "$opened"; }
+    opened="$2/opened"
+    browser_im_web_entry_ready() { [[ "$1" == "$JOBS_IM_PUBLIC_URL/website/" && "$trusted" == 1 ]]; }
+    if open_im_web_entry /website/ > "$2/trust-hint"; then exit 41; fi
+    [[ ! -e "$opened" ]]
+    grep -Fq '浏览器信任检查未通过' "$2/trust-hint"
+    trusted=1
+    open_im_web_entry /website/
+    grep -Fxq 'https://fixture.invalid:443/website/' "$opened"
   `],
   ['下载遇到本地写错误或磁盘门禁不做网络重试', String.raw`
     RUN_DIR="$2/下载"; mkdir "$RUN_DIR"; LOG_FILE="$RUN_DIR/deploy.log"; bad_disk=0
@@ -983,7 +1073,7 @@ SCRIPT
     DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_HOST=192.168.50.77; JOBS_IM_PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"
     RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"
     CLOUDFLARED_EXECUTABLE=/usr/bin/false; PUBLIC_URL=''; TUNNEL_PID=''
-    local_api_json(){ return 0; }; tool_healthy(){ return 0; }; cloudflare_network_ready(){ return 0; }
+    local_api_json(){ printf 200; }; tool_healthy(){ return 0; }; cloudflare_network_ready(){ return 0; }
     stop_browser_menu(){ return 0; }; expire_im_qr(){ return 0; }; stop_tunnel(){ return 0; }; stop_backend(){ return 0; }
     start_im_tunnel(){ PUBLIC_URL=https://synthetic.trycloudflare.com; TUNNEL_PID=999999999; return 7; }
     launch_im_backend(){ ACTUAL_ORIGIN="$1"; return 0; }; write_connection(){ [[ -z "$PUBLIC_URL" ]]; }; prepare_im_qr(){ return 0; }

@@ -1,11 +1,33 @@
 package jobsim
 
 import (
-	"github.com/jackc/pgx/v5"
+	"crypto/sha256"
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
+
+const activeGroupMemberCount = `(SELECT count(*) FROM conversation.members gm WHERE gm.conversation_id=c.id AND gm.state='active')`
+
+func defaultGroupTitle(memberCount int) string {
+	return "群聊（" + strconv.Itoa(memberCount) + "）"
+}
+
+func init() {
+	migrations["conversation"] += `
+CREATE TABLE IF NOT EXISTS conversation.contact_group_creates(
+	actor_id uuid NOT NULL,
+	request_id uuid NOT NULL,
+	digest bytea NOT NULL,
+	conversation_id uuid NOT NULL REFERENCES conversation.conversations(id) ON DELETE CASCADE,
+	PRIMARY KEY (actor_id, request_id)
+);`
+}
 
 func (a *App) conversationRoutes(h func(string, func(http.ResponseWriter, *http.Request) error), internal func(func(http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request) error) {
 	a.avatarConversationRoutes(h, internal)
@@ -21,7 +43,10 @@ func (a *App) conversationRoutes(h func(string, func(http.ResponseWriter, *http.
 		if e := decode(r, &q); e != nil {
 			return e
 		}
-		rows, e := a.DB.Query(r.Context(), `SELECT c.id::text,c.kind,c.title FROM conversation.conversations c JOIN conversation.members m ON m.conversation_id=c.id WHERE m.user_id=$1 AND m.state='active' ORDER BY c.id`, q.UserID)
+		rows, e := a.DB.Query(r.Context(), `SELECT c.id::text,c.kind,c.title,
+			CASE WHEN c.kind='group' AND c.title='' THEN `+activeGroupMemberCount+` ELSE 0 END
+			FROM conversation.conversations c JOIN conversation.members m ON m.conversation_id=c.id
+			WHERE m.user_id=$1 AND m.state='active' ORDER BY c.id`, q.UserID)
 		if e != nil {
 			return e
 		}
@@ -29,8 +54,12 @@ func (a *App) conversationRoutes(h func(string, func(http.ResponseWriter, *http.
 		items := []map[string]string{}
 		for rows.Next() {
 			var id, kind, title string
-			if e = rows.Scan(&id, &kind, &title); e != nil {
+			var memberCount int
+			if e = rows.Scan(&id, &kind, &title, &memberCount); e != nil {
 				return e
+			}
+			if kind == "group" && title == "" {
+				title = defaultGroupTitle(memberCount)
 			}
 			items = append(items, map[string]string{"id": id, "kind": kind, "title": title})
 		}
@@ -56,9 +85,15 @@ func (a *App) conversationRoutes(h func(string, func(http.ResponseWriter, *http.
 			return e
 		}
 		var kind, owner, role, state, title string
+		var memberCount int
 		var generation, roleGeneration int64
 		var joined time.Time
-		e := a.DB.QueryRow(r.Context(), `SELECT c.kind,c.owner_id::text,m.role,c.state,m.membership_generation,m.role_generation,m.joined_at,c.title FROM conversation.members m JOIN conversation.conversations c ON c.id=m.conversation_id WHERE m.conversation_id=$1 AND m.user_id=$2 AND m.state='active' AND m.export_pending_operation_id IS NULL`, q.ConversationID, q.UserID).Scan(&kind, &owner, &role, &state, &generation, &roleGeneration, &joined, &title)
+		e := a.DB.QueryRow(r.Context(), `SELECT c.kind,c.owner_id::text,m.role,c.state,
+			m.membership_generation,m.role_generation,m.joined_at,c.title,
+			CASE WHEN $3 AND c.kind='group' AND c.title='' THEN `+activeGroupMemberCount+` ELSE 0 END
+			FROM conversation.members m JOIN conversation.conversations c ON c.id=m.conversation_id
+			WHERE m.conversation_id=$1 AND m.user_id=$2 AND m.state='active' AND m.export_pending_operation_id IS NULL`,
+			q.ConversationID, q.UserID, q.IncludeTitle).Scan(&kind, &owner, &role, &state, &generation, &roleGeneration, &joined, &title, &memberCount)
 		if e != nil || state != "active" && state != "owner_unavailable" {
 			return fail(403, "NOT_A_MEMBER", "Current active membership required")
 		}
@@ -102,6 +137,9 @@ func (a *App) conversationRoutes(h func(string, func(http.ResponseWriter, *http.
 		}
 		response := map[string]any{"kind": kind, "ownerId": owner, "role": role, "state": state, "readOnly": state == "owner_unavailable", "membershipGeneration": str(generation), "roleGeneration": str(roleGeneration), "sendAdmission": admission, "joinedAt": joined, "peerId": peer, "slowSeconds": strconv.Itoa(slowSeconds)}
 		if q.IncludeTitle && kind == "group" {
+			if title == "" {
+				title = defaultGroupTitle(memberCount)
+			}
 			response["title"] = title
 		}
 		respond(w, 200, response)
@@ -111,9 +149,18 @@ func (a *App) conversationRoutes(h func(string, func(http.ResponseWriter, *http.
 func (a *App) conversationByID(r *http.Request, id, user string) (Conversation, error) {
 	var c Conversation
 	var version int64
-	e := a.DB.QueryRow(r.Context(), `SELECT id::text,kind,title,owner_id::text,updated_at,version,state FROM conversation.conversations WHERE id=$1`, id).Scan(&c.ID, &c.Kind, &c.Title, &c.OwnerID, &c.UpdatedAt, &version, &c.State)
+	e := a.DB.QueryRow(r.Context(), `SELECT c.id::text,c.kind,c.title,c.owner_id::text,c.updated_at,c.version,c.state,
+		CASE WHEN c.kind='group' THEN `+activeGroupMemberCount+` ELSE 0 END
+		FROM conversation.conversations c WHERE c.id=$1`, id).Scan(&c.ID, &c.Kind, &c.Title, &c.OwnerID, &c.UpdatedAt, &version, &c.State, &c.MemberCount)
 	if e != nil {
 		return c, e
+	}
+	if c.Kind == "group" {
+		usesDefaultTitle := c.Title == ""
+		c.UsesDefaultTitle = &usesDefaultTitle
+		if usesDefaultTitle {
+			c.Title = defaultGroupTitle(c.MemberCount)
+		}
 	}
 	rows, e := a.DB.Query(r.Context(), `SELECT user_id::text FROM conversation.members WHERE conversation_id=$1 AND state='active' ORDER BY user_id LIMIT 200`, id)
 	if e != nil {
@@ -203,11 +250,12 @@ func (a *App) createConversation(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	var q struct {
-		Kind        string   `json:"kind"`
-		Title       string   `json:"title"`
-		MemberIDs   []string `json:"memberIds"`
-		RequestID   string   `json:"requestId"`
-		ViaUsername bool     `json:"viaUsername,omitempty"`
+		Kind             string   `json:"kind"`
+		Title            string   `json:"title"`
+		MemberIDs        []string `json:"memberIds"`
+		RequestID        string   `json:"requestId"`
+		ViaUsername      bool     `json:"viaUsername,omitempty"`
+		ContactSelection bool     `json:"contactSelection,omitempty"`
 	}
 	if e = decode(r, &q); e != nil {
 		return e
@@ -226,6 +274,12 @@ func (a *App) createConversation(w http.ResponseWriter, r *http.Request) error {
 	ids := []string{u.ID}
 	seen := map[string]bool{u.ID: true}
 	for _, id := range q.MemberIDs {
+		if q.ContactSelection {
+			if !validObjectID(id) {
+				return fail(400, "INVALID_PARTICIPANTS", "Invalid participants")
+			}
+			id = strings.ToLower(id)
+		}
 		if !seen[id] {
 			ids = append(ids, id)
 			seen[id] = true
@@ -233,6 +287,44 @@ func (a *App) createConversation(w http.ResponseWriter, r *http.Request) error {
 	}
 	if (q.Kind == "direct" && len(ids) != 2) || (q.Kind == "self" && len(ids) != 1) {
 		return fail(400, "INVALID_PARTICIPANTS", "Invalid participants")
+	}
+	ctx := r.Context()
+	var tx pgx.Tx
+	var contactDigest [sha256.Size]byte
+	if q.ContactSelection {
+		if q.Kind != "group" || !validObjectID(q.RequestID) || len(ids) < 3 {
+			return fail(400, "INVALID_PARTICIPANTS", "Select at least two other contacts for a group")
+		}
+		slices.Sort(ids[1:])
+		body, err := json.Marshal(append([]string{q.Title}, ids[1:]...))
+		if err != nil {
+			return err
+		}
+		contactDigest = sha256.Sum256(body)
+		tx, e = a.DB.Begin(ctx)
+		if e != nil {
+			return e
+		}
+		defer tx.Rollback(ctx)
+		if _, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "contact-group:"+u.ID+":"+strings.ToLower(q.RequestID)); e != nil {
+			return e
+		}
+		var previousID string
+		var previousDigest []byte
+		e = tx.QueryRow(ctx, `SELECT conversation_id::text,digest FROM conversation.contact_group_creates WHERE actor_id=$1 AND request_id=$2`,
+			u.ID, q.RequestID).Scan(&previousID, &previousDigest)
+		if e == nil {
+			if !bytesEqual(previousDigest, contactDigest[:]) {
+				return fail(409, "GROUP_OPERATION_CONFLICT", "Original group request differs")
+			}
+			if e = tx.Commit(ctx); e != nil {
+				return e
+			}
+			return a.respondCreatedConversation(w, r, previousID, u.ID)
+		}
+		if e != pgx.ErrNoRows {
+			return e
+		}
 	}
 	for _, id := range ids {
 		if id != u.ID {
@@ -265,15 +357,17 @@ func (a *App) createConversation(w http.ResponseWriter, r *http.Request) error {
 		pair = "self:" + u.ID
 	}
 	id := newID()
-	tx, e := a.DB.Begin(r.Context())
-	if e != nil {
-		return e
+	if tx == nil {
+		tx, e = a.DB.Begin(ctx)
+		if e != nil {
+			return e
+		}
+		defer tx.Rollback(ctx)
 	}
-	defer tx.Rollback(r.Context())
 	if pair != nil {
 		e = tx.QueryRow(r.Context(), `INSERT INTO conversation.conversations(id,kind,pair_key,title,owner_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(pair_key) DO UPDATE SET pair_key=EXCLUDED.pair_key RETURNING id::text`, id, q.Kind, pair, q.Title, u.ID).Scan(&id)
 	} else {
-		_, e = tx.Exec(r.Context(), `INSERT INTO conversation.conversations(id,kind,title,owner_id) VALUES($1,$2,$3,$4)`, id, q.Kind, q.Title, u.ID)
+		_, e = tx.Exec(r.Context(), `INSERT INTO conversation.conversations(id,kind,title,owner_id) VALUES($1,$2,$3,$4)`, id, q.Kind, strings.TrimSpace(q.Title), u.ID)
 	}
 	if e != nil {
 		return e
@@ -301,10 +395,20 @@ func (a *App) createConversation(w http.ResponseWriter, r *http.Request) error {
 			return e
 		}
 	}
-	if e = tx.Commit(r.Context()); e != nil {
+	if q.ContactSelection {
+		if _, e = tx.Exec(ctx, `INSERT INTO conversation.contact_group_creates(actor_id,request_id,digest,conversation_id) VALUES($1,$2,$3,$4)`,
+			u.ID, q.RequestID, contactDigest[:], id); e != nil {
+			return e
+		}
+	}
+	if e = tx.Commit(ctx); e != nil {
 		return e
 	}
-	c, e := a.conversationByID(r, id, u.ID)
+	return a.respondCreatedConversation(w, r, id, u.ID)
+}
+
+func (a *App) respondCreatedConversation(w http.ResponseWriter, r *http.Request, id, actor string) error {
+	c, e := a.conversationByID(r, id, actor)
 	if e != nil {
 		return e
 	}
@@ -371,8 +475,8 @@ func (a *App) addMember(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	if meta["ownerId"] != u.ID || meta["kind"] != "group" {
-		return fail(403, "OWNER_REQUIRED", "Group owner required")
+	if meta["kind"] != "group" {
+		return fail(403, "GROUP_INVITE_FORBIDDEN", "Current group invitation permission required")
 	}
 	var q struct {
 		UserID string `json:"userId"`
@@ -380,6 +484,10 @@ func (a *App) addMember(w http.ResponseWriter, r *http.Request) error {
 	if e = decode(r, &q); e != nil {
 		return e
 	}
+	if !validObjectID(q.UserID) || strings.EqualFold(q.UserID, u.ID) {
+		return fail(400, "INVALID_GROUP_TARGET", "Choose another accepted contact")
+	}
+	q.UserID = strings.ToLower(q.UserID)
 	blocked, friends, e := a.relationship(r.Context(), u.ID, q.UserID)
 	if e != nil {
 		return e
@@ -392,9 +500,19 @@ func (a *App) addMember(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	defer tx.Rollback(r.Context())
-	var owner string
-	if e = tx.QueryRow(r.Context(), `SELECT owner_id::text FROM conversation.conversations WHERE id=$1 AND kind='group' AND state='active' FOR UPDATE`, r.PathValue("id")).Scan(&owner); e != nil || owner != u.ID {
-		return fail(403, "OWNER_REQUIRED", "Current group owner required")
+	var actorRole string
+	if e = tx.QueryRow(r.Context(), `SELECT m.role FROM conversation.conversations c
+		JOIN conversation.members m ON m.conversation_id=c.id AND m.user_id=$2
+		WHERE c.id=$1 AND c.kind='group' AND c.state='active' AND m.state='active'
+		AND m.export_pending_operation_id IS NULL FOR UPDATE OF c,m`, r.PathValue("id"), u.ID).Scan(&actorRole); e != nil {
+		return fail(403, "GROUP_INVITE_FORBIDDEN", "Current group invitation permission required")
+	}
+	policy, e := readGroupPolicy(r.Context(), tx, r.PathValue("id"))
+	if e != nil {
+		return e
+	}
+	if !groupAllowsRole(policy.InvitePermission, actorRole) {
+		return fail(403, "GROUP_INVITE_FORBIDDEN", "Current group invitation permission required")
 	}
 	invited, e := a.inviteGroupMemberIfRequired(r.Context(), tx, u, r.PathValue("id"), q.UserID)
 	if e != nil {
@@ -411,11 +529,7 @@ func (a *App) addMember(w http.ResponseWriter, r *http.Request) error {
 	if e = tx.QueryRow(r.Context(), `SELECT count(*) FROM conversation.members WHERE conversation_id=$1 AND state='active'`, r.PathValue("id")).Scan(&count); e != nil {
 		return e
 	}
-	var maxMembers int
-	if e = tx.QueryRow(r.Context(), `SELECT COALESCE((SELECT max_members FROM conversation.group_settings WHERE conversation_id=$1),200)`, r.PathValue("id")).Scan(&maxMembers); e != nil {
-		return e
-	}
-	if count >= maxMembers {
+	if count >= policy.MaxMembers {
 		return fail(409, "GROUP_FULL", "Group limit reached")
 	}
 	var gen int64
@@ -442,8 +556,8 @@ func (a *App) removeMember(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	target := r.PathValue("userId")
-	if !validObjectID(target) || !validObjectID(r.PathValue("id")) {
+	target, conversation := strings.ToLower(r.PathValue("userId")), strings.ToLower(r.PathValue("id"))
+	if !validObjectID(target) || !validObjectID(conversation) {
 		return fail(400, "INVALID_MEMBERSHIP_ID", "Stable conversation and member IDs required")
 	}
 	expected, e := strconv.ParseInt(r.URL.Query().Get("membershipGeneration"), 10, 64)
@@ -455,7 +569,7 @@ func (a *App) removeMember(w http.ResponseWriter, r *http.Request) error {
 		var state string
 		var generation int64
 		var pending *string
-		e = a.DB.QueryRow(r.Context(), `SELECT state,membership_generation,export_pending_operation_id FROM conversation.members WHERE conversation_id=$1 AND user_id=$2`, r.PathValue("id"), target).Scan(&state, &generation, &pending)
+		e = a.DB.QueryRow(r.Context(), `SELECT state,membership_generation,export_pending_operation_id FROM conversation.members WHERE conversation_id=$1 AND user_id=$2`, conversation, target).Scan(&state, &generation, &pending)
 		if e != nil {
 			return fail(403, "NOT_A_MEMBER", "Original membership unavailable")
 		}
@@ -466,22 +580,22 @@ func (a *App) removeMember(w http.ResponseWriter, r *http.Request) error {
 			respond(w, 200, map[string]string{"status": "left", "membershipGeneration": str(generation)})
 			return nil
 		}
-		resumeSelf = pending != nil && *pending == "leave:"+r.PathValue("id")+":"+target+":"+str(expected)
+		resumeSelf = pending != nil && *pending == "leave:"+conversation+":"+target+":"+str(expected)
 	}
 	if !resumeSelf {
-		meta, e := a.member(r.Context(), u.ID, r.PathValue("id"))
+		meta, e := a.member(r.Context(), u.ID, conversation)
 		if e != nil {
 			return e
 		}
-		if meta["kind"] != "group" || (meta["ownerId"] != u.ID && target != u.ID) || meta["ownerId"] == target {
+		if meta["kind"] != "group" || (meta["ownerId"] != u.ID && target != u.ID && meta["role"] != "admin") || meta["ownerId"] == target {
 			return fail(403, "MEMBER_CHANGE_FORBIDDEN", "Current member removal permission required")
 		}
 	}
-	operation, e := a.freezeMembershipExportsAt(r.Context(), r.PathValue("id"), target, u.ID, expected)
+	operation, e := a.freezeMembershipExportsAt(r.Context(), conversation, target, u.ID, expected)
 	if e != nil {
 		return e
 	}
-	payload := map[string]any{"conversationId": r.PathValue("id"), "userId": target, "membershipGeneration": str(expected)}
+	payload := map[string]any{"conversationId": conversation, "userId": target, "membershipGeneration": str(expected)}
 	if e = a.protect(r.Context(), operation, "intent", "conversation.leave", payload); e != nil {
 		return e
 	}
@@ -490,24 +604,17 @@ func (a *App) removeMember(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	defer tx.Rollback(r.Context())
-	var owner, kind string
-	if e = tx.QueryRow(r.Context(), `SELECT owner_id::text,kind FROM conversation.conversations WHERE id=$1 FOR UPDATE`, r.PathValue("id")).Scan(&owner, &kind); e != nil {
-		return fail(404, "NOT_FOUND", "Group unavailable")
+	if e = requireGroupMemberRemoval(r.Context(), tx, conversation, target, u.ID); e != nil {
+		return e
 	}
-	if kind != "group" || (u.ID != owner && u.ID != target) {
-		return fail(403, "FORBIDDEN", "Cannot remove this member")
-	}
-	if target == owner {
-		return fail(409, "TRANSFER_REQUIRED", "Transfer ownership before leaving")
-	}
-	tag, e := tx.Exec(r.Context(), `UPDATE conversation.members SET state='left',export_pending_operation_id=NULL WHERE conversation_id=$1 AND user_id=$2 AND membership_generation=$3 AND export_pending_operation_id=$4`, r.PathValue("id"), target, expected, operation)
+	tag, e := tx.Exec(r.Context(), `UPDATE conversation.members SET state='left',export_pending_operation_id=NULL WHERE conversation_id=$1 AND user_id=$2 AND membership_generation=$3 AND export_pending_operation_id=$4`, conversation, target, expected, operation)
 	if e != nil {
 		return e
 	}
 	if tag.RowsAffected() != 1 {
 		return fail(409, "MEMBERSHIP_CHANGED", "Original leave operation no longer owns this membership")
 	}
-	_, e = tx.Exec(r.Context(), `UPDATE conversation.membership_periods SET left_at=now() WHERE conversation_id=$1 AND user_id=$2 AND left_at IS NULL`, r.PathValue("id"), target)
+	_, e = tx.Exec(r.Context(), `UPDATE conversation.membership_periods SET left_at=now() WHERE conversation_id=$1 AND user_id=$2 AND left_at IS NULL`, conversation, target)
 	if e != nil {
 		return e
 	}
@@ -540,15 +647,28 @@ func (a *App) updateConversation(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	defer tx.Rollback(r.Context())
-	var owner, kind string
-	if e = tx.QueryRow(r.Context(), `SELECT owner_id::text,kind FROM conversation.conversations WHERE id=$1 AND state='active' FOR UPDATE`, r.PathValue("id")).Scan(&owner, &kind); e != nil || owner != u.ID || kind != "group" {
-		return fail(403, "OWNER_REQUIRED", "Group owner required")
+	if !validObjectID(r.PathValue("id")) {
+		return fail(400, "INVALID_GROUP_TARGET", "Stable group ID required")
+	}
+	var actorRole string
+	if e = tx.QueryRow(r.Context(), `SELECT m.role FROM conversation.conversations c
+		JOIN conversation.members m ON m.conversation_id=c.id AND m.user_id=$2
+		WHERE c.id=$1 AND c.kind='group' AND c.state='active' AND m.state='active'
+		AND m.export_pending_operation_id IS NULL FOR UPDATE OF c,m`, r.PathValue("id"), u.ID).Scan(&actorRole); e != nil {
+		return fail(403, "GROUP_RENAME_FORBIDDEN", "Current group rename permission required")
+	}
+	policy, e := readGroupPolicy(r.Context(), tx, r.PathValue("id"))
+	if e != nil {
+		return e
+	}
+	if !groupAllowsRole(policy.RenamePermission, actorRole) {
+		return fail(403, "GROUP_RENAME_FORBIDDEN", "Current group rename permission required")
 	}
 	if q.Title != nil {
 		if len(*q.Title) > 200 {
 			return fail(400, "TITLE_TOO_LONG", "Title too long")
 		}
-		_, e = tx.Exec(r.Context(), `UPDATE conversation.conversations SET title=$2,version=version+1,updated_at=now() WHERE id=$1`, r.PathValue("id"), *q.Title)
+		_, e = tx.Exec(r.Context(), `UPDATE conversation.conversations SET title=$2,version=version+1,updated_at=now() WHERE id=$1`, r.PathValue("id"), strings.TrimSpace(*q.Title))
 		if e != nil {
 			return e
 		}

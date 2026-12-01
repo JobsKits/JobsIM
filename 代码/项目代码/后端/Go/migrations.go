@@ -206,5 +206,17 @@ CREATE TRIGGER sync_creation_epoch BEFORE INSERT OR UPDATE ON message.messages F
 	if err = migrateMigrationInvalidations(ctx, tx, a.Role); err != nil {
 		return err
 	}
+	if a.Role == "conversation" {
+		// The old client stored its placeholder as an ordinary title. Convert it
+		// once, after installing capture triggers, so existing clients refetch it.
+		if _, err = tx.Exec(ctx, `WITH upgrade AS (
+			UPDATE conversation.instance SET migration_version=2
+			WHERE singleton AND migration_version<2 RETURNING singleton
+		)
+		UPDATE conversation.conversations SET title=''
+		WHERE kind='group' AND btrim(title)='群聊' AND EXISTS (SELECT 1 FROM upgrade)`); err != nil {
+			return fmt.Errorf("default group titles migration: %w", err)
+		}
+	}
 	return tx.Commit(ctx)
 }

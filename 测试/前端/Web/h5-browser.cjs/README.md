@@ -1,6 +1,6 @@
 # <span id="前言">H5 浏览器专项</span>
 
-![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/项目代码/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -17,7 +17,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、运行与范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-运行 `node h5-browser.cjs`，从脚本位置解析工程。需要已准备的 Web 依赖、Playwright 与 Chrome；`JOBSIM_PLAYWRIGHT_MODULE`、`BROWSER_EXECUTABLE` 可指定已有工具，`JOBSIM_H5_OUTPUT` 指定本轮新报告目录。入口启动私有随机端口 Vite，拦截 API 到独立本地演示，不接实际部署实例。
+运行 `node h5-browser.cjs`，从脚本位置解析工程。需要已准备的 Web 依赖、Playwright 与 Chrome；`JOBSIM_PLAYWRIGHT_MODULE`、`BROWSER_EXECUTABLE` 可指定已有工具，`JOBSIM_H5_OUTPUT` 指定本轮新报告目录。入口启动私有随机端口 Vite，由[测试接口夹具](../会话接口夹具.cjs)响应浏览器请求。
 
 覆盖 320／390／430 竖屏和 844 横屏、真实触控点击、发送／返回／认证／设置、三档字号与十语言、三主题、可见视口 300 与布局和可见视口同时缩到 230、偏移／捏合、附件选择、合成麦克风录音预览与取消、短视口消息阅读区、滚到完整且无遮挡的消息文字行和可见已读裁剪。监听全部 pageerror，异常使套件失败。
 

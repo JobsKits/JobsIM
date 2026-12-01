@@ -16,7 +16,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、用途与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-浏览器演示、十语言、主题、响应布局与持久队列。从本目录运行 `node browser.cjs`；工程与报告位置按脚本位置解析，无须固定工作目录。详细参数与前置见[测试说明](../README.md)。
+验证浏览器认证入口、认证后的发送、十语言、主题、响应布局与持久队列。从本目录运行 `node browser.cjs`；工程与报告位置按脚本位置解析，无须固定工作目录。`JOBSIM_WEB_OUTPUT` 可指定报告目录。身份和会话使用[测试接口夹具](../会话接口夹具.cjs)，其余参数与前置见[测试说明](../README.md)。
 
 依赖 Node.js；浏览器测试另需已安装的 Playwright 和 Chrome，可通过 `JOBSIM_PLAYWRIGHT_MODULE`、`BROWSER_EXECUTABLE` 指定。CLI 单元入口用 `GO_BINARY` 指定 Go；联调入口还需已运行的隔离测试服务器、匹配的CA和测试配置。脚本不安装依赖、不修改系统代理或全局证书。
 

@@ -5,8 +5,9 @@ const { chromium } = require(
 const fs = require("fs"),
   path = require("path"),
   assert = require("node:assert/strict");
+const { installChatFixture } = require("../会话接口夹具.cjs");
 (async () => {
-  const out = path.join(__dirname, "../../../../项目相关报告/测试/前端/Web/执行记录", reportRun);
+  const out = process.env.JOBSIM_WEB_OUTPUT || path.join(__dirname, "../../../../项目相关报告/测试/前端/Web/执行记录", reportRun);
   fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch({
     headless: true,
@@ -18,26 +19,31 @@ const fs = require("fs"),
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   try {
+    const fixture = await installChatFixture(page, { signedIn: false });
     await page.goto(process.env.JOBSIM_WEB_URL || "http://127.0.0.1:5178");
+    await page.getByRole("button", { name: "登录", exact: true }).waitFor();
+    assert.equal(await page.locator(".conversation-row").count(), 0);
+    fixture.setSignedIn(true);
+    await page.reload();
     await page.getByRole("button", { name: "发送", exact: true }).waitFor();
     const currentPage = new URL(page.url());
     await page.locator(".sidebar-footer").getByRole("button", { name: "连接服务器", exact: true }).click();
     const connection = page.getByRole("dialog", { name: "连接服务器", exact: true });
     const server = connection.getByRole("textbox", { name: "服务器地址", exact: true });
-    assert.equal(
-      await server.inputValue(),
-      currentPage.protocol === "https:" ? currentPage.origin : "https://127.0.0.1:9443",
-    );
+    await server.focus();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "server"
+      && document.activeElement.value.length > 0);
+    const serverValue = await server.inputValue();
+    if (currentPage.protocol === "https:") assert.equal(serverValue, currentPage.origin);
+    else assert.equal(serverValue, "http://");
     await server.fill("https://jobsim.example");
     assert.equal(await server.inputValue(), "https://jobsim.example");
     assert.equal(page.url(), currentPage.href);
     await server.press("Escape");
     await connection.waitFor({ state: "hidden" });
-    await page.evaluate(async () => {
+    await page.evaluate(async (seed) => {
       const store = await import("/Src/storage.ts");
-      const { demoSpace } = await import("/Src/demo.ts");
       const key = "browser-test|" + crypto.randomUUID();
-      const seed = demoSpace();
       const original = seed.messages[seed.conversations[0].id][0];
       const pending = {
         ...original,
@@ -215,7 +221,7 @@ const fs = require("fs"),
         tx.onerror = () => reject(tx.error);
       });
       db.close();
-    });
+    }, fixture.seed());
 
     const days = await page.locator(".date-divider").allTextContents();
     assert.ok(
@@ -232,6 +238,7 @@ const fs = require("fs"),
       .locator(".thread-body")
       .getByText("浏览器交互验证：保留消息和输入上下文", { exact: true })
       .waitFor();
+    await expectAccepted(fixture.messages, "浏览器交互验证：保留消息和输入上下文");
     await page.getByRole("button", { name: "设置", exact: true }).click();
     const selects = page.locator(".settings-section select");
     await selects.nth(0).selectOption("en");
@@ -297,7 +304,7 @@ const fs = require("fs"),
       JSON.stringify({
         status: "passed",
         checks: [
-          "demo send",
+          "signed-out entry and authenticated send through isolated HTTP fixture",
           "cross-day grouping and current navigation semantics",
           "strict Outbox survives stale view and account isolation",
           "theme",
@@ -324,3 +331,10 @@ const fs = require("fs"),
   console.error(e);
   process.exitCode = 1;
 });
+
+async function expectAccepted(messages, text) {
+  for (let attempt = 0; attempt < 50 && !messages.some(row => row.text === text); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.ok(messages.some(row => row.text === text), "The test API must accept the sent message.");
+}

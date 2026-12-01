@@ -17,6 +17,89 @@ import JobsIMTransport
 
 @MainActor
 final class IMSessionTests: XCTestCase {
+    func testRetiredDemoConnectionRestoresPreviousServerWithoutSigningIn() throws {
+        let suite = "retired-demo-test." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let demoDeployment = UUID().uuidString
+        let originalDeployment = UUID().uuidString
+        let previous = IMJSON.object([
+            "address": .string("https://formal.example.test"),
+            "profile": .string("previous-profile"),
+            "deployment": .string(originalDeployment),
+            "fingerprint": .string("system"),
+            "restoreEpoch": .string("3"),
+        ])
+        let previousBytes = try JSONEncoder().encode(previous)
+        let oldDemo = "https://retired-demo.example.test"
+        defaults.set(oldDemo, forKey: "demoEnvironmentURL")
+        defaults.set("old-demo", forKey: "demoEnvironmentProfile")
+        defaults.set(demoDeployment, forKey: "demoEnvironmentDeployment")
+        defaults.set(previousBytes, forKey: "demoPreviousConnection")
+        defaults.set(oldDemo, forKey: "instanceURL")
+        defaults.set("old-demo", forKey: "instanceProfile")
+        defaults.set(demoDeployment, forKey: "instanceDeployment")
+
+        IMSession.migrateLegacyDemoConnection(defaults: defaults)
+
+        XCTAssertEqual(defaults.string(forKey: "instanceURL"), "https://formal.example.test")
+        XCTAssertEqual(defaults.string(forKey: "instanceProfile"), "previous-profile")
+        XCTAssertEqual(defaults.string(forKey: "instanceDeployment"), originalDeployment)
+        XCTAssertEqual(defaults.string(forKey: "epoch:previous-profile"), "3")
+        XCTAssertTrue(defaults.bool(forKey: "accountSelectionRequired:previous-profile"))
+        XCTAssertNil(defaults.object(forKey: "demoEnvironmentProfile"))
+        XCTAssertNil(defaults.object(forKey: "demoPreviousConnection"))
+
+        defaults.set(oldDemo, forKey: "demoEnvironmentURL")
+        defaults.set("old-demo", forKey: "demoEnvironmentProfile")
+        defaults.set(demoDeployment, forKey: "demoEnvironmentDeployment")
+        defaults.set(previousBytes, forKey: "demoPreviousConnection")
+        defaults.set("https://new.example.test", forKey: "instanceURL")
+        IMSession.migrateLegacyDemoConnection(defaults: defaults)
+        XCTAssertEqual(defaults.string(forKey: "instanceURL"), "https://new.example.test")
+        XCTAssertNil(defaults.object(forKey: "demoPreviousConnection"))
+    }
+
+    func testIncomingRequestMediaPreservesPresentationOrderAndLegacyAttachment() {
+        let movieID = UUID().uuidString.lowercased()
+        let gifID = UUID().uuidString.lowercased()
+        let attachment: IMJSON = .object(["id": .string(movieID), "name": .string("movie.mov")])
+        let mixed: IMJSON = .object(["verificationAttachments": .array([
+            attachment,
+            .object(["id": .string(gifID), "contentType": .string("image/gif")]),
+            attachment,
+            .object(["id": .string("invalid")]),
+        ])])
+        let ordered = IMIncomingContactRequestMedia.attachments(in: mixed)
+        XCTAssertEqual(ordered.map(\.id), [movieID, gifID])
+        XCTAssertEqual(ordered.map(\.isVideo), [true, false])
+        XCTAssertEqual(ordered.map(\.isGIF), [false, true])
+        let legacy: IMJSON = .object([
+            "verificationAttachmentId": .string(gifID),
+            "verificationAttachmentName": .string("animated.gif"),
+            "verificationAttachmentType": .string("application/octet-stream"),
+        ])
+        XCTAssertEqual(IMIncomingContactRequestMedia.attachments(in: legacy).map(\.isGIF), [true])
+    }
+
+    func testGroupLeaveConfirmationPlacesDestructiveActionOnLeft() throws {
+        let dialog = IMGroupExitConfirmationVC(title: "Leave group", prompt: "A group", confirmTitle: "Leave") {}
+        dialog.loadViewIfNeeded()
+        dialog.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        dialog.view.layoutIfNeeded()
+        func descendants(in view: UIView) -> [UIView] {
+            return [view] + view.subviews.flatMap(descendants)
+        }
+        let buttons = descendants(in: dialog.view).compactMap { $0 as? UIButton }
+        let leave = try XCTUnwrap(buttons.first { $0.accessibilityIdentifier == "group.exit.confirm" })
+        let cancel = try XCTUnwrap(buttons.first { $0.accessibilityIdentifier == "group.exit.cancel" })
+        let leaveFrame = leave.convert(leave.bounds, to: dialog.view)
+        let cancelFrame = cancel.convert(cancel.bounds, to: dialog.view)
+        XCTAssertGreaterThanOrEqual(leaveFrame.height, 44)
+        XCTAssertLessThan(leaveFrame.maxX, cancelFrame.minX)
+        XCTAssertEqual(leave.configuration?.baseForegroundColor, UIColor.white)
+    }
+
     func testChatPhotoPickerPreservesOriginalAnimatedGIF() throws {
         let gif = try XCTUnwrap(Data(base64Encoded:
             "R0lGODlhAQABAIAAAAAAAP///yH5BAAKAAAALAAAAAABAAEAAAICRAEAIfkEAAoAAAAsAAAAAAEAAQAAAgJMAQA7"))

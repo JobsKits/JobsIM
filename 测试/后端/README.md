@@ -27,7 +27,7 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、离线单元测试与编译</span><!-- jobs-toc:heading-end -->
 
-从仓库根目录运行 `python3 测试/后端/运行测试.py --go <Go可执行文件>`。运行器用临时 Go overlay 挂载 [安全测试](./security_test.go)与 `接口/` 内全部 `*_test.go`，当前共 54 份，覆盖安全、头像、发送围栏、刷新、同步、本人状态／草稿、收讫、正式导出、改密及注销普通准入门禁。`demo_controller_test.go` 挂载到 `cmd/jobsimdemo`，其余挂载到后端根包。重复文件名会拒绝覆盖；没有显式隔离环境时，数据库／真实角色用例仍按各自门禁跳过。默认随后兼容运行 CLI 的 `outbox_test.go` 冒烟测试，CLI完整15份外置用例应使用[独立入口](../CLI/运行测试.mjs/运行测试.mjs)；`--backend-only` 可仅运行后端，避免跨端任务重复执行。不会将测试写入工程源目录。
+从仓库根目录运行 `python3 测试/后端/运行测试.py --go <Go可执行文件>`。运行器用临时 Go overlay 挂载 [安全测试](./security_test.go)与 `接口/` 内全部 `*_test.go`，按实际文件计数，覆盖安全、头像、发送围栏、刷新、同步、本人状态／草稿、收讫、正式导出、改密及注销普通准入门禁。测试通过覆盖层挂载到后端根包。重复文件名会拒绝覆盖；没有显式隔离环境时，数据库／真实角色用例仍按各自门禁跳过。默认随后兼容运行 CLI 的 `outbox_test.go` 冒烟测试，CLI完整15份外置用例应使用[独立入口](../CLI/运行测试.mjs/运行测试.mjs)；`--backend-only` 可仅运行后端，避免跨端任务重复执行。不会将测试写入工程源目录。
 
 显式设置`JOBS_IM_MIGRATION_TEST_ENV=<私密环境文件>`才运行[空库迁移测试](./接口/fresh_migrations_test.go)，创建随机专用业务／journal数据库、验证全部角色从空库迁移及幂等重跑并只清理本测试数据库。显式设置`JOBS_IM_EXPORT_TEST_ENV=<独立协议域环境文件>`才运行[导出协议／文件栅栏测试](./接口/export_fence_test.go)，用真实PG、TLS测试角色、1.68MB附件和文件锁验证取消后无晚写复活；该私有harness不与运行中的实验worker共用业务数据库。
 

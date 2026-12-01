@@ -13,6 +13,8 @@ import (
 func init() {
 	migrations["conversation"] += `
 CREATE TABLE IF NOT EXISTS conversation.group_settings(conversation_id uuid PRIMARY KEY REFERENCES conversation.conversations(id),policy_version bigint NOT NULL DEFAULT 1,mute_all boolean NOT NULL DEFAULT false,slow_seconds integer NOT NULL DEFAULT 0 CHECK(slow_seconds BETWEEN 0 AND 3600),max_members integer NOT NULL DEFAULT 200 CHECK(max_members BETWEEN 2 AND 10000));
+ALTER TABLE conversation.group_settings ADD COLUMN IF NOT EXISTS rename_permission text NOT NULL DEFAULT 'members' CHECK(rename_permission IN('members','admins','owner'));
+ALTER TABLE conversation.group_settings ADD COLUMN IF NOT EXISTS invite_permission text NOT NULL DEFAULT 'owner' CHECK(invite_permission IN('members','admins','owner'));
 CREATE TABLE IF NOT EXISTS conversation.group_mutes(conversation_id uuid NOT NULL,user_id uuid NOT NULL,membership_generation bigint NOT NULL,muted_until timestamptz NOT NULL,PRIMARY KEY(conversation_id,user_id));
 CREATE TABLE IF NOT EXISTS conversation.group_operations(conversation_id uuid NOT NULL,actor_id uuid NOT NULL,request_id text NOT NULL,digest bytea NOT NULL,result jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(conversation_id,actor_id,request_id));
 CREATE TABLE IF NOT EXISTS conversation.governance_grants(user_id uuid PRIMARY KEY,permission text NOT NULL CHECK(permission='recover_group'),operation_id text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());`
@@ -20,19 +22,47 @@ CREATE TABLE IF NOT EXISTS conversation.governance_grants(user_id uuid PRIMARY K
 }
 
 type groupPolicy struct {
-	Version     string `json:"version"`
-	MuteAll     bool   `json:"muteAll"`
-	SlowSeconds int    `json:"slowSeconds"`
-	MaxMembers  int    `json:"maxMembers"`
+	Version          string `json:"version"`
+	MuteAll          bool   `json:"muteAll"`
+	SlowSeconds      int    `json:"slowSeconds"`
+	MaxMembers       int    `json:"maxMembers"`
+	RenamePermission string `json:"renamePermission"`
+	InvitePermission string `json:"invitePermission"`
+}
+
+type groupPolicyReader interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
 func (a *App) readGroupPolicy(ctx context.Context, id string) (groupPolicy, error) {
-	p := groupPolicy{Version: "1", MaxMembers: 200}
-	err := a.DB.QueryRow(ctx, `SELECT policy_version::text,mute_all,slow_seconds,max_members FROM conversation.group_settings WHERE conversation_id=$1`, id).Scan(&p.Version, &p.MuteAll, &p.SlowSeconds, &p.MaxMembers)
+	return readGroupPolicy(ctx, a.DB, id)
+}
+
+func readGroupPolicy(ctx context.Context, db groupPolicyReader, id string) (groupPolicy, error) {
+	p := groupPolicy{Version: "1", MaxMembers: 200, RenamePermission: "members", InvitePermission: "owner"}
+	err := db.QueryRow(ctx, `SELECT policy_version::text,mute_all,slow_seconds,max_members,rename_permission,invite_permission FROM conversation.group_settings WHERE conversation_id=$1`, id).
+		Scan(&p.Version, &p.MuteAll, &p.SlowSeconds, &p.MaxMembers, &p.RenamePermission, &p.InvitePermission)
 	if err == pgx.ErrNoRows {
 		err = nil
 	}
 	return p, err
+}
+
+func validGroupPermission(permission string) bool {
+	return permission == "members" || permission == "admins" || permission == "owner"
+}
+
+func groupAllowsRole(permission, role string) bool {
+	switch role {
+	case "owner":
+		return validGroupPermission(permission)
+	case "admin":
+		return permission == "admins" || permission == "members"
+	case "member":
+		return permission == "members"
+	default:
+		return false
+	}
 }
 
 // Every policy and individual restriction has a monotone admission version.
@@ -83,6 +113,8 @@ type groupMutation struct {
 	MuteAll                    *bool  `json:"muteAll,omitempty"`
 	SlowSeconds                *int   `json:"slowSeconds,omitempty"`
 	MaxMembers                 *int   `json:"maxMembers,omitempty"`
+	RenamePermission           string `json:"renamePermission,omitempty"`
+	InvitePermission           string `json:"invitePermission,omitempty"`
 	AuthorizationID            string `json:"stepUpId,omitempty"`
 }
 
@@ -193,6 +225,18 @@ func (a *App) groupGovernanceWrite(w http.ResponseWriter, r *http.Request) error
 	payload := map[string]any{"conversationId": id, "userId": u.ID, "version": str(newVersion)}
 	kind := ""
 	switch q.Action {
+	case "permissions":
+		if q.RenamePermission == "" && q.InvitePermission == "" ||
+			q.RenamePermission != "" && !validGroupPermission(q.RenamePermission) ||
+			q.InvitePermission != "" && !validGroupPermission(q.InvitePermission) {
+			return fail(400, "INVALID_GROUP_POLICY", "Choose a valid group permission")
+		}
+		if q.InvitePermission != "" && actorRole != "owner" {
+			return fail(403, "OWNER_REQUIRED", "Only the owner can change member invitation permissions")
+		}
+		kind = "conversation.group_permissions"
+		payload["groupRenamePermission"] = q.RenamePermission
+		payload["groupInvitePermission"] = q.InvitePermission
 	case "settings":
 		if q.MuteAll == nil || q.SlowSeconds == nil || q.MaxMembers == nil || *q.SlowSeconds < 0 || *q.SlowSeconds > 3600 || *q.MaxMembers < 2 || *q.MaxMembers > 10000 {
 			return fail(400, "INVALID_GROUP_POLICY", "Explicit mute, interval and bounded capacity required")
@@ -299,6 +343,13 @@ func (a *App) groupGovernanceWrite(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	switch q.Action {
+	case "permissions":
+		_, err = tx.Exec(r.Context(), `INSERT INTO conversation.group_settings(conversation_id,rename_permission,invite_permission)
+			VALUES($1,COALESCE(NULLIF($2,''),'members'),COALESCE(NULLIF($3,''),'owner'))
+			ON CONFLICT(conversation_id) DO UPDATE SET
+				rename_permission=COALESCE(NULLIF($2,''),conversation.group_settings.rename_permission),
+				invite_permission=COALESCE(NULLIF($3,''),conversation.group_settings.invite_permission)`,
+			id, q.RenamePermission, q.InvitePermission)
 	case "settings":
 		_, err = tx.Exec(r.Context(), `INSERT INTO conversation.group_settings(conversation_id,policy_version,mute_all,slow_seconds,max_members) VALUES($1,$2,$3,$4,$5) ON CONFLICT(conversation_id) DO UPDATE SET policy_version=$2,mute_all=$3,slow_seconds=$4,max_members=$5`, id, newVersion, *q.MuteAll, *q.SlowSeconds, *q.MaxMembers)
 	case "mute", "role":

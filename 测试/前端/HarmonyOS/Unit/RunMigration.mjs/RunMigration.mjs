@@ -15,7 +15,7 @@ const ts = createRequire(import.meta.url)(path.join(clt, 'sdk/default/openharmon
 const reports = path.join(root, '项目相关报告/实现进度/20261116-剩余能力闭环/普通迁移两端证据'); fs.mkdirSync(reports, { recursive: true });
 const work = fs.mkdtempSync(path.join(reports, 'HarmonyHost-')); const hashes = {};
 for (const name of ['NativeStorageBudget', 'Models', 'SyncProtocol', 'SelfProtocol', 'PasswordChange', 'PasswordText', 'Deletion', 'DeletionText', 'MigrationProtocol', 'MigrationStore', 'MigrationService', 'MigrationText', 'ReceiptProtocol']) {
- const file = path.join(root, '代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data', name + '.ets'); const text = fs.readFileSync(file, 'utf8');
+ const file = path.join(root, '代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data', name + '.ets'); const text = fs.readFileSync(file, 'utf8');
  hashes[path.relative(root, file)] = crypto.createHash('sha256').update(text).digest('hex');
  fs.writeFileSync(path.join(work, name + '.ts'), text);
  fs.writeFileSync(path.join(work, name + '.js'), ts.transpileModule(text, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText);

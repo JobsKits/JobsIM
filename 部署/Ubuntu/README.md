@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM · Ubuntu 原生部署与反部署</span>
 
-![JobsIM](../../代码/项目代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../代码/项目代码/项目代码/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -75,13 +75,15 @@ CPU与总／可用内存只报告，尚未测定最低支持档位。新的重�
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、访问、信任与生命周期 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
+有桌面的部署机先按系统默认信任验证官网地址，成功后自动打开。首次用本地 CA 时，核对终端显示的完整 SHA256 及公开 `TLS/ca.crt`，再通过系统证书管理建立信任并在运行菜单重试。若浏览器使用独立证书库，可在它的证书设置导入这份 CA，然后在该浏览器访问终端显示的 HTTPS 地址。移除信任时核对原指纹。脚本不替使用者修改信任库。[Linux Chromium 证书管理](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/linux/cert_management.md)
+
 同网真机联调在「本地部署」中选择「同一局域网真机调试（无穿透）」，再选择与手机同网的活动私有 IPv4。也可用 `JOBS_IM_LAN_IP` 显式指定本机有效地址。就绪后自动提供本轮 `connection.json` 和公开 `ca.crt` 的局域网下载。完整下载 URL、文件路径和 CA SHA256 指纹见终端。浏览器已信任证书时可使用 HTTPS 下载，首次未建立信任时，从部署机按终端路径取两份公开文件，经设备文件传输保存到手机。在 JobsIM 登录设置选择「导入部署地址」导入地址，在「实例专用证书信任」导入公开 CA，核对指纹后验证并连接。内部服务、数据库和 NATS 继续绑定回环。
 
 工具准备、Go 和 Web 构建阶段显示名称和已用时间。支持原地刷新的交互终端约每秒更新同一行，实际业务输出后继续计时。阶段成功或失败时报告用时与实际结果。按 `Ctrl+C` 清除进度行并沿用原中断流程。重定向、纯文本终端和 `operation.log` 的计时内容保留阶段起止与结果，手机接入步骤仍写入 `operation.log`。
 
 成功后显示用户端完整URL及部署ID，不生成尚未交付的管理后台假链接。局域网、已就绪的公网或服务器地址由[离线二维码工具](../公共组件/地址二维码/README.md)直接在当前终端绘制，并留在终端供扫码。按回车打开运行菜单。空间不足时可放大窗口，在运行菜单选择「在终端重新显示二维码」，扫码后按回车回到菜单。完整 URL 可复制，本轮 HTML、SVG 和 PNG 文件可按需手动打开。内部回环地址用于依赖和探针。本地模式还提供开启／重试公开穿透及诊断。二维码构建失败时仍提供可复制 URL。旧二维码在退出时标记失效，另存图片无法主动撤销；临时地址结束后不可复用。
 
-完成部署并通过健康检查后，按终端打印的本轮 `frontend-build.json` 设置 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 再构建前端。已经安装的手机应用仍可通过本轮 `connection.json` 导入连接地址。支持终端样式时地址红色加粗，字号可用现有终端缩放。可选 ngrok 辅助入口须独立确认，仅用于交付公开 CA，指纹以可信终端为准。
+完成部署并通过健康检查后，按终端打印的本轮 `frontend-build.json` 设置 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 再构建前端。已经安装的手机应用仍可通过本轮 `connection.json` 导入连接地址。支持终端样式时地址显示为绿色下划线，字号可用现有终端缩放。可选 ngrok 辅助入口须独立确认，仅用于交付公开 CA，指纹以可信终端为准。
 
 Quick公开描述使用真实公网URL与`tlsTrust=system`；`originCaSha256`只用于后端直连核对，不能冒充Cloudflare公网证书根。原直连描述保留`caSha256`语义。新system-trust描述的原生端导入仍需专门验收；本任务没有改端侧解析或放宽安全校验。
 

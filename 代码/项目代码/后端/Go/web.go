@@ -23,6 +23,10 @@ func (a *App) webHandler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		if r.TLS == nil && (r.URL.Path == "/website" || strings.HasPrefix(r.URL.Path, "/website/")) {
+			http.NotFound(w, r)
+			return
+		}
 		for _, segment := range strings.Split(r.URL.Path, "/") {
 			if strings.HasPrefix(segment, ".") {
 				http.NotFound(w, r)
@@ -48,7 +52,8 @@ func (a *App) webHandler() http.Handler {
 			return
 		case r.URL.Path == "/website/":
 			asset = "website/index.html"
-		case strings.HasPrefix(r.URL.Path, "/website/") && r.URL.Path != "/website/style.css":
+		case strings.HasPrefix(r.URL.Path, "/website/") &&
+			r.URL.Path != "/website/style.css" && r.URL.Path != "/website/signal-valley.webp":
 			http.NotFound(w, r)
 			return
 		}

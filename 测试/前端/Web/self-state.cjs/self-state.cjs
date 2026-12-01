@@ -5,7 +5,7 @@ const root = path.resolve(__dirname, "../../../..");
 const out = process.env.JOBSIM_SYNC_REPORT || path.join(root, "项目相关报告/测试/前端/Web/执行记录", "self-state-" + Date.now() + "-" + process.pid);
 if (fs.existsSync(out)) throw Error("Choose a new report directory");
 fs.mkdirSync(out, { recursive: true });
-const sources = fs.readdirSync(path.join(root, "代码/项目代码/前端/Web/Src")).filter(name => /\.(ts|tsx|css)$/.test(name)).map(name => "代码/项目代码/前端/Web/Src/" + name);
+const sources = fs.readdirSync(path.join(root, "代码/项目代码/项目代码/Web/Src")).filter(name => /\.(ts|tsx|css)$/.test(name)).map(name => "代码/项目代码/项目代码/Web/Src/" + name);
 sources.push("测试/前端/Web/self-state.cjs/self-state.cjs");
 const hashes = () => Object.fromEntries(sources.map(file => [file, crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex")]));
 const before = hashes(), checks = [], startedAt = new Date().toISOString();

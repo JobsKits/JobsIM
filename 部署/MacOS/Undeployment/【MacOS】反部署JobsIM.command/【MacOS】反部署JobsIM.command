@@ -21,6 +21,7 @@ initialize() {
     umask 077
     SCRIPT_DIR="${${(%):-%x}:A:h}"
     REPO="${SCRIPT_DIR}/../../../.."; REPO="${REPO:A}"
+    resolve_web_source
     REPO_ID="$(printf '%s' "$REPO" | shasum -a 256 | cut -c1-16)"
     read_instance_reference
     STATE="${JOBS_IM_DEPLOY_STATE:-$HOME/Library/Application Support/JobsIM/Instances/$REPO_ID}"
@@ -38,6 +39,24 @@ initialize() {
     unset NGROK_AUTHTOKEN
     discover_roles
 }
+# 只识别两种完整工程布局，旧路径只在当前 Web 目录不存在时使用。
+resolve_web_source() {
+    WEB_SOURCE="$REPO/代码/项目代码/项目代码/Web"
+    if [[ ! -e "$WEB_SOURCE" && ! -L "$WEB_SOURCE" ]]; then
+        WEB_SOURCE="$REPO/代码/项目代码/前端/Web"
+    fi
+}
+require_web_source() {
+    local source_file
+    for source_file in "$WEB_SOURCE/package.json" "$WEB_SOURCE/package-lock.json" "$WEB_SOURCE/vite.config.ts" \
+        "$REPO/代码/项目官网/index.html" "$REPO/代码/项目官网/style.css" "$REPO/代码/项目官网/signal-valley.webp" \
+        "$REPO/代码/项目代码/后端/Go/go.mod" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd/main.go"; do
+        if [[ ! -f "$source_file" || "${source_file:A}" != "$source_file" ]]; then
+            print -u2 "部署源码缺失或含软链接：$source_file"
+            return 2
+        fi
+    done
+}
 # 从当前Go入口读取端口顺序；治理沿用既有identity数据库，journal保持独立集群。
 discover_roles() {
     local raw role
@@ -51,8 +70,114 @@ discover_roles() {
     [[ " ${SERVICES[*]} " == *' sync '* && " ${SERVICES[*]} " == *' journal '* ]] || { print -u2 '当前源码缺sync/journal角色；不发布不完整编排。'; return 2; }
 }
 # 仅生成展示；不把URL着色写回机器可读配置。
+# 地址只在显示副本着色；同一行的其它文字与日志保留原状。
+jobsim_display_text() {
+    local color="$1" style="$2" log_path="${3:-/dev/null}"
+    JOBSIM_DISPLAY_LOG="$log_path" LC_ALL=en_US.UTF-8 /usr/bin/awk -v color="$color" -v style="$style" '
+    # URL 范围只在展示文本上识别；不会改写真实请求或输出数据。
+    function urlInit() {
+      urlPattern = "[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]<>\"" sprintf("%c", 39) esc "]+"
+      urlPunctuationCount = split("，|。|；|：|！|？|、|（|）|【|】|《|》|「|」|『|』|“|”|‘|’", urlPunctuation, "\\|")
+    }
+    function urlCount(value, token, total, idx) {
+      total = 0
+      for (idx = 1; idx <= length(value); idx++) if (substr(value, idx, 1) == token) total++
+      return total
+    }
+    function urlTrim(value, idx, at, last) {
+      for (idx = 1; idx <= urlPunctuationCount; idx++) {
+        at = index(value, urlPunctuation[idx])
+        if (at) value = substr(value, 1, at - 1)
+      }
+      while (length(value)) {
+        last = substr(value, length(value), 1)
+        if (index(".,;:!?", last) > 0 || (last == ")" && urlCount(value, ")") > urlCount(value, "(")) ||
+            (last == "]" && urlCount(value, "]") > urlCount(value, "[")) || (last == "}" && urlCount(value, "}") > urlCount(value, "{"))) {
+          value = substr(value, 1, length(value) - 1)
+        } else break
+      }
+      return value
+    }
+    function urlClean(value, preserve, output, token, start, size) {
+      gsub(esc "\\][^" esc sprintf("%c", 7) "]*(" sprintf("%c", 7) "|" esc "\\\\)", "", value)
+      output = ""
+      while (match(value, esc "\\[[0-?]*[ -/]*[@-~]")) {
+        start = RSTART; size = RLENGTH; token = substr(value, start, size)
+        output = output substr(value, 1, start - 1)
+        if (preserve && token ~ /m$/) output = output token
+        value = substr(value, start + size)
+      }
+      return output value
+    }
+    # 保存原 SGR 的有效序列；RGB 中的零值不能误认为整体复位。
+    function urlTrack(tokens, token, code, idx, total, reset, fields) {
+      while (match(tokens, esc "\\[[0-9;:]*m")) {
+        token = substr(tokens, RSTART, RLENGTH)
+        tokens = substr(tokens, RSTART + RLENGTH)
+        code = substr(token, 3, length(token) - 3); reset = (code == "")
+        total = split(code, fields, ";")
+        for (idx = 1; idx <= total; idx++) {
+          if (fields[idx] == "0") reset = 1
+          if ((fields[idx] == "38" || fields[idx] == "48" || fields[idx] == "58") && idx < total) {
+            if (fields[idx + 1] == "2") idx += 4
+            else if (fields[idx + 1] == "5") idx += 2
+          }
+        }
+        if (reset) urlActive = ""
+        urlActive = urlActive token
+      }
+    }
+    # 用可见字符位置映射原 SGR，URL 内已有样式也会重新覆为绿下划线。
+    function urlRender(value, output, visible, rest, key, at, size, token, idx, offset, url, inURL) {
+      value = urlClean(value, color)
+      if (!color) return value
+      for (key in urlStyles) delete urlStyles[key]
+      for (key in urlStarts) delete urlStarts[key]
+      for (key in urlEnds) delete urlEnds[key]
+      visible = ""; rest = value
+      while (match(rest, esc "\\[[0-9;:]*m")) {
+        at = RSTART; size = RLENGTH; token = substr(rest, at, size)
+        visible = visible substr(rest, 1, at - 1)
+        urlStyles[length(visible) + 1] = urlStyles[length(visible) + 1] token
+        rest = substr(rest, at + size)
+      }
+      visible = visible rest; rest = visible; offset = 0
+      while (match(rest, urlPattern)) {
+        at = RSTART; size = RLENGTH; url = urlTrim(substr(rest, at, size))
+        urlStarts[offset + at] = 1; urlEnds[offset + at + length(url) - 1] = 1
+        offset += at + length(url) - 1; rest = substr(visible, offset + 1)
+      }
+      output = ""; inURL = 0
+      for (idx = 1; idx <= length(visible) + 1; idx++) {
+        if (idx in urlStyles) {
+          token = urlStyles[idx]; output = output token; urlTrack(token)
+          if (inURL) output = output esc "[32;4m"
+        }
+        if (idx > length(visible)) break
+        if (idx in urlStarts) { output = output esc "[32;4m"; inURL = 1 }
+        output = output substr(visible, idx, 1)
+        if (idx in urlEnds) { output = output esc "[0m" urlActive; inURL = 0 }
+      }
+      return output
+    }
+    BEGIN { esc = sprintf("%c", 27); urlInit(); logPath = ENVIRON["JOBSIM_DISPLAY_LOG"] }
+    {
+      clean = urlClean($0, 0)
+      if (logPath != "" && logPath != "/dev/null") { print clean >> logPath; fflush(logPath) }
+      if (color) {
+        urlActive = ""
+        print urlRender(esc "[" style "m" $0 esc "[0m")
+      } else print clean
+      fflush()
+    }'
+}
+jobsim_display_color() {
+    [[ -t 1 && -z "${NO_COLOR+x}" && -n "${TERM:-}" && "$TERM" != dumb &&
+       "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] &&
+       ! env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'
+}
 show_endpoint() {
-    if [[ -t 1 && -z "${NO_COLOR+x}" && "${TERM:-dumb}" != dumb ]]; then printf '\033[32;4m%s\033[0m\n' "$1"; else print -r -- "$1"; fi
+    log_message '0' "$1"
 }
 # 恢复只读布局不执行脚本；显式进程环境仍由操作者优先选择。
 load_restore_layout() {
@@ -99,7 +224,7 @@ parse_arguments() {
             *) print -u2 "未知参数：$1"; return 2 ;;
         esac
     done
-    [[ -z "$DEPLOY_MODE" || "$ACTION" == check || "$ACTION" == plan || "$ACTION" == status || "$ACTION" == demo-prepare || "$ACTION" == demo-run ]] || { print -u2 '--mode仅供只读计划，正常部署须经fzf选择。'; return 2; }
+    [[ -z "$DEPLOY_MODE" || "$ACTION" == check || "$ACTION" == plan || "$ACTION" == status ]] || { print -u2 '--mode仅供只读计划，正常部署须经fzf选择。'; return 2; }
     configure_instance_paths
 }
 # Use the selected instance for database, broker, backup and recovery paths together.
@@ -618,7 +743,7 @@ download_verified() {
     if [ -f "$target_file.part" ] && [ "$(hash_file "$target_file.part")" = "$expected" ]; then mv "$target_file.part" "$target_file" || fail '无法保存校验后的归档。'; return 0; fi
     code=0; http_code=''
     if command -v curl >/dev/null 2>&1; then
-      run_dependency_command "$target_file.http" curl --fail --location --show-error --stderr "$transfer_log" --connect-timeout 10 --max-time 240 --max-filesize "$HOST_ALLOWANCE" --continue-at - --write-out '%{http_code}' --output "$target_file.part" "$source_url" || code=$?
+      run_dependency_command "$target_file.http" --download curl --fail --location --show-error --stderr "$transfer_log" --connect-timeout 10 --max-time 240 --max-filesize "$HOST_ALLOWANCE" --continue-at - --write-out '%{http_code}' --output "$target_file.part" "$source_url" || code=$?
       http_code="$(cat "$target_file.http" 2>/dev/null || true)"
       [ "$code" -lt 128 ] || exit "$code"
       if [ "$code" != 0 ]; then
@@ -634,7 +759,7 @@ download_verified() {
       fi
       if [[ -f "$transfer_log" ]]; then cat "$transfer_log" >> "$LOG_FILE" || return $?; fi
     elif command -v wget >/dev/null 2>&1; then
-      run_dependency_command "$transfer_log" wget --server-response --continue --timeout=30 --tries=1 -O "$target_file.part" "$source_url" || code=$?
+      run_dependency_command "$transfer_log" --download wget --server-response --continue --timeout=30 --tries=1 -O "$target_file.part" "$source_url" || code=$?
       [ "$code" -lt 128 ] || exit "$code"
       cat "$transfer_log" >> "$LOG_FILE"
       http_code="$(awk '/HTTP\/[0-9.]+ [0-9][0-9][0-9]/{value=$2} END{print value}' "$transfer_log")"
@@ -752,12 +877,31 @@ dependency_command_worker() {
 }
 # 前台仅等待本轮监督子进程，退出清理可即时中断其实际命令。
 run_dependency_command() {
-  local output="$1" owner_identity worker result
+  local output="$1" owner_identity worker result download=0 started=$SECONDS elapsed next_notice=5
   shift
+  if [[ "${1:-}" == --download ]]; then
+    download=1
+    shift
+    log_message '0' '依赖下载｜正在传输，按 Ctrl+C 可取消。' || return 1
+  fi
   owner_identity="$(LC_ALL=C ps -p "$$" -o lstart= -o command= 2>/dev/null)"
   dependency_command_worker "$$" "$owner_identity" "$output" "$@" &
   worker=$!
-  if wait "$worker"; then return 0; else result=$?; return "$result"; fi
+  while (( download )) && kill -0 "$worker" 2>/dev/null; do
+    sleep 0.2
+    elapsed=$((SECONDS - started))
+    if (( elapsed >= next_notice )); then
+      log_message '0' "依赖下载｜命令仍在运行，已用 ${elapsed}s" || return 1
+      next_notice=$((elapsed + 5))
+    fi
+  done
+  if wait "$worker"; then
+    if (( download )); then log_message '0' "依赖下载｜传输结束，用时 $((SECONDS - started))s，正在核对完整性。" || return 1; fi
+    return 0
+  else
+    result=$?
+    return "$result"
+  fi
 }
 # 下载/查询产物封存前，先停止本轮仍存活的短作业。
 cleanup_dependency_commands() {
@@ -1003,15 +1147,9 @@ prepare_go() {
 
 # 输出纯文本审计并只给实际终端加颜色，不改调用方或系统配置。
 log_message() {
-    local style="$1" message="$2"
-    if [[ -t 1 && -z "${NO_COLOR+x}" && -n "${TERM:-}" && "$TERM" != dumb &&
-          "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] &&
-       ! env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'; then
-        printf '\033[%sm%s\033[0m\n' "$style" "$message"
-    else
-        print -r -- "$message"
-    fi
-    [[ "$LOG_FILE" == /dev/null ]] || print -r -- "$message" >> "$LOG_FILE"
+    local style="$1" message="$2" color=0
+    jobsim_display_color && color=1
+    printf '%s\n' "$message" | jobsim_display_text "$color" "$style" "${LOG_FILE:-/dev/null}"
 }
 # 串行输出真实构建内容和计时，只有完整行之间才能重绘。
 render_deploy_stage() (
@@ -1160,7 +1298,8 @@ select_native_node() {
     local -a candidates
     NODE_NATIVE_PATH=""; NODE_NATIVE_VERSION=0.0.0
     if [[ -z "$target" ]]; then
-        engine="$(/usr/bin/plutil -extract engines.node raw -o - "$REPO/代码/项目代码/前端/Web/package.json")" || return 2
+        require_web_source || return $?
+        engine="$(/usr/bin/plutil -extract engines.node raw -o - "$WEB_SOURCE/package.json")" || return 2
         [[ "$engine" =~ '^[[:space:]]*>=[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$' ]] ||
             { print -u2 'Web package.json 缺少可验证的 Node 最低版本。'; return 2; }
         minimum="$match[1]"
@@ -1303,8 +1442,7 @@ local_api_json() {
     local route="$1" timeout="${2:-5}"
     local origin_ip=127.0.0.1
     [[ "${LOCAL_ACCESS:-private}" != lan && "${LOCAL_ACCESS:-private}" != quick ]] || origin_ip="$PUBLIC_HOST"
-    [[ "$ACTION" != demo-run ]] || origin_ip="$JOBS_IM_DEMO_BIND_IP"
-    curl --noproxy '*' --fail --silent --show-error --cacert "$STATE/TLS/ca.crt" --resolve "$PUBLIC_HOST:$HTTPS_PORT:$origin_ip" --max-time "$timeout" "https://$PUBLIC_HOST:$HTTPS_PORT$route"
+    curl --noproxy '*' --fail --silent --show-error --cacert "$STATE/TLS/ca.crt" --resolve "$PUBLIC_HOST:$HTTPS_PORT:$origin_ip" --max-time "$timeout" "${@:3}" "https://$PUBLIC_HOST:$HTTPS_PORT$route"
 }
 # 用真实部署URL启动同一个Go候选，身份、PG与NATS均不重新初始化。
 launch_im_backend() {
@@ -1321,10 +1459,9 @@ launch_im_backend() {
             if [[ "$ngrok_share" == 1 ]]; then ngrok_token="${NGROK_SHARE_TOKEN:-}"; fi
         fi
     fi
-    local web="$WEB_RUNTIME"
-    if [[ "$ACTION" == demo-run ]]; then listen_ip="$JOBS_IM_DEMO_BIND_IP"; else web="$WEB_RUNTIME/site"; fi
+    local web="$WEB_RUNTIME/site"
     local -a registration_flags=()
-    if [[ "$ACTION" == demo-run || ( "$DEPLOY_MODE" == local && "${LOCAL_ACCESS:-private}" != quick ) ]]; then
+    if [[ "$DEPLOY_MODE" == local && "${LOCAL_ACCESS:-private}" != quick ]]; then
         registration_flags=(--local-test-registration)
     fi
     NGROK_AUTHTOKEN="$ngrok_token" JOBS_IM_NGROK_CA_SHARE="$ngrok_share" JOBS_IM_LAN_CONNECTION_FILE="$lan_connection_file" JOBS_IM_JOURNAL_DATABASE_URL="$JOBS_IM_JOURNAL_DATABASE_URL" JOBS_IM_PUBLIC_URL="$url" "$STATE/Bin/JobsIMd" --service all --addr "$listen_ip:$HTTPS_PORT" --internal-base-port "$ROLE_PORT" --state-dir "$STATE/Application" --tls-cert "$certificate" --tls-key "$STATE/TLS/server.key" --web-dir "$web" "${registration_flags[@]}" > "$STATE/Logs/server.log" 2>&1 &
@@ -1395,8 +1532,8 @@ recover_private_after_tunnel() {
     NGROK_CA_SHARE=""
     launch_im_backend "$JOBS_IM_PUBLIC_URL" || return $?
     write_connection || return $?
-    prepare_im_qr
     show_im_web_entries || return $?
+    prepare_im_qr
     print '公开入口已撤销；已严格恢复局域网 HTTPS。'
 }
 # Preflight on the deployment host before a public tunnel can be created.
@@ -1469,27 +1606,53 @@ expire_im_qr() {
     fi
     QR_PAGE=""
 }
-# 打开本轮已确认的活动入口，失败时保留可复制地址。
+# 用部署者的默认信任验证浏览器实际访问的地址。
+browser_im_web_entry_ready() {
+    local url="$1" http_status
+    [[ "$url" == https://* ]] || return 2
+    http_status="$(/usr/bin/env -u CURL_CA_BUNDLE -u SSL_CERT_FILE -u SSL_CERT_DIR \
+        /usr/bin/curl --disable --proto '=https' --noproxy '*' --fail --silent \
+        --connect-timeout 3 --max-time 5 --output /dev/null --write-out '%{http_code}' "$url")" || return $?
+    [[ "$http_status" == 200 ]]
+}
+# 部署探测另有实例 CA，这里只引导使用者自行配置钥匙串。
+show_im_browser_trust_help() {
+    local url="$1" certificate="$STATE/TLS/ca.crt" fingerprint
+    log_message '0' "浏览器信任检查未通过。HTTPS 地址：$url"
+    if [[ "$DEPLOY_MODE" == local && -z "$PUBLIC_URL" && -f "$certificate" ]]; then
+        fingerprint="$("$OPENSSL" x509 -in "$certificate" -noout -fingerprint -sha256 | cut -d= -f2)"
+        log_message '0' "实例公开 CA：$certificate"
+        log_message '0' "CA SHA-256：$fingerprint"
+        log_message '0' '请在运行菜单打开钥匙串访问，将该证书导入「登录」。核对 SHA-256 后为该证书设置信任（安全套接字层 SSL），再从运行菜单打开网页。'
+    else
+        log_message '0' '请核对域名、服务证书有效期及完整证书链，再从运行菜单打开网页。'
+    fi
+}
 open_im_web_entry() {
     local url="${PUBLIC_URL:-$JOBS_IM_PUBLIC_URL}$1"
-    open "$url" || print -r -- "浏览器打开失败，请复制：$url"
+    if ! browser_im_web_entry_ready "$url"; then
+        show_im_browser_trust_help "$url"
+        return 1
+    fi
+    open "$url" || log_message '0' "浏览器打开失败，请复制：$url"
 }
 # 检查 Web 运行资产的 HTTPS 路由并打印实际地址。
 show_im_web_entries() {
-    local origin="${PUBLIC_URL:-$JOBS_IM_PUBLIC_URL}" route name
-    for route in / /admin/ /website/; do
+    local origin="${PUBLIC_URL:-$JOBS_IM_PUBLIC_URL}" route http_status
+    for route in / /admin/ /website/ /website/signal-valley.webp; do
         if [[ -n "$PUBLIC_URL" ]]; then
-            curl --fail --silent --show-error --max-time 5 --output /dev/null "$origin$route" || return $?
+            http_status="$(curl --fail --silent --show-error --max-time 5 --output /dev/null --write-out '%{http_code}' "$origin$route")" || return $?
         else
-            local_api_json "$route" 5 > /dev/null || return $?
+            http_status="$(local_api_json "$route" 5 --output /dev/null --write-out '%{http_code}')" || return $?
         fi
-        case "$route" in
-            /) name='前端 Web';;
-            /admin/) name='后端管理';;
-            /website/) name='项目官网';;
-        esac
-        log_message '32;4' "${name}：$origin$route"
+        if [[ "$http_status" != 200 ]]; then
+            print -u2 "页面 HTTPS 校验失败（HTTP $http_status）：$origin$route"
+            return 2
+        fi
     done
+    log_message '0' "前端 Web：$origin/"
+    log_message '0' "后端管理：$origin/admin/"
+    log_message '0' "项目官网：$origin/website/"
 }
 # 菜单独占备用屏，避免窗口缩放将旧边框卷入主缓冲；仍只登记本轮进程身份。
 start_im_browser_menu() {
@@ -1499,6 +1662,9 @@ start_im_browser_menu() {
         header+=' 手机导入地址见终端上方的 connection.json。'
     fi
     printf 'web\t打开前端 Web\nadmin\t打开后端管理\nwebsite\t打开项目官网\n' > "$menu_file"
+    if [[ "$DEPLOY_MODE" == local && -z "$PUBLIC_URL" ]]; then
+        printf 'trust-browser\t打开钥匙串访问（本机 HTTPS 信任）\n' >> "$menu_file"
+    fi
     if [[ "$DEPLOY_MODE" == server ]]; then
         printf 'server\t服务器配置入口\n' >> "$menu_file"
     elif [[ "${LOCAL_ACCESS:-private}" == lan ]]; then
@@ -1570,16 +1736,22 @@ monitor_im_session() {
                 if (( code != 0 )) || [[ -z "$result" ]]; then paused=1
                 else
                     case "${result%%$'\t'*}" in
-                        server) open "$JOBS_IM_PUBLIC_URL/" || print '服务器入口打开失败，可重试。' ;;
-                        lan) open "$JOBS_IM_PUBLIC_URL/" || print '局域网入口打开失败，可重试。' ;;
+                        server|lan) open_im_web_entry / || paused=1 ;;
+                        trust-browser)
+                            if [[ "$DEPLOY_MODE" == local && -z "$PUBLIC_URL" ]]; then
+                                show_im_browser_trust_help "$JOBS_IM_PUBLIC_URL/website/"
+                                open -a 'Keychain Access' || print '可使用 Spotlight 打开「钥匙串访问」。'
+                            fi
+                            paused=1
+                            ;;
                         iphone)
                             stop_iphone_handoff_probe
                             handoff_lan_files_to_iphone retry || log_message '0' 'iPhone 联调文件补送失败。'
                             paused=1
                             ;;
-                        public|web) open_im_web_entry / ;;
-                        admin) open_im_web_entry /admin/ ;;
-                        website) open_im_web_entry /website/ ;;
+                        public|web) open_im_web_entry / || paused=1 ;;
+                        admin) open_im_web_entry /admin/ || paused=1 ;;
+                        website) open_im_web_entry /website/ || paused=1 ;;
                         qr)
                             render_im_qr
                             paused=1
@@ -1611,6 +1783,45 @@ stop_browser_menu() {
     BROWSER_MENU_PID=""
 }
 # 独立守护检测入口/原终端父进程异常退出，复用相同身份核验停止本轮资源。
+# 在登记本轮服务前已持锁。主 Shell 异常退出时只回收这轮启动拥有的资源。
+start_startup_guardian() {
+    local owner="$$" identity parent="$PPID" parent_identity
+    identity="$(LC_ALL=C ps -p "$owner" -o lstart= -o command=)" || return 1
+    parent_identity="$(LC_ALL=C ps -p "$parent" -o lstart= -o command=)" || return 1
+    [[ -n "$identity" && -n "$parent_identity" ]] || return 1
+    (
+        TRAPEXIT() { return 0; }
+        TRAPZERR() { return 0; }
+        trap 'exit 0' TERM
+        trap '' HUP INT
+        while [[ "$(cat "$STATE/Lock/pid" 2>/dev/null || true)" == "$owner" ]]; do
+            if [[ "$(LC_ALL=C ps -p "$owner" -o lstart= -o command= 2>/dev/null || true)" != "$identity" ]]; then
+                [[ "$(cat "$STATE/Lock/pid" 2>/dev/null || true)" == "$owner" ]] || exit 0
+                RUN_ACTIVE=1
+                CLEANING=0
+                cleanup
+                exit 0
+            fi
+            if [[ "$(LC_ALL=C ps -p "$parent" -o lstart= -o command= 2>/dev/null || true)" != "$parent_identity" ]]; then
+                kill -TERM "$owner" 2>/dev/null || true
+            fi
+            sleep 0.5
+        done
+    ) </dev/null &
+    STARTUP_GUARD_PID=$!
+    STARTUP_GUARD_IDENTITY="$(LC_ALL=C ps -p "$STARTUP_GUARD_PID" -o lstart= -o command= 2>/dev/null || true)"
+}
+stop_startup_guardian() {
+    local pid="${STARTUP_GUARD_PID:-}"
+    [[ -n "$pid" ]] || return 0
+    if [[ -n "${STARTUP_GUARD_IDENTITY:-}" &&
+          "$(LC_ALL=C ps -p "$pid" -o lstart= -o command= 2>/dev/null || true)" == "$STARTUP_GUARD_IDENTITY" &&
+          "$(ps -p "$pid" -o ppid= 2>/dev/null | tr -d ' ')" == "$$" ]]; then
+        kill -TERM "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    fi
+    STARTUP_GUARD_PID=""
+}
 start_session_guardian() {
     local controller="$$" controller_identity parent="$PPID" parent_identity
     controller_identity="$(LC_ALL=C ps -p "$controller" -o lstart= -o command=)"
@@ -1621,6 +1832,8 @@ start_session_guardian() {
         trap '' HUP INT TERM
         LOCK_HELD=0
         while [[ "$(LC_ALL=C ps -p "$controller" -o lstart= -o command= 2>/dev/null || true)" == "$controller_identity" && "$(LC_ALL=C ps -p "$parent" -o lstart= -o command= 2>/dev/null || true)" == "$parent_identity" ]]; do sleep .5; done
+        # 接管完成前仍由启动守护回收，避免原子切换时两端并发清理。
+        [[ "$(cat "$STATE/Lock/pid" 2>/dev/null || true)" != "$controller" ]] || exit 0
         CLEANING=0
         cleanup
     ) &
@@ -1629,7 +1842,7 @@ start_session_guardian() {
 
 # 展示前台终端生命周期。
 terminal_notice() {
-    if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then printf '\033[1;31m%s\033[0m\n' '关闭此运行终端，服务将结束'; else print '关闭此运行终端，服务将结束'; fi
+    log_message '1;31' '关闭此运行终端，服务将结束'
 }
 # 展示变更范围并确认，显式自动化授权除外。
 confirm_action() {
@@ -1948,11 +2161,11 @@ prepare_web_runtime() {
 }
 build_web() {
     local receipt="${1:-}" ca="${2:-}" candidate="$WEB_RUNTIME/.candidate"
-    local web="$REPO/代码/项目代码/前端/Web"
-    run_deploy_stage '检查 Web 类型' "$web" node "$web/node_modules/typescript/bin/tsc" --noEmit || return $?
-    JOBS_IM_FRONTEND_BUILD_RECEIPT="$receipt" JOBS_IM_FRONTEND_PUBLIC_CA_FILE="$ca" run_deploy_stage '编译 Web 客户端' "$web" node "$web/node_modules/vite/bin/vite.js" build --outDir "$candidate" || return $?
+    require_web_source || return $?
+    run_deploy_stage '检查 Web 类型' "$WEB_SOURCE" node "$WEB_SOURCE/node_modules/typescript/bin/tsc" --noEmit || return $?
+    JOBS_IM_FRONTEND_BUILD_RECEIPT="$receipt" JOBS_IM_FRONTEND_PUBLIC_CA_FILE="$ca" run_deploy_stage '编译 Web 客户端' "$WEB_SOURCE" node "$WEB_SOURCE/node_modules/vite/bin/vite.js" build --outDir "$candidate" || return $?
     local asset
-    for asset in index.html website/index.html website/style.css; do
+    for asset in index.html website/index.html website/style.css website/signal-valley.webp; do
         [[ -f "$candidate/$asset" && ! -L "$candidate/$asset" ]] || { print -u2 "Web运行资产不完整：$asset"; return 2; }
     done
     if [[ -n "$receipt" ]]; then
@@ -1988,7 +2201,7 @@ show_large_debug_origin() {
     read -r rows columns <<< "$dimensions"
     [[ "$rows" =~ '^[0-9]{1,4}$' && "$columns" =~ '^[0-9]{1,4}$' ]] || return 0
     (( rows >= 3 && columns > 2 * ${#url} )) || return 0
-    printf '\r\033#3\033[1;31m%s\033[0m\r\n\033#4\033[1;31m%s\033[0m\r\n\033#5' "$url" "$url"
+    printf '\r\033#3\033[32;4m%s\033[0m\r\n\033#4\033[32;4m%s\033[0m\r\n\033#5' "$url" "$url"
 }
 # 只在实际严格 HTTPS 就绪并确认实例身份后生成公开构建输入。
 write_frontend_build_receipt() {
@@ -2016,7 +2229,7 @@ write_frontend_build_receipt() {
     fi
     origin_record created frontend-build.json || return $?
     log_message '1;31' "部署方式：$label"
-    log_message '1;31' "前端 HTTPS 地址：$exposed"
+    log_message '1;31' "JobsIM HTTPS 网关：$exposed"
     if [[ "$mode" == debug ]]; then show_large_debug_origin "$exposed"; fi
     log_message '0' "前端构建收据：$STATE/frontend-build.json"
     if [[ "$mode" == debug ]]; then log_message '0' "调试公开 CA：$STATE/TLS/ca.crt"; fi
@@ -2311,7 +2524,7 @@ log_phone_setup() {
         log_message '1;31' 'iPhone 真机设置（手机和 Mac 接入同一 Wi-Fi）'
     elif [[ -n "$PUBLIC_URL" ]]; then
         log_message '1;31' '手机真机设置（本轮临时公网入口）'
-    elif [[ "$DEPLOY_MODE" == server && "${JOBS_IM_DEMO_ADAPTER:-}" != 1 ]]; then
+    elif [[ "$DEPLOY_MODE" == server ]]; then
         log_message '1;31' '手机设置（服务器部署）'
     else
         [[ "$DEPLOY_MODE" != local ]] || log_message '1;31' 'iPhone 真机联调请选择「本地部署 → 同一 Wi-Fi 真机调试（局域网）」。'
@@ -2320,8 +2533,8 @@ log_phone_setup() {
     if [[ "$DEPLOY_MODE" == local && "${LOCAL_ACCESS:-private}" == lan ]]; then
         if [[ "$downloads_ready" == 1 ]]; then
             log_message '0' '手机浏览器已信任本实例 HTTPS 时，可在同一 Wi-Fi 下载这两个文件：'
-            log_message '32;4' "$url/api/deployment/connection.json"
-            log_message '32;4' "$url/api/deployment/ca.crt"
+            log_message '0' "$url/api/deployment/connection.json"
+            log_message '0' "$url/api/deployment/ca.crt"
         else
             log_message '1;33' '本轮未启用手机文件下载，可使用下方本机文件。'
         fi
@@ -2333,7 +2546,7 @@ log_phone_setup() {
         log_message '0' "把这份公开连接描述传到手机的「文件」：$STATE/connection.json"
         log_message '0' '在 JobsIM 登录设置的「服务器连接」选择「导入部署地址」，打开 connection.json。也可手工填入下方地址。'
     fi
-    log_message '32;4' "$url"
+    log_message '0' "$url"
     if [[ "$DEPLOY_MODE" == local && "${LOCAL_ACCESS:-private}" == lan ]]; then
         log_message '0' '在「实例专用证书信任」选择直传的「信任证书.crt」或下载、手动传输的 ca.crt，并与本终端核对 SHA256 指纹。'
         log_message '0' 'iOS Debug 开发版可输入下方六位联调码，也可使用完整 CA 指纹。'
@@ -2363,8 +2576,6 @@ write_connection() {
     if [[ "$DEPLOY_MODE" == local && "${LOCAL_ACCESS:-private}" == lan ]] && publish_lan_downloads >>"$LOG_FILE" 2>&1; then
         downloads_ready=1
     fi
-    print '用户端：'; show_endpoint "$url"
-    print '管理网页尚未交付，只有上述JobsIM用户入口，不生成后台URL。'
     print "deploymentId：$deployment"
     print "CA SHA256：$fingerprint"
     print "公开连接描述：$STATE/connection.json"
@@ -2406,61 +2617,10 @@ show_ngrok_ca_share() {
     fi
     log_message '0' "ngrok 公开 CA 尚未就绪，可继续使用局域网或设备文件交付。诊断：$STATE/Logs/server.log；如稍后验真，地址写入 $result"
 }
-# 固定原生demo适配；远端控制器不能传路径、端口或任意命令。
-validate_demo_adapter() {
-    [[ "${JOBS_IM_DEMO_ADAPTER:-}" == 1 && "$STATE" == "$HOME/Library/Application Support/JobsIM/Demo/NativeDemo-v1/Instance" ]] || { print -u2 'demo仅允许本机固定专属实例。'; return 2; }
-    [[ "$HTTPS_PORT/$MAIN_PORT/$JOURNAL_PORT/$NATS_PORT/$ROLE_PORT" == '19543/19545/19546/19547/19560' && "$ROLE_LAST" == 19568 ]] || return 2
-    local address="${JOBS_IM_DEMO_BIND_IP:-}" octet
-    [[ "$address" =~ '^([0-9]{1,3}\.){3}[0-9]{1,3}$' ]] || return 2
-    for octet in ${(s:.:)address}; do (( octet >= 0 && octet <= 255 )) || return 2; done
-    [[ "$address" == 10.* || "$address" == 192.168.* || "$address" =~ '^172\.(1[6-9]|2[0-9]|3[01])\.' ]] || { print -u2 'demo只绑定本机私有LAN IPv4。'; return 2; }
-    [[ "$PUBLIC_HOST" == "$address" && "$DEPLOY_MODE" == server ]] || return 2
-}
-# Mac helper先准备当前产品；此动作不启动PG/NATS/业务服务。
-prepare_demo_products() {
-    validate_demo_adapter || return $?
-    confirm_action || return $?
-    require_host_space 0 "$STATE" || return $?
-    find_tools || return $?
-    prepare_state || return $?
-    apply_owner_relocation || return $?
-    prepare_tls || return $?
-    build_backend && prepare_web_runtime && JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1 build_web || return $?
-    printf '%s\n' "${WEB_RUNTIME:t}" > "$STATE/demo-web-runtime"
-    origin_record created demo-web-runtime
-    release_lock
-    print '固定demo产品已准备；尚未启动业务服务。'
-}
-# ensure-start只走此固定无菜单动作，退出仍执行原精确保留数据清理链。
-run_demo_instance() {
-    validate_demo_adapter || return $?
-    find_tools || return $?
-    assert_owner || return $?
-    [[ -f "$STATE/demo-web-runtime" && ! -L "$STATE/demo-web-runtime" && -x "$STATE/Bin/JobsIMd" ]] || { print -u2 '先在Mac准备固定demo产品。'; return 2; }
-    local web_leaf="$(cat "$STATE/demo-web-runtime")"
-    [[ "$web_leaf" =~ '^WebDist\.[A-Za-z0-9]+$' ]] || return 2
-    WEB_RUNTIME="$STATE/$web_leaf"
-    [[ -f "$WEB_RUNTIME/index.html" && ! -L "$WEB_RUNTIME" && ! -L "$WEB_RUNTIME/index.html" ]] || return 2
-    prepare_state || return $?
-    stop_backend || return $?
-    stop_nats || return $?
-    stop_clusters || return $?
-    check_ports || return $?
-    prepare_clusters || return $?
-    prepare_databases || return $?
-    prepare_tls || return $?
-    start_nats || return $?
-    launch_im_backend "$JOBS_IM_PUBLIC_URL" || return $?
-    write_connection || return $?
-    release_lock
-    print '固定demo实例已通过严格TLS健康；等待本机controller生命周期。'
-    while process_matches && nats_process_matches; do sleep 1; done
-    print -u2 '固定demo服务已退出；保留资料并按原归属收尾。'
-    return 2
-}
 # 先核对旧实例与备份，再启动本轮依赖和应用。
 run_instance() {
     confirm_action || return $?
+    require_web_source || return $?
     select_im_mode || return $?
     configure_instance_paths || return $?
     assert_owner || return $?
@@ -2474,6 +2634,7 @@ run_instance() {
     prepare_state; apply_owner_relocation
     if [[ "$RESET_COMPLETED" != 1 && -f "$STATE/Application/instance.json" ]]; then backup_instance; stop_clusters; fi
     stop_backend; stop_nats; stop_clusters; check_ports
+    start_startup_guardian || return $?
     prepare_clusters; prepare_databases; prepare_tls; prepare_lan_tls; build_backend; prepare_web_runtime
     start_nats
     local configured_url="${JOBS_IM_PUBLIC_URL:-https://$PUBLIC_HOST:$HTTPS_PORT}"
@@ -2489,10 +2650,14 @@ run_instance() {
     show_im_web_entries || return $?
     show_ngrok_ca_share
     handoff_lan_files_to_iphone || log_message '0' 'iPhone 自动交付未完成，请通过上方文件路径传输两份公开材料。'
-    release_lock
     terminal_notice
     prepare_im_qr
     start_session_guardian
+    release_lock
+    stop_startup_guardian
+    if [[ -z "${SSH_CONNECTION:-}" && "$(/usr/bin/stat -f %u /dev/console)" == "$EUID" ]]; then
+        open_im_web_entry /website/ || true
+    fi
     monitor_im_session
 }
 # 用现有自有 LAN 后端处理重装后的首连，不启动或停止服务。
@@ -2522,7 +2687,7 @@ sync_running_iphone() {
     owner_id="$(/usr/bin/plutil -extract deploymentId raw -expect string -o - "$receipt" 2>/dev/null)" || return $?
     [[ "$owner_id" == "$(/usr/bin/plutil -extract deploymentId raw -expect string -o - "$RUN_DIR/iphone-bootstrap.json" 2>/dev/null)" ]] ||
         { print -u2 '健康实例身份与连接收据不符，未向手机写入文件。'; return 2; }
-    log_message '32;4' "$url"
+    log_message '0' "$url"
     fingerprint="$("$OPENSSL" x509 -in "$STATE/TLS/ca.crt" -noout -fingerprint -sha256 | cut -d= -f2)" || return $?
     log_lan_ca_debug_code "$fingerprint"
     log_message '0' "CA SHA256：$fingerprint"
@@ -2548,6 +2713,7 @@ cleanup() {
     local result=$?
     (( ${CLEANING:-0} == 0 )) || return 0
     CLEANING=1
+    stop_startup_guardian
     set +e
     stop_iphone_handoff_probe
     if (( RUN_ACTIVE == 1 )); then
@@ -2588,8 +2754,6 @@ dispatch_action() {
     case "$ACTION" in
         check|plan|status) read_only ;;
         run) run_instance ;;
-        demo-prepare) prepare_demo_products ;;
-        demo-run) run_demo_instance ;;
         sync-iphone) sync_running_iphone ;;
         undeploy) undeploy_instance ;;
         stop|backup)

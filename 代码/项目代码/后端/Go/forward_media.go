@@ -64,6 +64,10 @@ func gatewayProjectionMode(r *http.Request) string {
 		len(parts) == 3 && parts[0] == "media" && parts[1] == "contact-verification" && method == "GET" {
 		return "shared"
 	}
+	if len(parts) == 4 && parts[0] == "media" && parts[1] == "contact-verification" &&
+		parts[3] == "poster" && (method == "GET" || method == "PUT") {
+		return "shared"
+	}
 	if len(parts) == 2 && (parts[0] == "media" || parts[0] == "avatars") && method == "GET" {
 		return "shared"
 	}

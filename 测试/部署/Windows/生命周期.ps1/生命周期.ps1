@@ -68,6 +68,90 @@ Test-Case 'PowerShell pair parses and shares lifecycle with explicit deployment-
     $e=$null;$t=$null;[void][Management.Automation.Language.Parser]::ParseFile($other,[ref]$t,[ref]$e)
     Assert-True (!$e.Count) 'Undeployment parser failed.'
 }
+Test-Case 'Web source and Node engine use the moved layout before the legacy one' {
+    $Repo = Join-Path $fixture '迁移 Web 目录'
+    $legacy = Join-Path $Repo '代码/项目代码/前端/Web'
+    $current = Join-Path $Repo '代码/项目代码/项目代码/Web'
+    [IO.Directory]::CreateDirectory($legacy) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $legacy 'package.json'), '{"engines":{"node":">=20.0.0"}}')
+    Assert-True ((Resolve-WebSource) -ceq $legacy) 'The legacy Web layout was not recognized.'
+    Assert-True ((Get-RequiredToolVersion node) -eq [version]'20.0.0') 'The legacy Node engine was not read.'
+    [IO.Directory]::CreateDirectory($current) | Out-Null
+    Assert-Rejected { Resolve-WebSource }
+    [IO.File]::WriteAllText((Join-Path $current 'package.json'), '{"engines":{"node":">=22.0.0"}}')
+    Assert-True ((Resolve-WebSource) -ceq $current) 'The current Web layout did not win.'
+    Assert-True ((Get-RequiredToolVersion node) -eq [version]'22.0.0') 'The current Node engine was not read.'
+}
+Test-Case 'deployment source preflight rejects missing website assets without writing an instance' {
+    $Repo=Join-Path $fixture '项目目录 源码'
+    $State=Join-Path $fixture 'preflight-instance'
+    $web=Join-Path $Repo '代码/项目代码/项目代码/Web'
+    $backend=Join-Path $Repo '代码/项目代码/后端/Go'
+    $website=Join-Path $Repo '代码/项目官网'
+    foreach ($folder in @($web,(Join-Path $backend 'cmd/jobsimd'),$website)) {
+        [IO.Directory]::CreateDirectory($folder) | Out-Null
+    }
+    foreach ($file in @((Join-Path $web 'package.json'),(Join-Path $web 'package-lock.json'),(Join-Path $backend 'go.mod'),
+        (Join-Path $backend 'cmd/jobsimd/main.go'),(Join-Path $website 'index.html'))) {
+        [IO.File]::WriteAllText($file, 'isolated test fixture')
+    }
+    Assert-Rejected { Assert-DeploymentSources }
+    Assert-True (!(Test-Path -LiteralPath $State)) 'Failed preflight created instance state.'
+    [IO.File]::WriteAllText((Join-Path $website 'style.css'), 'body {}')
+    Assert-Rejected { Assert-DeploymentSources }
+    [IO.File]::WriteAllText((Join-Path $website 'signal-valley.webp'), 'isolated test image')
+    Assert-DeploymentSources
+    Assert-True (!(Test-Path -LiteralPath $State)) 'Passed preflight created instance state.'
+}
+Test-Case 'verified Web page URLs are published together only after every strict probe' {
+    New-FixtureState 'web-page-probes'
+    $script:PublicURL='https://fixture.example:9443'
+    $AccessMode='lan'
+    $Curl='fixture curl'
+    $script:HealthResolve=@('--resolve','fixture.example:9443:127.0.0.1')
+    $routes=[Collections.Generic.List[string]]::new()
+    $failure=$true
+    $logs=Join-Path $State 'Logs'
+    [IO.Directory]::CreateDirectory($logs)|Out-Null
+    $log=Join-Path $logs 'frontend-build.log'
+    function Invoke-Tool([string]$Exe,[string[]]$Arguments,[switch]$CaptureUtf8) {
+        Assert-True ($Exe -ceq $Curl -and $CaptureUtf8 -and $Arguments -contains '--cacert' -and
+            $Arguments -contains (Join-Path $State 'TLS/ca.crt') -and $Arguments -contains '%{http_code}' -and
+            $Arguments -notcontains '--insecure') 'Web page probe dropped strict TLS or status handling.'
+        $routes.Add($Arguments[-1])
+        if ($failure -and $Arguments[-1].EndsWith('/website/signal-valley.webp')) { return '302' }
+        return '200'
+    }
+    Assert-Rejected { Write-PublishedWebEntries }
+    Assert-True (!(Test-Path -LiteralPath $log) -and $routes.Count -eq 4) 'A partial set of URLs was published.'
+    $routes.Clear()
+    $failure=$false
+    Write-PublishedWebEntries
+    $actual=@(Get-Content -LiteralPath $log)
+    Assert-True (($routes -join ',') -ceq "$PublicURL/,$PublicURL/admin/,$PublicURL/website/,$PublicURL/website/signal-valley.webp" -and
+        ($actual -join ',') -ceq "前端 Web：$PublicURL/,后端管理：$PublicURL/admin/,项目官网：$PublicURL/website/") 'Verified routes were not printed with the correct labels.'
+}
+Test-Case 'Website opens only after the desktop HTTPS trust probe passes' {
+    New-FixtureState 'website-desktop-trust'
+    $script:Mode='local';$script:AccessMode='lan';$script:PublicURL='https://192.168.50.7:9443'
+    $script:CaFingerprint='TEST:FINGERPRINT'
+    Assert-True (!(Test-WebsiteDesktopHttps 'http://192.168.50.7:9443/website/')) 'Cleartext must not be used for the website probe.'
+    $origin=$script:PublicURL
+    $opened=[Collections.Generic.List[string]]::new()
+    $probes=[Collections.Generic.List[string]]::new()
+    $notice=[Collections.Generic.List[string]]::new()
+    $trusted=$false
+    function Test-WebsiteDesktopHttps([string]$Url) { $probes.Add($Url); return $trusted }
+    function Start-Process { [CmdletBinding()]param([string]$FilePath); $opened.Add($FilePath) }
+    function Write-DeploymentUrls([string]$Text) { $notice.Add($Text) }
+    function Write-Host([string]$Object) { $notice.Add($Object) }
+    Open-WebEntry '/website/'
+    Assert-True ($opened.Count -eq 0 -and $probes[0] -ceq "$origin/website/" -and
+        ($notice -join ' ') -match 'TLS[\\/]ca\.crt.*TEST:FINGERPRINT.*certmgr\.msc') 'Untrusted local website opened or lacked its CA instructions.'
+    $trusted=$true
+    Open-WebEntry '/website/'
+    Assert-True ($opened.Count -eq 1 -and $opened[0] -ceq "$origin/website/") 'Retry did not open the verified HTTPS website.'
+}
 Test-Case 'host chat allocates disjoint loopback service ports and rejects malformed layouts' {
     $script:Services=@('identity','directory','conversation','message','media','control','sync','journal','governance')
     $allocated = New-HostChatPortLayout @{}
@@ -479,6 +563,10 @@ Test-Case 'Quick start failure and late exit recover strict local origin while e
     function Assert-PublicOrigin([string]$Origin,[string]$Id){Assert-True ($Id -ceq 'fixture-deployment') 'Wrong deployment checked.'}
     function Invoke-Capture([string]$Exe,[string[]]$Arguments,[int]$Seconds=30){return [pscustomobject]@{code=0;text='origin-ca-pool origin-server-name no-autoupdate protocol'}}
     $script:Curl='fixture-curl';$script:RunId='quick-resume-fixture';$script:HealthResolve=@()
+    function Invoke-Tool([string]$Exe,[string[]]$Arguments,[switch]$CaptureUtf8) {
+        Assert-True ($Exe -ceq $Curl -and $CaptureUtf8 -and $Arguments[-1] -in @("$PublicURL/","$PublicURL/admin/","$PublicURL/website/","$PublicURL/website/signal-valley.webp")) 'Unexpected transport call during access recovery.'
+        return '200'
+    }
     function Start-BackendProcess([string[]]$Arguments,[hashtable]$Environment){Write-PrivateJson (Join-Path $State 'bootstrap.json') @{deploymentId='fixture-deployment';protocolVersion='1'};return [pscustomobject]@{HasExited=$false;ExitCode=0}}
     function Wait-BackendReady($Server,[bool]$Public=$false){$script:strictChecks++}
     function New-AccessQR{}
@@ -585,6 +673,7 @@ Test-Case 'Windows LAN chooses and logs an explicit Wi-Fi IP before offering sep
     New-FixtureState 'lan-guidance'
     $script:Mode='local';$script:PublicURL='https://127.0.0.1:9443';$script:BindAddress='127.0.0.1';$script:AccessMode='loopback'
     $script:CaFingerprint='FIXTURE-ONLY';$script:QrPage='';$script:TunnelProcess=$null
+    $script:QrTerminalPresented=$false
     [IO.Directory]::CreateDirectory((Join-Path $State 'Logs'))|Out-Null
     function Get-WifiPrivateIPv4 { return '192.168.50.77' }
     function Select-KeyboardChoice([string[]]$Items,[string]$Header) {
@@ -632,7 +721,7 @@ Test-Case 'Windows LAN publishes one fresh handoff and probes both strict HTTPS 
     $handoff=Get-LanHandoffFile
     Assert-True ([IO.Path]::IsPathFullyQualified($handoff) -and $script:HandoffLaunchEnvironment.JOBS_IM_LAN_CONNECTION_FILE -ceq $handoff -and
         $caller.JOBS_IM_LAN_CONNECTION_FILE -ceq '/untrusted/caller-override' -and !(Test-Path -LiteralPath $handoff)) 'LAN gateway inherited or exposed a stale descriptor at startup.'
-    $out=Publish-CurrentConnection 6>&1
+    $out=Publish-CurrentConnection -SkipQR 6>&1
     $log=Get-Content -LiteralPath (Join-Path $State 'Logs/phone-setup.log') -Raw
     Assert-True (($script:HandoffProbes -join ',') -ceq "$PublicURL/api/deployment/connection.json,$PublicURL/api/deployment/ca.crt" -and
         $log.Contains("$PublicURL/api/deployment/connection.json") -and $log.Contains("$PublicURL/api/deployment/ca.crt") -and
@@ -643,7 +732,7 @@ Test-Case 'Windows LAN publishes one fresh handoff and probes both strict HTTPS 
     $script:RunId=[Guid]::NewGuid().ToString('N');$script:HandoffAvailable=$false
     $process=Start-BackendProcess @('--fixture') $caller
     $process.Dispose()
-    $fallback=(Publish-CurrentConnection 6>&1) -join ' '
+    $fallback=(Publish-CurrentConnection -SkipQR 6>&1) -join ' '
     Assert-True ($fallback.Contains('本轮 HTTPS 文件下载未就绪') -and $fallback.Contains($descriptor) -and
         $fallback.Contains((Join-Path $State 'TLS/ca.crt')) -and !$fallback.Contains('/api/deployment/')) 'An unready download did not leave direct two-file transfer available.'
     Remove-LanHandoff

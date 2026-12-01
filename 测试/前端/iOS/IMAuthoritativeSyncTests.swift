@@ -431,6 +431,72 @@ final class IMAuthoritativeSyncTests: XCTestCase {
         XCTAssertEqual(try IMSyncProtocol.projection(hydrated, reference: profileRef)["object"], profile)
     }
 
+    func testContactNamesPersistWithCurrentFriendshipsAndRejectLateProfiles() throws {
+        let f = try Fixture()
+        let peer = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        let secondPeer = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        let friendship: IMJSON = .object([
+            "peerId": .string(peer), "state": .string("friend"),
+            "generation": .string("1"), "inboundGate": .string("open"),
+        ])
+        let secondFriendship = friendship.setting("peerId", .string(secondPeer))
+        func install(_ friendships: [IMJSON], revision: String) throws {
+            let ref = f.ref(kind: "contacts", id: f.namespace.account, revision: revision)
+                .setting("owner", .string("directory"))
+            let projection = try f.projection(ref, body: .object(["items": .array(friendships)]))
+            let state = try f.store.syncState(namespace: f.namespace)
+            try f.store.syncCommit(namespace: f.namespace, expected: state, next: state,
+                                   projections: [projection], events: [], proofs: [], replaceCloud: false)
+        }
+        func rows() throws -> [IMJSON] {
+            return try f.store.list("contacts", namespace: f.namespace)
+        }
+        let activeProfile: IMJSON = .object([
+            "id": .string(peer.uppercased()), "username": .string("JobsGo"),
+            "displayName": .string("  "), "profileVersion": .string("2"),
+        ])
+        let secondProfile: IMJSON = .object([
+            "id": .string(secondPeer), "username": .string("JobsOK"),
+            "displayName": .string(" JobsMe "), "profileVersion": .string("1"),
+        ])
+        try install([friendship, secondFriendship], revision: "1")
+        let requested = try rows()
+        XCTAssertTrue(IMSession.namedContacts(requested, excluding: f.namespace.account).isEmpty)
+        let hydrated = try f.store.hydrateContactNames([activeProfile, secondProfile], matching: [],
+                                                       namespace: f.namespace)
+        let displayed = IMSession.namedContacts(requested + hydrated + hydrated, excluding: f.namespace.account)
+        XCTAssertEqual(displayed.map { $0["title"].text }, ["JobsGo", "JobsMe"])
+        XCTAssertEqual(displayed.map { IMContactsVC.sectionKey($0["title"].text) }, ["J", "J"])
+        let otherAccount = IMNamespace(profile: f.namespace.profile, account: secondPeer, demo: false,
+                                       restoreEpoch: f.namespace.restoreEpoch, deploymentID: f.namespace.deploymentID,
+                                       sourceContextID: f.namespace.sourceContextID, deviceID: f.namespace.deviceID)
+        XCTAssertTrue(try f.store.list("contacts", namespace: otherAccount).isEmpty)
+
+        try install([friendship, secondFriendship], revision: "2")
+        XCTAssertEqual(try rows().map { $0["username"].text }, ["JobsGo", "JobsOK"])
+
+        let oldProfile = activeProfile.setting("displayName", .string("Old nickname"))
+            .setting("profileVersion", .string("1"))
+        let afterLate = try f.store.hydrateContactNames([oldProfile, secondProfile], matching: try rows(),
+                                                        namespace: f.namespace)
+        XCTAssertEqual(IMSession.namedContacts(afterLate, excluding: f.namespace.account)
+            .map { $0["title"].text }, ["JobsGo", "JobsMe"])
+
+        try install([friendship.setting("generation", .string("2")), secondFriendship], revision: "3")
+        let afterReadded = try f.store.hydrateContactNames([activeProfile, secondProfile], matching: requested,
+                                                           namespace: f.namespace)
+        XCTAssertEqual(IMSession.namedContacts(afterReadded, excluding: f.namespace.account)
+            .map { $0["title"].text }, ["JobsMe"])
+
+        let tombstoned = secondProfile.setting("username", .string(""))
+            .setting("displayName", .string("")).setting("profileVersion", .null)
+        _ = try f.store.hydrateContactNames([tombstoned], matching: try rows(), namespace: f.namespace)
+        XCTAssertTrue(IMSession.namedContacts(try rows(), excluding: f.namespace.account).isEmpty)
+        try install([], revision: "4")
+        XCTAssertTrue(try f.store.hydrateContactNames([activeProfile], matching: requested,
+                                                       namespace: f.namespace).isEmpty)
+    }
+
     func testCompleteSnapshotWaitsForFirstPermissionDeltaAndKeepsLargeVersions() async throws {
         let f = try Fixture()
         let original = try f.page(index: 0)

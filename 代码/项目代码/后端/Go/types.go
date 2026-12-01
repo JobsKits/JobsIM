@@ -38,6 +38,8 @@ type Conversation struct {
 	ID                   string    `json:"id"`
 	Kind                 string    `json:"kind"`
 	Title                string    `json:"title"`
+	UsesDefaultTitle     *bool     `json:"usesDefaultTitle,omitempty"`
+	MemberCount          int       `json:"memberCount,omitempty"`
 	OwnerID              string    `json:"ownerId"`
 	MemberIDs            []string  `json:"memberIds"`
 	UpdatedAt            time.Time `json:"updatedAt"`

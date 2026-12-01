@@ -19,17 +19,17 @@ const tests = fs.readdirSync(here, { withFileTypes: true })
   .map(entry => entry.name)
   .sort();
 const replacements = Object.fromEntries(tests.map(name => [
-  path.join(root, '代码/项目代码/前端/CLI/cmd/jobsim', name), path.join(here, name)
+  path.join(root, '代码/项目代码/项目代码/CLI/cmd/jobsim', name), path.join(here, name)
 ]));
 fs.writeFileSync(overlay, JSON.stringify({ Replace: replacements }));
 const result = spawnSync(process.env.GO_BINARY ?? 'go', [
-  '-C', path.join(root, '代码/项目代码/前端/CLI'), 'test', '-overlay', overlay, '-timeout', testTimeout, '-count=1', '-v', './...'
+  '-C', path.join(root, '代码/项目代码/项目代码/CLI'), 'test', '-overlay', overlay, '-timeout', testTimeout, '-count=1', '-v', './...'
 ], { encoding: 'utf8', env: process.env });
 const output = (result.stdout ?? '') + (result.stderr ?? '');
 process.stdout.write(output);
 const sources = [
-  ...fs.readdirSync(path.join(root, '代码/项目代码/前端/CLI/cmd/jobsim')).filter(name => name.endsWith('.go')).map(name => '代码/项目代码/前端/CLI/cmd/jobsim/' + name),
-  '代码/项目代码/前端/CLI/go.mod', '代码/项目代码/前端/CLI/go.sum',
+  ...fs.readdirSync(path.join(root, '代码/项目代码/项目代码/CLI/cmd/jobsim')).filter(name => name.endsWith('.go')).map(name => '代码/项目代码/项目代码/CLI/cmd/jobsim/' + name),
+  '代码/项目代码/项目代码/CLI/go.mod', '代码/项目代码/项目代码/CLI/go.sum',
   ...tests.map(name => '测试/CLI/' + name)
 ].sort();
 const sourceFiles = sources.map(name => ({
