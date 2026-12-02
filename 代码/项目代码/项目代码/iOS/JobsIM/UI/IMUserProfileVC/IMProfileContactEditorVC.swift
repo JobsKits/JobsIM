@@ -31,15 +31,26 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
     private lazy var emailDomain = makeField("profileEmailDomain", type: .emailAddress,
                                             identifier: "profile.contact.emailSuffix")
     private lazy var countryButton = UIButton.sys()
-        .byTitleFont(IMUI.font(.subheadline))
+        .byTitleFont(IMUI.font(.footnote))
         .byTintColor(IMUI.green)
-        .byTitleColor(IMUI.green, for: .normal)
+        .byTitleColor(IMUI.green)
+        .byBackgroundColor(IMUI.selection)
+        .byCornerRadius(12)
+        .byContentInsets(NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        .byContentHorizontalAlignment(.leading)
+        .byTitleAdjustsFontSizeToFitWidth(true)
+        .byTitleMinimumScaleFactor(0.80)
         .byAccessibilityIdentifier("profile.contact.country")
         .byAccessibilityLabel(IMStrings.text("profileCountryCode"))
         .onTap { [weak self] _ in self?.pickCountry() }
     private lazy var cancel = IMUI.button(IMStrings.text("cancel")) { [weak self] in
         self?.dismiss(animated: true)
-    }.byAccessibilityIdentifier("profile.contact.cancel")
+    }
+    .byBackgroundColor(JobsCor.white)
+    .byTitleColor(IMUI.greenFill)
+    .byBorderWidth(1)
+    .byBorderColor(UIColor.make(hex: 0x89998F))
+    .byAccessibilityIdentifier("profile.contact.cancel")
     private lazy var save = IMUI.button(IMStrings.text("save"), primary: true) { [weak self] in
         self?.submitForm()
     }.byAccessibilityIdentifier("profile.contact.submit")
@@ -91,6 +102,7 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
                 make.bottom.equalTo(actions.snp.top).offset(-8)
             }
         let title = IMUI.label(IMStrings.text(kind.addTitleKey), style: .headline)
+            .byAccessibilityIdentifier("profile.contact.title")
         IMUI.stack(spacing: 16)
             .byAddArrangedSubviews([title, makeFields(), feedback, storedRows])
             .byAddTo(scroll) { make in
@@ -102,11 +114,11 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
     }
 
     private func makeFields() -> UIStackView {
-        let fields = IMUI.stack(spacing: kind == .email ? 0 : 12)
+        let fields = IMUI.stack(spacing: kind == .email ? 0 : 8)
             .byAxis(.horizontal)
             .byAlignment(.center)
         if kind == .email {
-            mainField.byTextAlignment(.right)
+            mainField.byTextAlignment(.left)
             emailDomain.byTextAlignment(.left).byTextContentType(.emailAddress)
             let separator = IMUI.label("@")
                 .byAccessibilityIdentifier("profile.contact.emailAt")
@@ -122,9 +134,9 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
             countryButton.setContentHuggingPriority(.required, for: .horizontal)
             countryButton.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
             countryButton.snp.makeConstraints { make in
-                make.width.greaterThanOrEqualTo(64)
-                make.width.lessThanOrEqualTo(fields).multipliedBy(0.40)
-                make.height.greaterThanOrEqualTo(44)
+                make.width.greaterThanOrEqualTo(56)
+                make.width.lessThanOrEqualTo(fields).multipliedBy(0.34).priority(999)
+                make.height.equalTo(mainField)
             }
             updateCountry()
         }

@@ -51,14 +51,14 @@ func (v versionResolver) resolveNode(ctx context.Context, platform, arch string)
 		targetArch = "x64"
 	}
 	targetOS := platform
-	if platform == "windows" {
+	kinds := []string{"tar.gz"}
+	switch platform {
+	case "darwin":
+		kinds = []string{"tar.xz", "tar.gz"}
+	case "windows":
 		targetOS = "win"
+		kinds = []string{"zip"}
 	}
-	extension, kind := ".tar.gz", "tar.gz"
-	if platform == "windows" {
-		extension, kind = ".zip", "zip"
-	}
-	filename := "node-v" + version + "-" + targetOS + "-" + targetArch + extension
 	fileType := targetOS + "-" + targetArch
 	if platform == "darwin" {
 		fileType = "osx-" + targetArch + "-tar"
@@ -80,20 +80,42 @@ func (v versionResolver) resolveNode(ctx context.Context, platform, arch string)
 	if err != nil {
 		return releaseRecord{}, err
 	}
+	stem := "node-v" + version + "-" + targetOS + "-" + targetArch
+	lines := strings.Split(string(sums), "\n")
+	for _, kind := range kinds {
+		filename := stem + "." + kind
+		digest, err := nodeArchiveDigest(lines, filename, kind == "tar.xz")
+		if err != nil {
+			return releaseRecord{}, err
+		}
+		if digest != "" {
+			return releaseRecord{"node", platform, arch, version, filename, digest, url + filename, kind}, nil
+		}
+	}
+	return releaseRecord{}, errors.New("Node.js 官方摘要清单缺少目标归档")
+}
+
+// 仅官方清单完全没有首选归档时回退，坏记录须显式失败。
+func nodeArchiveDigest(lines []string, filename string, rejectMalformed bool) (string, error) {
 	digest := ""
-	for _, line := range strings.Split(string(sums), "\n") {
+	for _, line := range lines {
 		fields := strings.Fields(line)
 		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == filename {
 			if digest != "" || !shaPattern.MatchString(fields[0]) {
-				return releaseRecord{}, errors.New("Node.js 归档摘要无效或重复")
+				return "", errors.New("Node.js 归档摘要无效或重复")
 			}
 			digest = strings.ToLower(fields[0])
+			continue
+		}
+		if rejectMalformed {
+			for _, field := range fields {
+				if strings.Trim(field, "*()") == filename {
+					return "", errors.New("Node.js 归档摘要格式无效")
+				}
+			}
 		}
 	}
-	if digest == "" {
-		return releaseRecord{}, errors.New("Node.js 官方摘要清单缺少目标归档")
-	}
-	return releaseRecord{"node", platform, arch, version, filename, digest, url + filename, kind}, nil
+	return digest, nil
 }
 
 type postgresRelease struct {

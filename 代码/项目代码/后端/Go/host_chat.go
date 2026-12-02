@@ -25,6 +25,7 @@ const hostChatImageLimit = 20 << 20
 type HostChatConfig struct {
 	Bearer   string                      `json:"bearer"`
 	Accounts map[string]*hostChatAccount `json:"accounts"`
+	debug    *hostChatDebugAccounts
 }
 
 type hostChatAccount struct {
@@ -126,6 +127,13 @@ func (a *App) hostChat(w http.ResponseWriter, r *http.Request) error {
 		return fail(400, "HOST_CHAT_ACTION_INVALID", "Unsupported host chat action")
 	}
 	account, peer := config.Accounts[q.ActorID], config.Accounts[q.PeerID]
+	if config.debug != nil && (account == nil || peer == nil) {
+		var err error
+		account, peer, err = a.resolveHostChatDebugAccounts(r.Context(), q, account, peer)
+		if err != nil {
+			return err
+		}
+	}
 	if account == nil || peer == nil || account == peer {
 		return fail(403, "HOST_CHAT_ACCOUNT_UNAVAILABLE", "Assigned participants require distinct configured accounts")
 	}

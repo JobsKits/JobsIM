@@ -42,13 +42,15 @@ go build -mod=readonly -trimpath -o "$RUN_DIR/deploy-versions" .
 
 Node.js查询官方LTS正式发布，按数值选择最高版本并验证目标系统资产与SHASUMS256；不是将Alpha／预发布或当前安装版本当稳定目标。NATS查询官方最新正式release并校验精确资产名、平台与GitHub SHA256 digest。PostgreSQL查询官方当前受支持版本，返回`unsupported`资产，交由平台入口检查受支持主版本和健康原生工具／包源；不把源码包当原生SDK、不自动升级用户数据库主版本。
 
+MacOS 优先选择同版本、同架构的官方 Node.js `.tar.xz`。官方摘要清单缺少该归档时使用同版本的 `.tar.gz`。首选归档摘要重复或格式错误时停止解析。
+
 成功时 stdout 只输出一行无表头、恰好8列的 TSV，顺序与[工具锁清单](../../deploy-tools.lock.tsv)相同：
 
 ```text
 tool<TAB>os<TAB>arch<TAB>version<TAB>filename<TAB>sha256<TAB>url<TAB>kind
 ```
 
-版本不带 `go`／`v` 前缀；`kind` 为 `tar.gz`、`zip` 或 `binary`。当前最新正式版本没有目标平台资产时仍退出0，返回 `tool/os/arch/version/-/-/-/unsupported` 八列，原生入口据此检查已安装工具是否达到该正式版本，不下载其他架构，不把旧锁资产冒充最新。
+版本不带 `go`／`v` 前缀；`kind` 为 `tar.gz`、`tar.xz`、`zip` 或 `binary`。当前最新正式版本没有目标平台资产时仍退出0，返回 `tool/os/arch/version/-/-/-/unsupported` 八列，原生入口据此检查已安装工具是否达到该正式版本，不下载其他架构，不把旧锁资产冒充最新。
 
 ## 二、<span id="version-sources">官方来源与校验边界</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

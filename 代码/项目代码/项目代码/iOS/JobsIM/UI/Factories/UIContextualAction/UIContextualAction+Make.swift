@@ -7,6 +7,9 @@
 
 import UIKit
 
+import JobsByUIKit
+import JobsSwiftBaseDefines
+
 extension UIContextualAction {
     @MainActor
     static func makeContactRemoval(_ action: @escaping (@escaping (Bool) -> Void) -> Void)
@@ -16,6 +19,21 @@ extension UIContextualAction {
             _, _, completion in
             action(completion)
         }
+    }
+
+    @MainActor
+    static func makeContactTrash(_ action: @escaping (@escaping (Bool) -> Void) -> Void) -> UIContextualAction {
+        let item = UIContextualAction(style: .destructive, title: nil) { _, _, completion in
+            action(completion)
+        }
+        let title = IMStrings.text("deleteAction")
+        let icon = "trash".sysImg(pointSize: 22, weight: .semibold)
+            .withTintColor(JobsCor.systemRed, renderingMode: .alwaysOriginal)
+        icon.accessibilityLabel = title
+        item.accessibilityLabel = title
+        item.image = icon
+        item.backgroundColor = JobsCor.clear
+        return item
     }
 
     @MainActor

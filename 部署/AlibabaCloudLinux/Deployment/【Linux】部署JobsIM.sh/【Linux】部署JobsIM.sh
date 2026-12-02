@@ -2002,16 +2002,24 @@ install_tool_row() {
     mkdir -p "$TOOLS_ROOT/Downloads" "$TOOLS_ROOT/$tool" || return $?
     archive="$TOOLS_ROOT/Downloads/$digest-$filename"
     if [[ ! -f "$archive" || "$(sha256sum "$archive" | cut -d' ' -f1)" != "$digest" ]]; then
-        headers="$(curl --fail --head --location --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 "$url")" || return $?
+        headers="$(curl --fail --silent --show-error --head --location --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 "$url")" || return $?
         bytes="$(printf '%s\n' "$headers" | tr -d '\r' | awk 'tolower($1)~/^http\//{n=""}tolower($1)=="content-length:"{n=$2}END{print n}')"
         [[ "$bytes" =~ ^[1-9][0-9]{0,14}$ ]] || { print -u2 '官方资产未提供可核对字节数，无法预留下载空间；保留现有工具。'; return 2; }
         deploy_notice '0;34' "来源｜$tool ${version}｜$url → $archive"
-        local delay=1 transfer_error
+        local delay=1 transfer_error transfer_columns=80
+        local -a transfer_display=(--silent)
+        if [[ -t 0 && -t 2 && "${TERM:-dumb}" != dumb ]]; then
+            transfer_display=(--progress-bar)
+            # curl 的标准错误经过 tee，显式传入实际终端宽度。
+            read -r _ transfer_columns < <(stty size 2>/dev/null) || transfer_columns=80
+        fi
         while :; do
             disk_budget_bytes "$TOOLS_ROOT/Downloads" "$bytes" || return $?
             status=0
             transfer_error="$(
-                LC_ALL=C curl --fail --location --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 60 --max-filesize "$bytes" --output "$archive.part" "$url" 2>&1 | tee -a /dev/stderr
+                LC_ALL=C COLUMNS="$transfer_columns" curl --fail --location --proto '=https' --tlsv1.2 \
+                    --connect-timeout 10 --speed-limit 1024 --speed-time 45 --max-filesize "$bytes" \
+                    "${transfer_display[@]}" --show-error --output "$archive.part" "$url" 2>&1 | tee -a /dev/stderr
                 exit "${PIPESTATUS[0]}"
             )" || status=$?
             if (( status == 0 )); then break; fi

@@ -2,6 +2,7 @@ package jobsim
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -28,6 +30,11 @@ type hostChatDebugPlan struct {
 	DeploymentID string                          `json:"deployment_id"`
 	Bearer       string                          `json:"bearer"`
 	Accounts     map[string]hostChatDebugAccount `json:"accounts"`
+}
+
+type hostChatDebugAccounts struct {
+	mu       sync.Mutex
+	accounts map[string]*hostChatAccount
 }
 
 // PrepareHostChatDebug seeds only the explicitly tagged, loopback debug instance.
@@ -58,7 +65,10 @@ func PrepareHostChatDebug(ctx context.Context, c Config, address, caFile string)
 		Config: c, Role: "gateway",
 		Client: &http.Client{Timeout: 10 * time.Second},
 	}
-	config := &HostChatConfig{Bearer: plan.Bearer, Accounts: map[string]*hostChatAccount{}}
+	config := &HostChatConfig{
+		Bearer: plan.Bearer, Accounts: map[string]*hostChatAccount{},
+		debug: &hostChatDebugAccounts{accounts: map[string]*hostChatAccount{}},
+	}
 	for _, key := range []string{"customer", "admin", "customer2"} {
 		account := plan.Accounts[key]
 		session, err := client.debugHostSession(ctx, account)
@@ -75,7 +85,7 @@ func PrepareHostChatDebug(ctx context.Context, c Config, address, caFile string)
 		}
 	}
 	for _, customer := range []string{"customer", "customer2"} {
-		err := client.debugHostPair(ctx, config.Accounts[customer], config.Accounts["admin"], plan.Accounts[customer].ContactID)
+		err := client.debugHostPair(ctx, config.Accounts[customer].session, config.Accounts["admin"].session, plan.Accounts[customer].ContactID)
 		if err != nil {
 			return nil, fmt.Errorf("host chat debug contact setup failed for %s: %w", customer, err)
 		}
@@ -85,6 +95,70 @@ func PrepareHostChatDebug(ctx context.Context, c Config, address, caFile string)
 		return nil, err
 	}
 	return config, nil
+}
+
+func (a *App) resolveHostChatDebugAccounts(ctx context.Context, q hostChatRequest, actor, peer *hostChatAccount) (*hostChatAccount, *hostChatAccount, error) {
+	config := a.Config.HostChat
+	coordinator := config.Accounts["admin"]
+	if coordinator == nil {
+		return actor, peer, nil
+	}
+	var customerID string
+	coordinatorOpens := actor == coordinator && peer == nil
+	switch {
+	case coordinatorOpens:
+		customerID = q.PeerID
+	case actor == nil && peer == coordinator:
+		customerID = q.ActorID
+	default:
+		return actor, peer, nil
+	}
+	if !validObjectID(customerID) {
+		return actor, peer, nil
+	}
+	debug := config.debug
+	debug.mu.Lock()
+	defer debug.mu.Unlock()
+	customer := debug.accounts[customerID]
+	if customer == nil && q.Action == "open" && q.ConversationID == "" {
+		var err error
+		customer, err = a.provisionHostChatDebugAccount(ctx, customerID)
+		if err != nil {
+			return nil, nil, err
+		}
+		debug.accounts[customerID] = customer
+	}
+	if coordinatorOpens {
+		return actor, customer, nil
+	}
+	return customer, peer, nil
+}
+
+func (a *App) provisionHostChatDebugAccount(ctx context.Context, customerID string) (*hostChatAccount, error) {
+	config := a.Config.HostChat
+	key := []byte(config.Bearer)
+	// Stable, separate derivations let a retry recover the same isolated identity.
+	alias := keyedDigest(key, "host-chat-debug-username", []byte(customerID))
+	plan := hostChatDebugAccount{
+		Username:   "debug_" + hex.EncodeToString(alias[:12]),
+		Password:   hex.EncodeToString(keyedDigest(key, "host-chat-debug-password", []byte(customerID))),
+		RegisterID: stableID(key, "host-chat-debug-register:"+customerID),
+		ContactID:  stableID(key, "host-chat-debug-contact:"+customerID),
+	}
+	session, err := a.debugHostSession(ctx, plan)
+	if err != nil {
+		return nil, fail(503, "HOST_CHAT_LOGIN_UNAVAILABLE", "Dedicated debug account is unavailable")
+	}
+	coordinator, err := a.hostChatSession(ctx, config.Accounts["admin"])
+	if err != nil {
+		return nil, err
+	}
+	if err := a.debugHostPair(ctx, session, coordinator, plan.ContactID); err != nil {
+		return nil, fail(503, "HOST_CHAT_CONTACT_UNAVAILABLE", "Dedicated debug contact is unavailable")
+	}
+	return &hostChatAccount{
+		UserID: session.User.ID, Username: plan.Username, Password: plan.Password, session: session,
+	}, nil
 }
 
 func loadHostChatDebugPlan(path, deployment string) (hostChatDebugPlan, error) {
@@ -170,31 +244,31 @@ func (a *App) debugHostSession(ctx context.Context, account hostChatDebugAccount
 	return session, nil
 }
 
-func (a *App) debugHostPair(ctx context.Context, customer, coordinator *hostChatAccount, requestID string) error {
+func (a *App) debugHostPair(ctx context.Context, customer, coordinator authResult, requestID string) error {
 	var contacts struct {
 		Items []User `json:"items"`
 	}
-	err := a.hostChatJSON(ctx, "directory", "GET", "/api/contacts", customer.session.Token, nil, &contacts)
+	err := a.hostChatJSON(ctx, "directory", "GET", "/api/contacts", customer.Token, nil, &contacts)
 	if err != nil {
 		return err
 	}
 	for _, item := range contacts.Items {
-		if item.ID == coordinator.UserID {
+		if item.ID == coordinator.User.ID {
 			return nil
 		}
 	}
 	var request struct {
 		ID string `json:"id"`
 	}
-	body := map[string]string{"userId": coordinator.UserID, "requestId": requestID}
-	err = a.hostChatJSON(ctx, "directory", "POST", "/api/contacts/requests", customer.session.Token, body, &request)
+	body := map[string]string{"userId": coordinator.User.ID, "requestId": requestID}
+	err = a.hostChatJSON(ctx, "directory", "POST", "/api/contacts/requests", customer.Token, body, &request)
 	if err != nil {
 		return err
 	}
 	if !validObjectID(request.ID) {
 		return fmt.Errorf("debug contact request was not confirmed")
 	}
-	return a.hostChatJSON(ctx, "directory", "POST", "/api/contacts/requests/"+request.ID+"/accept", coordinator.session.Token, map[string]any{}, new(any))
+	return a.hostChatJSON(ctx, "directory", "POST", "/api/contacts/requests/"+request.ID+"/accept", coordinator.Token, map[string]any{}, new(any))
 }
 
 func writePrivateHostChatJSON(path string, value any) error {

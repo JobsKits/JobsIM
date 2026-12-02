@@ -775,7 +775,8 @@ hash_file() {
 }
 # 官方归档逐次有界获取；网络故障持续重试，摘要/权限/来源错误直接停止。
 download_verified() {
-  local source_url="$1" target_file="$2" expected="$3" actual code http_code delay=1 transfer_log="$2.transfer.log"
+  local source_url="$1" target_file="$2" expected="$3" actual code http_code delay=1
+  local transfer_log="$2.transfer.log" headers="$2.headers"
   case "$source_url" in https://*) ;; *) fail '官方来源必须为HTTPS。';; esac
   require_host_space 0 "${target_file:h}" || return $?
   log_message '0;34' "来源｜$source_url"
@@ -784,7 +785,8 @@ download_verified() {
     if [ -f "$target_file.part" ] && [ "$(hash_file "$target_file.part")" = "$expected" ]; then mv "$target_file.part" "$target_file" || fail '无法保存校验后的归档。'; return 0; fi
     code=0; http_code=''
     if command -v curl >/dev/null 2>&1; then
-      run_dependency_command "$target_file.http" --download curl --fail --location --show-error --stderr "$transfer_log" --connect-timeout 10 --max-time 240 --max-filesize "$HOST_ALLOWANCE" --continue-at - --write-out '%{http_code}' --output "$target_file.part" "$source_url" || code=$?
+      : > "$headers" || return $?
+      run_dependency_command "$target_file.http" --download "$target_file.part" "$headers" curl --fail --location --silent --show-error --stderr "$transfer_log" --dump-header "$headers" --connect-timeout 10 --speed-limit 1024 --speed-time 45 --max-filesize "$HOST_ALLOWANCE" --continue-at - --write-out '%{http_code}' --output "$target_file.part" "$source_url" || code=$?
       http_code="$(cat "$target_file.http" 2>/dev/null || true)"
       [ "$code" -lt 128 ] || exit "$code"
       if [ "$code" != 0 ]; then
@@ -800,7 +802,8 @@ download_verified() {
       fi
       if [[ -f "$transfer_log" ]]; then cat "$transfer_log" >> "$LOG_FILE" || return $?; fi
     elif command -v wget >/dev/null 2>&1; then
-      run_dependency_command "$transfer_log" --download wget --server-response --continue --timeout=30 --tries=1 -O "$target_file.part" "$source_url" || code=$?
+      : > "$transfer_log" || return $?
+      run_dependency_command "$target_file.http" --download "$target_file.part" "$transfer_log" wget --no-verbose --output-file="$transfer_log" --server-response --continue --timeout=30 --tries=1 -O "$target_file.part" "$source_url" || code=$?
       [ "$code" -lt 128 ] || exit "$code"
       cat "$transfer_log" >> "$LOG_FILE"
       http_code="$(awk '/HTTP\/[0-9.]+ [0-9][0-9][0-9]/{value=$2} END{print value}' "$transfer_log")"
@@ -916,33 +919,63 @@ dependency_command_worker() {
   child=''; DEPENDENCY_WORKER_CHILD=''
   return "$result"
 }
-# 前台仅等待本轮监督子进程，退出清理可即时中断其实际命令。
+dependency_download_size() {
+  LC_ALL=C awk '
+    tolower($1) ~ /^http\/[0-9.]+$/ { status=$2; length_header=""; range_total="" }
+    tolower($1)=="content-length:" && $2 ~ /^[1-9][0-9]*\r?$/ { length_header=$2; sub(/\r$/, "", length_header) }
+    tolower($1)=="content-range:" && tolower($2)=="bytes" && $3 ~ /^[0-9]+-[0-9]+\/[1-9][0-9]*\r?$/ {
+      range_total=$3; sub(/^.*\//, "", range_total); sub(/\r$/, "", range_total)
+    }
+    END {
+      if (status==206 && range_total!="") print range_total
+      if (status==200 && length_header!="") print length_header
+    }
+  ' "$1"
+}
+# 断点与新收到的字节都在同一文件，按 HTTP 返回的完整长度计算。
+render_dependency_download() {
+  local partial="$1" headers="$2" bytes=0 total='' fraction
+  if [[ -f "$partial" ]]; then bytes="$(/usr/bin/stat -f %z "$partial" 2>/dev/null)" || bytes=0; fi
+  if [[ -s "$headers" ]]; then total="$(dependency_download_size "$headers")" || total=''; fi
+  if [[ "$total" == <-> ]] && (( total > 0 && total <= HOST_ALLOWANCE )); then
+    fraction=$(( bytes >= total ? 10000 : bytes * 10000 / total ))
+    printf '\r\033[K下载 %d.%02d%%' "$((fraction / 100))" "$((fraction % 100))" >&2
+  elif (( bytes > 0 )); then
+    printf '\r\033[K已下载 %d 字节' "$bytes" >&2
+  else
+    printf '\r\033[K正在连接下载来源…' >&2
+  fi
+}
+# 只在交互终端刷新，日志保留结果和原始下载错误。
 run_dependency_command() {
-  local output="$1" owner_identity worker result download=0 started=$SECONDS elapsed next_notice=5
+  local output="$1" owner_identity worker result=0 partial='' headers='' started=$SECONDS
+  local DEPENDENCY_PROGRESS_VISIBLE=0
   shift
   if [[ "${1:-}" == --download ]]; then
-    download=1
-    shift
-    log_message '0' '依赖下载｜正在传输，按 Ctrl+C 可取消。' || return 1
+    partial="$2"; headers="$3"; shift 3
+    if [[ -t 2 && -n "${TERM:-}" && "$TERM" != dumb ]]; then DEPENDENCY_PROGRESS_VISIBLE=1; fi
   fi
   owner_identity="$(LC_ALL=C ps -p "$$" -o lstart= -o command= 2>/dev/null)"
   dependency_command_worker "$$" "$owner_identity" "$output" "$@" &
   worker=$!
-  while (( download )) && kill -0 "$worker" 2>/dev/null; do
-    sleep 0.2
-    elapsed=$((SECONDS - started))
-    if (( elapsed >= next_notice )); then
-      log_message '0' "依赖下载｜命令仍在运行，已用 ${elapsed}s" || return 1
-      next_notice=$((elapsed + 5))
-    fi
+  while (( DEPENDENCY_PROGRESS_VISIBLE )) && kill -0 "$worker" 2>/dev/null; do
+    render_dependency_download "$partial" "$headers"
+    sleep 1
   done
-  if wait "$worker"; then
-    if (( download )); then log_message '0' "依赖下载｜传输结束，用时 $((SECONDS - started))s，正在核对完整性。" || return 1; fi
-    return 0
-  else
-    result=$?
-    return "$result"
+  wait "$worker" || result=$?
+  if (( DEPENDENCY_PROGRESS_VISIBLE )); then
+    if (( result == 0 )); then
+      render_dependency_download "$partial" "$headers"
+      printf '\n' >&2
+    else
+      printf '\r\033[K' >&2
+    fi
+    DEPENDENCY_PROGRESS_VISIBLE=0
   fi
+  if [[ -n "$partial" ]] && (( result == 0 )); then
+    printf '依赖下载｜传输结束，用时 %ds，正在核对完整性。\n' "$((SECONDS - started))" >> "$LOG_FILE" || return 1
+  fi
+  return "$result"
 }
 # 下载/查询产物封存前，先停止本轮仍存活的短作业。
 cleanup_dependency_commands() {
@@ -1067,7 +1100,7 @@ RESOLVED_ASSET
   if [ "$RESOLVED_KIND" = unsupported ]; then
     [ "$RESOLVED_FILENAME/$RESOLVED_SHA/$RESOLVED_URL" = '-/-/-' ] || fail '不支持的平台资产返回格式异常。'
   else
-    case "$RESOLVED_KIND" in tar.gz|tgz|binary) ;; *) fail '官方资产归档类型与本Shell平台不符。';; esac
+    case "$RESOLVED_KIND" in tar.gz|tgz|binary) ;; tar.xz) [[ "$tool" == node ]] || fail '仅Node支持官方tar.xz归档。';; *) fail '官方资产归档类型与本Shell平台不符。';; esac
     printf '%s\n' "$RESOLVED_SHA" | grep -Eq '^[a-fA-F0-9]{64}$' || fail '官方资产缺少可信SHA256。'
     case "$RESOLVED_FILENAME" in ''|*/*|*\\*|*:*|.|..) fail '官方资产文件名无效。';; esac
     case "$tool" in go) expected_url="https://go.dev/dl/$RESOLVED_FILENAME";; fzf) expected_url="https://github.com/junegunn/fzf/releases/download/v$RESOLVED_VERSION/$RESOLVED_FILENAME";; cloudflared) expected_url="https://github.com/cloudflare/cloudflared/releases/download/$RESOLVED_VERSION/$RESOLVED_FILENAME";; node) expected_url="https://nodejs.org/dist/v$RESOLVED_VERSION/$RESOLVED_FILENAME";; nats-server) expected_url="https://github.com/nats-io/nats-server/releases/download/v$RESOLVED_VERSION/$RESOLVED_FILENAME";; *) fail '未知工具资产来源，拒绝采用。';; esac
@@ -1398,9 +1431,14 @@ verify_native_tool_targets() {
         archive="$extraction/archive"
         download_verified "$RESOLVED_URL" "$archive" "$RESOLVED_SHA" || return $?
         mkdir "$extraction/unpacked"
-        local expanded_bytes="$(/usr/bin/gzip -dc "$archive" | wc -c | tr -d ' ')"
+        local expanded_bytes
+        if [[ "$kind" == tar.xz ]]; then
+            expanded_bytes="$(/usr/bin/tar -xOf "$archive" | wc -c | tr -d ' ')" || return $?
+        else
+            expanded_bytes="$(/usr/bin/gzip -dc "$archive" | wc -c | tr -d ' ')" || return $?
+        fi
         require_host_space "$expanded_bytes" "$extraction/unpacked" || return $?
-        tar -xzf "$archive" -C "$extraction/unpacked" || return $?
+        /usr/bin/tar -xf "$archive" -C "$extraction/unpacked" || return $?
         local -a tools
         if [[ "$tool" == node ]]; then tools=("$extraction/unpacked"/node-*/bin/node(N)); else tools=("$extraction/unpacked"/nats-server-*/nats-server(N)); fi
         (( ${#tools} == 1 )) || fail '原生归档没有唯一匹配的工具。'
@@ -2814,6 +2852,7 @@ cleanup() {
     local result=$?
     (( ${CLEANING:-0} == 0 )) || return 0
     CLEANING=1
+    if (( ${DEPENDENCY_PROGRESS_VISIBLE:-0} )); then printf '\r\033[K' >&2; fi
     stop_startup_guardian
     set +e
     local host_ready="${STATE:-}/host-chat-ready.json"

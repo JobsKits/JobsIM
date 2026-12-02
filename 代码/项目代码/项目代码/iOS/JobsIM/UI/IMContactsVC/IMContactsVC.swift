@@ -609,6 +609,17 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
                                config: JobsToast.Config().byDuration(2.6).byBackgroundColor(IMUI.greenFill))
             }
         }
+        let id = item["id"].text
+        if friend(withID: id) != nil {
+            let remove = UIAccessibilityCustomAction(name: IMStrings.text("deleteAction")) { [weak self] _ in
+                guard let self, self.friend(withID: id) != nil else {
+                    return false
+                }
+                self.confirmContactRemoval(id)
+                return true
+            }
+            cell.accessibilityCustomActions = (cell.accessibilityCustomActions ?? []) + [remove]
+        }
         cell.setContactInsets(leading: contactLeading, trailing: 34)
         cell.setContactSeparatorVisible(mode != .groups)
         if mode == .contacts && indexPath.section == 0 {
@@ -752,11 +763,12 @@ final class IMContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, 
         guard mode != .groups, session.namespace == boundNamespace else {
             return nil
         }
-        let person = item(at: indexPath)
-        guard person["id"] != session.user["id"] else {
+        let visibleRows = rows(in: indexPath.section)
+        guard visibleRows.indices.contains(indexPath.row),
+              let person = friend(withID: visibleRows[indexPath.row]["id"].text) else {
             return nil
         }
-        let action = UIContextualAction.makeContactRemoval { [weak self] completion in
+        let action = UIContextualAction.makeContactTrash { [weak self] completion in
             self?.confirmContactRemoval(person["id"].text)
             completion(false)
         }

@@ -1099,6 +1099,18 @@ const terminalStage = String.raw`
   exit "$code"
 `;
 
+const terminalDownload = String.raw`
+  RUN_DIR="$2"; LOG_FILE="$2/download.log"; HOST_ALLOWANCE=100000
+  printf 'HTTP/1.1 302 Found\r\nContent-Length: 7\r\n\r\nHTTP/2 206\r\nContent-Length: 80\r\nContent-Range: bytes 20-99/100\r\n\r\n' > "$2/headers"
+  printf '%020d' 0 > "$2/partial"
+  run_dependency_command "$2/result" --download "$2/partial" "$2/headers" /bin/sh -c '
+    sleep 1.4
+    printf "%030d" 0 >> "$1"
+    sleep 1.4
+    printf "%050d" 0 >> "$1"
+  ' fixture "$2/partial"
+`;
+
 for (const [scriptIndex, script] of files.entries()) {
   const library = path.join(base, 'functions-' + scriptIndex + '.zsh');
   fs.writeFileSync(library, fs.readFileSync(script, 'utf8').replace(/\nmain "\$@"\s*$/, '\n'));
@@ -1136,6 +1148,27 @@ for (const [scriptIndex, script] of files.entries()) {
   results.push({ script: path.relative(root, script), name, exitCode: passed ? 0 : 1, error: terminal.error?.code ?? null });
   fs.writeFileSync(path.join(report, scriptIndex + '-terminal-timer.log'), output + (terminal.stderr ?? ''));
   process.stdout.write((passed ? 'PASS ' : 'FAIL ') + scriptIndex + ' ' + name + '\n');
+
+  const downloadDirectory = path.join(base, scriptIndex + '-terminal-download');
+  fs.mkdirSync(downloadDirectory);
+  const downloadTerminal = spawnSync('/usr/bin/script',
+    ['-q', '/dev/null', '/bin/zsh', '-c', setup + '\n' + terminalDownload, 'probe', library, downloadDirectory],
+    { cwd: '/', encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 12000, env });
+  const downloadOutput = downloadTerminal.stdout ?? '';
+  const progressLog = path.join(downloadDirectory, 'download.log');
+  const downloadLog = fs.existsSync(progressLog) ? fs.readFileSync(progressLog, 'utf8') : '';
+  const inlineProgress = /\r\u001b\[K下载 20\.00%(?:\r[^\n]*)*\r\u001b\[K下载 50\.00%(?:\r[^\n]*)*\r\u001b\[K下载 100\.00%\r?\n/.test(downloadOutput);
+  const plainDirectory = path.join(base, scriptIndex + '-plain-download');
+  fs.mkdirSync(plainDirectory);
+  const plainDownload = spawnSync('/bin/zsh', ['-c', setup + '\n' + terminalDownload, 'probe', library, plainDirectory],
+    { cwd: '/', encoding: 'utf8', timeout: 12000, env });
+  const downloadPassed = downloadTerminal.status === 0 && inlineProgress && plainDownload.status === 0 &&
+    !/命令仍在运行|正在传输/.test(downloadOutput) && !/下载 \d/.test((plainDownload.stdout ?? '') + (plainDownload.stderr ?? '')) &&
+    downloadLog.includes('传输结束') && !/[\r\u001b]/.test(downloadLog);
+  const downloadName = '续传按完整长度实时单行更新，重定向不输出动态帧';
+  results.push({ script: path.relative(root, script), name: downloadName, exitCode: downloadPassed ? 0 : 1, error: downloadTerminal.error?.code ?? plainDownload.error?.code ?? null });
+  fs.writeFileSync(path.join(report, scriptIndex + '-terminal-download.log'), downloadOutput + (downloadTerminal.stderr ?? ''));
+  process.stdout.write((downloadPassed ? 'PASS ' : 'FAIL ') + scriptIndex + ' ' + downloadName + '\n');
 }
 const after = files.map(p => ({ path: path.relative(root, p), sha256: digest(p) }));
 const summary = { status: results.every(r => r.exitCode === 0) && JSON.stringify(before) === JSON.stringify(after) ? 'passed' : 'failed', passed: results.filter(r => r.exitCode === 0).length, failed: results.filter(r => r.exitCode !== 0).length, inputStable: JSON.stringify(before) === JSON.stringify(after), before, after, results, privateFixture: base, liveInstanceTouched: false };

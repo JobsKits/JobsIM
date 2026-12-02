@@ -1462,6 +1462,52 @@ function Get-BootstrapAsset([string]$ToolName) {
     if($rows.Count -ne 1){throw '本机架构无唯一引导成品；请显式提供健康的原生Go/fzf。'}
     $row=$rows[0];return Convert-AssetRow (@($row.tool,$row.os,$row.arch,$row.version,$row.filename,$row.sha256,$row.url,$row.kind)-join "`t") $ToolName
 }
+# Render the web cmdlet's measured percentage on one console row, outside PowerShell's host progress pane.
+function Receive-OfficialArchive([uri]$Url,[string]$Archive) {
+    $request = @{
+        Uri = $Url
+        OutFile = $Archive
+        MaximumRedirection = 0
+        ConnectionTimeoutSeconds = 90
+        OperationTimeoutSeconds = 45
+        ErrorAction = 'Stop'
+    }
+    if ($Host.Name -cne 'ConsoleHost' -or [Console]::IsInputRedirected -or
+        [Console]::IsOutputRedirected -or $env:TERM -ieq 'dumb') {
+        Invoke-WebRequest @request -ProgressAction SilentlyContinue
+        return
+    }
+    Clear-DeploymentProgress
+    $download = [PowerShell]::Create()
+    $pending = $null
+    $percentage = -1
+    try {
+        $null = $download.AddCommand('Microsoft.PowerShell.Utility\Invoke-WebRequest').AddParameters($request)
+        [Console]::Write("`r依赖下载｜ --%")
+        $pending = $download.BeginInvoke()
+        while (!$pending.AsyncWaitHandle.WaitOne(250)) {
+            $updates = $download.Streams.Progress.ReadAll()
+            if ($updates.Count -eq 0) { continue }
+            $sample = $updates[$updates.Count - 1].PercentComplete
+            if ($sample -ge 0 -and $sample -ne $percentage) {
+                $percentage = $sample
+                [Console]::Write(("`r依赖下载｜{0,3}%" -f $percentage))
+            }
+        }
+        try { $null = $download.EndInvoke($pending) }
+        catch {
+            if ($download.Streams.Error.Count -gt 0) { throw $download.Streams.Error[0] }
+            if ($download.InvocationStateInfo.Reason) { throw $download.InvocationStateInfo.Reason }
+            throw
+        }
+        if ($percentage -ne 100) { [Console]::Write("`r依赖下载｜100%") }
+    } finally {
+        try {
+            if ($pending -and !$pending.IsCompleted) { $download.Stop() }
+            $download.Dispose()
+        } finally { [Console]::WriteLine() }
+    }
+}
 # Download into a private versioned machine cache; no existing executable is overwritten.
 function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
     if($Asset.kind -eq 'unsupported'){throw '官方没有可验证的本架构原生成品，请提供健康候选；不伪造摘要或使用仿真包。'}
@@ -1482,7 +1528,7 @@ function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
     Write-DeploymentUrls ('官方工具：'+$Asset.tool+' '+$Asset.version+'；来源='+$Asset.url)
     $delay=1
     while($true){
-        try{Invoke-WebRequest -Uri $Asset.url -OutFile $archive -MaximumRedirection 0 -TimeoutSec 90;break}
+        try{Receive-OfficialArchive $Asset.url $archive;break}
         catch{
             $exception=$_.Exception
             if($exception -isnot [Net.Http.HttpRequestException] -and $exception -isnot [TimeoutException]){throw}

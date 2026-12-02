@@ -363,6 +363,53 @@ final class IMCompletionTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(height, 74)
     }
 
+    func testContactSwipeDeletionIsIconOnlyAndCannotRunOnFullSwipe() throws {
+        let action = UIContextualAction.makeContactTrash { completion in
+            completion(false)
+        }
+        let image = try XCTUnwrap(action.image)
+        XCTAssertNil(action.title)
+        XCTAssertEqual(action.accessibilityLabel, IMStrings.text("deleteAction"))
+        XCTAssertEqual(image.renderingMode, .alwaysOriginal)
+        XCTAssertEqual(action.backgroundColor?.cgColor.alpha, 0)
+        XCTAssertFalse(UISwipeActionsConfiguration.makeContactActions([action]).performsFirstActionWithFullSwipe)
+    }
+
+    func testContactEditorUsesWhiteCancelAndLeftAlignedInputs() throws {
+        func descendant(_ view: UIView, identifiedBy identifier: String) -> UIView? {
+            if view.accessibilityIdentifier == identifier {
+                return view
+            }
+            for child in view.subviews {
+                if let result = descendant(child, identifiedBy: identifier) {
+                    return result
+                }
+            }
+            return nil
+        }
+
+        for kind in IMProfileContactKind.allCases {
+            let editor = IMProfileContactEditorVC(kind: kind) { _ in }
+            editor.loadViewIfNeeded()
+            let cancel = try XCTUnwrap(descendant(editor.view, identifiedBy: "profile.contact.cancel") as? UIButton)
+            XCTAssertEqual(cancel.backgroundColor, .white)
+
+            if kind == .email {
+                let prefix = try XCTUnwrap(descendant(editor.view, identifiedBy: "profile.contact.emailPrefix") as? UITextField)
+                XCTAssertEqual(prefix.textAlignment, .left)
+            } else {
+                let area = try XCTUnwrap(descendant(editor.view, identifiedBy: "profile.contact.country") as? UIButton)
+                let title = try XCTUnwrap(descendant(editor.view, identifiedBy: "profile.contact.title"))
+                let row = try XCTUnwrap(area.superview as? UIStackView)
+                let column = try XCTUnwrap(title.superview as? UIStackView)
+                XCTAssertEqual(area.backgroundColor, IMUI.selection)
+                XCTAssertTrue(row.arrangedSubviews.first === area)
+                XCTAssertTrue(column.arrangedSubviews.first === title)
+                XCTAssertTrue(column.arrangedSubviews.dropFirst().first === row)
+            }
+        }
+    }
+
     func testAvatarDecodesStaticPNGAndTimedGIF() throws {
         let png = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Avatar", withExtension: "data"))
         let still = try XCTUnwrap(UIImage.makeAvatar(contentsOfFile: png.path, maxPixelSize: 120))

@@ -39,6 +39,40 @@ func TestJobsIMNodeRejectsMissingDuplicateOrBadTargetDigest(t *testing.T) {
 		}
 	}
 }
+func TestJobsIMDarwinNodePrefersSmallerOfficialArchive(t *testing.T) {
+	const index = `[{"version":"v26.13.1","lts":"current","files":["osx-arm64-tar"]}]`
+	const origin = "https://nodejs.org/dist/v26.13.1/"
+	const stem = "node-v26.13.1-darwin-arm64"
+	xzDigest := strings.Repeat("a", 64)
+	xz := strings.ToUpper(xzDigest) + " *" + stem + ".tar.xz\n"
+	gz := testSHA + "  " + stem + ".tar.gz\n"
+	unrelatedXZ := xzDigest + "  node-v26.13.1-darwin-x64.tar.xz\n"
+	for _, item := range []struct{ name, sums, kind, digest string }{
+		{"prefers xz", gz + xz, "tar.xz", xzDigest},
+		{"uses gz if exact xz is absent", unrelatedXZ + gz, "tar.gz", testSHA},
+		{"accepts xz without gz", xz, "tar.xz", xzDigest},
+		{"rejects wrong xz digest", "invalid  " + stem + ".tar.xz\n" + gz, "", ""},
+		{"rejects duplicate xz digest", xz + gz + xz, "", ""},
+		{"rejects xz record with extra fields", xz + gz + xzDigest + " " + stem + ".tar.xz ignored\n", "", ""},
+		{"rejects xz record without digest", gz + stem + ".tar.xz\n", "", ""},
+	} {
+		t.Run(item.name, func(t *testing.T) {
+			client := multiSourceClient(t, map[string]string{nodeMetadataURL: index, origin + "SHASUMS256.txt": item.sums})
+			code, out, stderr := execute(t, client, "--tool", "node", "--os", "darwin", "--arch", "arm64")
+			if item.kind == "" {
+				if code != 2 || out != "" || stderr == "" {
+					t.Fatalf("accepted invalid xz metadata: %d %q %q", code, out, stderr)
+				}
+				return
+			}
+			name := stem + "." + item.kind
+			want := strings.Join([]string{"node", "darwin", "arm64", "26.13.1", name, item.digest, origin + name, item.kind}, "\t") + "\n"
+			if code != 0 || out != want || stderr != "" {
+				t.Fatalf("%d %q %q", code, out, stderr)
+			}
+		})
+	}
+}
 func TestJobsIMPostgresReportsVersionWithoutInventingBinary(t *testing.T) {
 	client := metadataClient(t, postgresMetadataURL, `[{"major":"17","latestMinor":"12","supported":true,"current":false},{"major":"18","latestMinor":"7","supported":true,"current":true}]`, 200)
 	code, out, stderr := execute(t, client, "--tool", "postgres", "--os", "darwin", "--arch", "arm64")
