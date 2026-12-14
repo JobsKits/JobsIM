@@ -74,11 +74,16 @@ class OwnPasswordModel(private val database: ChatDatabase, private val scope: Co
     private fun key(row: OwnPasswordIntent) = "${namespace(row.profile)}|${row.id}"
     private fun check(env: PasswordEnvironment) { if (environment() != env) throw CancellationException("PASSWORD_CHANGE_CONTEXT_CHANGED") }
     fun blocked(family: String) = family.isNotEmpty() && rows.any { it.profile == environment().profile && it.family == family && OwnPasswordRules.blocked(it) }
+    internal suspend fun savedRows(profile: String, origin: String, deployment: String) =
+        records.rows(namespace(profile), "password-change").map {
+            val row = OwnPasswordRules.parse(JSONObject(it.payload))
+            require(row.profile == profile && row.origin == origin && row.deployment == deployment && key(row) == it.key)
+            row
+        }.sortedByDescending { it.created }
+
     suspend fun load() {
         val env = environment()
-        val values = records.rows(namespace(env.profile), "password-change").map {
-            val row = OwnPasswordRules.parse(JSONObject(it.payload)); require(row.profile == env.profile && row.origin == env.origin && row.deployment == env.deployment && key(row) == it.key); row
-        }.sortedByDescending { it.created }
+        val values = savedRows(env.profile, env.origin, env.deployment)
         check(env); rows.clear(); rows.addAll(values)
     }
     fun refresh() = scope.launch { try { load(); failed = false } catch (_: Exception) { failed = true } }

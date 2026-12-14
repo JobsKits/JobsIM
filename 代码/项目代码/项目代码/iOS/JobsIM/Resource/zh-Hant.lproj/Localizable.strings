@@ -76,7 +76,20 @@
 "typeMessage" = "輸入訊息…";
 "invalidURL" = "請輸入不含密碼的 HTTPS 位址";
 "invalidInstance" = "伺服器未提供有效實例身分";
-"error" = "操作未完成";
+"error" = "請求失敗，請重試";
+"savedAccountSwitchErrorTitle" = "無法切換帳號";
+"groupCreationErrorTitle" = "未能確認建立群組";
+"savedAccountRefreshUnknown" = "未能確認此帳號是否續期成功。連線恢復後，請透過「登入其他帳號」重新登入。";
+"requestCertificateFailure" = "無法驗證伺服器憑證。請在「伺服器連線」檢查位址和執行個體憑證。";
+"requestUnreachable" = "無法連線至伺服器。請檢查手機 Wi-Fi 和「伺服器連線」中的位址。";
+"requestTimeout" = "伺服器未在期限內回覆。請檢查連線後重試。";
+"requestInvalidResponse" = "無法讀取伺服器回應。請核對 App 與伺服器版本。";
+"requestInterrupted" = "未收到伺服器的完整回覆。請檢查連線後重試。";
+"groupFriendshipRequired" = "部分所選人員已無法以好友身分受邀。請重新整理聯絡人並再選。";
+"groupSelectionInvalid" = "請至少選擇兩位可邀請的好友。";
+"announcementVersionChanged" = "公告已更新，請重新整理公告再儲存。";
+"messageRejected" = "伺服器未接受訊息";
+"messagePageLoadFailed" = "無法載入訊息";
 "request" = "加入好友";
 "requests" = "好友申請";
 "contactRequestRecentlyAdded" = "最近加入";
@@ -115,7 +128,7 @@
 "acceptedContact" = "已接受";
 "reopenContact" = "允許此人發起新的好友申請";
 "cloudUnavailable" = "雲端存取已受限，本機普通歷史保留";
-"readOnly" = "目前對話唯讀，草稿和待核實訊息保留";
+"readOnly" = "目前無法在此對話中傳送訊息。";
 "open" = "待處理";
 "reviewed" = "已審核";
 "dismissed" = "已駁回";
@@ -136,6 +149,7 @@
 "recoveryWarning" = "帳戶恢復碼用於重設登入密碼並撤銷工作階段。請妥善保存，僅顯示這一次；不能用於恢復 MFA。";
 "sendAdmissionPaused" = "傳送已暫停 · 請核對原結果";
 "reconcileOriginal" = "核對原結果";
+"retryOriginalMessage" = "重試原訊息";
 
 "loadMore" = "載入更多";
 "loadingMessages" = "正在載入訊息…";
@@ -493,7 +507,7 @@
 "profileSignaturePlaceholder" = "說點什麼吧...";
 "avatarVideoLimit" = "請選擇 1 分鐘以內的大頭貼影片。";
 
-"authBrandHint" = "Jobs榮譽出品";
+"authReturnToApp" = "返回應用";
 "authOTPChallenge" = "驗證器代碼";
 "authMFASetupRequired" = "請聯絡管理員完成雙重驗證設定。";
 "authMFANextCode" = "請等待驗證碼更新後輸入新的代碼。";
@@ -543,9 +557,19 @@
 "contactVerificationHint" = "填寫驗證留言（最多 500 字），或加入最多 9 項照片或影片。";
 "contactVerificationMedia" = "加入照片或影片";
 "contactVerificationPhotoLibrary" = "從手機相簿選擇";
+"contactVerificationCaptureKinds" = "照片或影片";
 "contactVerificationDragDelete" = "拖到這裡刪除";
 "contactVerificationRemove" = "移除附件";
 "contactVerificationMediaLimit" = "請選擇有效的照片（最多 20 MiB）或影片（最多 64 MiB）。";
+"contactRequestRateLimited" = "好友申請傳送過於頻繁，請稍後重試。";
+"contactRequestAlreadyPending" = "對方還有一筆待處理的好友申請，請等待對方處理。";
+"contactRequestAlreadyFriends" = "你們已經是好友，可從聯絡人列表開始聊天。";
+"contactRequestConflict" = "申請內容與原請求不一致，請檢查後重新傳送。";
+"contactRequestNetwork" = "連線異常，請檢查網路後重試。";
+"contactRequestRetry" = "好友申請未完成，請稍後重試。";
+"contactRequestOutcomePending" = "上一筆申請的結果尚未確認。請先重試原申請。";
+"contactRequestRetryOriginal" = "重試原申請";
+"contactRequestNotAllowed" = "目前無法向對方發出好友申請。";
 "contactVerificationSent" = "傳送成功";
 "contactVerificationUploading" = "正在上傳附件";
 "contactVerificationPreview" = "查看驗證附件";
@@ -707,6 +731,9 @@
 "recallConfirmVideo" = "是否收回這段影片？";
 "recallConfirmFile" = "是否收回這份檔案？";
 "recallConfirmMessage" = "是否收回這則訊息？";
+"recalledByYou" = "你撤回了一則訊息";
+"recalledMessage" = "一則訊息已撤回";
+"reeditRecalledMessage" = "重新編輯";
 "recallTimeRemaining" = "收回剩餘時間 %@";
 "forwardIndividually" = "逐則轉傳";
 "forwardMerged" = "合併轉傳";
@@ -741,3 +768,11 @@
 "groupSearchClearMember" = "清除成員篩選";
 "groupSearchPreviousMonth" = "上個月";
 "groupSearchNextMonth" = "下個月";
+"messageTabDismissAll" = "全部已讀";
+"avatarCancelQuestion" = "是否取消上傳？";
+"avatarContinueUpload" = "繼續上傳";
+"avatarCancelUpload" = "取消上傳";
+"chatVideoPause" = "暫停上傳";
+"chatVideoResume" = "繼續上傳";
+"chatVideoInterrupted" = "影片上傳已中斷";
+"resendFromBubble" = "重新傳送";

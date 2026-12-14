@@ -7,7 +7,7 @@
 
 import CryptoKit
 import Foundation
-import JobsIMCore
+import JobsIMCore  // 即时通讯基础模型与协议
 
 enum IMSyncProtocol {
     struct Failure: LocalizedError {
@@ -22,7 +22,10 @@ enum IMSyncProtocol {
         throw Failure(code: code)
     }
 
-    static func text(_ value: IMJSON, limit: Int = 4096) throws -> String {
+    static func text(
+        _ value: IMJSON,
+        limit: Int = 4096
+    ) throws -> String {
         guard case .string(let result) = value, !result.isEmpty, result.utf8.count <= limit else {
             try refuse()
         }
@@ -30,8 +33,10 @@ enum IMSyncProtocol {
     }
 
     static func counter(_ value: IMJSON) throws -> UInt64 {
-        let raw = try text(value, limit: 19)
-        guard raw.range(of: "^(0|[1-9][0-9]*)$", options: .regularExpression) != nil,
+        let raw = try text(value,
+                           limit: 19)
+        guard raw.range(of: "^(0|[1-9][0-9]*)$",
+                        options: .regularExpression) != nil,
             let number = UInt64(raw), number <= UInt64(Int64.max)
         else {
             try refuse()
@@ -40,11 +45,11 @@ enum IMSyncProtocol {
     }
 
     static func id(_ value: IMJSON) throws -> String {
-        let raw = try text(value, limit: 36)
+        let raw = try text(value,
+                           limit: 36)
         guard
-            raw.range(
-                of: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-                options: .regularExpression) != nil
+            raw.range(of: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      options: .regularExpression) != nil
         else {
             try refuse()
         }
@@ -52,8 +57,10 @@ enum IMSyncProtocol {
     }
 
     static func digest(_ value: IMJSON) throws -> String {
-        let raw = try text(value, limit: 64)
-        guard raw.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else {
+        let raw = try text(value,
+                           limit: 64)
+        guard raw.range(of: "^[0-9a-f]{64}$",
+                        options: .regularExpression) != nil else {
             try refuse()
         }
         return raw
@@ -72,35 +79,52 @@ enum IMSyncProtocol {
         }
     }
 
-    static func binding(_ value: IMJSON, expected: IMJSON) throws {
+    static func binding(
+        _ value: IMJSON,
+        expected: IMJSON
+    ) throws {
         for (key, field) in expected.fields where value[key] != field {
             try refuse("SYNC_CONTEXT_CHANGED")
         }
     }
 
     // 校验服务端原字节，不能用Swift重新编码后的JSON代替原摘要输入。
-    static func envelope(_ value: IMJSON, digest expected: IMJSON) throws -> IMJSON {
-        let raw = try text(value, limit: 16 * 1024 * 1024)
-        guard raw.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
+    static func envelope(
+        _ value: IMJSON,
+        digest expected: IMJSON
+    ) throws -> IMJSON {
+        let raw = try text(value,
+                           limit: 16 * 1024 * 1024)
+        guard raw.range(of: "^[A-Za-z0-9_-]+$",
+                        options: .regularExpression) != nil,
             raw.count % 4 != 1
         else {
             try refuse()
         }
-        let base64 = raw.replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        let padded = base64 + String(repeating: "=", count: (4 - base64.count % 4) % 4)
-        guard let bytes = Data(base64Encoded: padded), String(data: bytes, encoding: .utf8) != nil
+        let base64 = raw.replacingOccurrences(of: "-",
+                                              with: "+")
+            .replacingOccurrences(of: "_",
+                                  with: "/")
+        let padded = base64 + String(repeating: "=",
+                                     count: (4 - base64.count % 4) % 4)
+        guard let bytes = Data(base64Encoded: padded), String(data: bytes,
+                                                              encoding: .utf8) != nil
         else {
             try refuse()
         }
-        let hash = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let hash = SHA256.hash(data: bytes).map { String(format: "%02x",
+                                                         $0) }.joined()
         guard hash == (try digest(expected)) else {
             try refuse("SYNC_DIGEST_MISMATCH")
         }
-        return try JSONDecoder.make().decode(IMJSON.self, from: bytes)
+        return try JSONDecoder.make().decode(IMJSON.self,
+                                             from: bytes)
     }
 
-    static func reference(_ value: IMJSON, schema: String = "1") throws -> String {
+    static func reference(
+        _ value: IMJSON,
+        schema: String = "1"
+    ) throws -> String {
         try object(value)
         var allowed = [
             "auth": ["account", "devices"],
@@ -108,13 +132,16 @@ enum IMSyncProtocol {
             "conversation": ["conversation", "announcement"], "message": ["message"],
         ]
         if schema == "2" {
-            allowed["directory", default: []].append("preferences")
+            allowed["directory",
+                    default: []].append("preferences")
             allowed["sync"] = ["conversation_view", "read_state", "read_observation", "draft"]
         } else if schema != "1" {
             try refuse("SYNC_UNSUPPORTED_SCHEMA")
         }
-        let owner = try text(value["owner"], limit: 32)
-        let kind = try text(value["kind"], limit: 32)
+        let owner = try text(value["owner"],
+                             limit: 32)
+        let kind = try text(value["kind"],
+                            limit: 32)
         guard allowed[owner]?.contains(kind) == true,
             ["active", "removed"].contains(value["state"].text),
             Set(value.fields.keys).isSubset(of: [
@@ -136,8 +163,13 @@ enum IMSyncProtocol {
         return owner + "|" + kind + "|" + key
     }
 
-    static func projection(_ value: IMJSON, reference ref: IMJSON, schema: String = "1") throws -> IMJSON {
-        _ = try reference(value["ref"], schema: schema)
+    static func projection(
+        _ value: IMJSON,
+        reference ref: IMJSON,
+        schema: String = "1"
+    ) throws -> IMJSON {
+        _ = try reference(value["ref"],
+                          schema: schema)
         let state = value["state"].text
         guard value["ref"] == ref,
             ["available", "global", "unavailable", "unknown", "redacted"].contains(state),
@@ -158,13 +190,16 @@ enum IMSyncProtocol {
             try refuse("SYNC_REVISION_MISMATCH")
         }
         if value["object"] != .null {
-            let decoded = try envelope(value["bodyEnvelope"], digest: value["bodyDigest"])
+            let decoded = try envelope(value["bodyEnvelope"],
+                                       digest: value["bodyDigest"])
             guard decoded == value["object"],
                 ["available", "global", "unavailable"].contains(state)
             else {
                 try refuse("SYNC_DIGEST_MISMATCH")
             }
-            try body(decoded, reference: ref, state: state)
+            try body(decoded,
+                     reference: ref,
+                     state: state)
         } else if state == "available" || value["bodyEnvelope"] != .null
             || value["bodyDigest"] != .null
         {
@@ -173,11 +208,16 @@ enum IMSyncProtocol {
         return value
     }
 
-    private static func body(_ value: IMJSON, reference ref: IMJSON, state: String) throws {
+    private static func body(
+        _ value: IMJSON,
+        reference ref: IMJSON,
+        state: String
+    ) throws {
         try object(value)
         let kind = ref["kind"].text
         if ["preferences", "conversation_view", "read_state", "read_observation", "draft"].contains(kind) {
-            try personalBody(value, reference: ref)
+            try personalBody(value,
+                             reference: ref)
         }
         if ["message", "conversation", "account", "contact_request"].contains(kind) {
             guard try id(value["id"]) == ref["id"].text else {
@@ -198,7 +238,8 @@ enum IMSyncProtocol {
                 try refuse("SYNC_OBJECT_ID_MISMATCH")
             }
             if value["clientMsgId"] != .null {
-                let nonce = try text(value["clientMsgId"], limit: 128)
+                let nonce = try text(value["clientMsgId"],
+                                     limit: 128)
                 guard nonce.utf8.count >= 8 else {
                     try refuse()
                 }
@@ -232,10 +273,16 @@ enum IMSyncProtocol {
         }
     }
 
-    static func manifest(_ value: IMJSON, binding expected: IMJSON, now: Date = Date(), schema: String = "1") throws
+    static func manifest(
+        _ value: IMJSON,
+        binding expected: IMJSON,
+        now: Date = Date(),
+        schema: String = "1"
+    ) throws
         -> IMJSON
     {
-        try binding(value, expected: expected)
+        try binding(value,
+                    expected: expected)
         _ = try id(value["snapshotId"])
         _ = try counter(value["boundary"])
         _ = try text(value["boundaryToken"])
@@ -278,7 +325,11 @@ enum IMSyncProtocol {
         return formatter.date(from: raw) ?? ISO8601DateFormatter.make().date(from: raw)
     }
 
-    static func page(_ value: IMJSON, manifest: IMJSON, index: Int) throws -> [IMJSON] {
+    static func page(
+        _ value: IMJSON,
+        manifest: IMJSON,
+        index: Int
+    ) throws -> [IMJSON] {
         guard manifest["pageManifest"].list.indices.contains(index) else {
             try refuse("SYNC_MANIFEST_INCOMPLETE")
         }
@@ -299,7 +350,8 @@ enum IMSyncProtocol {
         guard value["pageDigest"] == expected["digest"] else {
             try refuse("SYNC_DIGEST_MISMATCH")
         }
-        let original = try envelope(value["referenceEnvelope"], digest: expected["digest"])
+        let original = try envelope(value["referenceEnvelope"],
+                                    digest: expected["digest"])
         let refs = try array(original)
         let items = try array(value["items"])
         guard original == value["refs"], .number(Decimal(refs.count)) == expected["count"],
@@ -308,11 +360,15 @@ enum IMSyncProtocol {
             try refuse()
         }
         var keys = Set<String>()
-        return try zip(refs, items).map { ref, item in
-            guard keys.insert(try reference(ref, schema: manifest["schemaVersion"].text)).inserted else {
+        return try zip(refs,
+                       items).map { ref, item in
+            guard keys.insert(try reference(ref,
+                                            schema: manifest["schemaVersion"].text)).inserted else {
                 try refuse("SYNC_DUPLICATE_REFERENCE")
             }
-            let checked = try projection(item, reference: ref, schema: manifest["schemaVersion"].text)
+            let checked = try projection(item,
+                                         reference: ref,
+                                         schema: manifest["schemaVersion"].text)
             guard checked["revisionMatch"] == .bool(true),
                 checked["currentRevisionEpoch"] == manifest["restoreEpoch"],
                 !["redacted", "unknown"].contains(checked["state"].text)
@@ -323,7 +379,11 @@ enum IMSyncProtocol {
         }
     }
 
-    static func validation(_ value: IMJSON, manifest: IMJSON, now: Date = Date()) throws -> IMJSON {
+    static func validation(
+        _ value: IMJSON,
+        manifest: IMJSON,
+        now: Date = Date()
+    ) throws -> IMJSON {
         guard value["canInstall"] == .bool(true),
             value["boundaryToken"] == manifest["boundaryToken"],
             value["restoreEpoch"] == manifest["restoreEpoch"],
@@ -339,7 +399,13 @@ enum IMSyncProtocol {
         return value["classificationWatermark"]
     }
 
-    static func changes(_ value: IMJSON, previous: IMJSON, epoch: IMJSON, permission: IMJSON, schema: String = "1") throws
+    static func changes(
+        _ value: IMJSON,
+        previous: IMJSON,
+        epoch: IMJSON,
+        permission: IMJSON,
+        schema: String = "1"
+    ) throws
         -> IMJSON
     {
         guard value["restoreEpoch"] == epoch else {
@@ -369,8 +435,10 @@ enum IMSyncProtocol {
                 else {
                     try refuse("SYNC_CONTINUITY_GAP")
                 }
-                _ = try reference(event["ref"], schema: schema)
-                let raw = try envelope(event["eventEnvelope"], digest: event["eventDigest"])
+                _ = try reference(event["ref"],
+                                  schema: schema)
+                let raw = try envelope(event["eventEnvelope"],
+                                       digest: event["eventDigest"])
                 guard
                     raw
                         == .object([
@@ -380,7 +448,9 @@ enum IMSyncProtocol {
                 else {
                     try refuse("SYNC_DIGEST_MISMATCH")
                 }
-                let item = try projection(event["projection"], reference: event["ref"], schema: schema)
+                let item = try projection(event["projection"],
+                                          reference: event["ref"],
+                                          schema: schema)
                 guard event["ref"]["revisionEpoch"] == epoch,
                     item["currentRevisionEpoch"] == .null || item["currentRevisionEpoch"] == epoch,
                     !["unknown", "redacted"].contains(item["state"].text)
@@ -401,7 +471,10 @@ enum IMSyncProtocol {
         return value
     }
 
-    static func personalBody(_ value: IMJSON, reference ref: IMJSON) throws {
+    static func personalBody(
+        _ value: IMJSON,
+        reference ref: IMJSON
+    ) throws {
         guard value["sourceContextId"] == .string("personal"),
             try id(value["scopeId"]) != "",
             try id(value["userId"]) == ref["subjectUserId"].text,

@@ -1,0 +1,7 @@
+{
+  "name": "jobsim_kits",
+  "version": "1.0.0",
+  "description": "JobsIM native ArkUI direct chat and chat room",
+  "main": "Index.ets",
+  "dependencies": {}
+}

@@ -1,0 +1,4 @@
+/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-反部署 空格.zO0RLs/1-37/诊断/lan-tls.ktSTlr/server.crt: OK
+CN=127.0.0.1
+error 64 at 0 depth lookup: IP address mismatch
+error /private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-反部署 空格.zO0RLs/1-37/实例/TLS/server.crt: verification failed

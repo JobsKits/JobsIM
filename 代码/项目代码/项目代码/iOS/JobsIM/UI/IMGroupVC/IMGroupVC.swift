@@ -5,16 +5,18 @@
 //  Created by Jobs on 2026年11月14日，星期六.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsIMTransport
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsIMTransport       // 即时通讯请求与实例信任
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
-final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
+final class IMGroupVC: IMBaseVC,
+                       UITableViewDataSource,
+                       UITableViewDelegate {
 
     private let onSearch: (([IMJSON]) -> Void)?
     private var conversation: IMJSON
@@ -52,7 +54,8 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         return hasActiveMembership && ["owner", "admin"].contains(governance["role"].text)
     }
     private var canAddMembers: Bool {
-        return hasActiveMembership && permits(governance["policy"]["invitePermission"].text, fallback: "owner")
+        return hasActiveMembership && permits(governance["policy"]["invitePermission"].text,
+                                              fallback: "owner")
     }
     private var permissionActions: [String] {
         guard hasActiveMembership else { return [] }
@@ -67,7 +70,8 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         if onSearch != nil {
             keys.append("searchChat")
         }
-        if hasActiveMembership && permits(governance["policy"]["renamePermission"].text, fallback: "members") {
+        if hasActiveMembership && permits(governance["policy"]["renamePermission"].text,
+                                          fallback: "members") {
             keys.append("rename")
         }
         if announcementEnabled {
@@ -89,6 +93,8 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         return (canShowLeave ? ["leave"] : []) + (canDissolve ? ["dissolveGroup"] : [])
     }
     private lazy var table = UITableView.make(style: .insetGrouped)
+        .byRegisterCellOnID(CellCls: IMGroupRosterCell.self,
+                            ID: "group.roster")
         .byDelegate(self)
         .byDataSource(self)
         .byBackgroundColor(IMUI.background)
@@ -96,10 +102,14 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         return conversation.groupDisplayTitle ?? conversation["title"].text
     }
 
-    init(conversation: IMJSON, onSearch: (([IMJSON]) -> Void)? = nil) {
+    init(
+        conversation: IMJSON,
+        onSearch: (([IMJSON]) -> Void)? = nil
+    ) {
         self.conversation = conversation
         self.onSearch = onSearch
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         hidesBottomBarWhenPushed = true
     }
 
@@ -110,10 +120,9 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
     override func viewDidLoad() {
         screenTitle = conversationName
         super.viewDidLoad()
-        table.register(IMGroupRosterCell.self, forCellReuseIdentifier: "group.roster")
         table.rowHeight = UITableView.automaticDimension
         table.estimatedRowHeight = 94
-        table.byAddTo(content) { [unowned self] make in
+        table.byAddTo(content) { make in
             make.edges.equalToSuperview()
         }
         table.byEmptyButtonProvider { [weak self] in
@@ -134,7 +143,8 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
     override func syncProjectionChanged() {
         guard session.namespace == boundNamespace, let pair = session.currentCredentialPair,
               pair.familyID == boundFamily, pair.permitsCachedHistory(at: Date()),
-              let rows = try? session.store.list("conversations", namespace: boundNamespace),
+              let rows = try? session.store.list("conversations",
+                                                 namespace: boundNamespace),
               let value = rows.first(where: { $0["id"] == conversation["id"] }),
               value["kind"].text == "group", let title = value.groupDisplayTitle, title != screenTitle else {
             return
@@ -143,7 +153,10 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         gk_navTitle = title
     }
 
-    private func permits(_ value: String, fallback: String) -> Bool {
+    private func permits(
+        _ value: String,
+        fallback: String
+    ) -> Bool {
         let role = governance["role"].text
         let permission = value.isEmpty ? fallback : value
         return permission == "members" || role == "owner" || (permission == "admins" && role == "admin")
@@ -170,12 +183,15 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                 }
             } catch {
                 if let denied = error as? IMAPIError, [401, 403, 404].contains(denied.status) {
-                    conversation = conversation.setting("readOnly", .bool(true))
-                        .setting("membershipGeneration", .null)
+                    conversation = conversation.setting("readOnly",
+                                                        .bool(true))
+                        .setting("membershipGeneration",
+                                 .null)
                     members = []
                 }
             }
-            let capabilities = try? await session.action("capabilities", method: "GET")
+            let capabilities = try? await session.action("capabilities",
+                                                         method: "GET")
             guard session.namespace == namespace else { return }
             announcementEnabled =
                 capabilities?["features"]["announcements"] == .bool(true)
@@ -199,7 +215,8 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                 governance = (try? await groups.load(conversation["id"].text)) ?? .null
                 hasPendingGovernance = (try? groups.pending(conversation["id"].text)) != nil
             }
-            let page = try? await groups.read(conversation["id"].text, suffix: "members?limit=50")
+            let page = try? await groups.read(conversation["id"].text,
+                                              suffix: "members?limit=50")
             guard session.namespace == namespace else {
                 return
             }
@@ -215,7 +232,10 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         return 4
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         switch section {
         case 0:
             return members.isEmpty && !canAddMembers ? 0 : (memberCursor.isEmpty ? 1 : 2)
@@ -228,7 +248,10 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    func tableView(
+        _ tableView: UITableView,
+        titleForHeaderInSection section: Int
+    ) -> String? {
         switch section {
         case 0:
             return members.isEmpty && !canAddMembers ? nil : IMStrings.text("members")
@@ -239,13 +262,20 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         if indexPath.section == 0 && indexPath.row == 0 {
-            let cell = tableView.dequeueReusableCell(withIdentifier: "group.roster", for: indexPath) as! IMGroupRosterCell
+            let cell = tableView.dequeueReusableCell(withIdentifier: "group.roster",
+                                                     for: indexPath) as! IMGroupRosterCell
             let remove: (() -> Void)? = isManager && members.contains { canRemove($0) }
                 ? { [weak self] in self?.showMemberPicker("removeMember") } : nil
             let add: (() -> Void)? = canAddMembers ? { [weak self] in self?.showMemberPicker("addMember") } : nil
-            cell.configure(members: members, open: { [weak self] in self?.showMemberProfile($0) }, remove: remove, add: add)
+            cell.configure(members: members,
+                           open: { [weak self] in self?.showMemberProfile($0) },
+                           remove: remove,
+                           add: add)
             return cell
         }
         let key: String
@@ -255,7 +285,8 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         case 2: key = permissionActions[indexPath.row]
         default: key = exitActions[indexPath.row]
         }
-        let cell = IMUI.cellTheme(UITableViewCell.make(style: .subtitle, reuseIdentifier: nil))
+        let cell = IMUI.cellTheme(UITableViewCell.make(style: .subtitle,
+                                                       reuseIdentifier: nil))
             .byText(IMStrings.text(key == "leave" ? "groupLeaveChat" : key))
             .byAccessibilityIdentifier("group.settings." + key)
         if indexPath.section == 2, let field = policyField(key) {
@@ -266,15 +297,20 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             cell.bySelectionStyle(exiting ? .none : .default)
             if key == "leave" {
                 cell.textLabel?.byTextAlignment(.center)
-                    .byTextColor(UIColor.make(light: 0xB42332, dark: 0xB42332))
-                cell.byIMThemeBackground(normal: .white, selected: UIColor(white: 0.9, alpha: 1))
+                    .byTextColor(IMUI.leaveGroupText)
+                cell.byIMThemeBackground(normal: .white,
+                                         selected: IMUI.leaveGroupSelection)
             }
         }
         return cell
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         let path = "conversations/" + conversation["id"].text
         let key: String
         switch indexPath.section {
@@ -287,9 +323,10 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             onSearch?(members)
         } else if key == "groupGovernance" {
             let namespace = session.namespace
-            byIMPush(IMGroupGovernanceVC(conversation: conversation["id"].text, onDissolved: { [weak self] in
-                self?.returnToList(namespace: namespace)
-            }))
+            byIMPush(IMGroupGovernanceVC(conversation: conversation["id"].text,
+                                         onDissolved: { [weak self] in
+                                             self?.returnToList(namespace: namespace)
+                                         }))
         } else if key == "loadMore" {
             let cursor = memberCursor
             let namespace = session.namespace
@@ -297,7 +334,8 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                 guard let self, !cursor.isEmpty else {
                     return
                 }
-                let page = try await groups.read(conversation["id"].text, suffix: "members?limit=50&after=" + cursor)
+                let page = try await groups.read(conversation["id"].text,
+                                                 suffix: "members?limit=50&after=" + cursor)
                 guard session.namespace == namespace, memberCursor == cursor else {
                     return
                 }
@@ -308,20 +346,22 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         } else if key == "rename" {
             rename(path: path)
         } else if let field = policyField(key) {
-            choosePermission(field, titleKey: key, anchor: tableView.cellForRow(at: indexPath))
+            choosePermission(field,
+                             titleKey: key,
+                             anchor: tableView.cellForRow(at: indexPath))
         } else if key == "groupManageAdmins" || key == "transferOwner" {
             showMemberPicker(key)
         } else if key == "announcement" {
             showAnnouncement()
         } else if key == "clearAnnouncement" {
             let version = announcement["version"].text
-            IMUI.confirm(
-                self, title: IMStrings.text("clearAnnouncement"), message: conversationName
-            ) { [weak self] in
+            IMUI.confirm(self,
+                         title: IMStrings.text("clearAnnouncement"),
+                         message: conversationName) { [weak self] in
                 self?.perform { [weak self] in
                     guard let self else { return }
-                    _ = try await self.announcements.clear(
-                        self.conversation["id"].text, expectedVersion: version)
+                    _ = try await self.announcements.clear(self.conversation["id"].text,
+                                                           expectedVersion: version)
                     await self.reload()
                 }
             }
@@ -332,7 +372,9 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                 await self.reload()
             }
         } else if key == "report" {
-            IMReportVC.present(on: self, type: "conversation", id: conversation["id"].text)
+            IMReportVC.present(on: self,
+                               type: "conversation",
+                               id: conversation["id"].text)
         } else if key == "leave" {
             confirmMembershipChange(dissolving: false)
         } else if key == "dissolveGroup" {
@@ -341,16 +383,23 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
     }
 
     private func rename(path: String) {
-        guard hasActiveMembership, permits(governance["policy"]["renamePermission"].text, fallback: "members"),
+        guard hasActiveMembership, permits(governance["policy"]["renamePermission"].text,
+                                           fallback: "members"),
               let pair = session.currentCredentialPair else {
             return
         }
-        IMUI.prompt(self, title: IMStrings.text("rename"), value: screenTitle) { [weak self] name in
+        IMUI.prompt(self,
+                    title: IMStrings.text("rename"),
+                    value: screenTitle) { [weak self] name in
             self?.perform { [weak self] in
-                guard let self, session.ownsSynchronization(namespace: pair.namespace, family: pair.familyID) else {
+                guard let self, session.ownsSynchronization(namespace: pair.namespace,
+                                                            family: pair.familyID) else {
                     return
                 }
-                _ = try await session.action(path, method: "PATCH", body: ["title": .string(name)], synchronizationFamily: pair.familyID)
+                _ = try await session.action(path,
+                                             method: "PATCH",
+                                             body: ["title": .string(name)],
+                                             synchronizationFamily: pair.familyID)
                 await reload()
             }
         }
@@ -376,7 +425,11 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
     }
 
-    private func choosePermission(_ field: String, titleKey: String, anchor: UIView?) {
+    private func choosePermission(
+        _ field: String,
+        titleKey: String,
+        anchor: UIView?
+    ) {
         guard let pair = session.currentCredentialPair,
               field == "renamePermission" ? isManager : isOwner && hasActiveMembership else {
             return
@@ -384,18 +437,25 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         let snapshot = governance
         let saved = snapshot["policy"][field].text
         let selected = saved.isEmpty ? defaultPermission(field) : saved
-        let alert = UIAlertController.make(title: IMStrings.text(titleKey), message: nil, style: .actionSheet)
+        let alert = UIAlertController.make(title: IMStrings.text(titleKey),
+                                           message: nil,
+                                           style: .actionSheet)
         for permission in ["members", "admins", "owner"] {
             let option = UIAlertAction.make(IMStrings.text(permissionLabel(permission))) { [weak self] in
                 self?.perform { [weak self] in
-                    guard let self, session.ownsSynchronization(namespace: pair.namespace, family: pair.familyID) else {
+                    guard let self, session.ownsSynchronization(namespace: pair.namespace,
+                                                                family: pair.familyID) else {
                         return
                     }
                     let id = conversation["id"].text
                     if field == "renamePermission" {
-                        _ = try await groups.setRenamePermission(id, observed: snapshot, permission: permission)
+                        _ = try await groups.setRenamePermission(id,
+                                                                 observed: snapshot,
+                                                                 permission: permission)
                     } else {
-                        _ = try await groups.setInvitePermission(id, observed: snapshot, permission: permission)
+                        _ = try await groups.setInvitePermission(id,
+                                                                 observed: snapshot,
+                                                                 permission: permission)
                     }
                     await reload()
                 }
@@ -403,9 +463,11 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             option.isEnabled = selected != permission
             alert.addAction(option)
         }
-        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
+        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                           style: .cancel) {})
         alert.popoverPresentationController?.sourceView = anchor ?? view
-        IMUI.presentDialog(alert, on: self)
+        IMUI.presentDialog(alert,
+                           on: self)
     }
 
     private func showMemberProfile(_ person: IMJSON) {
@@ -427,7 +489,8 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         var result: [IMJSON] = []
         repeat {
             let suffix = "members?limit=50" + (cursor.isEmpty ? "" : "&after=" + cursor)
-            let page = try await groups.read(id, suffix: suffix)
+            let page = try await groups.read(id,
+                                             suffix: suffix)
             let next = page["nextCursor"].text
             guard next.isEmpty || next != cursor else {
                 throw IMSession.SessionError.invalidInstance
@@ -455,19 +518,26 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             } else {
                 people = current.filter { canRemove($0) }
             }
-            guard session.ownsSynchronization(namespace: pair.namespace, family: pair.familyID),
+            guard session.ownsSynchronization(namespace: pair.namespace,
+                                              family: pair.familyID),
                   navigationController?.topViewController === self, presentedViewController == nil else {
                 return
             }
-            let picker = IMGroupMemberSelectionVC(titleKey: key, people: people) { [weak self] person in
-                self?.chooseMember(person, for: key)
+            let picker = IMGroupMemberSelectionVC(titleKey: key,
+                                                  people: people) { [weak self] person in
+                self?.chooseMember(person,
+                                   for: key)
             }
             let navigation = UINavigationController.make(picker).byModalPresentationStyle(.pageSheet)
-            present(navigation, animated: true)
+            present(navigation,
+                    animated: true)
         }
     }
 
-    private func chooseMember(_ person: IMJSON, for key: String) {
+    private func chooseMember(
+        _ person: IMJSON,
+        for key: String
+    ) {
         guard hasActiveMembership, let pair = session.currentCredentialPair,
               UUID(uuidString: person["id"].text) != nil,
               canOpenMemberPicker(key),
@@ -480,27 +550,43 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         let role = person["role"].text == "admin" ? "member" : "admin"
         let action: () -> Void = { [weak self] in
             self?.perform { [weak self] in
-                guard let self, session.ownsSynchronization(namespace: pair.namespace, family: pair.familyID) else {
+                guard let self, session.ownsSynchronization(namespace: pair.namespace,
+                                                            family: pair.familyID) else {
                     return
                 }
                 let path = "conversations/" + id + "/members"
                 switch key {
                 case "addMember":
-                    let response = try await session.action(path, body: ["userId": person["id"]], synchronizationFamily: pair.familyID)
+                    let response = try await session.action(path,
+                                                            body: ["userId": person["id"]],
+                                                            synchronizationFamily: pair.familyID)
                     if response["status"].text == "invited",
-                       session.ownsSynchronization(namespace: pair.namespace, family: pair.familyID),
+                       session.ownsSynchronization(namespace: pair.namespace,
+                                                   family: pair.familyID),
                        let window = viewIfLoaded?.window {
                         let notice = String(format: IMStrings.text("groupInvitationPendingLine"),
-                                            person.firstText("displayName", "username"))
-                        IMUI.showSuccessToast(notice, in: window, identifier: "group.memberPicker.invited")
+                                            person.firstText("displayName",
+                                                             "username"))
+                        IMUI.showSuccessToast(notice,
+                                              in: window,
+                                              identifier: "group.memberPicker.invited")
                     }
                 case "removeMember":
                     let removal = path + "/" + memberID + "?membershipGeneration=" + person["membershipGeneration"].text
-                    _ = try await session.action(removal, method: "DELETE", synchronizationFamily: pair.familyID)
+                    _ = try await session.action(removal,
+                                                 method: "DELETE",
+                                                 synchronizationFamily: pair.familyID)
                 case "groupManageAdmins":
-                    _ = try await groups.change(id, observed: snapshot, action: "role", changes: ["role": .string(role)], target: person)
+                    _ = try await groups.change(id,
+                                                observed: snapshot,
+                                                action: "role",
+                                                changes: ["role": .string(role)],
+                                                target: person)
                 default:
-                    _ = try await groups.change(id, observed: snapshot, action: "transfer", target: person)
+                    _ = try await groups.change(id,
+                                                observed: snapshot,
+                                                action: "transfer",
+                                                target: person)
                 }
                 await reload()
             }
@@ -509,7 +595,10 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             action()
         } else {
             let title = key == "groupManageAdmins" ? (role == "admin" ? "makeAdmin" : "makeMember") : key
-            IMUI.confirm(self, title: IMStrings.text(title), message: person.firstText("displayName", "username")) {
+            IMUI.confirm(self,
+                         title: IMStrings.text(title),
+                         message: person.firstText("displayName",
+                                                   "username")) {
                 action()
             }
         }
@@ -533,7 +622,9 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             return
         }
         if !dissolving, conversation["ownerId"] == session.user["id"] {
-            IMUI.alert(self, title: IMStrings.text("leave"), message: IMStrings.text("groupOwnerLeaveHelp"))
+            IMUI.alert(self,
+                       title: IMStrings.text("leave"),
+                       message: IMStrings.text("groupOwnerLeaveHelp"))
             return
         }
         let observed = governance
@@ -541,10 +632,12 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         let key = dissolving ? "dissolveGroup" : "leave"
         let title = IMStrings.text(dissolving ? key : "groupLeaveChat")
         let message = dissolving ? IMStrings.text("groupDissolveHelp") : screenTitle
-        let dialog = IMGroupExitConfirmationVC(title: title, prompt: message,
+        let dialog = IMGroupExitConfirmationVC(title: title,
+                                               prompt: message,
                                                confirmTitle: IMStrings.text(dissolving ? key : "groupExitAction")) { [weak self] in
             guard let self, !self.exiting,
-                  self.session.ownsSynchronization(namespace: pair.namespace, family: pair.familyID) else {
+                  self.session.ownsSynchronization(namespace: pair.namespace,
+                                                   family: pair.familyID) else {
                 return
             }
             self.exiting = true
@@ -552,11 +645,15 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                 defer { self.exiting = false }
                 do {
                     if dissolving {
-                        _ = try await self.groups.change(id, observed: observed, action: "dissolve")
+                        _ = try await self.groups.change(id,
+                                                         observed: observed,
+                                                         action: "dissolve")
                     } else {
                         let path = "conversations/\(id)/members/\(pair.userID)?membershipGeneration=\(membership)"
                         let response = try await self.session.authorized(synchronizationFamily: pair.familyID) { api, token in
-                            return try await api.request(path, method: "DELETE", token: token)
+                            return try await api.request(path,
+                                                         method: "DELETE",
+                                                         token: token)
                         }
                         guard response["status"] == .string("left"),
                               response["membershipGeneration"].text == membership else {
@@ -567,13 +664,15 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                     await self.reload()
                     throw error
                 }
-                guard self.session.ownsSynchronization(namespace: pair.namespace, family: pair.familyID) else {
+                guard self.session.ownsSynchronization(namespace: pair.namespace,
+                                                       family: pair.familyID) else {
                     return
                 }
                 self.returnToList(namespace: pair.namespace)
             }
         }
-        IMUI.presentDialog(dialog, on: self)
+        IMUI.presentDialog(dialog,
+                           on: self)
     }
 
     private func returnToList(namespace: IMNamespace) {
@@ -604,8 +703,9 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                 : value["state"].text == "empty" ? "announcementEmpty" : "announcementUnavailable"
             let preview =
                 active ? String(value["message"]["text"].text.prefix(600)) : IMStrings.text(stateKey)
-            let dialog = UIAlertController.make(
-                title: IMStrings.text("announcement"), message: preview, style: .alert)
+            let dialog = UIAlertController.make(title: IMStrings.text("announcement"),
+                                                message: preview,
+                                                style: .alert)
             if active {
                 dialog.addAction(
                     UIAlertAction.make(IMStrings.text("openSource")) { [weak self] in
@@ -613,21 +713,23 @@ final class IMGroupVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                             guard let self else { return }
                             let source = try await IMMessageListService().locate(value["message"])
                             guard self.session.namespace == namespace,
-                                source.message.firstText("contentVersion", "version")
+                                source.message.firstText("contentVersion",
+                                                         "version")
                                     == value["sourceVersion"].text,
                                 source.message["deleted"] != .bool(true),
                                 source.message["contentUnavailable"] != .bool(true)
                             else {
                                 throw IMSession.SessionError.invalidInstance
                             }
-                            self.byIMPush(IMChatVC(
-                                    conversation: source.conversation,
-                                    focusMessageID: source.message["id"].text))
+                            self.byIMPush(IMChatVC(conversation: source.conversation,
+                                                   focusMessageID: source.message["id"].text))
                         }
                     })
             }
-            dialog.addAction(UIAlertAction.make(IMStrings.text("done"), style: .cancel) {})
-            self.present(dialog, animated: true)
+            dialog.addAction(UIAlertAction.make(IMStrings.text("done"),
+                                                style: .cancel) {})
+            self.present(dialog,
+                         animated: true)
         }
     }
 }

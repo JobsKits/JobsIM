@@ -229,6 +229,13 @@ async function forwardVerified(request) {
       .waitFor({ timeout: 12000 });
     let lostResponse = true;
     const retried = [];
+    const lookedUp = [];
+    await page.route("**/api/conversations/*/message-results", async (route) => {
+      if (route.request().method() === "POST") {
+        lookedUp.push(route.request().postDataJSON().clientMsgId);
+      }
+      await route.continue();
+    });
     await page.route("**/api/conversations/*/messages", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       const payload = route.request().postDataJSON();
@@ -273,18 +280,18 @@ async function forwardVerified(request) {
     await page.getByRole("button", { name: "发送", exact: true }).click();
     await page
       .locator(".message-meta")
-      .getByRole("button", { name: "待发送", exact: true })
+      .getByRole("button", { name: "核对原结果", exact: true })
       .waitFor();
     await page
       .locator(".message-meta")
-      .getByRole("button", { name: "待发送", exact: true })
+      .getByRole("button", { name: "核对原结果", exact: true })
       .click();
     await page
       .locator(".message-meta")
-      .getByRole("button", { name: "待发送", exact: true })
+      .getByRole("button", { name: "核对原结果", exact: true })
       .waitFor({ state: "hidden" });
-    assert.equal(retried.length, 2);
-    assert.equal(retried[0], retried[1]);
+    assert.equal(retried.length, 1, "A committed original is never submitted again");
+    assert.ok(lookedUp.includes(retried[0]), "The original client message ID is used for the result lookup");
     const reconciled = await req(
       "/conversations/" + c.id + "/messages",
       undefined,
@@ -297,6 +304,7 @@ async function forwardVerified(request) {
       1,
     );
     await page.unroute("**/api/conversations/*/messages");
+    await page.unroute("**/api/conversations/*/message-results");
     await page.reload();
     await page
       .locator(".thread-body")
@@ -417,6 +425,8 @@ async function forwardVerified(request) {
       .waitFor();
     await page.reload();
     await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("navigation", { name: "设置", exact: true })
+      .getByRole("link", { name: "账号管理", exact: true }).click();
     await page.getByRole("button", { name: "我的举报", exact: true }).click();
     await page
       .getByRole("dialog")
@@ -814,7 +824,7 @@ async function forwardVerified(request) {
       .locator(".conversation-row")
       .filter({ hasText: "Renamed group " + stamp })
       .locator('[aria-label="未读 1"]');
-    await unreadBadge.waitFor({ timeout: 12000 });
+    await unreadBadge.waitFor({ state: "attached", timeout: 12000 });
     await req(
       "/messages/" + unreadMessage.id,
       "PATCH",
@@ -863,10 +873,8 @@ async function forwardVerified(request) {
       },
       { groupId: group.id, userId: me.id, id: unreadMessage.id, stamp },
     );
-    await page
-      .locator(".conversation-row")
-      .filter({ hasText: "Renamed group " + stamp })
-      .click();
+    await page.getByRole("button", { name: "消息", exact: true }).click();
+    await page.locator(".conversation-row").filter({ hasText: "Renamed group " + stamp }).click();
     await unreadBadge.waitFor({ state: "hidden" });
     await page.evaluate(() => {
       window.__realNotification = window.Notification;
@@ -885,8 +893,8 @@ async function forwardVerified(request) {
       };
     });
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    await page.getByRole("button", { name: /^通知/ }).click();
-    await page.getByRole("button", { name: /^通知.*已开启/ }).waitFor();
+    await page.getByRole("button", { name: /^通知\s+已关闭$/ }).click();
+    await page.getByRole("button", { name: /^通知\s+已开启$/ }).waitFor();
     await page.evaluate(() => {
       Object.defineProperty(document, "visibilityState", {
         configurable: true,
@@ -965,6 +973,7 @@ async function forwardVerified(request) {
       window.Notification = window.__realNotification;
       document.dispatchEvent(new Event("visibilitychange"));
     });
+    await page.getByRole("button", { name: "消息", exact: true }).click();
     await page
       .locator(".conversation-row")
       .filter({ hasText: "Renamed group " + stamp })
@@ -1408,7 +1417,7 @@ async function forwardVerified(request) {
       .locator(".conversation-row")
       .filter({ hasText: "Renamed group " + stamp })
       .locator(".mention-badge");
-    await mentionBadge.waitFor();
+    await mentionBadge.waitFor({ state: "attached" });
     assert.equal(await mentionBadge.getAttribute("aria-label"), "未读提及 1");
     await req(
       "/messages/" + targetedMention.id,
@@ -1423,8 +1432,9 @@ async function forwardVerified(request) {
     await page.waitForTimeout(3300);
     assert.equal(await mentionBadge.getAttribute("aria-label"), "未读提及 1");
     await req("/blocks/" + me.id, "PUT", undefined, bob.token);
-    await mentionBadge.waitFor({ state: "hidden" });
+    await mentionBadge.waitFor({ state: "detached" });
     await req("/blocks/" + me.id, "DELETE", undefined, bob.token);
+    await page.getByRole("button", { name: "消息", exact: true }).click();
     await page
       .locator(".conversation-row")
       .filter({ hasText: "Renamed group " + stamp })

@@ -12,11 +12,14 @@ var initialFeatures = map[string]bool{"messages": true, "groups": true, "media":
 func (a *App) features(ctx context.Context) (map[string]bool, error) {
 	items := map[string]bool{}
 	items["send_admission"] = true
+	items["video_calls"] = true
+	items["website_contact"] = true
 	items["role_admission"] = true
 	items["forwarding"] = true
 	items["forward_bundles"] = true
 	items["auth_refresh"] = true
 	items["auth_retirement_chain"] = true
+	items["admin_totp_required"] = a.Config.adminTOTPRequired()
 	items["mentions"] = true
 	items["announcements"] = true
 	items["authoritative_sync"] = a.Config.NATSURL != ""
@@ -64,6 +67,7 @@ func (a *App) requireFeature(ctx context.Context, name string) error {
 }
 func (a *App) controlRoutes(h func(string, func(http.ResponseWriter, *http.Request) error), internal func(func(http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request) error) {
 	a.splashRoutes(h)
+	a.websiteContactRoutes(h)
 	h("GET /api/bootstrap", func(w http.ResponseWriter, r *http.Request) error {
 		f, e := a.features(r.Context())
 		if e != nil {

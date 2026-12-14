@@ -132,6 +132,80 @@ func TestOutboxPersistsBeforeSendAndKeepsUnknownIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestCachedAdmissionKeepsOfflineOriginalAndRetryRequiresExactAbsence(t *testing.T) {
+	const conversation = "11111111-1111-4111-8111-111111111111"
+	const originalID = "offline-original"
+	const admission = "cached-admission"
+	path := filepath.Join(t.TempDir(), "client.sqlite")
+	store := testStore(t, path, "1")
+	if err := store.rememberConversations([]json.RawMessage{json.RawMessage(
+		`{"id":"` + conversation + `","kind":"direct","sendAdmission":"` + admission + `"}`,
+	)}); err != nil {
+		t.Fatal(err)
+	}
+	var mode, writes atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if mode.Load() == 0 {
+			panic(http.ErrAbortHandler)
+		}
+		if serveAdmissionMetadata(w, r) {
+			return
+		}
+		var payload map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			t.Error(err)
+			return
+		}
+		if payload["clientMsgId"] != originalID || payload["text"] != "offline text" ||
+			payload["sendAdmission"] != admission {
+			t.Errorf("original payload changed: %v", payload)
+		}
+		if strings.HasSuffix(r.URL.Path, "/message-results") {
+			if mode.Load() == 1 {
+				w.WriteHeader(404)
+				_, _ = w.Write([]byte(`{"error":{"code":"ROUTE_NOT_FOUND","message":"route not found"}}`))
+				return
+			}
+			if writes.Load() == 0 {
+				w.WriteHeader(404)
+				_, _ = w.Write([]byte(`{"error":{"code":"MESSAGE_RESULT_NOT_FOUND","message":"original result not found"}}`))
+				return
+			}
+		} else {
+			writes.Add(1)
+		}
+		_, _ = w.Write(authoritative("server-message", originalID, conversation, "1"))
+	}))
+	defer server.Close()
+	c := &client{base: server.URL, http: server.Client(), token: "fixture", deployment: "deployment", user: identityForTest().UserID, store: store, epoch: "1"}
+	if err := c.send(conversation, "offline text", originalID, "text"); err == nil {
+		t.Fatal("transport failure was reported as a confirmed send")
+	}
+	if err := store.close(); err != nil {
+		t.Fatal(err)
+	}
+	store = testStore(t, path, "1")
+	defer store.close()
+	c.store = store
+	items, err := c.readOutbox()
+	if err != nil || items[originalID].State != "pending" || items[originalID].SendAdmission != admission {
+		t.Fatalf("reopened Outbox lost the original: %v, %v", items, err)
+	}
+	mode.Store(1)
+	if err = c.retry(originalID, false); err == nil || writes.Load() != 0 {
+		t.Fatalf("unexpected 404 allowed a write: err=%v, writes=%d", err, writes.Load())
+	}
+	mode.Store(2)
+	if err = c.retry(originalID, false); err != nil || writes.Load() != 1 {
+		t.Fatalf("precise absence did not reuse the original exactly once: err=%v, writes=%d", err, writes.Load())
+	}
+	items, err = c.readOutbox()
+	if err != nil || items[originalID].State != "confirmed" {
+		t.Fatalf("original did not become confirmed: %v, %v", items, err)
+	}
+}
+
 func TestOutboxCrashReopenAndRestoreFreeze(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "client.sqlite")
 	store := testStore(t, path, "1")

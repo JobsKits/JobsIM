@@ -40,7 +40,7 @@ func (a *App) browserSession(ctx context.Context, cookie string) (browserSession
 	}
 	var family, generation string
 	var sealed []byte
-	e = a.DB.QueryRow(ctx, `SELECT b.id::text,b.session_id::text,b.state,b.family_id::text,b.refresh_generation::text,b.upstream_credentials_ciphertext FROM auth.bff_sessions b JOIN auth.sessions s ON s.id=b.session_id JOIN auth.users u ON u.id=s.user_id JOIN auth.instance i ON i.singleton WHERE b.cookie_digest=$1 AND b.state IN('awaiting_browser_confirmation','active') AND b.expires_at>now() AND b.restore_epoch=$2 AND b.refresh_generation=s.refresh_generation AND b.family_id=s.family_id AND b.security_version=u.security_version AND b.source_generation=i.personal_source_generation AND b.source_context_id='personal' AND s.revoked_at IS NULL AND s.expires_at>now() AND s.generation=u.credential_generation AND s.security_version=u.security_version AND s.restore_epoch=$2 AND s.source_generation=i.personal_source_generation AND s.source_context_id='personal' AND u.state='active' AND u.recovery_state='normal' AND u.deletion_state='none' AND u.pending_operation_id IS NULL`, tokenDigest(cookie), epoch).Scan(&b.ID, &b.SessionID, &b.State, &family, &generation, &sealed)
+	e = a.DB.QueryRow(ctx, `SELECT b.id::text,b.session_id::text,b.state,b.family_id::text,b.refresh_generation::text,b.upstream_credentials_ciphertext FROM auth.bff_sessions b JOIN auth.sessions s ON s.id=b.session_id JOIN auth.users u ON u.id=s.user_id JOIN auth.instance i ON i.singleton WHERE b.cookie_digest=$1 AND b.state IN('awaiting_browser_confirmation','active') AND b.expires_at>now() AND b.restore_epoch=$2 AND b.refresh_generation=s.refresh_generation AND b.family_id=s.family_id AND b.security_version=u.security_version AND b.source_generation=i.personal_source_generation AND b.source_context_id='personal' AND s.revoked_at IS NULL AND s.expires_at>now() AND s.generation=u.credential_generation AND s.security_version=u.security_version AND s.restore_epoch=$2 AND s.source_generation=i.personal_source_generation AND s.source_context_id='personal' AND u.state='active' AND u.recovery_state='normal' AND u.deletion_state='none' AND u.pending_operation_id IS NULL AND (NOT s.debug_admin_auth OR ($3 AND u.admin))`, tokenDigest(cookie), epoch, !a.Config.adminTOTPRequired()).Scan(&b.ID, &b.SessionID, &b.State, &family, &generation, &sealed)
 	if e != nil {
 		if e == pgx.ErrNoRows {
 			return b, fail(401, "REFRESH_REAUTH_REQUIRED", "Browser session no longer valid")
@@ -58,7 +58,7 @@ func (a *App) browserRefreshContext(w http.ResponseWriter, r *http.Request) erro
 	if r.Header.Get("X-JobsIM-Client") != "web" || strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 		return fail(400, "BROWSER_CONTEXT_REQUIRED", "Same-origin browser session required")
 	}
-	if origin := r.Header.Get("Origin"); origin != "" && origin != a.Config.PublicURL {
+	if origin := r.Header.Get("Origin"); origin != "" && origin != deploymentAdminOrigin(a.Config.PublicURL) {
 		return fail(403, "ORIGIN_REJECTED", "Cross-origin request rejected")
 	}
 	b, e := a.browserSession(r.Context(), bearer(r))
@@ -78,7 +78,8 @@ func (a *App) browserRefreshContext(w http.ResponseWriter, r *http.Request) erro
 
 func (a *App) validateBrowserRefresh(r *http.Request) (browserSession, error) {
 	var empty browserSession
-	if r.Header.Get("X-JobsIM-Client") != "web" || r.Header.Get("Origin") != a.Config.PublicURL || !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") || strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+	origin := r.Header.Get("Origin")
+	if r.Header.Get("X-JobsIM-Client") != "web" || origin == "" || origin != deploymentAdminOrigin(a.Config.PublicURL) || !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") || strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
 		return empty, fail(403, "ORIGIN_REJECTED", "Same-origin browser refresh required")
 	}
 	if !hmac.Equal([]byte(r.Header.Get("X-CSRF-Token")), []byte(a.csrf(bearer(r)))) {

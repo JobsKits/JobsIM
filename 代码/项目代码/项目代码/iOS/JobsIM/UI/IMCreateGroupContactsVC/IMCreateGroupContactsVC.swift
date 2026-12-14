@@ -5,24 +5,41 @@
 //  Created by Jobs on 2026年11月30日，星期一.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit       // 自动布局约束
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
-final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
+final class IMCreateGroupContactsVC: IMBaseVC,
+                                     UITableViewDataSource,
+                                     UITableViewDelegate {
 
     private let namespace = IMSession.shared.namespace
     private let family = IMSession.shared.currentCredentialPair?.familyID
-    private let contacts: [IMJSON]
+    private var contacts: [IMJSON]
     private let onCreated: (IMJSON) -> Void
     private var selected: Set<String>
     private var sections: [[IMJSON]] = []
     private var isSubmitting = false
+    private lazy var refresh = IMContactsRefresh(isCurrent: { [weak self] in self?.isCurrent == true },
+                                                 load: { [weak self] synchronize in
+                                                     return await self?.session.contactsSnapshot(synchronize: synchronize) ?? []
+                                                 },
+                                                 apply: { [weak self] rows in
+                                                     guard let self else {
+                                                         return
+                                                     }
+                                                     contacts = rows
+                                                     if !isSubmitting {
+                                                         updateContacts()
+                                                     }
+                                                 })
     private let indexTitles = ["🌟"] + "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init) + ["#"]
     private lazy var table = UITableView.make()
+        .byRegisterCellOnID(CellCls: IMConversationCell.self,
+                            ID: "groupCreate.contact")
         .byDataSource(self)
         .byDelegate(self)
         .byEstimatedRowHeight(84)
@@ -33,23 +50,29 @@ final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableVie
         .byAllowsMultipleSelectionDuringEditing(true)
         .byAccessibilityIdentifier("groupCreate.list")
     private lazy var sectionIndex = IMContactSectionIndex.make(keys: indexTitles) { [weak self] section in
-        guard let self, sections.indices.contains(section), !sections[section].isEmpty else {
+        let contactSection = section + 1
+        guard let self, sections.indices.contains(contactSection), !sections[contactSection].isEmpty else {
             return
         }
-        table.scrollToRow(at: IndexPath(row: 0, section: section), at: .top, animated: false)
+        table.scrollToRow(at: IndexPath(row: 0,
+                                        section: contactSection),
+                          at: .top,
+                          animated: false)
     }.byAccessibilityIdentifier("groupCreate.index")
-    private lazy var empty = IMUI.label(IMStrings.text("empty"), style: .body, color: IMUI.secondary)
-        .byTextAlignment(.center)
     private lazy var cancel = UIBarButtonItem.make(title: IMStrings.text("cancel")).onTap { [weak self] _ in
         guard let self, !isSubmitting else {
             return
         }
         dismiss(animated: true)
     }
-    private lazy var done = IMUI.button(IMStrings.text("done"), primary: true) { [weak self] in
+    private lazy var done = IMUI.button(IMStrings.text("done"),
+                                        primary: true) { [weak self] in
         self?.submit()
     }
-        .byContentInsets(NSDirectionalEdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
+        .byContentInsets(NSDirectionalEdgeInsets(top: 0,
+                                                 leading: 10,
+                                                 bottom: 0,
+                                                 trailing: 10))
         .byAccessibilityIdentifier("groupCreate.done")
     private lazy var doneItem: UIBarButtonItem = {
         let container = UIView.jobsMake { _ in }
@@ -58,7 +81,8 @@ final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableVie
         }
         container.snp.makeConstraints { make in
             make.height.equalTo(44)
-            make.width.equalTo(max(44, self.done.intrinsicContentSize.width))
+            make.width.equalTo(max(44,
+                                   self.done.intrinsicContentSize.width))
         }
         let item = UIBarButtonItem.make(customView: container)
         if #available(iOS 26, *) {
@@ -67,11 +91,16 @@ final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableVie
         return item
     }()
 
-    init(contacts: [IMJSON], initialContact: IMJSON, onCreated: @escaping (IMJSON) -> Void) {
+    init(
+        contacts: [IMJSON],
+        initialContact: IMJSON,
+        onCreated: @escaping (IMJSON) -> Void
+    ) {
         self.contacts = contacts
         self.onCreated = onCreated
         selected = [initialContact["id"].text.lowercased()]
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -92,9 +121,19 @@ final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableVie
         updateActions()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        refresh.reload()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        refresh.cancel()
+    }
+
     override func syncProjectionChanged() {
         if !isSubmitting {
-            updateContacts()
+            refresh.projectionChanged()
         }
     }
 
@@ -111,8 +150,8 @@ final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableVie
     }
 
     private func assemble() {
-        table.register(IMConversationCell.self, forCellReuseIdentifier: "groupCreate.contact")
-        table.byEditing(true, animated: false)
+        table.byEditing(true,
+                        animated: false)
             .byAddTo(content) { make in
                 make.edges.equalToSuperview()
             }
@@ -124,38 +163,32 @@ final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableVie
             make.height.equalTo(self.sectionIndex.preferredHeight).priority(999)
             make.width.equalTo(26)
         }
-        empty.byAddTo(content) { make in
-            make.center.equalToSuperview()
-            make.leading.greaterThanOrEqualToSuperview().offset(16)
-            make.trailing.lessThanOrEqualToSuperview().inset(32)
-        }
     }
 
     private func updateContacts() {
-        let eligible = isCurrent ? (try? IMCreateGroupService.eligibleContactIDs(in: session, namespace: namespace)) ?? [] : []
+        let friends = isCurrent ? IMCreateGroupService.eligibleContacts(contacts,
+                                                                         in: session,
+                                                                         namespace: namespace) : []
+        let own = isCurrent && !session.displayedUser["id"].text.isEmpty ? [session.displayedUser] : []
         let stars = IMContactLocalStars.ids(session: session)
-        var seen = Set<String>()
-        let friends = contacts.filter {
-            let id = $0["id"].text.lowercased()
-            return eligible.contains(id) && seen.insert(id).inserted
-        }
-        selected.formIntersection(seen)
+        selected.formIntersection(friends.map { $0["id"].text.lowercased() })
         let groups = Dictionary(grouping: friends) { person in
             return stars.contains(person["id"].text) ? "🌟" : IMContactsVC.sectionKey(Self.displayName(person))
         }
-        let updatedSections = indexTitles.map { title in
+        let updatedSections = [own] + indexTitles.map { title in
             return (groups[title] ?? []).sorted {
                 Self.displayName($0).localizedStandardCompare(Self.displayName($1)) == .orderedAscending
             }
         }
         if sections != updatedSections {
             sections = updatedSections
-            sectionIndex.updateAvailable(IndexSet(sections.indices.filter { !sections[$0].isEmpty }))
-            empty.byHidden(!friends.isEmpty)
+            sectionIndex.updateAvailable(IndexSet(indexTitles.indices.filter { !sections[$0 + 1].isEmpty }))
             table.byReloadData()
             for (section, rows) in sections.enumerated() {
-                for (row, person) in rows.enumerated() where selected.contains(person["id"].text.lowercased()) {
-                    table.bySelectRow(IndexPath(row: row, section: section), animated: false)
+                for (row, person) in rows.enumerated() where section == 0 || selected.contains(person["id"].text.lowercased()) {
+                    table.bySelectRow(IndexPath(row: row,
+                                                section: section),
+                                      animated: false)
                 }
             }
         }
@@ -163,7 +196,9 @@ final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableVie
     }
 
     private static func displayName(_ item: IMJSON) -> String {
-        return item.firstText("displayName", "title", "username")
+        return item.firstText("displayName",
+                              "title",
+                              "username")
     }
 
     private func updateActions() {
@@ -182,18 +217,23 @@ final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableVie
         navigationController?.isModalInPresentation = true
         updateActions()
         let ids = selected
-        perform { [weak self] in
+        let directory = contacts
+        perform(failureTitle: IMStrings.text("groupCreationErrorTitle",
+                                             fallback: "Could not confirm group creation")) { [weak self] in
             guard let self else {
                 return
             }
             defer {
                 isSubmitting = false
                 navigationController?.isModalInPresentation = false
-                updateActions()
+                updateContacts()
             }
             do {
                 let conversation = try await IMCreateGroupService(session: session)
-                    .create(inviting: ids, namespace: namespace, family: family)
+                    .create(inviting: ids,
+                            contacts: directory,
+                            namespace: namespace,
+                            family: family)
                 if isCurrent, let navigation = navigationController, navigation.presentingViewController != nil {
                     navigation.dismiss(animated: true) { [onCreated] in
                         onCreated(conversation)
@@ -211,50 +251,84 @@ final class IMCreateGroupContactsVC: IMBaseVC, UITableViewDataSource, UITableVie
         return sections.count
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         return sections[section].count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        return sections[section].isEmpty ? nil : indexTitles[section]
+    func tableView(
+        _ tableView: UITableView,
+        titleForHeaderInSection section: Int
+    ) -> String? {
+        return section == 0 || sections[section].isEmpty ? nil : indexTitles[section - 1]
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "groupCreate.contact", for: indexPath) as! IMConversationCell
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "groupCreate.contact",
+                                                 for: indexPath) as! IMConversationCell
         let person = sections[indexPath.section][indexPath.row]
-        cell.configure(person, contactSignature: true, showsContactInitial: true)
-        cell.setContactInsets(leading: 4, trailing: 34)
+        cell.configure(person,
+                       contactSignature: true,
+                       showsContactInitial: true)
+        cell.setContactInsets(leading: 4,
+                              trailing: 34)
         cell.setContactSeparatorVisible(true)
         let id = person["id"].text.lowercased()
-        updateSelectionTrait(on: cell, selected: selected.contains(id))
+        let isCurrentUser = indexPath.section == 0
+        cell.setContactPresence(nil,
+                                isCurrentUser: isCurrentUser)
+        updateSelectionTrait(on: cell,
+                             selected: isCurrentUser || selected.contains(id))
         return cell.byAccessibilityIdentifier("groupCreate.contact." + id)
     }
 
-    func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
-        return !isSubmitting && selected.count < IMCreateGroupService.maximumInvites ? indexPath : nil
+    func tableView(
+        _ tableView: UITableView,
+        willSelectRowAt indexPath: IndexPath
+    ) -> IndexPath? {
+        return indexPath.section != 0 && !isSubmitting && selected.count < IMCreateGroupService.maximumInvites ? indexPath : nil
     }
 
-    func tableView(_ tableView: UITableView, willDeselectRowAt indexPath: IndexPath) -> IndexPath? {
-        return isSubmitting ? nil : indexPath
+    func tableView(
+        _ tableView: UITableView,
+        willDeselectRowAt indexPath: IndexPath
+    ) -> IndexPath? {
+        return indexPath.section == 0 || isSubmitting ? nil : indexPath
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
         selected.insert(sections[indexPath.section][indexPath.row]["id"].text.lowercased())
         if let cell = tableView.cellForRow(at: indexPath) {
-            updateSelectionTrait(on: cell, selected: true)
+            updateSelectionTrait(on: cell,
+                                 selected: true)
         }
         updateActions()
     }
 
-    func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
+    func tableView(
+        _ tableView: UITableView,
+        didDeselectRowAt indexPath: IndexPath
+    ) {
         selected.remove(sections[indexPath.section][indexPath.row]["id"].text.lowercased())
         if let cell = tableView.cellForRow(at: indexPath) {
-            updateSelectionTrait(on: cell, selected: false)
+            updateSelectionTrait(on: cell,
+                                 selected: false)
         }
         updateActions()
     }
 
-    private func updateSelectionTrait(on cell: UITableViewCell, selected: Bool) {
+    private func updateSelectionTrait(
+        on cell: UITableViewCell,
+        selected: Bool
+    ) {
         if selected {
             cell.accessibilityTraits.insert(.selected)
         } else {

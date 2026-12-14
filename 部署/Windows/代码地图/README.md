@@ -20,7 +20,7 @@
 | 位置 | 职责 |
 | --- | --- |
 | [部署快捷入口](../【Windows】双击部署（快捷入口）.cmd)／[反部署快捷入口](../【Windows】双击反部署（快捷入口）.cmd) | 唯一实施包发现、参数与退出码透传，不绕过策略 |
-| [部署实现](../Deployment/【Windows】部署.ps1/【Windows】部署.ps1)／[反部署实现](../Undeployment/【Windows】反部署.ps1/【Windows】反部署.ps1) | 相同自包含内核，仅默认动作不同 |
+| [部署实现](../【Windows】部署.ps1/【Windows】部署.ps1)／[反部署实现](../【Windows】反部署.ps1/【Windows】反部署.ps1) | 相同自包含内核，仅默认动作不同 |
 | [平台说明](../README.md) | 模式、数据库、工具、TLS、资源、备份和实际边界 |
 | [唯一外置测试](../../../测试/部署/Windows/生命周期.ps1/生命周期.ps1) | 解析及host隔离函数，不启动用户实例 |
 
@@ -29,14 +29,20 @@
 | 入口 | 核心职责／持久资料 |
 | --- | --- |
 | `Main`／`Select-RunMode`／`Select-DatabaseRoute` | 介绍确认、fzf模式、实例命名空间、自动双PG／高级外部路线 |
-| `Select-LocalAccess`／`Get-WifiPrivateIPv4` | 回环默认、核对并确认活动 Wi-Fi 私有 IPv4、独立确认 Quick |
+| `Select-LocalAccess`／`Get-WifiPrivateIPv4` | 确认活动 Wi-Fi 私有 IPv4，默认局域网，另选临时域名后保留独立公网确认 |
 | `Start-DeploymentProgress`／`Update-DeploymentProgress`／`Complete-DeploymentProgress` | 记录本轮累计耗时，用支持的 PowerShell 控制台刷新当前阶段的单行进度。子命令输出及部署结果前收住活动进度，退出和日志沿用原路径 |
 | `Find-Tools`／`Resolve-LatestTool` | [公共resolver](../../公共组件/依赖版本/README.md)、当前官方目标与实际健康／原生架构检查，机器版本缓存 |
+| `Update-BackendModuleLocks`／`Assert-BackendModuleUpdateComplete` | 检查只读模块副本，部署者直接回车授权更新。公共 resolver 通过下载和回归后写入源码锁。发现未结束的发布记录时停止构建 |
 | `Initialize-ManagedPg`／`Start-ManagedPg`／`Stop-ManagedPg` | 本实例物理双PG、非超级角色、随机秘密及精确PID／路径／SHA；SQL密码仅stdin |
 | `Prepare-TLS`／`Prepare-ServerTLS` | 本机实例CA或明确服务器证书，严格SAN／用途／有效期／公私钥检查，原件只读 |
 | `Resolve-BackendCertificate`／`Remove-SessionCertificate` | 原 CA 与服务端密钥签发本轮 Wi-Fi IP SAN 证书，退出后回收会话证书文件 |
 | `Start-Nats`／`Stop-Nats` | `Secrets/nats.*`、`Application/JetStream`、认证就绪及精确停止 |
-| `Start-BackendProcess`／`Start-QuickTunnel`／`Wait-InstanceSession` | 独立组／Job，严格origin CA，公网URL后绑定BFF同源，存活监控与网页菜单 |
+| `Start-BackendProcess`／`Start-QuickTunnel`／`Wait-InstanceSession` | 独立组／Job，严格校验源站 CA，取得公网 URL 后绑定 BFF 同源，监控进程存活与网页菜单 |
+| `Get-DeploymentAdmin`／`Get-ProductionAdminSetup`／`Open-WebEntry` | 调试账号和密码写入私有部署日志，可信 HTTPS 入口可预填。生产管理员从本机运维命令领取首次设置入口及验证器绑定资料 |
+| `Write-FinalDeploymentResults`／`Invoke-OtherDeploymentMenu`／`Send-MobileDeploymentFiles` | 一次性部署信息、首次回车打开浏览器及运行菜单。子菜单补发同一实例的公开连接资料 |
+| `Wait-QuickTunnelRegistration`／`Wait-QuickPublicOrigin` | 等待连接注册，限时重试暂时性的公网探测失败，比对本轮部署身份 |
+| `Publish-CurrentConnection`／`Write-AccessSummaryCards`／`Write-AccessQR` | 默认局域网、穿透回退或临时公网的实例及页面均通过健康校验后，支持颜色且尺寸足够的控制台在当前三个地址下逐条显示黑白二维码。终端码通过 Unicode 控制台输出，脱离 PowerShell 日志流。重新绑定清除已验地址，运行菜单重试成功时显示更新后的入口 |
+| `Get-LanHandoffFile`／`Test-LanHandoffDownloads`／`Request-NgrokCaShare` | 公网切换时保留同网连接描述和下载路径。运行菜单独立确认后，向当前局域网服务提交仅分享公开 CA 的请求 |
 | `Write-PhoneSetup`／`Test-AccessQR`／`New-AccessQR`／`Expire-AccessQR` | 局域网 HTTPS 根地址、当前用户信任公开 CA 的路径、指纹及纯文本日志。可达地址生成[离线二维码](../../公共组件/地址二维码/README.md)，回环范围跳过，二维码退出失效 |
 | `Initialize-Origin`／`Seal-Origin`／`Get-ResourceSnapshot` | 部署前原点、逐文件SHA＋Windows FileId／owner SID／链接数、项目／状态路径及保留资源 |
 | `Confirm-Undeploy`／`Undeploy-Instance` | 默认取消、空行复核、共用归零、保留数据库后按原点撤回运行资源、外部审计 |

@@ -5,18 +5,196 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import Foundation
-import GKNavigationBarSwift
-import JobsByUIKit
-import JobsIMCore
-import JobsIMTransport
 import UIKit
 import XCTest
-
-@testable import JobsIM
+import Foundation
+import GKNavigationBarSwift  // 自定义导航栏与页面转场
+@testable import JobsIM      // JobsIM 应用测试入口
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsIMStorage         // 即时通讯本地存储
+import JobsIMTransport       // 即时通讯请求与实例信任
 
 @MainActor
 final class IMMessageListTests: XCTestCase {
+
+    func testRealGroupCreationProjectsAndSendsBeforeReturningToContacts() async throws {
+        let api = try IMIntegrationFixture.client()
+        let bootstrap = try await api.request("bootstrap")
+
+        func register() async throws -> IMSession {
+            let requestID = UUID().uuidString
+            let reply = try await IMIntegrationFixture.register(api,
+                                                                 requestID: requestID)
+            let session = IMSession(store: try IMLocalStore(path: ":memory:"))
+            session.profile = UUID().uuidString
+            session.api = api
+            session.user = reply["user"]
+            session.deployment = bootstrap["deploymentId"].text
+            session.restoreEpoch = bootstrap["restoreEpoch"].text
+            let pair = try IMCredentialPair(response: reply,
+                                            profile: session.profile,
+                                            deploymentID: session.deployment,
+                                            requestID: requestID)
+            session.credentialPair = pair
+            session.token = pair.accessToken
+            return session
+        }
+
+        let creator = try await register()
+        let one = try await register()
+        let two = try await register()
+        let accounts = [creator, one, two]
+        defer {
+            for account in accounts {
+                account.stopAuthoritativeSync()
+            }
+        }
+        for follower in [one, two] {
+            let request = try await creator.action("contacts/requests",
+                                                   body: ["userId": follower.user["id"], "requestId": .string(UUID().uuidString)])
+            _ = try await follower.action("contacts/requests/" + request["id"].text + "/accept")
+        }
+        let known = await creator.synchronizeAuthoritatively()
+        XCTAssertTrue(known, creator.lastError ?? "Existing authority did not initialize")
+        let contacts = await creator.contactsSnapshot(synchronize: false)
+        XCTAssertEqual(contacts.count, 2)
+
+        let group = try await IMCreateGroupService(session: creator).create(inviting: Set(contacts.map { $0["id"].text }),
+                                                                            contacts: contacts,
+                                                                            namespace: creator.namespace,
+                                                                            family: creator.currentCredentialPair?.familyID)
+        let id = group["id"].text
+        XCTAssertEqual(group["memberCount"].text, "3")
+        XCTAssertFalse(group["sendAdmission"].text.isEmpty)
+        XCTAssertTrue(creator.cachedConversationSnapshot().contains { $0["id"].text == id },
+                      creator.lastError ?? "New group missing from cached projection")
+
+        let selectedID = UUID().uuidString
+        let firstMessage = "Created group immediately sends"
+        let admission = try await creator.resolveSendAdmission(id)
+        var queued = false
+        try await creator.send(firstMessage,
+                               conversation: id,
+                               admission: admission,
+                               clientID: selectedID,
+                               didEnqueue: {
+                                   queued = creator.cachedMessages(id).contains { $0["clientMsgId"].text == selectedID }
+                               })
+        XCTAssertTrue(queued, "The first message must enter the active timeline on enqueue")
+        for account in accounts {
+            let conversations = await account.conversationSnapshot()
+            XCTAssertEqual(conversations.filter { $0["kind"] == .string("group") }.map { $0["id"].text },
+                           [id],
+                           account.lastError ?? "Group missing for active member")
+            try account.store.syncRestrict(namespace: account.namespace,
+                                           reason: "FIXTURE_PENDING_SYNC",
+                                           resetSnapshot: true)
+            XCTAssertFalse(account.permitsCachedHistory(in: account.namespace))
+            let liveGroups = await account.refreshGroups()
+            XCTAssertEqual(liveGroups.map { $0["id"].text }, [id])
+            let history = try await account.action("conversations/" + id + "/messages?tail=true",
+                                                   method: "GET")
+            XCTAssertEqual(history["items"].list.filter { $0["clientMsgId"].text == selectedID }.map { $0["text"].text },
+                           [firstMessage])
+        }
+    }
+
+    func testContactsTitleShiftsLeftAfterHeaderSearchScrollsOffscreen() throws {
+        let page = IMContactsVC()
+        let navigation = UINavigationController.make(page)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 680))
+        window.rootViewController = navigation
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let animationWasEnabled = UIView.areAnimationsEnabled
+        UIView.setAnimationsEnabled(false)
+        defer { UIView.setAnimationsEnabled(animationWasEnabled) }
+        page.loadViewIfNeeded()
+        window.layoutIfNeeded()
+
+        func descendants(_ view: UIView) -> [UIView] {
+            return [view] + view.subviews.flatMap(descendants)
+        }
+        let table = try XCTUnwrap(descendants(page.view).first { $0.accessibilityIdentifier == "contacts.list" } as? UITableView)
+        let heading = try XCTUnwrap(descendants(page.view).compactMap { $0 as? UILabel }
+            .first { $0.text == page.screenTitle && $0.accessibilityTraits.contains(.header) })
+        let cluster = try XCTUnwrap(heading.superview)
+        let initialBounds = cluster.convert(cluster.bounds, to: window)
+        let titleWidth = heading.bounds.width
+        table.tableFooterView = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 700))
+        table.layoutIfNeeded()
+        table.setContentOffset(CGPoint(x: 0, y: 100), animated: false)
+        page.view.layoutIfNeeded()
+
+        let search = try XCTUnwrap(descendants(page.view).first { $0.accessibilityIdentifier == "contacts.navigationSearch" })
+        let raisedBounds = cluster.convert(cluster.bounds, to: window)
+        XCTAssertTrue(search.isUserInteractionEnabled)
+        XCTAssertLessThan(raisedBounds.midX, initialBounds.midX)
+        XCTAssertLessThan(raisedBounds.maxX, search.convert(search.bounds, to: window).minX)
+        XCTAssertEqual(titleWidth, heading.bounds.width, accuracy: 1)
+
+        table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: false)
+        page.view.layoutIfNeeded()
+        XCTAssertNil(search.superview)
+        XCTAssertEqual(initialBounds.midX, cluster.convert(cluster.bounds, to: window).midX, accuracy: 1)
+    }
+
+    func testContactRequestBadgesCountDistinctPendingRequesters() {
+        let account = "recipient"
+        let user: IMJSON = .object(["id": .string(account)])
+        let namespace = IMNamespace(profile: UUID().uuidString,
+                                    account: account,
+                                    demo: true)
+        func request(
+            _ id: String,
+            requester: String,
+            recipient: String = account,
+            state: String = "pending"
+        ) -> IMJSON {
+            return .object([
+                "id": .string(id),
+                "requesterId": .string(requester),
+                "recipientId": .string(recipient),
+                "state": .string(state),
+            ])
+        }
+        let first = request("first", requester: "alice")
+        let second = request("second", requester: "ALICE")
+        let other = request("other", requester: "bob")
+        let previous = request("previous", requester: "carol", state: "accepted")
+        let outgoing = request("outgoing", requester: account, recipient: "carol")
+        let rows = [first, second, other, previous, outgoing]
+        XCTAssertEqual(IMContactRequestsVC.pendingRequesterCount(rows, user: user, namespace: namespace), 2)
+        XCTAssertEqual(IMContactRequestsVC.incoming(rows, user: user, namespace: namespace, scope: .pending).count, 3)
+        XCTAssertEqual(IMContactRequestsVC.pendingRequesterCount(Array(rows.dropFirst()), user: user, namespace: namespace), 2)
+        XCTAssertEqual(IMContactRequestsVC.pendingRequesterCount([previous, outgoing], user: user, namespace: namespace), 0)
+    }
+
+    func testChatTitleInstallsOneAccessibleMenuAndKeepsItOnRefresh() throws {
+        let chat = IMChatVC(conversation: .object([
+            "id": .string("chat-title"),
+            "kind": .string("self"),
+            "title": .string("Jobs"),
+        ]))
+        chat.loadViewIfNeeded()
+        let title = try XCTUnwrap(chat.gk_navTitleView)
+        XCTAssertEqual(title.accessibilityIdentifier,
+                       "chat.title")
+        XCTAssertTrue(title.isAccessibilityElement)
+        XCTAssertTrue(title.accessibilityTraits.contains(.header))
+        XCTAssertTrue(title.isUserInteractionEnabled)
+        XCTAssertEqual(title.accessibilityCustomActions?.map(\.name),
+                       [IMStrings.text("chatSettings")])
+        let spokenTitle = try XCTUnwrap(title.accessibilityLabel)
+        title.accessibilityLabel = nil
+        NSObject.post(IMOwnProfilePresentation.didChange)
+        XCTAssertEqual(title.accessibilityLabel,
+                       spokenTitle)
+        XCTAssertTrue(chat.gk_navTitleView === title)
+        XCTAssertEqual(title.gestureRecognizers?.compactMap { $0 as? UILongPressGestureRecognizer }.count,
+                       1)
+    }
 
     func testEmptyMessageHomeDoesNotOfferBatchEditing() {
         let home = IMConversationsVC()
@@ -49,6 +227,36 @@ final class IMMessageListTests: XCTestCase {
         let personal: IMJSON = .object(["signature": .string("My signature")])
         cell.configure(direct.setting("kind", .string("self")), avatarProfile: personal)
         XCTAssertEqual(cell.accessibilityLabel, "Friend, My signature")
+    }
+
+    func testOutgoingMessageShowsRedRetryOnlyWhilePending() throws {
+        let cell = IMMessageCell(style: .default,
+                                 reuseIdentifier: nil)
+        let message: IMJSON = .object([
+            "id": .string("pending"), "clientMsgId": .string("original"),
+            "text": .string("https://maps.apple.com/place?coordinate=37.331,-122.031"),
+            "type": .string("text"), "status": .string("queued"), "localSendRetry": .bool(true),
+        ])
+        func retryButton(in view: UIView) -> UIButton? {
+            if let button = view as? UIButton, button.accessibilityIdentifier == "message.sendRetry" {
+                return button
+            }
+            return view.subviews.lazy.compactMap { retryButton(in: $0) }.first
+        }
+        cell.configure(message,
+                       own: true,
+                       sender: .null,
+                       day: nil)
+        let retry = try XCTUnwrap(retryButton(in: cell))
+        XCTAssertFalse(retry.isHidden)
+        XCTAssertEqual(retry.currentTitle, IMStrings.text("resendFromBubble"))
+        XCTAssertEqual(retry.titleColor(for: .normal)?.resolvedColor(with: cell.traitCollection),
+                       IMUI.destructiveText.resolvedColor(with: cell.traitCollection))
+        cell.configure(message.setting("status", .null).setting("localSendRetry", .null),
+                       own: true,
+                       sender: .null,
+                       day: nil)
+        XCTAssertTrue(retry.isHidden)
     }
 
     func testGroupMentionPrefixColorsOnlyTheNoticeAndKeepsLatestPreview() throws {
@@ -190,6 +398,94 @@ final class IMMessageListTests: XCTestCase {
         XCTAssertNil(IMMessageRecallWindow.remainingSeconds(for: .null, at: start))
     }
 
+    func testRecallConfirmationPutsCountdownInTheButtonAndDisablesItAtExpiry() async throws {
+        var remaining: Int? = 132
+        var recallCount = 0
+        let dialog = IMChatRecallConfirmationVC(prompt: "Recall?",
+                                                remainingSeconds: { remaining }) {
+            recallCount += 1
+        }
+        dialog.loadViewIfNeeded()
+        func buttons(in view: UIView) -> [UIButton] {
+            if let button = view as? UIButton {
+                return [button]
+            }
+            return view.subviews.flatMap { buttons(in: $0) }
+        }
+        let actions = buttons(in: dialog.view)
+        let recall = try XCTUnwrap(actions.first { $0.accessibilityIdentifier == "chat.confirmRecall" })
+        let cancel = try XCTUnwrap(actions.first { $0.accessibilityIdentifier == "chat.cancelRecall" })
+        let action = IMStrings.text("recallMessage")
+        XCTAssertEqual(recall.currentTitle, action + " · 2:12")
+        XCTAssertTrue(recall.isEnabled)
+        XCTAssertEqual(recall.configuration?.background.backgroundColor?.resolvedColor(with: recall.traitCollection),
+                       IMUI.destructiveFill.resolvedColor(with: recall.traitCollection))
+        XCTAssertEqual(recall.configuration?.baseForegroundColor, UIColor.white)
+        XCTAssertEqual(cancel.configuration?.background.backgroundColor, UIColor.clear)
+
+        dialog.beginAppearanceTransition(true,
+                                         animated: false)
+        dialog.endAppearanceTransition()
+        defer {
+            dialog.beginAppearanceTransition(false,
+                                             animated: false)
+            dialog.endAppearanceTransition()
+        }
+        remaining = 131
+        let tick = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            return recall.currentTitle == action + " · 2:11"
+        }, object: nil)
+        await fulfillment(of: [tick], timeout: 2)
+        remaining = nil
+        let expired = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            return !recall.isEnabled
+        }, object: nil)
+        await fulfillment(of: [expired], timeout: 2)
+        recall.sendActions(for: .touchUpInside)
+        XCTAssertEqual(recall.currentTitle, action + " · 0:00")
+        XCTAssertEqual(recall.configuration?.background.backgroundColor?.resolvedColor(with: recall.traitCollection),
+                       IMUI.selection.resolvedColor(with: recall.traitCollection))
+        XCTAssertEqual(recallCount, 0)
+        XCTAssertTrue(cancel.isEnabled)
+    }
+
+    func testPinBarPagingUsesVerticalOffsetAndClampsAtBothEnds() {
+        XCTAssertEqual(IMChatPinBar.pageIndex(offset: -19, pageHeight: 50, count: 3), 0)
+        XCTAssertEqual(IMChatPinBar.pageIndex(offset: 55, pageHeight: 50, count: 3), 1)
+        XCTAssertEqual(IMChatPinBar.pageIndex(offset: 150, pageHeight: 50, count: 3), 2)
+        XCTAssertEqual(IMChatPinBar.pageIndex(offset: 150, pageHeight: 50, count: 1), 0)
+    }
+
+    func testRecallNoticeContainsReeditOnlyForRecoverableTextAndResetsOnReuse() throws {
+        let original: IMJSON = .object(["type": .string("text"), "text": .string("original")])
+        XCTAssertEqual(IMChatVC.editableRecallText(original), "original")
+        XCTAssertNil(IMChatVC.editableRecallText(original.setting("type", .string("image"))))
+        XCTAssertNil(IMChatVC.editableRecallText(original.setting("contactCard", .bool(true))))
+
+        let cell = IMMessageCell(style: .default, reuseIdentifier: nil)
+        let recalled = original.setting("deleted", .bool(true)).setting("text", .string(""))
+        var edits = 0
+        cell.configure(recalled, own: true)
+        cell.showRecallNotice(own: true) {
+            edits += 1
+        }
+        func button(_ view: UIView) -> UIButton? {
+            if let control = view as? UIButton, control.accessibilityIdentifier == "chat.reeditRecalledMessage" {
+                return control
+            }
+            return view.subviews.lazy.compactMap(button).first
+        }
+        let edit = try XCTUnwrap(button(cell))
+        XCTAssertFalse(edit.isHidden)
+        edit.sendActions(for: .touchUpInside)
+        XCTAssertEqual(edits, 1)
+        cell.configure(recalled, own: false)
+        cell.showRecallNotice(own: false, reedit: nil)
+        XCTAssertTrue(edit.isHidden)
+        cell.configure(original, own: false)
+        XCTAssertFalse(cell.observableMessageView.isHidden)
+    }
+
     func testChatTimestampFollowsTextAndSharesTheVoiceDurationRow() throws {
         let cell = IMMessageCell(style: .default, reuseIdentifier: nil)
         cell.frame = CGRect(x: 0, y: 0, width: 285, height: 230)
@@ -217,6 +513,15 @@ final class IMMessageListTests: XCTestCase {
         XCTAssertEqual(metadata?.accessibilityLabel, timestamp + "  ✓✓")
 
         let voice = message.setting("type", .string("audio")).setting("attachmentId", .string("media"))
+        cell.configure(voice, own: true, voiceDuration: 2.5)
+        let outgoingDuration = try XCTUnwrap(labels(in: cell).first {
+            $0.accessibilityIdentifier == "message.voice.duration"
+        })
+        XCTAssertEqual(outgoingDuration.text, "0:02")
+        cell.prepareForReuse()
+        cell.configure(voice, own: false)
+        XCTAssertEqual(outgoingDuration.text, "–:––")
+
         cell.configureForwardHistory(voice, own: false, sender: .null, day: nil, duration: 2)
         cell.layoutIfNeeded()
         let visibleLabels = labels(in: cell)

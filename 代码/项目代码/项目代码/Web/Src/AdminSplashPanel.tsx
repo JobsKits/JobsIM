@@ -51,10 +51,12 @@ export default function AdminSplashPanel({
   actorId,
   canWrite,
   t,
+  showHeading = true,
 }: {
   actorId: string;
   canWrite: boolean;
   t: (key: string) => string;
+  showHeading?: boolean;
 }) {
   const title = useId();
   const lifetime = useRef<AbortController | null>(null);
@@ -159,8 +161,8 @@ export default function AdminSplashPanel({
   };
 
   return (
-    <section className="admin-splash" aria-labelledby={title}>
-      <h3 id={title}><Image size={17} aria-hidden="true" /> {t("splashTitle")}</h3>
+    <section className="admin-splash" aria-labelledby={showHeading ? title : undefined}>
+      {showHeading && <h3 id={title}><Image size={17} aria-hidden="true" /> {t("splashTitle")}</h3>}
       <div className="admin-splash-previews">
         {current && <figure><img src={imageURL(current)} alt={t("splashPublished")} /><figcaption>{t("splashPublished")}</figcaption></figure>}
         {draft && <figure>

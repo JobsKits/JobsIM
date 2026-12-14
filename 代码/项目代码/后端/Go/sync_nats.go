@@ -20,7 +20,11 @@ import (
 	"github.com/nats-io/nats.go"
 )
 
-const syncNATSWireLimit = 4096
+const (
+	syncNATSWireLimit   = 4096
+	syncNATSPublishMax  = 32
+	syncNATSPublishWait = 5 * time.Second
+)
 
 var errSyncNATSUnavailable = errors.New("sync transport unavailable")
 var errSyncNATSConfiguration = errors.New("sync transport configuration mismatch")
@@ -177,7 +181,11 @@ func (a *App) syncNATSConnect(ctx context.Context) (*nats.Conn, nats.JetStreamCo
 	if err != nil {
 		return nil, nil, "", errSyncNATSUnavailable
 	}
-	js, err := connection.JetStream(nats.MaxWait(5 * time.Second))
+	js, err := connection.JetStream(
+		nats.MaxWait(5*time.Second),
+		nats.PublishAsyncMaxPending(syncNATSPublishMax),
+		nats.PublishAsyncTimeout(syncNATSPublishWait),
+	)
 	if err != nil {
 		connection.Close()
 		return nil, nil, "", errSyncNATSUnavailable
@@ -268,6 +276,7 @@ func (a *App) syncNATSWorker(ctx context.Context, owner string) {
 			warned = false
 			if owner != "" {
 				err = a.syncNATSPublishLoop(ctx, connection, js, stream, owner)
+				js.CleanupPublisher()
 			} else {
 				err = a.syncNATSConsumeLoop(ctx, connection, js, stream)
 			}
@@ -293,7 +302,7 @@ func (a *App) syncNATSWorker(ctx context.Context, owner string) {
 
 func (a *App) syncNATSPublishLoop(ctx context.Context, connection *nats.Conn, js nats.JetStreamContext, stream, owner string) error {
 	for ctx.Err() == nil && connection.IsConnected() {
-		published, err := a.syncNATSPublishOne(ctx, js, stream, owner)
+		published, err := a.syncNATSPublishBatch(ctx, js, stream, owner)
 		if err != nil {
 			return err
 		}
@@ -304,50 +313,109 @@ func (a *App) syncNATSPublishLoop(ctx context.Context, connection *nats.Conn, js
 	return errSyncNATSUnavailable
 }
 
-func (a *App) syncNATSPublishOne(parent context.Context, js nats.JetStreamContext, stream, owner string) (bool, error) {
-	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+type syncNATSPublication struct {
+	revision int64
+	wire     syncWireEvent
+}
+
+func (a *App) syncNATSReadBatch(parent context.Context, schema, owner string) (int64, int64, []syncNATSPublication, error) {
+	ctx, cancel := context.WithTimeout(parent, syncNATSPublishWait)
 	defer cancel()
-	tx, err := a.DB.Begin(ctx)
+	rows, err := a.DB.Query(ctx, `SELECT p.revision,i.restore_epoch,o.revision,o.origin_event_id::text,o.scope_id::text,
+		o.restore_epoch::text,o.kind,o.object_id::text,o.revision_epoch::text,COALESCE(o.subject_user_id::text,''),
+		COALESCE(o.conversation_id::text,''),COALESCE(o.target_user_id::text,''),o.state
+		FROM `+schema+`.sync_publication p CROSS JOIN `+schema+`.instance i
+		CROSS JOIN LATERAL (SELECT * FROM `+schema+`.sync_outbox WHERE revision>p.revision ORDER BY revision LIMIT $1) o
+		WHERE p.singleton AND i.singleton ORDER BY o.revision`, syncNATSPublishMax)
 	if err != nil {
-		return false, errSyncNATSUnavailable
+		return 0, 0, nil, errSyncNATSUnavailable
 	}
-	defer syncNATSRollback(tx)
+	defer rows.Close()
+	var previous, epoch int64
+	batch := make([]syncNATSPublication, 0, syncNATSPublishMax)
+	for rows.Next() {
+		event := syncNATSPublication{wire: syncWireEvent{Owner: owner, Ref: syncRef{Owner: owner}}}
+		wire := &event.wire
+		if err = rows.Scan(&previous, &epoch, &event.revision, &wire.OriginEventID, &wire.ScopeID, &wire.RestoreEpoch,
+			&wire.Ref.Kind, &wire.Ref.ID, &wire.Ref.RevisionEpoch, &wire.Ref.SubjectUserID, &wire.Ref.ConversationID,
+			&wire.Ref.TargetUserID, &wire.Ref.State); err != nil {
+			return 0, 0, nil, errSyncNATSUnavailable
+		}
+		if event.revision != previous+int64(len(batch))+1 {
+			return 0, 0, nil, errSyncNATSReference
+		}
+		wire.Revision = strconv.FormatInt(event.revision, 10)
+		wire.Ref.Revision = wire.Revision
+		batch = append(batch, event)
+	}
+	if rows.Err() != nil {
+		return 0, 0, nil, errSyncNATSUnavailable
+	}
+	return previous, epoch, batch, nil
+}
+
+func (a *App) syncNATSPublishBatch(parent context.Context, js nats.JetStreamContext, stream, owner string) (bool, error) {
 	schema := pgx.Identifier{owner}.Sanitize()
-	var previous int64
-	err = tx.QueryRow(ctx, "SELECT revision FROM "+schema+".sync_publication WHERE singleton FOR UPDATE SKIP LOCKED").Scan(&previous)
-	if err == pgx.ErrNoRows {
-		return false, nil
+	previous, epoch, batch, err := a.syncNATSReadBatch(parent, schema, owner)
+	if err != nil || len(batch) == 0 {
+		return false, err
 	}
+
+	// Preserve the owner's publication prefix across partial acknowledgments and retries.
+	acknowledged, publishErr := a.syncNATSAcknowledgeBatch(parent, js, stream, owner, batch)
+	if acknowledged == 0 {
+		return false, publishErr
+	}
+	ctx, cancel := context.WithTimeout(parent, syncNATSPublishWait)
+	defer cancel()
+	// Serialize the checkpoint with epoch changes only after all broker I/O.
+	result, err := a.DB.Exec(ctx, `UPDATE `+schema+`.sync_publication SET revision=$1
+		WHERE singleton AND revision=$2 AND EXISTS (
+			SELECT 1 FROM `+schema+`.instance WHERE singleton AND restore_epoch=$3 FOR SHARE
+		)`, batch[acknowledged-1].revision, previous, epoch)
 	if err != nil {
 		return false, errSyncNATSUnavailable
 	}
-	wire := syncWireEvent{Owner: owner, Ref: syncRef{Owner: owner}}
-	var revision int64
-	err = tx.QueryRow(ctx, "SELECT revision,origin_event_id::text,scope_id::text,restore_epoch::text,kind,object_id::text,revision_epoch::text,COALESCE(subject_user_id::text,''),COALESCE(conversation_id::text,''),COALESCE(target_user_id::text,''),state FROM "+schema+".sync_outbox WHERE revision>$1 ORDER BY revision LIMIT 1", previous).Scan(&revision, &wire.OriginEventID, &wire.ScopeID, &wire.RestoreEpoch, &wire.Ref.Kind, &wire.Ref.ID, &wire.Ref.RevisionEpoch, &wire.Ref.SubjectUserID, &wire.Ref.ConversationID, &wire.Ref.TargetUserID, &wire.Ref.State)
-	if err == pgx.ErrNoRows {
-		return false, nil
+	return result.RowsAffected() == 1, publishErr
+}
+
+func (a *App) syncNATSAcknowledgeBatch(parent context.Context, js nats.JetStreamContext, stream, owner string, batch []syncNATSPublication) (int, error) {
+	ctx, cancel := context.WithTimeout(parent, syncNATSPublishWait)
+	defer cancel()
+	futures := make([]nats.PubAckFuture, 0, len(batch))
+	var publishErr error
+	for _, event := range batch {
+		if ctx.Err() != nil {
+			publishErr = errSyncNATSUnavailable
+			break
+		}
+		wire := event.wire
+		subject := "jobsim." + a.Config.DeploymentID + "." + wire.RestoreEpoch + "." + owner
+		data, err := json.Marshal(wire)
+		if err != nil || len(data) > syncNATSWireLimit || syncNATSValidate(wire, subject, a.Config.DeploymentID, wire.RestoreEpoch) != nil {
+			publishErr = errSyncNATSReference
+			break
+		}
+		future, err := js.PublishAsync(subject, data, nats.MsgId(wire.OriginEventID), nats.ExpectStream(stream))
+		if err != nil {
+			publishErr = errSyncNATSUnavailable
+			break
+		}
+		futures = append(futures, future)
 	}
-	if err != nil {
-		return false, errSyncNATSUnavailable
+	for i, future := range futures {
+		select {
+		case ack := <-future.Ok():
+			if ack == nil || ack.Stream != stream || ack.Sequence == 0 {
+				return i, errSyncNATSUnavailable
+			}
+		case <-future.Err():
+			return i, errSyncNATSUnavailable
+		case <-ctx.Done():
+			return i, errSyncNATSUnavailable
+		}
 	}
-	wire.Revision, wire.Ref.Revision = strconv.FormatInt(revision, 10), strconv.FormatInt(revision, 10)
-	subject := "jobsim." + a.Config.DeploymentID + "." + wire.RestoreEpoch + "." + owner
-	if syncNATSValidate(wire, subject, a.Config.DeploymentID, wire.RestoreEpoch) != nil {
-		return false, errSyncNATSReference
-	}
-	data, err := json.Marshal(wire)
-	if err != nil || len(data) > syncNATSWireLimit {
-		return false, errSyncNATSReference
-	}
-	ack, err := js.Publish(subject, data, nats.MsgId(wire.OriginEventID), nats.Context(ctx))
-	if err != nil || ack == nil || ack.Stream != stream || ack.Sequence == 0 {
-		return false, errSyncNATSUnavailable
-	}
-	result, err := tx.Exec(ctx, "UPDATE "+schema+".sync_publication SET revision=$1 WHERE singleton AND revision=$2", revision, previous)
-	if err != nil || result.RowsAffected() != 1 || tx.Commit(ctx) != nil {
-		return false, errSyncNATSUnavailable
-	}
-	return true, nil
+	return len(futures), publishErr
 }
 
 func (a *App) syncNATSConsumeLoop(ctx context.Context, connection *nats.Conn, js nats.JetStreamContext, stream string) error {

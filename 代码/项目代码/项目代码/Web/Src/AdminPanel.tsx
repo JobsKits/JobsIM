@@ -11,6 +11,7 @@ import { api, json, ApiError } from "./api";
 import { type UserReport } from "./ReportPanel";
 import AdminReportDetails from "./AdminReportDetail";
 import AdminSplashPanel from "./AdminSplashPanel";
+import type { AdminSection } from "./AdminWorkspace";
 import { checkedReportDetail, reportListPath, reportUUID, type AdminReportDetail } from "./AdminReportProtocol";
 import { authSnapshot, authSnapshotCurrent, type AuthSnapshot } from "./AuthSession";
 type AdminUser = {
@@ -27,6 +28,12 @@ type Capabilities = {
   features: Record<string, boolean>;
   versions: Record<string, string>;
 };
+type CapabilityResult = {
+  name: string;
+  enabled: boolean;
+  version: string;
+  requestId: string;
+};
 type Operation = {
   action: "account.state" | "capability.update" | "report.resolve";
   targetId: string;
@@ -41,13 +48,15 @@ type Pending = {
   requestId: string;
   payload: Record<string, unknown>;
   authorizationId?: string;
+  checkingResult?: boolean;
 };
 export default function AdminPanel({
   t,
   actorId,
   canWrite,
   reportsEnabled,
-  showHeading = true,
+  requiresAdminOTP,
+  workspaceSection,
   onNotice,
   onFeatures,
 }: {
@@ -55,7 +64,8 @@ export default function AdminPanel({
   actorId: string;
   canWrite: boolean;
   reportsEnabled: boolean;
-  showHeading?: boolean;
+  requiresAdminOTP: boolean;
+  workspaceSection?: AdminSection;
   onNotice: (text: string) => void;
   onFeatures: (features: Record<string, boolean>) => void;
 }) {
@@ -77,6 +87,8 @@ export default function AdminPanel({
     detailGeneration.current++; detailRequest.current?.abort(); detailRequest.current = null; detailOwner.current = null;
     setDetail(null); setSelectedReport(null); setDetailBusy(false);
   };
+  const show = (section: AdminSection) => !workspaceSection || workspaceSection === section;
+  const operationSection = op?.action === "account.state" ? "accounts" : op?.action === "report.resolve" ? "reports" : "capabilities";
 
   const reportStatus = (value: string) =>
     t(
@@ -90,15 +102,21 @@ export default function AdminPanel({
     );
   const pending = useRef<Pending | null>(null),
     generation = useRef(0);
+  const currentCaps = useRef(caps);
+  const publishCapabilities = (value: Capabilities) => {
+    currentCaps.current = value;
+    setCaps(value);
+    onFeatures(value.features);
+  };
   const fail = (error: unknown) =>
     onNotice(
-      error instanceof ApiError &&
-        (error.status === 401 || error.code.startsWith("MFA_"))
+      requiresAdminOTP && error instanceof ApiError && error.code.startsWith("MFA_")
         ? t("otpRequired")
         : error instanceof ApiError && error.status === 409
           ? t("reload")
           : t("failure"),
     );
+  const capabilityState = (enabled: boolean) => t(enabled ? "on" : "off");
   const load = async () => {
     closeDetail();
     const current = ++generation.current;
@@ -107,23 +125,24 @@ export default function AdminPanel({
         api<{ items: AdminUser[] }>(
           "/admin/users?q=" + encodeURIComponent(query),
         ),
-        api<Capabilities>("/capabilities"),
+        api<Capabilities>("/capabilities", { cache: "no-store" }),
         reportsEnabled
           ? api<{ items: UserReport[] }>(reportListPath(reportFilters.current.reporterId, reportFilters.current.targetUserId), { cache: "no-store", redirect: "error" })
           : Promise.resolve({ items: [] as UserReport[] }),
       ]);
-      if (current !== generation.current) return;
+      if (current !== generation.current) return false;
       setUsers(results[0].items ?? []);
-      setCaps(results[1]);
+      publishCapabilities(results[1]);
       setReports(results[2].items ?? []);
       setReportOwner(actorId);
-      onFeatures(results[1].features);
+      return true;
     } catch (error) {
       if (current === generation.current) {
         setReports([]);
         closeDetail();
         fail(error);
       }
+      return false;
     }
   };
   useEffect(() => {
@@ -146,6 +165,9 @@ export default function AdminPanel({
       document.removeEventListener("visibilitychange", hidden);
     };
   }, [actorId, reportsEnabled]);
+  useEffect(() => {
+    if (workspaceSection && workspaceSection !== "reports") closeDetail();
+  }, [workspaceSection]);
   const openReport = async (report: UserReport) => {
     closeDetail(); setSelectedReport(report); setDetailBusy(true);
     const current = detailGeneration.current, owner = authSnapshot(), controller = new AbortController();
@@ -174,7 +196,7 @@ export default function AdminPanel({
     const frame = requestAnimationFrame(() => {
       const form = document.querySelector<HTMLElement>(".admin-operation");
       form?.scrollIntoView({ block: "nearest" });
-      form?.querySelector<HTMLElement>("textarea,input[name=otp]")?.focus();
+      form?.querySelector<HTMLElement>("textarea:enabled,input[name=otp]:enabled,button.primary:enabled")?.focus();
     });
     return () => cancelAnimationFrame(frame);
   }, [op]);
@@ -196,6 +218,18 @@ export default function AdminPanel({
     if (!op || busy || !canWrite) return;
     const form = event.currentTarget,
       data = new FormData(form);
+    const capability = op.action === "capability.update";
+    const owner = authSnapshot();
+    async function submit<T>(path: string, options: RequestInit): Promise<T> {
+      if (!capability) return api<T>(path, options);
+      try {
+        return await api<T>(path, options, 12000);
+      } catch (error) {
+        if (!uncertainCapabilityRequest(error) || !authSnapshotCurrent(owner)) throw error;
+        // The same request ID and payload let the server return the original result.
+        return api<T>(path, options, 12000);
+      }
+    }
     setBusy(true);
     try {
       let operation = pending.current;
@@ -222,13 +256,13 @@ export default function AdminPanel({
         setPendingVersion((v) => v + 1);
       }
       if (!operation.authorizationId) {
-        const proof = await api<{ authorizationId: string }>(
+        const proof = await submit<{ authorizationId: string }>(
           "/auth/step-up",
           json("POST", {
             action: op.action,
             targetId: op.targetId,
             requestId: operation.requestId,
-            otp: String(data.get("otp") ?? ""),
+            ...(requiresAdminOTP ? { otp: String(data.get("otp") ?? "") } : {}),
             payload: operation.payload,
           }),
         );
@@ -237,7 +271,7 @@ export default function AdminPanel({
         if (input) input.value = "";
         setPendingVersion((v) => v + 1);
       }
-      await api(
+      const result = await submit<CapabilityResult>(
         op.path,
         json(op.method, {
           ...operation.payload,
@@ -245,12 +279,34 @@ export default function AdminPanel({
           stepUpId: operation.authorizationId,
         }),
       );
+      if (capability) {
+        if (!authSnapshotCurrent(owner)) return;
+        if (result?.name !== op.targetId || result.requestId !== operation.requestId ||
+            result.enabled !== op.enabled || typeof result.version !== "string" ||
+            !/^[1-9]\d{0,18}$/.test(result.version)) {
+          throw new SyntaxError("Invalid capability update result");
+        }
+        const current = currentCaps.current;
+        generation.current++;
+        publishCapabilities({
+          features: { ...current.features, [result.name]: result.enabled },
+          versions: { ...current.versions, [result.name]: result.version },
+        });
+      }
       pending.current = null;
       setOp(null);
       onNotice(t("saved"));
-      await load();
+      if (!capability) await load();
     } catch (error) {
-      if (!(error instanceof ApiError)) onNotice(t("unknownResult"));
+      if (capability && !authSnapshotCurrent(owner)) return;
+      if (capability && error instanceof ApiError && ["VERSION_CONFLICT", "STEP_UP_CONFLICT", "STEP_UP_REQUIRED", "STEP_UP_MISMATCH"].includes(error.code)) {
+        pending.current = null;
+        setOp(null);
+        if (await load()) onNotice(t("capabilityReloaded"));
+      } else if (capability && uncertainCapabilityRequest(error)) {
+        if (pending.current) pending.current.checkingResult = true;
+        onNotice(t("capabilityResultUnknown"));
+      } else if (!(error instanceof ApiError)) onNotice(t("unknownResult"));
       else fail(error);
     } finally {
       setBusy(false);
@@ -278,14 +334,14 @@ export default function AdminPanel({
     registration: "register",
   };
   return (
-    <>
-      {showHeading && <h2 id="modal-title">
+    <div className={workspaceSection ? "admin-workspace-sections" : undefined}>
+      {!workspaceSection && <h2 id="modal-title">
         <ShieldCheck size={23} /> {t("admin")}
       </h2>}
       {!canWrite && <p>{t("notSupported")}</p>}
-      <div className="admin-columns">
-        <section>
-          <h3>{t("accountState")}</h3>
+      <div className={workspaceSection ? "admin-workspace-section" : "admin-columns"}>
+        <section hidden={!show("accounts")}>
+          {!workspaceSection && <h3>{t("accountState")}</h3>}
           <form
             className="admin-search"
             onSubmit={(event) => {
@@ -332,21 +388,21 @@ export default function AdminPanel({
                     <small>@{user.username}</small>
                   </span>
                 </span>
-                <span>{t(user.state)}</span>
+                <span data-account-state={user.state}>{t(user.state)}</span>
               </button>
             ))}
             {!users.length && empty(() => void load())}
           </div>
         </section>
-        <section>
-          <h3>
+        <section hidden={!show("capabilities")}>
+          {!workspaceSection && <h3>
             <SlidersHorizontal size={17} /> {t("capabilities")}
-          </h3>
+          </h3>}
           {Object.entries(names).map(([key, label]) => (
             <button
               className="setting-line"
               key={key}
-              disabled={!canWrite || busy}
+              disabled={!canWrite || busy || typeof caps.features[key] !== "boolean" || !caps.versions?.[key]}
               onClick={() =>
                 select({
                   action: "capability.update",
@@ -361,15 +417,17 @@ export default function AdminPanel({
             >
               <span>{t(label)}</span>
               <span>
-                {caps.features[key] ? t("active") : t("notSupported")}
+                {typeof caps.features[key] === "boolean" ? capabilityState(caps.features[key]) : t("contentUnavailable")}
               </span>
             </button>
           ))}
         </section>
-        <AdminSplashPanel t={t} actorId={actorId} canWrite={canWrite} />
+        <div hidden={!show("launch-image")}>
+          <AdminSplashPanel t={t} actorId={actorId} canWrite={canWrite} showHeading={!workspaceSection} />
+        </div>
         {reportsEnabled && (
-          <section className="admin-reports">
-            <h3>{t("reports")}</h3>
+          <section className="admin-reports" hidden={!show("reports")}>
+            {!workspaceSection && <h3>{t("reports")}</h3>}
             <form className="admin-report-filters" onSubmit={filterReports}>
               <label>{t("reporterId")}<input value={reporterFilter} onChange={event => setReporterFilter(event.target.value)} pattern={reportUUID.source.replace(/a-f/g, "a-fA-F")} maxLength={36} aria-label={t("reporterId")} /></label>
               <label>{t("targetUserId")}<input value={targetFilter} onChange={event => setTargetFilter(event.target.value)} pattern={reportUUID.source.replace(/a-f/g, "a-fA-F")} maxLength={36} aria-label={t("targetUserId")} /></label>
@@ -388,17 +446,18 @@ export default function AdminPanel({
           </section>
         )}
       </div>
-      {reportsEnabled && selectedReport && !detail && <section className="admin-report-detail" aria-live="polite">
+      {show("reports") && reportsEnabled && selectedReport && !detail && <section className="admin-report-detail" aria-live="polite">
         <header><h3>{t("reportDetail")}</h3><button type="button" className="secondary" onClick={closeDetail}>{t("close")}</button></header>
         <p>{t(detailBusy ? "working" : "contentUnavailable")}</p>
         {!detailBusy && <button type="button" className="secondary" onClick={() => void openReport(selectedReport)}>{t("reload")}</button>}
       </section>}
-      {reportsEnabled && detail && detail.actor === actorId && <AdminReportDetails key={detail.value.report.id + "|" + detail.owner.revision + "|" + detail.sequence} detail={detail.value} owner={detail.owner} t={t} canWrite={canWrite && !busy}
+      {show("reports") && reportsEnabled && detail && detail.actor === actorId && <AdminReportDetails key={detail.value.report.id + "|" + detail.owner.revision + "|" + detail.sequence} detail={detail.value} owner={detail.owner} t={t} canWrite={canWrite && !busy}
         onClose={closeDetail} onInvalid={() => { closeDetail(); onNotice(t("contentUnavailable")); }} onResolve={() => select({ action: "report.resolve", targetId: detail.value.report.id,
           path: "/admin/reports/" + encodeURIComponent(detail.value.report.id), method: "PATCH", label: detail.value.report.reason, version: detail.value.report.version })} />}
       {op && (
         <form
           className="admin-operation"
+          hidden={!show(operationSection)}
           onSubmit={(event) => void apply(event)}
           data-pending={pendingVersion}
         >
@@ -443,10 +502,13 @@ export default function AdminPanel({
                 )}
               </>
             ) : (
-              <p>{t(op.enabled ? "active" : "notSupported")}</p>
+              <>
+                <p>{t("capabilityCurrentState")} · {capabilityState(caps.features[op.targetId] ?? !op.enabled)}</p>
+                <p>{t("capabilityAfterSubmit")} · {capabilityState(!!op.enabled)}</p>
+              </>
             )}
           </fieldset>
-          <label>
+          {requiresAdminOTP && <label>
             {t("otp")}
             <input
               name="otp"
@@ -458,7 +520,7 @@ export default function AdminPanel({
               autoComplete="one-time-code"
               placeholder={t("otpHint")}
             />
-          </label>
+          </label>}
           <div className="admin-actions">
             <button
               type="button"
@@ -475,6 +537,8 @@ export default function AdminPanel({
               {t(
                 busy
                   ? "working"
+                  : op.action === "capability.update" && pending.current?.checkingResult
+                    ? "checkOriginalMessage"
                   : pending.current?.authorizationId
                     ? "retry"
                     : "submit",
@@ -483,6 +547,12 @@ export default function AdminPanel({
           </div>
         </form>
       )}
-    </>
+    </div>
   );
+}
+
+function uncertainCapabilityRequest(error: unknown): boolean {
+  return error instanceof TypeError || error instanceof SyntaxError ||
+    (error instanceof DOMException && error.name === "TimeoutError") ||
+    (error instanceof ApiError && [502, 503, 504].includes(error.status));
 }

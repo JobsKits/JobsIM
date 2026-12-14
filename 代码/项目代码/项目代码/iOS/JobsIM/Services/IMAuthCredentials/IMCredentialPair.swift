@@ -6,10 +6,12 @@
 //
 
 import Foundation
-import JobsIMCore
-import JobsIMTransport
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsIMTransport  // 即时通讯请求与实例信任
 
-struct IMCredentialPair: Codable, Equatable, Sendable {
+struct IMCredentialPair: Codable,
+                         Equatable,
+                         Sendable {
 
     let profile: String
     let deploymentID: String
@@ -27,7 +29,12 @@ struct IMCredentialPair: Codable, Equatable, Sendable {
     let absoluteExpiresAt: String
     let credentialRequestID: String
 
-    init(response: IMJSON, profile: String, deploymentID: String, requestID: String) throws {
+    init(
+        response: IMJSON,
+        profile: String,
+        deploymentID: String,
+        requestID: String
+    ) throws {
         self.profile = profile
         self.deploymentID = deploymentID
         userID = response["user"]["id"].text
@@ -56,8 +63,9 @@ struct IMCredentialPair: Codable, Equatable, Sendable {
             let access = Self.date(accessExpiresAt), let idle = Self.date(idleExpiresAt),
             let absolute = Self.date(absoluteExpiresAt), access <= idle, idle <= absolute
         else {
-            throw IMAPIError(
-                status: 0, code: "INVALID_AUTH_PAIR", message: IMStrings.text("connectionNeeded"))
+            throw IMAPIError(status: 0,
+                             code: "INVALID_AUTH_PAIR",
+                             message: IMStrings.text("connectionNeeded"))
         }
     }
 
@@ -71,45 +79,57 @@ struct IMCredentialPair: Codable, Equatable, Sendable {
             Self.date(absoluteExpiresAt) == Self.date(original.absoluteExpiresAt),
             accessToken != original.accessToken, refreshToken != original.refreshToken
         else {
-            throw IMAPIError(
-                status: 0, code: "INVALID_REFRESH_PAIR", message: IMStrings.text("connectionNeeded"))
+            throw IMAPIError(status: 0,
+                             code: "INVALID_REFRESH_PAIR",
+                             message: IMStrings.text("connectionNeeded"))
         }
     }
 
     func replacingUsername(_ value: String) throws -> IMCredentialPair {
         let bytes = try JSONEncoder.make().encode(self)
-        let original = try JSONDecoder.make().decode(IMJSON.self, from: bytes)
-        let updated = original.setting("username", .string(value))
+        let original = try JSONDecoder.make().decode(IMJSON.self,
+                                                     from: bytes)
+        let updated = original.setting("username",
+                                       .string(value))
         let encoded = try JSONEncoder.make().encode(updated)
-        return try Self.decode(String(decoding: encoded, as: UTF8.self))
+        return try Self.decode(String(decoding: encoded,
+                                      as: UTF8.self))
     }
 
     func serialized() throws -> String {
-        return String(decoding: try JSONEncoder.make().encode(self), as: UTF8.self)
+        return String(decoding: try JSONEncoder.make().encode(self),
+                      as: UTF8.self)
     }
 
     static func decode(_ serialized: String) throws -> IMCredentialPair {
         do {
-            let pair = try JSONDecoder.make().decode(IMCredentialPair.self, from: Data(serialized.utf8))
+            let pair = try JSONDecoder.make().decode(IMCredentialPair.self,
+                                                     from: Data(serialized.utf8))
             try pair.validate()
             return pair
         } catch {
-            throw IMAPIError(
-                status: 0, code: "INVALID_AUTH_PAIR", message: IMStrings.text("connectionNeeded"))
+            throw IMAPIError(status: 0,
+                             code: "INVALID_AUTH_PAIR",
+                             message: IMStrings.text("connectionNeeded"))
         }
     }
 
     var namespace: IMNamespace {
-        return IMNamespace(
-            profile: profile, account: userID, demo: false, restoreEpoch: restoreEpoch,
-            deploymentID: deploymentID, sourceContextID: sourceContextID, deviceID: deviceID)
+        return IMNamespace(profile: profile,
+                           account: userID,
+                           demo: false,
+                           restoreEpoch: restoreEpoch,
+                           deploymentID: deploymentID,
+                           sourceContextID: sourceContextID,
+                           deviceID: deviceID)
     }
 
     func permitsCachedHistory(at time: Date) -> Bool {
         guard let idle = Self.date(idleExpiresAt), let absolute = Self.date(absoluteExpiresAt) else {
             return false
         }
-        return time < min(idle, absolute)
+        return time < min(idle,
+                          absolute)
     }
 
     private static func counter(_ value: String) -> UInt64? {

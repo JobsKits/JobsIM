@@ -5,13 +5,13 @@
 //  Created by Jobs on 2026年11月17日，星期二.
 //
 
-import CryptoKit
 import Darwin
-import Foundation
-import JobsIMCore
-import JobsIMStorage
-import SQLite3
 import XCTest
+import SQLite3
+import CryptoKit
+import Foundation
+import JobsIMCore     // 即时通讯基础模型与协议
+import JobsIMStorage  // 即时通讯本地存储
 
 @MainActor
 final class IMReceiptStorageTests: XCTestCase {

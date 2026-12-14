@@ -83,8 +83,10 @@ enum IMMigrationJSON {
             guard let address = bytes.baseAddress else {
                 throw Invalid.structure
             }
-            let data = Data(bytes: address.advanced(by: range.lowerBound), count: range.count)
-            return try JSONDecoder().decode(String.self, from: data)
+            let data = Data(bytes: address.advanced(by: range.lowerBound),
+                            count: range.count)
+            return try JSONDecoder().decode(String.self,
+                                            from: data)
         }
 
         mutating func number() throws {

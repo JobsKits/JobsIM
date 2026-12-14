@@ -6,12 +6,14 @@
 //
 
 #if DEBUG
-import CryptoKit
 import Darwin
-import Foundation
+import CryptoKit
 import MetricKit
+import Foundation
+import JobsByUIKit  // UIKit 控件与配置封装
 
-struct IMCrashReport: Codable, Identifiable {
+struct IMCrashReport: Codable,
+                      Identifiable {
     let id: String
     let date: Date
     let exactTime: Bool
@@ -21,7 +23,8 @@ struct IMCrashReport: Codable, Identifiable {
 }
 
 @MainActor
-final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
+final class IMCrashDiagnostics: NSObject,
+                                MXMetricManagerSubscriber {
     static let shared = IMCrashDiagnostics()
     static let reportsDidChange = Notification.Name("JobsIM.crashReportsDidChange")
     private let deletedKey = "JobsIM.discardedCrashDiagnosticIDs"
@@ -38,11 +41,15 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
     private var folder: URL {
         if let testStore {
             return FileManager.default.temporaryDirectory
-                .appendingPathComponent("CrashDiagnosticsUITests", isDirectory: true)
-                .appendingPathComponent(testStore.uuidString, isDirectory: true)
+                .appendingPathComponent("CrashDiagnosticsUITests",
+                                        isDirectory: true)
+                .appendingPathComponent(testStore.uuidString,
+                                        isDirectory: true)
         }
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("DebugCrashDiagnostics", isDirectory: true)
+        return FileManager.default.urls(for: .applicationSupportDirectory,
+                                        in: .userDomainMask)[0]
+            .appendingPathComponent("DebugCrashDiagnostics",
+                                    isDirectory: true)
     }
 
     func start() {
@@ -78,13 +85,17 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
                 guard case .crash(let crash) = report.result,
                       crash.terminationCategory != .watchdog else { continue }
                 let reason = crash.terminationReason?.rawValue ?? crash.signal.map(String.init) ?? ""
-                guard Self.includesSystemCrash(signal: crash.signal, reason: reason) else { continue }
+                guard Self.includesSystemCrash(signal: crash.signal,
+                                               reason: reason) else { continue }
                 let encoder = JSONEncoder.make()
                 encoder.outputFormatting = .sortedKeys
                 guard let data = try? encoder.encode(report) else { continue }
                 let date = report.timeRange.end
-                self?.save([IMCrashReport(id: Self.digest(data), date: date, exactTime: report.timeRange.duration == 0,
-                                          reason: reason, diagnosis: data)])
+                self?.save([IMCrashReport(id: Self.digest(data),
+                                          date: date,
+                                          exactTime: report.timeRange.duration == 0,
+                                          reason: reason,
+                                          diagnosis: data)])
             }
         }
     }
@@ -94,17 +105,22 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
         let reports = payloads.flatMap { payload in
             (payload.crashDiagnostics ?? []).enumerated().compactMap { index, crash -> IMCrashReport? in
                 let reason = crash.terminationReason ?? crash.signal?.stringValue ?? ""
-                guard Self.includesSystemCrash(signal: crash.signal?.intValue, reason: reason) else { return nil }
+                guard Self.includesSystemCrash(signal: crash.signal?.intValue,
+                                               reason: reason) else { return nil }
                 let bytes = crash.jsonRepresentation()
                 let diagnostic = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any]
                 let canonicalBytes = diagnostic.flatMap {
-                    try? JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys])
+                    try? JSONSerialization.data(withJSONObject: $0,
+                                                options: [.sortedKeys])
                 } ?? bytes
                 var identity = Data("\(payload.timeStampBegin.timeIntervalSince1970)/\(payload.timeStampEnd.timeIntervalSince1970)/\(index)/".utf8)
                 identity.append(canonicalBytes)
                 let eventDate = Self.eventDate(diagnostic)
-                return IMCrashReport(id: Self.digest(identity), date: eventDate ?? payload.timeStampEnd,
-                                     exactTime: eventDate != nil, reason: reason, diagnosis: bytes)
+                return IMCrashReport(id: Self.digest(identity),
+                                     date: eventDate ?? payload.timeStampEnd,
+                                     exactTime: eventDate != nil,
+                                     reason: reason,
+                                     diagnosis: bytes)
             }
         }
         Task { @MainActor [weak self] in
@@ -113,10 +129,14 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
     }
 
     nonisolated private static func digest(_ data: Data) -> String {
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return SHA256.hash(data: data).map { String(format: "%02x",
+                                                    $0) }.joined()
     }
 
-    nonisolated private static func includesSystemCrash(signal: Int?, reason: String) -> Bool {
+    nonisolated private static func includesSystemCrash(
+        signal: Int?,
+        reason: String
+    ) -> Bool {
         let text = reason.lowercased()
         return signal != Int(SIGKILL) && signal != Int(SIGTERM) && !text.contains("jetsam")
             && !text.contains("watchdog") && !text.contains("8badf00d")
@@ -124,7 +144,8 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
 
     private func importFatalSignals() {
         let manager = FileManager.default
-        let records = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let records = (try? manager.contentsOfDirectory(at: folder,
+                                                        includingPropertiesForKeys: nil)) ?? []
         for record in records where record.pathExtension == "fatal-v1" {
             let key = record.deletingPathExtension().lastPathComponent
             guard UUID(uuidString: key) != nil,
@@ -144,12 +165,16 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
             }
             let local: [String: Any] = ["source": "JobsIM fatal signal", "signal": name,
                                         "signalNumber": event.signalNumber, "signalCode": event.signalCode]
-            guard let diagnosis = try? JSONSerialization.data(withJSONObject: local, options: .sortedKeys) else { continue }
+            guard let diagnosis = try? JSONSerialization.data(withJSONObject: local,
+                                                              options: .sortedKeys) else { continue }
             let exactTime = event.unixSeconds > 0
             let date = exactTime ? Date(timeIntervalSince1970: Double(event.unixSeconds))
                 : (try? record.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
-            let report = IMCrashReport(id: "local-" + key, date: date, exactTime: exactTime,
-                                       reason: name, diagnosis: diagnosis)
+            let report = IMCrashReport(id: "local-" + key,
+                                       date: date,
+                                       exactTime: exactTime,
+                                       reason: name,
+                                       diagnosis: diagnosis)
             if save([report]).contains(report.id) {
                 try? manager.removeItem(at: record)
             }
@@ -174,12 +199,14 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
     }
 
     func reports() -> [IMCrashReport] {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder,
+                                                                  includingPropertiesForKeys: nil)) ?? []
         return files.compactMap { file in
             guard file.pathExtension == "json", let data = try? Data(contentsOf: file) else {
                 return nil
             }
-            return try? JSONDecoder.make().decode(IMCrashReport.self, from: data)
+            return try? JSONDecoder.make().decode(IMCrashReport.self,
+                                                  from: data)
         }.sorted { $0.date > $1.date }
     }
 
@@ -189,10 +216,11 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
             try FileManager.default.removeItem(at: file(report.id))
             if report.sampleIndex == nil {
                 deleted.insert(report.id)
-                UserDefaults.standard.set(Array(deleted), forKey: deletedKey)
+                UserDefaults.standard.set(Array(deleted),
+                                          forKey: deletedKey)
             }
         }
-        NotificationCenter.default.post(name: Self.reportsDidChange, object: nil)
+        NSObject.post(Self.reportsDidChange.rawValue)
     }
 
     private func file(_ id: String) -> URL {
@@ -218,14 +246,16 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
         }
         save(samples)
         if samples.allSatisfy({ FileManager.default.fileExists(atPath: file($0.id).path) }) {
-            try? Data().write(to: marker, options: .atomic)
+            try? Data().write(to: marker,
+                              options: .atomic)
         }
     }
 
     private func prepareFolder() -> Bool {
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
-                                                     attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+            try FileManager.default.createDirectory(at: folder,
+                                                    withIntermediateDirectories: true,
+                                                    attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         } catch {
             return false
         }
@@ -247,7 +277,8 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
             do {
                 let destination = file(report.id)
                 if !deleted.contains(report.id), !manager.fileExists(atPath: destination.path) {
-                    try JSONEncoder.make().encode(report).write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    try JSONEncoder.make().encode(report).write(to: destination,
+                                                                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                     added = true
                 }
                 stored.insert(report.id)
@@ -256,7 +287,7 @@ final class IMCrashDiagnostics: NSObject, MXMetricManagerSubscriber {
             }
         }
         if added {
-            NotificationCenter.default.post(name: Self.reportsDidChange, object: nil)
+            NSObject.post(Self.reportsDidChange.rawValue)
         }
         return stored
     }

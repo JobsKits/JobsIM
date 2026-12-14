@@ -60,6 +60,7 @@ function familySQL(family) {
   const page = await context.newPage(), checks = [], errors = [];
   let refreshCalls = 0, dropRefresh = false, pendingBody = null, pendingAttempts = 0;
   let initialPosts = 0, dropInitial = false, lostInitialFamily = '';
+  const authRequests = [];
   const pendingText = 'Retain original auth draft ' + stamp;
   let submitted;
   const pendingSubmitted = new Promise(resolve => { submitted = resolve; });
@@ -80,6 +81,8 @@ function familySQL(family) {
   });
   await context.route(/\/api\/auth\/(login|reauthenticate)$/, async route => {
     initialPosts++;
+    const { requestId, previousRequestIds } = route.request().postDataJSON();
+    authRequests.push({ requestId, previousRequestIds, pathname: new URL(route.request().url()).pathname });
     if (!dropInitial) return route.continue();
     dropInitial = false;
     const response = await verifiedForward(route.request(), true);
@@ -185,8 +188,11 @@ function familySQL(family) {
     checks.push('expired opaque Cookie with no JS metadata learns only public context and renews the same family once');
     fs.mkdirSync(out, { recursive: true });
     await page.getByRole('button', { name: '设置', exact: true }).click();
+    await page.getByRole('navigation', { name: '设置', exact: true })
+      .getByRole('link', { name: '账号管理', exact: true }).click();
     await page.getByRole('button', { name: '退出登录', exact: true }).click();
-    await page.locator('.settings-content').getByRole('button', { name: '登录', exact: true }).waitFor();
+    await page.getByRole('dialog', { name: '退出登录', exact: true }).getByRole('button', { name: '退出登录', exact: true }).click();
+    await page.getByRole('dialog', { name: '登录', exact: true }).waitFor();
     const holder = await context.newPage();
     await holder.route(server + '/__auth_lifecycle_hold', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Lock fixture</title>' }));
     await holder.goto(server + '/__auth_lifecycle_hold');
@@ -195,7 +201,6 @@ function familySQL(family) {
       await new Promise(resolve => { window.release = resolve; });
     }));
     await holder.waitForFunction(() => window.holding === true);
-    await page.locator('.settings-content').getByRole('button', { name: '登录', exact: true }).click();
     await page.locator('input[name=username]').fill(a.user.username);
     await page.locator('input[name=password]').fill(password);
     const beforeCancelled = initialPosts;
@@ -210,24 +215,33 @@ function familySQL(family) {
     checks.push('closing a queued production auth form prevents a later credentials POST after the other tab releases its lock');
 
     dropInitial = true;
-    await page.locator('.settings-content').getByRole('button', { name: '登录', exact: true }).click();
+    await page.locator('.auth-entry-content').getByRole('button', { name: '登录', exact: true }).click();
     await page.locator('input[name=username]').fill(a.user.username);
     await page.locator('input[name=password]').fill(password);
     await page.locator('.modal form').getByRole('button', { name: '登录', exact: true }).click();
-    await page.getByText('登录结果待确认。请再次提交相同账号，核对原登录请求。', { exact: true }).waitFor();
+    await page.getByText(/登录结果待确认/).waitFor();
     const beforeChanged = initialPosts;
+    const originalRequest = authRequests.at(-1).requestId;
+    assert.equal(await page.getByRole('button', { name: '重新验证身份', exact: true }).count(), 0);
     await page.locator('input[name=password]').fill(password + ' changed');
+    const rejected = page.waitForResponse(response => response.url() === server + '/api/auth/reauthenticate');
     await page.locator('.modal form').getByRole('button', { name: '登录', exact: true }).click();
-    await page.getByText('输入与原请求不同。请使用重新验证身份，安全关闭原请求。', { exact: true }).waitFor();
-    assert.equal(initialPosts, beforeChanged);
+    assert.equal((await rejected).status(), 401);
+    assert.equal(initialPosts, beforeChanged + 1);
+    const changedRequest = authRequests.at(-1);
+    assert.notEqual(changedRequest.requestId, originalRequest);
+    assert.ok(changedRequest.previousRequestIds.includes(originalRequest));
+    assert.equal(sql('SELECT (revoked_at IS NOT NULL)::text FROM auth.sessions WHERE ' + familySQL(lostInitialFamily)), 'false');
     await page.screenshot({ path: path.join(out, 'Web-原证明保护与关联验证.png'), fullPage: true });
     await page.locator('input[name=password]').fill(password);
-    await page.getByRole('button', { name: '重新验证身份', exact: true }).click();
+    await page.locator('.modal form').getByRole('button', { name: '登录', exact: true }).click();
     await page.locator('.modal-overlay').waitFor({ state: 'hidden' });
     await page.locator('.conversation-row').filter({ hasText: title }).click();
+    assert.equal(authRequests.at(-1).pathname, '/api/auth/reauthenticate');
+    assert.ok(authRequests.at(-1).previousRequestIds.includes(originalRequest));
     assert.equal(sql('SELECT (revoked_at IS NOT NULL)::text FROM auth.sessions WHERE ' + familySQL(lostInitialFamily)), 'true');
     assert.equal(pendingAttempts, 1);
-    checks.push('lost real initial response keeps its nonce; changed proof is rejected before POST and explicit new proof retires the original family');
+    checks.push('login with changed proof after a lost response uses a new linked request, preserves the original family on wrong proof, and retires it on valid proof');
     await page.screenshot({ path: path.join(out, 'Web-真实续期与重新认证.png'), fullPage: true });
     fs.writeFileSync(path.join(out, '真实联调结果.json'), JSON.stringify({ realBackend: true, tlsVerifiedByCAAndPinnedBrowserCertificate: true, productionDist: true, checks, refreshCalls, pendingAttempts, errors, date: new Date().toISOString() }, null, 2));
     console.log('PASS real Web auth HTTPS:', checks.length, 'groups; private fixture values not logged');

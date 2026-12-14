@@ -1,0 +1,5 @@
+将撤回原点登记的程序与运行资料：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-反部署 空格.zO0RLs/1-22/实例
+保留业务数据库与 Application 业务资料。确认范围后，可选择是否归零业务表。
+保留：独立JournalDatabase、Application/instance.json、Secrets、TLS、归属审计、共享工具链、源码、外置备份和恢复钥。
+数据方式：preserve；未知、复用或并发变化对象均保留并报告未完成。
+按回车执行以上清理；输入任意文字或输入结束取消：反部署清理已完成所列可清资源；独立journal、匹配密钥及原点/复用资料仍保留，整体结果为partial。

@@ -4,6 +4,6 @@
 main() {
     local script_dir="${${(%):-%x}:A:h}"
     if (( $# == 0 )); then set -- undeploy; fi
-    exec "$script_dir/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command" "$@"
+    exec "$script_dir/【MacOS】反部署.command/【MacOS】反部署.command" "$@"
 }
 main "$@"

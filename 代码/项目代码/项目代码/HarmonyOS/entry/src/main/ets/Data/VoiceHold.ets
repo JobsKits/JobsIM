@@ -8,6 +8,18 @@ import fs from '@ohos.file.fs';
 import media from '@ohos.multimedia.media';
 import util from '@ohos.util';
 
+export async function audioDuration(path: string): Promise<number> {
+  const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
+  try {
+    const extractor = await media.createAVMetadataExtractor();
+    try {
+      extractor.fdSrc = { fd: file.fd, offset: 0, length: fs.statSync(file.fd).size };
+      const duration = Number((await extractor.fetchMetadata()).duration);
+      return Number.isFinite(duration) && duration > 0 ? Math.max(1, Math.round(duration / 1000)) : 0;
+    } finally { await extractor.release(); }
+  } finally { fs.closeSync(file); }
+}
+
 export class VoiceHold {
   readonly path: string;
   private recorder?: media.AVRecorder;

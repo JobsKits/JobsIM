@@ -7,17 +7,22 @@
 
 import Foundation
 
-public struct IMCursor: Sendable, Equatable {
+public struct IMCursor: Sendable,
+                        Equatable {
 
     public let raw: String
     public let epoch: String
     public let sequence: String
 
-    public init?(raw: String, expectedEpoch: String) {
+    public init?(
+        raw: String,
+        expectedEpoch: String
+    ) {
         guard Self.isDecimal(expectedEpoch) else {
             return nil
         }
-        let parts = raw.split(separator: ":", omittingEmptySubsequences: false)
+        let parts = raw.split(separator: ":",
+                              omittingEmptySubsequences: false)
         if raw == "0" {
             epoch = expectedEpoch
             sequence = "0"

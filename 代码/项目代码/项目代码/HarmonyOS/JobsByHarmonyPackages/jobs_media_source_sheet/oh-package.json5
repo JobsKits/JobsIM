@@ -1,0 +1,7 @@
+{
+  "name": "jobs_media_source_sheet",
+  "version": "1.0.0",
+  "description": "Jobs reusable ArkUI media source sheet",
+  "main": "Index.ets",
+  "dependencies": {}
+}

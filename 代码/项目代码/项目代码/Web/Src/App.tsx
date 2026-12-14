@@ -1,7 +1,13 @@
+import { ProfileAvatarHistory } from "./ProfileAvatarHistory";
+import { ContactDirectoryRows } from "./ContactDirectoryRows";
 import { isRectInVisibleViewport, useVisibleViewport } from "./useVisibleViewport";
-import { authProtocol, authSnapshot, authSnapshotCurrent, clearInitialProofs, expireInitial, finishActivatedInitial, hasInitialProof, hasAuthResponsibility, pendingInitial, prepareInitial, retainInitialProof, unconfirmedInitial, type InitialAuth } from "./AuthSession";
+import { authProtocol, authSnapshot, authSnapshotCurrent, clearInitialProofs, expireInitial, finishActivatedInitial, hasAuthResponsibility, matchesInitialProof, pendingInitial, prepareInitial, retainInitialProof, unconfirmedInitial, type InitialAuth } from "./AuthSession";
 import PrivateMedia from "./PrivateMedia";
+import { MessageTab, type UnreadSnapshot } from "./MessageTab";
+import { prepareAvatarFile } from "./AvatarFile";
+import { type AvatarCancellation, cancellationPurpose, pendingAvatarCancellations, rememberAvatarCancellation } from "./AvatarCancellation";
 import AudioRecorderPanel from "./AudioRecorderPanel";
+import { VideoCallDialog, requestRTC, useVideoCall, useVideoCallForeground, videoCallLabel } from "./VideoCall";
 import AttachmentSendPanel from "./AttachmentSendPanel";
 import { AttachmentSendActions, type AttachmentSendContext } from "./AttachmentSendActions";
 import { acceptAttachmentMessage, linkAttachmentEnqueue, withAttachmentPublication } from "./AttachmentSendStore";
@@ -13,16 +19,23 @@ import { adoptSelfDraft, hasDurableSyncResponsibility, loadPersonalState } from 
 import { SelfStateActions } from "./SelfStateActions";
 import SelfStatePanel from "./SelfStatePanel";
 import SelfDraftRecovery from "./SelfDraftRecovery";
+import SettingsWorkspace, { SettingsRow, useSettingsNavigation, type SettingsPage } from "./SettingsWorkspace";
+import SettingsPrivacy from "./SettingsPrivacy";
+import { settingsLabel } from "./SettingsLabels";
 import DataExportPanel from "./DataExportPanel";
+import { dataExportLabel } from "./DataExportLabels";
 import PasswordChangePanel from "./PasswordChangePanel";
 import type { PasswordChangeContext } from "./PasswordChangeActions";
+import { passwordChangeLabel } from "./PasswordChangeLabels";
 import AccountDeletionPanel from "./AccountDeletionPanel";
 import type { AccountDeletionContext } from "./AccountDeletionActions";
 import { accountDeletionLabel } from "./AccountDeletionLabels";
 import GroupGovernancePanel from "./GroupGovernancePanel";
 import GroupJoinPanel from "./GroupJoinPanel";
-import MigrationEntry from "./MigrationPanel";
-import ReceiptEntry from "./ReceiptPanel";
+import { MigrationPanel } from "./MigrationPanel";
+import { migrationLabel } from "./MigrationLabels";
+import { ReceiptPanel } from "./ReceiptPanel";
+import { receiptLabel } from "./ReceiptLabels";
 import type { GroupGovernanceContext } from "./GroupGovernanceActions";
 import { groupLabel } from "./GroupGovernanceLabels";
 import type { DataExportContext } from "./DataExportActions";
@@ -58,6 +71,8 @@ import {
   Search,
   ArrowLeft,
   ArrowDown,
+  CircleArrowUp,
+  MapPin,
   MoreHorizontal,
   Paperclip,
   Send,
@@ -67,14 +82,16 @@ import {
   Check,
   CheckCheck,
   RefreshCw,
+  ArrowLeftRight,
   WifiOff,
   ShieldCheck,
   LogOut,
-  Sun,
-  Moon,
   Monitor,
+  ChevronDown,
   ChevronRight,
   X,
+  Eye,
+  EyeOff,
   FileText,
   Download,
   Trash2,
@@ -82,11 +99,15 @@ import {
   Edit3,
   CornerUpRight,
   Lock,
-  Globe,
   UserRound,
   Server,
+  ArchiveRestore,
+  FileArchive,
+  Flag,
+  KeyRound,
   Image as ImageIcon,
   Mic,
+  Video,
 } from "lucide-react";
 import {
   api,
@@ -98,12 +119,16 @@ import {
   withAuthLifecycle,
 } from "./api";
 import AdminPanel from "./AdminPanel";
+import ProductionAdminSetup, { readProductionAdminReminder, verifyProductionAdminSetup } from "./ProductionAdminSetup";
+import AdminWorkspace, { type AdminSection } from "./AdminWorkspace";
+import AdminWebsiteContact from "./AdminWebsiteContact";
 import ReportPanel, { type ReportTarget } from "./ReportPanel";
 import GroupControls, { type GroupAction } from "./GroupControls";
 import PeerControls from "./PeerControls";
 import { usePeerPresence } from "./PeerPresence";
 import MessageLookup from "./MessageLookup";
-import MentionPicker from "./MentionPicker";
+import { chatFeedbackLabel, containsInlineMention, inlineMentionAt, RecallConfirmation, recallRemaining, type MentionToken } from "./ChatFeedback";
+import { albumVideoLabel, ChatVideoUploadPreview, useChatVideoUploads } from "./ChatVideoUpload";
 import AnnouncementPanel from "./AnnouncementPanel";
 
 import {
@@ -121,7 +146,7 @@ import {
   loadIntent,
   clearIntent,
 } from "./storage";
-import { translate, languages } from "./i18n";
+import { browserLanguage, translate } from "./i18n";
 import {
   emptySpace,
   type Space,
@@ -173,6 +198,22 @@ function transientSyncFailure(error: unknown): boolean {
       ([502, 503, 504].includes(error.status) && ["network", "SYNC_UNAVAILABLE"].includes(error.code))));
 }
 
+async function gatewayReachable(signal: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch("/api/health", {
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
+    });
+    if (!response.ok) return false;
+    const health = await response.json();
+    return health?.status === "ok" && health.service === "gateway";
+  } catch {
+    return false;
+  }
+}
+
 type AvatarIntent = {
   namespace: string;
   requestId: string;
@@ -193,6 +234,12 @@ const settle = async (jobs: Promise<unknown>[]) => {
   if (failure?.status === "rejected") throw failure.reason;
 };
 const uid = () => crypto.randomUUID();
+const contactRequestErrorLabels = new Map([
+  ["CONTACT_REQUEST_PENDING", "contactRequestPending"],
+  ["CONTACT_RATE_LIMITED", "contactRequestRateLimited"],
+  ["IDEMPOTENCY_CONFLICT", "contactRequestConflict"],
+  ["REQUEST_STALE", "contactRequestStale"],
+]);
 const pref = <T,>(key: string, fallback: T): T => {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
@@ -200,6 +247,10 @@ const pref = <T,>(key: string, fallback: T): T => {
     return fallback;
   }
 };
+function notificationBody(message: Message, previews: boolean, fallback: string): string {
+  if (!previews || message.type !== "text" || message.forwarded || message.forwardUnavailable) return fallback;
+  return message.text.trim().slice(0, 160) || fallback;
+}
 const serverHistoryKey = "jobsim.serverAddressHistory";
 function serverAddressOrigin(value: string): string {
   const draft = value.trim().replace(/^http:\/\//i, "https://");
@@ -303,6 +354,85 @@ function IconButton({
     </button>
   );
 }
+const debugAdminPrefillHelp: Record<string, string> = {
+  "zh-CN": "如地址栏提示证书不受信任，请核对部署终端的证书指纹并信任本实例证书。部署机直连本机后台可预填调试账号和密码，也可从部署终端的「后端管理页面」进入。",
+  "zh-TW": "瀏覽器信任目前執行個體的 HTTPS 憑證後，在部署終端的執行選單選擇「後台管理頁面」，即可自動填入偵錯帳號和密碼。",
+  en: "Once the browser trusts this instance’s HTTPS certificate, reopen the admin page from the deployment terminal menu to fill both fields.",
+  ja: "ブラウザーがこのインスタンスの HTTPS 証明書を信頼したら、デプロイ端末のメニューから管理画面を開き直すと、両方の項目が入力されます。",
+  fr: "Une fois le certificat HTTPS approuvé par le navigateur, rouvrez la page d’administration depuis le menu du terminal de déploiement pour remplir les deux champs.",
+  es: "Una vez que el navegador confíe en el certificado HTTPS, vuelve a abrir la página de administración desde el menú del terminal de despliegue para rellenar ambos campos.",
+  de: "Sobald der Browser dem HTTPS-Zertifikat vertraut, öffne die Verwaltungsseite erneut über das Menü im Bereitstellungsterminal, um beide Felder auszufüllen.",
+  ru: "Когда браузер начнёт доверять сертификату HTTPS, снова откройте страницу администратора из меню терминала развёртывания, чтобы заполнить оба поля.",
+  ko: "브라우저가 이 인스턴스의 HTTPS 인증서를 신뢰한 후 배포 터미널 메뉴에서 관리 페이지를 다시 열면 두 항목이 자동으로 입력됩니다.",
+  bo: "བཤེར་ཆས་ཀྱིས་ HTTPS དཔང་ཡིག་ལ་ཡིད་ཆེས་བྱས་རྗེས། འགྲེམས་སྤེལ་མཐའ་སྣེའི་འདེམས་བྱང་ནས་དོ་དམ་ཤོག་ངོས་བསྐྱར་དུ་ཕྱེ་ན། མིང་དང་གསང་ཚིག་རང་འགུལ་གྱིས་འགོད་ཐུབ།",
+};
+
+function canRequestDirectAdminPrefill() {
+  if (location.protocol !== "https:" || !window.isSecureContext) return false;
+  const host = location.hostname;
+  if (host === "localhost" || host === "[::1]") return true;
+  const octets = host.split(".");
+  if (octets.length !== 4 || !octets.every(octet => /^\d{1,3}$/.test(octet))) return false;
+  const [first, second] = octets.map(Number);
+  return first === 10 || first === 127 || (first === 192 && second === 168) ||
+    (first === 172 && second >= 16 && second <= 31);
+}
+
+function AdminLoginPassword({
+  t,
+  password,
+  setPassword,
+  onClear,
+}: {
+  t: (key: string) => string;
+  password: string;
+  setPassword: (value: string) => void;
+  onClear: () => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="admin-login-password">
+      <label htmlFor="admin-login-password">{t("password")}</label>
+      <div className="admin-login-password-row">
+        <input
+          ref={input}
+          id="admin-login-password"
+          required
+          type={visible ? "text" : "password"}
+          name="password"
+          autoComplete="current-password"
+          minLength={6}
+          maxLength={128}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        {password && (
+          <div className="admin-login-password-actions">
+            <IconButton
+              label={t(visible ? "hidePassword" : "showPassword")}
+              active={visible}
+              onClick={() => setVisible(!visible)}
+            >
+              {visible ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+            </IconButton>
+            <IconButton
+              label={t("clearPassword")}
+              onClick={() => {
+                setPassword("");
+                setVisible(false);
+                onClear();
+                input.current?.focus();
+              }}
+            >
+              <X size={19} aria-hidden="true" />
+            </IconButton>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 function MessageImage({ src, alt }: { src: string; alt: string }) {
   const [resolved, setResolved] = useState("/Logo.svg");
   useEffect(() => {
@@ -333,11 +463,16 @@ function MessageImage({ src, alt }: { src: string; alt: string }) {
     </a>
   );
 }
+const mobileLayout = "(max-width: 700px), (max-width: 1000px) and (hover: none) and (pointer: coarse)";
+
 export default function App() {
   useVisibleViewport();
   const administrationEntry = /^\/admin\/?$/.test(location.pathname);
-  const [locale, setLocale] = useState(() => pref("jobsim.locale", "zh-CN"));
-  const t = useCallback((k: string) => translate(locale, k), [locale]);
+  const [language, setLocale] = useState(() => pref("jobsim.locale", "zh-CN"));
+  const [systemLanguage, setSystemLanguage] = useState(browserLanguage);
+  const locale = language === "system" ? systemLanguage : language;
+  const t = useCallback((k: string) => settingsLabel(locale, k) ?? translate(locale, k), [locale]);
+  const settingsNavigation = useSettingsNavigation();
   const [theme, setTheme] = useState(() => pref("jobsim.theme", "system"));
   const [font, setFont] = useState(() => pref("jobsim.font", "normal"));
   const [personalHolder, setPersonalHolder] = useState<{ namespace: string; data: PersonalState }>({ namespace: "", data: emptyPersonalState() });
@@ -349,6 +484,8 @@ export default function App() {
   const [notify, setNotify] = useState(() =>
     pref("jobsim.notifications", false),
   );
+  const [changingNotifications, setChangingNotifications] = useState(false);
+  const [previewPreference, setPreviewPreference] = useState<{ key: string; enabled: boolean }>();
   const [viewActive, setViewActive] = useState(
     () => document.visibilityState === "visible" && document.hasFocus(),
   );
@@ -356,34 +493,94 @@ export default function App() {
   const [live, setLiveState] = useState<Space>(emptySpace);
   const [session, setSession] = useState<Session | null>(null);
   const [deployment, setDeployment] = useState("");
-  const [online, setOnline] = useState(false);
+  const [online, setOnlineState] = useState(false);
+  const connectionRevision = useRef(0);
+  const setOnline = useCallback((connected: boolean) => {
+    connectionRevision.current++;
+    setOnlineState(connected);
+  }, []);
   const [booted, setBooted] = useState(false);
-  const [section, setSection] = useState("messages");
+  const [chatSection, setSection] = useState("messages");
+  const section = settingsNavigation.page ? "settings" : chatSection;
   const [selected, setSelected] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [compact, setCompact] = useState(() => matchMedia(mobileLayout).matches);
+  useEffect(() => {
+    const query = matchMedia(mobileLayout);
+    const resize = () => setCompact(query.matches);
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
   const [query, setQuery] = useState("");
   const [serverAddressDraft, setServerAddressDraft] = useState("");
   const [serverHistory, setServerHistory] = useState(loadServerHistory);
   const [modal, setModalState] = useState("");
+  const profileDialog = useRef<HTMLElement>(null);
+  const profileOpener = useRef<HTMLButtonElement>(null);
+  const [authNotice, setAuthNotice] = useState("");
+  const [addingAccount, setAddingAccount] = useState(false);
+  const [accountActionBusy, setAccountActionBusy] = useState(false);
+  const accountAction = useRef(false);
+  const accountSwipe = useRef<{ pointer: number; x: number; y: number } | null>(null);
+  const [logoutSource, setLogoutSource] = useState("");
+  const [adminUsername, setAdminUsername] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [productionSetupToken, setProductionSetupToken] = useState("");
+  const [confirmedProductionSetupToken, setConfirmedProductionSetupToken] = useState("");
+  const [registrationPasswordMinimum, setRegistrationPasswordMinimum] = useState(15);
+  const [adminPrefillRevision, setAdminPrefillRevision] = useState(0);
+  const adminDeploymentToken = useRef("");
+  const directAdminPrefillRequested = useRef(false);
+  const adminPrefillCredentials = useRef<{ username: string; password: string } | null>(null);
+  const adminPrefillRequest = useRef<AbortController | null>(null);
+  const authRequest = useRef("");
+  const discardAdminPrefill = () => {
+    adminDeploymentToken.current = "";
+    adminPrefillRequest.current?.abort();
+    adminPrefillCredentials.current = null;
+  };
+  const adminSignInForm = useRef<HTMLFormElement>(null);
+  const adminSignInEdited = useRef(false);
   const modalGeneration = useRef(0);
   const modalValue = useRef("");
   const setModal = useCallback((value: string) => {
+    setAuthNotice("");
     if (value === "connect" && modalValue.current !== "connect") {
       setServerAddressDraft(location.protocol === "https:" ? location.origin : "");
       setServerHistory(loadServerHistory());
+    }
+    if (value !== "signIn") {
+      setAdminUsername("");
+      setAdminPassword("");
+      adminSignInEdited.current = false;
+    } else if (modalValue.current !== "signIn" && adminPrefillCredentials.current) {
+      const { username, password } = adminPrefillCredentials.current;
+      setAdminUsername(username);
+      setAdminPassword(password);
+      authRequest.current = "";
     }
     modalGeneration.current++;
     modalValue.current = value;
     setModalState(value);
   }, []);
+  const openProfile = (opener: HTMLButtonElement) => {
+    profileOpener.current = opener;
+    setModal("profile");
+  };
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [attachmentRevision, setAttachmentRevision] = useState(0);
+  const [composerPanelOwner, setComposerPanelOwner] = useState("");
   const [requiresOTP, setRequiresOTP] = useState(false);
   const [avatarPending, setAvatarPending] = useState<AvatarIntent | null>(null);
   const [reply, setReply] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [more, setMore] = useState("");
+  const [recalling, setRecalling] = useState<Message | null>(null);
+  const [sharePosition, setSharePosition] = useState<{ link: string; conversationId: string; generation: number } | null>(null);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [mentionToken, setMentionToken] = useState<MentionToken | null>(null);
+  const mentionChoicesRef = useRef<HTMLDivElement>(null);
   const [details, setDetails] = useState(false);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [announcementSource, setAnnouncementSource] = useState<Message | null>(
@@ -400,6 +597,7 @@ export default function App() {
   const [forwarding, setForwarding] = useState<Message | null>(null);
   const [lookupReload, setLookupReload] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
+  const albumVideoInput = useRef<HTMLInputElement>(null);
   const avatarInput = useRef<HTMLInputElement>(null);
   const capabilityChecked = useRef(0);
   const mentionReviewOffset = useRef(0);
@@ -428,13 +626,23 @@ export default function App() {
   const liveSync = useRef<ReturnType<typeof createLiveSync> | null>(null);
   const syncFlight = useRef<Promise<SyncPullResult> | null>(null);
   const sending = useRef(false);
-  const authRequest = useRef("");
   const peopleRequest = useRef(0);
+  const contactRequestsInFlight = useRef(new Set<string>());
+  const createdConversations = useRef(new Map<string, { generation: number; revision: number; conversation: Conversation }>());
+  const creationRevision = useRef(0);
+  const confirmedContactGroups = useRef(new Map<string, { revision: number; conversation: Conversation; scope: string }>());
+  const [contactGroupDirectory, setContactGroupDirectory] = useState<{ scope: string; items: Conversation[] }>();
+  const creatingConversation = useRef(false);
   const [peopleQueried, setPeopleQueried] = useState(false);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
   const featureState = useRef<Record<string, boolean>>({});
   const syncGuard = useRef({ namespace: "", required: false, ready: false });
   const publishFeatures = (next: Record<string, boolean>) => {
+    if (featureState.current.admin_totp_required === false && next.admin_totp_required !== false) {
+      discardAdminPrefill();
+      setAdminUsername("");
+      setAdminPassword("");
+    }
     featureState.current = next;
     setFeatures(next);
   };
@@ -479,6 +687,14 @@ export default function App() {
   const effectiveFont = features.sync_self_state === true && typeof cloudFont === "string" ? cloudFont === "standard" ? "normal" : cloudFont : font;
   const me = session?.user;
   const conversation = space.conversations.find((c) => c.id === selected);
+  const videoCallForeground = useVideoCallForeground();
+  const videoCall = useVideoCall({
+    identity: session ? [session.user.id, session.deviceId, session.familyId, session.restoreEpoch].join("|") : "",
+    selected,
+    enabled: !administrationEntry && !!session && features.video_calls === true && online,
+    active: videoCallForeground,
+    request: requestRTC,
+  });
   const presenceNamespace = namespace.current;
   const presenceGeneration = changing.current;
   const presenceScope = !administrationEntry && session && presenceNamespace
@@ -504,29 +720,65 @@ export default function App() {
     ? peerPresence.get(directPeer)
     : undefined;
   const threadOwner = conversation ? JSON.stringify([namespace.current, selected, section, conversation.membershipGeneration]) : "";
-  const readContext = useRef({ selected, section, active: viewActive });
-  readContext.current = { selected, section, active: viewActive };
+  const threadActive = viewActive && (!compact || mobileOpen);
+  const readContext = useRef({ selected, section, active: threadActive });
+  readContext.current = { selected, section, active: threadActive };
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
+  const previewKey = deployment && me ? `jobsim.notificationPreview:${deployment}:${me.id}` : "";
+  const previews = !!previewKey && (previewPreference?.key === previewKey ? previewPreference.enabled : pref<boolean>(previewKey, false) === true);
+  const previewKeyRef = useRef(previewKey);
+  previewKeyRef.current = previewKey;
+  const previewsAllowed = () => !!previewKeyRef.current && pref<boolean>(previewKeyRef.current, false) === true;
   const draft = space.drafts[selected] ?? "";
+  const hasDraftText = !!draft.trim();
+  const composerPanelOpen = compact && !!threadOwner && composerPanelOwner === threadOwner && !hasDraftText;
   const mentionDraft = space.mentionDrafts?.[selected] ?? {
     userIds: [],
     all: false,
   };
+  const videoUploads = useChatVideoUploads(namespace.current, session?.familyId ?? "");
+  const videoUploadsByMessage = new Map(videoUploads.rows
+    .filter(row => row.message.conversationId === selected)
+    .map(row => [row.message.clientMsgId, row]));
   const messages = useMemo(
     () => (space.messages[selected] ?? []).filter((message) => section !== "favorites" || message.favorite),
     [space.messages, selected, section],
   );
+  const uploadingMessages = section === "messages" ? [...videoUploadsByMessage.values()].flatMap(
+    row => messages.some(message => message.clientMsgId === row.message.clientMsgId) ? [] : [row.message],
+  ) : [];
+  const threadMessages = [...messages, ...uploadingMessages];
+  useEffect(() => {
+    for (const row of videoUploads.rows) {
+      if (space.messages[row.message.conversationId]?.some(message => !message.pending && message.clientMsgId === row.message.clientMsgId)) {
+        void videoUploads.forget(row).catch(() => {});
+      }
+    }
+  }, [space.messages, videoUploads.rows]);
+  useLayoutEffect(() => {
+    if (readingBottom.current && thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [selected, uploadingMessages.length]);
   const enabled = (name: string) => features[name] === true;
-  const canSend =
+  const canAttemptText =
     !globalStorageFailure.current &&
     !!conversation &&
     !conversation.readOnly &&
-    features.send_admission === true &&
-    !!conversation.sendAdmission;
+    features.send_admission === true;
+  const canSend = canAttemptText && !!conversation.sendAdmission;
   useEffect(() => {
     localStorage.setItem("jobsim.notifications", JSON.stringify(notify));
   }, [notify]);
+  useEffect(() => {
+    if (!previewKey) return;
+    const update = (event: StorageEvent) => {
+      if (event.key === previewKey || event.key === null) {
+        setPreviewPreference({ key: previewKey, enabled: pref<boolean>(previewKey, false) === true });
+      }
+    };
+    window.addEventListener("storage", update);
+    return () => window.removeEventListener("storage", update);
+  }, [previewKey]);
   useEffect(() => {
     const update = () =>
       setViewActive(
@@ -549,7 +801,7 @@ export default function App() {
   const markRead = () => {
     if (featureState.current.sync_self_state === true) return;
     if (
-      viewActive &&
+      threadActive &&
       section === "messages" &&
       selected &&
       readingBottom.current
@@ -567,7 +819,7 @@ export default function App() {
   };
   useEffect(() => {
     markRead();
-  }, [selected, section, viewActive]);
+  }, [selected, section, threadActive]);
 
   const invalidateSession = () => {
     liveSync.current?.dispose();
@@ -587,6 +839,8 @@ export default function App() {
     setEditing(null);
     setForwarding(null);
     setAnnouncementSource(null);
+    setAddingAccount(false);
+    setNotice("");
     setModal("signIn");
   };
   const report = (e: unknown) => {
@@ -601,7 +855,7 @@ export default function App() {
     }
     if (e instanceof ApiError && e.status === 401 && session) {
       invalidateSession();
-      setNotice(t("sessionExpired"));
+      setAuthNotice(t("sessionExpired"));
       return;
     }
     setNotice(
@@ -620,15 +874,20 @@ export default function App() {
     const required = (event: Event) => {
       const code = (event as CustomEvent<{ code: string }>).detail.code;
       invalidateSession();
-      setNotice(t(code === "AUTH_REFRESH_UNKNOWN" ? "authRefreshUnknown" : code === "AUTH_CONTEXT_CHANGED" ? "authContextChanged" : "sessionExpired"));
+      setAuthNotice(t(code === "AUTH_REFRESH_UNKNOWN" ? "authRefreshUnknown" : code === "AUTH_CONTEXT_CHANGED" ? "authContextChanged" : "sessionExpired"));
     };
     window.addEventListener("jobsim-auth-required", required);
     return () => window.removeEventListener("jobsim-auth-required", required);
   }, [t]);
   useEffect(() => {
     document.documentElement.lang = locale;
-    localStorage.setItem("jobsim.locale", JSON.stringify(locale));
-  }, [locale]);
+    localStorage.setItem("jobsim.locale", JSON.stringify(language));
+  }, [language, locale]);
+  useEffect(() => {
+    const update = () => setSystemLanguage(browserLanguage());
+    window.addEventListener("languagechange", update);
+    return () => window.removeEventListener("languagechange", update);
+  }, []);
   useEffect(() => {
     localStorage.setItem("jobsim.theme", JSON.stringify(theme));
     localStorage.setItem("jobsim.font", JSON.stringify(font));
@@ -642,20 +901,28 @@ export default function App() {
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, [theme, font, effectiveFont]);
+  useLayoutEffect(() => {
+    if (modal === "profile") {
+      const dialog = profileDialog.current;
+      if (dialog) dialog.scrollTop = 0;
+      dialog?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+    } else if (!modal) {
+      const opener = profileOpener.current;
+      profileOpener.current = null;
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    }
+  }, [modal]);
   useEffect(() => {
     authRequest.current = "";
     clearInitialProofs();
     setRequiresOTP(false);
     setPeopleQueried(false);
-    if (!modal) return;
+    if (!modal || modal === "profile") return;
     const previous = document.activeElement as HTMLElement | null;
     const id = requestAnimationFrame(() => {
       const dialog = document.querySelector(".modal");
-      if (dialog?.contains(document.activeElement)) return;
-      (
-        document.querySelector<HTMLElement>(".modal input") ??
-        document.querySelector<HTMLElement>(".modal button")
-      )?.focus();
+      if (!dialog || dialog.contains(document.activeElement)) return;
+      (dialog.querySelector<HTMLElement>("input") ?? dialog.querySelector<HTMLElement>("button"))?.focus();
     });
     return () => {
       cancelAnimationFrame(id);
@@ -708,24 +975,27 @@ export default function App() {
     globalMessages.current = { scope: key.split("|").slice(0, 4).join("|"), ids: globals };
     forwardProjectionGeneration.current++;
     setLive(requiresSync ? { ...stored, conversations: [], messages: {}, cursors: {}, profiles: {}, unread: {}, mentionUnread: {} } : stored);
+    discardAdminPrefill();
     setSession(s);
     setContacts([]);
     setRequests([]);
     setSelected(requiresSync ? "" : stored.conversations[0]?.id ?? "");
     setSection("messages");
     setMobileOpen(false);
-    if (requiresSync) setNotice(t("syncPreparing"));
     finishActivatedInitial(s.familyId);
   };
   const bootstrap = useCallback(() => withAuthLifecycle(async () => {
     try {
+      const bootstrapTimeout = adminDeploymentToken.current ? 12_000 : 3_000;
       const b = await api<{
         deploymentId: string;
         name: string;
         features: Record<string, boolean>;
         restoreEpoch: string;
-      }>("/bootstrap", {}, 3000);
+        registrationPasswordMinimum?: number;
+      }>("/bootstrap", {}, bootstrapTimeout);
       setDeployment(b.deploymentId);
+      setRegistrationPasswordMinimum(b.registrationPasswordMinimum === 4 ? 4 : 15);
       publishFeatures(b.features ?? {});
       setOnline(true);
       if (location.protocol === "https:" && /^[a-zA-Z0-9_-]{1,128}$/.test(b.deploymentId)) {
@@ -756,11 +1026,108 @@ export default function App() {
     }
   }).catch(report), [t]);
   useEffect(() => {
+    if (!productionSetupToken || !booted || !online || session || features.admin_totp_required === false) return;
+    let active = true;
+    void verifyProductionAdminSetup(productionSetupToken).then(() => {
+      if (active) setConfirmedProductionSetupToken(productionSetupToken);
+    }).catch(error => {
+      if (!active) return;
+      if (error instanceof ApiError && [403, 404].includes(error.status)) {
+        setProductionSetupToken(current => current === productionSetupToken ? "" : current);
+        setModal("signIn");
+      } else {
+        setNotice(t("connectionError"));
+      }
+    });
+    return () => { active = false; };
+  }, [productionSetupToken, booted, online, session, features.admin_totp_required, t]);
+  useLayoutEffect(() => {
+    if (!administrationEntry) return;
+    const prefix = "#jobsim-admin=";
+    const collect = () => {
+      const setup = "#jobsim-setup=";
+      if (!location.hash.startsWith(prefix) && !location.hash.startsWith(setup)) return;
+      const isSetup = location.hash.startsWith(setup);
+      const token = location.hash.slice((isSetup ? setup : prefix).length);
+      history.replaceState(history.state, "", location.pathname + location.search);
+      if (location.protocol === "https:" && /^[A-Za-z0-9_-]{43}$/.test(token)) {
+        if (isSetup) {
+          setConfirmedProductionSetupToken("");
+          setProductionSetupToken(token);
+          return;
+        }
+        adminDeploymentToken.current = token;
+        setAdminPrefillRevision((value) => value + 1);
+      }
+    };
+    collect();
+    window.addEventListener("hashchange", collect);
+    return () => window.removeEventListener("hashchange", collect);
+  }, [administrationEntry]);
+  useEffect(() => {
     void bootstrap();
   }, []);
   useEffect(() => {
+    if (!administrationEntry || !booted || !online) return;
+    const token = adminDeploymentToken.current;
+    adminDeploymentToken.current = "";
+    if (features.admin_totp_required !== false || session) return;
+    if (!token) {
+      if (directAdminPrefillRequested.current || adminPrefillCredentials.current || !canRequestDirectAdminPrefill()) return;
+      directAdminPrefillRequested.current = true;
+    }
+    const generation = modalGeneration.current;
+    const request = new AbortController();
+    adminPrefillRequest.current = request;
+    const timeout = window.setTimeout(() => request.abort(), 15000);
+    void (async () => {
+      try {
+        const response = await fetch("/api/admin/deployment-credentials", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-JobsIM-Client": "web" },
+          body: JSON.stringify(token ? { token } : {}),
+          credentials: "omit",
+          mode: "same-origin",
+          cache: "no-store",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          signal: request.signal,
+        });
+        if (!response.ok) return;
+        const result: { username?: unknown; password?: unknown } | null = await response.json();
+        if (request.signal.aborted
+          || typeof result?.username !== "string" || !/^[A-Za-z0-9_]{3,32}$/.test(result.username)
+          || typeof result.password !== "string" || result.password.length > 128
+          || (result.password.length < 15 && !/^[A-Za-z0-9_-]{6}$/.test(result.password))) return;
+        adminPrefillCredentials.current = { username: result.username, password: result.password };
+
+        const form = adminSignInForm.current;
+        if (!form) {
+          if (token && !modalValue.current && generation === modalGeneration.current) setModal("signIn");
+          return;
+        }
+        const draft = new FormData(form);
+        if (adminSignInEdited.current || draft.get("password") || draft.get("otp")) return;
+        const usernameInput = form.elements.namedItem("username");
+        if (usernameInput instanceof HTMLInputElement) usernameInput.value = result.username;
+        setAdminUsername(result.username);
+        setAdminPassword(result.password);
+      } catch {
+        // The sign-in form explains how to obtain a fresh handoff.
+      } finally {
+        if (adminPrefillRequest.current === request) adminPrefillRequest.current = null;
+        window.clearTimeout(timeout);
+      }
+    })();
+    return () => {
+      window.clearTimeout(timeout);
+      request.abort();
+    };
+  }, [administrationEntry, adminPrefillRevision, booted, online, session, setModal, features.admin_totp_required]);
+  useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (session && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (session && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" &&
+          !["switchAccount", "confirmSignOut", "signIn", "register", "recovery"].includes(modalValue.current)) {
         e.preventDefault();
         const search = document.querySelector<HTMLInputElement>(
           ".sidebar .search input",
@@ -791,6 +1158,7 @@ export default function App() {
   const performSync = async (signal: AbortSignal): Promise<SyncPullResult> => {
     if (!session || signal.aborted) return {};
     const current = changing.current;
+    const creationAtStart = creationRevision.current;
     const isActive = () => !signal.aborted && current === changing.current;
     const request: typeof api = (path, init, timeout) => api(path, { ...init, signal }, timeout);
     try {
@@ -801,6 +1169,7 @@ export default function App() {
         if (!isActive()) return {};
         publishFeatures(capabilities.features);
         capabilityChecked.current = Date.now();
+        setOnline(true);
       }
       const key = namespace.current;
       if (featureState.current.authoritative_sync === true) syncGuard.current = { ...syncGuard.current, namespace: key, required: true };
@@ -825,6 +1194,8 @@ export default function App() {
           throw new SyncProtocolError("SYNC_CAPABILITY_REQUIRED");
         }
         const wasReady = syncGuard.current.ready;
+        const originalDrafts = liveRef.current.drafts;
+        const originalMentions = liveRef.current.mentionDrafts;
         const result = await runDurableSync({
           namespace: key,
           binding: { scopeId: deployment, principalId: session.user.id, sourceContextId: "personal", deviceId: session.deviceId, restoreEpoch: session.restoreEpoch ?? "1" },
@@ -868,17 +1239,32 @@ export default function App() {
           for (const conversation of refreshed.conversations) {
             const muted = personalStateRecord(personalState, "conversation_view", conversation.id)?.mutedUntil;
             if (typeof muted === "string" && Date.parse(muted) > Date.now()) continue;
-            if (!(refreshed.messages[conversation.id] ?? []).some(row => !row.pending && !row.deleted && !row.contentUnavailable && row.senderId !== session.user.id && !known.has(row.id))) continue;
+            const latest = (refreshed.messages[conversation.id] ?? []).filter(row => !row.pending && !row.deleted && !row.contentUnavailable && row.senderId !== session.user.id && !known.has(row.id)).at(-1);
+            if (!latest) continue;
             try {
-              const notification = new Notification("JobsIM", { body: t("messages"), tag: conversation.id });
+              const notification = new Notification("JobsIM", { body: notificationBody(latest, previewsAllowed(), t("messages")), tag: conversation.id });
               notification.onclick = () => { notification.close(); if (isCurrent()) { window.focus(); openConversation(conversation); } };
             } catch { /* Notifications run only after durable synchronization and must not block it. */ }
           }
         }
         syncSnapshot.current = result.snapshotId;
         syncGuard.current.ready = true;
-        setNotice(value => value === t("syncPreparing") || value === t("syncRestricted") ? "" : value);
-        setLive(refreshed);
+        const concurrentCreations = [...createdConversations.current.values()].filter(
+          row => row.generation === current && row.revision > creationAtStart &&
+            !refreshed.conversations.some(conversation => conversation.id === row.conversation.id),
+        ).map(row => row.conversation);
+        const conversations = [...concurrentCreations, ...refreshed.conversations];
+        for (const [id, row] of createdConversations.current) {
+          if (row.generation !== current || row.revision <= creationAtStart) createdConversations.current.delete(id);
+        }
+        setNotice(value => value === t("syncRestricted") ? "" : value);
+        // A pull may have loaded its view before the user inserted an emoji or typed.
+        setLive(current => ({
+          ...refreshed,
+          conversations,
+          drafts: current.drafts === originalDrafts ? refreshed.drafts : current.drafts,
+          mentionDrafts: current.mentionDrafts === originalMentions ? refreshed.mentionDrafts : current.mentionDrafts,
+        }));
         const visible = new Map(Object.values(refreshed.messages).flat().map(row => [row.id, row]));
         const currentMessage = (row: Message | null) => {
           const fresh = row ? visible.get(row.id) : undefined;
@@ -889,8 +1275,8 @@ export default function App() {
         setForwarding(currentMessage);
         setAnnouncementSource(currentMessage);
         setReportTarget(target => target?.targetType === "message" && !currentMessage(visible.get(target.targetId) ?? null) ? null : target);
-        setSelected(previous => result.space.conversations.some(row => row.id === previous)
-          ? previous : result.space.conversations[0]?.id ?? "");
+        setSelected(previous => conversations.some(row => row.id === previous)
+          ? previous : conversations[0]?.id ?? "");
         setOnline(true);
         return {};
       }
@@ -970,24 +1356,17 @@ export default function App() {
               const acknowledged = await acknowledgeOriginalOutbox(key, session.user.id, proofs, isCurrent);
               if (!isActive()) return;
               const hadHistory = previous.split(":").at(-1) !== "0";
+              const latest = hadHistory && notifyRef.current ? incoming.filter(m => m.senderId !== session.user.id &&
+                !m.deleted && !m.contentUnavailable && !liveRef.current.messages[conversation.id]?.some(old => old.id === m.id)).at(-1) : undefined;
               if (
-                hadHistory &&
+                latest &&
                 document.visibilityState === "hidden" &&
                 "Notification" in window &&
-                Notification.permission === "granted" &&
-                notifyRef.current &&
-                incoming.some(
-                  (m) =>
-                    m.senderId !== session.user.id &&
-                    !m.deleted &&
-                    !liveRef.current.messages[conversation.id]?.some(
-                      (old) => old.id === m.id,
-                    ),
-                )
+                Notification.permission === "granted"
               ) {
                 try {
                   const notification = new Notification("JobsIM", {
-                    body: t("messages"),
+                    body: notificationBody(latest, previewsAllowed(), t("messages")),
                     tag: conversation.id,
                   });
                   notification.onclick = () => {
@@ -1180,7 +1559,8 @@ export default function App() {
       return {};
     } catch (e) {
       if (!isActive()) return {};
-      setOnline(false);
+      const answered = e instanceof ApiError && e.fromServer;
+      if (answered) setOnline(true);
       setLive((value) => ({
         ...value,
         messages: Object.fromEntries(
@@ -1197,22 +1577,29 @@ export default function App() {
       if (e instanceof ApiError && e.code === "RESTORE_EPOCH_CHANGED") {
         changing.current++;
         resetRequestContext();
-        setNotice(t("restoreChanged"));
+        setAddingAccount(false);
         setSession(null);
         setModal("signIn");
+        setAuthNotice(t("restoreChanged"));
         namespace.current = "";
       } else if (e instanceof ApiError && e.status === 401) {
         invalidateSession();
-        setNotice(t("sessionExpired"));
+        setAuthNotice(t("sessionExpired"));
       } else if (e instanceof ApiError && e.code === "STORE_GENERATION_CHANGED") {
         invalidateSession();
-        setNotice(t("syncStoreChanged"));
-      } else if (e instanceof SyncProtocolError) {
-        setNotice(t("syncRestricted"));
+        setAuthNotice(t("syncStoreChanged"));
       }
       if (e instanceof ApiError) {
         if (e.status === 401 || (e.status === 403 && syncGuard.current.required) || ["RESTORE_EPOCH_CHANGED", "STORE_GENERATION_CHANGED", "AUTH_CONTEXT_CHANGED", "AUTH_REFRESH_UNKNOWN", "PASSWORD_CHANGE_RESULT_UNKNOWN", "ACCOUNT_DELETION_RESULT_UNKNOWN"].includes(e.code)) return { blocked: true };
-        if (e.status === 429 || (e.status === 503 && e.retryAfterMs !== undefined)) return { retryAfterMs: e.retryAfterMs ?? 3_000 };
+      }
+      if (!answered) {
+        const checkedRevision = connectionRevision.current;
+        const reachable = await gatewayReachable(signal);
+        if (!isActive()) return {};
+        if (checkedRevision === connectionRevision.current) setOnline(reachable);
+      }
+      if (e instanceof ApiError && (e.status === 429 || (e.status === 503 && e.retryAfterMs !== undefined))) {
+        return { retryAfterMs: e.retryAfterMs ?? 3_000 };
       }
       return {};
     }
@@ -1261,30 +1648,125 @@ export default function App() {
       window.removeEventListener("online", transport.online);
     };
   }, [session, deployment]);
-  const refreshContacts = useCallback(async () => {
+  const contactRefreshRevision = useRef(0);
+  const resolvingFriendPage = useRef(false);
+  const refreshContacts = useCallback(async (quiet = false) => {
+    const revision = ++contactRefreshRevision.current;
     if (!session) return;
     const generation = changing.current;
     try {
       const result = await api<{ items: User[]; requests: any[] }>("/contacts");
-      if (generation !== changing.current) return;
+      if (generation !== changing.current || revision !== contactRefreshRevision.current) return;
       setContacts(result.items ?? []);
-      setRequests(
-        (result.requests ?? []).filter(
+      const pending = (result.requests ?? []).filter(
           (request) =>
             request.state === "pending" &&
             request.recipientId === session.user.id,
-        ),
-      );
+        );
+      setRequests(pending);
+      if (resolvingFriendPage.current && !pending.length && modalValue.current === "friendRequests") setModal("");
+      resolvingFriendPage.current = false;
     } catch (error) {
-      if (generation === changing.current) report(error);
+      if (!quiet && generation === changing.current) report(error);
     }
   }, [session]);
   useEffect(() => {
-    void refreshContacts();
-    if (section !== "contacts") return;
-    const timer = setInterval(() => void refreshContacts(), 5000);
+    void refreshContacts(section !== "contacts");
+    if (!session) return;
+    const update = () => { if (!document.hidden) void refreshContacts(true); };
+    const timer = setInterval(update, 5000);
     return () => clearInterval(timer);
   }, [section, refreshContacts]);
+  const contactGroupScope = session && namespace.current ? namespace.current + "|" + session.familyId : "";
+  useEffect(() => {
+    if (!contactGroupScope || section !== "contacts" || features.groups !== true) return;
+    const controller = new AbortController(), snapshot = authSnapshot();
+    const current = () => !controller.signal.aborted && authSnapshotCurrent(snapshot);
+    let refreshing = false;
+    const refresh = async () => {
+      if (refreshing || !current()) return;
+      refreshing = true;
+      const before = creationRevision.current;
+      try {
+        const groups = new Map<string, Conversation>();
+        let after = "";
+        do {
+          const page: { items: Conversation[]; nextCursor?: string } = await api(
+            "/conversations/groups?limit=100" + (after ? "&after=" + encodeURIComponent(after) : ""),
+            { signal: controller.signal },
+          );
+          if (!current()) return;
+          for (const group of page.items ?? []) {
+            if (group.kind === "group" && group.state !== "dissolved") groups.set(group.id, group);
+          }
+          const next = page.nextCursor ?? "";
+          if (next && next <= after) throw Error("GROUP_DIRECTORY_CURSOR_INVALID");
+          after = next;
+        } while (after);
+        for (const [id, group] of confirmedContactGroups.current) {
+          if (group.scope !== contactGroupScope || group.revision <= before) confirmedContactGroups.current.delete(id);
+          else if (!groups.has(id)) groups.set(id, group.conversation);
+        }
+        setContactGroupDirectory({ scope: contactGroupScope, items: [...groups.values()] });
+      } catch (error) {
+        if (current() && error instanceof ApiError && error.status === 404) setContactGroupDirectory(undefined);
+      } finally {
+        refreshing = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => { if (!document.hidden) void refresh(); }, 5000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [contactGroupScope, section, features.groups]);
+  const sendContactRequest = async (userId: string) => {
+    const key = namespace.current;
+    const generation = changing.current;
+    const purpose = "contact-request|" + userId;
+    const flight = "jobsim-contact-request|" + key + "|" + userId;
+    const isCurrent = () => generation === changing.current && key === namespace.current;
+    if (!session || !key || contactRequestsInFlight.current.has(flight)) return;
+    contactRequestsInFlight.current.add(flight);
+    const submit = async () => {
+      if (!isCurrent()) return;
+      let intent = await loadIntent<{ requestId: string }>(key, purpose);
+      if (!isCurrent()) return;
+      if (!intent) {
+        intent = { requestId: uid() };
+        await saveIntent(key, purpose, intent);
+      }
+      if (!isCurrent()) return;
+      let result: { state: string };
+      try {
+        result = await api<{ state: string }>("/contacts/requests", json("POST", { userId, requestId: intent.requestId }));
+      } catch (error) {
+        if (!isCurrent()) return;
+        const label = error instanceof ApiError && error.fromServer
+          ? contactRequestErrorLabels.get(error.code)
+          : undefined;
+        if (error instanceof ApiError && error.fromServer && (label || [400, 403, 404, 409, 413, 415, 422].includes(error.status))) {
+          await clearIntent(key, purpose, intent.requestId);
+          if (!isCurrent()) return;
+          if (label) setNotice(t(label));
+          else report(error);
+        } else if (error instanceof ApiError && error.status === 401) {
+          report(error);
+        } else {
+          setNotice(t("unknownResult"));
+        }
+        return;
+      }
+      await clearIntent(key, purpose, intent.requestId);
+      if (isCurrent()) setNotice(t(result?.state === "accepted" ? "contactRequestAlreadyFriend" : "requestSent"));
+    };
+    try {
+      if (navigator.locks) await navigator.locks.request(flight, submit);
+      else await submit();
+    } catch (error) {
+      if (isCurrent()) report(error);
+    } finally {
+      contactRequestsInFlight.current.delete(flight);
+    }
+  };
   const resolveRequest = async (requestId: string, accept: boolean) => {
     const generation = changing.current;
     try {
@@ -1297,6 +1779,9 @@ export default function App() {
       );
       if (generation !== changing.current) return;
       setNotice(t("saved"));
+      ++contactRefreshRevision.current;
+      setRequests(previous => previous.filter(row => row.id !== requestId));
+      resolvingFriendPage.current = modalValue.current === "friendRequests";
       await refreshContacts();
     } catch (error) {
       if (generation === changing.current) report(error);
@@ -1305,6 +1790,9 @@ export default function App() {
   useEffect(() => {
     setReply(null);
     setEditing(null);
+    setMentionToken(null);
+    setRecalling(null);
+    setSharePosition(null);
     setMore("");
     setDetails(false);
     setMembers([]);
@@ -1336,6 +1824,19 @@ export default function App() {
     const count = unseenThread.current.size;
     setThreadNotice(previous => previous.owner === threadOwner && previous.count === count ? previous : { owner: threadOwner, count });
   }, [messages, mobileOpen, section, threadOwner]);
+  useLayoutEffect(() => {
+    const box = thread.current;
+    if (!box || !threadActive || typeof ResizeObserver === "undefined") return;
+    let height = box.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (height === box.clientHeight) return;
+      height = box.clientHeight;
+      if (readingBottom.current) box.scrollTop = box.scrollHeight;
+      else if (threadAnchor.current) restoreThreadAnchor(box, threadAnchor.current);
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [threadActive, threadOwner]);
   const jumpToLatest = () => {
     const box = thread.current;
     if (!box) return;
@@ -1350,8 +1851,38 @@ export default function App() {
   };
   const updateDraft = (value: string) => {
     localDraftRevision.current++;
-    setLive((s) => ({ ...s, drafts: { ...s.drafts, [selected]: value } }));
+    setLive(s => {
+      const previous = s.drafts[selected] ?? "";
+      const mentions = s.mentionDrafts?.[selected];
+      const drafts = { ...s.drafts, [selected]: value };
+      if (!mentions) return { ...s, drafts };
+      const removed = (label: string) => containsInlineMention(previous, label) && !containsInlineMention(value, label);
+      const userIds = mentions.userIds.filter(id => {
+        const username = members.find(member => member.id === id)?.username ?? s.profiles?.[id]?.username;
+        return !username || !removed(username);
+      });
+      return { ...s, drafts, mentionDrafts: { ...s.mentionDrafts, [selected]: {
+        userIds, all: mentions.all && !removed(t("mentionAll")),
+      } } };
+    });
   };
+  const readCountVersions = useMemo(() => {
+    const versions: Record<string, string> = {};
+    const readStates = new Map(Object.entries(personal.records)
+      .filter(([key]) => key.startsWith("read_state|"))
+      .map(([, row]) => [row.conversationId, row.version]));
+    for (const conversation of space.conversations) {
+      const { id } = conversation;
+      const history = space.messages[id] ?? [];
+      let index = history.length - 1;
+      while (index >= 0 && history[index].pending) index--;
+      const last = history[index];
+      const unread = space.unread?.[id];
+      versions[id] = JSON.stringify([conversation.membershipGeneration, conversation.cursor,
+        last?.id, last?.version, readStates.get(id), unread?.length, unread?.at(-1)]);
+    }
+    return versions;
+  }, [space.conversations, space.messages, space.unread, personal.records]);
   const captureSelfActions = () => {
     if (!session || !namespace.current || !syncGuard.current.ready || features.sync_self_state !== true) throw new SyncProtocolError("SYNC_SELF_STATE_UNAVAILABLE");
     const auth = authSnapshot().auth;
@@ -1485,20 +2016,44 @@ export default function App() {
           }
         }
         const count = await actions.get("read", conversationId);
-        if (alive && actions.context.isCurrent()) setReadCounts(previous => ({ namespace: actions.context.namespace, counts: { ...(previous.namespace === actions.context.namespace ? previous.counts : {}), [conversationId]: { count: count.unreadCount!, watermark: count.countSourceWatermark!, localRevision: live.syncRevision } } }));
+        if (alive && actions.context.isCurrent()) setReadCounts(previous => ({ namespace: actions.context.namespace, counts: { ...(previous.namespace === actions.context.namespace ? previous.counts : {}), [conversationId]: { count: count.unreadCount!, watermark: count.countSourceWatermark!, localRevision: readCountVersions[conversationId] } } }));
       } catch {
         if (alive && actions.context.isCurrent()) setReadCounts(previous => ({ namespace: actions.context.namespace, counts: Object.fromEntries(Object.entries(previous.namespace === actions.context.namespace ? previous.counts : {}).filter(([id]) => id !== conversationId)) }));
       } finally { observationBusy.current = false; }
     }, 300);
     return () => { alive = false; clearTimeout(timer); };
   }, [session, viewActive, modal, details, mobileOpen, section, selected, features.sync_self_state, conversation?.membershipGeneration, messages.length, live.syncRevision, visibleRevision]);
-  const writeMessage = async (m: Message, generation = changing.current) => {
+  const countRefreshKey = JSON.stringify(readCountVersions);
+  useEffect(() => {
+    if (!session || !compact || !features.sync_self_state || !syncGuard.current.ready || !viewActive) return;
+    const actions = captureSelfActions();
+    let active = true;
+    const missing = Object.entries(readCountVersions).filter(([id, version]) =>
+      readCounts.namespace !== actions.context.namespace || readCounts.counts[id]?.localRevision !== version);
+    async function refreshCounts() {
+      for (let offset = 0; active && offset < missing.length; offset += 4) {
+        const batch = await Promise.all(missing.slice(offset, offset + 4).map(async ([id, version]) => {
+          try {
+            const result = await actions.get("read", id);
+            return [id, { count: result.unreadCount!, watermark: result.countSourceWatermark!, localRevision: version }] as const;
+          } catch { return undefined; }
+        }));
+        if (!active || !actions.context.isCurrent()) return;
+        const updates = batch.filter(value => value !== undefined);
+        if (updates.length) setReadCounts(previous => ({ namespace: actions.context.namespace,
+          counts: { ...(previous.namespace === actions.context.namespace ? previous.counts : {}), ...Object.fromEntries(updates) } }));
+      }
+    }
+    void refreshCounts();
+    return () => { active = false; };
+  }, [session, compact, viewActive, online, features.sync_self_state, countRefreshKey]);
+  const writeMessage = async (m: Message, generation = changing.current, mode: "send" | "retry" | "check" = "send") => {
     const originalFamily = m.originFamilyId;
     const sendCurrent = () => generation === changing.current && (!originalFamily || authSnapshot().auth?.familyId === originalFamily);
     if (!sendCurrent() || !session || m.frozen) return;
     if (globalStorageFailure.current) { setNotice(t("syncRestricted")); return; }
     if (syncGuard.current.required && !syncGuard.current.ready) {
-      setNotice(t("syncPreparing"));
+      setNotice(t("syncRestricted"));
       return;
     }
     if ((m.restoreEpoch ?? "1") !== (session.restoreEpoch ?? "1")) {
@@ -1508,6 +2063,7 @@ export default function App() {
     try {
       const support = await api<{
         deploymentId: string;
+        restoreEpoch?: string;
         features: Record<string, boolean>;
       }>("/bootstrap");
       if (!sendCurrent()) return;
@@ -1515,8 +2071,15 @@ export default function App() {
         setNotice(t("notSupported"));
         return;
       }
+      if (support.restoreEpoch && support.restoreEpoch !== (session.restoreEpoch ?? "1")) {
+        invalidateSession();
+        setAuthNotice(t("restoreChanged"));
+        return;
+      }
       const key = namespace.current;
-      const original = await prepareOutboxAttempt(key, m.clientMsgId);
+      const original = mode === "check"
+        ? (await loadSpace(key)).outbox.find(row => row.clientMsgId === m.clientMsgId)
+        : await prepareOutboxAttempt(key, m.clientMsgId);
       if (
         !original ||
         !sendCurrent() ||
@@ -1524,24 +2087,30 @@ export default function App() {
       )
         return;
       m = original;
-      setLive((value) => ({
-        ...value,
-        outbox: value.outbox.map((message) =>
-          message.clientMsgId === m.clientMsgId
-            ? { ...message, sendAttempted: true }
-            : message,
-        ),
-      }));
+      if (mode !== "check") {
+        setLive((value) => ({
+          ...value,
+          outbox: value.outbox.map((message) =>
+            message.clientMsgId === m.clientMsgId
+              ? { ...message, sendAttempted: true }
+              : message,
+          ),
+        }));
+      }
       const payload = messagePayload(m);
       let result: Message | undefined;
-      if (m.sendAttempted) {
+      if (m.sendAttempted || mode !== "send") {
         try {
           result = await api<Message>(
             `/conversations/${m.conversationId}/message-results`,
             json("POST", payload),
           );
         } catch (error) {
-          if (!(error instanceof ApiError && error.status === 404)) throw error;
+          if (!(error instanceof ApiError && error.status === 404 && error.code === "MESSAGE_RESULT_NOT_FOUND")) throw error;
+          if (mode === "check") {
+            setNotice(t("originalMessageAbsent"));
+            return;
+          }
         }
       }
       if (!sendCurrent()) return;
@@ -1598,10 +2167,10 @@ export default function App() {
     } catch (error) {
       if (!sendCurrent()) return;
       if (error instanceof ApiError) {
-        setOnline(true);
+        if (error.fromServer) setOnline(true);
         if (error.code === "RESTORE_EPOCH_CHANGED") {
           invalidateSession();
-          setNotice(t("restoreChanged"));
+          setAuthNotice(t("restoreChanged"));
         } else if (
           [
             "SEND_ADMISSION_CHANGED",
@@ -1615,9 +2184,10 @@ export default function App() {
             "INVALID_FORWARD",
             "FORWARD_PROTOCOL_REQUIRED",
             "FORWARD_DEPTH_LIMIT",
-          ].includes(error.code) ||
-          (m.type === "forward" &&
-            ["NOT_A_MEMBER", "HISTORY_NOT_ALLOWED"].includes(error.code))
+            "NOT_A_MEMBER",
+            "HISTORY_NOT_ALLOWED",
+            "MEMBERSHIP_CHANGED",
+          ].includes(error.code)
         ) {
           const key = namespace.current;
           await freezeOutboxMessage(key, m.clientMsgId, error.code);
@@ -1642,96 +2212,92 @@ export default function App() {
           }));
           setNotice(t("sendAdmissionChanged"));
           void sync();
+          return "denied" as const;
         } else report(error);
       } else {
-        setOnline(false);
         setNotice(t("unknownResult"));
       }
     }
   };
-  const send = async (
-    e?: FormEvent,
-    attachmentId?: string,
-    type = "text",
-    text?: string,
-    onQueued?: () => void,
-  ) => {
-    e?.preventDefault();
-    if (conversation?.readOnly) {
-      setNotice(t("readOnlyConversation"));
-      return;
-    }
-    if (!conversation || !me || busy || (!draft.trim() && !attachmentId))
-      return;
-    if (!conversation.sendAdmission) {
-      setNotice(t("sendPermissionUnavailable"));
-      void sync();
-      return;
-    }
-    if (editing) {
-      try {
-        await api(
-          "/messages/" + editing.id,
-          json("PATCH", {
-            text: draft,
-            expectedVersion: editing.version,
-            requestId: uid(),
-          }),
-        );
-        setEditing(null);
-        updateDraft("");
-        void sync();
-      } catch (e) {
-        report(e);
-      }
-      return;
-    }
-    const now = new Date().toISOString();
-    const m: Message = {
-      id: uid(),
-      conversationId: selected,
-      senderId: me.id,
-      clientMsgId: uid(),
-      type,
-      text: text ?? draft,
-      attachmentId,
-      replyToId: reply?.id,
-      createdAt: now,
-      updatedAt: now,
-      version: "1",
-      sequence: String(Date.now()),
-      deleted: false,
-      reactions: [],
-      pinned: false,
-      favorite: false,
-      pending: true,
-      restoreEpoch: session?.restoreEpoch ?? "1",
-      sendAdmission: conversation.sendAdmission,
-      mentionedUserIds: mentionDraft.userIds.length
-        ? [...mentionDraft.userIds]
-        : undefined,
-      mentionAll: mentionDraft.all || undefined,
-    };
-    if (sending.current) return;
+  const send = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!canAttemptText || !conversation || !me || busy || !draft.trim() || sending.current) return;
+    const generation = changing.current, key = namespace.current, snapshot = authSnapshot();
+    const current = () => generation === changing.current && key === namespace.current &&
+      selected === currentSelection.current && authSnapshotCurrent(snapshot);
+    const revision = localDraftRevision.current;
     sending.current = true;
-    const generation = changing.current;
-    const latest = liveRef.current;
-    const next = {
-      ...latest,
-      drafts: { ...latest.drafts, [selected]: "" },
-      mentionDrafts: {
-        ...latest.mentionDrafts,
-        [selected]: { userIds: [], all: false },
-      },
-      outbox: [...latest.outbox, m],
-      messages: {
-        ...latest.messages,
-        [selected]: [...(latest.messages[selected] ?? []), m],
-      },
-    };
     try {
-      await queueMessage(namespace.current, next, m);
-      onQueued?.();
+      let admission = conversation.sendAdmission;
+      if (!admission) {
+        const detail = await api<Conversation>("/conversations/" + encodeURIComponent(selected));
+        if (!current() || revision !== localDraftRevision.current) return;
+        if (detail.id !== selected || detail.readOnly || !detail.sendAdmission ||
+            (conversation.membershipGeneration && conversation.membershipGeneration !== detail.membershipGeneration)) {
+          setNotice(t("sendPermissionUnavailable"));
+          return;
+        }
+        admission = detail.sendAdmission;
+      }
+      if (editing) {
+        try {
+          await api(
+            "/messages/" + editing.id,
+            json("PATCH", {
+              text: draft,
+              expectedVersion: editing.version,
+              requestId: uid(),
+            }),
+          );
+          if (!current() || revision !== localDraftRevision.current) return;
+          setEditing(null);
+          updateDraft("");
+          void sync();
+        } catch (e) {
+          if (current()) report(e);
+        }
+        return;
+      }
+      const now = new Date().toISOString();
+      const m: Message = {
+        id: uid(),
+        conversationId: selected,
+        senderId: me.id,
+        clientMsgId: uid(),
+        type: "text",
+        text: draft,
+        replyToId: reply?.id,
+        createdAt: now,
+        updatedAt: now,
+        version: "1",
+        sequence: String(Date.now()),
+        deleted: false,
+        reactions: [],
+        pinned: false,
+        favorite: false,
+        pending: true,
+        restoreEpoch: session?.restoreEpoch ?? "1",
+        sendAdmission: admission,
+        mentionedUserIds: mentionDraft.userIds.length
+          ? [...mentionDraft.userIds]
+          : undefined,
+        mentionAll: mentionDraft.all || undefined,
+      };
+      const latest = liveRef.current;
+      const next = {
+        ...latest,
+        drafts: { ...latest.drafts, [selected]: "" },
+        mentionDrafts: {
+          ...latest.mentionDrafts,
+          [selected]: { userIds: [], all: false },
+        },
+        outbox: [...latest.outbox, m],
+        messages: {
+          ...latest.messages,
+          [selected]: [...(latest.messages[selected] ?? []), m],
+        },
+      };
+      await queueMessage(key, next, m);
       if (generation !== changing.current) return;
       setReply((current) => (current?.id === m.replyToId ? null : current));
       setLive((current) => ({
@@ -1766,9 +2332,78 @@ export default function App() {
           ],
         },
       }));
-      await writeMessage(m, generation);
-    } catch {
-      setNotice(t("failure"));
+      if (await writeMessage(m, generation) === "denied" && generation === changing.current && key === namespace.current && revision === localDraftRevision.current) {
+        setLive(space => space.drafts[selected] ? space : {
+          ...space, drafts: {...space.drafts, [selected]: draft},
+          mentionDrafts: {...space.mentionDrafts, [selected]: mentionDraft},
+        });
+      }
+    } catch (error) {
+      if (current()) {
+        if (error instanceof ApiError && [403, 404].includes(error.status)) setNotice(t("sendPermissionUnavailable"));
+        else report(error);
+      }
+    } finally {
+      sending.current = false;
+    }
+  };
+  const requestPosition = () => {
+    if (!navigator.geolocation || !canAttemptText || editing || locationBusy) return;
+    const conversationId = selected, generation = changing.current;
+    const isCurrent = () => generation === changing.current && conversationId === currentSelection.current;
+    setLocationBusy(true);
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      setLocationBusy(false);
+      if (!isCurrent()) return;
+      const position = coords.latitude.toFixed(5) + "," + coords.longitude.toFixed(5);
+      setSharePosition({ link: "https://maps.apple.com/?ll=" + position, conversationId, generation });
+      setModal("shareLocation");
+    }, () => {
+      setLocationBusy(false);
+      if (isCurrent()) setNotice(t("contentUnavailable"));
+    }, { timeout: 10000, maximumAge: 0 });
+  };
+  const sendPosition = async () => {
+    if (!sharePosition || !me || !conversation || !canAttemptText || sending.current) return;
+    const { conversationId, generation, link } = sharePosition;
+    const key = namespace.current, snapshot = authSnapshot();
+    const isCurrent = () => generation === changing.current && key === namespace.current &&
+      conversationId === currentSelection.current && authSnapshotCurrent(snapshot);
+    if (!isCurrent()) return;
+    sending.current = true;
+    try {
+      let admission = conversation.sendAdmission;
+      if (!admission) {
+        const detail = await api<Conversation>("/conversations/" + encodeURIComponent(conversationId));
+        if (!isCurrent()) return;
+        if (detail.id !== conversationId || detail.readOnly || !detail.sendAdmission ||
+            (conversation.membershipGeneration && conversation.membershipGeneration !== detail.membershipGeneration)) {
+          setNotice(t("sendPermissionUnavailable"));
+          return;
+        }
+        admission = detail.sendAdmission;
+      }
+      const now = new Date().toISOString(), id = uid(), latest = liveRef.current;
+      const message: Message = {
+        id, clientMsgId: id, conversationId, senderId: me.id, type: "text", text: link,
+        createdAt: now, updatedAt: now, sequence: String(Date.now()), version: "1",
+        deleted: false, reactions: [], pinned: false, favorite: false, pending: true,
+        restoreEpoch: session?.restoreEpoch ?? "1", sendAdmission: admission,
+      };
+      const queued = (state: Space) => ({
+        ...state,
+        outbox: [...state.outbox, message],
+        messages: { ...state.messages, [conversationId]: [...(state.messages[conversationId] ?? []), message] },
+      });
+      await queueMessage(key, queued(latest), message);
+      if (!isCurrent()) return;
+      readingBottom.current = true;
+      setLive(queued);
+      setSharePosition(null);
+      setModal("");
+      await writeMessage(message, generation);
+    } catch (error) {
+      if (isCurrent()) report(error);
     } finally {
       sending.current = false;
     }
@@ -1785,7 +2420,7 @@ export default function App() {
       setLive(previous => ({ ...previous, messages: { ...previous.messages, [message.conversationId]: (previous.messages[message.conversationId] ?? []).map(row => row.id === message.id && BigInt(row.version) <= BigInt(fresh.version) && !(row.deleted && !fresh.deleted) ? fresh : row) } }));
     } catch (error) { if (isCurrent()) report(error); }
   };
-  const mutate = async (m: Message, action: string, value?: string) => {
+  const mutate = async (m: Message, action: string, value?: string, confirmedRecall = false) => {
     if (action === "announce") {
       setAnnouncementSource(m);
       setMore("");
@@ -1887,7 +2522,18 @@ export default function App() {
       setNotice(t("copied"));
       return;
     }
-    if (action === "recall" && !confirm(t("confirmRecall"))) return;
+    if (action === "recall") {
+      if (!confirmedRecall) {
+        setRecalling(m);
+        setMore("");
+        setModal("recall");
+        return;
+      }
+      const current = liveRef.current.messages[m.conversationId]?.find(message => message.id === m.id);
+      if (!current || current.deleted || current.senderId !== me?.id || !recallRemaining(current.createdAt)) return;
+      setRecalling(null);
+      setModal("");
+    }
     try {
       const base = "/messages/" + m.id;
       await api(
@@ -1957,7 +2603,9 @@ export default function App() {
     const generation = changing.current, key = namespace.current, selection = selected, snapshot = authSnapshot();
     const isCurrent = () => generation === changing.current && key === namespace.current && currentSelection.current === selection && recordingCurrent() && (!session?.familyId || authSnapshotCurrent(snapshot));
     if (!isCurrent() || !canSend || editing || busy) return false;
-    if (file.size > 64 * 1024 * 1024) {
+    const video = file.type.startsWith("video/") ||
+      (!file.type || file.type === "application/octet-stream") && /\.(?:mp4|m4v|mov|webm|ogv)$/i.test(file.name);
+    if (!video && file.size > 64 * 1024 * 1024) {
       setNotice(t("attachmentLimit"));
       return false;
     }
@@ -1965,7 +2613,28 @@ export default function App() {
     if (!context || !conversation || !me || !conversation.sendAdmission) return false;
     setBusy(true);
     try {
-      const now = new Date().toISOString(), message: Message = { id: uid(), clientMsgId: uid(), conversationId: selected, senderId: me.id, type: file.type.startsWith("image/") ? "image" : file.type.startsWith("audio/") ? "audio" : file.type.startsWith("video/") ? "video" : "file", text: file.name, createdAt: now, updatedAt: now, version: "1", sequence: "0", deleted: false, reactions: [], pinned: false, favorite: false, pending: true, restoreEpoch: context.identity.restoreEpoch, sendAdmission: conversation.sendAdmission, replyToId: reply?.id, mentionedUserIds: [...mentionDraft.userIds], mentionAll: mentionDraft.all || undefined };
+      const now = new Date().toISOString(), message: Message = { id: uid(), clientMsgId: uid(), conversationId: selected, senderId: me.id, type: video ? "video" : file.type.startsWith("image/") ? "image" : file.type.startsWith("audio/") ? "audio" : "file", text: file.name.normalize("NFC"), createdAt: now, updatedAt: now, version: "1", sequence: "0", deleted: false, reactions: [], pinned: false, favorite: false, pending: true, restoreEpoch: context.identity.restoreEpoch, sendAdmission: conversation.sendAdmission, replyToId: reply?.id, mentionedUserIds: [...mentionDraft.userIds], mentionAll: mentionDraft.all || undefined };
+      if (video) {
+        readingBottom.current = true;
+        return await videoUploads.begin(file, { ...message, originFamilyId: context.identity.familyId }, async uploaded => {
+          const current = () => generation === changing.current && key === namespace.current &&
+            authSnapshotCurrent(snapshot) && featureState.current.media === true;
+          if (!current()) throw Error("VIDEO_UPLOAD_CONTEXT_CHANGED");
+          const queued = (value: Space) => ({
+            ...value,
+            outbox: [...value.outbox.filter(row => row.clientMsgId !== uploaded.clientMsgId), uploaded],
+            messages: {
+              ...value.messages,
+              [uploaded.conversationId]: [...(value.messages[uploaded.conversationId] ?? [])
+                .filter(row => row.clientMsgId !== uploaded.clientMsgId), uploaded],
+            },
+          });
+          await queueMessage(key, queued(liveRef.current), uploaded);
+          if (!current()) return;
+          setLive(queued);
+          await writeMessage(uploaded, generation);
+        }, reply ? reply.contentVersion ?? reply.version : undefined);
+      }
       const preparation = new AttachmentSendActions({ ...context, isCurrent: () => context.isCurrent() && recordingCurrent() });
       const entry = await preparation.prepare(file, message, reply ? reply.contentVersion ?? reply.version : undefined);
       if (!context.isCurrent()) return true;
@@ -1988,6 +2657,7 @@ export default function App() {
       mentionUnread: { ...value.mentionUnread, [c.id]: [] },
     }));
     setSelected(c.id);
+    settingsNavigation.navigate(null);
     setSection("messages");
     setMobileOpen(true);
   };
@@ -1996,19 +2666,49 @@ export default function App() {
     kind = "direct",
     title = "",
   ) => {
+    const generation = changing.current, key = namespace.current;
+    const selectedMembers = [...new Set(ids)];
+    if (!key || creatingConversation.current || kind === "group" && selectedMembers.length < 2) return;
+    const isCurrent = () => generation === changing.current && key === namespace.current;
+    creatingConversation.current = true;
+    const purpose = JSON.stringify(["create-conversation", kind, title, [...selectedMembers].sort()]);
+    let intent: { requestId: string } | undefined;
     try {
+      intent = await loadIntent<{ requestId: string }>(key, purpose) ?? { requestId: uid() };
+      if (!isCurrent()) return;
+      await saveIntent(key, purpose, intent);
+      if (!isCurrent()) return;
       const c = await api<Conversation>(
         "/conversations",
-        json("POST", { kind, title, memberIds: ids, requestId: uid() }),
+        json("POST", { kind, title, memberIds: selectedMembers, requestId: intent.requestId,
+          contactSelection: kind === "group" || undefined }),
       );
+      if (!isCurrent()) return;
+      const revision = ++creationRevision.current;
+      createdConversations.current.set(c.id, { generation, revision, conversation: c });
+      if (kind === "group") {
+        confirmedContactGroups.current.set(c.id, { revision, conversation: c, scope: contactGroupScope });
+        setContactGroupDirectory(directory => directory?.scope === contactGroupScope
+          ? { ...directory, items: [c, ...directory.items.filter(group => group.id !== c.id)] }
+          : directory);
+      }
       setLive((s) => ({
         ...s,
         conversations: [c, ...s.conversations.filter((x) => x.id !== c.id)],
       }));
       openConversation(c);
+      setPick([]);
       setModal("");
+      await clearIntent(key, purpose, intent.requestId);
+      if (isCurrent()) void sync();
     } catch (e) {
-      report(e);
+      if (!isCurrent()) return;
+      if (intent && e instanceof ApiError && e.fromServer && [400, 403, 404, 409, 422].includes(e.status)) {
+        await clearIntent(key, purpose, intent.requestId);
+      }
+      if (isCurrent()) report(e);
+    } finally {
+      creatingConversation.current = false;
     }
   };
   const findPeople = async (value: string) => {
@@ -2039,6 +2739,33 @@ export default function App() {
     } catch (error) {
       if (generation === changing.current) report(error);
     }
+  };
+  const updateInlineMention = (value: string, caret: number) => {
+    const token = conversation?.kind === "group" && features.mentions === true && canAttemptText
+      ? inlineMentionAt(value, caret) : null;
+    if (token && !mentionToken && !members.length) void refreshMembers();
+    setMentionToken(token);
+  };
+  const selectInlineMention = (member?: User) => {
+    if (!mentionToken) return;
+    const label = member ? member.username : t("mentionAll");
+    const replacement = "@" + label + " ";
+    const value = draft.slice(0, mentionToken.start) + replacement + draft.slice(mentionToken.end);
+    const cursor = mentionToken.start + replacement.length;
+    localDraftRevision.current++;
+    setLive(space => ({
+      ...space,
+      drafts: { ...space.drafts, [selected]: value },
+      mentionDrafts: { ...space.mentionDrafts, [selected]: {
+        userIds: member ? [...new Set([...mentionDraft.userIds, member.id])] : mentionDraft.userIds,
+        all: !member || mentionDraft.all,
+      } },
+    }));
+    setMentionToken(null);
+    requestAnimationFrame(() => {
+      composer.current?.focus();
+      composer.current?.setSelectionRange(cursor, cursor);
+    });
   };
   const showMembers = async () => {
     setDetails((value) => !value);
@@ -2167,22 +2894,44 @@ export default function App() {
     liveRef.current = next;
     setLive(next);
   };
-  const auth = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const auth = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    return submitAuthForm(new FormData(event.currentTarget), modal);
+  };
+  const submitAuthForm = async (data: FormData, flow: string) => {
+    if (accountAction.current) return;
+    if (administrationEntry && flow === "signIn" && features.admin_totp_required === false && !window.isSecureContext) {
+      setAuthNotice(debugAdminPrefillHelp[locale] ?? debugAdminPrefillHelp.en);
+      return;
+    }
+    if (addingAccount) {
+      accountAction.current = true;
+      setAccountActionBusy(true);
+    }
     setBusy(true);
-    setNotice("");
-    const data = new FormData(e.currentTarget);
+    setAuthNotice("");
     const requestId = authRequest.current || (authRequest.current = uid());
     const username = String(data.get("username") ?? "").trim();
     const password = String(data.get("password") ?? "");
-    const submitter = (e.nativeEvent as SubmitEvent).submitter;
-    const freshProof = submitter instanceof HTMLButtonElement && submitter.value === "fresh-proof";
+    const otp = String(data.get("otp") ?? "");
     const submittedModal = modalGeneration.current;
-    await withAuthLifecycle(async () => {
+    const pausePreviousPresentation = () => {
+      changing.current++;
+      resetRequestContext();
+      namespace.current = "";
+      setSession(null);
+      setLive(emptySpace());
+      setSelected("");
+      setReply(null);
+      setEditing(null);
+      setForwarding(null);
+      setAnnouncementSource(null);
+    };
+    return withAuthLifecycle(async () => {
     let initial: InitialAuth | undefined;
     try {
       if (submittedModal !== modalGeneration.current) return;
-      if (modal === "recovery") {
+      if (flow === "recovery") {
         await api(
           "/auth/recover",
           json("POST", {
@@ -2192,48 +2941,69 @@ export default function App() {
             requestId,
           }),
         );
-        setNotice(t("saved"));
+        if (submittedModal !== modalGeneration.current) return;
+        discardAdminPrefill();
         setModal("signIn");
+        setAuthNotice(t("saved"));
         return;
       }
+      let recoverRejectedDebugAdminFamily = false;
       if (authProtocol() || hasAuthResponsibility()) {
         const live = await api<{ deploymentId: string; features?: Record<string, boolean> }>("/bootstrap", {}, 3000);
         if (live.deploymentId !== deployment) throw new ApiError(409, "AUTH_CONTEXT_CHANGED", "Instance identity changed");
         publishFeatures(live.features ?? {});
         if (!authProtocol() && hasAuthResponsibility()) throw Error("AUTH_RECOVERY_REQUIRED");
+        recoverRejectedDebugAdminFamily = administrationEntry && flow === "signIn" &&
+          live.features?.admin_totp_required === false && live.features?.auth_retirement_chain === true;
       }
+      const proofFor = (intent: InitialAuth) => JSON.stringify({ username: intent.username, password, otp, deviceName: intent.deviceName });
       if (authProtocol()) {
         const previous = pendingInitial(username);
-        if (!freshProof && previous && !previous.expired && !hasInitialProof(previous.requestId) && !window.confirm(t("authOriginalProofConfirm"))) return;
-        changing.current++;
-        resetRequestContext();
-        namespace.current = "";
-        setSession(null);
-        setLive(emptySpace());
-        setSelected("");
-        setReply(null);
-        setEditing(null);
-        setForwarding(null);
-        setAnnouncementSource(null);
-        initial = prepareInitial(modal === "register" ? "register" : "login", username, freshProof);
-        retainInitialProof(initial.requestId, JSON.stringify({ username: initial.username, password, otp: String(data.get("otp") ?? ""), deviceName: initial.deviceName }));
+        let freshProof = false;
+        if (previous && !previous.expired) {
+          const matches = matchesInitialProof(previous.requestId, proofFor(previous));
+          if (matches !== true) {
+            if (featureState.current.auth_retirement_chain === true) freshProof = true;
+            else if (matches === false) throw Error("AUTH_RECOVERY_REQUIRED");
+            else if (!window.confirm(t("authOriginalProofConfirm"))) return;
+          }
+        }
+        if (!addingAccount) pausePreviousPresentation();
+        initial = prepareInitial(flow === "register" ? "register" : "login", username, freshProof);
+        retainInitialProof(initial.requestId, proofFor(initial));
       }
-      let s = await api<Session>(
-        "/auth/" + (initial?.kind ?? (modal === "register" ? "register" : "login")),
+      const sendAuthentication = (intent?: InitialAuth) => api<Session>(
+        "/auth/" + (intent?.kind ?? (flow === "register" ? "register" : "login")),
         json("POST", {
-          username: initial?.username ?? username,
+          username: intent?.username ?? username,
           password,
-          deviceName: initial?.deviceName ?? navigator.platform + " Web",
-          requestId: initial?.requestId ?? requestId,
-          ...(initial?.previousFamilyId ? { previousFamilyId: initial.previousFamilyId } : {}),
-          ...(initial?.previousRequestId ? { previousRequestId: initial.previousRequestId } : {}),
-          ...(initial?.previousRequestIds ? { previousRequestIds: initial.previousRequestIds } : {}),
-          ...(data.get("otp") ? { otp: String(data.get("otp")) } : {}),
+          deviceName: intent?.deviceName ?? navigator.platform + " Web",
+          requestId: intent?.requestId ?? requestId,
+          ...(intent?.previousFamilyId ? { previousFamilyId: intent.previousFamilyId } : {}),
+          ...(intent?.previousRequestId ? { previousRequestId: intent.previousRequestId } : {}),
+          ...(intent?.previousRequestIds ? { previousRequestIds: intent.previousRequestIds } : {}),
+          ...(otp ? { otp } : {}),
         }),
       );
+      try {
+        await sendAuthentication(initial);
+      } catch (error) {
+        if (!recoverRejectedDebugAdminFamily || submittedModal !== modalGeneration.current ||
+          initial?.kind !== "reauthenticate" || !initial.previousFamilyId ||
+          !(error instanceof ApiError) || !error.fromServer || error.status !== 403 ||
+          error.code !== "PREVIOUS_FAMILY_INVALID") throw error;
+        initial = prepareInitial("login", username, true, initial.previousFamilyId);
+        retainInitialProof(initial.requestId, proofFor(initial));
+        await sendAuthentication(initial);
+      }
+      if (addingAccount) {
+        // A successful initial response has replaced the browser's session cookie.
+        pausePreviousPresentation();
+        setAddingAccount(false);
+      }
       clearCredentials();
       await api("/auth/confirm", json("POST", {}));
-      s = await api<Session>("/auth/context");
+      const s = await api<Session>("/auth/context");
       if (data.get("displayName")) {
         try {
           s.user = await api<User>(
@@ -2249,29 +3019,44 @@ export default function App() {
       setModal("");
       setOnline(true);
       authRequest.current = "";
+      return true;
     } catch (e) {
+      if (submittedModal !== modalGeneration.current) return;
       if (
         e instanceof ApiError &&
         ["MFA_REQUIRED", "MFA_INVALID", "MFA_REPLAY"].includes(e.code)
       ) {
         setRequiresOTP(true);
-        setNotice(t("otpRequired"));
+        setAuthNotice(t(e.code === "MFA_REQUIRED" ? "otpRequired" : e.code === "MFA_REPLAY" ? "authOTPReplay" : "authOTPInvalid"));
       } else if ((e instanceof Error && e.message === "AUTH_RECOVERY_REQUIRED") || (e instanceof ApiError && e.code === "AUTH_RECOVERY_REQUIRED")) {
-        setNotice(t("authRecoveryUnavailable"));
+        setAuthNotice(t("authRecoveryUnavailable"));
       } else if (e instanceof Error && e.message === "AUTH_ORIGINAL_PROOF_CHANGED") {
-        setNotice(t("authOriginalProofChanged"));
+        setAuthNotice(t("authRecoveryUnavailable"));
       } else if (e instanceof ApiError && e.code === "DELIVERY_EXPIRED" && initial) {
         expireInitial(initial.requestId);
-        setNotice(t("authDeliveryExpired"));
+        setAuthNotice(t("authDeliveryExpired"));
       } else if (initial && !(e instanceof ApiError && e.status < 500)) {
-        setNotice(t("authInitialUnknown"));
-      } else report(e);
-    } finally {
-      setBusy(false);
+        setAuthNotice(t("authInitialUnknown"));
+      } else if (e instanceof ApiError && e.status === 401) {
+        setAuthNotice(t("authFailed"));
+      } else if (e instanceof ApiError && e.status === 404) {
+        setAuthNotice(t("notSupported"));
+      } else if (e instanceof TypeError || (e instanceof DOMException && e.name === "TimeoutError")) {
+        setAuthNotice(t("connectionError"));
+      } else if (!((e instanceof ApiError && e.code === "AUTH_REQUEST_ABORTED") || (e instanceof DOMException && e.name === "AbortError"))) {
+        setAuthNotice(t("failure"));
+      }
     }
     }).catch(error => {
-      report(error);
+      if (submittedModal === modalGeneration.current) {
+        setAuthNotice(t(error instanceof ApiError && error.code === "AUTH_CONTEXT_CHANGED" ? "authContextChanged" : "failure"));
+      }
+    }).finally(() => {
       setBusy(false);
+      if (addingAccount) {
+        accountAction.current = false;
+        setAccountActionBusy(false);
+      }
     });
   };
   const settleAvatar = async (
@@ -2285,10 +3070,10 @@ export default function App() {
     }
     const user = await api<User>("/me");
     if (generation !== changing.current) return;
-    await clearIntent(key, "avatar");
+    await clearIntent(key, "avatar", result.operationId);
     if (generation !== changing.current) return;
     setSession((s) => (s ? { ...s, user } : s));
-    setAvatarPending(null);
+    setAvatarPending(pending => pending?.requestId === result.operationId ? null : pending);
     setNotice(t("avatarChecked"));
   };
   const inspectAvatar = async (
@@ -2298,7 +3083,7 @@ export default function App() {
     const generation = changing.current;
     if (intent.restoreEpoch !== (session?.restoreEpoch ?? "1")) {
       await saveIntent(key, "avatar-archive-" + intent.restoreEpoch, intent);
-      await clearIntent(key, "avatar");
+      await clearIntent(key, "avatar", intent.requestId);
       if (generation === changing.current) {
         setAvatarPending(null);
         setNotice(t("restoreChanged"));
@@ -2320,7 +3105,8 @@ export default function App() {
     }
   };
   useEffect(() => {
-    if (!session || !namespace.current) return;
+    setAvatarPending(null);
+    if (!session || !presenceNamespace) return;
     const key = namespace.current,
       generation = changing.current;
     void loadIntent<AvatarIntent>(key, "avatar")
@@ -2330,80 +3116,175 @@ export default function App() {
         if (intent) void inspectAvatar(intent, key);
       })
       .catch(report);
-  }, [session?.deviceId]);
-  const publishAvatar = async (file?: File) => {
-    if (!session || busy) return;
-    const generation = changing.current,
-      key = namespace.current;
-    let intent = avatarPending;
-    if (!intent) {
-      if (!file) return;
-      if (file.size > 2 * 1024 * 1024) {
-        setNotice(t("avatarLimit"));
-        return;
+  }, [presenceNamespace]);
+  const resumeAvatarCancellations = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!presenceNamespace || !session) return;
+    const generation = changing.current, epoch = session.restoreEpoch ?? "1";
+    let stopped = false, running = false, requested = false, timer = 0, delay = 3000;
+    const current = () => !stopped && generation === changing.current && presenceNamespace === namespace.current;
+    const reconcile = async (original: AvatarCancellation) => {
+      const path = "/me/avatar/operations/" + encodeURIComponent(original.requestId);
+      let result: AvatarResult;
+      try { result = await api<AvatarResult>(path, { method: "DELETE" }); }
+      catch {
+        if (!current()) return false;
+        // Older peers can still prove that the original operation reached a terminal state.
+        try { result = await api<AvatarResult>(path); }
+        catch { return false; }
       }
-      intent = {
-        namespace: key,
-        requestId: uid(),
-        expectedVersion: session.user.profileVersion ?? "1",
-        restoreEpoch: session.restoreEpoch ?? "1",
-        file,
-        name: file.name,
-      };
+      if (!current() || result.operationId !== original.requestId ||
+          !["applied", "cancelled", "superseded"].includes(result.status)) return false;
+      await settleAvatar(result, original.namespace, generation);
+      if (!current()) return false;
+      await clearIntent(original.namespace, cancellationPurpose(original.requestId), original.requestId);
+      return true;
+    };
+    const retry = async () => {
+      if (!current() || !navigator.onLine || document.hidden) return;
+      if (running) { requested = true; return; }
+      running = true;
+      window.clearTimeout(timer);
+      let unresolved = false;
       try {
+        for (const original of await pendingAvatarCancellations(presenceNamespace, epoch)) {
+          if (!current()) return;
+          if (!await reconcile(original)) unresolved = true;
+        }
+      } catch { unresolved = true; }
+      finally {
+        running = false;
+        if (current()) {
+          if (requested) { requested = false; void retry(); }
+          else if (unresolved) {
+            timer = window.setTimeout(retry, delay);
+            delay = Math.min(delay * 2, 60000);
+          } else delay = 3000;
+        }
+      }
+    };
+    const resume = () => { delay = 3000; void retry(); };
+    resumeAvatarCancellations.current = resume;
+    resume();
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
+      resumeAvatarCancellations.current = () => {};
+    };
+  }, [presenceNamespace, presenceGeneration, session?.restoreEpoch]);
+
+  const avatarTransfer = useRef<{controller: AbortController; original: AvatarCancellation; mayHavePosted: boolean} | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  useEffect(() => {
+    setAvatarUploading(false);
+    return () => { avatarTransfer.current?.controller.abort(); avatarTransfer.current = null; };
+  }, [presenceNamespace, presenceGeneration]);
+  const cancelAvatar = () => {
+    const transfer = avatarTransfer.current;
+    if (!transfer) return;
+    const {original} = transfer;
+    const saved = transfer.mayHavePosted
+      ? rememberAvatarCancellation(original)
+      : clearIntent(original.namespace, "avatar", original.requestId);
+    transfer.controller.abort();
+    setAvatarPending(pending => pending?.requestId === original.requestId ? null : pending);
+    setModal("profile");
+    void saved.then(() => resumeAvatarCancellations.current()).catch(error => {
+      if (namespace.current === original.namespace) report(error);
+    });
+  };
+  const publishAvatar = async (file?: File) => {
+    if (!session || avatarTransfer.current || (!avatarPending && !file)) return;
+    const key = namespace.current, generation = changing.current;
+    const active = () => key === namespace.current && generation === changing.current;
+    const controller = new AbortController();
+    let intent = avatarPending;
+    const original = {namespace: key, requestId: intent?.requestId ?? uid(), restoreEpoch: session.restoreEpoch ?? "1"};
+    const transfer = {controller, original, mayHavePosted: !!intent};
+    avatarTransfer.current = transfer;
+    setAvatarUploading(true);
+    try {
+      if (intent) {
+        const stored = await loadIntent<AvatarIntent>(key, "avatar");
+        if (!active() || controller.signal.aborted || stored?.requestId !== intent.requestId) {
+          if (active() && !controller.signal.aborted) setAvatarPending(stored ?? null);
+          return;
+        }
+      } else if (file) {
+        const prepared = await prepareAvatarFile(file, controller.signal);
+        controller.signal.throwIfAborted();
+        if (!active()) return;
+        intent = { ...original, expectedVersion: session.user.profileVersion ?? "1", file: prepared, name: file.name };
         await saveIntent(key, "avatar", intent);
-        if (generation !== changing.current) return;
-        setAvatarPending(intent);
-      } catch (error) {
-        report(error);
+        controller.signal.throwIfAborted();
+        if (active()) setAvatarPending(intent);
+      }
+      if (!intent || !active() || intent.namespace !== key) return;
+      if (intent.restoreEpoch !== (session.restoreEpoch ?? "1")) {
+        await inspectAvatar(intent, key);
         return;
       }
-    }
-    if (intent.namespace !== key) {
-      setAvatarPending(null);
-      setNotice(t("failure"));
-      return;
-    }
-    if (intent.restoreEpoch !== (session.restoreEpoch ?? "1")) {
-      await inspectAvatar(intent, key);
-      return;
-    }
-    setBusy(true);
-    try {
       const form = new FormData();
       form.append("file", intent.file, intent.name);
       form.append("requestId", intent.requestId);
       form.append("expectedVersion", intent.expectedVersion);
-      const result = await api<AvatarResult>(
-        "/me/avatar",
-        { method: "POST", body: form },
-        120000,
-      );
-      if (generation !== changing.current) return;
-      await settleAvatar(result, key, generation);
+      transfer.mayHavePosted = true;
+      const result = await api<AvatarResult>("/me/avatar", { method: "POST", body: form, signal: controller.signal }, 120000);
+      if (active()) await settleAvatar(result, key, generation);
     } catch (error) {
-      if (generation === changing.current) {
-        if (error instanceof ApiError && error.status < 500) {
-          if ([400, 413, 415, 422].includes(error.status)) {
-            await clearIntent(key, "avatar");
-            setAvatarPending(null);
-          }
-          report(error);
-        } else setNotice(t("unknownResult"));
+      if (!controller.signal.aborted && active()) {
+        if (error instanceof RangeError || (error instanceof ApiError && error.code === "INVALID_AVATAR_VIDEO")) {
+          setNotice(t(error instanceof RangeError ? error.message : "avatarVideoFormat"));
+        } else report(error);
+        if (intent && error instanceof ApiError && [400, 413, 415, 422].includes(error.status)) {
+          await clearIntent(key, "avatar", intent.requestId);
+          if (active()) setAvatarPending(null);
+        }
       }
     } finally {
-      setBusy(false);
+      if (avatarTransfer.current === transfer) {
+        avatarTransfer.current = null;
+        setAvatarUploading(false);
+        if (modalValue.current === "cancelAvatar") setModal("profile");
+      }
     }
   };
   const signOut = async () => {
+    if (accountAction.current || !session) return;
+    const generation = changing.current;
+    const snapshot = authSnapshot();
+    accountAction.current = true;
+    setAccountActionBusy(true);
     try {
-      await api("/auth/logout", json("POST", {}));
+      const finishSignOut = async () => {
+        if (generation !== changing.current || !authSnapshotCurrent(snapshot)) return;
+        await api("/auth/logout", json("POST", {}));
+        if (generation !== changing.current) return;
+        settingsNavigation.navigate(null);
+        invalidateSession();
+        clearCredentials();
+      };
+      if (navigator.locks) await withAuthLifecycle(finishSignOut);
+      else await finishSignOut();
     } catch (e) {
-      report(e);
-      return;
+      if (generation === changing.current) report(e);
+    } finally {
+      accountAction.current = false;
+      setAccountActionBusy(false);
     }
-    invalidateSession();
-    clearCredentials();
+  };
+  const confirmSignOut = (source: string) => {
+    setLogoutSource(source);
+    setModal("confirmSignOut");
+  };
+  const openAccountAddition = () => {
+    setAddingAccount(true);
+    setNotice("");
+    setModal("signIn");
   };
   const displayUser = (id: string) =>
     id === me?.id
@@ -2541,6 +3422,7 @@ export default function App() {
       };
     });
     setSelected(target.id);
+    settingsNavigation.navigate(null);
     setSection("messages");
     setMobileOpen(true);
     closeModal();
@@ -2659,6 +3541,22 @@ export default function App() {
     }
   };
   const closeModal = () => {
+    if (accountAction.current) return;
+    if (modal === "cancelAvatar") { setModal("profile"); return; }
+    if (modal === "confirmSignOut") {
+      setModal(logoutSource);
+      return;
+    }
+    if (addingAccount) {
+      if (modal === "register" || modal === "recovery") {
+        setModal("signIn");
+        return;
+      }
+      setAddingAccount(false);
+      setNotice("");
+      setModal(session ? "profile" : "signIn");
+      return;
+    }
     setModal("");
     setGenerated([]);
     setForwarding(null);
@@ -2667,38 +3565,190 @@ export default function App() {
     peopleRequest.current++;
     setPick([]);
   };
-  const adminPanel = session?.user.admin === true ? (
+  const requestRows = requests.map(request => (
+    <div className="contact-request" key={request.id}>
+      <span>{request.requester?.displayName || request.requester?.username ||
+        request.displayName || request.requesterId || request.id.slice(0, 8)}</span>
+      <button onClick={() => void resolveRequest(request.id, true)}>{t("accept")}</button>
+      <button onClick={() => void resolveRequest(request.id, false)}>{t("reject")}</button>
+    </div>
+  ));
+  const pendingRequesterCount = new Set(
+    requests.map(request => request.requesterId || request.requester?.id).filter(Boolean),
+  ).size;
+  const contactGroups = contactGroupDirectory?.scope === contactGroupScope ? contactGroupDirectory.items :
+    space.conversations.filter(conversation =>
+      conversation.kind === "group" && !conversation.readOnly && (!conversation.state || conversation.state === "active" || conversation.state === "open"));
+  const selectedGroupContacts = pick.filter(id => contacts.some(contact => contact.id === id));
+  const inlineMembers = mentionToken ? members.filter(member => member.id !== me?.id &&
+    (member.displayName.toLocaleLowerCase().includes(mentionToken.query) ||
+      member.username.toLocaleLowerCase().includes(mentionToken.query))).slice(0, 8) : [];
+  const allowsInlineMentionAll = mentionToken && conversation?.ownerId === me?.id &&
+    features.role_admission === true && (!mentionToken.query ||
+      t("mentionAll").toLocaleLowerCase().includes(mentionToken.query) || "all".startsWith(mentionToken.query));
+  const tabUnread: UnreadSnapshot = {};
+  for (const c of space.conversations) {
+    const ids = space.unread?.[c.id] ?? [];
+    const server = readCounts.namespace === namespace.current && readCounts.counts[c.id]?.localRevision === readCountVersions[c.id]
+      ? readCounts.counts[c.id]?.count : undefined;
+    tabUnread[c.id] = { count: server === undefined ? ids.length : Number(server), ids, generation: c.membershipGeneration };
+  }
+  const adminPanel = (workspaceSection?: AdminSection) => session?.user.admin === true ? (
     <AdminPanel
       t={t}
       actorId={session.user.id}
       canWrite={features.admin_writes === true}
       reportsEnabled={features.reports === true}
-      showHeading={!administrationEntry}
+      requiresAdminOTP={features.admin_totp_required !== false}
+      workspaceSection={workspaceSection}
       onNotice={setNotice}
       onFeatures={publishFeatures}
     />
   ) : null;
+  const adminWorkspacePanel = (section: AdminSection) => section !== "website-contact" ? adminPanel(section) : (
+    session?.user.admin === true && features.website_contact === true &&
+    <AdminWebsiteContact
+      key={JSON.stringify([deployment, session.user.id])}
+      t={t}
+      locale={locale}
+      canWrite={features.admin_writes === true}
+    />
+  );
+  const authFormOpen = ["signIn", "register", "recovery"].includes(modal);
+  const visibleNotice = authFormOpen ? authNotice : notice;
+  const toggleNotifications = async () => {
+    if (changingNotifications) return;
+    const owner = changing.current;
+    if (notify) {
+      setNotify(false);
+      setNotice(t("notifications") + " · " + t("off"));
+      return;
+    }
+    if (typeof window.Notification?.requestPermission !== "function") {
+      setNotice(t("notSupported"));
+      return;
+    }
+    setChangingNotifications(true);
+    try {
+      const allowed = await Notification.requestPermission() === "granted";
+      if (owner !== changing.current) return;
+      setNotify(allowed);
+      setNotice(t("notifications") + " · " + t(allowed ? "on" : "off"));
+    } catch {
+      if (owner === changing.current) setNotice(t("notSupported"));
+    } finally {
+      setChangingNotifications(false);
+    }
+  };
+
+  const renderSettings = () => {
+    const navigate = settingsNavigation.navigate;
+    const shortcut = (page: SettingsPage, title: string, icon: ReactNode, danger = false) =>
+      <SettingsRow label={title} icon={icon} page={page} navigate={navigate} danger={danger} />;
+    const signedScope = namespace.current + "|" + (session?.familyId ?? "");
+    const draftRecovery = !!session && features.sync_self_state === true && features.cloud_drafts === true && syncGuard.current.ready;
+    const titles = {
+      security: t("settingsSecurity"), password: passwordChangeLabel(locale, "title"),
+      deletion: accountDeletionLabel(locale, "title"), export: dataExportLabel(locale, "title"),
+      migration: migrationLabel(locale, "title"), drafts: selfLabel(locale, "draftRecovery"), receipts: receiptLabel(locale, "title"),
+    };
+    const data = <>
+      {shortcut("export", titles.export, <FileArchive />)}
+      {shortcut("migration", titles.migration, <ArchiveRestore />)}
+      {draftRecovery && shortcut("drafts", titles.drafts, <FileText />)}
+      {shortcut("receipts", titles.receipts, <ShieldCheck />)}
+    </>;
+    return <SettingsWorkspace key={signedScope} navigation={settingsNavigation} label={t}
+      identity={<button className="settings-identity" type="button" onClick={event => openProfile(event.currentTarget)} aria-label={t("profile")}>
+        <Avatar name={me?.displayName || "JobsIM"} src={me?.avatarThumbnailURL || me?.avatarURL} size={44} />
+        <span className="settings-identity-copy"><strong>{me?.displayName || "JobsIM"}</strong>{me?.username && <span>@{me.username}</span>}</span>
+      </button>}
+      theme={theme} setTheme={setTheme} language={language} setLanguage={setLocale}
+      font={{ value: effectiveFont, busy: selfBusy, change: value => void changeFont(value).catch(report),
+        hint: features.sync_self_state === true ? selfLabel(locale, "cloudFont") : undefined,
+        retry: fontPending.length && features.sync_self_state === true ? () => void retryFont().catch(report) : undefined,
+        retryLabel: selfLabel(locale, "retryOriginal") }}
+      notifications={notify} notificationsBusy={changingNotifications} toggleNotifications={() => void toggleNotifications()}
+      previews={previews} togglePreviews={() => {
+        if (!previewKey) return;
+        const enabled = !previewsAllowed();
+        try {
+          localStorage.setItem(previewKey, JSON.stringify(enabled));
+          setPreviewPreference({ key: previewKey, enabled });
+          setNotice(t("notificationPreview") + " · " + t(enabled ? "on" : "off"));
+        } catch (error) {
+          report(error);
+        }
+      }}
+      privacy={<SettingsPrivacy label={t} ownerKey={signedScope} allowGroupInvitations={features.groups === true} onAccepted={() => void sync()} />}
+      account={<>
+        <SettingsRow icon={<Monitor />} label={t("devices")} arrow onClick={() => {
+          setModal("devices");
+          void api<{ items: typeof sessions }>("/auth/sessions").then(result => setSessions(result.items ?? [])).catch(report);
+        }} />
+        {shortcut("security", titles.security, <Lock />)}
+        {features.reports && <SettingsRow icon={<Flag />} label={t("myReports")} arrow onClick={() => { setReportTarget(null); setModal("reports"); }} />}
+        {session?.user.admin && <SettingsRow icon={<ShieldCheck />} label={t("admin")} arrow onClick={() => setModal("admin")} />}
+        {!settingsNavigation.mobile && <SettingsRow icon={<LogOut />} label={t("logout")} danger onClick={() => confirmSignOut("")} />}
+      </>}
+      data={data}
+      connection={<>
+        <SettingsRow icon={<Server />} label={t("server")} value={location.host} arrow onClick={() => setModal("connect")} />
+        <SettingsRow icon={<FileText />} label={t("faq")} href="/website/#faq" />
+      </>}
+      details={{
+        security: { title: titles.security, rows: true, content: <>
+          <SettingsRow icon={<KeyRound />} label={t("settingsRecovery")} arrow onClick={() => setModal("codes")} />
+          {shortcut("password", titles.password, <Lock />)}
+          {shortcut("deletion", titles.deletion, <Trash2 />, true)}
+        </> },
+        password: { title: titles.password, content: <PasswordChangePanel context={capturePasswordChangeContext()} enabled={features.own_password_change === true}
+          administrator={session?.user.admin === true} locale={locale} t={t} onLogin={() => setModal("signIn")} /> },
+        deletion: { title: titles.deletion, content: <AccountDeletionPanel context={captureAccountDeletionContext()} enabled={features.own_account_deletion === true}
+          administrator={session?.user.admin === true} locale={locale} t={t} onLogin={() => setModal("signIn")} /> },
+        data: { title: t("settingsTools"), rows: true, content: data },
+        export: { title: titles.export, content: <DataExportPanel context={captureDataExportContext()} enabled={features.chat_export === true}
+          locale={locale} t={t} onConnect={() => setModal("connect")} onReload={() => void sync()} /> },
+        migration: { title: titles.migration, content: <MigrationPanel context={captureGroupContext()} enabled={features.authoritative_sync === true && syncGuard.current.ready}
+          observations={settingsNavigation.page === "migration" ? JSON.stringify([space.conversations.map(row => [row.id, row.membershipGeneration, row.state, row.readOnly]), Object.values(space.messages).flat().filter(row => row.forwarded || row.deleted).map(row => [row.id, row.contentVersion, row.deleted, row.contentUnavailable, row.forwardUnavailable])]) : ""}
+          administrator={session?.user.admin === true} locale={locale} t={t} onLogin={() => setModal("signIn")} onReload={() => void sync()} /> },
+        drafts: { title: titles.drafts, content: draftRecovery ? <SelfDraftRecovery actions={captureSelfActions()}
+          conversationIds={space.conversations.map(row => row.id)} locale={locale} t={t} onChanged={() => void sync()} onError={report} /> : <p role="status">{t("notSupported")}</p> },
+        receipts: { title: titles.receipts, content: <ReceiptPanel context={captureGroupContext()} enabled={features.authoritative_sync === true && syncGuard.current.ready}
+          locale={locale} t={t} onLogin={() => setModal("signIn")} /> },
+      }} />;
+  };
+
   return (
-    <div className={"app " + (administrationEntry ? "admin-entry" : !session ? "auth-entry" : mobileOpen ? "thread-open" : "")}>
-      {administrationEntry ? (
-        <main className="admin-entry-content">
-          <header className="admin-entry-header">
-            <a href="/" className="admin-entry-brand"><img src="/Logo.svg" alt="" width="36" height="36" /> JobsIM</a>
-            {session && (
-              <button className="secondary" type="button" onClick={() => void signOut()}>{t("logout")}</button>
-            )}
-          </header>
-          <h1>{t("admin")}</h1>
-          {adminPanel || <section className="admin-entry-auth">
-            {booted ? (
-              session ? (
-                <p role="status">{t("adminEntryDenied")}</p>
-              ) : (
-                <button className="primary" type="button" onClick={() => setModal("signIn")}>{t("signIn")}</button>
-              )
-            ) : <p role="status">{t("working")}</p>}
-          </section>}
-        </main>
+    <div className={"app " + (administrationEntry ? "admin-entry" : !session ? "auth-entry" : section === "settings" ? "thread-open settings-open" : mobileOpen ? "thread-open" : "")}>
+      {administrationEntry && booted && online && !session && productionSetupToken && confirmedProductionSetupToken === productionSetupToken && features.admin_totp_required !== false ? (
+        <ProductionAdminSetup token={productionSetupToken} deployment={deployment} t={t} locale={locale}
+          onSignIn={async data => {
+            const signedIn = await submitAuthForm(data, "signIn");
+            if (signedIn) {
+              setConfirmedProductionSetupToken("");
+              setProductionSetupToken(current => current === productionSetupToken ? "" : current);
+            }
+            return signedIn;
+          }}
+          onClose={() => { setConfirmedProductionSetupToken(""); setProductionSetupToken(""); setModal("signIn"); }} />
+      ) : administrationEntry ? (
+        <AdminWorkspace
+          t={t}
+          locale={locale}
+          onLocale={setLocale}
+          theme={theme}
+          onTheme={setTheme}
+          reportsEnabled={features.reports === true}
+          websiteContactEnabled={features.website_contact === true}
+          booted={booted}
+          user={session?.user}
+          blocked={!!modal}
+          onSignIn={() => setModal("signIn")}
+          onSignOut={() => void signOut()}
+        >
+          {adminWorkspacePanel}
+        </AdminWorkspace>
       ) : !session ? (
         <main className="auth-entry-content" inert={!!modal}>
           <img src="/Logo.svg" alt="" width="44" height="44" />
@@ -2714,10 +3764,10 @@ export default function App() {
           </div>
         </main>
       ) : <>
-      <a className="skip-link" href="#conversation">
+      <a className="skip-link" href="#conversation" tabIndex={modal ? -1 : undefined}>
         {t("messages")}
       </a>
-      <nav className="rail" aria-label="JobsIM">
+      <nav className="rail" aria-label="JobsIM" inert={!!modal}>
         <img
           className="brand-mark"
           src="/Logo.svg"
@@ -2726,41 +3776,29 @@ export default function App() {
           height="38"
         />
         <div className="rail-links">
-          {[
-            ["messages", MessageCircle],
-            ["contacts", Users],
-            ["favorites", Bookmark],
-          ].map(([key, Icon]) => (
-            <IconButton
-              key={String(key)}
-              label={t(String(key))}
-              active={section === key}
-              current={section === key}
-              onClick={() => {
-                setSection(String(key));
-                setMobileOpen(false);
-              }}
-            >
-              <Icon size={22} />
-            </IconButton>
-          ))}
+          {(compact ? ["contacts", "messages", "favorites"] : ["messages", "contacts", "favorites"]).map(key => {
+            const select = () => { settingsNavigation.navigate(null); setSection(key); setMobileOpen(false); };
+            if (key === "messages") return <MessageTab key={"messages:" + namespace.current} namespace={namespace.current}
+              snapshot={tabUnread} active={section === key} label={t(key)} actionLabel={t("clearMessageBadge")} onSelect={select} onError={report} />;
+            const Icon = key === "contacts" ? Users : Bookmark;
+            return <IconButton key={key} label={t(key)} active={section === key} current={section === key} onClick={select}>
+              <Icon size={22} />{key === "contacts" && pendingRequesterCount > 0 && <span className="tab-count">{pendingRequesterCount}</span>}
+            </IconButton>;
+          })}
         </div>
         <div className="rail-bottom">
           <IconButton
             label={t("settings")}
             active={section === "settings"}
             current={section === "settings"}
-            onClick={() => {
-              setSection("settings");
-              setMobileOpen(true);
-            }}
+            onClick={() => settingsNavigation.navigate("overview")}
           >
             <Settings size={22} />
           </IconButton>
           <button
             className="me-avatar"
             aria-label={t("profile")}
-            onClick={() => setModal(session ? "profile" : "signIn")}
+            onClick={event => session ? openProfile(event.currentTarget) : setModal("signIn")}
           >
             <Avatar
               name={me?.displayName ?? "Jobs"}
@@ -2770,12 +3808,11 @@ export default function App() {
           </button>
         </div>
       </nav>
-      <aside className="sidebar">
-        <header className="sidebar-heading">
+      <aside className="sidebar" inert={!!modal}>
+        <header className={"sidebar-heading" + (section === "contacts" ? " contacts-heading" : "")}>
           <div>
             <div className="brand-name">
               JobsIM
-              <span className="brand-dot" />
             </div>
             <h1>{t(section === "settings" ? "messages" : section)}</h1>
           </div>
@@ -2817,12 +3854,19 @@ export default function App() {
             <RefreshCw size={14} />
           </button>
         </div>
-        {features.sync_self_state === true && section !== "contacts" && section !== "favorites" && <label className="chat-filter">
-          <span>{selfLabel(locale, "myState")}</span>
-          <select value={chatFilter} onChange={event => setChatFilter(event.target.value)} aria-label={selfLabel(locale, "allChats")}>
-            {["inbox", "allChats", "archived", "hidden"].map(filter => <option key={filter} value={filter}>{selfLabel(locale, filter)}</option>)}
-          </select>
-        </label>}
+        {features.sync_self_state === true && section !== "contacts" && section !== "favorites" && (
+          <label className="chat-filter">
+            <span>{selfLabel(locale, "myState")}</span>
+            <span className="chat-filter-choice">
+              <select value={chatFilter} onChange={event => setChatFilter(event.target.value)}>
+                {["inbox", "allChats", "archived", "hidden"].map(filter => (
+                  <option key={filter} value={filter}>{selfLabel(locale, filter)}</option>
+                ))}
+              </select>
+              <ChevronDown className="chat-filter-chevron" size={15} aria-hidden="true" />
+            </span>
+          </label>
+        )}
         <div className="conversation-list">
           {section === "contacts" ? (
             <>
@@ -2836,14 +3880,32 @@ export default function App() {
                 <UserRound size={19} />
                 {t("add")}
               </button>
-              {filteredContacts.map((u) => {
-                const presence = peerPresence.get(u.id);
-                return (
-                  <button
-                    key={u.id}
-                    className="contact-row"
-                    onClick={() => void createConversation([u.id])}
-                  >
+              {compact && <button type="button" className={"new-contact contact-requests-heading" + (pendingRequesterCount ? "" : " empty")} onClick={() => { resolvingFriendPage.current = false; setModal("friendRequests"); }}>
+                <Users size={19} />{t("newFriends")}{pendingRequesterCount > 0 && <span className="unread">{pendingRequesterCount}</span>}
+              </button>}
+              <details className="contact-groups">
+                <summary className={"new-contact contact-groups-heading" + (contactGroups.length ? "" : " empty")}>
+                  <Users size={19} />{t("group")} <span>{contactGroups.length}</span><ChevronDown size={16} />
+                </summary>
+                {contactGroups.map(group => (
+                  <button key={group.id} type="button" className="contact-row" onClick={() => {
+                    setLive(value => value.conversations.some(item => item.id === group.id)
+                      ? value : { ...value, conversations: [group, ...value.conversations] });
+                    openConversation(group);
+                  }}>
+                    <Avatar name={conversationLabel(group)} group size={36} />
+                    <div><strong>{conversationLabel(group)}</strong></div>
+                    <ChevronRight size={16} />
+                  </button>
+                ))}
+              </details>
+              <ContactDirectoryRows key={namespace.current} scope={namespace.current} locale={locale}
+                contacts={contacts} filtered={filteredContacts} self={me}
+                showSelf={!query || !!me?.displayName.includes(query)}
+                open={user => void createConversation(user.id === me?.id ? [] : [user.id], user.id === me?.id ? "self" : "direct")}
+                report={report} render={u => {
+                  const presence = u.id === me?.id ? undefined : peerPresence.get(u.id);
+                  return <>
                     <div className={"contact-presence-avatar" + (presence === false ? " is-offline" : "")}>
                       <Avatar
                         name={u.displayName}
@@ -2860,26 +3922,9 @@ export default function App() {
                       <small>@{u.username}</small>
                     </div>
                     <ChevronRight size={16} />
-                  </button>
-                );
-              })}
-              {requests.map((r) => (
-                <div className="contact-request" key={r.id}>
-                  <span>
-                    {r.requester?.displayName ||
-                      r.requester?.username ||
-                      r.displayName ||
-                      r.requesterId ||
-                      r.id.slice(0, 8)}
-                  </span>
-                  <button onClick={() => void resolveRequest(r.id, true)}>
-                    {t("accept")}
-                  </button>
-                  <button onClick={() => void resolveRequest(r.id, false)}>
-                    {t("reject")}
-                  </button>
-                </div>
-              ))}
+                  </>;
+                }} />
+              {!compact && requestRows}
               {!filteredContacts.length &&
                 empty(t(query ? "noResults" : "emptyContacts"), <Users />)}
             </>
@@ -2901,7 +3946,7 @@ export default function App() {
                 const ms = space.messages[c.id] ?? [];
                 const last = ms.at(-1);
                 const selfView = personalStateRecord(personal, "conversation_view", c.id);
-                const sourceCount = readCounts.namespace === namespace.current && readCounts.counts[c.id]?.localRevision === space.syncRevision ? readCounts.counts[c.id] : undefined;
+                const sourceCount = readCounts.namespace === namespace.current && readCounts.counts[c.id]?.localRevision === readCountVersions[c.id] ? readCounts.counts[c.id] : undefined;
                 const estimated = space.unread?.[c.id]?.length ?? 0;
                 const unreadLabel = features.sync_self_state === true ? sourceCount?.count ?? (estimated ? "~" + estimated : "") : estimated ? String(estimated) : "";
                 return (
@@ -2960,9 +4005,9 @@ export default function App() {
                   </button>
                 );
               })}
-              {!visible.length &&
+              {!visible.length && (!syncGuard.current.required || syncGuard.current.ready) &&
                 empty(
-                  t(syncGuard.current.required && !syncGuard.current.ready ? "syncPreparing" : query ? "noResults" : "emptyChats"),
+                  t(query ? "noResults" : "emptyChats"),
                   <MessageCircle />,
                   () => void (sync()),
                 )}
@@ -2970,220 +4015,13 @@ export default function App() {
           )}
         </div>
         <footer className="sidebar-footer">
-          <ShieldCheck size={15} />
+          {online ? <ShieldCheck size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
           <span>{t(online ? "secure" : "offline")}</span>
-          <span className="footer-line" />
-          <button onClick={() => setModal("connect")}>{t("connect")}</button>
+          {!online && <button onClick={() => setModal("connect")}>{t("connect")}</button>}
         </footer>
       </aside>
-      <main id="conversation" className="workspace">
-        {section === "settings" ? (
-          <>
-            <header className="thread-header">
-              <IconButton
-                label={t("back")}
-                onClick={() => {
-                  setSection("messages");
-                  setMobileOpen(false);
-                }}
-              >
-                <ArrowLeft />
-              </IconButton>
-              <h2>{t("settings")}</h2>
-            </header>
-            <div className="settings-content">
-              <div className="profile-card">
-                <Avatar
-                  name={me?.displayName ?? "Jobs"}
-                  src={me?.avatarThumbnailURL || me?.avatarURL}
-                  size={64}
-                />
-                <div>
-                  <h2>{me?.displayName ?? "JobsIM"}</h2>
-                  <p>{"@" + me?.username}</p>
-                </div>
-              </div>
-              <section className="settings-section">
-                <h3>{t("theme")}</h3>
-                <div className="segmented">
-                  {[
-                    ["light", Sun],
-                    ["dark", Moon],
-                    ["system", Monitor],
-                  ].map(([key, Icon]) => (
-                    <button
-                      key={String(key)}
-                      aria-pressed={theme === key}
-                      className={theme === key ? "chosen" : ""}
-                      onClick={() => setTheme(String(key))}
-                    >
-                      <Icon size={18} />
-                      {t(String(key))}
-                    </button>
-                  ))}
-                </div>
-                <label className="setting-line">
-                  <span>{t("language")}</span>
-                  <select
-                    value={locale}
-                    onChange={(e) => setLocale(e.target.value)}
-                  >
-                    {Object.entries(languages).map(([key, name]) => (
-                      <option key={key} value={key}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="setting-line">
-                  <span>{t("font")}</span>
-                  <select
-                    value={effectiveFont}
-                    disabled={selfBusy}
-                    onChange={(e) => void changeFont(e.target.value).catch(report)}
-                  >
-                    {["small", "normal", "large"].map((f) => (
-                      <option key={f} value={f}>
-                        {t(f)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {features.sync_self_state === true && <p className="self-state-hint">{selfLabel(locale, "cloudFont")}</p>}
-                {!!fontPending.length && features.sync_self_state === true && <button className="secondary" disabled={selfBusy} onClick={() => void retryFont().catch(report)}>{selfLabel(locale, "retryOriginal")}</button>}
-              </section>
-              <section className="settings-section">
-                <h3>{t("privacy")}</h3>
-                <button
-                  className="setting-line"
-                  onClick={() => setModal("connect")}
-                >
-                  <span>
-                    <Server size={18} />
-                    {t("server")}
-                  </span>
-                  <span>
-                    {location.host}
-                    <ChevronRight size={17} />
-                  </span>
-                </button>
-                <button
-                  className="setting-line"
-                  onClick={() => {
-                    setModal("devices");
-                    void api<{ items: any[] }>("/auth/sessions")
-                        .then((r) => setSessions(r.items ?? []))
-                        .catch(report);
-                  }}
-                >
-                  <span>
-                    <Monitor size={18} />
-                    {t("devices")}
-                  </span>
-                  <ChevronRight size={17} />
-                </button>
-                <button
-                  className="setting-line"
-                  onClick={() => setModal("codes")}
-                >
-                  <span>
-                    <Lock size={18} />
-                    {t("generateCodes")}
-                  </span>
-                  <ChevronRight size={17} />
-                </button>
-                <button
-                  className="setting-line"
-                  onClick={() => {
-                    if (notify) {
-                      setNotify(false);
-                      return;
-                    }
-                    if ("Notification" in window)
-                      void Notification.requestPermission().then(
-                        (permission) => {
-                          setNotify(permission === "granted");
-                          setNotice(
-                            t(
-                              permission === "granted"
-                                ? "saved"
-                                : "notSupported",
-                            ),
-                          );
-                        },
-                      );
-                    else setNotice(t("notSupported"));
-                  }}
-                >
-                  <span>
-                    <Globe size={18} />
-                    {t("notifications")}
-                  </span>
-                  <span>
-                    {t(notify ? "on" : "off")}
-                    <ChevronRight size={17} />
-                  </span>
-                </button>
-              </section>
-              {session && features.sync_self_state === true && features.cloud_drafts === true && syncGuard.current.ready && <SelfDraftRecovery
-                key={namespace.current + "|draft-recovery|" + authSnapshot().auth?.familyId} actions={captureSelfActions()}
-                conversationIds={space.conversations.map(row => row.id)} locale={locale} t={t}
-                onChanged={() => void sync()} onError={report}
-              />}
-              <DataExportPanel key={namespace.current + "|data-export|" + authSnapshot().auth?.familyId}
-                context={captureDataExportContext()} enabled={features.chat_export === true} locale={locale} t={t}
-                onConnect={() => setModal("connect")} onReload={() => void sync()} />
-              <MigrationEntry context={captureGroupContext()} enabled={features.authoritative_sync === true && syncGuard.current.ready}
-                observations={JSON.stringify([space.conversations.map(row => [row.id, row.membershipGeneration, row.state, row.readOnly]), Object.values(space.messages).flat().filter(row => row.forwarded || row.deleted).map(row => [row.id, row.contentVersion, row.deleted, row.contentUnavailable, row.forwardUnavailable])])}
-                administrator={session?.user.admin === true} locale={locale} t={t} onLogin={() => setModal("signIn")} onReload={() => void sync()} />
-              <ReceiptEntry context={captureGroupContext()} enabled={features.authoritative_sync === true && syncGuard.current.ready}
-                locale={locale} t={t} onLogin={() => setModal("signIn")} />
-              <PasswordChangePanel context={capturePasswordChangeContext()} enabled={features.own_password_change === true}
-                administrator={session?.user.admin === true} locale={locale} t={t} onLogin={() => setModal("signIn")} />
-              <AccountDeletionPanel context={captureAccountDeletionContext()} enabled={features.own_account_deletion === true}
-                administrator={session?.user.admin === true} locale={locale} t={t} onLogin={() => setModal("signIn")} />
-              {features.reports && (
-                <button
-                  className="setting-line"
-                  onClick={() => {
-                    setReportTarget(null);
-                    setModal("reports");
-                  }}
-                >
-                  <span>
-                    <ShieldCheck size={18} />
-                    {t("myReports")}
-                  </span>
-                  <ChevronRight size={17} />
-                </button>
-              )}
-              {session?.user.admin && (
-                <button
-                  className="setting-line"
-                  onClick={() => setModal("admin")}
-                >
-                  <span>
-                    <ShieldCheck size={18} />
-                    {t("admin")}
-                  </span>
-                  <ChevronRight size={17} />
-                </button>
-              )}
-              <button
-                className="secondary"
-                onClick={() => {
-                  void signOut();
-                }}
-              >
-                <LogOut size={17} />
-                {t("logout")}
-              </button>
-              <p className="settings-footnote">
-                JobsIM · {t(online ? "secure" : "offline")}
-              </p>
-            </div>
-          </>
-        ) : conversation ? (
+      <main id="conversation" className="workspace" inert={!!modal}>
+        {section === "settings" ? renderSettings() : conversation ? (
           <>
             <header className="thread-header">
               <div className="mobile-back">
@@ -3234,15 +4072,16 @@ export default function App() {
               </div>
             </header>
             {!online ? (
-              <div className="notice-banner offline-banner">
+              <button
+                type="button"
+                className="notice-banner offline-banner"
+                onClick={() => void sync()}
+              >
                 <span>
-                  <WifiOff size={16} />
-                  {t("offline")}
+                  <WifiOff size={16} aria-hidden="true" />
+                  {t("conversationRetryConnection")}
                 </span>
-                <button onClick={() => void sync()}>
-                  {t("reload")}
-                </button>
-              </div>
+              </button>
             ) : null}
             <div className="thread-window">
               <div
@@ -3269,9 +4108,13 @@ export default function App() {
                   </span>
                 </div>
               )}
-              {messages.map((m, i) => {
+              {threadMessages.map((m, i) => {
                 const own = m.senderId === me?.id;
-                const prev = messages[i - 1];
+                const prev = threadMessages[i - 1];
+                const localVideo = own ? videoUploadsByMessage.get(m.clientMsgId) : undefined;
+                const videoUpload = m.pending && localVideo && m.attachmentId
+                  ? { ...localVideo, state: "queued" as const } : m.pending ? localVideo : undefined;
+                const stagedVideo = videoUpload && !m.attachmentId ? videoUpload : undefined;
                 const grouped =
                   prev?.senderId === m.senderId &&
                   dayKey(prev.createdAt) === dayKey(m.createdAt) &&
@@ -3355,17 +4198,22 @@ export default function App() {
                             </>
                           ) : (
                             <>
-                              {attachment ? (
+                              {videoUpload ? (
+                                <ChatVideoUploadPreview row={videoUpload} locale={locale} toggle={() => videoUploads.toggle(videoUpload)} />
+                              ) : attachment ? (
                                 <PrivateMedia
                                   path={attachment}
                                   type={m.type}
                                   name={m.text}
                                   version={m.version}
                                   t={t}
+                                  initialPoster={localVideo?.poster}
                                   playback={{ namespace: namespace.current, messageId: m.id, conversationId: m.conversationId, contentVersion: m.contentVersion ?? m.version, familyId: session?.familyId, forwarded: m.forwarded, locale }}
                                 />
                               ) : (
-                                <p>{messageText(m)}</p>
+                                /^https:\/\/maps\.apple\.com\/\?ll=-?\d{1,2}\.\d{5},-?\d{1,3}\.\d{5}$/.test(m.text) ? (
+                                  <p><a href={m.text} target="_blank" rel="noopener noreferrer">{chatFeedbackLabel(locale, "location")}</a></p>
+                                ) : <p>{messageText(m)}</p>
                               )}
                               {m.forwarded && (
                                 <small className="mention-label">
@@ -3404,10 +4252,15 @@ export default function App() {
                           {m.pinned && <Pin size={10} />}{" "}
                           {m.favorite && <Bookmark size={10} />}{" "}
                           {own &&
-                            (m.pending ? (
-                              <button onClick={() => void writeMessage(m)}>
-                                {t("pending")}
-                              </button>
+                            (stagedVideo ? null : m.pending ? (
+                              <>
+                                <button onClick={() => void writeMessage(m, changing.current, "check")}>
+                                  {t("checkOriginalMessage")}
+                                </button>
+                                <button className="message-retry" onClick={() => void writeMessage(m, changing.current, "retry")}>
+                                  {chatFeedbackLabel(locale, "resend")}
+                                </button>
+                              </>
                             ) : (
                               <Check size={12} aria-label={t("accepted")} />
                             ))}
@@ -3437,7 +4290,7 @@ export default function App() {
                             {t("recall")}
                           </button>
                         )}
-                      {!m.deleted &&
+                      {!stagedVideo && !m.deleted &&
                         !(m.contentUnavailable || m.forwardUnavailable) && (
                           <div className="message-actions">
                             <IconButton
@@ -3513,14 +4366,6 @@ export default function App() {
                 )}
               </div>
             </div>
-            {conversation.readOnly && (
-              <div className="notice-banner">{t("readOnlyConversation")}</div>
-            )}
-            {!conversation.readOnly && !canSend && (
-              <div className="notice-banner">
-                {t("sendPermissionUnavailable")}
-              </div>
-            )}
             <form className="composer" onSubmit={(e) => void send(e)}>
               {(reply || editing) && (
                 <div className="composer-reply">
@@ -3568,43 +4413,61 @@ export default function App() {
                 </div>
               )}
               <div className="composer-accessories">
+              <div className={"composer-panel" + (composerPanelOpen ? " open" : "")} id="conversation-tools"
+                inert={compact && !composerPanelOpen}>
               <div className="composer-tools">
                 <IconButton
                   label={t("attachment")}
-                  onClick={() => fileInput.current?.click()}
+                  onClick={() => { setComposerPanelOwner(""); fileInput.current?.click(); }}
                   disabled={busy || !canSend || features.media !== true}
                 >
                   <Paperclip size={20} />
                 </IconButton>
-                <IconButton
+                <IconButton label={albumVideoLabel(locale)}
+                  onClick={() => { setComposerPanelOwner(""); albumVideoInput.current?.click(); }}
+                  disabled={busy || !canSend || !!editing || features.media !== true}>
+                  <Video size={20} />
+                </IconButton>
+                {!compact && <IconButton
                   label={t("emoji")}
                   onClick={() => setModal("emoji")}
                 >
                   <Smile size={20} />
+                </IconButton>}
+                <IconButton label={chatFeedbackLabel(locale, "location")}
+                  disabled={locationBusy || busy || !canAttemptText || !!editing || !navigator.geolocation}
+                  onClick={() => { setComposerPanelOwner(""); requestPosition(); }}>
+                  <MapPin size={20} />
                 </IconButton>
-                {conversation.kind === "group" &&
-                  (features.mentions === true) && (
-                    <IconButton
-                      label={t("mentions")}
-                      active={mentionDraft.all || !!mentionDraft.userIds.length}
-                      disabled={busy || !canSend}
-                      onClick={() => {
-                        setModal("mentions");
-                        void refreshMembers();
-                      }}
-                    >
-                      <span aria-hidden="true">@</span>
-                    </IconButton>
-                  )}
+                {conversation.kind === "direct" && features.video_calls === true && (
+                  <IconButton label={videoCallLabel(locale)} disabled={!canSend || videoCall.view.status !== "idle"}
+                    onClick={() => { setComposerPanelOwner(""); void videoCall.start(conversation.id, directPeer); }}>
+                    <Video size={20} />
+                  </IconButton>
+                )}
                 <span className="composer-context">
                   {t(conversation.kind === "group" ? "group" : "direct")}
                 </span>
               </div>
+              </div>
               <AudioRecorderPanel contextKey={[namespace.current, session?.familyId ?? "", selected, reply?.id ?? "", editing?.id ?? ""].join("|")}
-                disabled={busy || !canSend || !!editing || features.media !== true} locale={locale} onSend={upload} />
+                disabled={busy || !canSend || !!editing || features.media !== true} holdToSend={compact} locale={locale} onSend={upload} />
               </div>
               <AttachmentSendPanel context={captureAttachmentContext()} revision={attachmentRevision} locale={locale}
                 conversationName={id => { const source = space.conversations.find(value => value.id === id); return source ? conversationLabel(source) : id; }} />
+              {mentionToken && (allowsInlineMentionAll || inlineMembers.length > 0 || memberCursor) && (
+                <div className="inline-mention-choices" ref={mentionChoicesRef} aria-label={t("mentions")}>
+                  {allowsInlineMentionAll && <button type="button" onPointerDown={event => event.preventDefault()}
+                    onClick={() => selectInlineMention()}>{t("mentionAll")}</button>}
+                  {inlineMembers.map(member => (
+                    <button key={member.id} type="button" onPointerDown={event => event.preventDefault()} onClick={() => selectInlineMention(member)}>
+                      {member.displayName} <small>@{member.username}</small>
+                    </button>
+                  ))}
+                  {memberCursor && <button type="button" onPointerDown={event => event.preventDefault()}
+                    onClick={() => void refreshMembers(selected, true)}>{t("loadMore")}</button>}
+                </div>
+              )}
               <div className="composer-draft">
               <textarea
                 ref={composer}
@@ -3612,9 +4475,28 @@ export default function App() {
                 aria-label={t("placeholder")}
                 placeholder={t("placeholder")}
                 value={draft}
-                onChange={(e) => updateDraft(e.target.value)}
+                onChange={(e) => {
+                  setComposerPanelOwner("");
+                  updateDraft(e.currentTarget.value);
+                  updateInlineMention(e.currentTarget.value, e.currentTarget.selectionStart);
+                }}
+                onFocus={() => setComposerPanelOwner("")}
+                onSelect={e => updateInlineMention(e.currentTarget.value, e.currentTarget.selectionStart)}
                 onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  const firstChoice = mentionChoicesRef.current?.querySelector("button");
+                  if (e.key === "ArrowDown" && firstChoice) {
+                    e.preventDefault();
+                    firstChoice.focus();
+                    return;
+                  }
+                  if (e.key === "Escape" && mentionToken) {
+                    e.preventDefault();
+                    setMentionToken(null);
+                    return;
+                  }
                   if (
+                    !compact &&
                     e.key === "Enter" &&
                     !e.shiftKey &&
                     !e.nativeEvent.isComposing
@@ -3630,14 +4512,21 @@ export default function App() {
                   <Lock size={12} />
                   {t("secure")}
                 </span>
-                <button
-                  className="send-button"
-                  type="submit"
-                  disabled={busy || !canSend || !draft.trim()}
-                >
-                  {busy ? t("working") : t("send")}
-                  <Send size={16} />
-                </button>
+                {compact && <button type="button" className="icon-button composer-emoji" aria-label={t("emoji")}
+                  onClick={() => { setComposerPanelOwner(""); setModal("emoji"); }}><Smile size={21} /></button>}
+                {compact && !hasDraftText ? <button type="button" className="icon-button composer-add-button"
+                  aria-label={composerPanelOpen ? t("close") : t("attachment")} aria-expanded={composerPanelOpen} aria-controls="conversation-tools"
+                  onClick={() => {
+                    if (!composerPanelOpen) composer.current?.blur();
+                    setComposerPanelOwner(composerPanelOpen ? "" : threadOwner);
+                  }}><Plus size={22} /></button> : <button
+                    className="send-button"
+                    type="submit"
+                    disabled={busy || !canAttemptText || !hasDraftText}
+                  >
+                    {busy ? t("working") : t("send")}
+                    <Send size={16} />
+                  </button>}
               </div>
               </div>
               <input
@@ -3651,27 +4540,38 @@ export default function App() {
                   e.target.value = "";
                 }}
               />
+              <input
+                ref={albumVideoInput}
+                className="sr-only"
+                type="file"
+                accept="video/*"
+                aria-hidden="true"
+                tabIndex={-1}
+                onChange={event => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void upload(file);
+                }}
+              />
             </form>
           </>
         ) : (
           <>
             <header className="thread-header">
               <h2>{t("messages")}</h2>
-              <div className="header-actions">
-                <button
-                  className="secondary"
-                  onClick={() => setModal("newChat")}
-                >
-                  {t("newChat")}
-                </button>
-              </div>
             </header>
-            {empty(t("noSelection"), <MessageCircle size={32} />, () =>
-              setModal("newChat"),
-            )}
+            <div className="empty workspace-empty">
+              <div className="empty-icon" aria-hidden="true"><MessageCircle size={32} /></div>
+              <h2>{t("noSelection")}</h2>
+              <button className="secondary" onClick={() => setModal("newChat")}>
+                <Plus size={17} aria-hidden="true" />
+                {t("newChat")}
+              </button>
+            </div>
           </>
         )}
       </main>
+      <VideoCallDialog call={videoCall} locale={locale} peerName={videoCall.view.peer ? displayUser(videoCall.view.peer) : undefined} />
       {details && conversation && (
         <aside className="detail-panel">
           <header>
@@ -3819,18 +4719,24 @@ export default function App() {
       </>}
       {modal && (
         <div
-          className="modal-overlay"
+          className={"modal-overlay" + (modal === "switchAccount" ? " account-switch-overlay" : "")}
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) closeModal();
+            if (e.target !== e.currentTarget) return;
+            if (modal === "signIn" || modal === "confirmSignOut") e.preventDefault();
+            else closeModal();
           }}
         >
           <section
+            ref={modal === "profile" ? profileDialog : undefined}
             className={
               "modal " +
               (modal === "admin" ? "admin-modal " : "") +
-              (["signIn", "register", "recovery"].includes(modal)
-                ? "auth-modal"
-                : "")
+              (modal === "profile" ? "personal-center-modal " : "") +
+              (modal === "switchAccount" ? "account-switch-modal " : "") +
+              (authFormOpen
+                ? "auth-modal "
+                : "") +
+              (administrationEntry && modal === "signIn" ? "admin-sign-in-modal" : "")
             }
             role="dialog"
             aria-modal="true"
@@ -3838,11 +4744,8 @@ export default function App() {
             onKeyDown={(e) => {
               if (e.key === "Escape") closeModal();
               if (e.key === "Tab") {
-                const items = [
-                  ...e.currentTarget.querySelectorAll<HTMLElement>(
-                    "button:not(:disabled),input,select,textarea,a[href]",
-                  ),
-                ];
+                const items = [...e.currentTarget.querySelectorAll<HTMLElement>("button,input,select,textarea,a[href]")]
+                  .filter(item => item.tabIndex >= 0 && !item.matches(":disabled") && item.getClientRects().length > 0);
                 const first = items[0],
                   last = items.at(-1);
                 if (e.shiftKey && document.activeElement === first) {
@@ -3855,17 +4758,43 @@ export default function App() {
               }
             }}
           >
-            <IconButton label={t("close")} onClick={closeModal}>
+            <IconButton label={t("close")} onClick={closeModal} disabled={accountActionBusy}>
               <X size={20} />
             </IconButton>
-            {["signIn", "register", "recovery"].includes(modal) ? (
+            {modal === "friendRequests" ? <>
+              <h2 id="modal-title">{t("friendRequests")}</h2>
+              {requestRows.length ? requestRows : empty(t("noFriendRequests"), <Users />)}
+            </> : modal === "shareLocation" && sharePosition ? <>
+              <h2 id="modal-title">{chatFeedbackLabel(locale, "location")}</h2>
+              <p className="location-preview">{sharePosition.link}</p>
+              <div className="auth-entry-actions">
+                <button type="button" className="secondary" onClick={closeModal}>{t("cancel")}</button>
+                <button type="button" className="primary" onClick={() => void sendPosition()}>{t("send")}</button>
+              </div>
+            </> : modal === "recall" && recalling ? <>
+              <h2 id="modal-title">{t("confirmRecall")}</h2>
+              <RecallConfirmation key={recalling.id} createdAt={recalling.createdAt}
+                recall={t("recall")} cancel={t("cancel")} onCancel={closeModal}
+                onRecall={() => void mutate(recalling, "recall", undefined, true)} />
+            </> : modal === "cancelAvatar" ? <>
+              <h2 id="modal-title">{t("cancelAvatarQuestion")}</h2>
+              <div className="auth-entry-actions">
+                <button type="button" className="secondary" onClick={() => setModal("profile")}>{t("continueUpload")}</button>
+                <button type="button" className="danger" onClick={cancelAvatar}>{t("cancelUpload")}</button>
+              </div>
+            </> : authFormOpen ? (
               <>
                 <img src="/Logo.svg" width="44" height="44" alt="JobsIM" />
                 <h2 id="modal-title">{t(modal)}</h2>
-                <p>{t("loginHint")}</p>
+                <p>{administrationEntry && modal === "signIn" && features.admin_totp_required === false
+                  ? debugAdminPrefillHelp[locale] ?? debugAdminPrefillHelp.en
+                  : t("loginHint")}</p>
                 <form
+                  key={addingAccount ? modal : undefined}
+                  ref={administrationEntry && modal === "signIn" ? adminSignInForm : undefined}
                   onSubmit={(e) => void auth(e)}
                   onChange={() => {
+                    if (administrationEntry && modal === "signIn") adminSignInEdited.current = true;
                     authRequest.current = "";
                   }}
                 >
@@ -3875,7 +4804,8 @@ export default function App() {
                       required
                       name="username"
                       autoComplete="username"
-                      defaultValue={pendingInitial()?.username ?? authSnapshot().auth?.username ?? ""}
+                      defaultValue={addingAccount ? "" : (administrationEntry && modal === "signIn" && adminUsername)
+                        || (pendingInitial()?.username ?? authSnapshot().auth?.username ?? "")}
                       minLength={3}
                       maxLength={32}
                       pattern="[A-Za-z0-9_]+"
@@ -3902,20 +4832,35 @@ export default function App() {
                       />
                     </label>
                   )}
-                  <label>
-                    {t(modal === "recovery" ? "newPassword" : "password")}
-                    <input
-                      required
-                      type="password"
-                      name="password"
-                      autoComplete={
-                        modal === "signIn" ? "current-password" : "new-password"
-                      }
-                      minLength={15}
-                      maxLength={128}
+                  {administrationEntry && modal === "signIn" ? (
+                    <AdminLoginPassword
+                      t={t}
+                      password={adminPassword}
+                      setPassword={setAdminPassword}
+                      onClear={() => {
+                        adminSignInEdited.current = true;
+                        authRequest.current = "";
+                      }}
                     />
-                  </label>
-                  {requiresOTP && (
+                  ) : (
+                    <label>
+                      {t(modal === "recovery" ? "newPassword" : "password")}
+                      <input
+                        required
+                        type="password"
+                        name="password"
+                        autoComplete={
+                          modal === "signIn" ? "current-password" : "new-password"
+                        }
+                        minLength={modal === "register" ? registrationPasswordMinimum : undefined}
+                        maxLength={128}
+                      />
+                    </label>
+                  )}
+                  {administrationEntry && modal === "signIn" && features.admin_totp_required !== false && readProductionAdminReminder(deployment) && (
+                    <details><summary>{locale.startsWith("zh-") ? "查看此浏览器保存的助记提示" : "Show this browser’s password reminder"}</summary><p>{readProductionAdminReminder(deployment)}</p></details>
+                  )}
+                  {requiresOTP && features.admin_totp_required !== false && (
                     <label>
                       {t("otp")}
                       <input
@@ -3929,13 +4874,14 @@ export default function App() {
                       />
                     </label>
                   )}
-                  <small>{t("passwordHint")}</small>
+                  {modal === "register" && <small>{registrationPasswordMinimum === 4 ? t("passwordHint").replace("15", "4") : t("passwordHint")}</small>}
                   <button className="primary" disabled={busy}>
                     {t(busy ? "working" : modal)}
                   </button>
-                  {modal !== "recovery" && features.auth_retirement_chain === true && pendingInitial() && (
-                    <button className="secondary" type="submit" value="fresh-proof" disabled={busy}>
-                      {t("authFreshProof")}
+                  {modal === "signIn" && addingAccount && session && (
+                    <button className="secondary auth-return" type="button" onClick={closeModal} disabled={accountActionBusy}>
+                      <ArrowLeft size={18} aria-hidden="true" />
+                      {t("returnToApp")}
                     </button>
                   )}
                 </form>
@@ -3943,11 +4889,47 @@ export default function App() {
                   {(administrationEntry ? ["signIn", "recovery"] : ["signIn", "register", "recovery"])
                     .filter((m) => m !== modal)
                     .map((m) => (
-                      <button key={m} onClick={() => setModal(m)}>
+                      <button key={m} onClick={() => setModal(m)} disabled={accountActionBusy}>
                         {t(m)}
                       </button>
                     ))}
-                  {!administrationEntry && <button onClick={() => setModal("accountDeletion")}>{accountDeletionLabel(locale, "title")}</button>}
+                  {!administrationEntry && !addingAccount && <button onClick={() => setModal("accountDeletion")}>{accountDeletionLabel(locale, "title")}</button>}
+                </div>
+              </>
+            ) : modal === "switchAccount" && me ? (
+              <>
+                <h2 id="modal-title" className="sr-only">{t("switchAccount")}</h2>
+                <div
+                  className="account-switch-row"
+                  onPointerDown={event => {
+                    if (!event.isPrimary || event.button !== 0 || (event.target instanceof Element && event.target.closest("button"))) return;
+                    accountSwipe.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerUp={event => {
+                    const start = accountSwipe.current;
+                    if (start?.pointer !== event.pointerId) return;
+                    accountSwipe.current = null;
+                    const left = start.x - event.clientX;
+                    if (left >= 48 && left > Math.abs(event.clientY - start.y)) confirmSignOut("switchAccount");
+                  }}
+                  onLostPointerCapture={() => { accountSwipe.current = null; }}
+                >
+                  <Avatar name={me.displayName} src={me.avatarThumbnailURL || me.avatarURL} size={40} />
+                  <span>{me.displayName || me.username}</span>
+                  <IconButton label={t("remove")} onClick={() => confirmSignOut("switchAccount")}>
+                    <Trash2 size={19} />
+                  </IconButton>
+                </div>
+                <button className="setting-line account-add" type="button" onClick={openAccountAddition}>{t("addAccount")}</button>
+              </>
+            ) : modal === "confirmSignOut" ? (
+              <>
+                <h2 id="modal-title">{t("logout")}</h2>
+                <p>{t("confirmSignOut")}</p>
+                <div className="account-confirm-actions">
+                  <button className="secondary" type="button" onClick={closeModal} disabled={accountActionBusy}>{t("cancel")}</button>
+                  <button className="secondary text-danger" type="button" onClick={() => void signOut()} disabled={accountActionBusy}>{t("logout")}</button>
                 </div>
               </>
             ) : modal === "accountDeletion" ? (
@@ -4056,6 +5038,7 @@ export default function App() {
                       <input
                         type="checkbox"
                         aria-label={t("chooseMembers") + " " + u.displayName}
+                        disabled={!contacts.some(contact => contact.id === u.id)}
                         checked={pick.includes(u.id)}
                         onChange={(e) =>
                           setPick((v) =>
@@ -4067,14 +5050,7 @@ export default function App() {
                       />
                       <IconButton
                         label={t("add")}
-                        onClick={() => {
-                          void api(
-                            "/contacts/requests",
-                            json("POST", { userId: u.id, requestId: uid() }),
-                          )
-                            .then(() => setNotice(t("requestSent")))
-                            .catch(report);
-                        }}
+                        onClick={() => void sendContactRequest(u.id)}
                       >
                         <Plus size={17} />
                       </IconButton>
@@ -4086,7 +5062,7 @@ export default function App() {
                     onSubmit={(e) => {
                       e.preventDefault();
                       void createConversation(
-                        pick,
+                        selectedGroupContacts,
                         "group",
                         String(
                           new FormData(e.currentTarget).get("title") ?? "",
@@ -4098,7 +5074,7 @@ export default function App() {
                       {t("title")}
                       <input name="title" required placeholder={t("group")} />
                     </label>
-                    <button className="primary" disabled={!pick.length}>
+                    <button className="primary" disabled={selectedGroupContacts.length < 2}>
                       {t("createGroup")}
                     </button>
                   </form>
@@ -4142,28 +5118,6 @@ export default function App() {
                   onError={report}
                 />
               </>
-            ) : modal === "mentions" && conversation ? (
-              <MentionPicker
-                members={members}
-                actorId={me?.id ?? ""}
-                owner={
-                  conversation.ownerId === me?.id &&
-                  (features.role_admission === true)
-                }
-                value={mentionDraft}
-                t={t}
-                onReload={() => void refreshMembers()}
-                onChange={(value) => {
-                  localDraftRevision.current++;
-                  setLive((space) => ({
-                    ...space,
-                    mentionDrafts: {
-                      ...space.mentionDrafts,
-                      [selected]: value,
-                    },
-                  }));
-                }}
-              />
             ) : modal === "announcement" && conversation && session ? (
               <>
                 <h2 id="modal-title">{t("announcement")}</h2>
@@ -4195,7 +5149,7 @@ export default function App() {
                 t={t}
                 onNotice={setNotice}
               />
-            ) : modal === "admin" && adminPanel ? adminPanel : modal === "emoji" ? (
+            ) : modal === "admin" ? adminPanel() : modal === "emoji" ? (
               <>
                 <h2 id="modal-title">{t("emoji")}</h2>
                 <div className="emoji-grid">
@@ -4298,50 +5252,53 @@ export default function App() {
               </>
             ) : (
               <>
-                <Avatar
-                  name={me?.displayName ?? "Jobs"}
-                  src={me?.avatarThumbnailURL || me?.avatarURL}
-                  size={64}
-                />
-                {features.avatars && (
-                  <div className="avatar-actions">
-                    <button
-                      className="secondary"
-                      onClick={() =>
-                        avatarPending
-                          ? void publishAvatar()
-                          : avatarInput.current?.click()
-                      }
-                      disabled={busy}
-                    >
-                      {t(avatarPending ? "retry" : "changeAvatar")}
-                    </button>
-                    {avatarPending && (
-                      <button
-                        className="secondary"
-                        onClick={() => void inspectAvatar(avatarPending)}
-                      >
-                        {t("reload")}
-                      </button>
+                <ProfileAvatarHistory key={namespace.current + "|" + (session?.familyId ?? "") + "|" + compact}
+                  enabled={compact && features.avatars === true} locale={locale} label={t}>
+                <header className="profile-header">
+                  <Avatar
+                    name={me?.displayName ?? "Jobs"}
+                    src={me?.avatarThumbnailURL || me?.avatarURL}
+                    size={56}
+                  />
+                  <div className="profile-identity">
+                    <h2 id="modal-title">{me?.displayName ?? "JobsIM"}</h2>
+                    {me?.username && <p className="profile-handle">@{me.username}
+                      {avatarUploading && <button type="button" className="avatar-upload-indicator" aria-label={t("cancelUpload")}
+                        onClick={() => setModal("cancelAvatar")}><CircleArrowUp size={22} /></button>}
+                    </p>}
+                    {features.avatars && (
+                      <div className="profile-avatar-actions">
+                        <button
+                          type="button"
+                          onClick={() => avatarPending ? void publishAvatar() : avatarInput.current?.click()}
+                          disabled={busy || avatarUploading}
+                        >
+                          <ImageIcon size={16} aria-hidden="true" />
+                          <span>{t(avatarPending ? "retry" : "changeAvatar")}</span>
+                        </button>
+                        {avatarPending && !avatarUploading && (
+                          <button type="button" onClick={() => void inspectAvatar(avatarPending)}>
+                            {t("reload")}
+                          </button>
+                        )}
+                        <input
+                          ref={avatarInput}
+                          type="file"
+                          accept="image/jpeg,image/png,image/gif,video/mp4,.mp4"
+                          hidden
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) void publishAvatar(file);
+                            event.target.value = "";
+                          }}
+                        />
+                      </div>
                     )}
-                    <input
-                      ref={avatarInput}
-                      type="file"
-                      accept="image/jpeg,image/png"
-                      className="sr-only"
-                      aria-label={t("changeAvatar")}
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        if (file) void publishAvatar(file);
-                        event.target.value = "";
-                      }}
-                    />
                   </div>
-                )}
-                <h2 id="modal-title">{me?.displayName ?? "JobsIM"}</h2>
-                <p>{me?.username}</p>
-                <p>{t("privacy")}</p>
+                </header>
+                </ProfileAvatarHistory>
                 <form
+                  className="profile-name-form"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const displayName = String(
@@ -4365,17 +5322,25 @@ export default function App() {
                       defaultValue={me?.displayName}
                     />
                   </label>
-                  <button className="primary">{t("save")}</button>
+                  <button className="primary" type="submit">{t("save")}</button>
                 </form>
+                <div className="account-profile-actions">
+                  <SettingsRow icon={<Settings />} label={t("settings")} arrow onClick={() => {
+                    closeModal();
+                    settingsNavigation.navigate("overview");
+                  }} />
+                  <SettingsRow icon={<ArrowLeftRight />} label={t("switchAccount")} arrow onClick={() => setModal("switchAccount")} />
+                  <SettingsRow icon={<LogOut />} label={t("logout")} danger onClick={() => confirmSignOut("profile")} />
+                </div>
               </>
             )}
           </section>
         </div>
       )}
-      {notice && (
+      {visibleNotice && (
         <div className="toast" role="status" aria-live="polite">
-          <span>{notice}</span>
-          <button aria-label={t("close")} onClick={() => setNotice("")}>
+          <span>{visibleNotice}</span>
+          <button aria-label={t("close")} onClick={() => authFormOpen ? setAuthNotice("") : setNotice("")}>
             <X size={16} />
           </button>
         </div>

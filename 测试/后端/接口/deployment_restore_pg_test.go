@@ -26,6 +26,10 @@ import (
 
 type deploymentRestoreTestEnvironment struct{ Main, Journal, Root, PGBin, OpenSSL, NATS, Repository string }
 
+func (e deploymentRestoreTestEnvironment) macOSScript(name string) string {
+	return filepath.Join(e.Repository, "部署", "MacOS", name, name)
+}
+
 type deploymentRestoreTestContext struct {
 	A, B                                               map[string]any
 	BToken, Conversation, Media, Password, NewPassword string
@@ -254,11 +258,23 @@ func TestDeploymentRestorePGEightDomainsCurrentLedgerAndNativeStartup(t *testing
 		parsed.Path = "/" + name
 		sources[role] = parsed.String()
 	}
-	// Exercise the current production TLS function without invoking its main.
-	sourceScript := string(mustDeploymentRead(t, filepath.Join(e.Repository, "部署", "MacOS", "部署运行.command", "部署运行.command")))
-	begin := strings.Index(sourceScript, "prepare_tls() {")
-	end := strings.Index(sourceScript[begin:], "\n}\n")
-	tlsScript := "#!/bin/zsh\nset -eu\nSTATE=\"$1\"\nOPENSSL=\"$2\"\nPUBLIC_HOST=127.0.0.1\n" + sourceScript[begin:begin+end+3] + "\nprepare_tls\n"
+	// Keep the TLS function and its resource ledger together, without starting the deployment.
+	sourceScript := string(mustDeploymentRead(t, e.macOSScript("【MacOS】部署.command")))
+	definitions, ok := strings.CutSuffix(strings.TrimSpace(sourceScript), "\nmain \"$@\"")
+	if !ok || strings.Contains(definitions, "\nmain \"$@\"") {
+		t.Fatal("unexpected deployment entry point")
+	}
+	tlsScript := definitions + `
+set -eu
+umask 077
+CLEANING=1
+STATE="$1"
+OPENSSL="$2"
+PUBLIC_HOST=127.0.0.1
+DEPLOY_MODE=local
+origin_begin 1
+prepare_tls
+`
 	tlsPath := filepath.Join(base, "tls.zsh")
 	if err := privateRestoreBytes(tlsPath, []byte(tlsScript)); err != nil {
 		t.Fatal(err)
@@ -377,7 +393,8 @@ func deploymentCheckPreparedCase(t *testing.T, ctx context.Context, e deployment
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := exec.CommandContext(ctx, "zsh", filepath.Join(e.Repository, "部署", "MacOS", "部署运行.command", "部署运行.command"), "run", "--yes", "--state", target)
+	undeployScript := e.macOSScript("【MacOS】反部署.command")
+	entry := exec.CommandContext(ctx, "zsh", e.macOSScript("【MacOS】部署.command"), "run", "--yes", "--state", target)
 	entry.Env = append(os.Environ(), "JOBS_IM_GO="+os.Getenv("GO_BINARY"), "JOBS_IM_PG_BIN="+e.PGBin, "JOBS_IM_OPENSSL="+e.OpenSSL, "JOBS_IM_NATS_BIN="+e.NATS, "JOBS_IM_BACKUP_DIR="+filepath.Join(base, "TargetBackups"), "JOBS_IM_RECOVERY_DIR="+filepath.Join(base, "TargetRecovery"))
 	entry.Stdout, entry.Stderr = log, log
 	if err = entry.Start(); err != nil {
@@ -386,7 +403,7 @@ func deploymentCheckPreparedCase(t *testing.T, ctx context.Context, e deployment
 	stopped := false
 	defer func() {
 		if !stopped {
-			stop := exec.Command("zsh", filepath.Join(e.Repository, "部署", "MacOS", "Undeployment", "【MacOS】反部署JobsIM.command", "【MacOS】反部署JobsIM.command"), "stop", "--yes", "--no-backup", "--state", target)
+			stop := exec.Command("zsh", undeployScript, "stop", "--yes", "--no-backup", "--state", target)
 			stop.Env = entry.Env
 			_ = stop.Run()
 		}
@@ -455,7 +472,7 @@ func deploymentCheckPreparedCase(t *testing.T, ctx context.Context, e deployment
 			t.Fatal("older business snapshot resurrected a replaced credential")
 		}
 	}
-	stop := exec.CommandContext(ctx, "zsh", filepath.Join(e.Repository, "部署", "MacOS", "Undeployment", "【MacOS】反部署JobsIM.command", "【MacOS】反部署JobsIM.command"), "stop", "--yes", "--no-backup", "--state", target)
+	stop := exec.CommandContext(ctx, "zsh", undeployScript, "stop", "--yes", "--no-backup", "--state", target)
 	stop.Env = entry.Env
 	if err = stop.Run(); err != nil {
 		t.Fatal("canonical restored target did not stop cleanly")

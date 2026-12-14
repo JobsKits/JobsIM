@@ -7,8 +7,8 @@
 
 import CryptoKit
 import Foundation
-import JobsIMCore
-import JobsIMTransport
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsIMTransport  // 即时通讯请求与实例信任
 
 struct IMMigrationBinding: Equatable {
     let namespace: IMNamespace
@@ -23,7 +23,9 @@ enum IMMigrationProtocol {
     static let limit = 128 * 1024 * 1024
 
     static func refuse(_ code: String = "MIGRATION_INVALID") throws -> Never {
-        throw IMAPIError(status: 0, code: code, message: IMStrings.text("migrationInvalid"))
+        throw IMAPIError(status: 0,
+                         code: code,
+                         message: IMStrings.text("migrationInvalid"))
     }
 
     static func id(_ value: IMJSON) throws -> String {
@@ -42,63 +44,96 @@ enum IMMigrationProtocol {
     }
 
     static func hash(_ bytes: Data) -> String {
-        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        return SHA256.hash(data: bytes).map { String(format: "%02x",
+                                                     $0) }.joined()
     }
 
     static func digest(_ value: IMJSON) throws -> String {
         guard case .string(let text) = value,
-            text.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else {
+            text.range(of: "^[0-9a-f]{64}$",
+                       options: .regularExpression) != nil else {
             try refuse()
         }
         return text
     }
 
-    static func base64(_ bytes: Data, url: Bool = true) -> String {
+    static func base64(
+        _ bytes: Data,
+        url: Bool = true
+    ) -> String {
         let text = bytes.base64EncodedString()
-        return url ? text.replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "") : text
+        return url ? text.replacingOccurrences(of: "+",
+                                               with: "-")
+            .replacingOccurrences(of: "/",
+                                  with: "_").replacingOccurrences(of: "=",
+                                                                  with: "") : text
     }
 
-    static func decode(_ value: IMJSON, maximum: Int, url: Bool = true) throws -> Data {
+    static func decode(
+        _ value: IMJSON,
+        maximum: Int,
+        url: Bool = true
+    ) throws -> Data {
         guard case .string(let text) = value, text.utf8.count <= ((maximum + 2) / 3) * 4,
-            !url || text.range(of: "^[A-Za-z0-9_-]*$", options: .regularExpression) != nil else {
+            !url || text.range(of: "^[A-Za-z0-9_-]*$",
+                               options: .regularExpression) != nil else {
             try refuse()
         }
-        var padded = url ? text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") : text
+        var padded = url ? text.replacingOccurrences(of: "-",
+                                                     with: "+").replacingOccurrences(of: "_",
+                                                                                     with: "/") : text
         if url {
-            padded += String(repeating: "=", count: (4 - padded.utf8.count % 4) % 4)
+            padded += String(repeating: "=",
+                             count: (4 - padded.utf8.count % 4) % 4)
         }
-        guard let bytes = Data(base64Encoded: padded), bytes.count <= maximum, base64(bytes, url: url) == text else {
+        guard let bytes = Data(base64Encoded: padded), bytes.count <= maximum, base64(bytes,
+                                                                                      url: url) == text else {
             try refuse()
         }
         return bytes
     }
 
-    static func object(_ value: IMJSON, required: Set<String>, optional: Set<String> = []) throws {
+    static func object(
+        _ value: IMJSON,
+        required: Set<String>,
+        optional: Set<String> = []
+    ) throws {
         guard case .object(let fields) = value, required.isSubset(of: Set(fields.keys)),
             Set(fields.keys).isSubset(of: required.union(optional)) else {
             try refuse()
         }
     }
 
-    static func array(_ value: IMJSON, maximum: Int) throws -> [IMJSON] {
+    static func array(
+        _ value: IMJSON,
+        maximum: Int
+    ) throws -> [IMJSON] {
         guard case .array(let values) = value, values.count <= maximum else {
             try refuse()
         }
         return values
     }
 
-    static func view(_ value: IMJSON, binding: IMMigrationBinding, target: Bool) throws -> IMJSON {
-        try object(value, required: ["id", "requestId", "status", "manifest", "manifestEnvelope", "manifestDigest",
-                                     "capsuleSHA256", "sizeBytes", "expiresAt", "sourcePreserved", "qualifiedAck", "targetQualified"])
-        let bytes = try decode(value["manifestEnvelope"], maximum: 1024 * 1024)
-        guard String(data: bytes, encoding: .utf8) != nil, hash(bytes) == (try digest(value["manifestDigest"])) else {
+    static func view(
+        _ value: IMJSON,
+        binding: IMMigrationBinding,
+        target: Bool
+    ) throws -> IMJSON {
+        try object(value,
+                   required: ["id", "requestId", "status", "manifest", "manifestEnvelope", "manifestDigest",
+                                                "capsuleSHA256", "sizeBytes", "expiresAt", "sourcePreserved", "qualifiedAck", "targetQualified"])
+        let bytes = try decode(value["manifestEnvelope"],
+                               maximum: 1024 * 1024)
+        guard String(data: bytes,
+                     encoding: .utf8) != nil, hash(bytes) == (try digest(value["manifestDigest"])) else {
             try refuse("MIGRATION_MANIFEST_CHANGED")
         }
-        let manifest = try JSONDecoder.make().decode(IMJSON.self, from: bytes)
-        try object(manifest, required: ["format", "id", "scopeId", "userId", "sourceContextId", "sourceDeviceId",
-            "sourceStoreGeneration", "targetDeviceId", "targetStoreGeneration", "restoreEpoch", "securityVersion",
-            "sourceGeneration", "messages", "objects", "expiresAt"])
+        let manifest = try JSONDecoder.make().decode(IMJSON.self,
+                                                     from: bytes)
+        try object(manifest,
+                   required: ["format", "id", "scopeId", "userId", "sourceContextId", "sourceDeviceId",
+                       "sourceStoreGeneration", "targetDeviceId", "targetStoreGeneration", "restoreEpoch", "securityVersion",
+                       "sourceGeneration", "messages", "objects", "expiresAt"])
         for key in ["id", "scopeId", "userId", "sourceDeviceId", "sourceStoreGeneration", "targetDeviceId", "targetStoreGeneration"] {
             _ = try id(manifest[key])
         }
@@ -113,7 +148,8 @@ enum IMMigrationProtocol {
             manifest["sourceDeviceId"] != manifest["targetDeviceId"],
             value["id"] == manifest["id"], value["expiresAt"] == manifest["expiresAt"],
             IMSyncProtocol.date(manifest["expiresAt"].text) != nil,
-            value["requestId"].text.range(of: "^[A-Za-z0-9_-]{8,128}$", options: .regularExpression) != nil,
+            value["requestId"].text.range(of: "^[A-Za-z0-9_-]{8,128}$",
+                                          options: .regularExpression) != nil,
             ["building", "ready", "installed_reported", "revoking", "retired"].contains(value["status"].text),
             value["sourcePreserved"] == .bool(true), value["qualifiedAck"] == .bool(false), value["targetQualified"] == .bool(false) else {
             try refuse("MIGRATION_CONTEXT_CHANGED")
@@ -125,14 +161,18 @@ enum IMMigrationProtocol {
         if ["ready", "installed_reported"].contains(value["status"].text) {
             _ = try digest(value["capsuleSHA256"])
         }
-        let messages = try array(manifest["messages"], maximum: 256)
-        let objects = try array(manifest["objects"], maximum: 64)
+        let messages = try array(manifest["messages"],
+                                 maximum: 256)
+        let objects = try array(manifest["objects"],
+                                maximum: 64)
         guard !messages.isEmpty, Set(messages.map { $0["messageId"].text }).count == messages.count,
             Set(objects.map { $0["objectId"].text }).count == objects.count else {
             try refuse()
         }
         for ref in messages {
-            try object(ref, required: ["messageId", "conversationId", "contentVersion", "membershipGeneration", "classification", "primaryDigest", "objectMode"], optional: ["objectId", "deadline"])
+            try object(ref,
+                       required: ["messageId", "conversationId", "contentVersion", "membershipGeneration", "classification", "primaryDigest", "objectMode"],
+                       optional: ["objectId", "deadline"])
             _ = try id(ref["messageId"])
             _ = try id(ref["conversationId"])
             _ = try positive(ref["contentVersion"])
@@ -152,7 +192,9 @@ enum IMMigrationProtocol {
             }
         }
         for ref in objects {
-            try object(ref, required: ["objectId", "messageId", "sizeBytes", "sha256", "contentType", "classification"], optional: ["deadline"])
+            try object(ref,
+                       required: ["objectId", "messageId", "sizeBytes", "sha256", "contentType", "classification"],
+                       optional: ["deadline"])
             _ = try id(ref["objectId"])
             _ = try id(ref["messageId"])
             _ = try digest(ref["sha256"])
@@ -167,8 +209,15 @@ enum IMMigrationProtocol {
         return value
     }
 
-    static func open(_ value: IMJSON, capsule: Data, key: IMJSON, binding: IMMigrationBinding) throws -> IMJSON {
-        let view = try view(value, binding: binding, target: true)
+    static func open(
+        _ value: IMJSON,
+        capsule: Data,
+        key: IMJSON,
+        binding: IMMigrationBinding
+    ) throws -> IMJSON {
+        let view = try view(value,
+                            binding: binding,
+                            target: true)
         let manifest = view["manifest"]
         guard ["ready", "installed_reported"].contains(view["status"].text),
             let expiry = IMSyncProtocol.date(view["expiresAt"].text), expiry > Date(),
@@ -180,11 +229,13 @@ enum IMMigrationProtocol {
             key["expiresAt"] == view["expiresAt"], key["targetQualified"] == .bool(false) else {
             try refuse("MIGRATION_CAPSULE_INVALID")
         }
-        var bytes = try decode(key["key"], maximum: 32)
+        var bytes = try decode(key["key"],
+                               maximum: 32)
         defer {
             bytes.resetBytes(in: 0..<bytes.count)
         }
-        let aad = try decode(key["aad"], maximum: 8192)
+        let aad = try decode(key["aad"],
+                             maximum: 8192)
         let expected = ["JobsIM migration v1", manifest["scopeId"].text, manifest["id"].text, manifest["userId"].text,
             manifest["sourceDeviceId"].text, manifest["sourceStoreGeneration"].text, manifest["targetDeviceId"].text,
             manifest["targetStoreGeneration"].text, manifest["restoreEpoch"].text, manifest["securityVersion"].text,
@@ -193,21 +244,29 @@ enum IMMigrationProtocol {
             try refuse("MIGRATION_CONTEXT_CHANGED")
         }
         let box = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: capsule.subdata(in: 8..<20)),
-            ciphertext: capsule.subdata(in: 20..<(capsule.count - 16)), tag: capsule.suffix(16))
-        var plain = try AES.GCM.open(box, using: SymmetricKey(data: bytes), authenticating: aad)
+                                        ciphertext: capsule.subdata(in: 20..<(capsule.count - 16)),
+                                        tag: capsule.suffix(16))
+        var plain = try AES.GCM.open(box,
+                                     using: SymmetricKey(data: bytes),
+                                     authenticating: aad)
         defer {
             plain.resetBytes(in: 0..<plain.count)
         }
-        guard plain.count <= limit, String(data: plain, encoding: .utf8) != nil else {
+        guard plain.count <= limit, String(data: plain,
+                                           encoding: .utf8) != nil else {
             try refuse()
         }
-        let packet = try JSONDecoder.make().decode(IMJSON.self, from: plain)
-        try object(packet, required: ["format", "manifestDigest", "messages", "objects"])
+        let packet = try JSONDecoder.make().decode(IMJSON.self,
+                                                   from: plain)
+        try object(packet,
+                   required: ["format", "manifestDigest", "messages", "objects"])
         guard packet["format"].text == format, packet["manifestDigest"] == view["manifestDigest"] else {
             try refuse()
         }
-        let messages = try array(packet["messages"], maximum: 256)
-        let objects = try array(packet["objects"], maximum: 64)
+        let messages = try array(packet["messages"],
+                                 maximum: 256)
+        let objects = try array(packet["objects"],
+                                maximum: 64)
         guard messages.count == manifest["messages"].list.count, objects.count == manifest["objects"].list.count,
             Set(messages.map { $0["id"].text }).count == messages.count,
             Set(objects.map { $0["objectId"].text }).count == objects.count else {
@@ -218,7 +277,9 @@ enum IMMigrationProtocol {
             try refuse()
         }
         for (index, message) in messages.enumerated() {
-            try object(message, required: ["id", "conversationId", "senderId", "type", "text", "createdAt", "contentVersion", "creationEpoch", "creationSequence", "objectMode"], optional: ["replyToId", "attachmentId", "forwarded"])
+            try object(message,
+                       required: ["id", "conversationId", "senderId", "type", "text", "createdAt", "contentVersion", "creationEpoch", "creationSequence", "objectMode"],
+                       optional: ["replyToId", "attachmentId", "forwarded"])
             _ = try id(message["senderId"])
             guard case .string = message["text"], case .string = message["type"] else {
                 try refuse()
@@ -250,12 +311,15 @@ enum IMMigrationProtocol {
             }
         }
         for object in objects {
-            try self.object(object, required: ["objectId", "messageId", "bytes"])
+            try self.object(object,
+                            required: ["objectId", "messageId", "bytes"])
             guard let ref = manifest["objects"].list.first(where: { $0["objectId"] == object["objectId"] }),
                 ref["messageId"] == object["messageId"] else {
                 try refuse()
             }
-            let body = try decode(object["bytes"], maximum: 64 * 1024 * 1024, url: false)
+            let body = try decode(object["bytes"],
+                                  maximum: 64 * 1024 * 1024,
+                                  url: false)
             guard UInt64(body.count) == (try IMSyncProtocol.counter(ref["sizeBytes"])), hash(body) == ref["sha256"].text else {
                 try refuse("MIGRATION_OBJECT_INTEGRITY")
             }

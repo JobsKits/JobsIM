@@ -1,0 +1,938 @@
+{
+  "at": "2026-12-05T03:10:40.973Z",
+  "host": "darwin",
+  "work": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP",
+  "sourceBefore": {
+    "部署/Ubuntu/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh": "1af0a134647f3db3daa6d9b2ccc9def9140d6944da16f2677d15e2148e77f307",
+    "部署/Ubuntu/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh": "6e425dd79e359690e438f19f17bf7487cc054b66cfbdb25c3a16975412d3a225",
+    "部署/Debian/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh": "c99deaa4988b5330218bfcbd94ffa47ebf4985d70abb0141878d28e47bfbce6e",
+    "部署/Debian/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh": "158199bdf7929be885268bdb0d33486dc02f1e781cf07d287ae88cde4db41b04",
+    "部署/RockyLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh": "8398eb82978c378b1f5962b63c0d5b434a15a3aa31ef535e0168ba17d3f51aea",
+    "部署/RockyLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh": "5fd9632adef9033cd1cf6a78d59fa2d9a4bfdac194b0732e6716589bb23c1501",
+    "部署/AlibabaCloudLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh": "eb8eff087509f73d0dd9ec04f6b1e100e84f6acaa25b7f776c4d01d7354228b5",
+    "部署/AlibabaCloudLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh": "08b8993d35ec35caaf85d043f635a9b541224f95db95a96cca299f166b12bd7c"
+  },
+  "sourceAfter": {
+    "部署/Ubuntu/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh": "1af0a134647f3db3daa6d9b2ccc9def9140d6944da16f2677d15e2148e77f307",
+    "部署/Ubuntu/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh": "6e425dd79e359690e438f19f17bf7487cc054b66cfbdb25c3a16975412d3a225",
+    "部署/Debian/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh": "c99deaa4988b5330218bfcbd94ffa47ebf4985d70abb0141878d28e47bfbce6e",
+    "部署/Debian/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh": "158199bdf7929be885268bdb0d33486dc02f1e781cf07d287ae88cde4db41b04",
+    "部署/RockyLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh": "8398eb82978c378b1f5962b63c0d5b434a15a3aa31ef535e0168ba17d3f51aea",
+    "部署/RockyLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh": "5fd9632adef9033cd1cf6a78d59fa2d9a4bfdac194b0732e6716589bb23c1501",
+    "部署/AlibabaCloudLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh": "eb8eff087509f73d0dd9ec04f6b1e100e84f6acaa25b7f776c4d01d7354228b5",
+    "部署/AlibabaCloudLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh": "08b8993d35ec35caaf85d043f635a9b541224f95db95a96cca299f166b12bd7c"
+  },
+  "library": {
+    "file": "/Users/jobs/Documents/GitHub/JobsProds/JobsIM/部署/Ubuntu/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh",
+    "sha256": "1af0a134647f3db3daa6d9b2ccc9def9140d6944da16f2677d15e2148e77f307"
+  },
+  "runnerSHA256": "e4b0ef336fbdef7aef6a300fa4a6fc5644058c68ad93b2bf5c5828127d03a501",
+  "pass": 96,
+  "fail": 14,
+  "skip": 6,
+  "results": [
+    {
+      "name": "部署/Ubuntu/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:syntax",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "部署/Ubuntu/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:help",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "JobsIM Ubuntu 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|reset-database|undeploy] [--mode local|server] [--access lan|quick] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。\n"
+    },
+    {
+      "name": "部署/Ubuntu/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:host-refused",
+      "passed": true,
+      "expected": 2,
+      "exitCode": 2,
+      "signal": null,
+      "output": "JobsIM Ubuntu 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n须在对应Linux发行版使用Bash4+；当前宿主未执行Linux部署。\n"
+    },
+    {
+      "name": "部署/Ubuntu/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:syntax",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "部署/Ubuntu/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:help",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "JobsIM Ubuntu 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|reset-database|undeploy] [--mode local|server] [--access lan|quick] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。\n"
+    },
+    {
+      "name": "部署/Ubuntu/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:host-refused",
+      "passed": true,
+      "expected": 2,
+      "exitCode": 2,
+      "signal": null,
+      "output": "JobsIM Ubuntu 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n须在对应Linux发行版使用Bash4+；当前宿主未执行Linux部署。\n"
+    },
+    {
+      "name": "部署/Debian/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:syntax",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "部署/Debian/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:help",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "JobsIM Debian 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|reset-database|undeploy] [--mode local|server] [--access lan|quick] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。\n"
+    },
+    {
+      "name": "部署/Debian/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:host-refused",
+      "passed": true,
+      "expected": 2,
+      "exitCode": 2,
+      "signal": null,
+      "output": "JobsIM Debian 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n须在对应Linux发行版使用Bash4+；当前宿主未执行Linux部署。\n"
+    },
+    {
+      "name": "部署/Debian/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:syntax",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "部署/Debian/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:help",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "JobsIM Debian 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|reset-database|undeploy] [--mode local|server] [--access lan|quick] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。\n"
+    },
+    {
+      "name": "部署/Debian/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:host-refused",
+      "passed": true,
+      "expected": 2,
+      "exitCode": 2,
+      "signal": null,
+      "output": "JobsIM Debian 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n须在对应Linux发行版使用Bash4+；当前宿主未执行Linux部署。\n"
+    },
+    {
+      "name": "部署/RockyLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:syntax",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "部署/RockyLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:help",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "JobsIM RockyLinux 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|reset-database|undeploy] [--mode local|server] [--access lan|quick] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。\n"
+    },
+    {
+      "name": "部署/RockyLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:host-refused",
+      "passed": true,
+      "expected": 2,
+      "exitCode": 2,
+      "signal": null,
+      "output": "JobsIM RockyLinux 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n须在对应Linux发行版使用Bash4+；当前宿主未执行Linux部署。\n"
+    },
+    {
+      "name": "部署/RockyLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:syntax",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "部署/RockyLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:help",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "JobsIM RockyLinux 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|reset-database|undeploy] [--mode local|server] [--access lan|quick] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。\n"
+    },
+    {
+      "name": "部署/RockyLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:host-refused",
+      "passed": true,
+      "expected": 2,
+      "exitCode": 2,
+      "signal": null,
+      "output": "JobsIM RockyLinux 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n须在对应Linux发行版使用Bash4+；当前宿主未执行Linux部署。\n"
+    },
+    {
+      "name": "部署/AlibabaCloudLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:syntax",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "部署/AlibabaCloudLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:help",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "JobsIM AlibabaCloudLinux 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|reset-database|undeploy] [--mode local|server] [--access lan|quick] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。\n"
+    },
+    {
+      "name": "部署/AlibabaCloudLinux/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh:host-refused",
+      "passed": true,
+      "expected": 2,
+      "exitCode": 2,
+      "signal": null,
+      "output": "JobsIM AlibabaCloudLinux 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n须在对应Linux发行版使用Bash4+；当前宿主未执行Linux部署。\n"
+    },
+    {
+      "name": "部署/AlibabaCloudLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:syntax",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "部署/AlibabaCloudLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:help",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "JobsIM AlibabaCloudLinux 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n用法：本平台部署脚本 [menu|check|plan|status|run|backup|stop|reset-database|undeploy] [--mode local|server] [--access lan|quick] [--state 私有绝对路径] [--yes] [--no-backup]。本地调试选择当前私网 IP 或指定 JOBS_IM_LAN_IP；公开及清理均须独立回车。\n"
+    },
+    {
+      "name": "部署/AlibabaCloudLinux/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh:host-refused",
+      "passed": true,
+      "expected": 2,
+      "exitCode": 2,
+      "signal": null,
+      "output": "JobsIM AlibabaCloudLinux 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。\n影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。\n须在对应Linux发行版使用Bash4+；当前宿主未执行Linux部署。\n"
+    },
+    {
+      "name": "eight native implementations agree except distro/default action",
+      "passed": true
+    },
+    {
+      "name": "Ubuntu-部署-desktop-local",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "FAKE_PACKAGE_ONLY\n"
+    },
+    {
+      "name": "Ubuntu-部署-desktop-relative",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged deployment script in a terminal.\n"
+    },
+    {
+      "name": "Ubuntu-部署-desktop-uri",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged deployment script in a terminal.\n"
+    },
+    {
+      "name": "Ubuntu-部署-desktop-multiple-candidates",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Expected one matching deployment script package next to this shortcut.\n"
+    },
+    {
+      "name": "Ubuntu-反部署-desktop-local",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "FAKE_PACKAGE_ONLY\n"
+    },
+    {
+      "name": "Ubuntu-反部署-desktop-relative",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged undeployment script in a terminal.\n"
+    },
+    {
+      "name": "Ubuntu-反部署-desktop-uri",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged undeployment script in a terminal.\n"
+    },
+    {
+      "name": "Ubuntu-反部署-desktop-multiple-candidates",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Expected one matching undeployment script package next to this shortcut.\n"
+    },
+    {
+      "name": "Debian-部署-desktop-local",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "FAKE_PACKAGE_ONLY\n"
+    },
+    {
+      "name": "Debian-部署-desktop-relative",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged deployment script in a terminal.\n"
+    },
+    {
+      "name": "Debian-部署-desktop-uri",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged deployment script in a terminal.\n"
+    },
+    {
+      "name": "Debian-部署-desktop-multiple-candidates",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Expected one matching deployment script package next to this shortcut.\n"
+    },
+    {
+      "name": "Debian-反部署-desktop-local",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "FAKE_PACKAGE_ONLY\n"
+    },
+    {
+      "name": "Debian-反部署-desktop-relative",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged undeployment script in a terminal.\n"
+    },
+    {
+      "name": "Debian-反部署-desktop-uri",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged undeployment script in a terminal.\n"
+    },
+    {
+      "name": "Debian-反部署-desktop-multiple-candidates",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Expected one matching undeployment script package next to this shortcut.\n"
+    },
+    {
+      "name": "RockyLinux-部署-desktop-local",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "FAKE_PACKAGE_ONLY\n"
+    },
+    {
+      "name": "RockyLinux-部署-desktop-relative",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged deployment script in a terminal.\n"
+    },
+    {
+      "name": "RockyLinux-部署-desktop-uri",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged deployment script in a terminal.\n"
+    },
+    {
+      "name": "RockyLinux-部署-desktop-multiple-candidates",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Expected one matching deployment script package next to this shortcut.\n"
+    },
+    {
+      "name": "RockyLinux-反部署-desktop-local",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "FAKE_PACKAGE_ONLY\n"
+    },
+    {
+      "name": "RockyLinux-反部署-desktop-relative",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged undeployment script in a terminal.\n"
+    },
+    {
+      "name": "RockyLinux-反部署-desktop-uri",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged undeployment script in a terminal.\n"
+    },
+    {
+      "name": "RockyLinux-反部署-desktop-multiple-candidates",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Expected one matching undeployment script package next to this shortcut.\n"
+    },
+    {
+      "name": "AlibabaCloudLinux-部署-desktop-local",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "FAKE_PACKAGE_ONLY\n"
+    },
+    {
+      "name": "AlibabaCloudLinux-部署-desktop-relative",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged deployment script in a terminal.\n"
+    },
+    {
+      "name": "AlibabaCloudLinux-部署-desktop-uri",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged deployment script in a terminal.\n"
+    },
+    {
+      "name": "AlibabaCloudLinux-部署-desktop-multiple-candidates",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Expected one matching deployment script package next to this shortcut.\n"
+    },
+    {
+      "name": "AlibabaCloudLinux-反部署-desktop-local",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "FAKE_PACKAGE_ONLY\n"
+    },
+    {
+      "name": "AlibabaCloudLinux-反部署-desktop-relative",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged undeployment script in a terminal.\n"
+    },
+    {
+      "name": "AlibabaCloudLinux-反部署-desktop-uri",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Open this shortcut from its local folder, or run the packaged undeployment script in a terminal.\n"
+    },
+    {
+      "name": "AlibabaCloudLinux-反部署-desktop-multiple-candidates",
+      "passed": true,
+      "expected": 1,
+      "exitCode": 1,
+      "signal": null,
+      "output": "Expected one matching undeployment script package next to this shortcut.\n"
+    },
+    {
+      "name": "web-source-prefers-moved-layout-and-rejects-invalid-current-tree",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "无法核验 JobsIM Web 源码目录或 package.json：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/Web 源码 0/代码/项目代码/项目代码/Web\n路径含符号链接祖先，保留并停止。\n"
+    },
+    {
+      "name": "created-origin",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "legacy-preserved",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "wipe-protected-journal-keys-source",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "repeat-partial",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "reused-data-preserved",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "symlink-ancestor",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "路径含符号链接祖先，保留并停止。\n"
+    },
+    {
+      "name": "symlink-tree",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "hardlink-tree",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "发现硬链接，保留资源。\n"
+    },
+    {
+      "name": "unknown-top",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "未知顶层资源保留，反部署未完成：ForeignProject\n"
+    },
+    {
+      "name": "changed-inode",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "资源身份偏离清单，保留：Application\n"
+    },
+    {
+      "name": "backup-failure",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "post-confirm-mutation",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "interruption-resume",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "retain-no-removal",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "reset-undeploy-skipped-retains-data-and-finishes",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "reset-undeploy-completed-keeps-lock-and-finishes",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "reset-deploy-runs-before-deployment-writes",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "部署源码预检通过。\n部署源码预检失败，文件缺失、不可读或为空：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/repository/代码/项目官网/style.css\ncat: /private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/reset-deploy-trace: No such file or directory\n部署源码预检失败，文件缺失、不可读或为空：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/repository/代码/项目官网/signal-valley.webp\n/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 2220: ACTION: unbound variable\n"
+    },
+    {
+      "name": "server-reject-loopback",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "服务器模式拒绝回环或监听地址，不能把本地模式贴成服务器标签。\n"
+    },
+    {
+      "name": "server-real-origin",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "conditional-undeploy-manifest-fails-before-archive-delete",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "local-default-does-not-require-cloudflare",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 127,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-21.sh: line 39: select_lan_delivery: command not found\n"
+    },
+    {
+      "name": "frontend-receipt-compares-instance-and-records-atomic-repeat",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "部署方式：本地调试（同一局域网）\nJobsIM HTTPS 网关：https://192.168.50.7:9443\n前端构建收据：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-22/instance/frontend-build.json\n调试公开 CA：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-22/instance/TLS/ca.crt\n部署方式：正式上线\nJobsIM HTTPS 网关：https://chat.example.test:443\n前端构建收据：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-22/instance/frontend-build.json\n"
+    },
+    {
+      "name": "frontend-entry-probes-complete-before-printing",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "Web 入口 HTTPS 验证失败：/website/signal-valley.webp（HTTP 302）\n"
+    },
+    {
+      "name": "desktop-website-requires-default-https-trust",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "local-loopback-does-not-build-or-offer-qr",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "explicit-lan-ip-must-be-active-private",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "局域网调试只开放选定私网地址的 HTTPS 网关；手机设置在健康检查后显示。\n指定的 JOBS_IM_LAN_IP 不在活动私网接口上。\n局域网严格 HTTPS 健康未通过；未启动穿透。\n"
+    },
+    {
+      "name": "mobile-import-shows-current-connection-file-and-keeps-lan-trust",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "lan-handoff-launch-environment-is-fresh-and-mode-scoped",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "compile-elapsed-keeps-failure-code",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "部署阶段｜快速构建｜开始\n部署阶段｜快速构建｜完成，用时 0 秒\n"
+    },
+    {
+      "name": "disk-actual-byte-boundary",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "按当前资产实际字节预留后不足4GiB，暂停新下载／解包；不清缓存。\n"
+    },
+    {
+      "name": "archive-write-failure-does-not-retry",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "来源｜fzf 1.2.3｜https://example.invalid/fzf → /private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/write-31/Downloads/0000000000000000000000000000000000000000000000000000000000000000-fzf\ncurl: (56) Failure writing output to destination\n本地下载写入失败，停止重试并保留现场。\n"
+    },
+    {
+      "name": "conditional-dispatch-backup-manifest",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "conditional-dispatch-backup-dump",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "conditional-dispatch-backup-restore-list",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "conditional-dispatch-backup-stop-go",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "conditional-dispatch-backup-stop-broker",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "conditional-dispatch-backup-prepare-pg",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "conditional-dispatch-backup-manifest-empty",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "logical-eight-dumps-cms-roundtrip",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "已生成并解密验真：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-39/Backups/JobsIM-20261205-111033-37305.cms\n恢复私钥独立保存于：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-39/Recovery/key.pem；请另行离线保管。备份不包含这把解密私钥。\n备份包含独立journal导出，但不自动覆盖当前journal。尚未实现安全恢复向导，不以归档验真冒充恢复演练。\n仅运维停止；数据库、对象、独立journal、CA与备份保留，未执行反部署清理。\n./broker-manifest.txt\n"
+    },
+    {
+      "name": "conditional-cms-tar",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "conditional-cms-encrypt",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "tar: Write error\ntar: Error exit delayed from previous errors.\n"
+    },
+    {
+      "name": "conditional-cms-decrypt",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "conditional-cms-decrypted-dump",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "cloudflare-accepts-the-alternate-tcp-edge",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "quick-failure-keeps-local",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "穿透工具准备或网络检查未通过；局域网服务继续。诊断：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-45/instance/Sessions/current/quick-preflight.log\n前端 Web：https://192.168.50.7:9443/\n后端管理：https://192.168.50.7:9443/admin/\n项目官网：https://192.168.50.7:9443/website/\nhttps://192.168.50.7:9443\n公开入口已撤回；局域网服务健康，仍可在菜单重试穿透、查看诊断或停止。\n{\"url\":\"https://192.168.50.7:9443\"}\nstart-local\nlocal-qr\n前端 Web：https://192.168.50.7:9443/\n后端管理：https://192.168.50.7:9443/admin/\n项目官网：https://192.168.50.7:9443/website/\nhttps://192.168.50.7:9443\n公开入口已撤回；局域网服务健康，仍可在菜单重试穿透、查看诊断或停止。\nstart-local\nlocal-qr\n穿透未就绪，收回公开描述并恢复本机入口。\n穿透未就绪，收回公开描述并恢复本机入口。\n"
+    },
+    {
+      "name": "quick-late-exit-monitor-still-has-stop-menu",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "前端 Web：https://192.168.50.7:9443/\n后端管理：https://192.168.50.7:9443/admin/\n项目官网：https://192.168.50.7:9443/website/\nhttps://192.168.50.7:9443\n公开入口已撤回；局域网服务健康，仍可在菜单重试穿透、查看诊断或停止。\nguardian\n"
+    },
+    {
+      "name": "local-mode-monitor-does-not-demand-tunnel",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": ""
+    },
+    {
+      "name": "compile-elapsed-pty-live",
+      "skipped": true,
+      "reason": "PTY fixture requires Python 3 and Bash 4+ (JOBSIM_LINUX_BASH)"
+    },
+    {
+      "name": "compile-elapsed-pty-interrupt",
+      "skipped": true,
+      "reason": "PTY fixture requires Python 3 and Bash 4+ (JOBSIM_LINUX_BASH)"
+    },
+    {
+      "name": "compile-elapsed-pty-no-color",
+      "skipped": true,
+      "reason": "PTY fixture requires Python 3 and Bash 4+ (JOBSIM_LINUX_BASH)"
+    },
+    {
+      "name": "compile-elapsed-pty-plain",
+      "skipped": true,
+      "reason": "PTY fixture requires Python 3 and Bash 4+ (JOBSIM_LINUX_BASH)"
+    },
+    {
+      "name": "compile-elapsed-pty-dumb",
+      "skipped": true,
+      "reason": "PTY fixture requires Python 3 and Bash 4+ (JOBSIM_LINUX_BASH)"
+    },
+    {
+      "name": "compile-elapsed-pty-sourcetree",
+      "skipped": true,
+      "reason": "PTY fixture requires Python 3 and Bash 4+ (JOBSIM_LINUX_BASH)"
+    },
+    {
+      "name": "confirmation-eof",
+      "passed": true,
+      "expected": 130,
+      "exitCode": 130,
+      "signal": null,
+      "output": "反部署实例：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-confirmation-eof/instance\n继续原反部署检查点（wipe），按原数据策略与已登记资源范围执行。\n确认此准确范围（--yes不跳过），回车继续；其它输入或EOF取消："
+    },
+    {
+      "name": "confirmation-nonempty",
+      "passed": true,
+      "expected": 130,
+      "exitCode": 130,
+      "signal": null,
+      "output": "反部署实例：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-confirmation-nonempty/instance\n继续原反部署检查点（wipe），按原数据策略与已登记资源范围执行。\n确认此准确范围（--yes不跳过），回车继续；其它输入或EOF取消："
+    },
+    {
+      "name": "confirmation-enter",
+      "passed": true,
+      "expected": 0,
+      "exitCode": 0,
+      "signal": null,
+      "output": "反部署实例：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/case-confirmation-enter/instance\n继续原反部署检查点（wipe），按原数据策略与已登记资源范围执行。\n确认此准确范围（--yes不跳过），回车继续；其它输入或EOF取消："
+    },
+    {
+      "name": "cold-cms-backup-bytes",
+      "passed": false,
+      "expected": 0,
+      "exitCode": 1,
+      "signal": null,
+      "output": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-Linux-PtBFFP/library.sh: line 1865: MODE_EXPLICIT: unbound variable\n"
+    },
+    {
+      "name": "source-stable",
+      "passed": true
+    }
+  ],
+  "scope": "Bash syntax, non-Linux refusal, actual private file operations and real OpenSSL CMS encryption/decryption. Darwin stat flags adapted; lifecycle/network and pg_dump/pg_restore are explicit synthetic fixtures. No target Linux, real PG/NATS, network tunnel, package install or actual instance touched."
+}

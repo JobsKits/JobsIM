@@ -5,13 +5,12 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
-import Foundation
-import CryptoKit
-import JobsIMCore
 import UIKit
 import XCTest
-
-@testable import JobsIM
+import CryptoKit
+import Foundation
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
 
 @MainActor
 final class IMRememberedLoginTests: XCTestCase {
@@ -34,7 +33,19 @@ final class IMRememberedLoginTests: XCTestCase {
     }
 
     func testUsernameSuggestionsAnchorAboveKeyboardAndPassThroughInputTaps() throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+        // 键盘通知给出屏幕坐标，测试窗口也需要属于同一个真实场景。
+        let scene = try XCTUnwrap(
+            UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }
+        )
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 640
+        )
         let host = UIView(frame: window.bounds)
         window.addSubview(host)
         let field = UITextField(frame: CGRect(x: 40, y: 140, width: 240, height: 44))

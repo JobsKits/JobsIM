@@ -6,9 +6,8 @@
 //
 
 import UIKit
-
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 extension UIWindow {
 

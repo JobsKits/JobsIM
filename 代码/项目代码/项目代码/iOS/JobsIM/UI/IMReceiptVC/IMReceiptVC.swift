@@ -5,14 +5,16 @@
 //  Created by Jobs on 2026年11月17日，星期二.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit       // 自动布局约束
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
-final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
+final class IMReceiptVC: IMBaseVC,
+                         UITableViewDataSource,
+                         UITableViewDelegate {
 
     private typealias Row = (title: String, detail: String, action: (() -> Void)?)
     private var service: IMReceiptService?
@@ -30,8 +32,12 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
     private var originalsShown = 20
     private var rows: [[Row]] = []
     private let titles = ["receiptTitle", "receiptVerifyReport", "receiptOriginals", "receiptContent"]
-    private lazy var help = IMUI.label(IMStrings.text("receiptHelp"), style: .footnote, color: IMUI.secondary)
-    private lazy var notice = IMUI.label("", style: .footnote, color: IMUI.secondary)
+    private lazy var help = IMUI.label(IMStrings.text("receiptHelp"),
+                                       style: .footnote,
+                                       color: IMUI.secondary)
+    private lazy var notice = IMUI.label("",
+                                         style: .footnote,
+                                         color: IMUI.secondary)
     private lazy var reloadButton = IMUI.button(IMStrings.text("reload")) { [weak self] in
         self?.reload()
     }
@@ -46,17 +52,19 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
     override func viewDidLoad() {
         screenTitle = IMStrings.text("receiptTitle")
         super.viewDidLoad()
-        header.byAddArrangedSubviews([help, notice, reloadButton]).byAddTo(content) { make in
-            make.top.left.right.equalToSuperview().inset(16)
-        }
+        header.byAddArrangedSubviews([help, notice, reloadButton])
+            .byAddTo(content) { make in
+                make.top.left.right.equalToSuperview().inset(16)
+            }
         table.byAddTo(content) { [unowned self] make in
             make.top.equalTo(header.snp.bottom).offset(8)
             make.left.right.bottom.equalToSuperview()
-        }.byEmptyButtonProvider { [weak self] in
-            return IMUI.emptyButton(title: IMStrings.text("receiptEmpty")) {
-                self?.reload()
-            }
         }
+            .byEmptyButtonProvider { [weak self] in
+                return IMUI.emptyButton(title: IMStrings.text("receiptEmpty")) {
+                    self?.reload()
+                }
+            }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -69,12 +77,14 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             self?.buildRows()
         }
         establishService()
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(clearSensitive),
-            name: UIApplication.didEnterBackgroundNotification, object: nil)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(resumeContext),
-            name: UIApplication.didBecomeActiveNotification, object: nil)
+        onNotification(UIApplication.didEnterBackgroundNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.clearSensitive()
+        }
+        onNotification(UIApplication.didBecomeActiveNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.resumeContext()
+        }
         reload()
     }
 
@@ -93,7 +103,7 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         buildRows()
     }
 
-    @objc private func clearSensitive() {
+    private func clearSensitive() {
         let running = work
         work = nil
         lifecycle = UUID()
@@ -106,7 +116,7 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         buildRows()
     }
 
-    @objc private func resumeContext() {
+    private func resumeContext() {
         guard mounted else {
             return
         }
@@ -122,8 +132,8 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
         automaticObservation = nil
         clearSensitive()
-        NotificationCenter.default.removeObserver(self, name: UIApplication.didEnterBackgroundNotification, object: nil)
-        NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
+        removeNotification(UIApplication.didEnterBackgroundNotification.rawValue)
+        removeNotification(UIApplication.didBecomeActiveNotification.rawValue)
     }
 
     override func syncProjectionChanged() {
@@ -192,16 +202,23 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
     }
 
-    private func confirm(_ key: String, action: @escaping @MainActor () -> Void) {
+    private func confirm(
+        _ key: String,
+        action: @escaping @MainActor () -> Void
+    ) {
         let message = IMStrings.text("receiptConfirm")
             + (key == "receiptAutoContent" ? "\n\n" + IMStrings.text("receiptAutoHelp") : "")
-        let sheet = UIAlertController.make(title: IMStrings.text(key), message: message, style: .alert)
-        sheet.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
+        let sheet = UIAlertController.make(title: IMStrings.text(key),
+                                           message: message,
+                                           style: .alert)
+        sheet.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                           style: .cancel) {})
         sheet.addAction(
             UIAlertAction.make(IMStrings.text("done")) {
                 action()
             })
-        present(sheet, animated: true)
+        present(sheet,
+                animated: true)
     }
 
     private func verify(objects: Bool) {
@@ -259,7 +276,8 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
         let busy = work != nil
         let eligible = context.map { service?.locallyQualified($0) == true } ?? false
-        let objects = context.map { service?.locallyQualified($0, objects: true) == true } ?? false
+        let objects = context.map { service?.locallyQualified($0,
+                                                              objects: true) == true } ?? false
         let automaticQualified = IMReceiptCoordinator.shared.isQualified(for: session)
         reloadButton.byEnabled(!busy)
         var status: [Row] = [
@@ -323,7 +341,8 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                         }
                     }
                 }
-            }), at: 0)
+            }),
+                            at: 0)
         if let report = service?.verification {
             verification.append(
                 (
@@ -335,7 +354,8 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                                 return
                             }
                             let bytes = try? JSONEncoder.make().encode(report)
-                            UIPasteboard.general.string = bytes.map { String(decoding: $0, as: UTF8.self) }
+                            UIPasteboard.general.string = bytes.map { String(decoding: $0,
+                                                                             as: UTF8.self) }
                             self?.notice.byText(IMStrings.text("copied"))
                         }
                 ))
@@ -369,7 +389,9 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                 busy
                     ? nil
                     : { [weak self] in
-                        self?.originalMenu(row, declaration: declaration, objects: objects)
+                        self?.originalMenu(row,
+                                           declaration: declaration,
+                                           objects: objects)
                     }
             )
         }
@@ -418,9 +440,14 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         }
     }
 
-    private func originalMenu(_ row: IMJSON, declaration: Bool, objects: Bool) {
-        let sheet = UIAlertController.make(
-            title: IMStrings.text("receiptOriginals"), message: stateTitle(row), style: .actionSheet)
+    private func originalMenu(
+        _ row: IMJSON,
+        declaration: Bool,
+        objects: Bool
+    ) {
+        let sheet = UIAlertController.make(title: IMStrings.text("receiptOriginals"),
+                                           message: stateTitle(row),
+                                           style: .actionSheet)
         sheet.addAction(
             UIAlertAction.make(IMStrings.text("receiptCheck")) { [weak self] in
                 self?.run { [weak self] service in
@@ -439,9 +466,11 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                     self?.confirm("receiptRetry") { [weak self] in
                         self?.run { service in
                             if declaration {
-                                _ = try await service.checkDeclaration(row["id"].text, retry: true)
+                                _ = try await service.checkDeclaration(row["id"].text,
+                                                                       retry: true)
                             } else {
-                                _ = try await service.checkReceipt(row["id"].text, retry: true)
+                                _ = try await service.checkReceipt(row["id"].text,
+                                                                   retry: true)
                             }
                         }
                     }
@@ -469,37 +498,55 @@ final class IMReceiptVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                             return IMStrings.text("receipt" + $0.prefix(1).uppercased() + $0.dropFirst())
                                 + ": " + IMStrings.text(value[$0] == .bool(true) ? "receiptYes" : "receiptNo")
                         }.joined(separator: "\n")
-                        IMUI.alert(self, title: IMStrings.text("receiptRange"), message: body)
+                        IMUI.alert(self,
+                                   title: IMStrings.text("receiptRange"),
+                                   message: body)
                     }
                 })
         }
-        sheet.addAction(UIAlertAction.make(IMStrings.text("done"), style: .cancel) {})
+        sheet.addAction(UIAlertAction.make(IMStrings.text("done"),
+                                           style: .cancel) {})
         sheet.popoverPresentationController?.sourceView = view
-        present(sheet, animated: true)
+        present(sheet,
+                animated: true)
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {
         return rows.count
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         return rows[section].count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    func tableView(
+        _ tableView: UITableView,
+        titleForHeaderInSection section: Int
+    ) -> String? {
         return IMStrings.text(titles[section])
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let row = rows[indexPath.section][indexPath.row]
-        return UITableViewCell.make(style: .subtitle, reuseIdentifier: nil)
+        return UITableViewCell.make(style: .subtitle,
+                                    reuseIdentifier: nil)
             .byText(row.title)
             .bySecondaryText(row.detail)
             .byIMThemeAccessoryType(row.action == nil ? .none : .disclosureIndicator)
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         rows[indexPath.section][indexPath.row].action?()
     }
 }

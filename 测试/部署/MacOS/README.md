@@ -24,7 +24,7 @@
 ./运行测试.command/运行测试.command unit
 ```
 
-验证MacOS及Ubuntu／Debian／RockyLinux／AlibabaCloudLinux当前实现语法、check／plan不创建state、拒绝陌生非空state并保留哨兵文件。PowerShell解析与非Windows拒绝是另外执行的宿主检查，不在此unit入口中冒充Windows测试。
+核对实际交付的 JobsIMKits 清单版本和 `Web/JobsIMHostChat.js` 的 SHA-256，再验证MacOS及Ubuntu／Debian／RockyLinux／AlibabaCloudLinux当前实现语法、check／plan不创建state、拒绝陌生非空state并保留哨兵文件。PowerShell解析与非Windows拒绝是另外执行的宿主检查，不在此unit入口中冒充Windows测试。
 
 [成对原生集成](./成对原生集成.py/README.md)使用已有Python作为测试驱动，自动创建全新的源码外私密目录、独立端口、合成SAN证书及真实测试账户，实际经PTY/fzf操作正式服务器部署和保留数据的反部署；不使用已有state或全局信任：
 
@@ -38,13 +38,17 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">数据库数据归零专项</span><!-- jobs-toc:heading-end -->
 
-[隔离归零测试](./数据库数据归零.py)仅操作随机端口和独立临时目录。准备可用的 `fzf`，传入当前 Go 源码构建的 `jobsimd` 与已有 PostgreSQL 18、NATS 和 OpenSSL 工具。
+[隔离归零测试](./数据库数据归零.py)仅操作随机端口和独立临时目录。准备可用的 `fzf`，传入当前 Go 源码构建的 `jobsimd` 与 PostgreSQL 19 或兼容回归所需的 18.x、NATS 和 OpenSSL 工具。
 
 ```sh
 python3 数据库数据归零.py --pg-bin "/path/to/pg/bin" --jobsimd "/path/to/jobsimd" --nats-server "/path/to/nats-server" --openssl "/path/to/openssl"
 ```
 
-通过伪终端按回车选择默认的备份方式，再按 ↓ 和回车选择自定义目录。覆盖实际九角色迁移、注册、带外键的会话及消息记录、加密备份及归零。使用原部署身份重启双 PostgreSQL 和 JetStream，验证旧账号、消息及同步引用未恢复，原用户名可再次注册。另核对删除地板、同步时钟、独立恢复日志和本地附件保留。 两套原生反部署实现使用隔离文件夹验证跳过归零后撤回已登记运行资源、保护数据库和业务文件，以及归零备份失败时停止。
+通过伪终端按回车选择默认的备份方式，再按 ↓ 和回车选择自定义目录。加上 `--without-backup` 可改测「不备份直接归零」和大写 `YES` 确认。两种方式均覆盖实际九角色迁移、注册、带外键的会话及消息记录。使用原部署身份重启双 PostgreSQL 和 JetStream，验证旧账号、消息及同步引用未恢复，原用户名可再次注册。另核对删除地板、同步时钟、独立恢复日志和本地附件保留。两套原生反部署实现使用隔离文件夹验证跳过归零后撤回已登记运行资源、保护数据库和业务文件，以及归零备份失败时停止。
+
+2026-12-08 使用从官方源码编译的 PostgreSQL 19.0，通过上述真实双集群、Go 九角色迁移、TLS 和 JetStream 启停回归。已验证自定义目录的加密备份及大写 `YES` 直接归零两条路径，核对独立日志与恢复代际保留、旧账号无法登录和同名重新注册。
+
+将 `--pg-bin` 指向 18.x 并加上 `--upgrade-to-pg-bin <19.x bin>`，可在归零前测试双库主版本迁移。测试核验旧双库保留、业务库切换后独立日志库可接续、重跑可返回同一结果。迁移后以新双库重启 Go 九角色、TLS 和 JetStream，核对真实登录、消息及日志恢复代际。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">2026-11-14 实际结果</span><!-- jobs-toc:heading-end -->
 

@@ -60,6 +60,10 @@ func gatewayProjectionMode(r *http.Request) string {
 	if r.URL.Path == "/api/media" && method == "POST" || r.URL.Path == "/api/media/upload-results" && method == "POST" || r.URL.Path == "/api/media/capabilities" && method == "GET" {
 		return "shared"
 	}
+	if r.URL.Path == chatVideoUploadPath || strings.HasPrefix(r.URL.Path, chatVideoUploadPath+"/") ||
+		len(parts) == 3 && parts[0] == "media" && parts[2] == "poster" && method == "GET" {
+		return "shared"
+	}
 	if r.URL.Path == contactVerificationUploadPath && method == "POST" ||
 		len(parts) == 3 && parts[0] == "media" && parts[1] == "contact-verification" && method == "GET" {
 		return "shared"
@@ -78,6 +82,9 @@ func gatewayProjectionMode(r *http.Request) string {
 		if r.URL.Path == "/api/sync/storage" && method == "PUT" {
 			return "exclusive"
 		}
+		return "shared"
+	}
+	if isRTCPath(r.URL.Path) {
 		return "shared"
 	}
 	if selfStatePublicPath(r.URL.Path) {

@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import JobsIMCore
+import JobsIMCore  // 即时通讯基础模型与协议
 
 @MainActor
 enum IMChatHistoryCutoff {
@@ -29,8 +29,13 @@ enum IMChatHistoryCutoff {
         return keys
     }
 
-    static func removeDeleted(_ messages: [IMJSON], conversation: String, namespace: IMNamespace) -> [IMJSON] {
-        let markers = (try? IMSession.shared.store.list(deletionCollection(conversation), namespace: namespace)) ?? []
+    static func removeDeleted(
+        _ messages: [IMJSON],
+        conversation: String,
+        namespace: IMNamespace
+    ) -> [IMJSON] {
+        let markers = (try? IMSession.shared.store.list(deletionCollection(conversation),
+                                                        namespace: namespace)) ?? []
         guard !markers.isEmpty else {
             return messages
         }
@@ -38,14 +43,19 @@ enum IMChatHistoryCutoff {
         return messages.filter { deleted.isDisjoint(with: deletionKeys($0)) }
     }
 
-    static func deleteForSelf(_ message: IMJSON, conversation: String, namespace: IMNamespace) throws {
+    static func deleteForSelf(
+        _ message: IMJSON,
+        conversation: String,
+        namespace: IMNamespace
+    ) throws {
         let session = IMSession.shared
         let keys = deletionKeys(message)
         guard session.namespace == namespace, !conversation.isEmpty, !keys.isEmpty else {
             throw IMSession.SessionError.noInstance
         }
         try session.store.save(keys.map { .object(["id": .string($0)]) },
-                               collection: deletionCollection(conversation), namespace: namespace)
+                               collection: deletionCollection(conversation),
+                               namespace: namespace)
     }
 
     private static func order(_ row: IMJSON) -> (UInt64, UInt64)? {
@@ -57,17 +67,26 @@ enum IMChatHistoryCutoff {
         return (epoch, sequence)
     }
 
-    static func load(_ conversation: String, namespace: IMNamespace) -> IMJSON? {
-        let markers = try? IMSession.shared.store.list(collection, namespace: namespace)
+    static func load(
+        _ conversation: String,
+        namespace: IMNamespace
+    ) -> IMJSON? {
+        let markers = try? IMSession.shared.store.list(collection,
+                                                       namespace: namespace)
         return markers?.first { $0["id"].text == conversation }
     }
 
     static func forAccount(_ namespace: IMNamespace) -> [String: IMJSON] {
-        let markers = (try? IMSession.shared.store.list(collection, namespace: namespace)) ?? []
-        return Dictionary(markers.map { ($0["id"].text, $0) }, uniquingKeysWith: { first, _ in first })
+        let markers = (try? IMSession.shared.store.list(collection,
+                                                        namespace: namespace)) ?? []
+        return Dictionary(markers.map { ($0["id"].text, $0) },
+                          uniquingKeysWith: { first, _ in first })
     }
 
-    static func includes(_ message: IMJSON, after cutoff: IMJSON) -> Bool {
+    static func includes(
+        _ message: IMJSON,
+        after cutoff: IMJSON
+    ) -> Bool {
         // Unsent messages can acquire a server ID later. Their original client ID remains stable.
         let clientID = message["clientMsgId"].text
         if !clientID.isEmpty && cutoff["clientIDs"].list.contains(.string(clientID)) {
@@ -80,12 +99,17 @@ enum IMChatHistoryCutoff {
         return !date.isEmpty && date > cutoff["createdAt"].text
     }
 
-    static func clear(_ messages: [IMJSON], conversation: String, namespace: IMNamespace) throws {
+    static func clear(
+        _ messages: [IMJSON],
+        conversation: String,
+        namespace: IMNamespace
+    ) throws {
         let session = IMSession.shared
         guard session.namespace == namespace, !conversation.isEmpty else {
             throw IMSession.SessionError.noInstance
         }
-        let old = load(conversation, namespace: namespace) ?? .null
+        let old = load(conversation,
+                       namespace: namespace) ?? .null
         let boundary = (messages + [old]).compactMap(order).max { $0 < $1 }
         let date = (messages + [old]).map { $0["createdAt"].text }.max() ?? ""
         let clientIDs = Set(old["clientIDs"].list.map { $0.text }).union(
@@ -98,6 +122,8 @@ enum IMChatHistoryCutoff {
             "createdAt": .string(date),
             "clientIDs": .array(clientIDs.sorted().map(IMJSON.string)),
         ])
-        try session.store.save([marker], collection: collection, namespace: namespace)
+        try session.store.save([marker],
+                               collection: collection,
+                               namespace: namespace)
     }
 }

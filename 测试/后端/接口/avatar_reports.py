@@ -38,7 +38,7 @@ def avatar_multipart(image,version,operation):
 def upload(token,image,version,operation=None,expect=200):
  raw,headers=avatar_multipart(image,version,operation)
  return call('POST','/api/me/avatar',token=token,raw=raw,headers=headers,expect=expect)
-def upload_with_paused_body(token,image,version,operation,sending,release):
+def upload_with_paused_body(token,image,version,operation,sending,release,expect=409):
  raw,headers=avatar_multipart(image,version,operation)
  def chunks():
   split=len(raw)//2
@@ -46,7 +46,7 @@ def upload_with_paused_body(token,image,version,operation,sending,release):
   sending.set()
   assert release.wait(10),'Timed out waiting to finish the synthetic upload'
   yield raw[split:]
- return call('POST','/api/me/avatar',token=token,raw=chunks(),headers=headers,expect=409)
+ return call('POST','/api/me/avatar',token=token,raw=chunks(),headers=headers,expect=expect)
 def upload_report_evidence(session,name,data,expected_status=200):
  boundary='JobsIMReport'+secrets.token_hex(12)
  fields={
@@ -125,7 +125,27 @@ def register(prefix):
 try:
  boot=call('GET','/api/bootstrap');a=register('avatar_a');b=register('avatar_b');c=register('avatar_c');at,bt,ct=a['token'],b['token'],c['token']
  me=call('GET','/api/me',token=at);version=me.get('profileVersion','1');operation=str(uuid.uuid4())
+ # Cancel during multipart streaming, before the owner can reserve the original operation.
+ stopping = str(uuid.uuid4())
+ path = '/api/me/avatar/operations/' + stopping
+ body_started, finish_body = threading.Event(), threading.Event()
+ with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+  delayed = pool.submit(upload_with_paused_body, at, png((10,30,40)), version, stopping,
+                        body_started, finish_body, 200)
+  try:
+   assert body_started.wait(5)
+   cancelled = call('DELETE', path, token=at)
+   assert cancelled['status'] == 'cancelled' and cancelled['operationId'] == stopping
+  finally:
+   finish_body.set()
+  assert delayed.result(timeout=20)['status'] == 'cancelled'
+ assert call('DELETE', path, token=at) == cancelled
+ assert call('GET', '/api/me', token=at)['profileVersion'] == version
+ call('GET', path, token=bt, expect=404)
+ assert upload(bt, png((10,30,40)), b['user'].get('profileVersion','1'), stopping)['status'] == 'applied'
+ assert call('GET', path, token=at)['status'] == 'cancelled'
  first=upload(at,png((220,40,30)),version,operation);assert first['status']=='applied' and first['current'];user=first['user'];url=user['avatarURL'];thumbnail=user['avatarThumbnailURL']
+ assert call('DELETE','/api/me/avatar/operations/'+operation,token=at) == first
  data,cty=binary(url,at);assert cty=='image/jpeg' and jpeg_size(data)==(512,512)
  tiny,_=binary(thumbnail,at);assert jpeg_size(tiny)==(128,128)
  assert upload(at,png((220,40,30)),version,operation)['result']==first['result']

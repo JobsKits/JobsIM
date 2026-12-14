@@ -26,19 +26,36 @@ type lanConnectionReceipt struct {
 	CASHA256        string `json:"caSha256"`
 }
 
-func (a *App) lanConnectionDownloads(mux *http.ServeMux) {
-	origin, err := url.Parse(a.Config.PublicURL)
+func (a *App) lanConnectionOrigin() *url.URL {
+	configured := a.Config.LANConnectionOrigin
+	if configured == "" {
+		configured = a.Config.PublicURL
+	}
+	origin, err := url.Parse(configured)
 	if err != nil || !filepath.IsAbs(a.Config.LANConnectionFile) || !filepath.IsAbs(a.Config.StateDir) {
-		return
+		return nil
 	}
 	addr, err := netip.ParseAddr(origin.Hostname())
 	if err != nil || !addr.Is4() || !addr.IsPrivate() || origin.Port() == "" ||
-		a.Config.PublicURL != "https://"+origin.Host {
+		configured != "https://"+origin.Host {
+		return nil
+	}
+	return origin
+}
+
+func (a *App) lanConnectionDownloads(mux *http.ServeMux) {
+	origin := a.lanConnectionOrigin()
+	if origin == nil {
 		return
 	}
 
 	serve := func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS == nil || r.Host != origin.Host {
+		// Restrict handoff to private clients reaching the LAN listener directly.
+		peer, err := netip.ParseAddrPort(r.RemoteAddr)
+		ip := peer.Addr().Unmap()
+		if r.TLS == nil || r.Host != origin.Host || err != nil || !(ip.IsPrivate() || ip.IsLoopback()) ||
+			r.Header.Get("CF-Connecting-IP") != "" || r.Header.Get("CF-Ray") != "" ||
+			r.Header.Get("Forwarded") != "" || r.Header.Get("X-Forwarded-For") != "" {
 			http.NotFound(w, r)
 			return
 		}
@@ -67,9 +84,13 @@ func (a *App) lanConnectionDownloads(mux *http.ServeMux) {
 
 func (a *App) readLANConnectionHandoff() (lanConnectionReceipt, []byte, bool) {
 	var receipt lanConnectionReceipt
+	origin := a.lanConnectionOrigin()
+	if origin == nil {
+		return receipt, nil, false
+	}
 	body := readLANDownload(a.Config.LANConnectionFile, 4096)
 	if json.Unmarshal(body, &receipt) != nil || receipt.DeploymentID != a.Config.DeploymentID ||
-		receipt.DeploymentID == "" || receipt.URL != a.Config.PublicURL ||
+		receipt.DeploymentID == "" || receipt.URL != origin.String() ||
 		receipt.Name == "" || (receipt.Name != "JobsIM" && receipt.Name != a.Config.Name) ||
 		receipt.ProtocolVersion != "1" {
 		return receipt, nil, false

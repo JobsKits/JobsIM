@@ -6,16 +6,16 @@
 //
 
 import UIKit
-
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-
-import SnapKit
+import SnapKit               // 自动布局约束
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
-final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
+final class IMDevicesVC: IMBaseVC,
+                         UITableViewDataSource,
+                         UITableViewDelegate {
     private let boundNamespace = IMSession.shared.namespace
     private var devices: [IMJSON] = []
     private var currentID = ""
@@ -41,7 +41,7 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         screenTitle = IMStrings.text("devices")
         super.viewDidLoad()
         // Collapsed device sections still contain a real header but contribute no data rows.
-        table.jobs_emptyAutoDisabled = true
+        table.byEmptyAutoDisabled(true)
         table.byAddTo(content) { make in
             make.edges.equalToSuperview()
         }
@@ -70,10 +70,12 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                 self.table.pullDownStop()
                 self.emptyState.byHidden(!self.devices.isEmpty)
             }
-            let result = try await self.session.action("auth/sessions", method: "GET")
+            let result = try await self.session.action("auth/sessions",
+                                                       method: "GET")
             let activeDevice: String
             if result["currentDeviceId"].text.isEmpty {
-                let context = try await self.session.action("auth/context", method: "GET")
+                let context = try await self.session.action("auth/context",
+                                                            method: "GET")
                 activeDevice = context["deviceId"].text
             } else {
                 activeDevice = result["currentDeviceId"].text
@@ -84,7 +86,8 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             self.currentID = activeDevice
             var seen: Set<String> = []
             self.devices = result["items"].list.filter {
-                let id = $0.firstText("deviceId", "id")
+                let id = $0.firstText("deviceId",
+                                      "id")
                 return UUID(uuidString: id) != nil && seen.insert(id).inserted
             }
             self.expandedDevices.formIntersection(seen)
@@ -95,9 +98,13 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         return devices.count
     }
 
-    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+    func tableView(
+        _ tableView: UITableView,
+        viewForHeaderInSection section: Int
+    ) -> UIView? {
         let item = devices[section]
-        let id = item.firstText("deviceId", "id")
+        let id = item.firstText("deviceId",
+                                "id")
         let title = displayDeviceTitle(item)
         let expanded = expandedDevices.contains(id)
         let tint = IMCollapsibleHeader.tint(expanded: expanded)
@@ -109,7 +116,10 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
                     .byBaseForegroundColor(tint)
                     .byImagePlacement(.trailing)
                     .byImagePadding(12)
-                    .byContentInsets(NSDirectionalEdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12)))
+                    .byContentInsets(NSDirectionalEdgeInsets(top: 9,
+                                                             leading: 12,
+                                                             bottom: 9,
+                                                             trailing: 12)))
             .byContentHorizontalAlignment(.leading)
             .byTitle(title)
             .bySubTitle(subtitle)
@@ -128,36 +138,48 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
     }
 
     private func toggleSection(_ id: String) {
-        guard let section = devices.firstIndex(where: { $0.firstText("deviceId", "id") == id }) else {
+        guard let section = devices.firstIndex(where: { $0.firstText("deviceId",
+                                                                     "id") == id }) else {
             return
         }
         if !expandedDevices.insert(id).inserted {
             expandedDevices.remove(id)
         }
-        table.byReloadSections(IndexSet(integer: section), with: UIAccessibility.isReduceMotionEnabled ? .none : .automatic)
+        table.byReloadSections(IndexSet(integer: section),
+                               with: UIAccessibility.isReduceMotionEnabled ? .none : .automatic)
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         let item = devices[section]
-        let id = item.firstText("deviceId", "id")
+        let id = item.firstText("deviceId",
+                                "id")
         guard expandedDevices.contains(id) else {
             return 0
         }
         return details(for: item).count + (currentID.isEmpty || id == currentID ? 0 : 1)
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let item = devices[indexPath.section]
-        let id = item.firstText("deviceId", "id")
+        let id = item.firstText("deviceId",
+                                "id")
         let rows = details(for: item)
         if indexPath.row == rows.count {
-            return IMUI.cellTheme(UITableViewCell.make(style: .default, reuseIdentifier: nil))
+            return IMUI.cellTheme(UITableViewCell.make(style: .default,
+                                                       reuseIdentifier: nil))
                 .byText(IMStrings.text("revokeDevice"))
                 .byTitleCor(JobsCor.systemRed)
                 .byAccessibilityIdentifier("device.revoke." + id)
         }
         let detail = rows[indexPath.row]
-        return IMUI.cellTheme(UITableViewCell.make(style: .subtitle, reuseIdentifier: nil))
+        return IMUI.cellTheme(UITableViewCell.make(style: .subtitle,
+                                                   reuseIdentifier: nil))
             .byText(IMStrings.text(detail.key))
             .bySecondaryText(detail.value)
             .byDetailTitleNumberOfLines(0)
@@ -167,7 +189,8 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
 
     private func details(for item: IMJSON) -> [(key: String, value: String)] {
         return [
-            ("deviceIdentifier", item.firstText("deviceId", "id")),
+            ("deviceIdentifier", item.firstText("deviceId",
+                                                "id")),
             ("deviceLoginTime", dateText(item["createdAt"].text)),
             ("deviceExpiryTime", dateText(item["expiresAt"].text)),
         ].filter { !$0.1.isEmpty }
@@ -178,11 +201,15 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             return time
         }
         let locale = IMStrings.languagePreference == "system" ? Locale.current : Locale(identifier: IMStrings.effectiveLanguage)
-        return date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(locale))
+        return date.formatted(Date.FormatStyle(date: .abbreviated,
+                                               time: .shortened).locale(locale))
     }
 
     private func displayDeviceTitle(_ item: IMJSON) -> String {
-        let title = item.firstText("name", "deviceName", "deviceId", "id")
+        let title = item.firstText("name",
+                                   "deviceName",
+                                   "deviceId",
+                                   "id")
         let label = title.split(whereSeparator: \.isWhitespace).last?.lowercased()
         if item["platform"].text.lowercased() == "ios" || label == "ios" {
             return "iOS"
@@ -190,20 +217,24 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
         return title
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         let item = devices[indexPath.section]
-        let id = item.firstText("deviceId", "id")
+        let id = item.firstText("deviceId",
+                                "id")
         guard indexPath.row == details(for: item).count, !currentID.isEmpty, id != currentID,
             !revokingDevices.contains(id)
         else {
             return
         }
-        IMUI.confirm(
-            self, title: IMStrings.text("revokeDevice"),
-            message: displayDeviceTitle(item)
-                + "\n" + IMStrings.text("deviceRevokeRequiresSignIn")
-        ) { [weak self] in
+        IMUI.confirm(self,
+                     title: IMStrings.text("revokeDevice"),
+                     message: displayDeviceTitle(item)
+                         + "\n" + IMStrings.text("deviceRevokeRequiresSignIn")) { [weak self] in
             self?.revokeDevice(id)
         }
     }
@@ -220,12 +251,14 @@ final class IMDevicesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
             defer {
                 self.revokingDevices.remove(id)
             }
-            _ = try await self.session.action("auth/sessions/" + id, method: "DELETE")
+            _ = try await self.session.action("auth/sessions/" + id,
+                                              method: "DELETE")
             guard self.session.namespace == self.boundNamespace else {
                 return
             }
             self.revision += 1
-            self.devices.removeAll { $0.firstText("deviceId", "id") == id }
+            self.devices.removeAll { $0.firstText("deviceId",
+                                                  "id") == id }
             self.expandedDevices.remove(id)
             self.table.byReloadData()
             self.emptyState.byHidden(!self.devices.isEmpty)

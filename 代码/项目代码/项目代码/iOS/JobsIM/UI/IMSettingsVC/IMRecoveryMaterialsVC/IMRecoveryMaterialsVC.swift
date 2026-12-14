@@ -5,14 +5,14 @@
 //  Created by Jobs on 2026年11月27日，星期五.
 //
 
-import Foundation
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import JobsToast
-import LocalAuthentication
-import SnapKit
 import UIKit
+import Foundation
+import LocalAuthentication
+import SnapKit       // 自动布局约束
+import JobsToast     // 短时提示
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMRecoveryMaterialsVC: IMBaseVC {
@@ -21,6 +21,9 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
     private let family = IMSession.shared.currentCredentialPair?.familyID
     private var materials = ""
     private var pending: Task<Void, Never>?
+    private lazy var copyTap = UITapGestureRecognizer.byConfig { [weak self] (_: UITapGestureRecognizer) in
+        self?.copyMaterials()
+    }
     private lazy var text = UITextView.jobsMake {
         $0.byEditable(false)
             .bySelectable(false)
@@ -29,8 +32,10 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
             .byBackgroundColor(IMUI.panel)
             .byCornerRadius(12)
             .byAccessibilityIdentifier("settings.recovery.materials")
+            .jobs_addGestureRetView(copyTap)
     }
-    private lazy var generate = IMUI.button(IMStrings.text("settingsRecoveryGenerate"), primary: true) { [weak self] in
+    private lazy var generate = IMUI.button(IMStrings.text("settingsRecoveryGenerate"),
+                                            primary: true) { [weak self] in
         self?.confirmGeneration()
     }.byAccessibilityIdentifier("settings.recovery.generate")
 
@@ -44,14 +49,10 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
         generate.snp.makeConstraints { make in
             make.height.greaterThanOrEqualTo(44)
         }
-        let tap = UITapGestureRecognizer.jobsMake { recognizer in
-            recognizer.addTarget(self, action: #selector(self.copyMaterials))
+        onNotification(UIApplication.didEnterBackgroundNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.hideMaterials()
         }
-        text.addGestureRecognizer(tap)
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(hideMaterials),
-                                               name: UIApplication.didEnterBackgroundNotification,
-                                               object: nil)
         updateContent()
     }
 
@@ -79,28 +80,32 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
         generate.byEnabled(hasCurrentOwner && pending == nil)
     }
 
-    @objc private func hideMaterials() {
+    private func hideMaterials() {
         pending?.cancel()
         materials = ""
         updateContent()
     }
 
-    @objc private func copyMaterials() {
+    private func copyMaterials() {
         guard hasCurrentOwner, !materials.isEmpty else {
             return
         }
-        UIPasteboard.general.setItems([["public.utf8-plain-text": materials]], options: [
-            .localOnly: true, .expirationDate: Date().addingTimeInterval(60),
-        ])
-        JobsToast.show(text: IMStrings.text("settingsRecoveryCopied"), in: view.window,
-                       config: JobsToast.Config().byDuration(1.6).byBackgroundColor(IMUI.greenFill))
+        UIPasteboard.general.setItems([["public.utf8-plain-text": materials]],
+                                      options: [
+                                          .localOnly: true, .expirationDate: Date().addingTimeInterval(60),
+                                      ])
+        JobsToast.show(text: IMStrings.text("settingsRecoveryCopied"),
+                       in: view.window,
+                       config: JobsToast.Config().byDuration(1.6)
+                           .byBackgroundColor(IMUI.greenFill))
     }
 
     private func confirmGeneration() {
         guard hasCurrentOwner, pending == nil else {
             return
         }
-        IMUI.confirm(self, title: IMStrings.text("settingsRecoveryGenerate"),
+        IMUI.confirm(self,
+                     title: IMStrings.text("settingsRecoveryGenerate"),
                      message: IMStrings.text("settingsRecoveryReplaceWarning")) { [weak self] in
             self?.generateMaterials()
         }
@@ -120,8 +125,10 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
             }
             do {
                 let authentication = LAContext.jobsMake { _ in }
-                guard authentication.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
-                    IMUI.alert(self, message: IMStrings.text("settingsRecoveryOwnerUnavailable"))
+                guard authentication.canEvaluatePolicy(.deviceOwnerAuthentication,
+                                                       error: nil) else {
+                    IMUI.alert(self,
+                               message: IMStrings.text("settingsRecoveryOwnerUnavailable"))
                     return
                 }
                 let verified = try await authentication.evaluatePolicy(.deviceOwnerAuthentication,
@@ -129,20 +136,24 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
                 guard verified, self.hasCurrentOwner, !Task.isCancelled else {
                     return
                 }
-                guard let saved = try IMRememberedLoginStore.shared.restore(for: pair.profile, username: pair.username),
+                guard let saved = try IMRememberedLoginStore.shared.restore(for: pair.profile,
+                                                                            username: pair.username),
                       saved.userID == pair.userID else {
-                    IMUI.alert(self, message: IMStrings.text("settingsRecoveryAvailability"))
+                    IMUI.alert(self,
+                               message: IMStrings.text("settingsRecoveryAvailability"))
                     return
                 }
-                let result = try await self.session.action("auth/recovery-codes", body: [
-                    "password": .string(saved.password), "requestId": .string(UUID().uuidString),
-                ])
+                let result = try await self.session.action("auth/recovery-codes",
+                                                           body: [
+                                                               "password": .string(saved.password), "requestId": .string(UUID().uuidString),
+                                                           ])
                 guard self.hasCurrentOwner, !Task.isCancelled, self.viewIfLoaded?.window != nil else {
                     return
                 }
                 let issued = result["codes"].list.map(\.text).filter { !$0.isEmpty }
                 guard !issued.isEmpty else {
-                    IMUI.alert(self, message: IMStrings.text("codesUnavailable"))
+                    IMUI.alert(self,
+                               message: IMStrings.text("codesUnavailable"))
                     return
                 }
                 self.materials = issued.joined(separator: "\n")
@@ -152,7 +163,8 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
                 guard self.hasCurrentOwner, !Task.isCancelled, self.viewIfLoaded?.window != nil else {
                     return
                 }
-                IMUI.alert(self, message: error.localizedDescription)
+                IMUI.alert(self,
+                           message: error.localizedDescription)
             }
         }
         updateContent()

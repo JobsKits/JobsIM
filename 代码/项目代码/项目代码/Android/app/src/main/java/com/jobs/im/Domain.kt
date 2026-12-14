@@ -42,6 +42,8 @@ data class Relationship(val blockedByMe: Boolean, val friend: Boolean, val inbou
 
 data class ReportRecord(val id: String, val targetId: String, val state: String, val reason: String)
 
+internal fun canSendChatText(value: String): Boolean = value.isNotBlank()
+
 fun globalMessagePlaceholder(row: MessageRow) = row.copy(text = "", attachmentId = "", attachmentURL = "",
     forwardAdmission = "", forwardPayload = "", replyToId = "", reaction = "", pinned = false, favorite = false,
     mentionedUserIds = "[]", mentionAll = false, mentionedMe = false, contentUnavailable = false, retracted = true)

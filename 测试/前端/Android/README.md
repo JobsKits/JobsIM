@@ -45,6 +45,10 @@ Gradle通过 `sourceSets.*.kotlin.directories` 引用以上唯一外置源，不
 
 - [LiveApiTest.kt](./Instrumentation/LiveApiTest.kt)：已核对CA／主机／部署的原生HTTPS、默认不信测试CA应拒绝、注册／好友／私聊幂等／编辑／反应／置顶／收藏／上传／撤回与退出。
 
+  使用 `adb shell am instrument` 定向运行 `LiveApiTest` 时，可附加 `-e verifyLiveWake true`，检查已登记原生设备协商 `jobsim-sync-v1`、收取实时提醒和经 HTTPS 读取消息。附加 `-e verifyOfflineSend true` 会在模型传输层模拟断网，核对待发持久化、只读查单及按原发送 ID 明确重试。两个开关均需配合隔离 HTTPS 实例的 `liveUrl`、`deploymentId` 与 `caBase64` 参数。
+
+- [VideoCallPageTest.kt](./Instrumentation/VideoCallPageTest.kt) 使用隔离私有 CA 和发布构建的 Web 页面，检查 Android WebView 的通话入口和同源桥接。定向运行时指定 `liveUrl` 与 `caBase64`，该实例需提供 `/rtc-call/` 及对应静态资源。
+
 - [StorageLifecycleTest.kt](./Instrumentation/StorageLifecycleTest.kt)：当前目标schema2→9升级保留原payload／ID／epoch（本轮未执行此类，历史2→8证据独立），消息／游标事务失败回滚、超大数字字符串、待发对账、新草稿保护、未读去重及隔离数据库关闭重开；匿名重新连接也冻结原 profile／deployment／旧 epoch 的所有账号待发。
 - [ModelClosureTest.kt](./Instrumentation/ModelClosureTest.kt)：真实 HTTPS 的原生 ViewModel，收件箱／本人关系、群成员资格代际、只读门禁、消息／头像／举报丢响应后原操作重试、current=false 当前资料、附件鉴权下载、设备撤销和 ViewModel 重建后的 Keystore 恢复；并发轮询／打开会话去重及发送期间新草稿保留。
 - [NotificationPrivacyTest.kt](./Instrumentation/NotificationPrivacyTest.kt)：实际系统通知的命名空间隔离与正文隐藏，测试完恢复自己的通知设置。

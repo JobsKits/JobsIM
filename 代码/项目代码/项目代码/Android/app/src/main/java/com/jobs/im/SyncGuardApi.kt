@@ -71,6 +71,33 @@ class SyncGuardApi(
         return result
     }
 
+    internal override suspend fun videoUpload(
+        target: ChatVideoUploadTarget,
+        family: String,
+        body: ByteArray?,
+    ): JSONObject {
+        val stamp = before(target.path)
+        val result = try {
+            delegate.videoUpload(target, family, body)
+        } catch (failure: Exception) {
+            after(stamp)
+            throw failure
+        }
+        after(stamp)
+        return result
+    }
+
+    internal override suspend fun downloadChatMedia(path: String, file: java.io.File, kind: ChatMediaKind): String {
+        val stamp = before(path)
+        return try {
+            delegate.downloadChatMedia(path, file, kind).also { after(stamp) }
+        } catch (failure: Exception) {
+            file.delete()
+            after(stamp)
+            throw failure
+        }
+    }
+
     override suspend fun download(path: String, limit: Int): Pair<ByteArray, String> {
         val stamp = before(path)
         val result = try { delegate.download(path, limit) } catch (error: Exception) { after(stamp); throw error }

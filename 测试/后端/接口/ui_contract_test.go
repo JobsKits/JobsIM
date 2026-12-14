@@ -149,12 +149,95 @@ func TestUIContactDeletionNewRoundsAndPendingPG(t *testing.T) {
 	q := map[string]string{"userId": peer.ID, "requestId": newID()}
 	first := deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests", f.token, q), 200)
 	deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests", f.token, q), 200)
-	deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests", f.token, map[string]string{"userId": peer.ID, "requestId": newID()}), 409)
 	deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests/"+first["id"].(string)+"/reject", token, map[string]any{}), 200)
 	deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests", f.token, q), 409)
 	uiRegressionFriend(t, f, peer, token)
 	if pcCount(t, f.ctx, d, `SELECT count(*) FROM directory.contacts WHERE state='friend'`) != 2 {
 		t.Fatal("new explicit round still required permanent reopening")
+	}
+}
+
+func TestUIContactConcurrentRequestsKeepSeparateRecipientEntriesPG(t *testing.T) {
+	f := newDeletionPG(t, 7)
+	firstRecipient, firstToken := uiRegressionPeer(t, f)
+	secondRecipient, secondToken := uiRegressionPeer(t, f)
+	directory := f.nodes["directory"]
+	send := func(token, recipient, request, text string) *httptest.ResponseRecorder {
+		return uiRegressionCall(directory, "POST", "/api/contacts/requests", token, map[string]string{
+			"userId": recipient, "requestId": request, "verificationText": text,
+		})
+	}
+	pending := func(token, recipient string) map[string]string {
+		t.Helper()
+		body := deletionBody(t, uiRegressionCall(directory, "GET", "/api/contacts", token, nil), 200)
+		rows, _ := body["requests"].([]any)
+		result := make(map[string]string)
+		for _, value := range rows {
+			row, _ := value.(map[string]any)
+			if stringValue(row, "recipientId") == recipient && stringValue(row, "state") == "pending" {
+				result[stringValue(row, "id")] = stringValue(row, "verificationText")
+			}
+		}
+		return result
+	}
+	requestIDs := []string{newID(), newID(), newID()}
+	responses := make(chan *httptest.ResponseRecorder, 3)
+	for _, requestID := range requestIDs {
+		go func() { responses <- send(f.token, firstRecipient.ID, requestID, requestID) }()
+	}
+	ids := make(map[string]bool)
+	for range requestIDs {
+		body := deletionBody(t, <-responses, 200)
+		if stringValue(body, "state") != "pending" {
+			t.Fatal("distinct explicit request did not enter pending")
+		}
+		ids[stringValue(body, "id")] = true
+	}
+	if len(ids) != 3 || ids[""] {
+		t.Fatal("concurrent new request IDs did not produce three distinct receipts")
+	}
+	second := deletionBody(t, send(f.token, secondRecipient.ID, newID(), "Second recipient"), 200)
+	reciprocal := deletionBody(t, send(firstToken, f.user.ID, newID(), "Reciprocal request"), 200)
+	deletionExec(t, f.ctx, directory, `INSERT INTO directory.contact_requests
+		(id,request_id,requester_id,recipient_id,state,generation,created_at)
+		SELECT gen_random_uuid(), 'history-' || i, $1, $2, 'rejected', 1, clock_timestamp() + interval '1 minute'
+		FROM generate_series(1, 100) AS i`, firstRecipient.ID, secondRecipient.ID)
+	inbox := pending(firstToken, firstRecipient.ID)
+	otherInbox := pending(secondToken, secondRecipient.ID)
+	if len(inbox) != 3 || len(otherInbox) != 1 || otherInbox[stringValue(second, "id")] != "Second recipient" {
+		t.Fatal("a recipient lost pending requests behind history or saw a different inbox")
+	}
+	replay := deletionBody(t, send(f.token, firstRecipient.ID, requestIDs[0], requestIDs[0]), 200)
+	firstID := stringValue(replay, "id")
+	if !ids[firstID] || inbox[firstID] != requestIDs[0] {
+		t.Fatal("retry changed the original receipt or the original payload")
+	}
+	var secondID, thirdID string
+	for id, original := range inbox {
+		switch original {
+		case requestIDs[1]:
+			secondID = id
+		case requestIDs[2]:
+			thirdID = id
+		}
+	}
+	if secondID == "" || thirdID == "" {
+		t.Fatal("distinct submissions lost their own verification text")
+	}
+	deletionBody(t, uiRegressionCall(directory, "POST", "/api/contacts/requests/"+firstID+"/reject", firstToken, nil), 200)
+	deletionBody(t, uiRegressionCall(directory, "DELETE", "/api/contacts/requests/"+secondID, firstToken, nil), 200)
+	inbox = pending(firstToken, firstRecipient.ID)
+	if len(inbox) != 1 || inbox[thirdID] != requestIDs[2] ||
+		pending(f.token, f.user.ID)[stringValue(reciprocal, "id")] != "Reciprocal request" {
+		t.Fatal("rejecting/removing one incoming request retired other pending requests")
+	}
+	sibling := deletionBody(t, send(f.token, firstRecipient.ID, newID(), "Pending sibling"), 200)
+	deletionBody(t, uiRegressionCall(directory, "POST", "/api/contacts/requests/"+thirdID+"/accept", firstToken, nil), 200)
+	deletionBody(t, uiRegressionCall(directory, "POST", "/api/contacts/requests/"+stringValue(sibling, "id")+"/accept", firstToken, nil), 409)
+	if len(pending(firstToken, firstRecipient.ID)) != 0 || len(pending(f.token, f.user.ID)) != 0 ||
+		len(pending(secondToken, secondRecipient.ID)) != 1 ||
+		pcCount(t, f.ctx, directory, `SELECT count(*) FROM directory.contacts WHERE state='friend'`) != 2 {
+		t.Fatal("accept did not atomically settle the pair while preserving the second recipient")
 	}
 }
 
@@ -258,7 +341,10 @@ func TestUIContactRateResetsWithoutPermanentGatePG(t *testing.T) {
 		v := deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests", f.token, q), 200)
 		if round == 0 {
 			for duplicate := 0; duplicate < 8; duplicate++ {
-				deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests", f.token, map[string]string{"userId": peer.ID, "requestId": newID()}), 409)
+				retry := deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests", f.token, q), 200)
+				if stringValue(retry, "id") != stringValue(v, "id") {
+					t.Fatal("retry changed original request ID")
+				}
 			}
 		}
 		deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests/"+v["id"].(string)+"/reject", token, map[string]any{}), 200)
@@ -268,7 +354,7 @@ func TestUIContactRateResetsWithoutPermanentGatePG(t *testing.T) {
 	deletionExec(t, f.ctx, d, `UPDATE directory.contact_rate_windows SET window_start=window_start-interval '2 minutes'`)
 	deletionBody(t, uiRegressionCall(d, "POST", "/api/contacts/requests", f.token, map[string]string{"userId": peer.ID, "requestId": newID()}), 200)
 	if pcCount(t, f.ctx, d, `SELECT count(*) FROM directory.contact_requests WHERE state='pending'`) != 1 {
-		t.Fatal("new round accumulated duplicate pending responsibilities")
+		t.Fatal("new round did not yield exactly one pending request after earlier rounds were rejected")
 	}
 }
 

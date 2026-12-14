@@ -128,25 +128,31 @@ private fun ProfileFieldDialog(field: String, original: String, model: ChatModel
     )
 }
 
-private fun Context.hasLocationPermission(): Boolean =
+internal fun Context.hasLocationPermission(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
 @Suppress("DEPRECATION", "MissingPermission")
-private suspend fun localizedAddress(context: Context, language: String): String? {
-    if (!context.hasLocationPermission() || !Geocoder.isPresent()) return null
+internal suspend fun currentAuthorizedLocation(context: Context): android.location.Location? {
+    if (!context.hasLocationPermission()) return null
     val manager = context.getSystemService(LocationManager::class.java)
     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull {
         (it != LocationManager.GPS_PROVIDER || fine) && manager.isProviderEnabled(it)
     } ?: return null
-    val location = suspendCancellableCoroutine<android.location.Location?> { continuation ->
+    return suspendCancellableCoroutine { continuation ->
         val cancel = CancellationSignal()
         continuation.invokeOnCancellation { cancel.cancel() }
         LocationManagerCompat.getCurrentLocation(manager, provider, cancel, ContextCompat.getMainExecutor(context)) {
             if (continuation.isActive) continuation.resume(it)
         }
-    } ?: return null
+    }
+}
+
+@Suppress("DEPRECATION")
+private suspend fun localizedAddress(context: Context, language: String): String? {
+    if (!Geocoder.isPresent()) return null
+    val location = currentAuthorizedLocation(context) ?: return null
     val geocoder = Geocoder(context, Locale.forLanguageTag(language))
     return if (Build.VERSION.SDK_INT >= 33) {
         suspendCancellableCoroutine { continuation ->

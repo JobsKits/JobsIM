@@ -14,6 +14,10 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -119,10 +123,13 @@ class TokenVault(private val context: Context) {
 
 class ApiFailure(val status: Int, val code: String) : Exception("HTTP $status $code")
 
-open class Api(private val base: String, private val token: String = "", ca: ByteArray? = null) {
-    private val factory = ca?.let {
+internal class InstanceTrust(ca: ByteArray) {
+    val manager: X509TrustManager
+    val factory: javax.net.ssl.SSLSocketFactory
+
+    init {
         val certificate =
-            CertificateFactory.getInstance("X.509").generateCertificate(it.inputStream())
+            CertificateFactory.getInstance("X.509").generateCertificate(ca.inputStream())
                 as X509Certificate
         certificate.checkValidity()
         val keys =
@@ -130,14 +137,19 @@ open class Api(private val base: String, private val token: String = "", ca: Byt
                 load(null)
                 setCertificateEntry("instance-ca", certificate)
             }
-        val manager =
+        val managers =
             TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
                 init(keys)
-            }
-        SSLContext.getInstance("TLS")
-            .apply { init(null, manager.trustManagers, null) }
+            }.trustManagers
+        manager = managers.filterIsInstance<X509TrustManager>().single()
+        factory = SSLContext.getInstance("TLS")
+            .apply { init(null, arrayOf(manager), null) }
             .socketFactory
     }
+}
+
+open class Api(private val base: String, private val token: String = "", ca: ByteArray? = null) {
+    private val factory = ca?.let { InstanceTrust(it).factory }
 
     open suspend fun request(
         path: String,
@@ -228,12 +240,20 @@ open class Api(private val base: String, private val token: String = "", ca: Byt
         withContext(Dispatchers.IO) {
             val boundary = "JobsIM" + java.util.UUID.randomUUID().toString()
             val connection = URL(base + "/api" + path).openConnection() as HttpsURLConnection
+            val disconnectOnCancel = if (path == "/me/avatar") launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    connection.disconnect()
+                }
+            } else null
             try {
                 connection.instanceFollowRedirects = false
                 connection.connectTimeout = 3500
                 connection.readTimeout = 30000
                 connection.requestMethod = "POST"
                 connection.doOutput = true
+                if (disconnectOnCancel != null) connection.setChunkedStreamingMode(32 * 1024)
                 factory?.let { connection.sslSocketFactory = it }
                 connection.setRequestProperty("Authorization", "Bearer $token")
                 connection.setRequestProperty(
@@ -254,7 +274,13 @@ open class Api(private val base: String, private val token: String = "", ca: Byt
                         ("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"$safeName\"\r\nContent-Type: $mime\r\n\r\n")
                             .toByteArray()
                     )
-                    output.write(bytes)
+                    var offset = 0
+                    while (offset < bytes.size) {
+                        ensureActive()
+                        val length = minOf(32 * 1024, bytes.size - offset)
+                        output.write(bytes, offset, length)
+                        offset += length
+                    }
                     output.write("\r\n--$boundary--\r\n".toByteArray())
                 }
                 if (connection.responseCode !in 200..299) {
@@ -268,6 +294,7 @@ open class Api(private val base: String, private val token: String = "", ca: Byt
                 }
                 JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
             } finally {
+                disconnectOnCancel?.cancel()
                 connection.disconnect()
             }
         }
@@ -311,6 +338,111 @@ open class Api(private val base: String, private val token: String = "", ca: Byt
                 connection.disconnect()
             }
         }
+
+    internal open suspend fun videoUpload(
+        target: ChatVideoUploadTarget,
+        family: String,
+        body: ByteArray? = null,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        require(token.isNotBlank())
+        SyncWire.id(family)
+        require((body?.size ?: 0) in target.bodySize)
+        val url = URL(base + "/api" + target.path)
+        val connection = url.openConnection() as HttpsURLConnection
+        val disconnectOnCancel = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                connection.disconnect()
+            }
+        }
+        try {
+            connection.instanceFollowRedirects = false
+            connection.useCaches = false
+            connection.connectTimeout = 3500
+            connection.readTimeout = 30_000
+            connection.requestMethod = target.method
+            factory?.let { connection.sslSocketFactory = it }
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.setRequestProperty("X-JobsIM-Auth-Family", family)
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Cache-Control", "no-store")
+            if (body != null) {
+                connection.doOutput = true
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.setRequestProperty("Content-Type", target.contentType)
+                connection.outputStream.use { it.write(body) }
+            }
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val bytes = connection.errorStream?.use { readLimited(it, 16 * 1024) }
+                val code = runCatching {
+                    JSONObject(bytes?.decodeToString().orEmpty()).getJSONObject("error").getString("code")
+                }.getOrDefault("VIDEO_UPLOAD_UNCONFIRMED")
+                throw ApiFailure(status, code)
+            }
+            JSONObject(connection.inputStream.use { readLimited(it, 16 * 1024) }.decodeToString())
+        } finally {
+            disconnectOnCancel.cancel()
+            connection.disconnect()
+        }
+    }
+
+    internal open suspend fun downloadChatMedia(
+        path: String,
+        file: java.io.File,
+        kind: ChatMediaKind,
+    ): String = withContext(Dispatchers.IO) {
+        require(path.startsWith("/") && !path.startsWith("//") && !path.contains(".."))
+        val connection = URL(base + "/api" + path.removePrefix("/api")).openConnection() as HttpsURLConnection
+        val disconnectOnCancel = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                connection.disconnect()
+            }
+        }
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 3500
+            connection.readTimeout = 30000
+            factory?.let { connection.sslSocketFactory = it }
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val bytes = connection.errorStream?.use { readLimited(it, 16 * 1024) }
+                val code = runCatching {
+                    JSONObject(bytes?.decodeToString().orEmpty()).getJSONObject("error").getString("code")
+                }.getOrDefault("DOWNLOAD_DENIED")
+                throw ApiFailure(status, code)
+            }
+            val mime = connection.contentType.orEmpty()
+            require(mime.startsWith(kind.mimePrefix))
+            val length = connection.getHeaderField("Content-Length")?.toLongOrNull()
+            require(length == null || length in 1..kind.maxBytes) { "DOWNLOAD_LIMIT" }
+            file.outputStream().buffered().use { output ->
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var remaining = kind.maxBytes
+                    while (true) {
+                        ensureActive()
+                        val bytes = input.read(buffer)
+                        if (bytes < 0) break
+                        require(bytes.toLong() <= remaining) { "DOWNLOAD_LIMIT" }
+                        output.write(buffer, 0, bytes)
+                        remaining -= bytes
+                    }
+                }
+            }
+            mime
+        } catch (failure: Exception) {
+            file.delete()
+            throw failure
+        } finally {
+            disconnectOnCancel.cancel()
+            connection.disconnect()
+        }
+    }
 
     open suspend fun downloadExport(
         path: String,

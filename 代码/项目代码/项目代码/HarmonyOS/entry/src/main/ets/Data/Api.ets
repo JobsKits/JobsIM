@@ -1,10 +1,27 @@
 import { rcp } from '@kit.RemoteCommunicationKit';
 import fs from '@ohos.file.fs';
-import { MediaResult, DownloadResult, AvatarOperation, AuthHooks, ApiFailure } from './Models';
+import { AvatarTransfer } from './AvatarTransfer';
+import cryptoFramework from '@ohos.security.cryptoFramework';
+import { MediaResult, DownloadResult, ChatVideoResponse, AvatarOperation, AuthHooks, ApiFailure } from './Models';
 import { ExportRules, ExportPrepared } from './ExportProtocol';
 import { ExportSink } from './ExportFiles';
 interface ServerError { code: string; }
 interface ErrorResponse { error: ServerError; }
+export interface ContactUploadScope {
+  requestId: string;
+  userId: string;
+  deviceId: string;
+  familyId: string;
+  restoreEpoch: string;
+}
+interface ContactUploadResult {
+  protocol: string;
+  uploadState: string;
+  requestId: string;
+  id: string;
+  sha256: string;
+  size: number | string;
+}
 export class Api {
   private base: string;
   private token: string;
@@ -20,6 +37,24 @@ export class Api {
   private session(timeout: number): rcp.Session {
     const security: rcp.SecurityConfiguration = this.caPath.length > 0 ? { remoteValidation: { filePath: this.caPath } } : { remoteValidation: 'system' };
     return rcp.createSession({ requestConfiguration: { security: security, transfer: { autoRedirect: false, timeout: { connectMs: 3500, transferMs: timeout } } } });
+  }
+  async rtcShellResource(path: string): Promise<ArrayBuffer> {
+    if (path !== '/rtc-call/' && path !== '/Logo.svg' && !/^\/assets\/[A-Za-z0-9_.-]+\.(?:js|css)$/.test(path)) {
+      throw new Error('CALL_RESOURCE_INVALID');
+    }
+    this.check();
+    const session = this.session(15000);
+    try {
+      const result = await session.fetch(new rcp.Request(this.base + path, 'GET'));
+      this.check();
+      const bytes = result.body;
+      if (result.statusCode !== 200 || !bytes || bytes.byteLength === 0 || bytes.byteLength > 8 * 1024 * 1024) {
+        throw new Error('CALL_RESOURCE_UNAVAILABLE');
+      }
+      return bytes;
+    } finally {
+      session.close();
+    }
   }
   private decode<T>(response: rcp.Response): T {
     const value = response.toString() ?? '{}';
@@ -103,6 +138,49 @@ export class Api {
   async upload(uri: string, contentType: string = 'application/octet-stream', name: string = 'attachment'): Promise<MediaResult> {
     return this.authorized<MediaResult>((token: string) => this.uploadRaw(uri, token, contentType, name));
   }
+  async uploadContactVerification(uri: string, name: string, contentType: string, scope: ContactUploadScope): Promise<string> {
+    const file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+    let bytes: ArrayBuffer;
+    try {
+      const size = fs.statSync(file.fd).size;
+      if (size <= 0 || size > 25 * 1024 * 1024 || !/^(image|video)\//.test(contentType)) {
+        throw new Error('CONTACT_VERIFICATION_INVALID');
+      }
+      bytes = new ArrayBuffer(size);
+      if (fs.readSync(file.fd, bytes) !== size) { throw new Error('CONTACT_VERIFICATION_INVALID'); }
+    } finally {
+      fs.closeSync(file);
+    }
+    try {
+      const hash = cryptoFramework.createMd('SHA256');
+      await hash.update({ data: new Uint8Array(bytes) });
+      const digest = Array.from((await hash.digest()).data).map((value: number) => value.toString(16).padStart(2, '0')).join('');
+      return await this.authorized<string>(async (token: string) => {
+        const session = this.session(30000);
+        try {
+          const fields: rcp.MultipartFormFields = {
+            requestId: scope.requestId, userId: scope.userId, deviceId: scope.deviceId,
+            familyId: scope.familyId, restoreEpoch: scope.restoreEpoch,
+            name: name, size: bytes.byteLength.toString(), sha256: digest,
+            file: { contentType: contentType, remoteFileName: name, contentOrPath: { content: bytes } }
+          };
+          const request = new rcp.Request(this.base + '/api/media/contact-verification', 'POST',
+            { Authorization: 'Bearer ' + token }, new rcp.MultipartForm(fields));
+          const result = this.decode<ContactUploadResult>(await session.fetch(request));
+          if (result.protocol !== 'stable-upload-v1' || result.uploadState !== 'committed' ||
+              result.requestId !== scope.requestId || result.sha256 !== digest ||
+              String(result.size) !== String(bytes.byteLength) || !/^[0-9a-f-]{36}$/i.test(result.id)) {
+            throw new Error('CONTACT_VERIFICATION_INVALID');
+          }
+          return result.id;
+        } finally {
+          session.close();
+        }
+      });
+    } finally {
+      new Uint8Array(bytes).fill(0);
+    }
+  }
   private async uploadRaw(uri: string, token: string, contentType: string, name: string): Promise<MediaResult> {
     const file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
     let buffer: ArrayBuffer;
@@ -120,17 +198,92 @@ export class Api {
       return this.decode<MediaResult>(await session.fetch(request));
     } catch (error) { if (error instanceof ApiFailure) { throw error; } throw new ApiFailure(0, 'TRANSPORT_UNKNOWN'); } finally { session.close(); }
   }
+  async chatVideoRequest(tail: string, method: rcp.HttpMethod, family: string,
+    body: string | ArrayBuffer | undefined, contentType: string, current: () => boolean): Promise<ChatVideoResponse> {
+    if (!/^[0-9a-f-]{36}$/i.test(family) ||
+        !/^(?:\/[0-9a-f-]{36}(?:\?offset=[0-9]+|\/(?:poster|finish))?)?$/i.test(tail)) {
+      throw new Error('VIDEO_UPLOAD_INVALID');
+    }
+    return this.authorized<ChatVideoResponse>(async (token: string) => {
+      if (!current()) { throw new Error('VIDEO_UPLOAD_STOPPED'); }
+      const session = this.session(120000);
+      const cancel = setInterval(() => { if (!current()) { session.close(); } }, 120);
+      try {
+        const headers: rcp.RequestHeaders = {
+          Authorization: 'Bearer ' + token, 'X-JobsIM-Auth-Family': family, Accept: 'application/json',
+          'Content-Type': contentType,
+        };
+        const path = this.base + '/api/media/video-uploads' + tail;
+        const response = await session.fetch(new rcp.Request(path, method, headers, body));
+        if (!current()) { throw new Error('VIDEO_UPLOAD_STOPPED'); }
+        return this.decode<ChatVideoResponse>(response);
+      } catch (error) {
+        if (!current()) { throw new Error('VIDEO_UPLOAD_STOPPED'); }
+        if (error instanceof ApiFailure) { throw error; }
+        throw new ApiFailure(0, 'VIDEO_UPLOAD_TRANSPORT');
+      } finally {
+        clearInterval(cancel);
+        session.close();
+      }
+    });
+  }
+  async downloadChatVideo(path: string, target: string, current: () => boolean): Promise<string> {
+    if (!/^\/(?:media\/[0-9a-f-]{36}|messages\/[0-9a-f-]{36}\/attachment)$/i.test(path)) {
+      throw new Error('Invalid private video resource path');
+    }
+    return this.authorized<string>(async (token: string) => {
+      if (!current()) { throw new Error('VIDEO_DOWNLOAD_STOPPED'); }
+      const file = fs.openSync(target, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+      const session = this.session(120000);
+      const cancel = setInterval(() => { if (!current()) { session.close(); } }, 120);
+      let size = 0;
+      try {
+        const request = new rcp.Request(this.base + '/api' + path, 'GET', {
+          Authorization: 'Bearer ' + token, 'Cache-Control': 'no-store',
+        });
+        request.destination = (buffer: ArrayBuffer): void => {
+          if (!current() || fs.writeSync(file.fd, buffer) !== buffer.byteLength) {
+            throw new Error('VIDEO_DOWNLOAD_INCOMPLETE');
+          }
+          size += buffer.byteLength;
+        };
+        const response = await session.fetch(request);
+        if (response.statusCode !== 200) {
+          let code = '';
+          if (size > 0 && size <= 2 * 1024 * 1024) {
+            try { code = (JSON.parse(fs.readTextSync(target)) as ErrorResponse).error.code; } catch (_) {}
+          }
+          if (code) { throw new ApiFailure(response.statusCode, code); }
+          this.decode<Object>(response);
+          throw new ApiFailure(response.statusCode, 'VIDEO_DOWNLOAD_INVALID');
+        }
+        const mime = response.headers['content-type'];
+        const length = response.headers['content-length'];
+        if (!current() || size === 0 || typeof mime !== 'string' || !mime.startsWith('video/') ||
+            (typeof length === 'string' && Number(length) !== size)) {
+          throw new Error('VIDEO_DOWNLOAD_INCOMPLETE');
+        }
+        return mime;
+      } finally {
+        clearInterval(cancel);
+        session.close();
+        fs.closeSync(file);
+      }
+    });
+  }
   async download(path: string): Promise<DownloadResult> {
     return this.authorized<DownloadResult>((token: string) => this.downloadRaw(path, token));
   }
   private async downloadRaw(path: string, token: string): Promise<DownloadResult> {
-    if (!/^\/(media|avatars)\/[A-Za-z0-9_-]+$/.test(path) && !/^\/messages\/[A-Za-z0-9_-]+\/attachment$/.test(path)) { throw new Error('Invalid private resource path'); }
+    const poster = /^\/media\/[0-9a-f-]{36}\/poster$/i.test(path);
+    if (!poster && !/^\/(media|avatars)\/[A-Za-z0-9_-]+$/.test(path) && !/^\/messages\/[A-Za-z0-9_-]+\/attachment$/.test(path) &&
+        !/^\/media\/contact-verification\/[0-9a-f-]{36}$/i.test(path)) { throw new Error('Invalid private resource path'); }
     const session = this.session(30000);
     try {
       const response = await session.fetch(new rcp.Request(this.base + '/api' + path, 'GET', { Authorization: 'Bearer ' + token }));
       if (response.statusCode < 200 || response.statusCode >= 300) { this.decode<Object>(response); }
       const data = response.body;
-      if (!data || data.byteLength > 25 * 1024 * 1024) { throw new Error('Attachment size limit'); }
+      if (!data || data.byteLength > (poster ? 512 * 1024 : 25 * 1024 * 1024)) { throw new Error('Attachment size limit'); }
       const mime = response.headers['content-type'];
       return { data: data, contentType: typeof mime === 'string' ? mime : 'application/octet-stream' };
     } catch (error) { if (error instanceof ApiFailure) { throw error; } throw new ApiFailure(0, 'TRANSPORT_UNKNOWN'); } finally { session.close(); }
@@ -158,23 +311,26 @@ export class Api {
       });
     } catch (error) { sink.dispose(); throw error as Error; }
   }
-  async avatar(path: string, requestId: string, expectedVersion: string): Promise<AvatarOperation> {
-    return this.authorized<AvatarOperation>((token: string) => this.avatarRaw(path, requestId, expectedVersion, token));
+  async avatar(path: string, requestId: string, expectedVersion: string, job: AvatarTransfer): Promise<AvatarOperation> {
+    return this.authorized<AvatarOperation>(async (token: string) => {
+      job.check();
+      const session = this.session(120000);
+      job.abort = () => session.cancel();
+      try {
+        const fields: rcp.MultipartFormFields = {
+          file: { remoteFileName: 'avatar', contentType: 'application/octet-stream', contentOrPath: path },
+          requestId: requestId, expectedVersion: expectedVersion
+        };
+        job.submitted = true;
+        const result = await session.fetch(new rcp.Request(this.base + '/api/me/avatar', 'POST',
+          { Authorization: 'Bearer ' + token }, new rcp.MultipartForm(fields)));
+        job.check();
+        return this.decode<AvatarOperation>(result);
+      } catch (error) {
+        job.check();
+        if (error instanceof ApiFailure) { throw error; }
+        throw new ApiFailure(0, 'TRANSPORT_UNKNOWN');
+      } finally { job.abort = undefined; session.close(); }
+    });
   }
-  private async avatarRaw(path: string, requestId: string, expectedVersion: string, token: string): Promise<AvatarOperation> {
-    const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
-    let buffer: ArrayBuffer;
-    try {
-      const size = fs.statSync(file.fd).size;
-      if (size > 2 * 1024 * 1024) { throw new Error('Avatar limit: 2 MiB'); }
-      buffer = new ArrayBuffer(size);
-      if (fs.readSync(file.fd, buffer) !== size) { throw new Error('Incomplete avatar'); }
-    } finally { fs.closeSync(file); }
-    const session = this.session(30000);
-    try {
-      const fields: rcp.MultipartFormFields = { file: { remoteFileName: 'avatar', contentType: 'application/octet-stream', contentOrPath: { content: buffer } }, requestId: requestId, expectedVersion: expectedVersion };
-      return this.decode<AvatarOperation>(await session.fetch(new rcp.Request(this.base + '/api/me/avatar', 'POST', { Authorization: 'Bearer ' + token }, new rcp.MultipartForm(fields))));
-    } catch (error) { if (error instanceof ApiFailure) { throw error; } throw new ApiFailure(0, 'TRANSPORT_UNKNOWN'); } finally { session.close(); }
-  }
-
 }

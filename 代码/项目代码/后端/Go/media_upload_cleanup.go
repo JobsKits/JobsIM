@@ -81,7 +81,7 @@ func (a *App) erasePreparedMediaUploads(ctx context.Context, user string) error 
 		if err = clearMediaUploadPaths(a.Config.StateDir, object, !registered); err != nil {
 			return err
 		}
-		if _, err = a.DB.Exec(ctx, `UPDATE media.upload_requests SET state='retired',name='',content_type='application/octet-stream',size_bytes=0,sha256=decode('','hex'),bytes_cleared=true,updated_at=now() WHERE user_id=$1 AND object_id=$2 AND state<>'committed'`, user, object); err != nil {
+		if _, err = a.DB.Exec(ctx, `UPDATE media.upload_requests SET state='retired',name='',content_type='application/octet-stream',size_bytes=0,sha256=decode('','hex'),video_hash_state=NULL,video_poster=NULL,video_admission=NULL,video_received=0,bytes_cleared=true,updated_at=now() WHERE user_id=$1 AND object_id=$2 AND state<>'committed'`, user, object); err != nil {
 			return err
 		}
 	}
@@ -96,14 +96,20 @@ func (a *App) erasePreparedMediaUploads(ctx context.Context, user string) error 
 }
 
 func retireMediaUploadsForOwner(ctx context.Context, tx pgx.Tx, user string) error {
-	var exists bool
-	if err := tx.QueryRow(ctx, `SELECT to_regclass('media.upload_requests') IS NOT NULL`).Scan(&exists); err != nil {
+	var exists, videoSchema bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass('media.upload_requests') IS NOT NULL,
+EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='media' AND table_name='upload_requests' AND column_name='video_poster')`).Scan(&exists, &videoSchema); err != nil {
 		return err
 	}
 	if !exists {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `UPDATE media.upload_requests SET state='retired',name='',content_type='application/octet-stream',size_bytes=0,sha256=decode('','hex'),bytes_cleared=true,updated_at=now() WHERE user_id=$1`, user)
+	if !videoSchema {
+		if _, err := tx.Exec(ctx, mediaUploadMigration); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(ctx, `UPDATE media.upload_requests SET state='retired',name='',content_type='application/octet-stream',size_bytes=0,sha256=decode('','hex'),video_hash_state=NULL,video_poster=NULL,video_admission=NULL,video_received=0,bytes_cleared=true,updated_at=now() WHERE user_id=$1`, user)
 	return err
 }
 
@@ -113,7 +119,7 @@ func ClearRestoredMediaUploads(ctx context.Context, business *pgx.Conn, stateDir
 	if _, err := business.Exec(ctx, mediaUploadMigration); err != nil {
 		return err
 	}
-	if _, err := business.Exec(ctx, `UPDATE media.upload_requests SET state='retired',name='',content_type='application/octet-stream',size_bytes=0,sha256=decode('','hex'),updated_at=now() WHERE state='prepared'`); err != nil {
+	if _, err := business.Exec(ctx, `UPDATE media.upload_requests SET state='retired',name='',content_type='application/octet-stream',size_bytes=0,sha256=decode('','hex'),video_hash_state=NULL,video_poster=NULL,video_admission=NULL,video_received=0,updated_at=now() WHERE state='prepared'`); err != nil {
 		return err
 	}
 	rows, err := business.Query(ctx, `SELECT u.object_id::text,u.user_id::text FROM media.upload_requests u WHERE u.state='retired' OR EXISTS(SELECT 1 FROM media.account_erasure_floors f WHERE f.user_id=u.user_id)`)

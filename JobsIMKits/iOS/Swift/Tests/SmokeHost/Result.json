@@ -1,0 +1,21 @@
+{
+  "module": "JobsIMKitsSwift",
+  "verificationDate": "2026-12-04",
+  "cocoapods": "1.17.0",
+  "xcode": "27.2",
+  "simulator": "iPhone 17 / iOS 27.2",
+  "renamedPackageWithSpace": true,
+  "podInstallAndWorkspaceBuild": true,
+  "transport": "synthetic host adapter",
+  "checks": {
+    "groupEntryRejectsWrongKind": true,
+    "failureAndStableExplicitRetry": true,
+    "historyRejectsOtherSenderWithSameID": true,
+    "historyConfirmsOwnOriginalAndIgnoresLateFailure": true,
+    "scopedDeduplicatedHistory": true,
+    "groupSender": true,
+    "invalidateFencesLateResult": true,
+    "directEntry": true,
+    "hostSelectedImageAndAcceptedMessage": true
+  }
+}

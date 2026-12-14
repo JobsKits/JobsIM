@@ -17,6 +17,7 @@ const safeError = error => ({ name: error?.name, code: error?.code, status: erro
   const deployment = randomUUID(), alice = randomUUID(), bob = randomUUID();
   let family = randomUUID(), device = randomUUID(), user = alice, username = 'alice';
   let generation = 0, expired = false, dropRefresh = false, dropLogin = false;
+  let refreshPreflightFailure;
   let refreshCalls = 0, initialCalls = 0, learnCalls = 0, held = null, release = null;
   let chainSupported = true;
   let refreshSupported = true;
@@ -99,6 +100,8 @@ const safeError = error => ({ name: error?.name, code: error?.code, status: erro
     const learning = req.headers()['x-jobsim-context-learn'] === '1' && ['/api/auth/context', '/api/auth/refresh-context'].includes(pathname);
     if (header !== family && !learning) return error(route, 409, 'AUTH_CONTEXT_CHANGED');
     if (learning) learnCalls++;
+    if (pathname === refreshPreflightFailure?.path)
+      return error(route, refreshPreflightFailure.status, 'TRANSIENT_AUTH_FAILURE');
     if (pathname === '/api/auth/refresh-context') {
       const { user: ignoredUser, deviceId: ignoredDevice, ...publicMetadata } = metadata();
       return route.fulfill({ json: { ...publicMetadata, csrfToken: 'test-csrf' } });
@@ -161,6 +164,22 @@ const safeError = error => ({ name: error?.name, code: error?.code, status: erro
       await window.transport.api('/auth/context');
       window.auth.finishActivatedInitial(window.auth.authSnapshot().auth.familyId);
     });
+    const establishedFamily = family;
+    expired = true;
+    for (const [path, status] of [['/api/auth/context', 503], ['/api/auth/refresh-context', 429]]) {
+      refreshPreflightFailure = { path, status };
+      const state = await page.evaluate(async () => {
+        let failure;
+        try { await window.transport.api('/read'); } catch (error) { failure = error.status; }
+        return { failure, blocked: window.auth.authBlocked(), family: window.auth.authSnapshot().auth?.familyId };
+      });
+      assert.equal(state.failure, status);
+      assert.ok(!state.blocked);
+      assert.equal(state.family, establishedFamily);
+      assert.equal(refreshCalls, 0);
+    }
+    refreshPreflightFailure = undefined;
+    checks.push('temporary failures before issuing refresh retain the current family');
     expired = true;
     await page.evaluate(() => Promise.all(Array.from({ length: 12 }, (_, i) => window.transport.api('/write', window.transport.json('POST', { clientMsgId: 'original-' + i, text: 'unchanged-' + i })))));
     assert.equal(refreshCalls, 1);

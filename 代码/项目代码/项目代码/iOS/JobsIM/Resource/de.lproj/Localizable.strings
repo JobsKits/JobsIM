@@ -115,7 +115,7 @@
 "acceptedContact" = "Angenommen";
 "reopenContact" = "Neue Kontaktanfragen dieser Person zulassen";
 "cloudUnavailable" = "Cloud-Zugriff eingeschränkt · lokaler Verlauf bleibt";
-"readOnly" = "Diese Unterhaltung ist schreibgeschützt. Entwürfe und ausstehende Nachrichten bleiben.";
+"readOnly" = "In dieser Unterhaltung kannst du keine Nachrichten senden.";
 "open" = "Offen";
 "reviewed" = "Geprüft";
 "dismissed" = "Abgewiesen";
@@ -136,6 +136,7 @@
 "recoveryWarning" = "Kontocodes setzen das Passwort zurück und widerrufen Sitzungen. Sicher aufbewahren: einmalige Anzeige. Sie stellen MFA nicht wieder her.";
 "sendAdmissionPaused" = "Senden pausiert · ursprüngliches Ergebnis prüfen";
 "reconcileOriginal" = "Ursprüngliches Ergebnis prüfen";
+"retryOriginalMessage" = "Ursprüngliche Nachricht erneut senden";
 
 "loadMore" = "Mehr laden";
 "loadingMessages" = "Nachrichten werden geladen…";
@@ -493,7 +494,7 @@
 "profileSignaturePlaceholder" = "Schreib etwas …";
 "avatarVideoLimit" = "Wähle ein Profilvideo mit einer Länge von höchstens einer Minute.";
 
-"authBrandHint" = "Mit Stolz von Jobs entwickelt";
+"authReturnToApp" = "Zurück zur App";
 "authOTPChallenge" = "Authenticator-Code";
 "authMFASetupRequired" = "Wende dich an den Administrator, um die Zwei-Faktor-Authentifizierung einzurichten.";
 "authMFANextCode" = "Warte auf den nächsten Authenticator-Code und gib ihn dann ein.";
@@ -543,9 +544,19 @@
 "contactVerificationHint" = "Schreibe eine Nachricht (bis zu 500 Zeichen) oder füge bis zu 9 Fotos oder Videos hinzu.";
 "contactVerificationMedia" = "Foto oder Video hinzufügen";
 "contactVerificationPhotoLibrary" = "Aus der Fotomediathek wählen";
+"contactVerificationCaptureKinds" = "Foto oder Video";
 "contactVerificationDragDelete" = "Zum Löschen hierher ziehen";
 "contactVerificationRemove" = "Anhang entfernen";
 "contactVerificationMediaLimit" = "Wähle ein Foto bis 20 MiB oder ein Video bis 64 MiB.";
+"contactRequestRateLimited" = "Zu viele Kontaktanfragen. Versuche es gleich erneut.";
+"contactRequestAlreadyPending" = "Eine Kontaktanfrage ist bereits offen. Warte auf die Antwort.";
+"contactRequestAlreadyFriends" = "Ihr seid bereits befreundet. Öffne die Kontakte, um einen Chat zu starten.";
+"contactRequestConflict" = "Die Anfrage weicht vom Original ab. Prüfe sie und sende sie erneut.";
+"contactRequestNetwork" = "Prüfe die Netzwerkverbindung und versuche es erneut.";
+"contactRequestRetry" = "Die Kontaktanfrage konnte nicht abgeschlossen werden. Versuche es gleich erneut.";
+"contactRequestOutcomePending" = "Das Ergebnis der vorherigen Anfrage ist unbestätigt. Wiederholen Sie zuerst die ursprüngliche Anfrage.";
+"contactRequestRetryOriginal" = "Ursprüngliche Anfrage wiederholen";
+"contactRequestNotAllowed" = "Du kannst dieser Person gerade keine Kontaktanfrage senden.";
 "contactVerificationSent" = "Kontaktanfrage gesendet";
 "contactVerificationUploading" = "Anhänge werden hochgeladen";
 "contactVerificationPreview" = "Anhang zur Bestätigung ansehen";
@@ -707,6 +718,9 @@
 "recallConfirmVideo" = "Dieses Video zurückrufen?";
 "recallConfirmFile" = "Diese Datei zurückrufen?";
 "recallConfirmMessage" = "Diese Nachricht zurückrufen?";
+"recalledByYou" = "Du hast eine Nachricht zurückgerufen";
+"recalledMessage" = "Eine Nachricht wurde zurückgerufen";
+"reeditRecalledMessage" = "Erneut bearbeiten";
 "recallTimeRemaining" = "Verbleibende Zeit %@";
 "forwardIndividually" = "Einzeln weiterleiten";
 "forwardMerged" = "Gebündelt weiterleiten";
@@ -741,3 +755,11 @@
 "groupSearchClearMember" = "Personenfilter aufheben";
 "groupSearchPreviousMonth" = "Vorheriger Monat";
 "groupSearchNextMonth" = "Nächster Monat";
+"messageTabDismissAll" = "Alle als gelesen markieren";
+"avatarCancelQuestion" = "Upload abbrechen?";
+"avatarContinueUpload" = "Weiter hochladen";
+"avatarCancelUpload" = "Upload abbrechen";
+"chatVideoPause" = "Upload pausieren";
+"chatVideoResume" = "Upload fortsetzen";
+"chatVideoInterrupted" = "Video-Upload unterbrochen";
+"resendFromBubble" = "Erneut senden";

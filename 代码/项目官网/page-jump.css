@@ -1,0 +1,38 @@
+.page-jump {
+  position: fixed;
+  z-index: 5;
+  inset-inline-end: max(12px, env(safe-area-inset-right));
+  inset-block-start: calc(max(var(--page-jump-header-height, var(--header-height, 70px)), env(safe-area-inset-top)) + 12px);
+  display: grid;
+  gap: 8px;
+}
+
+.page-jump a {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: #16382e;
+  color: #fff;
+  box-shadow: 0 2px 8px #0004;
+  font: 600 1.25rem/1 system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.page-jump a:hover,
+.page-jump a:focus-visible {
+  background: #28604e;
+}
+
+.page-jump[hidden],
+.page-jump a[hidden] {
+  display: none;
+}
+
+@media print {
+  .page-jump {
+    display: none;
+  }
+}

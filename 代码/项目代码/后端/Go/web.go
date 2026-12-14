@@ -9,7 +9,21 @@ import (
 	"strings"
 )
 
+func isWebsiteAsset(path string) bool {
+	switch path {
+	case "/website/space.css", "/website/earth.js", "/website/Stars.svg", "/website/Layers.svg",
+		"/website/style.css", "/website/website.js", "/website/translations.js",
+		"/website/diagram-viewport.js", "/website/page-jump.css", "/website/page-jump.js",
+		"/website/Globe.svg",
+		"/website/deployment-flowcharts.json", "/website/architecture-flowcharts.json", "/website/mermaid.min.js":
+		return true
+	default:
+		return false
+	}
+}
+
 func (a *App) webHandler() http.Handler {
+	entryQR := newWebsiteEntryQRHandler(a.Config.PublicURL)
 	connectSources := "'self'"
 	if origin, err := url.Parse(a.Config.PublicURL); err == nil && origin.Hostname() != "" && !strings.ContainsAny(origin.Host, "*;") && origin.User == nil && origin.Path == "" && origin.RawQuery == "" && origin.Fragment == "" {
 		if origin.Scheme == "https" {
@@ -19,6 +33,10 @@ func (a *App) webHandler() http.Handler {
 		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, websiteEntryQRPrefix) {
+			entryQR(w, r)
+			return
+		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			http.NotFound(w, r)
 			return
@@ -52,8 +70,7 @@ func (a *App) webHandler() http.Handler {
 			return
 		case r.URL.Path == "/website/":
 			asset = "website/index.html"
-		case strings.HasPrefix(r.URL.Path, "/website/") &&
-			r.URL.Path != "/website/style.css" && r.URL.Path != "/website/signal-valley.webp":
+		case strings.HasPrefix(r.URL.Path, "/website/") && !isWebsiteAsset(r.URL.Path):
 			http.NotFound(w, r)
 			return
 		}

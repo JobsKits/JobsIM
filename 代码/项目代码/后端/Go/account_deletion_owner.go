@@ -185,7 +185,10 @@ func (a *App) eraseAccountMedia(ctx context.Context, d accountDeletion) error {
 		if o.id != o.key || !validObjectID(o.key) {
 			return fail(503, "MEDIA_STORAGE_INTEGRITY", "Only original owned UUID storage keys may be erased")
 		}
-		if err = os.Remove(filepath.Join(a.Config.StateDir, "Media", o.key)); err != nil && !os.IsNotExist(err) {
+		if err = clearMediaUploadPaths(a.Config.StateDir, o.key, true); err != nil {
+			return err
+		}
+		if _, err = a.DB.Exec(ctx, `DELETE FROM media.chat_video_posters WHERE object_id=$1`, o.id); err != nil {
 			return err
 		}
 	}

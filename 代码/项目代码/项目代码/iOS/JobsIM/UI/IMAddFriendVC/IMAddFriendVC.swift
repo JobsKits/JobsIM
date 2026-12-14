@@ -5,8 +5,8 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
-import JobsIMCore
 import UIKit
+import JobsIMCore  // 即时通讯基础模型与协议
 
 @MainActor
 final class IMAddFriendVC: IMFriendSearchVC {

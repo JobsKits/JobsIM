@@ -27,6 +27,9 @@ func MediaObjectNeedsBackup(ctx context.Context, business *pgx.Conn, id string) 
 // replay. Deadline-only facts wait for the runtime clock guard; delete intents
 // already authorize re-clearing exact bytes restored from an older snapshot.
 func ClearRestoredRetainedMedia(ctx context.Context, business *pgx.Conn, stateDir string) error {
+	if _, err := business.Exec(ctx, chatVideoPosterMigration); err != nil {
+		return err
+	}
 	rows, err := business.Query(ctx, `SELECT o.id::text,o.storage_key FROM media.objects o WHERE o.purpose='chat_attachment' AND (EXISTS(SELECT 1 FROM media.retention_floors f CROSS JOIN media.instance i WHERE i.singleton AND f.scope_id=i.deployment_id::uuid AND f.object_id=o.id AND f.message_id=o.message_id AND f.terminal) OR EXISTS(SELECT 1 FROM media.legacy_erasure_tasks e CROSS JOIN media.instance i WHERE i.singleton AND e.scope_id=i.deployment_id::uuid AND e.object_id=o.id AND e.message_id=o.message_id))`)
 	if err != nil {
 		return err
@@ -50,18 +53,10 @@ func ClearRestoredRetainedMedia(ctx context.Context, business *pgx.Conn, stateDi
 		if item.id != item.key || !syncValidationID(item.key) {
 			return fmt.Errorf("retired media original UUID binding differs")
 		}
-		path := filepath.Join(stateDir, "Media", item.key)
-		info, statErr := os.Lstat(path)
-		if os.IsNotExist(statErr) {
-			continue
+		if _, err := business.Exec(ctx, `DELETE FROM media.chat_video_posters WHERE object_id=$1`, item.id); err != nil {
+			return err
 		}
-		if statErr != nil {
-			return statErr
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("retired restored media is not a regular private object")
-		}
-		if err = os.Remove(path); err != nil {
+		if err = clearMediaUploadPaths(stateDir, item.key, true); err != nil {
 			return err
 		}
 	}

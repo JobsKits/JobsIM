@@ -107,10 +107,9 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		927E8B48E2AAE84DF2464E9D /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+		927E8B48E2AAE84DF2464E9D /* Exceptions for "JobsIM" folder in "JobsIM" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
-				"Resource/DemoHost/demo-host.json",
 				Resource/Info.plist,
 				UI/IMAuthSettingsVC/README.md,
 				UI/IMAuthVC/README.md,
@@ -123,7 +122,18 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		3FB4A8B0216F067801050990 /* JobsIM */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (927E8B48E2AAE84DF2464E9D /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = JobsIM; sourceTree = "<group>"; };
+		3FB4A8B0216F067801050990 /* JobsIM */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				927E8B48E2AAE84DF2464E9D /* Exceptions for "JobsIM" folder in "JobsIM" target */,
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = JobsIM;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -452,21 +462,18 @@
 		};
 		BE191653BD9E08D4631E8538 /* [CP] Copy Pods Resources */ = {
 			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			inputFileListPaths = (
 			);
-			inputPaths = (
-			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
 			);
-			outputPaths = (
-			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-JobsIM/Pods-JobsIM-resources.sh\"\n";
+			shellScript = "cd \"${SRCROOT}/JobsIM\" || exit 1\n\"${PODS_ROOT}/Target Support Files/Pods-JobsIM/Pods-JobsIM-resources.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -658,7 +665,6 @@
 			baseConfigurationReference = 7FF9EEEC1EA998926A0624B9 /* Pods-JobsIM.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGNING_ALLOWED = YES;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = JobsIM/Resource/Simulator.entitlements;
@@ -666,6 +672,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = K5692KLW75;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(inherited)",
+					"demo-host.json",
+				);
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JobsIM/Resource/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -686,7 +696,6 @@
 			baseConfigurationReference = 760CC2EDDCAFB71126D82B75 /* Pods-JobsIM.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGNING_ALLOWED = YES;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = JobsIM/Resource/Simulator.entitlements;
@@ -694,6 +703,10 @@
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = K5692KLW75;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				EXCLUDED_SOURCE_FILE_NAMES = (
+					"$(inherited)",
+					"demo-host.json",
+				);
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JobsIM/Resource/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;

@@ -6,11 +6,10 @@
 //
 
 import UIKit
-
-import JobsByUIKit
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import SnapKit
+import SnapKit               // 自动布局约束
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMRemoveSavedAccountConfirmationVC: UIViewController {
@@ -19,16 +18,22 @@ final class IMRemoveSavedAccountConfirmationVC: UIViewController {
     private let remove: () -> Void
     private let avatar: UIImage?
     private lazy var avatarView = UIImageView.jobsMake {
-        $0.byImage(avatar ?? UIImage.makeTabAvatar(UIImage.make(named: "Logo"), pointSize: 64))
+        $0.byImage(avatar ?? UIImage.makeTabAvatar(UIImage.make(named: "Logo"),
+                                                   pointSize: 64))
             .byContentMode(.scaleAspectFit)
             .byAccessibilityIdentifier("accountSwitch.removalAvatar")
     }
 
-    init(accountName: String, avatar: UIImage?, remove: @escaping () -> Void) {
+    init(
+        accountName: String,
+        avatar: UIImage?,
+        remove: @escaping () -> Void
+    ) {
         self.accountName = accountName
         self.avatar = avatar
         self.remove = remove
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         byModalPresentationStyle(.overFullScreen)
     }
 
@@ -53,22 +58,25 @@ final class IMRemoveSavedAccountConfirmationVC: UIViewController {
             make.bottom.lessThanOrEqualTo(self.view.safeAreaLayoutGuide).inset(12)
             make.width.equalTo(340).priority(.high)
         }
-        let question = IMUI.label(
-            String(format: IMStrings.text("removeSavedAccountConfirm"), accountName), style: .headline
-        ).byTextAlignment(.center)
+        let question = IMUI.label(String(format: IMStrings.text("removeSavedAccountConfirm"),
+                                         accountName),
+                                  style: .headline).byTextAlignment(.center)
             .byNumberOfLines(0)
             .byAccessibilityIdentifier("accountSwitch.removalQuestion")
         let cancel = IMUI.button(IMStrings.text("cancel")) { [weak self] in
             self?.dismiss(animated: true)
         }.byBackgroundColor(IMUI.selection)
             .byAccessibilityIdentifier("accountSwitch.cancelRemoval")
-        let confirm = IMUI.button(IMStrings.text("deleteAction"), primary: true) { [weak self] in
+        let confirm = IMUI.button(IMStrings.text("deleteAction"),
+                                  primary: true) { [weak self] in
             guard let self else {
                 return
             }
-            self.dismiss(animated: true, completion: self.remove)
-        }.byBackgroundColor(UIColor.make(light: 0xB42332, dark: 0xAD2939))
-            .byTitleColor(JobsCor.white, for: .normal)
+            self.dismiss(animated: true,
+                         completion: self.remove)
+        }.byBackgroundColor(IMUI.destructiveFill)
+            .byTitleColor(JobsCor.white,
+                          for: .normal)
             .byAccessibilityIdentifier("accountSwitch.confirmRemoval")
         for button in [cancel, confirm] {
             button.snp.makeConstraints { make in

@@ -5,15 +5,14 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import CryptoKit
-import Foundation
-import JobsIMCore
-import JobsIMStorage
-import JobsIMTransport
 import UIKit
 import XCTest
-
-@testable import JobsIM
+import CryptoKit
+import Foundation
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
+import JobsIMStorage     // 即时通讯本地存储
+import JobsIMTransport   // 即时通讯请求与实例信任
 
 @MainActor
 private final class IMForwardRaceGate {

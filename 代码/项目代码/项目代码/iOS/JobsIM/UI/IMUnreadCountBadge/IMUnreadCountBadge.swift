@@ -5,16 +5,17 @@
 //  Created by Jobs on 2026年11月27日，星期五.
 //
 
-import JobsByUIKit
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
 import UIKit
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMUnreadCountBadge: UILabel {
-    init(fill: UIColor = UIColor.make(hex: 0xBE233D)) {
+    init(fill: UIColor = IMUI.unreadBadgeFill) {
         super.init(frame: .zero)
-        byDynamicFont(IMUI.baseFont(.caption1), style: .caption1)
+        byDynamicFont(IMUI.baseFont(.caption1),
+                      style: .caption1)
             .byTextColor(JobsCor.white)
             .byTextAlignment(.center)
             .byNumberOfLines(1)
@@ -23,8 +24,10 @@ final class IMUnreadCountBadge: UILabel {
             .byUserInteractionEnabled(false)
             .byHidden(true)
         isAccessibilityElement = false
-        setContentCompressionResistancePriority(.required, for: .horizontal)
-        setContentCompressionResistancePriority(.required, for: .vertical)
+        setContentCompressionResistancePriority(.required,
+                                                for: .horizontal)
+        setContentCompressionResistancePriority(.required,
+                                                for: .vertical)
     }
 
     required init?(coder: NSCoder) {
@@ -33,8 +36,11 @@ final class IMUnreadCountBadge: UILabel {
 
     override var intrinsicContentSize: CGSize {
         let size = super.intrinsicContentSize
-        let height = max(20, ceil(size.height) + 4)
-        return CGSize(width: max(height, ceil(size.width) + 10), height: height)
+        let height = max(20,
+                         ceil(size.height) + 4)
+        return CGSize(width: max(height,
+                                 ceil(size.width) + 10),
+                      height: height)
     }
 
     override func layoutSubviews() {

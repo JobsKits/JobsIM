@@ -115,7 +115,7 @@
 "acceptedContact" = "承認済み";
 "reopenContact" = "この人からの新しい友達申請を許可";
 "cloudUnavailable" = "クラウドへのアクセスは制限されています。端末の履歴は保持されます";
-"readOnly" = "この会話は閲覧専用です。下書きと確認待ちのメッセージは保持されます。";
+"readOnly" = "この会話にはメッセージを送信できません。";
 "open" = "対応待ち";
 "reviewed" = "確認済み";
 "dismissed" = "却下済み";
@@ -136,6 +136,7 @@
 "recoveryWarning" = "回復コードはパスワードを再設定しセッションを失効します。今回のみ表示されるため安全に保管してください。MFA の回復には使えません。";
 "sendAdmissionPaused" = "送信を保留 · 元の結果を確認";
 "reconcileOriginal" = "元の結果を確認";
+"retryOriginalMessage" = "元のメッセージを再試行";
 
 "loadMore" = "さらに読み込む";
 "loadingMessages" = "メッセージを読み込み中…";
@@ -493,7 +494,7 @@
 "profileSignaturePlaceholder" = "何か書いてみましょう...";
 "avatarVideoLimit" = "1 分以内のプロフィール動画を選択してください。";
 
-"authBrandHint" = "Jobsが心を込めて制作";
+"authReturnToApp" = "アプリに戻る";
 "authOTPChallenge" = "認証アプリのコード";
 "authMFASetupRequired" = "管理者に連絡して二要素認証の設定を完了してください。";
 "authMFANextCode" = "次の認証コードが表示されてから入力してください。";
@@ -543,9 +544,19 @@
 "contactVerificationHint" = "確認メッセージ（500文字まで）を入力するか、写真や動画を9件まで追加してください。";
 "contactVerificationMedia" = "写真または動画を追加";
 "contactVerificationPhotoLibrary" = "写真ライブラリから選択";
+"contactVerificationCaptureKinds" = "写真または動画";
 "contactVerificationDragDelete" = "ここにドラッグして削除";
 "contactVerificationRemove" = "添付を削除";
 "contactVerificationMediaLimit" = "写真は20 MiB、動画は64 MiBまで追加できます。";
+"contactRequestRateLimited" = "申請の送信が多すぎます。しばらくしてからお試しください。";
+"contactRequestAlreadyPending" = "すでに友だち申請が保留中です。相手の返答をお待ちください。";
+"contactRequestAlreadyFriends" = "すでに友だちです。連絡先からチャットを開始できます。";
+"contactRequestConflict" = "申請内容が元の申請と異なります。確認して再送してください。";
+"contactRequestNetwork" = "ネットワーク接続を確認して再試行してください。";
+"contactRequestRetry" = "友だち申請を完了できませんでした。しばらくしてからお試しください。";
+"contactRequestOutcomePending" = "前回の申請結果が未確認です。先に元の申請を再試行してください。";
+"contactRequestRetryOriginal" = "元の申請を再試行";
+"contactRequestNotAllowed" = "現在、この相手に友だち申請を送信できません。";
 "contactVerificationSent" = "友だち申請を送信しました";
 "contactVerificationUploading" = "添付ファイルをアップロード中";
 "contactVerificationPreview" = "確認用の添付を表示";
@@ -707,6 +718,9 @@
 "recallConfirmVideo" = "この動画の送信を取り消しますか？";
 "recallConfirmFile" = "このファイルの送信を取り消しますか？";
 "recallConfirmMessage" = "このメッセージの送信を取り消しますか？";
+"recalledByYou" = "メッセージを取り消しました";
+"recalledMessage" = "メッセージが取り消されました";
+"reeditRecalledMessage" = "再編集";
 "recallTimeRemaining" = "残り時間 %@";
 "forwardIndividually" = "個別に転送";
 "forwardMerged" = "まとめて転送";
@@ -741,3 +755,11 @@
 "groupSearchClearMember" = "メンバーの絞り込みを解除";
 "groupSearchPreviousMonth" = "前の月";
 "groupSearchNextMonth" = "次の月";
+"messageTabDismissAll" = "すべて既読にする";
+"avatarCancelQuestion" = "アップロードを中止しますか？";
+"avatarContinueUpload" = "アップロードを続ける";
+"avatarCancelUpload" = "アップロードを中止";
+"chatVideoPause" = "アップロードを一時停止";
+"chatVideoResume" = "アップロードを再開";
+"chatVideoInterrupted" = "動画のアップロードが中断されました";
+"resendFromBubble" = "再送信";

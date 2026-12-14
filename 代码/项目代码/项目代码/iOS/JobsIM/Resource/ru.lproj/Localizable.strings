@@ -115,7 +115,7 @@
 "acceptedContact" = "Принято";
 "reopenContact" = "Разрешить новые запросы от этого человека";
 "cloudUnavailable" = "Доступ к облаку ограничен · локальная история сохранена";
-"readOnly" = "Чат только для чтения. Черновики и ожидающие сообщения сохранены.";
+"readOnly" = "В этом чате нельзя отправлять сообщения.";
 "open" = "Открыто";
 "reviewed" = "Рассмотрено";
 "dismissed" = "Отклонено";
@@ -136,6 +136,7 @@
 "recoveryWarning" = "Коды восстановления сбрасывают пароль и отзывают сеансы. Сохраните их: они показываются один раз. Они не восстанавливают MFA.";
 "sendAdmissionPaused" = "Отправка приостановлена · проверьте исходный результат";
 "reconcileOriginal" = "Проверить исходный результат";
+"retryOriginalMessage" = "Повторить исходное сообщение";
 
 "loadMore" = "Загрузить ещё";
 "loadingMessages" = "Загрузка сообщений…";
@@ -493,7 +494,7 @@
 "profileSignaturePlaceholder" = "Напишите что-нибудь…";
 "avatarVideoLimit" = "Выберите видео для профиля длительностью до одной минуты.";
 
-"authBrandHint" = "С гордостью создано Jobs";
+"authReturnToApp" = "Вернуться в приложение";
 "authOTPChallenge" = "Код аутентификатора";
 "authMFASetupRequired" = "Обратитесь к администратору для завершения настройки двухфакторной аутентификации.";
 "authMFANextCode" = "Дождитесь следующего кода аутентификатора и введите его.";
@@ -543,9 +544,19 @@
 "contactVerificationHint" = "Введите сообщение до 500 символов или добавьте до 9 фото или видео.";
 "contactVerificationMedia" = "Добавить фото или видео";
 "contactVerificationPhotoLibrary" = "Выбрать из медиатеки";
+"contactVerificationCaptureKinds" = "Фото или видео";
 "contactVerificationDragDelete" = "Перетащите сюда для удаления";
 "contactVerificationRemove" = "Убрать вложение";
 "contactVerificationMediaLimit" = "Выберите фото до 20 МиБ или видео до 64 МиБ.";
+"contactRequestRateLimited" = "Слишком много запросов в друзья. Повторите попытку чуть позже.";
+"contactRequestAlreadyPending" = "Запрос уже ожидает ответа. Дождитесь решения получателя.";
+"contactRequestAlreadyFriends" = "Вы уже друзья. Откройте контакты, чтобы начать чат.";
+"contactRequestConflict" = "Запрос отличается от исходного. Проверьте его и отправьте снова.";
+"contactRequestNetwork" = "Проверьте подключение к сети и повторите попытку.";
+"contactRequestRetry" = "Не удалось завершить отправку запроса. Повторите попытку чуть позже.";
+"contactRequestOutcomePending" = "Результат предыдущей заявки ещё не подтверждён. Сначала повторите исходную заявку.";
+"contactRequestRetryOriginal" = "Повторить исходную заявку";
+"contactRequestNotAllowed" = "Сейчас отправить запрос в друзья этому пользователю нельзя.";
 "contactVerificationSent" = "Запрос в друзья отправлен";
 "contactVerificationUploading" = "Загрузка вложений";
 "contactVerificationPreview" = "Открыть вложение для проверки";
@@ -707,6 +718,9 @@
 "recallConfirmVideo" = "Отозвать это видео?";
 "recallConfirmFile" = "Отозвать этот файл?";
 "recallConfirmMessage" = "Отозвать это сообщение?";
+"recalledByYou" = "Вы отозвали сообщение";
+"recalledMessage" = "Сообщение отозвано";
+"reeditRecalledMessage" = "Изменить";
 "recallTimeRemaining" = "Осталось %@";
 "forwardIndividually" = "Переслать по отдельности";
 "forwardMerged" = "Переслать вместе";
@@ -741,3 +755,11 @@
 "groupSearchClearMember" = "Снять фильтр по участнику";
 "groupSearchPreviousMonth" = "Предыдущий месяц";
 "groupSearchNextMonth" = "Следующий месяц";
+"messageTabDismissAll" = "Отметить всё как прочитанное";
+"avatarCancelQuestion" = "Отменить загрузку?";
+"avatarContinueUpload" = "Продолжить загрузку";
+"avatarCancelUpload" = "Отменить загрузку";
+"chatVideoPause" = "Приостановить загрузку";
+"chatVideoResume" = "Продолжить загрузку";
+"chatVideoInterrupted" = "Загрузка видео прервана";
+"resendFromBubble" = "Отправить снова";

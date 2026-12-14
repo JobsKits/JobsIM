@@ -5,18 +5,17 @@
 //  Created by Jobs on 2026年11月17日，星期二.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit       // 自动布局约束
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMMigrationVC: IMBaseVC,
-    UITableViewDataSource,
-    UITableViewDelegate,
-    UIDocumentPickerDelegate
-{
+                           UITableViewDataSource,
+                           UITableViewDelegate,
+                           UIDocumentPickerDelegate {
 
     private typealias Row = (title: String, detail: String, action: (() -> Void)?)
     private var mounted = false
@@ -48,21 +47,29 @@ final class IMMigrationVC: IMBaseVC,
     private var projectionRevision = UUID()
     private var projectionReloadPending = false
 
-    private lazy var summary = IMUI.label(IMStrings.text("migrationHelp"), style: .footnote, color: IMUI.secondary)
-    private lazy var secretHelp = IMUI.label(
-        IMStrings.text("migrationSecrets"), style: .footnote, color: IMUI.secondary)
-    private lazy var password = IMUI.field(IMStrings.text("currentPassword"), secure: true)
+    private lazy var summary = IMUI.label(IMStrings.text("migrationHelp"),
+                                          style: .footnote,
+                                          color: IMUI.secondary)
+    private lazy var secretHelp = IMUI.label(IMStrings.text("migrationSecrets"),
+                                             style: .footnote,
+                                             color: IMUI.secondary)
+    private lazy var password = IMUI.field(IMStrings.text("currentPassword"),
+                                           secure: true)
         .byTextContentType(.password)
         .byAccessibilityIdentifier("migration.password")
-    private lazy var otp = IMUI.field(IMStrings.text("authOTP"), secure: true)
+    private lazy var otp = IMUI.field(IMStrings.text("authOTP"),
+                                      secure: true)
         .byTextContentType(.oneTimeCode)
         .byKeyboardType(.numberPad)
-    private lazy var pairingCode = IMUI.field(IMStrings.text("migrationPairCode"), secure: true)
+    private lazy var pairingCode = IMUI.field(IMStrings.text("migrationPairCode"),
+                                              secure: true)
         .byTextContentType(.oneTimeCode)
         .byAccessibilityIdentifier("migration.pairing")
     private lazy var migrationID = IMUI.field(IMStrings.text("migrationIdentifier"))
         .byAccessibilityIdentifier("migration.id")
-    private lazy var notice = IMUI.label("", style: .footnote, color: IMUI.secondary)
+    private lazy var notice = IMUI.label("",
+                                         style: .footnote,
+                                         color: IMUI.secondary)
     private lazy var header = IMUI.stack(spacing: 10)
     private lazy var reloadButton = IMUI.button(IMStrings.text("reload")) { [weak self] in
         self?.reload()
@@ -80,9 +87,9 @@ final class IMMigrationVC: IMBaseVC,
         header.byAddArrangedSubviews([
             summary, secretHelp, password, otp, pairingCode, migrationID, notice, reloadButton,
         ])
-        .byAddTo(content) { make in
-            make.top.left.right.equalToSuperview().inset(16)
-        }
+            .byAddTo(content) { make in
+                make.top.left.right.equalToSuperview().inset(16)
+            }
         for field in [password, otp, pairingCode, migrationID] {
             field.snp.makeConstraints { make in
                 make.height.greaterThanOrEqualTo(46)
@@ -91,23 +98,26 @@ final class IMMigrationVC: IMBaseVC,
         table.byAddTo(content) { [unowned self] make in
             make.top.equalTo(header.snp.bottom).offset(8)
             make.left.right.bottom.equalToSuperview()
-        }.byEmptyButtonProvider { [weak self] in
-            return IMUI.emptyButton(title: IMStrings.text("migrationEmpty")) {
-                self?.reload()
-            }
         }
+            .byEmptyButtonProvider { [weak self] in
+                return IMUI.emptyButton(title: IMStrings.text("migrationEmpty")) {
+                    self?.reload()
+                }
+            }
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         mounted = true
         establishService()
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(clearSensitive),
-            name: UIApplication.didEnterBackgroundNotification, object: nil)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(resumeContext),
-            name: UIApplication.didBecomeActiveNotification, object: nil)
+        onNotification(UIApplication.didEnterBackgroundNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.clearSensitive()
+        }
+        onNotification(UIApplication.didBecomeActiveNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.resumeContext()
+        }
         reload()
     }
 
@@ -131,7 +141,7 @@ final class IMMigrationVC: IMBaseVC,
         buildRows()
     }
 
-    @objc private func resumeContext() {
+    private func resumeContext() {
         guard mounted else {
             return
         }
@@ -145,11 +155,11 @@ final class IMMigrationVC: IMBaseVC,
         lifecycle = UUID()
         clearSensitive()
         service = nil
-        NotificationCenter.default.removeObserver(self, name: UIApplication.didEnterBackgroundNotification, object: nil)
-        NotificationCenter.default.removeObserver(self, name: UIApplication.didBecomeActiveNotification, object: nil)
+        removeNotification(UIApplication.didEnterBackgroundNotification.rawValue)
+        removeNotification(UIApplication.didBecomeActiveNotification.rawValue)
     }
 
-    @objc private func clearSensitive() {
+    private func clearSensitive() {
         let running = work
         work = nil
         lifecycle = UUID()
@@ -260,10 +270,12 @@ final class IMMigrationVC: IMBaseVC,
         otp.byText("")
         pairingCode.byText("")
         view.endEditing(true)
-        _ = try IMMigrationService.credential(password: currentPassword, otp: currentOTP)
+        _ = try IMMigrationService.credential(password: currentPassword,
+                                              otp: currentOTP)
         guard
             session.user["admin"] != .bool(true)
-                || currentOTP.range(of: "^[0-9]{6}$", options: .regularExpression) != nil
+                || currentOTP.range(of: "^[0-9]{6}$",
+                                    options: .regularExpression) != nil
         else {
             try IMMigrationProtocol.refuse("MIGRATION_PROOF_INVALID")
         }
@@ -275,10 +287,9 @@ final class IMMigrationVC: IMBaseVC,
             return
         }
         let owner = lifecycle
-        IMUI.confirm(
-            self, title: IMStrings.text("personalMigration"),
-            message: IMStrings.text(mode == "pair" ? "migrationPairConsent" : "migrationConsent")
-        ) { [weak self] in
+        IMUI.confirm(self,
+                     title: IMStrings.text("personalMigration"),
+                     message: IMStrings.text(mode == "pair" ? "migrationPairConsent" : "migrationConsent")) { [weak self] in
             guard let self, self.mounted, self.lifecycle == owner else {
                 return
             }
@@ -296,8 +307,9 @@ final class IMMigrationVC: IMBaseVC,
                         guard original == nil || original?["kind"].text == "pairing" else {
                             try IMMigrationProtocol.refuse()
                         }
-                        self.pairing = try await service.pair(
-                            password: password, otp: otp, originalID: original?["id"].text)
+                        self.pairing = try await service.pair(password: password,
+                                                              otp: otp,
+                                                              originalID: original?["id"].text)
                         self.notice.byText(IMStrings.text("migrationReady"))
                     } else if mode == "source" {
                         let row: IMJSON
@@ -307,9 +319,13 @@ final class IMMigrationVC: IMBaseVC,
                             }
                             row = original
                         } else {
-                            row = try service.prepareSource(ids: self.selected, originals: self.fullOriginals)
+                            row = try service.prepareSource(ids: self.selected,
+                                                            originals: self.fullOriginals)
                         }
-                        _ = try await service.create(row["id"].text, pairingProof: code, password: password, otp: otp)
+                        _ = try await service.create(row["id"].text,
+                                                     pairingProof: code,
+                                                     password: password,
+                                                     otp: otp)
                         self.notice.byText(IMStrings.text("migrationReady"))
                     } else {
                         guard let target = self.target, target["status"].text == "ready" else {
@@ -318,8 +334,10 @@ final class IMMigrationVC: IMBaseVC,
                         let file = self.queuedFile
                         self.queuedFile = nil
                         self.queuedName = ""
-                        let reported = try await service.install(
-                            target["id"].text, password: password, otp: otp, file: file)
+                        let reported = try await service.install(target["id"].text,
+                                                                 password: password,
+                                                                 otp: otp,
+                                                                 file: file)
                         self.notice.byText(IMStrings.text(reported ? "migrationInstalled" : "migrationReportUnknown"))
                     }
                     self.retryOriginal = nil
@@ -586,8 +604,9 @@ final class IMMigrationVC: IMBaseVC,
     }
 
     private func originalMenu(_ row: IMJSON) {
-        let sheet = UIAlertController.make(
-            title: IMStrings.text("migrationOriginals"), message: row["id"].text, style: .actionSheet)
+        let sheet = UIAlertController.make(title: IMStrings.text("migrationOriginals"),
+                                           message: row["id"].text,
+                                           style: .actionSheet)
         sheet.addAction(
             UIAlertAction.make(IMStrings.text("migrationCheck")) { [weak self] in
                 self?.run { [weak self] service in
@@ -615,9 +634,11 @@ final class IMMigrationVC: IMBaseVC,
                 })
             if service?.mayWrite(row) == true {
                 sheet.addAction(
-                    UIAlertAction.make(IMStrings.text("cancel"), style: .destructive) { [weak self] in
+                    UIAlertAction.make(IMStrings.text("cancel"),
+                                       style: .destructive) { [weak self] in
                         self?.run { service in
-                            _ = try await service.cancel(row["migrationId"].text, target: row["kind"].text == "target")
+                            _ = try await service.cancel(row["migrationId"].text,
+                                                         target: row["kind"].text == "target")
                         }
                     })
             }
@@ -629,9 +650,11 @@ final class IMMigrationVC: IMBaseVC,
                     self?.buildRows()
                 })
         }
-        sheet.addAction(UIAlertAction.make(IMStrings.text("done"), style: .cancel) {})
+        sheet.addAction(UIAlertAction.make(IMStrings.text("done"),
+                                           style: .cancel) {})
         sheet.popoverPresentationController?.sourceView = view
-        present(sheet, animated: true)
+        present(sheet,
+                animated: true)
     }
 
     private func openArchive(_ id: String) {
@@ -645,7 +668,8 @@ final class IMMigrationVC: IMBaseVC,
 
     private func openMessage(_ message: IMJSON) {
         guard message["contentUnavailable"] != .bool(true), message["deleted"] != .bool(true) else {
-            IMUI.alert(self, message: IMStrings.text("contentUnavailable"))
+            IMUI.alert(self,
+                       message: IMStrings.text("contentUnavailable"))
             return
         }
         if message["objectMode"].text == "full", let archiveID {
@@ -653,13 +677,15 @@ final class IMMigrationVC: IMBaseVC,
                 guard let self else {
                     return
                 }
-                let data = try service.object(message["attachmentId"].text, archive: archiveID)
-                try self.share(data, suffix: ".bin")
+                let data = try service.object(message["attachmentId"].text,
+                                              archive: archiveID)
+                try self.share(data,
+                               suffix: ".bin")
             }
         } else {
-            IMUI.alert(
-                self, title: IMStrings.text("migrationHistory"),
-                message: message["text"].text + "\n" + IMStrings.text("migrationMetadataOnly"))
+            IMUI.alert(self,
+                       title: IMStrings.text("migrationHistory"),
+                       message: message["text"].text + "\n" + IMStrings.text("migrationMetadataOnly"))
         }
     }
 
@@ -669,14 +695,19 @@ final class IMMigrationVC: IMBaseVC,
         }
         run { [weak self] service in
             let data = try await service.capsule(target["id"].text)
-            try self?.share(data, suffix: ".jimmig")
+            try self?.share(data,
+                            suffix: ".jimmig")
         }
     }
 
-    private func share(_ data: Data, suffix: String) throws {
+    private func share(
+        _ data: Data,
+        suffix: String
+    ) throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(
             "JobsIM-migration-" + UUID().uuidString + suffix)
-        try data.write(to: file, options: [.atomic, .completeFileProtection])
+        try data.write(to: file,
+                       options: [.atomic, .completeFileProtection])
         temporaryFile = file
         let controller = UIActivityViewController.make([file])
         controller.completionWithItemsHandler = { [weak self] _, _, _, _ in
@@ -686,7 +717,8 @@ final class IMMigrationVC: IMBaseVC,
             }
         }
         controller.popoverPresentationController?.sourceView = view
-        present(controller, animated: true)
+        present(controller,
+                animated: true)
     }
 
     private func chooseFile() {
@@ -696,10 +728,14 @@ final class IMMigrationVC: IMBaseVC,
         fileOwner = (service.namespace, service.family)
         selectingFile = true
         let picker = UIDocumentPickerViewController.makeImporting(delegate: self)
-        present(picker, animated: true)
+        present(picker,
+                animated: true)
     }
 
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    func documentPicker(
+        _ controller: UIDocumentPickerViewController,
+        didPickDocumentsAt urls: [URL]
+    ) {
         selectingFile = false
         guard let owner = fileOwner, owner.0 == session.namespace,
             owner.1 == session.currentCredentialPair?.familyID, let file = urls.first
@@ -744,24 +780,38 @@ final class IMMigrationVC: IMBaseVC,
         return rows.count
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         return rows[section].count
     }
 
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+    func tableView(
+        _ tableView: UITableView,
+        titleForHeaderInSection section: Int
+    ) -> String? {
         return IMStrings.text(sections[section])
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let row = rows[indexPath.section][indexPath.row]
-        return UITableViewCell.make(style: .subtitle, reuseIdentifier: nil)
+        return UITableViewCell.make(style: .subtitle,
+                                    reuseIdentifier: nil)
             .byText(row.title)
             .bySecondaryText(row.detail)
             .byIMThemeAccessoryType(row.action == nil ? .none : .disclosureIndicator)
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         rows[indexPath.section][indexPath.row].action?()
     }
 }

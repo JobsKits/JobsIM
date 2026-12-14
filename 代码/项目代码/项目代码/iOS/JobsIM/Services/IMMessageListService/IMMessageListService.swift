@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import JobsIMCore
+import JobsIMCore  // 即时通讯基础模型与协议
 
 extension IMJSON {
     var groupDisplayTitle: String? {
@@ -40,7 +40,12 @@ final class IMMessageListService {
         self.session = session
     }
 
-    func page(favorites: Bool, query: String = "", cursor: String = "0", limit: Int = 50) async throws
+    func page(
+        favorites: Bool,
+        query: String = "",
+        cursor: String = "0",
+        limit: Int = 50
+    ) async throws
         -> IMMessagePage
     {
         guard (1...100).contains(limit) else {
@@ -48,7 +53,8 @@ final class IMMessageListService {
         }
         let namespace = session.namespace
         if session.demo {
-            let conversations = try session.store.list("conversations", namespace: namespace)
+            let conversations = try session.store.list("conversations",
+                                                       namespace: namespace)
             var values: [IMJSON] = []
             for conversation in conversations {
                 let id = conversation["id"].text
@@ -56,9 +62,12 @@ final class IMMessageListService {
                     if message["conversationId"].text.isEmpty {
                         // Older demo fixtures reuse message IDs across their seeded conversations.
                         let original = message["id"].text
-                        values.append(message.setting("conversationId", .string(id))
-                            .setting("id", .string(id + ":" + original))
-                            .setting("demoMessageID", .string(original)))
+                        values.append(message.setting("conversationId",
+                                                      .string(id))
+                            .setting("id",
+                                     .string(id + ":" + original))
+                            .setting("demoMessageID",
+                                     .string(original)))
                     } else {
                         values.append(message)
                     }
@@ -68,7 +77,8 @@ final class IMMessageListService {
                 let matches =
                     favorites
                     ? item["favorite"] == .bool(true)
-                    : IMUI.match(query, in: item["text"].text) != nil
+                    : IMUI.match(query,
+                                 in: item["text"].text) != nil
                 return item["deleted"] != .bool(true) && matches
             }
             values.sort {
@@ -78,7 +88,8 @@ final class IMMessageListService {
             guard start >= 0 else {
                 throw IMSession.SessionError.invalidInstance
             }
-            let end = min(values.count, start + limit)
+            let end = min(values.count,
+                          start + limit)
             let items = start < values.count ? Array(values[start..<end]) : []
             return try IMMessagePage(
                 .object([
@@ -88,7 +99,8 @@ final class IMMessageListService {
         }
         var path = favorites ? "favorites?" : "search?q=" + Self.escape(query) + "&"
         path += "cursor=" + Self.escape(cursor) + "&limit=" + String(limit)
-        let response = try await session.action(path, method: "GET")
+        let response = try await session.action(path,
+                                                method: "GET")
         guard session.namespace == namespace else {
             throw IMSession.SessionError.noInstance
         }
@@ -99,35 +111,64 @@ final class IMMessageListService {
         let namespace = session.namespace
         if session.demo {
             guard
-                let value = try session.store.list("conversations", namespace: namespace).first(
+                let value = try session.store.list("conversations",
+                                                   namespace: namespace).first(
                     where: { $0["id"].text == id })
             else {
                 throw IMSession.SessionError.invalidInstance
             }
             return value
         }
-        var value = try await session.action("conversations/" + Self.escape(id), method: "GET")
-        guard session.namespace == namespace, value["id"].text == id else {
+        let family = session.currentCredentialPair?.familyID
+        var value = try await session.action("conversations/" + Self.escape(id),
+                                             method: "GET",
+                                             synchronizationFamily: family)
+        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family,
+              value["id"].text == id else {
             throw IMSession.SessionError.noInstance
         }
         if value["kind"].text == "direct", value["title"].text.isEmpty {
-            let members = try await session.action(
-                "conversations/" + Self.escape(id) + "/members", method: "GET")
-            guard session.namespace == namespace else {
+            let members = try await session.action("conversations/" + Self.escape(id) + "/members",
+                                                   method: "GET")
+            guard session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
                 throw IMSession.SessionError.noInstance
             }
             if let peer = members["items"].list.first(where: { $0["id"] != session.user["id"] }) {
-                value = value.setting("title", .string(peer.firstText("displayName", "username", "id")))
+                value = value.setting("title",
+                                      .string(peer.firstText("displayName",
+                                                             "username",
+                                                             "id")))
             }
         }
-        try session.store.save([value], collection: "conversations", namespace: namespace)
+        try session.store.save([value],
+                               collection: "conversations",
+                               namespace: namespace)
         return value
+    }
+
+    func privateSelfHistory(conversation id: String) async throws -> [IMJSON] {
+        let namespace = session.namespace
+        guard let family = session.currentCredentialPair?.familyID else {
+            throw IMSession.SessionError.noInstance
+        }
+        _ = try await session.verifyRestoreEpoch(synchronizationFamily: family)
+        let value = try await session.action("conversations/" + Self.escape(id) + "/messages?tail=true",
+                                             method: "GET",
+                                             synchronizationFamily: family)
+        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family,
+              case .array(let messages) = value["items"], messages.allSatisfy({
+                  $0["conversationId"].text == id && $0["senderId"].text == namespace.account
+              }) else {
+            throw IMSession.SessionError.invalidInstance
+        }
+        return messages
     }
 
     func locate(_ source: IMJSON) async throws -> (conversation: IMJSON, message: IMJSON) {
         let namespace = session.namespace
         let conversationID = source["conversationId"].text
-        let messageID = session.demo ? source.firstText("demoMessageID", "id") : source["id"].text
+        let messageID = session.demo ? source.firstText("demoMessageID",
+                                                        "id") : source["id"].text
         guard !conversationID.isEmpty, !messageID.isEmpty else {
             throw IMSession.SessionError.invalidInstance
         }
@@ -136,27 +177,32 @@ final class IMMessageListService {
             metadata = try await conversation(conversationID)
         } catch {
             if IMForwardService.isForward(source), session.namespace == namespace {
-                try? session.store.redactForward(
-                    messageID: messageID, conversation: conversationID, namespace: namespace)
-                IMMediaCache.purge(messageID: messageID, namespace: namespace)
+                try? session.store.redactForward(messageID: messageID,
+                                                 conversation: conversationID,
+                                                 namespace: namespace)
+                IMMediaCache.purge(messageID: messageID,
+                                   namespace: namespace)
             }
             throw error
         }
         let message: IMJSON
         if session.demo {
             guard
-                let cached = try session.store.list("messages:" + conversationID, namespace: namespace)
+                let cached = try session.store.list("messages:" + conversationID,
+                                                    namespace: namespace)
                     .first(
                         where: { $0["id"].text == messageID })
             else {
                 throw IMSession.SessionError.invalidInstance
             }
-            message = cached.setting("conversationId", .string(conversationID))
+            message = cached.setting("conversationId",
+                                     .string(conversationID))
         } else {
             message =
                 IMForwardService.isForward(source)
                 ? try await IMForwardService(session: session).current(source)
-                : try await session.action("messages/" + Self.escape(messageID), method: "GET")
+                : try await session.action("messages/" + Self.escape(messageID),
+                                           method: "GET")
         }
         guard session.namespace == namespace, message["id"].text == messageID,
             message["conversationId"].text == conversationID
@@ -164,11 +210,13 @@ final class IMMessageListService {
             throw IMSession.SessionError.noInstance
         }
         if !session.demo {
-            try session.store.save(
-                [message], collection: "messages:" + conversationID, namespace: namespace)
+            try session.store.save([message],
+                                   collection: "messages:" + conversationID,
+                                   namespace: namespace)
         }
         if message["deleted"] == .bool(true) || message["contentUnavailable"] == .bool(true) {
-            IMMediaCache.purge(messageID: messageID, namespace: namespace)
+            IMMediaCache.purge(messageID: messageID,
+                               namespace: namespace)
         }
         return (metadata, message)
     }

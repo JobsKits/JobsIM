@@ -5,12 +5,12 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
-import JobsByUIKit
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import QuartzCore
-import SnapKit
 import UIKit
+import QuartzCore
+import SnapKit               // 自动布局约束
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMAuthTextField: UITextField {
@@ -27,28 +27,38 @@ final class IMAuthTextField: UITextField {
     private let placeholderKey: String
     private let errorKeys: [Failure: String]
     private var activeFailure: Failure?
-    private lazy var errorLabel = IMAuthAppearance.label("", size: 12)
+    private lazy var errorLabel = IMAuthAppearance.label("",
+                                                         size: 12)
         .byTextColor(IMAuthAppearance.validationError)
         .byTextAlignment(.left)
         .byHidden(true)
     private(set) var passwordVisible = false
     private lazy var accessories = UIStackView.jobsMake {
-        $0.byAxis(.horizontal).byAlignment(.fill).byDistribution(.fillEqually)
+        $0.byAxis(.horizontal)
+            .byAlignment(.fill)
+            .byDistribution(.fillEqually)
     }
-    private lazy var clearButton = IMAuthAppearance.button("", compact: true) { [weak self] in
+    private lazy var clearButton = IMAuthAppearance.button("",
+                                                           compact: true) { [weak self] in
         self?.clearInput()
     }.byImage("xmark.circle.fill".sysImg(pointSize: 14))
         .byConfiguration {
             $0.byPreferredSymbolConfigurationForImage(IMAuthAppearance.fieldAccessoryIconConfiguration)
         }
-    private lazy var revealButton = IMAuthAppearance.button("", compact: true) { [weak self] in
+    private lazy var revealButton = IMAuthAppearance.button("",
+                                                            compact: true) { [weak self] in
         guard let self, self.isEnabled else {
             return
         }
         self.setPasswordVisible(!self.passwordVisible)
     }
 
-    init(_ key: String, secure: Bool = false, allowsClear: Bool = false, errors: [Failure: String] = [:]) {
+    init(
+        _ key: String,
+        secure: Bool = false,
+        allowsClear: Bool = false,
+        errors: [Failure: String] = [:]
+    ) {
         allowsReveal = secure
         self.allowsClear = allowsClear
         placeholderKey = key
@@ -77,8 +87,12 @@ final class IMAuthTextField: UITextField {
             accessories.byAddArrangedSubview(revealButton)
         }
         if allowsClear || allowsReveal {
-            accessories.byFrame(CGRect(x: 0, y: 0, width: accessoryWidth, height: 44))
-            byRightView(accessories, mode: .always)
+            accessories.byFrame(CGRect(x: 0,
+                                       y: 0,
+                                       width: accessoryWidth,
+                                       height: 44))
+            byRightView(accessories,
+                        mode: .always)
             refreshClear()
         }
         refreshLocale()
@@ -86,10 +100,11 @@ final class IMAuthTextField: UITextField {
 
     func refreshLocale() {
         let title = IMStrings.text(placeholderKey)
-        byAttributedPlaceholder(.make(string: title, attributes: [
-            .foregroundColor: IMAuthAppearance.secondary,
-            .font: IMAuthAppearance.font(14),
-        ]))
+        byAttributedPlaceholder(.make(string: title,
+                                      attributes: [
+                                          .foregroundColor: IMAuthAppearance.secondary,
+                                          .font: IMAuthAppearance.font(14),
+                                      ]))
         .byAccessibilityLabel(title)
         refreshAccessoryLabels()
         if let activeFailure, let key = errorKeys[activeFailure] {
@@ -119,9 +134,11 @@ final class IMAuthTextField: UITextField {
         }
         activeFailure = failure
         let message = IMStrings.text(key)
-        errorLabel.byText(message).byHidden(false)
+        errorLabel.byText(message)
+            .byHidden(false)
         updateBorder()
-        UIAccessibility.post(notification: .announcement, argument: message)
+        UIAccessibility.post(notification: .announcement,
+                             argument: message)
         guard !UIAccessibility.isReduceMotionEnabled else {
             return
         }
@@ -129,7 +146,8 @@ final class IMAuthTextField: UITextField {
         shake.values = [0, -6, 5, -4, 2, 0]
         shake.duration = 0.3
         shake.timingFunctions = (0..<5).map { _ in CAMediaTimingFunction(name: .easeInEaseOut) }
-        layer.add(shake, forKey: "auth.validationShake")
+        layer.add(shake,
+                  forKey: "auth.validationShake")
     }
 
     func clearError(_ failure: Failure? = nil) {
@@ -220,7 +238,10 @@ final class IMAuthTextField: UITextField {
 
     private func inputRect(in bounds: CGRect) -> CGRect {
         let trailing = accessoryWidth == 0 ? 12 : accessoryWidth + 8
-        return bounds.inset(by: UIEdgeInsets(top: 3, left: 12, bottom: 3, right: trailing))
+        return bounds.inset(by: UIEdgeInsets(top: 3,
+                                             left: 12,
+                                             bottom: 3,
+                                             right: trailing))
     }
 
     override func rightViewRect(forBounds bounds: CGRect) -> CGRect {
@@ -228,7 +249,10 @@ final class IMAuthTextField: UITextField {
             return super.rightViewRect(forBounds: bounds)
         }
         let width = accessoryWidth
-        return CGRect(x: bounds.maxX - width - 3, y: bounds.midY - 22, width: width, height: 44)
+        return CGRect(x: bounds.maxX - width - 3,
+                      y: bounds.midY - 22,
+                      width: width,
+                      height: 44)
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 224">
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#3deaff" stop-opacity=".52"/><stop offset="1" stop-color="#073dcc" stop-opacity=".2"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#0069eb"/><stop offset=".54" stop-color="#76efff"/><stop offset="1" stop-color="#3182f7"/>
+    </linearGradient>
+    <path id="slab" d="M50 48 150 4Q160 0 170 4L270 48Q280 53 270 58L170 102Q160 106 150 102L50 58Q40 53 50 48Z"/>
+    <g id="panel">
+      <use href="#slab" y="8" fill="#0e58c2" fill-opacity=".45" stroke="url(#edge)" stroke-opacity=".8"/>
+      <use href="#slab" fill="url(#face)" stroke="url(#edge)" stroke-width="1.7"/>
+      <path d="m67 60 13 6m5 2 5 2" stroke="#b2edff" stroke-width="2" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <g stroke="#4b9aff" stroke-width=".7" opacity=".6" stroke-dasharray="3 4">
+    <path d="m2 105 237 105M76 2 315 108M74 211 320 102M0 109 245 0M46 50v114M274 50v114M160 4v207"/>
+  </g>
+  <use href="#panel" y="98"/><use href="#panel" y="51"/><use href="#panel" y="4"/>
+  <path d="M113 56 207 39l-25 39-25-16 35-18-47 15Z" fill="#c5edff"/>
+</svg>

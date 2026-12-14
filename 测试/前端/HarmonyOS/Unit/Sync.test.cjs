@@ -316,3 +316,27 @@ test('S2 personal controls and state labels cover all ten languages',()=>{
 });
 
 test('committed message invalidation clears RAM before cleanup awaits and never fires for failed publication',()=>withFixture(async f=>{const order=[];f.ports.historyChanged=()=>order.push('invalidate');const cleanup=f.ports.cleanup;f.ports.cleanup=async()=>{order.push('cleanup');await cleanup();};await f.engine.run();assert.deepEqual(order,['cleanup','invalidate','cleanup']);f.state.beforeChanges=async()=>{f.state.current=false;};await assert.rejects(new SyncEngine(f.identity,f.ports).run());assert.equal(order.filter(item=>item==='invalidate').length,1);assert.deepEqual(order,['cleanup','invalidate','cleanup','cleanup']);}));
+
+test('tab acknowledgement preserves conversation unread, migrates legacy rows, and isolates owners', () => withFixture(async f => {
+  const insert = (scope, id) => f.rows('INSERT OR IGNORE INTO sync_unread(namespace,id,conversation) VALUES(?,?,?)',
+    [scope, id, f.conversation.id]);
+  const other = { ...f.identity, namespace: 'other-' + uuid(), user: uuid() };
+  await f.rows('DROP TABLE sync_unread');
+  await f.rows('CREATE TABLE sync_unread(namespace TEXT,id TEXT,conversation TEXT,PRIMARY KEY(namespace,id))');
+  await insert(f.identity.namespace, 'previous');
+  await insert(other.namespace, 'other-user');
+  await f.store.open();
+  await f.store.acknowledgeMessageBadge(f.identity);
+  assert.equal(await f.store.messageBadge(f.identity), 0);
+  assert.equal(await f.store.unread(f.identity, f.conversation.id), 1);
+  assert.equal(await f.store.messageBadge(other), 1);
+  await f.store.open();
+  await insert(f.identity.namespace, 'previous');
+  await insert(f.identity.namespace, 'new');
+  assert.equal(await f.store.messageBadge(f.identity), 1);
+  assert.equal(await f.store.unread(f.identity, f.conversation.id), 2);
+  await f.store.readLocal(f.identity, f.conversation.id);
+  assert.equal(await f.store.unread(f.identity, f.conversation.id), 0);
+  assert.equal(await f.store.messageBadge(f.identity), 0);
+  assert.equal(await f.store.messageBadge(other), 1);
+}));

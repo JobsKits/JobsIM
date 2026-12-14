@@ -23,6 +23,12 @@ jobsim --server https://实例入口 --ca /该实例受控CA.pem login
 
 本地调试和正式连接均使用 HTTPS。公信 HTTPS 使用系统信任，指定 `--ca` 时仅当前客户端信任该 CA，仍验证主机名与有效期。`register`为本地注册入口，成功进入交互会话。输入用户名、密码后可用`users`、`contacts`、`request 用户ID`、`accept 申请ID`、`direct 用户ID`、`group 群名 | 成员ID`、`conversations`、`history 会话ID 游标`、`send 会话ID 文本`、`edit 消息ID 预期版本 文本`、`react 消息ID 表情`、`retract 消息ID`、`pin 消息ID`、`favorite 消息ID`、`search 关键词`、`upload 文件路径`、`logout`和`quit`。
 
+### 1.1、<span id="terminal-chat">终端聊天</span>
+
+MacOS 终端运行 `./jobsim --server https://实例地址:端口 login`，WindowsOS CMD 运行 `jobsim.exe --server https://实例地址:端口 login`。私有实例按上文加 `--ca` 参数。
+
+在 `jobsim>` 使用 `conversations` 查会话 ID，再输入 `chat 会话ID`。进入 `chat>` 后，每行纯文本回车发送，`/sync` 补收，`/outbox` 查看本人待发，`/reconcile 原消息ID` 查单，`/retry 原消息ID` 重试，`/back` 返回。发送以斜杠开头的文本时用 `//` 开头。终端入口复用当前会话和本地待发队列。
+
 ## 二、<span id="governance">联系人与群管理</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 以下命令在登录后的 `jobsim>` 提示符输入；`|` 是该交互命令的分隔符，不是 Shell 管道。

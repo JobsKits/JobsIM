@@ -5,22 +5,36 @@
 //  Created by Jobs on 2026年11月29日，星期日.
 //
 
-import AVFoundation
-import Foundation
 import ImageIO
-import JobsByUIKit
+import Foundation
+import AVFoundation
 import UniformTypeIdentifiers
+import JobsByUIKit  // UIKit 控件与配置封装
 
 actor IMAvatarVideoWorker {
     static let shared = IMAvatarVideoWorker()
 
-    func stageUpload(_ bytes: Data, to target: URL, originalMovie: URL?, originalTarget: URL?) throws {
+    private var exports: [URL: AVAssetExportSession] = [:]
+
+    private func cancelExport(to target: URL) {
+        exports[target]?.cancelExport()
+    }
+
+    func stageUpload(
+        _ bytes: Data,
+        to target: URL,
+        originalMovie: URL?,
+        originalTarget: URL?
+    ) throws {
         try Task.checkCancellation()
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try bytes.write(to: target, options: .atomic)
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try bytes.write(to: target,
+                        options: .atomic)
         do {
             if let originalMovie, let originalTarget {
-                try IMAvatarLocalMedia.keepOriginal(originalMovie, at: originalTarget)
+                try IMAvatarLocalMedia.keepOriginal(originalMovie,
+                                                    at: originalTarget)
             }
         } catch {
             try? FileManager.default.removeItem(at: target)
@@ -37,34 +51,49 @@ actor IMAvatarVideoWorker {
             try? FileManager.default.removeItem(at: audibleTarget)
         }
         do {
+            try Task.checkCancellation()
             let source = AVURLAsset.make(url: url)
             let duration = try await source.load(.duration)
             guard duration.seconds.isFinite, duration.seconds > 0, duration.seconds <= 60,
                   let track = try await source.loadTracks(withMediaType: .video).first else {
                 return nil
             }
-            guard await exportAvatarMovie(track, audio: nil, duration: duration, to: target) else {
+            guard await exportAvatarMovie(track,
+                                          audio: nil,
+                                          duration: duration,
+                                          to: target) else {
                 return nil
             }
-            let movie = try Data(contentsOf: target, options: .mappedIfSafe)
+            let movie = try Data(contentsOf: target,
+                                 options: .mappedIfSafe)
             let playback: Data?
             if let audio = try await source.loadTracks(withMediaType: .audio).first {
-                guard await exportAvatarMovie(track, audio: audio, duration: duration, to: audibleTarget) else {
+                guard await exportAvatarMovie(track,
+                                              audio: audio,
+                                              duration: duration,
+                                              to: audibleTarget) else {
                     return nil
                 }
-                playback = try Data(contentsOf: audibleTarget, options: .mappedIfSafe)
+                playback = try Data(contentsOf: audibleTarget,
+                                    options: .mappedIfSafe)
             } else {
                 playback = nil
             }
             let frame = AVAssetImageGenerator.make(asset: AVURLAsset.make(url: target))
             frame.appliesPreferredTrackTransform = true
-            frame.maximumSize = CGSize(width: 512, height: 512)
+            frame.maximumSize = CGSize(width: 512,
+                                       height: 512)
             let (image, _) = try await frame.image(at: .zero)
             let poster = NSMutableData()
-            guard let encoder = CGImageDestinationCreateWithData(poster, UTType.jpeg.identifier as CFString, 1, nil) else {
+            guard let encoder = CGImageDestinationCreateWithData(poster,
+                                                                 UTType.jpeg.identifier as CFString,
+                                                                 1,
+                                                                 nil) else {
                 return nil
             }
-            CGImageDestinationAddImage(encoder, image, [kCGImageDestinationLossyCompressionQuality: 0.78] as CFDictionary)
+            CGImageDestinationAddImage(encoder,
+                                       image,
+                                       [kCGImageDestinationLossyCompressionQuality: 0.78] as CFDictionary)
             guard CGImageDestinationFinalize(encoder) else {
                 return nil
             }
@@ -90,35 +119,52 @@ actor IMAvatarVideoWorker {
         }
     }
 
-    private func exportAvatarMovie(_ video: AVAssetTrack,
-                                          audio: AVAssetTrack?,
-                                          duration: CMTime,
-                                          to target: URL) async -> Bool {
+    private func exportAvatarMovie(
+        _ video: AVAssetTrack,
+        audio: AVAssetTrack?,
+        duration: CMTime,
+        to target: URL
+    ) async -> Bool {
         do {
             let composition = AVMutableComposition.jobsMake { _ in }
             guard let picture = composition.addMutableTrack(withMediaType: .video,
-                                                           preferredTrackID: kCMPersistentTrackID_Invalid) else {
+                                                            preferredTrackID: kCMPersistentTrackID_Invalid) else {
                 return false
             }
-            let fullRange = CMTimeRange(start: .zero, duration: duration)
-            let videoRange = CMTimeRangeGetIntersection(fullRange, otherRange: try await video.load(.timeRange))
-            try picture.insertTimeRange(videoRange, of: video, at: videoRange.start)
+            let fullRange = CMTimeRange(start: .zero,
+                                        duration: duration)
+            let videoRange = CMTimeRangeGetIntersection(fullRange,
+                                                        otherRange: try await video.load(.timeRange))
+            try picture.insertTimeRange(videoRange,
+                                        of: video,
+                                        at: videoRange.start)
             picture.preferredTransform = try await video.load(.preferredTransform)
             if let audio {
                 guard let soundtrack = composition.addMutableTrack(withMediaType: .audio,
-                                                                  preferredTrackID: kCMPersistentTrackID_Invalid) else {
+                                                                   preferredTrackID: kCMPersistentTrackID_Invalid) else {
                     return false
                 }
-                let audioRange = CMTimeRangeGetIntersection(fullRange, otherRange: try await audio.load(.timeRange))
-                try soundtrack.insertTimeRange(audioRange, of: audio, at: audioRange.start)
+                let audioRange = CMTimeRangeGetIntersection(fullRange,
+                                                            otherRange: try await audio.load(.timeRange))
+                try soundtrack.insertTimeRange(audioRange,
+                                               of: audio,
+                                               at: audioRange.start)
             }
-            guard let exporter = AVAssetExportSession.make(asset: composition, preset: AVAssetExportPreset640x480) else {
+            guard let exporter = AVAssetExportSession.make(asset: composition,
+                                                           preset: AVAssetExportPreset640x480) else {
                 return false
             }
             exporter.outputFileType = .mp4
             exporter.outputURL = target
             exporter.shouldOptimizeForNetworkUse = true
-            await exporter.export()
+            try Task.checkCancellation()
+            exports[target] = exporter
+            defer { exports[target] = nil }
+            await withTaskCancellationHandler {
+                await exporter.export()
+            } onCancel: {
+                Task { await self.cancelExport(to: target) }
+            }
             return exporter.status == .completed
         } catch {
             return false
@@ -127,8 +173,12 @@ actor IMAvatarVideoWorker {
 }
 
 private extension AVAssetExportSession {
-    static func make(asset: AVAsset, preset: String) -> AVAssetExportSession? {
-        AVAssetExportSession(asset: asset, presetName: preset)
+    static func make(
+        asset: AVAsset,
+        preset: String
+    ) -> AVAssetExportSession? {
+        AVAssetExportSession(asset: asset,
+                             presetName: preset)
     }
 }
 

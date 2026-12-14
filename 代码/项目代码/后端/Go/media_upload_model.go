@@ -66,6 +66,18 @@ sha256 bytea NOT NULL,request_digest bytea NOT NULL,state text NOT NULL CHECK(st
 bytes_cleared boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(scope_id,request_id),UNIQUE(scope_id,object_id));
 ALTER TABLE media.upload_requests ADD COLUMN IF NOT EXISTS bytes_cleared boolean NOT NULL DEFAULT false;
 ALTER TABLE media.upload_requests ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT '';
+ALTER TABLE media.upload_requests ADD COLUMN IF NOT EXISTS video_conversation_id uuid;
+ALTER TABLE media.upload_requests ADD COLUMN IF NOT EXISTS video_admission text;
+ALTER TABLE media.upload_requests ADD COLUMN IF NOT EXISTS video_received bigint NOT NULL DEFAULT 0;
+ALTER TABLE media.upload_requests ADD COLUMN IF NOT EXISTS video_hash_state bytea;
+ALTER TABLE media.upload_requests ADD COLUMN IF NOT EXISTS video_poster bytea;
+DO $$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='media.upload_requests'::regclass AND conname='upload_requests_size_scope') THEN
+  ALTER TABLE media.upload_requests DROP CONSTRAINT IF EXISTS upload_requests_size_bytes_check;
+  ALTER TABLE media.upload_requests ADD CONSTRAINT upload_requests_size_scope
+   CHECK(size_bytes>=0 AND (video_conversation_id IS NOT NULL OR size_bytes<=67108864));
+ END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS media_upload_owner_pending ON media.upload_requests(user_id,object_id) WHERE state='prepared';
 CREATE INDEX IF NOT EXISTS media_upload_owner_cleanup ON media.upload_requests(user_id,object_id) WHERE state<>'committed' AND NOT bytes_cleared;`
 
@@ -128,8 +140,13 @@ const mediaUploadColumns = `request_id,user_id::text,device_id::text,family_id::
 
 func scanMediaUpload(row pgx.Row) (mediaUploadRecord, error) {
 	var d mediaUploadRecord
-	err := row.Scan(&d.RequestID, &d.UserID, &d.DeviceID, &d.FamilyID, &d.Epoch, &d.Security, &d.SourceGeneration, &d.ObjectID, &d.Name, &d.ContentType, &d.State, &d.Size, &d.Digest, &d.Binding, &d.Purpose)
+	err := row.Scan(d.scanTargets()...)
 	return d, err
+}
+
+func (d *mediaUploadRecord) scanTargets() []any {
+	return []any{&d.RequestID, &d.UserID, &d.DeviceID, &d.FamilyID, &d.Epoch, &d.Security, &d.SourceGeneration,
+		&d.ObjectID, &d.Name, &d.ContentType, &d.State, &d.Size, &d.Digest, &d.Binding, &d.Purpose}
 }
 
 func (a *App) matchMediaUpload(q mediaUploadRequest, p mediaUploadPrincipal, d mediaUploadRecord) error {

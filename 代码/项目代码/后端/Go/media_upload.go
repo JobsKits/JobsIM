@@ -288,6 +288,13 @@ func (a *App) retainPreparedMediaUpload(ctx context.Context, temp string, d medi
 }
 
 func (a *App) checkCommittedMediaUpload(ctx context.Context, d mediaUploadRecord) error {
+	if err := a.checkRegisteredMediaUpload(ctx, d); err != nil {
+		return err
+	}
+	return checkMediaUploadFile(filepath.Join(a.Config.StateDir, "Media", d.ObjectID), d)
+}
+
+func (a *App) checkRegisteredMediaUpload(ctx context.Context, d mediaUploadRecord) error {
 	if err := a.mediaUploadGate(ctx, a.DB, d); err != nil {
 		return err
 	}
@@ -321,5 +328,5 @@ func (a *App) checkCommittedMediaUpload(ctx context.Context, d mediaUploadRecord
 			}
 		}
 	}
-	return checkMediaUploadFile(filepath.Join(a.Config.StateDir, "Media", d.ObjectID), d)
+	return nil
 }

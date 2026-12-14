@@ -6,13 +6,25 @@
 //
 
 import Foundation
-
-@preconcurrency import Alamofire
-@preconcurrency import JobsNetworking
+@preconcurrency import Alamofire       // 网络请求与上传下载
+@preconcurrency import JobsNetworking  // 网络请求封装
 
 enum IMAvatarDownload {
     enum Kind: Sendable {
-        case avatar, contactVerification
+        case avatar, contactVerification, chatVideo, chatVideoPoster
+
+        var rules: (mediaTypes: [String], limit: Int64?, failureCode: String) {
+            switch self {
+            case .avatar:
+                return (["video/mp4"], 64 * 1024 * 1024, "AVATAR_DOWNLOAD_FAILED")
+            case .contactVerification:
+                return (["video/mp4", "video/quicktime", "video/webm"], 64 * 1024 * 1024, "CONTACT_VIDEO_DOWNLOAD_FAILED")
+            case .chatVideo:
+                return (["video/mp4", "video/quicktime", "video/webm"], nil, "CHAT_VIDEO_DOWNLOAD_FAILED")
+            case .chatVideoPoster:
+                return (["image/jpeg"], 512 * 1024, "CHAT_VIDEO_POSTER_DOWNLOAD_FAILED")
+            }
+        }
     }
 
     private static let publicSession: Session = {
@@ -24,25 +36,32 @@ enum IMAvatarDownload {
         return Session(configuration: configuration)
     }()
 
-    static func request(_ url: URL,
-                        destination: URL,
-                        token: String,
-                        trustedSession: Session? = nil,
-                        kind: Kind = .avatar,
-                        progress: @escaping @MainActor @Sendable (Double?) -> Void) async throws -> URL {
+    static func request(
+        _ url: URL,
+        destination: URL,
+        token: String,
+        trustedSession: Session? = nil,
+        kind: Kind = .avatar,
+        progress: @escaping @MainActor @Sendable (Double?) -> Void
+    ) async throws -> URL {
         let network = trustedSession ?? publicSession
         let cancellation = JobsRequestToken()
-        let mediaTypes = kind == .avatar ? ["video/mp4"] : ["video/mp4", "video/quicktime", "video/webm"]
-        let failureCode = kind == .avatar ? "AVATAR_DOWNLOAD_FAILED" : "CONTACT_VIDEO_DOWNLOAD_FAILED"
-        let request = URLRequest.make(url: url, method: "GET",
+        let (mediaTypes, limit, failureCode) = kind.rules
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            throw CocoaError(.fileWriteFileExists)
+        }
+        let request = URLRequest.make(url: url,
+                                      method: "GET",
                                       headers: ["Authorization": "Bearer " + token,
                                                 "Accept": mediaTypes.joined(separator: ", ")],
-                                      body: nil, timeout: 120)
+                                      body: nil,
+                                      timeout: 120)
         do {
             let result: URL = try await withTaskCancellationHandler {
                 try Task.checkCancellation()
                 return try await withCheckedThrowingContinuation { reply in
-                    let transfer = network.download(request, to: { _, _ in (destination, []) })
+                    let transfer = network.download(request,
+                                                    to: { _, _ in (destination, []) })
                         .redirect(using: Redirector(behavior: .doNotFollow))
                     cancellation.setCancel {
                         transfer.cancel()
@@ -51,8 +70,7 @@ enum IMAvatarDownload {
                         guard !cancellation.isCancelled else {
                             return
                         }
-                        let limit: Int64 = 64 * 1024 * 1024
-                        guard state.completedUnitCount <= limit, state.totalUnitCount <= limit else {
+                        if let limit, state.completedUnitCount > limit || state.totalUnitCount > limit {
                             cancellation.cancel()
                             return
                         }
@@ -73,7 +91,9 @@ enum IMAvatarDownload {
                         } else if let error = response.error {
                             reply.resume(throwing: error)
                         } else if let file = response.fileURL, let mime = response.response?.mimeType,
-                                  mediaTypes.contains(mime.lowercased()) {
+                                  mediaTypes.contains(mime.lowercased()),
+                                  let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                                  bytes > 0, limit.map({ Int64(bytes) <= $0 }) ?? true {
                             reply.resume(returning: file)
                         } else {
                             reply.resume(throwing: URLError(.cannotDecodeContentData))

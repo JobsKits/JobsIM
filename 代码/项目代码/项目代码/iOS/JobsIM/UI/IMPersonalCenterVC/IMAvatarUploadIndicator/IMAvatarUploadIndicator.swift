@@ -6,13 +6,12 @@
 //
 
 import UIKit
-
-import JobsByUIKit
-import JobsSwiftDSL
-import SnapKit
+import SnapKit       // 自动布局约束
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
-final class IMAvatarUploadIndicator: UIView {
+final class IMAvatarUploadIndicator: UIButton {
 
     private let track = CAShapeLayer.jobsMake { _ in }
     private let ring = CAShapeLayer.jobsMake { _ in }
@@ -25,12 +24,9 @@ final class IMAvatarUploadIndicator: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         byHidden(true)
-            .byUserInteractionEnabled(false)
+            .byUserInteractionEnabled(true)
             .byTintColor(IMUI.green)
-            .byAccessibilityIdentifier("personal.avatar.upload")
-        isAccessibilityElement = true
-        accessibilityLabel = IMStrings.text("avatarVideoUploading")
-        accessibilityTraits = [.updatesFrequently]
+            .byIsAccessibilityElement(false)
         for shape in [track, ring] {
             shape.fillColor = nil
             shape.lineWidth = 2
@@ -49,12 +45,22 @@ final class IMAvatarUploadIndicator: UIView {
         fatalError("init(coder:) is unavailable")
     }
 
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: -10, dy: -10).contains(point)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let center = CGPoint(x: bounds.midX, y: bounds.midY)
-        let radius = max(0, min(bounds.width, bounds.height) / 2 - 2)
-        let path = UIBezierPath(arcCenter: center, radius: radius,
-                                startAngle: -.pi / 2, endAngle: .pi * 1.5, clockwise: true)
+        let center = CGPoint(x: bounds.midX,
+                             y: bounds.midY)
+        let radius = max(0,
+                         min(bounds.width,
+                             bounds.height) / 2 - 2)
+        let path = UIBezierPath(arcCenter: center,
+                                radius: radius,
+                                startAngle: -.pi / 2,
+                                endAngle: .pi * 1.5,
+                                clockwise: true)
         for shape in [track, ring] {
             shape.frame = bounds
             shape.path = path.cgPath
@@ -78,8 +84,11 @@ final class IMAvatarUploadIndicator: UIView {
 
     func show(_ value: Double?) {
         if let value, value.isFinite {
-            let bounded = min(1, max(0, value))
-            fraction = max(fraction ?? 0, bounded)
+            let bounded = min(1,
+                              max(0,
+                                  value))
+            fraction = max(fraction ?? 0,
+                           bounded)
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -87,14 +96,26 @@ final class IMAvatarUploadIndicator: UIView {
         CATransaction.commit()
         accessibilityValue = fraction?.formatted(.percent.precision(.fractionLength(0))
             .locale(Locale(identifier: IMStrings.effectiveLanguage)))
-        byHidden(false)
+        if isHidden {
+            byAccessibilityIdentifier("personal.avatar.upload")
+                .byAccessibilityLabel(IMStrings.text("avatarVideoUploading"))
+                .byAccessibilityTraits([.button, .updatesFrequently])
+                .byIsAccessibilityElement(true)
+                .byHidden(false)
+            accessibilityHint = IMStrings.text("avatarCancelQuestion")
+        }
         updateAnimations()
     }
 
     func hide() {
-        byHidden(true)
+        byIsAccessibilityElement(false)
+            .byAccessibilityIdentifier(nil)
+            .byAccessibilityLabel(nil)
+            .byAccessibilityValue(nil)
+            .byAccessibilityTraits([])
+            .byHidden(true)
+        accessibilityHint = nil
         fraction = nil
-        accessibilityValue = nil
         updateAnimations()
     }
 
@@ -117,7 +138,8 @@ final class IMAvatarUploadIndicator: UIView {
                 spin.toValue = Double.pi * 2
                 spin.duration = 1
                 spin.repeatCount = .infinity
-                ring.add(spin, forKey: "uploadRotation")
+                ring.add(spin,
+                         forKey: "uploadRotation")
             }
         } else {
             ring.removeAnimation(forKey: "uploadRotation")
@@ -131,7 +153,8 @@ final class IMAvatarUploadIndicator: UIView {
             motion.animations = [rises, fades]
             motion.duration = 0.9
             motion.repeatCount = .infinity
-            arrow.layer.add(motion, forKey: "uploadArrow")
+            arrow.layer.add(motion,
+                            forKey: "uploadArrow")
         }
     }
 }

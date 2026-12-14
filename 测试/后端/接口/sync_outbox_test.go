@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
 )
 
 // This suite creates and drops only its own new database. It never wraps shared
@@ -74,6 +76,9 @@ func newSyncOutboxTestRealm(t *testing.T) (context.Context, *pgx.Conn, *pgx.Conn
 		if err == nil {
 			err = migrateSyncOwner(ctx, tx, pair[0], scope)
 		}
+		if err == nil {
+			err = migrateSyncPublication(ctx, tx, pair[0])
+		}
 		if err != nil {
 			tx.Rollback(ctx)
 			t.Fatal("isolated sync owner migration failed; details redacted")
@@ -98,6 +103,128 @@ func syncOutboxExec(t *testing.T, ctx context.Context, db *pgx.Conn, query strin
 	t.Helper()
 	if _, err := db.Exec(ctx, query, args...); err != nil {
 		t.Fatal("isolated sync fixture operation failed; details redacted")
+	}
+}
+
+type syncTestPubAck struct {
+	nats.PubAckFuture
+	wire syncWireEvent
+	ok   chan *nats.PubAck
+}
+
+func (f *syncTestPubAck) Ok() <-chan *nats.PubAck { return f.ok }
+func (f *syncTestPubAck) Err() <-chan error       { return nil }
+
+type syncTestPublisher struct {
+	nats.JetStreamContext
+	submitted chan *syncTestPubAck
+}
+
+func (p syncTestPublisher) PublishAsync(_ string, data []byte, _ ...nats.PubOpt) (nats.PubAckFuture, error) {
+	future := &syncTestPubAck{ok: make(chan *nats.PubAck, 1)}
+	if err := json.Unmarshal(data, &future.wire); err != nil {
+		return nil, err
+	}
+	p.submitted <- future
+	return future, nil
+}
+
+func TestSyncOutboxBatchAcknowledgementFencing(t *testing.T) {
+	ctx, db, configuration, scope := newSyncOutboxTestRealm(t)
+	for i := 0; i < 3; i++ {
+		syncOutboxExec(t, ctx, db, `SELECT message.sync_emit('message',$1,$2,$3,NULL,'active','{"action":"insert"}')`, newID(), newID(), newID())
+	}
+	poolConfig, err := pgxpool.ParseConfig(configuration.ConnString())
+	if err != nil {
+		t.Fatal("isolated publisher test configuration unavailable")
+	}
+	poolConfig.ConnConfig = configuration.Copy()
+	poolConfig.MaxConns = 1
+	pool, err := pgxpool.NewWithConfig(ctx, poolConfig)
+	if err != nil {
+		t.Fatal("isolated publisher test pool unavailable")
+	}
+	t.Cleanup(pool.Close)
+	app := &App{DB: pool, Config: Config{DeploymentID: scope}}
+	const stream = "isolated_test_stream"
+	type result struct {
+		advanced bool
+		err      error
+	}
+	start := func(expected int) ([]*syncTestPubAck, <-chan result) {
+		t.Helper()
+		publisher := syncTestPublisher{submitted: make(chan *syncTestPubAck, syncNATSPublishMax)}
+		finished := make(chan result, 1)
+		go func() {
+			advanced, err := app.syncNATSPublishBatch(ctx, publisher, stream, "message")
+			finished <- result{advanced, err}
+		}()
+		batch := make([]*syncTestPubAck, 0, expected)
+		for i := 0; i < expected; i++ {
+			select {
+			case future := <-publisher.submitted:
+				batch = append(batch, future)
+			case completed := <-finished:
+				t.Fatalf("publisher ended before submitting batch: %v", completed.err)
+			case <-time.After(2 * time.Second):
+				t.Fatal("publisher did not submit the batch before awaiting acknowledgments")
+			}
+		}
+		return batch, finished
+	}
+	checkpoint := func() int64 {
+		return syncOutboxScalar(t, ctx, db, `SELECT revision FROM message.sync_publication WHERE singleton FOR UPDATE NOWAIT`)
+	}
+	ack := func(future *syncTestPubAck) {
+		future.ok <- &nats.PubAck{Stream: stream, Sequence: 1}
+	}
+
+	initial, finished := start(3)
+	if pool.Stat().AcquiredConns() != 0 || checkpoint() != 0 {
+		t.Fatal("waiting for broker acknowledgement occupied the pool or locked the publication row")
+	}
+	if initial[0].wire.Revision != "1" || initial[1].wire.Revision != "2" || initial[2].wire.Revision != "3" {
+		t.Fatal("publication did not submit events in owner revision order")
+	}
+	ack(initial[2])
+	initial[1].ok <- &nats.PubAck{Stream: "unrelated", Sequence: 1}
+	ack(initial[0])
+	if outcome := <-finished; !outcome.advanced || outcome.err != errSyncNATSUnavailable || checkpoint() != 1 {
+		t.Fatal("missing acknowledgement allowed the publication checkpoint to skip a revision")
+	}
+
+	slow, slowResult := start(2)
+	fast, fastResult := start(2)
+	for i := range fast {
+		if fast[i].wire.OriginEventID != initial[i+1].wire.OriginEventID || slow[i].wire != fast[i].wire {
+			t.Fatal("restart or a competing publisher changed the original event reference")
+		}
+		ack(fast[i])
+	}
+	if outcome := <-fastResult; !outcome.advanced || outcome.err != nil || checkpoint() != 3 {
+		t.Fatal("a retry did not advance the existing owner checkpoint")
+	}
+	for _, future := range slow {
+		ack(future)
+	}
+	if outcome := <-slowResult; outcome.advanced || outcome.err != nil || checkpoint() != 3 {
+		t.Fatal("late acknowledgement from a competing reader changed the publication checkpoint")
+	}
+
+	syncOutboxExec(t, ctx, db, `SELECT message.sync_emit('message',$1,$2,$3,NULL,'active','{"action":"insert"}')`, newID(), newID(), newID())
+	stale, staleResult := start(1)
+	syncOutboxExec(t, ctx, db, `UPDATE message.instance SET restore_epoch=2 WHERE singleton`)
+	ack(stale[0])
+	if outcome := <-staleResult; outcome.advanced || outcome.err != nil || checkpoint() != 3 {
+		t.Fatal("an acknowledgement captured before the restore epoch changed the publication checkpoint")
+	}
+
+	syncOutboxExec(t, ctx, db, `SELECT message.sync_emit('message',$1,$2,$3,NULL,'active','{"action":"insert"}')`, newID(), newID(), newID())
+	syncOutboxExec(t, ctx, db, `DELETE FROM message.sync_outbox WHERE revision=4`)
+	publisher := syncTestPublisher{submitted: make(chan *syncTestPubAck, syncNATSPublishMax)}
+	advanced, err := app.syncNATSPublishBatch(ctx, publisher, stream, "message")
+	if advanced || err != errSyncNATSReference || len(publisher.submitted) != 0 || checkpoint() != 3 {
+		t.Fatal("a missing source revision allowed publication beyond the continuous prefix")
 	}
 }
 

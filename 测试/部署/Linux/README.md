@@ -27,7 +27,9 @@ node './验证入口.mjs/验证入口.mjs'
 
 备份失败用真实上层 `if dispatch_action`／`if undeploy_instance` 条件调用，注入停服、PG准备、broker清单、dump／list、tar、CMS加密／解密和解密dump复验失败，断言不继续宣称备份或删除。八域dump使用明确替身，CMS由已有OpenSSL3真实完成；不把合成dump当真实PG有效导出。中断重试夹具显式执行真实退出清理的锁释放。
 
-本地默认、Quick失败／晚退回环恢复与继续菜单由生产函数配明确进程／网络替身核验；未启停真实服务或公网。字节预算边界按本轮宿主实际剩余空间计算，不分配巨型文件。`JOBSIM_LINUX_LIBRARY`与`JOBSIM_LINUX_CASE_FILTER`可选择只读旧输入及定向矩阵，输出独立目录，不覆盖原件。
+默认局域网与可选临时域名、公开确认、局域网连接资料保留、Tunnel 验真失败后的回落，以及 ngrok 证书分享的运行期确认与清理由生产函数配合进程和网络替身核验。字节预算边界按本轮宿主实际剩余空间计算。`JOBSIM_LINUX_LIBRARY` 与 `JOBSIM_LINUX_CASE_FILTER` 可选择只读旧输入及定向用例，结果输出至独立目录。
+
+Quick Tunnel 夹具核对注册连接后才探测公网，模拟 DNS 失败及 HTTP 503 后恢复，并验证探测时限及证书失败后停止重试。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、证据 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

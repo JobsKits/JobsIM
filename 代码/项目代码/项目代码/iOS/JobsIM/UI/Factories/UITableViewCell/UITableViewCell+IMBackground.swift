@@ -6,14 +6,15 @@
 //
 
 import UIKit
-import JobsSwiftBaseDefines
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 extension UITableViewCell {
     @MainActor
     @discardableResult
     func byIMThemeAccessoryType(_ value: AccessoryType) -> Self {
         // 模板箭头绑定会把整行锁成默认浅色；本App的行应继承所在window的有效主题。
-        JobsThemeCenter.shared.unbind(self, slot: "UITableViewCell.disclosureAppearance")
+        JobsThemeCenter.shared.unbind(self,
+                                      slot: "UITableViewCell.disclosureAppearance")
         accessoryType = value
         overrideUserInterfaceStyle = .unspecified
         setNeedsUpdateConfiguration()
@@ -22,7 +23,10 @@ extension UITableViewCell {
 
     @MainActor
     @discardableResult
-    func byIMThemeBackground(normal: UIColor, selected: UIColor) -> Self {
+    func byIMThemeBackground(
+        normal: UIColor,
+        selected: UIColor
+    ) -> Self {
         // UIKit's default list background is separate from UIView.backgroundColor.
         automaticallyUpdatesBackgroundConfiguration = false
         configurationUpdateHandler = { cell, state in

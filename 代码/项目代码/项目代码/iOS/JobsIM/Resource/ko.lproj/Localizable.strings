@@ -115,7 +115,7 @@
 "acceptedContact" = "수락됨";
 "reopenContact" = "이 사람의 새 연락처 요청 허용";
 "cloudUnavailable" = "클라우드 접근 제한 · 기기 기록은 유지됨";
-"readOnly" = "읽기 전용 대화입니다. 초안과 확인 대기 메시지는 유지됩니다.";
+"readOnly" = "이 대화에는 메시지를 보낼 수 없습니다.";
 "open" = "접수됨";
 "reviewed" = "검토됨";
 "dismissed" = "기각됨";
@@ -136,6 +136,7 @@
 "recoveryWarning" = "복구 코드는 비밀번호를 재설정하고 세션을 해제합니다. 한 번만 표시되므로 안전하게 보관하세요. MFA 복구에는 사용할 수 없습니다.";
 "sendAdmissionPaused" = "전송 일시 중지 · 원래 결과 확인";
 "reconcileOriginal" = "원래 결과 확인";
+"retryOriginalMessage" = "원래 메시지 다시 시도";
 
 "loadMore" = "더 불러오기";
 "loadingMessages" = "메시지 불러오는 중…";
@@ -493,7 +494,7 @@
 "profileSignaturePlaceholder" = "무언가 적어 보세요...";
 "avatarVideoLimit" = "1분 이내의 프로필 동영상을 선택하세요.";
 
-"authBrandHint" = "Jobs가 정성껏 제작";
+"authReturnToApp" = "앱으로 돌아가기";
 "authOTPChallenge" = "인증 앱 코드";
 "authMFASetupRequired" = "관리자에게 문의하여 2단계 인증 설정을 완료하세요.";
 "authMFANextCode" = "다음 인증 코드가 표시되면 입력하세요.";
@@ -543,9 +544,19 @@
 "contactVerificationHint" = "확인 메시지를 500자까지 작성하거나 사진 또는 동영상을 9개까지 추가하세요.";
 "contactVerificationMedia" = "사진 또는 동영상 추가";
 "contactVerificationPhotoLibrary" = "사진 보관함에서 선택";
+"contactVerificationCaptureKinds" = "사진 또는 동영상";
 "contactVerificationDragDelete" = "여기로 끌어 삭제";
 "contactVerificationRemove" = "첨부 파일 제거";
 "contactVerificationMediaLimit" = "사진은 20 MiB, 동영상은 64 MiB까지 선택할 수 있습니다.";
+"contactRequestRateLimited" = "친구 요청을 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요.";
+"contactRequestAlreadyPending" = "대기 중인 친구 요청이 있습니다. 상대방의 응답을 기다려 주세요.";
+"contactRequestAlreadyFriends" = "이미 친구입니다. 연락처에서 채팅을 시작할 수 있습니다.";
+"contactRequestConflict" = "요청 내용이 원래 요청과 다릅니다. 확인하고 다시 보내 주세요.";
+"contactRequestNetwork" = "네트워크 연결을 확인하고 다시 시도해 주세요.";
+"contactRequestRetry" = "친구 요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+"contactRequestOutcomePending" = "이전 요청의 결과가 아직 확인되지 않았습니다. 먼저 원래 요청을 다시 시도하세요.";
+"contactRequestRetryOriginal" = "원래 요청 다시 시도";
+"contactRequestNotAllowed" = "현재 이 사용자에게 친구 요청을 보낼 수 없습니다.";
 "contactVerificationSent" = "친구 요청을 보냈습니다";
 "contactVerificationUploading" = "첨부 파일 업로드 중";
 "contactVerificationPreview" = "확인용 첨부 파일 보기";
@@ -707,6 +718,9 @@
 "recallConfirmVideo" = "이 동영상을 회수할까요?";
 "recallConfirmFile" = "이 파일을 회수할까요?";
 "recallConfirmMessage" = "이 메시지를 회수할까요?";
+"recalledByYou" = "메시지를 회수했습니다";
+"recalledMessage" = "메시지가 회수되었습니다";
+"reeditRecalledMessage" = "다시 편집";
 "recallTimeRemaining" = "남은 시간 %@";
 "forwardIndividually" = "개별 전달";
 "forwardMerged" = "묶어서 전달";
@@ -741,3 +755,11 @@
 "groupSearchClearMember" = "멤버 필터 지우기";
 "groupSearchPreviousMonth" = "이전 달";
 "groupSearchNextMonth" = "다음 달";
+"messageTabDismissAll" = "모두 읽음으로 표시";
+"avatarCancelQuestion" = "업로드를 취소할까요?";
+"avatarContinueUpload" = "업로드 계속";
+"avatarCancelUpload" = "업로드 취소";
+"chatVideoPause" = "업로드 일시 정지";
+"chatVideoResume" = "업로드 계속";
+"chatVideoInterrupted" = "동영상 업로드 중단됨";
+"resendFromBubble" = "다시 보내기";

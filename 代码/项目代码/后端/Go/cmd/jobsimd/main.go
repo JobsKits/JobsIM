@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -67,9 +68,75 @@ func run() error {
 	cert := flag.String("tls-cert", os.Getenv("JOBS_IM_TLS_CERT"), "TLS certificate")
 	key := flag.String("tls-key", os.Getenv("JOBS_IM_TLS_KEY"), "TLS private key")
 	localRegistration := flag.Bool("local-test-registration", false, "Enable short test registrations on a direct loopback or private endpoint")
+	deploymentMode := flag.String("deployment-mode", "", "Deployment profile: online (default) requires administrator TOTP, debug uses password login")
 	debugResetCode := flag.String("debug-data-reset-code-file", os.Getenv("JOBS_IM_DEBUG_DATA_RESET_CODE_FILE"), "Private owner code file for wiping an explicitly opted-in local test instance")
 	hostChatDebug := flag.Bool("host-chat-debug", false, "Seed a marked isolated loopback Debug host chat instance")
+	adminFile := flag.String("ensure-deployment-admin-file", "", "Ensure and verify the first administrator using a private deployment enrollment file")
+	verifyAdminFile := flag.String("verify-deployment-admin-file", "", "Verify existing administrator credentials without enrollment or password changes")
+	adminPrefillOrigin := flag.String("admin-prefill-origin", "", "Issue a short-lived browser prefill for this verified HTTPS origin")
+	prepareProductionAdmin := flag.Bool("prepare-production-admin", false, "Issue local first administrator setup material for this production instance")
+	productionAdminOrigin := flag.String("production-admin-origin", "", "Production HTTPS origin for the first administrator setup link")
 	flag.Parse()
+	urls := map[string]string{}
+	roles := []string{"identity", "directory", "conversation", "message", "media", "control", "journal", "governance", "sync"}
+	for i, r := range roles {
+		urls[r] = "http://127.0.0.1:" + strconv.Itoa(*base+i)
+	}
+	if *adminFile != "" && *verifyAdminFile != "" {
+		return fmt.Errorf("choose one administrator enrollment or verification mode")
+	}
+	if *prepareProductionAdmin {
+		if *adminFile != "" || *verifyAdminFile != "" || *adminPrefillOrigin != "" ||
+			(*deploymentMode != "" && *deploymentMode != "online") {
+			return fmt.Errorf("production administrator setup requires its own online operation")
+		}
+		contactDelivery, err := jobsim.LoadContactBindingDelivery(os.Getenv("JOBS_IM_CONTACT_BINDING_DELIVERY_FILE"))
+		if err != nil {
+			return err
+		}
+		config, err := jobsim.ReadDeploymentAdminConfig(jobsim.Config{
+			ContactBindingDelivery: contactDelivery,
+			DeploymentMode:         *deploymentMode, StateDir: *state, RoleURLs: urls,
+			DatabaseURL: os.Getenv("JOBS_IM_DATABASE_URL"), JournalDatabaseURL: os.Getenv("JOBS_IM_JOURNAL_DATABASE_URL"),
+		})
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		receipt, err := jobsim.PrepareProductionAdminSetup(ctx, config, *productionAdminOrigin)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(receipt)
+	}
+	if *productionAdminOrigin != "" {
+		return fmt.Errorf("production administrator origin requires explicit preparation")
+	}
+	if *adminFile != "" || *verifyAdminFile != "" {
+		config, err := jobsim.ReadDeploymentAdminConfig(jobsim.Config{
+			DeploymentMode: *deploymentMode, StateDir: *state, RoleURLs: urls,
+			DatabaseURL: os.Getenv("JOBS_IM_DATABASE_URL"), JournalDatabaseURL: os.Getenv("JOBS_IM_JOURNAL_DATABASE_URL"),
+		})
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		var receipt jobsim.DeploymentAdminReceipt
+		if *verifyAdminFile != "" {
+			receipt, err = jobsim.VerifyDeploymentAdministrator(ctx, config, *verifyAdminFile, *adminPrefillOrigin)
+		} else {
+			receipt, err = jobsim.EnsureDeploymentAdministrator(ctx, config, *adminFile, *adminPrefillOrigin)
+		}
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(receipt)
+	}
+	if *adminPrefillOrigin != "" {
+		return fmt.Errorf("administrator prefill requires explicit local administrator verification")
+	}
 	if *hostChatDebug && (*role != "all" || *state == "" || !*localRegistration) {
 		return fmt.Errorf("host chat debug requires an explicit instance, TLS and all roles")
 	}
@@ -85,11 +152,6 @@ func run() error {
 		return fmt.Errorf("JOBS_IM_PUBLIC_URL must use HTTPS")
 	}
 	shortRegistration := *localRegistration && localRegistrationAllowed(*addr, public)
-	urls := map[string]string{}
-	roles := []string{"identity", "directory", "conversation", "message", "media", "control", "journal", "governance", "sync"}
-	for i, r := range roles {
-		urls[r] = "http://127.0.0.1:" + strconv.Itoa(*base+i)
-	}
 	profiles, e := jobsim.LoadReceiptProfiles(*receiptPolicy)
 	if e != nil {
 		return e
@@ -102,20 +164,30 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	cfg, e := jobsim.PrepareConfig(jobsim.Config{ContactBindingDelivery: contactDelivery, AccountDeletionCooldownDays: deletionCooldown, HostChat: hostChat, ReceiptProfiles: profiles, ExperimentalExports: *exports, JournalDatabaseURL: os.Getenv("JOBS_IM_JOURNAL_DATABASE_URL"), WebDir: *webDir, DatabaseURL: os.Getenv("JOBS_IM_DATABASE_URL"), StateDir: *state, Name: os.Getenv("JOBS_IM_NAME"), PublicURL: public, LocalTestRegistration: shortRegistration, RoleURLs: urls})
+	cfg, e := jobsim.PrepareConfig(jobsim.Config{ContactBindingDelivery: contactDelivery, AccountDeletionCooldownDays: deletionCooldown, HostChat: hostChat, ReceiptProfiles: profiles, ExperimentalExports: *exports, JournalDatabaseURL: os.Getenv("JOBS_IM_JOURNAL_DATABASE_URL"), WebDir: *webDir, DatabaseURL: os.Getenv("JOBS_IM_DATABASE_URL"), StateDir: *state, Name: os.Getenv("JOBS_IM_NAME"), PublicURL: public, LocalTestRegistration: shortRegistration, DeploymentMode: *deploymentMode, RoleURLs: urls})
 	if e != nil {
 		return e
 	}
 	cfg.NATSURL = os.Getenv("JOBS_IM_NATS_URL")
 	cfg.NATSTokenFile = os.Getenv("JOBS_IM_NATS_TOKEN_FILE")
+	if *role == "all" || *role == "conversation" {
+		if e = jobsim.ConfigureRTC(&cfg, os.Getenv("JOBS_IM_RTC_ICE_URLS"), os.Getenv("JOBS_IM_RTC_TURN_SECRET_FILE")); e != nil {
+			return e
+		}
+	}
 	if *debugResetCode != "" && (!shortRegistration || *role != "all" || *state == "" || *hostChatDebug || cfg.HostChat != nil) {
 		return fmt.Errorf("debug data reset requires a direct private TLS test endpoint with explicit state and all roles")
 	}
 	if e = jobsim.ConfigureDebugDataReset(&cfg, *debugResetCode); e != nil {
 		return e
 	}
-	if public == "https://"+*addr {
-		cfg.LANConnectionFile = os.Getenv("JOBS_IM_LAN_CONNECTION_FILE")
+	if handoff := os.Getenv("JOBS_IM_LAN_CONNECTION_FILE"); handoff != "" {
+		listenerOrigin := "https://" + *addr
+		quickTunnel := public == "https://"+origin.Hostname() && strings.HasSuffix(origin.Hostname(), ".trycloudflare.com")
+		if public == listenerOrigin || quickTunnel {
+			cfg.LANConnectionFile = handoff
+			cfg.LANConnectionOrigin = listenerOrigin
+		}
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -159,6 +231,9 @@ func run() error {
 		}
 		jobsim.BindDebugDataResetRole(app)
 		apps = append(apps, app)
+		if e = app.EnforceDeploymentAdminMode(ctx); e != nil {
+			return e
+		}
 		if r == "gateway" {
 			if e = jobsim.ResumeDebugDataReset(ctx, app); e != nil {
 				return e
@@ -191,8 +266,11 @@ func run() error {
 		}(srv, listener, r == "gateway")
 	}
 	for _, app := range apps {
-		if os.Getenv("JOBS_IM_NGROK_CA_SHARE") == "1" {
-			app.StartLANCertificateSharing(ctx)
+		switch os.Getenv("JOBS_IM_NGROK_CA_SHARE") {
+		case "1":
+			app.StartLANCertificateSharing(ctx, false)
+		case "on-demand":
+			app.StartLANCertificateSharing(ctx, true)
 		}
 		app.StartSyncWorkers(ctx)
 		app.StartReceiptDeliveryWorkers(ctx)
@@ -202,6 +280,7 @@ func run() error {
 		app.StartMigrationWorkers(ctx)
 		app.StartMigrationOwnerWorkers(ctx)
 		app.StartPersonalExportOwnerWorkers(ctx)
+		app.StartWebsiteContactCleanup(ctx)
 		if app.Role == "sync" {
 			app.StartSelfDraftWorkers(ctx)
 		}

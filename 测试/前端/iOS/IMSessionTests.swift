@@ -5,18 +5,43 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import ImageIO
 import UIKit
-import UniformTypeIdentifiers
 import XCTest
-
-import JobsByUIKit
-import JobsIMCore
-import JobsIMTransport
-@testable import JobsIM
+import ImageIO
+import UniformTypeIdentifiers
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
+import JobsByUIKit       // UIKit 控件与配置封装
+import JobsIMTransport   // 即时通讯请求与实例信任
+import JobsAvatarHistory // 头像历史组件
 
 @MainActor
 final class IMSessionTests: XCTestCase {
+    func testExpandedAvatarCapsVerticalPullAtTheSafeArea() {
+        let header = JobsAvatarHistoryHeader()
+        let table = UITableView(frame: CGRect(x: 0, y: 0, width: 320, height: 640),
+                                style: .plain)
+        table.contentInset.top = 24
+        header.attach(to: table)
+        header.setContent(currentID: "current",
+                          historyIDs: ["older"])
+        let top = -table.adjustedContentInset.top
+        table.contentOffset.y = top - 140
+        header.updateScroll(table)
+        header.endPull(in: table)
+        XCTAssertTrue(header.isExpanded)
+        XCTAssertEqual(table.contentOffset.y, top, accuracy: 0.01)
+
+        table.contentOffset.y = top - 170
+        header.updateScroll(table)
+        XCTAssertEqual(table.contentOffset.y, top, accuracy: 0.01)
+
+        table.contentOffset.y = top + 40
+        header.updateScroll(table)
+        XCTAssertEqual(table.contentOffset.y, top + 40, accuracy: 0.01)
+        header.resetExpansion()
+    }
+
     func testRetiredDemoConnectionRestoresPreviousServerWithoutSigningIn() throws {
         let suite = "retired-demo-test." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -120,6 +145,58 @@ final class IMSessionTests: XCTestCase {
         XCTAssertEqual(IMChatPhotoSelection.preferredType([UTType.quickTimeMovie.identifier]), .quickTimeMovie)
     }
 
+    func testChatVideoSelectionStagesFilesAboveTheLegacyLimit() throws {
+        let source = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathExtension("mov")
+        defer { try? FileManager.default.removeItem(at: source) }
+        let size: UInt64 = 72 * 1024 * 1024
+        try Data().write(to: source)
+        let file = try FileHandle(forWritingTo: source)
+        try file.truncate(atOffset: size)
+        try file.close()
+        let result = try IMChatPhotoSelection.stage(source,
+                                                     type: .quickTimeMovie,
+                                                     suggestedName: "album")
+        defer { try? FileManager.default.removeItem(at: result.directory) }
+        XCTAssertEqual(result.messageType, "video")
+        XCTAssertEqual(result.file.lastPathComponent, "album.mov")
+        XCTAssertEqual(try result.file.resourceValues(forKeys: [.fileSizeKey]).fileSize, Int(size))
+    }
+
+    func testPendingVideoShowsOnlyItsProgressOrInterruptedBadge() throws {
+        let cell = IMMessageCell(style: .default,
+                                 reuseIdentifier: nil)
+        func descendant(_ identifier: String,
+                        parent: UIView) -> UIView? {
+            if parent.accessibilityIdentifier == identifier {
+                return parent
+            }
+            return parent.subviews.lazy.compactMap { descendant(identifier,
+                                                                 parent: $0) }.first
+        }
+        let control = try XCTUnwrap(descendant("message.video.upload",
+                                                parent: cell) as? UIButton)
+        let badge = try XCTUnwrap(descendant("message.video.interrupted",
+                                              parent: cell))
+        let play = try XCTUnwrap(descendant("message.video.play",
+                                             parent: cell))
+        cell.showVideoUpload(.uploading(0.37))
+        XCTAssertFalse(control.isHidden)
+        XCTAssertTrue(badge.isHidden)
+        XCTAssertTrue(play.isHidden)
+        XCTAssertEqual(control.currentTitle, "37%")
+        let pauseLabel = control.accessibilityLabel
+        cell.showVideoUpload(.paused(0.37))
+        XCTAssertNotEqual(control.accessibilityLabel, pauseLabel)
+        XCTAssertEqual(control.accessibilityValue, "37%")
+        cell.showVideoUpload(.interrupted)
+        XCTAssertTrue(control.isHidden)
+        XCTAssertFalse(badge.isHidden)
+        XCTAssertTrue(play.isHidden)
+        cell.prepareForReuse()
+        XCTAssertTrue(badge.isHidden)
+    }
+
     func testChatMediaBubbleKeepsControlsAndPlainFileName() {
         func views(_ view: UIView) -> [UIView] {
             return view.isHidden ? [] : [view] + view.subviews.flatMap(views)
@@ -186,6 +263,25 @@ final class IMSessionTests: XCTestCase {
         XCTAssertNil(IMAvatarService.rebaseUnreservedUpload(
             operation.setting("expectedAvatarURL", .null), onto: concurrentEdit
         ))
+    }
+
+    func testAvatarCancellationStopsOnlyItsOwnTransferAndDiscardsStagingOnce() {
+        let transfer = IMAvatarService.Transfer()
+        let other = IMAvatarService.Transfer()
+        let file = Progress(totalUnitCount: 100)
+        transfer.fileLoad = file
+        transfer.encoding = Task {}
+        transfer.upload = Task {}
+        var discarded = 0
+        transfer.discardStaged = { discarded += 1 }
+        transfer.cancel()
+        transfer.cancel()
+        XCTAssertTrue(transfer.cancelled)
+        XCTAssertTrue(file.isCancelled)
+        XCTAssertEqual(transfer.encoding?.isCancelled, true)
+        XCTAssertEqual(transfer.upload?.isCancelled, true)
+        XCTAssertEqual(discarded, 1)
+        XCTAssertFalse(other.cancelled)
     }
 
     func testVideoUploadIndicatorShowsProgressAndResetsAtCompletion() {

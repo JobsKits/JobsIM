@@ -5,17 +5,19 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
-import GKNavigationBarSwift
-import JobsByUIKit
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import GKNavigationBarSwift  // 自定义导航栏与页面转场
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMConversationsVC: IMListVC {
     private var invitationPolling: Task<Void, Never>?
-    private lazy var connectionNote = IMUI.label("", style: .caption1, color: IMUI.secondary)
+    private lazy var connectionNote = IMUI.label("",
+                                                 style: .caption1,
+                                                 color: IMUI.secondary)
         .byNumberOfLines(1)
         .byAccessibilityIdentifier("messages.connectionStatus")
         .byHidden(true)
@@ -30,13 +32,14 @@ final class IMConversationsVC: IMListVC {
     private lazy var connectionSubtitle = IMUI.stack(spacing: 0)
         .byAddArrangedSubviews([connectionNote.byTextAlignment(.center), connectionRetry])
         .byHidden(true)
-    private lazy var messagesNavigationTitle = IMRootVC.makeNavigationTitle(
-        screenTitle, symbol: IMRootVC.messagesSymbol)
+    private lazy var messagesNavigationTitle = IMRootVC.makeNavigationTitle(screenTitle,
+                                                                            symbol: IMRootVC.messagesSymbol)
     private lazy var invitationInboxButton = IMUI.button(IMStrings.text("groupInvitationInbox")) { [weak self] in
         self?.showInvitations()
     }
         .byImage(UIImage.make(symbol: "envelope"))
-        .byImagePlacement(.leading, padding: 8)
+        .byImagePlacement(.leading,
+                          padding: 8)
         .byTintColor(IMUI.green)
         .byAccessibilityIdentifier("messages.groupInvitations")
         .byHidden(true)
@@ -47,13 +50,16 @@ final class IMConversationsVC: IMListVC {
         item.accessibilityIdentifier = "messages.batchEdit"
         return item
     }()
-    private lazy var doneItem = batchActionItem(title: "done", identifier: "messages.batchDone",
-                                               background: IMUI.selection, foreground: IMUI.foreground) { [weak self] in
+    private lazy var doneItem = batchActionItem(title: "done",
+                                                identifier: "messages.batchDone",
+                                                background: IMUI.selection,
+                                                foreground: IMUI.foreground) { [weak self] in
         self?.setBatchEditing(false)
     }
-    private lazy var deleteItem = batchActionItem(title: "deleteAction", identifier: "messages.batchDelete",
-                                                 background: UIColor.make(hex: 0xA62B40),
-                                                 foreground: .white) { [weak self] in
+    private lazy var deleteItem = batchActionItem(title: "deleteAction",
+                                                  identifier: "messages.batchDelete",
+                                                  background: IMUI.conversationDeleteFill,
+                                                  foreground: .white) { [weak self] in
         self?.confirmBatchConversationDeletion()
     }
 
@@ -69,13 +75,15 @@ final class IMConversationsVC: IMListVC {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        IMRootVC.installNavigationTitle(messagesNavigationTitle, on: self)
+        IMRootVC.installNavigationTitle(messagesNavigationTitle,
+                                        on: self)
         connectionRetry.snp.makeConstraints { make in
             make.height.greaterThanOrEqualTo(44).priority(999)
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(updateConnectionStatus),
-                                               name: IMSyncCoordinator.connectionStatusDidChange,
-                                               object: nil)
+        onNotification(IMSyncCoordinator.connectionStatusDidChange.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.updateConnectionStatus()
+        }
         updateConnectionStatus()
     }
 
@@ -98,10 +106,19 @@ final class IMConversationsVC: IMListVC {
         (right?.customView?.subviews.first as? UIButton)?.byTitleColor(.white)
     }
 
-    private func batchActionItem(title: String, identifier: String, background: UIColor, foreground: UIColor,
-                                 action: @escaping () -> Void) -> UIBarButtonItem {
-        let button = IMUI.button(IMStrings.text(title), action: action)
-            .byContentInsets(NSDirectionalEdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
+    private func batchActionItem(
+        title: String,
+        identifier: String,
+        background: UIColor,
+        foreground: UIColor,
+        action: @escaping () -> Void
+    ) -> UIBarButtonItem {
+        let button = IMUI.button(IMStrings.text(title),
+                                 action: action)
+            .byContentInsets(NSDirectionalEdgeInsets(top: 0,
+                                                     leading: 10,
+                                                     bottom: 0,
+                                                     trailing: 10))
             .byBackgroundColor(background)
             .byTitleColor(foreground)
             .byAccessibilityIdentifier(identifier)
@@ -111,7 +128,8 @@ final class IMConversationsVC: IMListVC {
         }
         wrapper.snp.makeConstraints { make in
             make.height.equalTo(44)
-            make.width.equalTo(max(44, button.intrinsicContentSize.width))
+            make.width.equalTo(max(44,
+                                   button.intrinsicContentSize.width))
         }
         let item = UIBarButtonItem.make(customView: wrapper)
         if #available(iOS 26, *) {
@@ -120,13 +138,14 @@ final class IMConversationsVC: IMListVC {
         return item
     }
 
-    @objc private func updateConnectionStatus() {
+    private func updateConnectionStatus() {
         // Demo has no transport and keeps the normal single-line navigation title.
         renderConnectionStatus(session.demo ? .connected : IMSyncCoordinator.shared.connectionStatus)
     }
 
     func renderConnectionStatus(_ status: IMSyncCoordinator.ConnectionStatus) {
-        connectionNote.byText(IMStrings.text("chatConnecting")).byHidden(status != .connecting)
+        connectionNote.byText(IMStrings.text("chatConnecting"))
+            .byHidden(status != .connecting)
         connectionRetry.byHidden(status != .failed)
         connectionSubtitle.byHidden(status == .connected)
     }

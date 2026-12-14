@@ -5,16 +5,15 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import AVFoundation
-import CryptoKit
-import JobsContactIndex
-import JobsIMCore
-import JobsIMStorage
-import JobsIMTransport
 import UIKit
 import XCTest
-
-@testable import JobsIM
+import CryptoKit
+import AVFoundation
+@testable import JobsIM    // JobsIM 应用测试入口
+import JobsIMCore          // 即时通讯基础模型与协议
+import JobsIMStorage       // 即时通讯本地存储
+import JobsIMTransport     // 即时通讯请求与实例信任
+import JobsAvatarInitials  // 头像缩写与配色
 
 @MainActor
 final class IMCompletionTests: XCTestCase {
@@ -297,15 +296,80 @@ final class IMCompletionTests: XCTestCase {
         let label = try XCTUnwrap(view.subviews.compactMap { $0 as? UILabel }.first)
         XCTAssertEqual(label.text, "陈")
         XCTAssertEqual(label.textColor, UIColor.white)
-        XCTAssertEqual(imageView.backgroundColor, JobsContactIndexView.avatarBackgroundColor(for: "jobsgo"))
-        XCTAssertEqual(JobsContactIndexView.avatarPaletteIndex(for: "É"),
-                       JobsContactIndexView.avatarPaletteIndex(for: "é"))
+        XCTAssertEqual(imageView.backgroundColor, JobsAvatarInitials.backgroundColor(for: "jobsgo"))
+        XCTAssertEqual(JobsAvatarInitials.paletteIndex(for: "É"), JobsAvatarInitials.paletteIndex(for: "é"))
         XCTAssertEqual(Set(["Alice Lin", "Benjamin Wu", "陈羽", "👩🏽‍💻 Studio", "123 Studio"]
-            .map { JobsContactIndexView.avatarPaletteIndex(for: $0) }).count > 2, true)
+            .map { JobsAvatarInitials.paletteIndex(for: $0) }).count > 2, true)
 
         view.show(.null)
         XCTAssertTrue(label.isHidden)
         XCTAssertEqual(imageView.backgroundColor, UIColor.clear)
+    }
+
+    func testContactIndexAccessibilitySkipsUnavailableSectionsWithoutWrapping() {
+        var selections: [Int] = []
+        let index = IMContactSectionIndex.make(keys: ["🌟", "A", "B", "#"]) { selection in
+            selections.append(selection)
+        }
+        index.updateAvailable(IndexSet([1, 3]))
+
+        index.accessibilityIncrement()
+        XCTAssertEqual(index.accessibilityValue, "A")
+        index.accessibilityIncrement()
+        index.accessibilityIncrement()
+        XCTAssertEqual(index.accessibilityValue, "#")
+        index.accessibilityDecrement()
+        index.accessibilityDecrement()
+        XCTAssertEqual(index.accessibilityValue, "A")
+        XCTAssertEqual(selections, [1, 3, 1])
+
+        index.updateAvailable(IndexSet(integer: 3))
+        XCTAssertNil(index.accessibilityValue)
+        index.accessibilityDecrement()
+        XCTAssertEqual(index.accessibilityValue, "#")
+        XCTAssertEqual(selections, [1, 3, 1, 3])
+    }
+
+    func testReturnToAppOnlyAppearsOnLoginWithLeadingIcon() throws {
+        func button(in root: UIView, named identifier: String) -> UIButton? {
+            if root.accessibilityIdentifier == identifier {
+                return root as? UIButton
+            }
+            return root.subviews.lazy.compactMap { button(in: $0, named: identifier) }.first
+        }
+
+        let controller = IMAuthVC()
+        var returns = 0
+        controller.onReturnToApp = { returns += 1 }
+        controller.loadViewIfNeeded()
+        let returnToApp = try XCTUnwrap(button(in: controller.view, named: "auth.returnToApp"))
+        let primary = try XCTUnwrap(button(in: controller.view, named: "auth.primary"))
+        let switchMode = try XCTUnwrap(button(in: controller.view, named: "auth.modeSwitch"))
+        let recover = try XCTUnwrap(button(in: controller.view, named: "auth.recover"))
+        let form = try XCTUnwrap(primary.superview as? UIStackView)
+        let primaryIndex = try XCTUnwrap(form.arrangedSubviews.firstIndex(of: primary))
+        XCTAssertTrue(form.arrangedSubviews.dropFirst(primaryIndex + 1).first === returnToApp)
+        XCTAssertFalse(returnToApp.isHidden)
+        XCTAssertNotNil(returnToApp.configuration?.image)
+        XCTAssertEqual(returnToApp.configuration?.imagePlacement, .leading)
+
+        switchMode.sendActions(for: .touchUpInside)
+        XCTAssertTrue(returnToApp.isHidden)
+        returnToApp.sendActions(for: .touchUpInside)
+        XCTAssertEqual(returns, 0)
+        switchMode.sendActions(for: .touchUpInside)
+        XCTAssertFalse(returnToApp.isHidden)
+
+        recover.sendActions(for: .touchUpInside)
+        XCTAssertTrue(returnToApp.isHidden)
+        switchMode.sendActions(for: .touchUpInside)
+        XCTAssertFalse(returnToApp.isHidden)
+        returnToApp.sendActions(for: .touchUpInside)
+        XCTAssertEqual(returns, 1)
+
+        let standalone = IMAuthVC()
+        standalone.loadViewIfNeeded()
+        XCTAssertTrue(try XCTUnwrap(button(in: standalone.view, named: "auth.returnToApp")).isHidden)
     }
 
     func testContactSeparatorFollowsDisplayedNameInBothDirections() throws {
@@ -375,6 +439,28 @@ final class IMCompletionTests: XCTestCase {
         XCTAssertFalse(UISwipeActionsConfiguration.makeContactActions([action]).performsFirstActionWithFullSwipe)
     }
 
+    func testServerFailureShowsCertificateTimeoutAndRenewalAsDifferentCauses() {
+        let certificate = IMAPIError(status: 0, code: "TRANSPORT_UNKNOWN", message: "diagnostic",
+                                     transportFailure: .certificate)
+        let timeout = IMAPIError(status: 0, code: "TRANSPORT_UNKNOWN", message: "diagnostic",
+                                 transportFailure: .timeout)
+        let renewal = IMAPIError(status: 0, code: "SAVED_ACCOUNT_REFRESH_UNKNOWN", message: "diagnostic",
+                                 transportFailure: .timeout)
+        XCTAssertNotEqual(IMUI.failureMessage(certificate), IMUI.failureMessage(timeout))
+        XCTAssertTrue(IMUI.failureMessage(renewal).hasPrefix(IMUI.failureMessage(timeout)))
+        XCTAssertNotEqual(IMUI.failureMessage(renewal), IMStrings.text("savedAccountReauthenticationRequired"))
+        XCTAssertFalse(IMUI.failureMessage(certificate).contains("diagnostic"))
+    }
+
+    func testServerDiagnosticsDoNotReplaceLocalizedActionFeedback() {
+        let permission = IMAPIError(status: 403, code: "NOT_A_MEMBER", message: "Internal permission check",
+                                    isServerResponse: true)
+        let unknown = IMAPIError(status: 500, code: "UNRECOGNIZED", message: "Internal diagnostic",
+                                 isServerResponse: true)
+        XCTAssertEqual(IMUI.failureMessage(permission), IMStrings.text("readOnly"))
+        XCTAssertEqual(IMUI.failureMessage(unknown), IMStrings.text("error"))
+    }
+
     func testContactEditorUsesWhiteCancelAndLeftAlignedInputs() throws {
         func descendant(_ view: UIView, identifiedBy identifier: String) -> UIView? {
             if view.accessibilityIdentifier == identifier {
@@ -392,7 +478,7 @@ final class IMCompletionTests: XCTestCase {
             let editor = IMProfileContactEditorVC(kind: kind) { _ in }
             editor.loadViewIfNeeded()
             let cancel = try XCTUnwrap(descendant(editor.view, identifiedBy: "profile.contact.cancel") as? UIButton)
-            XCTAssertEqual(cancel.backgroundColor, .white)
+            XCTAssertEqual(cancel.configuration?.background.backgroundColor ?? cancel.backgroundColor, .white)
 
             if kind == .email {
                 let prefix = try XCTUnwrap(descendant(editor.view, identifiedBy: "profile.contact.emailPrefix") as? UITextField)
@@ -402,7 +488,7 @@ final class IMCompletionTests: XCTestCase {
                 let title = try XCTUnwrap(descendant(editor.view, identifiedBy: "profile.contact.title"))
                 let row = try XCTUnwrap(area.superview as? UIStackView)
                 let column = try XCTUnwrap(title.superview as? UIStackView)
-                XCTAssertEqual(area.backgroundColor, IMUI.selection)
+                XCTAssertEqual(area.configuration?.background.backgroundColor ?? area.backgroundColor, IMUI.selection)
                 XCTAssertTrue(row.arrangedSubviews.first === area)
                 XCTAssertTrue(column.arrangedSubviews.first === title)
                 XCTAssertTrue(column.arrangedSubviews.dropFirst().first === row)
@@ -435,31 +521,49 @@ final class IMCompletionTests: XCTestCase {
 
     func testAvatarReuseClearsOmittedProfilesAndDeniedACL() async throws {
         let api = try IMIntegrationFixture.client()
-        let owner = try await IMIntegrationFixture.register(api)
-        let stranger = try await IMIntegrationFixture.register(api)
+        let descriptor = try await api.request("bootstrap")
+        let serverProfile = UUID().uuidString
+        let ownerID = UUID().uuidString
+        let strangerID = UUID().uuidString
+        let owner = try await IMIntegrationFixture.register(api,
+                                                            requestID: ownerID)
+        let stranger = try await IMIntegrationFixture.register(api,
+                                                               requestID: strangerID)
+        let ownerPair = try IMCredentialPair(response: owner,
+                                             profile: serverProfile,
+                                             deploymentID: descriptor["deploymentId"].text,
+                                             requestID: ownerID)
+        let strangerPair = try IMCredentialPair(response: stranger,
+                                                profile: serverProfile,
+                                                deploymentID: descriptor["deploymentId"].text,
+                                                requestID: strangerID)
         let source = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Avatar", withExtension: "data"))
         _ = try await api.upload(
             source, mimeType: "image/png", token: owner["token"].text, path: "me/avatar",
             form: ["requestId": UUID().uuidString, "expectedVersion": "1"])
         let profile = try await api.request("me", token: owner["token"].text)
         let session = IMSession.shared
-        let original = (
-            session.profile, session.user, session.token, session.demo, session.api, session.deployment
-        )
-        session.profile = UUID().uuidString
-        session.user = owner["user"]
-        session.token = owner["token"].text
+        let original = (profile: session.profile, user: session.user, token: session.token,
+                        demo: session.demo, api: session.api, deployment: session.deployment,
+                        epoch: session.restoreEpoch, pair: session.credentialPair)
+        defer {
+            session.profile = original.profile
+            session.token = original.token
+            session.demo = original.demo
+            session.api = original.api
+            session.deployment = original.deployment
+            session.restoreEpoch = original.epoch
+            session.credentialPair = original.pair
+            session.user = original.user
+        }
+        session.profile = serverProfile
         session.demo = false
         session.api = api
-        session.deployment = try await api.request("bootstrap")["deploymentId"].text
-        defer {
-            session.profile = original.0
-            session.user = original.1
-            session.token = original.2
-            session.demo = original.3
-            session.api = original.4
-            session.deployment = original.5
-        }
+        session.deployment = ownerPair.deploymentID
+        session.restoreEpoch = ownerPair.restoreEpoch
+        session.credentialPair = ownerPair
+        session.token = ownerPair.accessToken
+        session.user = profile
         XCTAssertNotNil(UIImage.make(named: "Logo"))
         let view = IMAvatarView.make()
         view.show(profile)
@@ -470,11 +574,27 @@ final class IMCompletionTests: XCTestCase {
         view.show(.null)
         XCTAssertEqual(view.accessibilityIdentifier, "avatar.fallback")
         view.show(profile)
-        session.profile = UUID().uuidString
+        session.credentialPair = strangerPair
+        session.token = strangerPair.accessToken
+        session.user = stranger["user"]
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(view.accessibilityIdentifier, "avatar.fallback")
-        session.user = stranger["user"]
-        session.token = stranger["token"].text
+        let thumbnail = try XCTUnwrap(URL(string: profile["avatarThumbnailURL"].text))
+        XCTAssertNotNil(UUID(uuidString: thumbnail.lastPathComponent))
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            try? FileManager.default.removeItem(at: destination)
+        }
+        do {
+            _ = try await api.download(thumbnail.lastPathComponent,
+                                       to: destination,
+                                       token: strangerPair.accessToken,
+                                       collection: "avatars")
+            XCTFail("Unrelated accounts must be denied access to the owner's avatar")
+        } catch let denial as IMAPIError {
+            XCTAssertEqual(denial.status, 403)
+            XCTAssertEqual(denial.code, "AVATAR_FORBIDDEN")
+        }
         let denied = await IMAvatarLoader.image(
             profile["avatarThumbnailURL"].text, namespace: session.namespace)
         XCTAssertNil(denied)

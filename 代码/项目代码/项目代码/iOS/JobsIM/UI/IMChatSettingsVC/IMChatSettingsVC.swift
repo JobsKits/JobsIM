@@ -5,11 +5,11 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit       // 自动布局约束
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMChatSettingsVC: IMBaseVC {
@@ -35,7 +35,9 @@ final class IMChatSettingsVC: IMBaseVC {
     private lazy var remove = IMUI.button(IMStrings.text("removeContact")) { [weak self] in
         self?.removeContact()
     }
-    private lazy var profile = IMUI.button(user.firstText("displayName", "username", "id")) { [weak self] in
+    private lazy var profile = IMUI.button(user.firstText("displayName",
+                                                          "username",
+                                                          "id")) { [weak self] in
         guard let self, self.session.namespace == self.boundNamespace else {
             return
         }
@@ -45,9 +47,10 @@ final class IMChatSettingsVC: IMBaseVC {
         guard let self, self.session.namespace == self.boundNamespace else {
             return
         }
-        self.byIMPush(IMReportComposerVC(
-                targetType: "user", targetID: self.user["id"].text, targetUserID: self.user["id"].text,
-                conversationID: self.conversationID))
+        self.byIMPush(IMReportComposerVC(targetType: "user",
+                                         targetID: self.user["id"].text,
+                                         targetUserID: self.user["id"].text,
+                                         conversationID: self.conversationID))
     }
     private lazy var reload = IMUI.button(IMStrings.text("reload")) { [weak self] in
         self?.reloadRelationship()
@@ -59,11 +62,16 @@ final class IMChatSettingsVC: IMBaseVC {
         self.recoverDrafts?()
     }
 
-    init(user: IMJSON, conversationID: String, recoverDrafts: (() -> Void)? = nil) {
+    init(
+        user: IMJSON,
+        conversationID: String,
+        recoverDrafts: (() -> Void)? = nil
+    ) {
         self.user = user
         self.conversationID = conversationID
         self.recoverDrafts = recoverDrafts
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         hidesBottomBarWhenPushed = true
     }
     required init?(coder: NSCoder) {
@@ -137,7 +145,8 @@ final class IMChatSettingsVC: IMBaseVC {
             guard let self, self.session.namespace == self.boundNamespace else {
                 return
             }
-            try await IMContactService().perform(kind, userID: self.user["id"].text)
+            try await IMContactService().perform(kind,
+                                                 userID: self.user["id"].text)
             self.reloadRelationship()
         }
     }
@@ -147,10 +156,13 @@ final class IMChatSettingsVC: IMBaseVC {
         }
         do {
             let selected = IMContactLocalStars.ids(session: session).contains(user["id"].text)
-            try IMContactLocalStars.set(!selected, userID: user["id"].text, session: session)
+            try IMContactLocalStars.set(!selected,
+                                        userID: user["id"].text,
+                                        session: session)
             updateButtons()
         } catch {
-            IMUI.alert(self, message: error.localizedDescription)
+            IMUI.alert(self,
+                       message: error.localizedDescription)
         }
     }
     private func removeContact() {
@@ -162,8 +174,11 @@ final class IMChatSettingsVC: IMBaseVC {
                 guard let self, self.session.namespace == self.boundNamespace else {
                     return
                 }
-                try await IMContactService().perform("remove", userID: self.user["id"].text)
-                try IMContactLocalStars.set(false, userID: self.user["id"].text, session: self.session)
+                try await IMContactService().perform("remove",
+                                                     userID: self.user["id"].text)
+                try IMContactLocalStars.set(false,
+                                            userID: self.user["id"].text,
+                                            session: self.session)
                 self.byIMPop()
             }
         }

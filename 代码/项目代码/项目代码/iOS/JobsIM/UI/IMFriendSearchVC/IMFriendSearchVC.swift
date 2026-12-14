@@ -5,19 +5,21 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsIMTransport
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import JobsSwiftSearcher
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsIMTransport       // 即时通讯请求与实例信任
+import JobsSwiftSearcher     // 列表查找与搜索
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
-class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate,
-    UIGestureRecognizerDelegate
-{
+class IMFriendSearchVC: IMBaseVC,
+                        UITableViewDataSource,
+                        UITableViewDelegate,
+                        UITextFieldDelegate,
+                        UIGestureRecognizerDelegate {
     enum Scope {
         case contacts, people
     }
@@ -37,7 +39,8 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
             && (session.demo || boundFamily != nil)
     }
     private lazy var qr = scanFlow.makeButton(identifier: "addFriend.qr")
-    private lazy var addFriendTitle = IMRootVC.makeNavigationTitle(IMStrings.text("addFriend"), symbol: "person.badge.plus")
+    private lazy var addFriendTitle = IMRootVC.makeNavigationTitle(IMStrings.text("addFriend"),
+                                                                   symbol: "person.badge.plus")
     private lazy var search = UISearchTextField.jobsMake { field in
         let placeholder = IMStrings.text("searchPeople")
         field.byBackgroundColor(IMUI.panel)
@@ -49,32 +52,47 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
             .byAutocapitalizationType(.none)
             .byAutocorrectionType(.no)
             .byAccessibilityIdentifier("addFriend.search")
-            .byAddTarget(self, action: #selector(searchTextChanged), for: .editingChanged)
-        IMUI.styleSearch(field, placeholder: placeholder)
+            .byAddAction(for: .editingChanged) { [weak self] _ in
+                self?.searchNow()
+            }
+        IMUI.styleSearch(field,
+                         placeholder: placeholder)
     }
     override var preferredBackTitle: String? { scope == .people ? IMStrings.text("back") : nil }
     override var hidesNavigationSeparator: Bool { scope == .people }
-    private lazy var contactSearch = IMUI.searcher(
-        placeholder: IMStrings.text("searchContacts"),
-        identifier: "contacts.search",
-        onChange: { [weak self] text in self?.updateContactQuery(text) },
-        onSubmit: { [weak self] text in self?.updateContactQuery(text) })
+    private lazy var contactSearch = IMUI.searcher(placeholder: IMStrings.text("searchContacts"),
+                                                   identifier: "contacts.search",
+                                                   onChange: { [weak self] text in self?.updateContactQuery(text) },
+                                                   onSubmit: { [weak self] text in self?.updateContactQuery(text) })
     private var searchControl: UIView {
         scope == .contacts ? contactSearch : search
     }
-    private lazy var table = UITableView.make().byDelegate(self).byDataSource(self)
-        .byRowHeight(UITableView.automaticDimension).byEstimatedRowHeight(90)
-        .byKeyboardDismissMode(.interactive).byBackgroundColor(IMUI.background)
+    private lazy var table = UITableView.make()
+        .byRegisterCellOnID(CellCls: IMConversationCell.self,
+                            ID: "person")
+        .byDelegate(self)
+        .byDataSource(self)
+        .byRowHeight(UITableView.automaticDimension)
+        .byEstimatedRowHeight(90)
+        .byKeyboardDismissMode(.interactive)
+        .byBackgroundColor(IMUI.background)
     private lazy var dismissSearchTap = UITapGestureRecognizer.byConfig { [weak self] (_: UITapGestureRecognizer) in
         self?.view.byEndEditing(true)
-    }.byCancelsTouchesInView(false).byDelegate(self)
+    }
+        .byCancelsTouchesInView(false)
+        .byDelegate(self)
 
-    init(scope: Scope, people: [IMJSON] = [], exactUsername: String? = nil) {
+    init(
+        scope: Scope,
+        people: [IMJSON] = [],
+        exactUsername: String? = nil
+    ) {
         self.scope = scope
         self.people = people
         self.exactUsername = exactUsername
         self.results = scope == .contacts ? people : []
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         hidesBottomBarWhenPushed = true
     }
     required init?(coder: NSCoder) {
@@ -87,7 +105,8 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
         }
         super.viewDidLoad()
         if scope == .people {
-            IMRootVC.installNavigationTitle(addFriendTitle, on: self)
+            IMRootVC.installNavigationTitle(addFriendTitle,
+                                            on: self)
             if let exactUsername {
                 search.text = "@" + exactUsername
             }
@@ -103,7 +122,6 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
             make.top.equalTo(self.searchControl.snp.bottom).offset(self.scope == .contacts ? 0 : 6)
             make.leading.trailing.bottom.equalToSuperview()
         }
-        table.register(IMConversationCell.self, forCellReuseIdentifier: "person")
         view.jobs_addGestureRetView(dismissSearchTap)
         if scope == .contacts {
             table.byEmptyButtonProvider { [weak self] in
@@ -117,7 +135,8 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
                 IMUI.defaultListEmptyButton {
                     self?.searchNow()
                 }
-            }.byReloadEmptyViewAuto(animated: false)
+            }
+                .byReloadEmptyViewAuto(animated: false)
         }
     }
     override func viewDidAppear(_ animated: Bool) {
@@ -149,28 +168,32 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
             return
         }
         if hasCurrentContactSession {
-            let current = (try? session.store.list("contacts", namespace: boundNamespace)) ?? []
-            let previous = Dictionary(people.map { ($0["id"].text, $0) }, uniquingKeysWith: { first, _ in first })
+            let current = (try? session.store.list("contacts",
+                                                   namespace: boundNamespace)) ?? []
+            let previous = Dictionary(people.map { ($0["id"].text, $0) },
+                                      uniquingKeysWith: { first, _ in first })
             people = current.map { contact in
                 guard let cached = previous[contact["id"].text] else {
                     return contact
                 }
                 // The authority projection owns row membership. Keep hydrated names when its rows only contain IDs.
                 return contact
-                    .setting("displayName", contact["displayName"] == .null ? cached["displayName"] : contact["displayName"])
-                    .setting("username", contact["username"] == .null ? cached["username"] : contact["username"])
+                    .setting("displayName",
+                             contact["displayName"] == .null ? cached["displayName"] : contact["displayName"])
+                    .setting("username",
+                             contact["username"] == .null ? cached["username"] : contact["username"])
             }
         } else {
             people = []
         }
         searchNow()
     }
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive touch: UITouch
+    ) -> Bool {
         let insideSearch = touch.view?.isDescendant(of: searchControl) ?? false
         return !insideSearch && (scope == .contacts || search.isFirstResponder)
-    }
-    @objc private func searchTextChanged() {
-        searchNow()
     }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         view.byEndEditing(true)
@@ -204,10 +227,14 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
             let own = session.displayedUser
             let users = own["id"].text.isEmpty ? people : [own] + people.filter { $0["id"] != own["id"] }
             let matches = users.filter {
-                let name = $0.firstText("displayName", "title", "username")
+                let name = $0.firstText("displayName",
+                                        "title",
+                                        "username")
                 let username = $0["username"].text
-                return contactQuery.isEmpty || IMUI.match(contactQuery, in: name) != nil
-                    || (!username.isEmpty && IMUI.match(contactQuery, in: "@" + username) != nil)
+                return contactQuery.isEmpty || IMUI.match(contactQuery,
+                                                          in: name) != nil
+                    || (!username.isEmpty && IMUI.match(contactQuery,
+                                                        in: "@" + username) != nil)
             }
             displayResults(matches)
             return
@@ -229,14 +256,17 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
                 let exact = self.exactUsername != nil && query == "@" + (self.exactUsername ?? "")
                 let encoded = lookup.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
                 if self.session.demo {
-                    let known = (try? self.session.store.list("contacts", namespace: original)) ?? []
+                    let known = (try? self.session.store.list("contacts",
+                                                              namespace: original)) ?? []
                     rows = known.filter {
                         exact ? $0["username"].text == lookup
-                            : IMUI.match(lookup, in: $0["username"].text) != nil
+                            : IMUI.match(lookup,
+                                         in: $0["username"].text) != nil
                     }
                 } else {
                     let mode = exact ? "&exact=true" : "&match=contains"
-                    let response = try? await self.session.action("users?q=" + encoded + mode, method: "GET")
+                    let response = try? await self.session.action("users?q=" + encoded + mode,
+                                                                  method: "GET")
                     rows = response?["items"].list ?? []
                 }
             }
@@ -254,22 +284,36 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
             table.byReloadEmptyViewAuto()
         }
     }
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         results.count
     }
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let cell =
-            tableView.dequeueReusableCell(withIdentifier: "person", for: indexPath) as! IMConversationCell
+            tableView.dequeueReusableCell(withIdentifier: "person",
+                                          for: indexPath) as! IMConversationCell
         let profile = results[indexPath.row]
         let username = profile["username"].text
-        let display = username.isEmpty ? profile : profile.setting("lastMessage", .string("@" + username))
-        cell.configure(display, matching: scope == .contacts ? contactQuery : IMUI.searchQuery(search.text))
+        let display = username.isEmpty ? profile : profile.setting("lastMessage",
+                                                                   .string("@" + username))
+        cell.configure(display,
+                       matching: scope == .contacts ? contactQuery : IMUI.searchQuery(search.text))
         // Keep the profile labels laid out by IMConversationCell when applying the theme.
-        cell.byIMThemeBackground(normal: IMUI.background, selected: IMUI.selection)
+        cell.byIMThemeBackground(normal: IMUI.background,
+                                 selected: IMUI.selection)
         return cell
     }
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         guard session.namespace == boundNamespace, results.indices.contains(indexPath.row) else {
             return
         }
@@ -279,7 +323,8 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
             return
         }
         if scope == .people && person["usernameSearchAllowed"] == .bool(false) {
-            IMUI.alert(self, message: IMStrings.text("usernameSearchDeclined"))
+            IMUI.alert(self,
+                       message: IMStrings.text("usernameSearchDeclined"))
             return
         }
         if scope == .contacts {
@@ -312,7 +357,8 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
                 return
             }
             do {
-                let conversation = try await self.session.directConversation(user: person, viaUsername: true)
+                let conversation = try await self.session.directConversation(user: person,
+                                                                             viaUsername: true)
                 guard self.session.namespace == self.boundNamespace else {
                     return
                 }
@@ -326,7 +372,8 @@ class IMFriendSearchVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UI
                 guard self.session.namespace == self.boundNamespace else {
                     return
                 }
-                IMUI.alert(self, message: IMProfileDiscoveryService.localizedFailure(error))
+                IMUI.alert(self,
+                           message: IMProfileDiscoveryService.localizedFailure(error))
             }
         }
     }

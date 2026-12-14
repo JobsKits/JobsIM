@@ -5,27 +5,35 @@
 //  Created by Jobs on 2026年11月28日，星期六.
 //
 
-import JobsByUIKit
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit       // 自动布局约束
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 struct IMCollapsibleHeader {
-    private static let insets = NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)
+    private static let insets = NSDirectionalEdgeInsets(top: 6,
+                                                        leading: 16,
+                                                        bottom: 6,
+                                                        trailing: 16)
     private static let spacing: CGFloat = 8
     private static let iconSize: CGFloat = 22
     static let titleStyle: UIFont.TextStyle = .headline
-    private static let expandedColor = UIColor.make(light: 0x28745F, dark: 0x79D5B8)
-    private static let collapsedColor = UIColor.make(light: 0x4E5B53, dark: 0x94A198)
     let button: UIButton
     private let label: UILabel
     private let chevron: UIImageView
     private let leadingIcon: UIImageView?
     private let expandedTint: UIColor
 
-    private init(title: String, identifier: String, expanded: Bool, color: UIColor,
-                 symbol: String?, leadingInset: CGFloat, action: @escaping () -> Void) {
+    private init(
+        title: String,
+        identifier: String,
+        expanded: Bool,
+        color: UIColor,
+        symbol: String?,
+        leadingInset: CGFloat,
+        action: @escaping () -> Void
+    ) {
         expandedTint = color
         button = UIButton.sys()
             .byAccessibilityLabel(title)
@@ -34,13 +42,16 @@ struct IMCollapsibleHeader {
                 action()
             }
         chevron = UIImageView.jobsMake { $0.byContentMode(.center) }
-        label = IMUI.label(title, style: Self.titleStyle, color: color)
+        label = IMUI.label(title,
+                           style: Self.titleStyle,
+                           color: color)
             .byNumberOfLines(0)
             .byLineBreakMode(.byWordWrapping)
             .byTextAlignment(.natural)
         leadingIcon = symbol.map { symbol in
             UIImageView.jobsMake {
-                $0.byImage(symbol.sysImg(pointSize: 17, weight: .medium))
+                $0.byImage(symbol.sysImg(pointSize: 17,
+                                         weight: .medium))
                     .byContentMode(.center)
             }
         }
@@ -68,17 +79,26 @@ struct IMCollapsibleHeader {
         setExpanded(expanded)
     }
 
-    static func make(title: String, identifier: String, expanded: Bool, color: UIColor? = nil,
-                     symbol: String? = nil, leadingInset: CGFloat? = nil,
-                     action: @escaping () -> Void) -> IMCollapsibleHeader {
-        return IMCollapsibleHeader(title: title, identifier: identifier, expanded: expanded,
-                                   color: color ?? expandedColor, symbol: symbol,
+    static func make(
+        title: String,
+        identifier: String,
+        expanded: Bool,
+        color: UIColor? = nil,
+        symbol: String? = nil,
+        leadingInset: CGFloat? = nil,
+        action: @escaping () -> Void
+    ) -> IMCollapsibleHeader {
+        return IMCollapsibleHeader(title: title,
+                                   identifier: identifier,
+                                   expanded: expanded,
+                                   color: color ?? IMUI.expandedHeader,
+                                   symbol: symbol,
                                    leadingInset: leadingInset ?? Self.insets.leading,
                                    action: action)
     }
 
     static func tint(expanded: Bool) -> UIColor {
-        return expanded ? expandedColor : collapsedColor
+        return expanded ? IMUI.expandedHeader : IMUI.collapsedHeader
     }
 
     func setTitle(_ title: String) {
@@ -87,26 +107,36 @@ struct IMCollapsibleHeader {
     }
 
     func setExpanded(_ expanded: Bool) {
-        let tint = expanded ? expandedTint : Self.collapsedColor
+        let tint = expanded ? expandedTint : IMUI.collapsedHeader
         label.byTextColor(tint)
         leadingIcon?.byTintColor(tint)
-        chevron.byImage((expanded ? "chevron.up" : "chevron.down").sysImg(pointSize: 13, weight: .semibold))
+        chevron.byImage((expanded ? "chevron.up" : "chevron.down").sysImg(pointSize: 13,
+                                                                          weight: .semibold))
             .byTintColor(tint)
         button.accessibilityValue = IMStrings.text(expanded ? "settingsExpanded" : "settingsCollapsed")
     }
 
-    static func height(title: String, width: CGFloat, symbol: String? = nil, leadingInset: CGFloat? = nil) -> CGFloat {
+    static func height(
+        title: String,
+        width: CGFloat,
+        symbol: String? = nil,
+        leadingInset: CGFloat? = nil
+    ) -> CGFloat {
         let font = IMUI.font(titleStyle)
         let verticalPadding = insets.top + insets.bottom
         let leadingIconWidth = symbol == nil ? CGFloat.zero : iconSize + spacing
         let titleWidth = width - (leadingInset ?? insets.leading) - insets.trailing - spacing - iconSize - leadingIconWidth
         guard titleWidth > 0 else {
-            return max(44, ceil(font.lineHeight + verticalPadding))
+            return max(44,
+                       ceil(font.lineHeight + verticalPadding))
         }
-        let titleHeight = (title as NSString).boundingRect(
-            with: CGSize(width: titleWidth, height: .greatestFiniteMagnitude),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [.font: font], context: nil).height
-        return max(44, ceil(max(titleHeight, iconSize) + verticalPadding))
+        let titleHeight = (title as NSString).boundingRect(with: CGSize(width: titleWidth,
+                                                                        height: .greatestFiniteMagnitude),
+                                                           options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                                           attributes: [.font: font],
+                                                           context: nil).height
+        return max(44,
+                   ceil(max(titleHeight,
+                            iconSize) + verticalPadding))
     }
 }

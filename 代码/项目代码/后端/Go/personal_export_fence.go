@@ -152,7 +152,8 @@ func personalExportGatewayMode(r *http.Request) string {
 	if path == "/api/me" && method == "PATCH" || strings.HasPrefix(path, "/api/contacts/") || strings.HasPrefix(path, "/api/blocks/") {
 		return "exclusive"
 	}
-	if (method == "DELETE" || method == "PUT") && strings.HasPrefix(path, "/api/me/avatar/history/") {
+	if (method == "DELETE" || method == "PUT") && strings.HasPrefix(path, "/api/me/avatar/history/") ||
+		method == "DELETE" && strings.HasPrefix(path, "/api/me/avatar/operations/") {
 		return "exclusive"
 	}
 	if strings.HasPrefix(path, "/api/conversations") && !strings.HasSuffix(path, "/messages") && !strings.HasSuffix(path, "/message-results") && !strings.HasSuffix(path, "/activity") {

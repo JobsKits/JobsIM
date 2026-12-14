@@ -6,21 +6,20 @@
 //
 
 import UIKit
-
-import JobsSwiftBaseDefines
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
 import PhotosUI
-import SnapKit
 import UniformTypeIdentifiers
+import SnapKit               // 自动布局约束
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
-final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UITextViewDelegate {
+final class IMReportComposerVC: IMBaseVC,
+                                PHPickerViewControllerDelegate,
+                                UITextViewDelegate {
     private static let evidenceLimit = 10
     private static let columns = 3
-    private static let dropBackground = UIColor.make(light: 0xAA2939, dark: 0xAD3841)
-    private static let activeDropBackground = UIColor.make(light: 0x97182C, dark: 0xD02D42)
     private let targetType: String
     private let targetID: String
     private let targetUserID: String?
@@ -37,17 +36,22 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
     private var mediaTiles: [UIButton] = []
     private weak var draggedTile: UIButton?
     private var dragOrigin: CGPoint = .zero
-    private lazy var navigationTitle = IMRootVC.makeNavigationTitle(screenTitle, symbol: "light.beacon.max.fill")
+    private lazy var navigationTitle = IMRootVC.makeNavigationTitle(screenTitle,
+                                                                    symbol: "light.beacon.max.fill")
     private lazy var reasonContainer = UIView.jobsMake { _ in }
     private lazy var reason = UITextView.jobsMake {
         view in
-        view.byFont(IMUI.font(.body)).byTextColor(IMUI.foreground).byBackgroundColor(IMUI.panel)
+        view.byFont(IMUI.font(.body))
+            .byTextColor(IMUI.foreground)
+            .byBackgroundColor(IMUI.panel)
             .byCornerRadius(12)
             .byDelegate(self)
             .byAccessibilityLabel(IMStrings.text("reportReason"))
             .byAccessibilityIdentifier("report.reason")
     }
-    private lazy var placeholder = IMUI.label(IMStrings.text("reportReason"), style: .body, color: IMUI.secondary)
+    private lazy var placeholder = IMUI.label(IMStrings.text("reportReason"),
+                                              style: .body,
+                                              color: IMUI.secondary)
         .byNumberOfLines(0)
         .byUserInteractionEnabled(false)
         .byAccessibilityIdentifier("report.reason.placeholder")
@@ -57,7 +61,8 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
         self?.chooseMessages()
     }
     private lazy var addButton = UIButton.sys()
-        .byImage("plus".sysImg(pointSize: 27, weight: .regular))
+        .byImage("plus".sysImg(pointSize: 27,
+                               weight: .regular))
         .byTintColor(IMUI.secondary)
         .byBackgroundColor(IMUI.panel)
         .byConfiguration { configuration in
@@ -69,10 +74,12 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
         .onTap { [weak self] _ in
             self?.chooseMedia()
         }
-    private lazy var submit = IMUI.button(IMStrings.text("submitReport"), primary: true) { [weak self] in
+    private lazy var submit = IMUI.button(IMStrings.text("submitReport"),
+                                          primary: true) { [weak self] in
         self?.submitReport()
-    }.byImage(makePoliceIcon())
-        .byImagePlacement(.leading, padding: 8)
+    }.byImage(Self.makePoliceIcon())
+        .byImagePlacement(.leading,
+                          padding: 8)
         .byTintColor(JobsCor.white)
         .byAccessibilityIdentifier("report.submit")
     private lazy var stack = IMUI.stack(spacing: 16)
@@ -85,14 +92,15 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
             .byTintColor(JobsCor.white)
             .byContentMode(.scaleAspectFit)
     }
-    private lazy var dropLabel = IMUI.label(IMStrings.text("contactVerificationDragDelete"), style: .subheadline,
-                                           color: JobsCor.white)
+    private lazy var dropLabel = IMUI.label(IMStrings.text("contactVerificationDragDelete"),
+                                            style: .subheadline,
+                                            color: JobsCor.white)
         .byTextAlignment(.center)
         .byNumberOfLines(0)
     private lazy var dropContent = IMUI.stack(spacing: 5).byAlignment(.center)
         .byAddArrangedSubviews([dropIcon, dropLabel])
     private lazy var dropZone = UIView.jobsMake { zone in
-        zone.byBackgroundColor(Self.dropBackground)
+        zone.byBackgroundColor(IMUI.reportDropFill)
             .byHidden(true)
             .byUserInteractionEnabled(false)
             .byAccessibilityIdentifier("report.media.drop")
@@ -106,7 +114,10 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
     }
 
     init(
-        targetType: String, targetID: String, targetUserID: String? = nil, conversationID: String? = nil,
+        targetType: String,
+        targetID: String,
+        targetUserID: String? = nil,
+        conversationID: String? = nil,
         messageIDs: [String] = []
     ) {
         self.targetType = targetType
@@ -115,7 +126,8 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
         self.conversationID = conversationID
         self.messageIDs = Array(messageIDs.prefix(50))
         self.originalNamespace = IMSession.shared.namespace
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         hidesBottomBarWhenPushed = true
     }
     required init?(coder: NSCoder) {
@@ -124,7 +136,8 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
     override func viewDidLoad() {
         screenTitle = IMStrings.text("report")
         super.viewDidLoad()
-        IMRootVC.installNavigationTitle(navigationTitle, on: self)
+        IMRootVC.installNavigationTitle(navigationTitle,
+                                        on: self)
         scroll.byAddTo(content) { [unowned self] make in
             make.top.leading.trailing.equalToSuperview()
             make.bottom.equalTo(view.keyboardLayoutGuide.snp.top)
@@ -132,11 +145,11 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
         stack.byAddArrangedSubviews([
             reasonContainer, grid, messagesButton, submit,
         ])
-        .byAddTo(scroll) {
-            make in
-            make.edges.equalTo(self.scroll.contentLayoutGuide).inset(20)
-            make.width.equalTo(self.scroll.frameLayoutGuide).offset(-40)
-        }
+            .byAddTo(scroll) {
+                make in
+                make.edges.equalTo(self.scroll.contentLayoutGuide).inset(20)
+                make.width.equalTo(self.scroll.frameLayoutGuide).offset(-40)
+            }
         reason.byAddTo(reasonContainer) { make in
             make.edges.equalToSuperview()
             make.height.equalTo(120)
@@ -173,38 +186,47 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
         refreshReason()
     }
 
-    private func makePoliceIcon() -> UIImage {
+    static func makePoliceIcon(pointSize: CGFloat = 23) -> UIImage {
         let symbol = "👮" as NSString
-        let attributes: [NSAttributedString.Key: Any] = [.font: JobsFont.systemFont(ofSize: 23)]
+        let attributes: [NSAttributedString.Key: Any] = [.font: JobsFont.systemFont(ofSize: pointSize)]
         let textSize = symbol.size(withAttributes: attributes)
-        let size = CGSize(width: ceil(textSize.width), height: ceil(textSize.height))
+        let size = CGSize(width: ceil(textSize.width),
+                          height: ceil(textSize.height))
         return UIGraphicsImageRenderer.make(size: size).image { _ in
-            symbol.draw(at: .zero, withAttributes: attributes)
+            symbol.draw(at: .zero,
+                        withAttributes: attributes)
         }.withRenderingMode(.alwaysOriginal)
     }
 
     private func checkDraftContext() throws {
         guard !closing, session.namespace == originalNamespace, session.demo == originalNamespace.demo,
-            try !session.store.accountIsErased(
-                profile: originalNamespace.profile,
-                deployment: originalNamespace.deploymentID, user: originalNamespace.account)
+            try !session.store.accountIsErased(profile: originalNamespace.profile,
+                                               deployment: originalNamespace.deploymentID,
+                                               user: originalNamespace.account)
         else {
             throw IMSession.SessionError.noInstance
         }
     }
 
     private var draftNamespaceRoot: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("JobsIM/ReportDrafts", isDirectory: true)
-            .appendingPathComponent(originalNamespace.key, isDirectory: true)
+        FileManager.default.urls(for: .applicationSupportDirectory,
+                                 in: .userDomainMask)[0]
+            .appendingPathComponent("JobsIM/ReportDrafts",
+                                    isDirectory: true)
+            .appendingPathComponent(originalNamespace.key,
+                                    isDirectory: true)
     }
 
     private func prepareDraftFolder(_ id: String) throws -> URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let support = FileManager.default.urls(for: .applicationSupportDirectory,
+                                               in: .userDomainMask)[0]
         let paths = [
-            support.appendingPathComponent("JobsIM", isDirectory: true),
-            support.appendingPathComponent("JobsIM/ReportDrafts", isDirectory: true), draftNamespaceRoot,
-            draftNamespaceRoot.appendingPathComponent(id, isDirectory: true),
+            support.appendingPathComponent("JobsIM",
+                                           isDirectory: true),
+            support.appendingPathComponent("JobsIM/ReportDrafts",
+                                           isDirectory: true), draftNamespaceRoot,
+            draftNamespaceRoot.appendingPathComponent(id,
+                                                      isDirectory: true),
         ]
         for folder in paths {
             if FileManager.default.fileExists(atPath: folder.path) {
@@ -213,14 +235,19 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
                     throw CocoaError(.fileWriteNoPermission)
                 }
             } else {
-                try FileManager.default.createDirectory(
-                    at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+                try FileManager.default.createDirectory(at: folder,
+                                                        withIntermediateDirectories: false,
+                                                        attributes: [.posixPermissions: 0o700])
             }
         }
         return paths[3]
     }
 
-    func stagePickedEvidence(from url: URL, folderID: String, limit: Int64) throws -> URL {
+    func stagePickedEvidence(
+        from url: URL,
+        folderID: String,
+        limit: Int64
+    ) throws -> URL {
         var copied: URL?
         do {
             try checkDraftContext()
@@ -232,15 +259,18 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
                 throw CocoaError(.fileReadTooLarge)
             }
             try session.store.save([.object(["id": .string(folderID)])],
-                                   collection: "report-draft-files", namespace: originalNamespace)
+                                   collection: "report-draft-files",
+                                   namespace: originalNamespace)
             let folder = try prepareDraftFolder(folderID)
             let destination = folder.appendingPathComponent(url.lastPathComponent)
-            try FileManager.default.copyItem(at: url, to: destination)
+            try FileManager.default.copyItem(at: url,
+                                             to: destination)
             copied = destination
             try FileManager.default.setAttributes([
                 .posixPermissions: 0o600,
                 .protectionKey: FileProtectionType.completeUntilFirstUserAuthentication,
-            ], ofItemAtPath: destination.path)
+            ],
+                                                  ofItemAtPath: destination.path)
             try checkDraftContext()
             return destination
         } catch {
@@ -295,19 +325,25 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
         gridRows.removeAll()
         gridSpacers.removeAll()
         mediaTiles = evidence.enumerated().map { index, item in
-            makeMediaButton(for: item, index: index)
+            makeMediaButton(for: item,
+                            index: index)
         }
         var slots = mediaTiles
         if !submitted && evidence.count < Self.evidenceLimit {
             addButton.byEnabled(canEdit)
-            slots.insert(addButton, at: 0)
+            slots.insert(addButton,
+                         at: 0)
         }
         grid.byHidden(slots.isEmpty)
-        for start in stride(from: 0, to: slots.count, by: Self.columns) {
-            let row = IMUI.stack(spacing: 6).byAxis(.horizontal).byDistribution(.fillEqually)
+        for start in stride(from: 0,
+                            to: slots.count,
+                            by: Self.columns) {
+            let row = IMUI.stack(spacing: 6).byAxis(.horizontal)
+                .byDistribution(.fillEqually)
             gridRows.append(row)
             grid.byAddArrangedSubview(row)
-            let tiles = slots[start..<min(start + Self.columns, slots.count)]
+            let tiles = slots[start..<min(start + Self.columns,
+                                          slots.count)]
             for tile in tiles {
                 row.byAddArrangedSubview(tile)
                 tile.snp.remakeConstraints { make in
@@ -322,7 +358,10 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
         }
     }
 
-    private func makeMediaButton(for item: IMReportMediaTile, index: Int) -> UIButton {
+    private func makeMediaButton(
+        for item: IMReportMediaTile,
+        index: Int
+    ) -> UIButton {
         let fallback = item.isVideo ? "video" : "photo"
         let tile = UIButton.sys()
             .byBackgroundColor(IMUI.panel)
@@ -338,7 +377,9 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
                 self?.openPreview(id: item.id)
             }
             .onLongPress(minimumPressDuration: 0.35) { [weak self] sender, gesture in
-                self?.dragMedia(id: item.id, tile: sender, gesture: gesture)
+                self?.dragMedia(id: item.id,
+                                tile: sender,
+                                gesture: gesture)
             }
         UIImageView.jobsMake { image in
             image.byImage(item.thumbnail ?? UIImage.make(symbol: fallback))
@@ -366,7 +407,8 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
             return
         }
         view.byEndEditing(true)
-        byIMPush(IMReportMediaPreviewVC(items: evidence, page: index))
+        byIMPush(IMReportMediaPreviewVC(items: evidence,
+                                        page: index))
     }
 
     private func assembleDropZone() {
@@ -382,7 +424,11 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
         dragGhost.byAddTo(view)
     }
 
-    private func dragMedia(id: String, tile: UIButton, gesture: UILongPressGestureRecognizer) {
+    private func dragMedia(
+        id: String,
+        tile: UIButton,
+        gesture: UILongPressGestureRecognizer
+    ) {
         guard canEdit else {
             resetDrag()
             return
@@ -393,7 +439,8 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
             guard let item = evidence.first(where: { $0.id == id }) else {
                 return
             }
-            let bounds = tile.convert(tile.bounds, to: view)
+            let bounds = tile.convert(tile.bounds,
+                                      to: view)
             draggedTile = tile
             dragOrigin = position
             tile.byAlpha(0.18)
@@ -414,7 +461,7 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
             }
             dragGhost.transform = CGAffineTransform(translationX: position.x - dragOrigin.x,
                                                     y: position.y - dragOrigin.y)
-            dropZone.byBackgroundColor(dropZone.frame.contains(position) ? Self.activeDropBackground : Self.dropBackground)
+            dropZone.byBackgroundColor(dropZone.frame.contains(position) ? IMUI.reportActiveDropFill : IMUI.reportDropFill)
         case .ended:
             let shouldDelete = draggedTile === tile && dropZone.frame.contains(position)
             resetDrag()
@@ -434,15 +481,18 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
         draggedTile = nil
         scroll.byScrollEnabled(true)
         dragGhost.transform = .identity
-        dragGhost.byImage(nil).byHidden(true)
-        dropZone.byBackgroundColor(Self.dropBackground).byHidden(true)
+        dragGhost.byImage(nil)
+            .byHidden(true)
+        dropZone.byBackgroundColor(IMUI.reportDropFill)
+            .byHidden(true)
     }
 
     private func chooseMessages() {
         guard canEdit, let conversationID else {
             return
         }
-        let picker = IMReportMessageSelectionVC(conversationID: conversationID, selectedIDs: messageIDs) {
+        let picker = IMReportMessageSelectionVC(conversationID: conversationID,
+                                                selectedIDs: messageIDs) {
             [weak self] ids in
             guard let self, self.session.namespace == self.originalNamespace else {
                 return
@@ -461,9 +511,13 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
             .bySelectionLimit(Self.evidenceLimit - evidence.count)
             .byPreferredAssetRepresentationMode(.compatible)
         let picker = PHPickerViewController.make(configuration: configuration).byDelegate(self)
-        present(picker, animated: true)
+        present(picker,
+                animated: true)
     }
-    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+    func picker(
+        _ picker: PHPickerViewController,
+        didFinishPicking results: [PHPickerResult]
+    ) {
         picker.dismiss(animated: true)
         guard canEdit, !results.isEmpty else {
             return
@@ -509,14 +563,18 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
                             if Thread.isMainThread {
                                 copied = MainActor.assumeIsolated {
                                     Result {
-                                        try context.stageFile(from: url, folderID: folderID, limit: limit)
+                                        try context.stageFile(from: url,
+                                                              folderID: folderID,
+                                                              limit: limit)
                                     }
                                 }
                             } else {
                                 copied = DispatchQueue.main.sync {
                                     MainActor.assumeIsolated {
                                         Result {
-                                            try context.stageFile(from: url, folderID: folderID, limit: limit)
+                                            try context.stageFile(from: url,
+                                                                  folderID: folderID,
+                                                                  limit: limit)
                                         }
                                     }
                                 }
@@ -524,7 +582,9 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
                             continuation.resume(with: copied)
                         }
                     }
-                    let selection = IMReportEvidenceSelection(url: copy, name: copy.lastPathComponent, mimeType: mime)
+                    let selection = IMReportEvidenceSelection(url: copy,
+                                                              name: copy.lastPathComponent,
+                                                              mimeType: mime)
                     let tile = await IMReportMediaTile.make(selection)
                     do {
                         try self.checkDraftContext()
@@ -538,7 +598,8 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
                 guard !self.closing, self.session.namespace == self.originalNamespace else {
                     return
                 }
-                IMUI.alert(self, message: error.localizedDescription)
+                IMUI.alert(self,
+                           message: error.localizedDescription)
             }
         }
     }
@@ -547,10 +608,9 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
             return
         }
         view.byEndEditing(true)
-        IMUI.confirm(
-            self, title: IMStrings.text("submitReport"),
-            message: IMStrings.text("reportMaterials") + " · \(evidence.count) / \(messageIDs.count)"
-        ) { [weak self] in
+        IMUI.confirm(self,
+                     title: IMStrings.text("submitReport"),
+                     message: IMStrings.text("reportMaterials") + " · \(evidence.count) / \(messageIDs.count)") { [weak self] in
             guard let self, self.canEdit else {
                 return
             }
@@ -566,9 +626,12 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
                 guard self.session.namespace == self.originalNamespace else {
                     throw IMSession.SessionError.noInstance
                 }
-                let composition = IMReportComposition(
-                    targetType: self.targetType, targetID: self.targetID, targetUserID: self.targetUserID,
-                    reason: self.reason.text, messageIDs: self.messageIDs, evidence: self.evidence.map(\.evidence))
+                let composition = IMReportComposition(targetType: self.targetType,
+                                                      targetID: self.targetID,
+                                                      targetUserID: self.targetUserID,
+                                                      reason: self.reason.text,
+                                                      messageIDs: self.messageIDs,
+                                                      evidence: self.evidence.map(\.evidence))
                 _ = try await self.session.submitReport(composition)
                 guard self.session.namespace == self.originalNamespace else {
                     return
@@ -578,9 +641,9 @@ final class IMReportComposerVC: IMBaseVC, PHPickerViewControllerDelegate, UIText
                     self.removeOwnedDraftCopy(item.evidence.url)
                 }
                 self.evidence.removeAll()
-                IMUI.alert(
-                    self, title: IMStrings.text("done"),
-                    message: IMStrings.text(self.session.demo ? "done" : "reportSubmitted"))
+                IMUI.alert(self,
+                           title: IMStrings.text("done"),
+                           message: IMStrings.text(self.session.demo ? "done" : "reportSubmitted"))
             }
         }
     }

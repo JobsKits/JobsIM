@@ -92,8 +92,8 @@ func (a *App) refreshSession(w http.ResponseWriter, r *http.Request) error {
 	var revoked *time.Time
 	var exportPending *string
 	var idle, absolute time.Time
-	var webPending bool
-	if e = tx.QueryRow(r.Context(), `SELECT family_id::text,device_id::text,auth_kind,source_context_id,refresh_generation,refresh_digest,security_version,generation,restore_epoch,source_generation,revoked_at,export_pending_operation_id,idle_expires_at,absolute_expires_at,web_pending FROM auth.sessions WHERE id=$1 FOR UPDATE`, sessionID).Scan(&family, &device, &kind, &sourceContext, &generation, &currentDigest, &sessionSecurity, &sessionCredential, &sessionEpoch, &sessionSource, &revoked, &exportPending, &idle, &absolute, &webPending); e != nil {
+	var webPending, debugAdmin bool
+	if e = tx.QueryRow(r.Context(), `SELECT family_id::text,device_id::text,auth_kind,source_context_id,refresh_generation,refresh_digest,security_version,generation,restore_epoch,source_generation,revoked_at,export_pending_operation_id,idle_expires_at,absolute_expires_at,web_pending,debug_admin_auth FROM auth.sessions WHERE id=$1 FOR UPDATE`, sessionID).Scan(&family, &device, &kind, &sourceContext, &generation, &currentDigest, &sessionSecurity, &sessionCredential, &sessionEpoch, &sessionSource, &revoked, &exportPending, &idle, &absolute, &webPending, &debugAdmin); e != nil {
 		return e
 	}
 	revoke := func(code string, status int) error {
@@ -130,7 +130,7 @@ func (a *App) refreshSession(w http.ResponseWriter, r *http.Request) error {
 	if !time.Now().Before(idle) || !time.Now().Before(absolute) {
 		return revoke("REFRESH_EXPIRED", 401)
 	}
-	if revoked != nil || exportPending != nil || state != "active" || recovery != "normal" || deletion != "none" || userPending != nil || sessionSecurity != security || sessionCredential != credentialGeneration || sessionEpoch != epoch || sessionSource != currentSource || sourceContext != "personal" || webPending {
+	if revoked != nil || exportPending != nil || state != "active" || recovery != "normal" || deletion != "none" || userPending != nil || sessionSecurity != security || sessionCredential != credentialGeneration || sessionEpoch != epoch || sessionSource != currentSource || sourceContext != "personal" || webPending || (debugAdmin && (!admin || a.Config.adminTOTPRequired())) {
 		return revoke("REFRESH_REAUTH_REQUIRED", 401)
 	}
 	if family != q.FamilyID || q.RefreshGeneration != str(generation) || historyGeneration != generation || historyState != "active" || !hmac.Equal(currentDigest, tokenDigest(q.RefreshToken)) || (!web && kind != "native") {
@@ -145,14 +145,7 @@ func (a *App) refreshSession(w http.ResponseWriter, r *http.Request) error {
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	absolute = absolute.UTC()
-	newIdle := now.Add(refreshIdleLifetime)
-	if absolute.Before(newIdle) {
-		newIdle = absolute
-	}
-	accessExpiry := now.Add(accessLifetime)
-	if newIdle.Before(accessExpiry) {
-		accessExpiry = newIdle
-	}
+	accessExpiry, newIdle := sessionDeadlines(now, absolute)
 	access, refresh := randomToken(32), randomToken(48)
 	next := generation + 1
 	if next <= generation {
@@ -233,7 +226,7 @@ func (a *App) StartSessionWorkers(ctx context.Context) {
 				_, _ = a.DB.Exec(attempt, `DELETE FROM auth.presence_leases WHERE expires_at <= statement_timestamp()`)
 			}
 			_, _ = a.DB.Exec(attempt, `UPDATE auth.local_auth_requests SET delivery_ciphertext=decode('','hex') WHERE expires_at<=now() AND octet_length(delivery_ciphertext)>0`)
-			_, _ = a.DB.Exec(attempt, `UPDATE auth.sessions s SET revoked_at=now() FROM auth.users u,auth.instance i WHERE i.singleton AND s.user_id=u.id AND s.revoked_at IS NULL AND s.family_id IS NOT NULL AND (s.expires_at<=now() OR s.generation<>u.credential_generation OR s.security_version<>u.security_version OR s.restore_epoch<>i.restore_epoch OR s.source_generation<>i.personal_source_generation OR u.state IN('banned','tombstoned') OR u.recovery_state<>'normal' OR u.deletion_state<>'none')`)
+			_, _ = a.DB.Exec(attempt, `UPDATE auth.sessions s SET revoked_at=now() FROM auth.users u,auth.instance i WHERE i.singleton AND s.user_id=u.id AND s.revoked_at IS NULL AND s.family_id IS NOT NULL AND (s.expires_at<=now() OR (s.debug_admin_auth AND NOT u.admin) OR s.generation<>u.credential_generation OR s.security_version<>u.security_version OR s.restore_epoch<>i.restore_epoch OR s.source_generation<>i.personal_source_generation OR u.state IN('banned','tombstoned') OR u.recovery_state<>'normal' OR u.deletion_state<>'none')`)
 			rows, e := a.DB.Query(attempt, `SELECT session_id::text,user_id::text,device_id::text,operation_id FROM auth.session_revocations WHERE state='pending' ORDER BY last_attempt_at,created_at LIMIT 10`)
 			if e != nil {
 				expireFence()

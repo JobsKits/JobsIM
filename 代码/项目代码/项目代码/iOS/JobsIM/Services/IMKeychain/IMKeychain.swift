@@ -5,8 +5,8 @@
 //  Created by Jobs on 2026年11月14日，星期六.
 //
 
-import Foundation
 import Security
+import Foundation
 
 struct IMKeychain {
 
@@ -28,20 +28,25 @@ struct IMKeychain {
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = SecItemCopyMatching(query as CFDictionary,
+                                         &result)
         if status == errSecItemNotFound {
             return nil
         }
         guard status == errSecSuccess else {
             throw KeychainError(status: status)
         }
-        guard let data = result as? Data, let value = String(data: data, encoding: .utf8) else {
+        guard let data = result as? Data, let value = String(data: data,
+                                                             encoding: .utf8) else {
             throw KeychainError(status: errSecDecode)
         }
         return value
     }
 
-    static func write(_ value: String?, key: String) throws {
+    static func write(
+        _ value: String?,
+        key: String
+    ) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.jobs.im",
             kSecAttrAccount as String: key,
@@ -57,9 +62,11 @@ struct IMKeychain {
             kSecValueData as String: Data(value.utf8),
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
-        let update = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        let update = SecItemUpdate(query as CFDictionary,
+                                   attributes as CFDictionary)
         if update == errSecItemNotFound {
-            let insert = SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil)
+            let insert = SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary,
+                                    nil)
             guard insert == errSecSuccess else {
                 throw KeychainError(status: insert)
             }

@@ -162,14 +162,15 @@ internal fun RecallDialog(row: MessageRow, language: String, busy: Boolean, onDi
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(MobileChatText.text(language, if (voice) "recallVoice" else "recallMessage")) },
-        text = { Text(MobileChatText.text(language, "remaining") + " " +
-            durationClock(if (remaining == 0L) 0L else remaining + 999L)) },
         confirmButton = {
             Button(
                 enabled = remaining > 0 && !busy,
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB32632), contentColor = Color.White),
                 onClick = { if (System.currentTimeMillis() < deadline) onRecall() },
-            ) { Text(Strings.text(language, "retract")) }
+            ) {
+                Text(Strings.text(language, "retract") + " · " +
+                    durationClock(if (remaining > 0) remaining + 999L else 0L))
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.text(language, "cancel")) } },
     )

@@ -1,19 +1,5 @@
 [
   {
-    "name": "AFNetworking",
-    "version": "4.0.1",
-    "source": {
-      "git": "https://github.com/AFNetworking/AFNetworking.git",
-      "tag": "4.0.1"
-    },
-    "license": "MIT",
-    "originalLicenseDeclaration": "MIT",
-    "declaredDirectlyInPodfile": true,
-    "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/AFNetworking.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
-  },
-  {
     "name": "Alamofire",
     "version": "5.12.2",
     "source": {
@@ -329,20 +315,6 @@
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
     "licenseSource": "Pods/Local Podspecs/SwiftMessages.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
-  },
-  {
-    "name": "YTKNetwork",
-    "version": "3.0.6",
-    "source": {
-      "git": "https://github.com/yuantiku/YTKNetwork.git",
-      "tag": "3.0.6"
-    },
-    "license": "MIT",
-    "originalLicenseDeclaration": "MIT",
-    "declaredDirectlyInPodfile": true,
-    "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/YTKNetwork.podspec.json",
     "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
   },
   {

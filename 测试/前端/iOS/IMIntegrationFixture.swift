@@ -5,12 +5,20 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import Foundation
 import XCTest
+import Foundation
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
+import JobsIMTransport   // 即时通讯请求与实例信任
 
-import JobsIMCore
-import JobsIMTransport
-@testable import JobsIM
+@MainActor
+final class IMTestValue<Value> {
+    var value: Value
+
+    init(_ value: Value) {
+        self.value = value
+    }
+}
 
 @MainActor
 enum IMIntegrationFixture {
@@ -36,14 +44,17 @@ enum IMIntegrationFixture {
         try IMTrustStore.shared.save(certificate)
         return IMAPIClient(baseURL: IMSession.apiURL(address), certificate: certificate)
     }
-    static func register(_ client: IMAPIClient) async throws -> IMJSON {
+    static func register(
+        _ client: IMAPIClient,
+        requestID: String = UUID().uuidString
+    ) async throws -> IMJSON {
         return try await client.request(
             "auth/register", method: "POST",
             body: [
                 "username": .string(
                     "native_" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16)),
                 "password": .string(UUID().uuidString + UUID().uuidString),
-                "requestId": .string(UUID().uuidString),
+                "requestId": .string(requestID),
                 "deviceName": .string("JobsIM native lifecycle test"),
             ])
     }

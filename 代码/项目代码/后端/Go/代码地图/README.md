@@ -57,7 +57,8 @@
 | [reports.go](../reports.go) | 当前源授权、本人举报与强验证处置 |
 | [journal.go](../journal.go)／[operations.go](../operations.go) | 独立最小日志、认证加密归档和恢复门禁 |
 | [restore_runner.go](../restore_runner.go) | 独占恢复操作记录、同epoch断点续跑、日志覆盖与源／目标派生资产清理 |
-| [control.go](../control.go)／[web.go](../web.go) | 实际能力查询与同源静态产物 |
+| [control.go](../control.go)／[web.go](../web.go) | 实际能力查询与同源静态产物。`isWebsiteAsset` 限定 `/website/` 公开资源，与 [Web 构建](../../../项目代码/Web/vite.config.ts)同步地球场景、静态回退、样式及图表清单。 |
+| [website_entry_qr.go](../website_entry_qr.go) | 按本实例 HTTPS 地址生成官网、后台和客户端的入口码，中央使用[蓝色气泡纸飞机](../../../项目代码/Web/Public/Logo.svg)。见[官网说明](../../../../项目官网/README.md#deployment) |
 | [export.go](../export.go)／[export_worker.go](../export_worker.go) | 显式实验导出协议、分块加密、worker／reader栅栏与关闭后的清理责任 |
 | [message_export.go](../message_export.go)／[media_export.go](../media_export.go)／[export_identity.go](../export_identity.go) | 正文读取前holder登记、消息／账号／设备／成员准入冻结与跨owner排空 |
 | [export_restore.go](../export_restore.go) | 派生导出旧代际拒旧与恢复取消，不恢复旧ready/key |

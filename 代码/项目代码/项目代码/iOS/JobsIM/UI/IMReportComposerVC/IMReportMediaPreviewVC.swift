@@ -9,12 +9,20 @@ import UIKit
 
 @MainActor
 final class IMReportMediaPreviewVC: IMLocalMediaGalleryVC {
-    init(items: [IMReportMediaTile], page: Int) {
+    init(
+        items: [IMReportMediaTile],
+        page: Int
+    ) {
         let pages = items.map {
-            Item(id: $0.id, url: $0.evidence.url, thumbnail: $0.thumbnail,
-                 isVideo: $0.isVideo, isGIF: $0.isGIF)
+            Item(id: $0.id,
+                 url: $0.evidence.url,
+                 thumbnail: $0.thumbnail,
+                 isVideo: $0.isVideo,
+                 isGIF: $0.isGIF)
         }
-        super.init(items: pages, page: page, accessibilityPrefix: "report.preview")
+        super.init(items: pages,
+                   page: page,
+                   accessibilityPrefix: "report.preview")
     }
 
     required init?(coder: NSCoder) {

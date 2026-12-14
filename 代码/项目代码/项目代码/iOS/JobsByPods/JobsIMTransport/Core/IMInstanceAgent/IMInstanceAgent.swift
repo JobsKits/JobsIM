@@ -6,12 +6,12 @@
 //
 
 import Foundation
+@preconcurrency import Alamofire       // 网络请求与上传下载
+import JobsIMCore                      // 即时通讯基础模型与协议
+@preconcurrency import JobsNetworking  // 网络请求封装
 
-import JobsIMCore
-@preconcurrency import JobsNetworking
-@preconcurrency import Alamofire
-
-public final class IMInstanceAgent: JobsAgent, @unchecked Sendable {
+public final class IMInstanceAgent: JobsAgent,
+                                    @unchecked Sendable {
     private static let systemUploadSession: Session = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -19,21 +19,30 @@ public final class IMInstanceAgent: JobsAgent, @unchecked Sendable {
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.timeoutIntervalForRequest = 120
-        return Session(configuration: configuration, redirectHandler: Redirector(behavior: .doNotFollow))
+        return Session(configuration: configuration,
+                       redirectHandler: Redirector(behavior: .doNotFollow))
     }()
     public let config: JobsRequestConfig
     public let headerHook: JobsHeaderHook = EmptyHeaderHook()
     private let session: Session
     private let avatarVideoSession: Session
     private let certificate: IMInstanceCertificate
-    public init(config: JobsRequestConfig, certificate: IMInstanceCertificate) {
+    public init(
+        config: JobsRequestConfig,
+        certificate: IMInstanceCertificate
+    ) {
         self.config = config
         self.certificate = certificate
-        session = Self.makeSession(certificate: certificate, serviceType: .default)
-        avatarVideoSession = Self.makeSession(certificate: certificate, serviceType: .background)
+        session = Self.makeSession(certificate: certificate,
+                                   serviceType: .default)
+        avatarVideoSession = Self.makeSession(certificate: certificate,
+                                              serviceType: .background)
     }
 
-    private static func makeSession(certificate: IMInstanceCertificate, serviceType: URLRequest.NetworkServiceType) -> Session {
+    private static func makeSession(
+        certificate: IMInstanceCertificate,
+        serviceType: URLRequest.NetworkServiceType
+    ) -> Session {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.urlCredentialStorage = nil
@@ -42,29 +51,38 @@ public final class IMInstanceAgent: JobsAgent, @unchecked Sendable {
         let manager = ServerTrustManager(evaluators: [
             (URL(string: certificate.address)?.host ?? ""): IMInstanceEvaluator(certificate: certificate)
         ])
-        return Session(
-            configuration: configuration, serverTrustManager: manager,
-            redirectHandler: Redirector(
-                behavior: .modify { _, request, _ in
-                    guard let url = request.url, certificate.permits(url) else {
-                        return nil
-                    }
-                    return request
-                }))
+        return Session(configuration: configuration,
+                       serverTrustManager: manager,
+                       redirectHandler: Redirector(
+                           behavior: .modify { _, request, _ in
+                               guard let url = request.url, certificate.permits(url) else {
+                                   return nil
+                               }
+                               return request
+                           }))
     }
     public func send<T: Decodable>(
-        _ request: JobsRequest, as type: T.Type, completion: @escaping (Result<T, JobsError>) -> Void
+        _ request: JobsRequest,
+        as type: T.Type,
+        completion: @escaping (Result<T, JobsError>) -> Void
     ) -> JobsRequestToken {
-        return observe(request, as: type, onEvent: { _ in }, completion: completion)
+        return observe(request,
+                       as: type,
+                       onEvent: { _ in },
+                       completion: completion)
     }
     public func observe<T: Decodable>(
-        _ request: JobsRequest, as type: T.Type,
+        _ request: JobsRequest,
+        as type: T.Type,
         onEvent: @escaping (Result<(T, JobsResponseSource), JobsError>) -> Void,
         completion: @escaping (Result<T, JobsError>) -> Void
     ) -> JobsRequestToken {
-        let box = IMCompletion<T>(completion: completion, onEvent: onEvent)
+        let box = IMCompletion<T>(type: type,
+                                  completion: completion,
+                                  onEvent: onEvent)
         let token = JobsRequestToken()
-        guard let url = URL(string: request.path, relativeTo: config.baseURL)?.absoluteURL,
+        guard let url = URL(string: request.path,
+                            relativeTo: config.baseURL)?.absoluteURL,
             certificate.permits(url)
         else { box.complete(.failure(.invalidRequest(reason: "Origin mismatch"))); return token }
         let data: Data?
@@ -73,148 +91,262 @@ public final class IMInstanceAgent: JobsAgent, @unchecked Sendable {
                 try JSONSerialization.data(withJSONObject: $0.mapValues { $0.raw ?? kCFNull as Any })
             }
         } catch { box.complete(.failure(.invalidRequest(reason: "Invalid JSON"))); return token }
-        let prepared = URLRequest.make(
-            url: url, method: request.method.rawValue, headers: request.headers, body: data,
-            timeout: request.timeout ?? 4)
+        let prepared = URLRequest.make(url: url,
+                                       method: request.method.rawValue,
+                                       headers: request.headers,
+                                       body: data,
+                                       timeout: request.timeout ?? 4)
         let task = session.request(prepared)
         token.setCancel { task.cancel() }
-        task.responseData { response in
+        task.responseData(queue: .main) { response in
             token.setCancel {}
-            box.complete(Self.decode(response, type: type))
+            MainActor.assumeIsolated {
+                box.receive(response)
+            }
         }
         return token
     }
     func upload<T: Decodable>(
-        _ request: JobsUploadRequest, as type: T.Type, progress: (@MainActor @Sendable (Double) -> Void)? = nil,
+        _ request: JobsUploadRequest,
+        as type: T.Type,
+        progress: (@MainActor @Sendable (Double) -> Void)? = nil,
+        cancellation: JobsRequestToken,
         completion: @escaping (Result<T, JobsError>) -> Void
     ) {
-        guard let url = URL(string: request.path, relativeTo: config.baseURL)?.absoluteURL,
+        guard let url = URL(string: request.path,
+                            relativeTo: config.baseURL)?.absoluteURL,
             certificate.permits(url)
         else {
-            IMCompletion<T>(completion: completion, onEvent: { _ in })
+            IMCompletion<T>(completion: completion,
+                            onEvent: { _ in })
                 .complete(.failure(.invalidRequest(reason: "Origin mismatch")))
             return
         }
-        Self.upload(request, to: url, session: session, as: type, progress: progress, completion: completion)
+        Self.upload(request,
+                    to: url,
+                    session: session,
+                    as: type,
+                    progress: progress,
+                    cancellation: cancellation,
+                    completion: completion)
     }
 
     static func uploadWithSystemTrust<T: Decodable>(
-        _ request: JobsUploadRequest, baseURL: URL, as type: T.Type,
-        progress: @escaping @MainActor @Sendable (Double) -> Void, completion: @escaping (Result<T, JobsError>) -> Void
+        _ request: JobsUploadRequest,
+        baseURL: URL,
+        as type: T.Type,
+        progress: @escaping @MainActor @Sendable (Double) -> Void,
+        cancellation: JobsRequestToken,
+        completion: @escaping (Result<T, JobsError>) -> Void
     ) {
-        guard let url = URL(string: request.path, relativeTo: baseURL)?.absoluteURL,
+        guard let url = URL(string: request.path,
+                            relativeTo: baseURL)?.absoluteURL,
               baseURL.scheme?.lowercased() == "https", let host = baseURL.host?.lowercased(),
               url.scheme?.lowercased() == "https", url.host?.lowercased() == host,
               (url.port ?? 443) == (baseURL.port ?? 443), url.user == nil, url.password == nil
         else {
-            IMCompletion<T>(completion: completion, onEvent: { _ in })
+            IMCompletion<T>(completion: completion,
+                            onEvent: { _ in })
                 .complete(.failure(.invalidRequest(reason: "Origin mismatch")))
             return
         }
-        upload(request, to: url, session: systemUploadSession, as: type, progress: progress, completion: completion)
+        upload(request,
+               to: url,
+               session: systemUploadSession,
+               as: type,
+               progress: progress,
+               cancellation: cancellation,
+               completion: completion)
     }
 
     private static func upload<T: Decodable>(
-        _ request: JobsUploadRequest, to url: URL, session: Session, as type: T.Type,
-        progress: (@MainActor @Sendable (Double) -> Void)?, completion: @escaping (Result<T, JobsError>) -> Void
+        _ request: JobsUploadRequest,
+        to url: URL,
+        session: Session,
+        as type: T.Type,
+        progress: (@MainActor @Sendable (Double) -> Void)?,
+        cancellation: JobsRequestToken,
+        completion: @escaping (Result<T, JobsError>) -> Void
     ) {
-        let box = IMCompletion<T>(completion: completion, onEvent: { _ in })
-        let task = session.upload(
-            multipartFormData: { form in
-                for (key, value) in request.form {
-                    form.append(Data(String(describing: value.raw ?? "").utf8), withName: key)
+        let box = IMCompletion<T>(type: type,
+                                  completion: completion,
+                                  onEvent: { _ in })
+        let task = session.upload(multipartFormData: { form in
+            for (key, value) in request.form {
+                form.append(Data(String(describing: value.raw ?? "").utf8),
+                            withName: key)
+            }
+            for file in request.files {
+                switch file {
+                case .file(let url,
+                           let name,
+                           let fileName,
+                           let mime):
+                    form.append(url,
+                                withName: name,
+                                fileName: fileName,
+                                mimeType: mime)
+                case .data(let data,
+                           let name,
+                           let fileName,
+                           let mime):
+                    form.append(data,
+                                withName: name,
+                                fileName: fileName,
+                                mimeType: mime)
                 }
-                for file in request.files {
-                    switch file {
-                    case .file(let url, let name, let fileName, let mime):
-                        form.append(url, withName: name, fileName: fileName, mimeType: mime)
-                    case .data(let data, let name, let fileName, let mime):
-                        form.append(data, withName: name, fileName: fileName, mimeType: mime)
-                    }
-                }
-            }, to: url, method: .post, headers: HTTPHeaders(request.headers),
-            requestModifier: { prepared in
-                if let timeout = request.timeout {
-                    prepared.timeoutInterval = timeout
-                }
-            })
+            }
+        },
+                                  to: url,
+                                  method: .post,
+                                  headers: HTTPHeaders(request.headers),
+                                  requestModifier: { prepared in
+                                      if let timeout = request.timeout {
+                                          prepared.timeoutInterval = timeout
+                                      }
+                                  })
+        cancellation.setCancel { task.cancel() }
         if let progress {
             task.uploadProgress(queue: .main) { sample in
                 let total = sample.totalUnitCount
                 guard total > 0, sample.completedUnitCount >= 0 else {
                     return
                 }
-                let fraction = min(1, Double(sample.completedUnitCount) / Double(total))
+                let fraction = min(1,
+                                   Double(sample.completedUnitCount) / Double(total))
                 MainActor.assumeIsolated {
                     progress(fraction)
                 }
             }
         }
-        task.responseData { response in
-            box.complete(Self.decode(response, type: type))
+        task.responseData(queue: .main) { response in
+            cancellation.setCancel {}
+            MainActor.assumeIsolated {
+                box.receive(response)
+            }
         }
     }
-    func download(_ request: JobsDownloadRequest, completion: @escaping (Result<URL, JobsError>) -> Void) {
+    func download(
+        _ request: JobsDownloadRequest,
+        completion: @escaping (Result<URL, JobsError>) -> Void
+    ) {
         let box = IMDownloadCompletion(completion)
         guard certificate.permits(request.absoluteURL) else {
             box.complete(.failure(.invalidRequest(reason: "Origin mismatch"))); return
         }
-        session.request(request.absoluteURL, headers: HTTPHeaders(request.headers)).responseData { response in
+        session.request(request.absoluteURL,
+                        headers: HTTPHeaders(request.headers)).responseData { response in
             guard response.error == nil, let status = response.response?.statusCode,
                 (200..<300).contains(status), let data = response.data
             else {
                 box.complete(
-                    .failure(.http(statusCode: response.response?.statusCode ?? 0, data: response.data)));
+                    .failure(.http(statusCode: response.response?.statusCode ?? 0,
+                                   data: response.data)));
                 return
             }
             do {
-                try data.write(to: request.destinationURL, options: .atomic);
+                try data.write(to: request.destinationURL,
+                               options: .atomic);
                 box.complete(.success(request.destinationURL))
             } catch { box.complete(.failure(.transport(underlying: "Private download could not be saved"))) }
         }
     }
 
-    func downloadAvatarVideo(_ url: URL,
-                             to file: URL,
-                             token: String,
-                             kind: IMAvatarDownload.Kind = .avatar,
-                             progress: @escaping @MainActor @Sendable (Double?) -> Void) async throws -> URL {
+    func downloadAvatarVideo(
+        _ url: URL,
+        to file: URL,
+        token: String,
+        kind: IMAvatarDownload.Kind = .avatar,
+        progress: @escaping @MainActor @Sendable (Double?) -> Void
+    ) async throws -> URL {
         guard certificate.permits(url) else {
             throw URLError(.unsupportedURL)
         }
-        return try await IMAvatarDownload.request(url, destination: file, token: token,
-                                                  trustedSession: avatarVideoSession, kind: kind, progress: progress)
+        return try await IMAvatarDownload.request(url,
+                                                  destination: file,
+                                                  token: token,
+                                                  trustedSession: avatarVideoSession,
+                                                  kind: kind,
+                                                  progress: progress)
     }
 
-    func originalJSON(_ path: String, body: Data, accessToken: String, cancellation: JobsRequestToken,
-                      completion: @escaping (Result<IMJSON, JobsError>) -> Void) {
-        let box = IMCompletion<IMJSON>(completion: completion, onEvent: { _ in })
-        guard !cancellation.isCancelled,
-            let url = URL(string: path, relativeTo: config.baseURL)?.absoluteURL, certificate.permits(url) else {
+    static func sendChatVideo(
+        _ request: URLRequest,
+        trusted: IMInstanceAgent?,
+        cancellation: JobsRequestToken,
+        completion: @escaping (Result<IMJSON, JobsError>) -> Void
+    ) {
+        let box = IMCompletion<IMJSON>(completion: completion,
+                                       onEvent: { _ in })
+        guard !cancellation.isCancelled, let url = request.url,
+              trusted?.certificate.permits(url) != false else {
             box.complete(.failure(.invalidRequest(reason: "Origin mismatch")))
             return
         }
-        let request = URLRequest.make(url: url, method: "POST",
-            headers: ["Authorization": "Bearer " + accessToken, "Accept": "application/json"], body: body, timeout: 15)
-        let task = session.request(request).redirect(using: Redirector(behavior: .doNotFollow))
+        let network = trusted?.session ?? systemUploadSession
+        let task = network.request(request)
+            .redirect(using: Redirector(behavior: .doNotFollow))
         cancellation.setCancel { task.cancel() }
-        task.responseData { response in
+        task.responseData(queue: .main) { response in
             cancellation.setCancel {}
-            box.complete(Self.decode(response, type: IMJSON.self))
+            MainActor.assumeIsolated {
+                box.receive(response)
+            }
         }
     }
 
-    func personalExport(_ id: String, ticket: String, destination: URL, accessToken: String,
-                        cancellation: JobsRequestToken, completion: @escaping (Result<URL, JobsError>) -> Void) {
+    func originalJSON(
+        _ path: String,
+        body: Data,
+        accessToken: String,
+        cancellation: JobsRequestToken,
+        completion: @escaping (Result<IMJSON, JobsError>) -> Void
+    ) {
+        let box = IMCompletion<IMJSON>(completion: completion,
+                                       onEvent: { _ in })
+        guard !cancellation.isCancelled,
+            let url = URL(string: path,
+                          relativeTo: config.baseURL)?.absoluteURL, certificate.permits(url) else {
+            box.complete(.failure(.invalidRequest(reason: "Origin mismatch")))
+            return
+        }
+        let request = URLRequest.make(url: url,
+                                      method: "POST",
+                                      headers: ["Authorization": "Bearer " + accessToken, "Accept": "application/json"],
+                                      body: body,
+                                      timeout: 15)
+        let task = session.request(request).redirect(using: Redirector(behavior: .doNotFollow))
+        cancellation.setCancel { task.cancel() }
+        task.responseData(queue: .main) { response in
+            cancellation.setCancel {}
+            MainActor.assumeIsolated {
+                box.receive(response)
+            }
+        }
+    }
+
+    func personalExport(
+        _ id: String,
+        ticket: String,
+        destination: URL,
+        accessToken: String,
+        cancellation: JobsRequestToken,
+        completion: @escaping (Result<URL, JobsError>) -> Void
+    ) {
         let box = IMDownloadCompletion(completion)
         let url = config.baseURL.appendingPathComponent("me/data-exports/" + id + "/download")
         guard !cancellation.isCancelled, certificate.permits(url) else {
             box.complete(.failure(.invalidRequest(reason: "Origin mismatch")))
             return
         }
-        let request = URLRequest.make(url: url, method: "GET", headers: ["Authorization": "Bearer " + accessToken,
-            "X-JobsIM-Download-Token": ticket, "Accept": "application/zip"], body: nil, timeout: 120)
-        let task = session.download(request, to: { _, _ in (destination, []) })
+        let request = URLRequest.make(url: url,
+                                      method: "GET",
+                                      headers: ["Authorization": "Bearer " + accessToken,
+                                          "X-JobsIM-Download-Token": ticket, "Accept": "application/zip"],
+                                      body: nil,
+                                      timeout: 120)
+        let task = session.download(request,
+                                    to: { _, _ in (destination, []) })
             .redirect(using: Redirector(behavior: .doNotFollow))
         cancellation.setCancel { task.cancel() }
         task.downloadProgress { progress in
@@ -230,7 +362,8 @@ public final class IMInstanceAgent: JobsAgent, @unchecked Sendable {
                     size.uint64Value <= 65536 {
                     failure = try? Data(contentsOf: file)
                 }
-                box.complete(.failure(.http(statusCode: response.response?.statusCode ?? 0, data: failure)))
+                box.complete(.failure(.http(statusCode: response.response?.statusCode ?? 0,
+                                            data: failure)))
                 return
             }
             guard response.response?.mimeType?.lowercased() == "application/zip",
@@ -246,23 +379,48 @@ public final class IMInstanceAgent: JobsAgent, @unchecked Sendable {
         }
     }
 
-    private static func decode<T: Decodable>(_ response: AFDataResponse<Data>, type: T.Type) -> Result<
+    fileprivate static func decode<T: Decodable>(
+        _ response: AFDataResponse<Data>,
+        type: T.Type
+    ) -> Result<
         T, JobsError
     > {
         guard let status = response.response?.statusCode else {
-            return .failure(.transport(underlying: "TLS or transport validation failed"))
+            return .failure(.transport(underlying: transportFailure(response.error).rawValue))
         }
         guard (200..<300).contains(status) else {
-            return .failure(.http(statusCode: status, data: response.data))
+            return .failure(.http(statusCode: status,
+                                  data: response.data))
         }
         guard response.error == nil else {
-            return .failure(.transport(underlying: "Response incomplete"))
+            return .failure(.transport(underlying: transportFailure(response.error).rawValue))
         }
         do {
             return .success(
-                try JSONDecoder.make().decode(
-                    type, from: response.data?.isEmpty == false ? response.data! : Data("{}".utf8)))
-        } catch { return .failure(.decode(underlying: "Invalid response", data: nil)) }
+                try JSONDecoder.make().decode(type,
+                                              from: response.data?.isEmpty == false ? response.data! : Data("{}".utf8)))
+        } catch { return .failure(.decode(underlying: "Invalid response",
+                                          data: nil)) }
+    }
+
+    private static func transportFailure(_ error: AFError?) -> IMAPIError.TransportFailure {
+        if error?.isServerTrustEvaluationError == true {
+            return .certificate
+        }
+        guard let underlying = error?.underlyingError as NSError?, underlying.domain == NSURLErrorDomain else {
+            return .interrupted
+        }
+        switch URLError.Code(rawValue: underlying.code) {
+        case .serverCertificateHasBadDate, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
+             .serverCertificateNotYetValid, .clientCertificateRejected, .clientCertificateRequired:
+            return .certificate
+        case .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+            return .unreachable
+        case .timedOut:
+            return .timeout
+        default:
+            return .interrupted
+        }
     }
 }
 
@@ -271,7 +429,10 @@ final class IMPasswordChangeTransport: @unchecked Sendable {
     private let session: Session
     private let baseURL: URL
 
-    init(baseURL: URL, certificate: IMInstanceCertificate?) {
+    init(
+        baseURL: URL,
+        certificate: IMInstanceCertificate?
+    ) {
         self.baseURL = baseURL
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -281,13 +442,20 @@ final class IMPasswordChangeTransport: @unchecked Sendable {
         let trust = certificate.map { value in
             ServerTrustManager(evaluators: [(baseURL.host ?? ""): IMInstanceEvaluator(certificate: value)])
         }
-        session = Session(configuration: configuration, serverTrustManager: trust,
+        session = Session(configuration: configuration,
+                          serverTrustManager: trust,
                           redirectHandler: Redirector(behavior: .doNotFollow))
     }
 
-    func request(_ path: String, body: Data, token: String?, cancellation: JobsRequestToken,
-                 completion: @escaping (Result<IMJSON, JobsError>) -> Void) {
-        let box = IMCompletion<IMJSON>(completion: completion, onEvent: { _ in })
+    func request(
+        _ path: String,
+        body: Data,
+        token: String?,
+        cancellation: JobsRequestToken,
+        completion: @escaping (Result<IMJSON, JobsError>) -> Void
+    ) {
+        let box = IMCompletion<IMJSON>(completion: completion,
+                                       onEvent: { _ in })
         guard !cancellation.isCancelled, baseURL.scheme == "https", baseURL.host != nil,
             baseURL.user == nil, baseURL.password == nil, baseURL.query == nil, baseURL.fragment == nil,
             ["auth/password-change", "auth/password-change-results", "auth/deletion-requests",
@@ -302,7 +470,11 @@ final class IMPasswordChangeTransport: @unchecked Sendable {
         }
         let url = baseURL.appendingPathComponent(path)
         let timeout: TimeInterval = path == "debug/data-reset" ? 60 : 20
-        let prepared = URLRequest.make(url: url, method: "POST", headers: headers, body: body, timeout: timeout)
+        let prepared = URLRequest.make(url: url,
+                                       method: "POST",
+                                       headers: headers,
+                                       body: body,
+                                       timeout: timeout)
         let task = session.request(prepared)
         cancellation.setCancel { task.cancel() }
         task.responseData { response in
@@ -313,13 +485,16 @@ final class IMPasswordChangeTransport: @unchecked Sendable {
                 return
             }
             guard status == 200 else {
-                box.complete(.failure(.http(statusCode: status, data: bytes)))
+                box.complete(.failure(.http(statusCode: status,
+                                            data: bytes)))
                 return
             }
             do {
-                box.complete(.success(try JSONDecoder.make().decode(IMJSON.self, from: bytes)))
+                box.complete(.success(try JSONDecoder.make().decode(IMJSON.self,
+                                                                    from: bytes)))
             } catch {
-                box.complete(.failure(.decode(underlying: "Invalid sensitive operation result", data: nil)))
+                box.complete(.failure(.decode(underlying: "Invalid sensitive operation result",
+                                              data: nil)))
             }
         }
     }
@@ -330,7 +505,10 @@ final class IMMigrationTransport: @unchecked Sendable {
     private let session: Session
     private let baseURL: URL
 
-    init(baseURL: URL, certificate: IMInstanceCertificate?) {
+    init(
+        baseURL: URL,
+        certificate: IMInstanceCertificate?
+    ) {
         self.baseURL = baseURL
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -340,16 +518,25 @@ final class IMMigrationTransport: @unchecked Sendable {
         let trust = certificate.map { value in
             ServerTrustManager(evaluators: [(baseURL.host ?? ""): IMInstanceEvaluator(certificate: value)])
         }
-        session = Session(configuration: configuration, serverTrustManager: trust,
+        session = Session(configuration: configuration,
+                          serverTrustManager: trust,
                           redirectHandler: Redirector(behavior: .doNotFollow))
     }
 
-    func request(_ path: String, method: String, body: Data, token: String, store: String,
-                 cancellation: JobsRequestToken, completion: @escaping (Result<Data, JobsError>) -> Void) {
+    func request(
+        _ path: String,
+        method: String,
+        body: Data,
+        token: String,
+        store: String,
+        cancellation: JobsRequestToken,
+        completion: @escaping @Sendable (Result<Data, JobsError>) -> Void
+    ) {
         let fixed: [String: String] = ["sync/migration-capabilities": "GET", "sync/migration-pairings": "POST",
                                        "sync/migration-pairing-results": "POST", "sync/migrations": "POST",
                                        "sync/migration-results": "POST"]
-        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        let parts = path.split(separator: "/",
+                               omittingEmptySubsequences: false)
         let dynamic = parts.count >= 3 && parts.count <= 4 && parts[0] == "sync" && parts[1] == "migrations"
             && UUID(uuidString: String(parts[2])) != nil
         let originalObject = parts.count == 2 && parts[0] == "media" && UUID(uuidString: String(parts[1])) != nil && method == "GET"
@@ -364,10 +551,12 @@ final class IMMigrationTransport: @unchecked Sendable {
         }
         let binary = path.hasSuffix("/capsule") || originalObject
         let limit: Int64 = originalObject ? 64 * 1024 * 1024 : path.hasSuffix("/capsule") ? 128 * 1024 * 1024 + 4096 : 2 * 1024 * 1024
-        let prepared = URLRequest.make(url: baseURL.appendingPathComponent(path), method: method,
-            headers: ["Accept": binary ? "application/octet-stream" : "application/json",
-                      "Authorization": "Bearer " + token, "X-JobsIM-Store-Generation": store],
-            body: method == "GET" ? nil : body, timeout: 90)
+        let prepared = URLRequest.make(url: baseURL.appendingPathComponent(path),
+                                       method: method,
+                                       headers: ["Accept": binary ? "application/octet-stream" : "application/json",
+                                                 "Authorization": "Bearer " + token, "X-JobsIM-Store-Generation": store],
+                                       body: method == "GET" ? nil : body,
+                                       timeout: 90)
         let task = session.request(prepared)
         cancellation.setCancel { task.cancel() }
         task.downloadProgress { progress in
@@ -383,7 +572,8 @@ final class IMMigrationTransport: @unchecked Sendable {
                 return
             }
             guard status == 200 else {
-                completion(.failure(.http(statusCode: status, data: bytes.prefix(32768))))
+                completion(.failure(.http(statusCode: status,
+                                          data: bytes.prefix(32768))))
                 return
             }
             completion(.success(bytes))
@@ -396,7 +586,10 @@ final class IMReceiptTransport: @unchecked Sendable {
     private let session: Session
     private let baseURL: URL
 
-    init(baseURL: URL, certificate: IMInstanceCertificate?) {
+    init(
+        baseURL: URL,
+        certificate: IMInstanceCertificate?
+    ) {
         self.baseURL = baseURL
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -406,12 +599,20 @@ final class IMReceiptTransport: @unchecked Sendable {
         let trust = certificate.map { value in
             return ServerTrustManager(evaluators: [(baseURL.host ?? ""): IMInstanceEvaluator(certificate: value)])
         }
-        session = Session(configuration: configuration, serverTrustManager: trust,
-            redirectHandler: Redirector(behavior: .doNotFollow))
+        session = Session(configuration: configuration,
+                          serverTrustManager: trust,
+                          redirectHandler: Redirector(behavior: .doNotFollow))
     }
 
-    func request(_ path: String, method: String, body: Data, token: String, store: String,
-                 cancellation: JobsRequestToken, completion: @escaping (Result<Data, JobsError>) -> Void) {
+    func request(
+        _ path: String,
+        method: String,
+        body: Data,
+        token: String,
+        store: String,
+        cancellation: JobsRequestToken,
+        completion: @escaping @Sendable (Result<Data, JobsError>) -> Void
+    ) {
         guard let parsed = URLComponents(string: path), parsed.scheme == nil, parsed.host == nil,
             parsed.fragment == nil, !parsed.path.hasPrefix("/"), parsed.percentEncodedPath == parsed.path else {
             completion(.failure(.invalidRequest(reason: "An exact receipt route is required")))
@@ -420,7 +621,8 @@ final class IMReceiptTransport: @unchecked Sendable {
         let fixed: [String: String] = ["sync/storage": "PUT", "sync/storage-results": "POST",
             "sync/receipt-challenges": "POST", "sync/receipts": "POST", "sync/receipt-results": "POST",
             "sync/object-receipt-challenges": "POST", "sync/object-receipts": "POST", "sync/object-receipt-results": "POST"]
-        let parts = parsed.path.split(separator: "/", omittingEmptySubsequences: false)
+        let parts = parsed.path.split(separator: "/",
+                                      omittingEmptySubsequences: false)
         let binary = parts.count == 2 && parts[0] == "media" && UUID(uuidString: String(parts[1])) != nil
         let target = parts.count == 3 && parts[0] == "sync" && parts[1] == "receipt-targets"
             && UUID(uuidString: String(parts[2])) != nil
@@ -435,12 +637,14 @@ final class IMReceiptTransport: @unchecked Sendable {
         let validRead = readable && method == "GET" && Set(queryKeys) == expectedKeys
             && queryKeys.count == expectedKeys.count && ["1", "2"].contains(schema ?? "")
             && (qualification == nil || target && UUID(uuidString: qualification ?? "") != nil)
-            && (parsed.path != "sync/receipt-profiles" || digest.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil)
+            && (parsed.path != "sync/receipt-profiles" || digest.range(of: "^[0-9a-f]{64}$",
+                                                                       options: .regularExpression) != nil)
         guard validRead || query.isEmpty && (fixed[parsed.path] == method || binary && method == "GET"),
             !cancellation.isCancelled, UUID(uuidString: store) != nil, !token.isEmpty,
             baseURL.scheme == "https", baseURL.host != nil, baseURL.user == nil, baseURL.password == nil,
             baseURL.query == nil, baseURL.fragment == nil, body.count <= 32768,
-            var address = URLComponents(url: baseURL.appendingPathComponent(parsed.path), resolvingAgainstBaseURL: false)
+            var address = URLComponents(url: baseURL.appendingPathComponent(parsed.path),
+                                        resolvingAgainstBaseURL: false)
         else {
             completion(.failure(.invalidRequest(reason: "Verified HTTPS receipt route and original store required")))
             return
@@ -451,10 +655,12 @@ final class IMReceiptTransport: @unchecked Sendable {
             return
         }
         let limit: Int64 = binary ? 64 * 1024 * 1024 : 2 * 1024 * 1024
-        let prepared = URLRequest.make(url: url, method: method,
-            headers: ["Accept": binary ? "application/octet-stream" : "application/json",
-                "Authorization": "Bearer " + token, "X-JobsIM-Store-Generation": store],
-            body: method == "GET" ? nil : body, timeout: binary ? 90 : 15)
+        let prepared = URLRequest.make(url: url,
+                                       method: method,
+                                       headers: ["Accept": binary ? "application/octet-stream" : "application/json",
+                                           "Authorization": "Bearer " + token, "X-JobsIM-Store-Generation": store],
+                                       body: method == "GET" ? nil : body,
+                                       timeout: binary ? 90 : 15)
         let task = session.request(prepared)
         cancellation.setCancel { task.cancel() }
         task.downloadProgress { progress in
@@ -470,11 +676,13 @@ final class IMReceiptTransport: @unchecked Sendable {
                 return
             }
             guard status == 200 else {
-                completion(.failure(.http(statusCode: status, data: bytes.prefix(32768))))
+                completion(.failure(.http(statusCode: status,
+                                          data: bytes.prefix(32768))))
                 return
             }
             guard binary || response.response?.mimeType == "application/json" else {
-                completion(.failure(.decode(underlying: "Invalid receipt response", data: nil)))
+                completion(.failure(.decode(underlying: "Invalid receipt response",
+                                            data: nil)))
                 return
             }
             completion(.success(bytes))
@@ -482,15 +690,31 @@ final class IMReceiptTransport: @unchecked Sendable {
     }
 }
 
-private final class IMCompletion<T>: @unchecked Sendable {
-    let completion: (Result<T, JobsError>) -> Void
-    let onEvent: (Result<(T, JobsResponseSource), JobsError>) -> Void
+// A request either fails synchronously before dispatch or delivers its network result once on the main queue.
+private final class IMCompletion<T: Decodable>: @unchecked Sendable {
+    private let type: T.Type
+    private let completion: (Result<T, JobsError>) -> Void
+    private let onEvent: (Result<(T, JobsResponseSource), JobsError>) -> Void
+
     init(
+        type: T.Type = T.self,
         completion: @escaping (Result<T, JobsError>) -> Void,
         onEvent: @escaping (Result<(T, JobsResponseSource), JobsError>) -> Void
-    ) { self.completion = completion; self.onEvent = onEvent }
+    ) {
+        self.type = type
+        self.completion = completion
+        self.onEvent = onEvent
+    }
+
+    @MainActor
+    func receive(_ response: AFDataResponse<Data>) {
+        complete(IMInstanceAgent.decode(response,
+                                        type: type))
+    }
+
     func complete(_ result: Result<T, JobsError>) {
-        onEvent(result.map { ($0, .network) }); completion(result)
+        onEvent(result.map { ($0, .network) })
+        completion(result)
     }
 }
 private final class IMDownloadCompletion: @unchecked Sendable {

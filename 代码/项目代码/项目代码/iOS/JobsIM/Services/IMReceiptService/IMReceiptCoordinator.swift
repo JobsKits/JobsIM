@@ -6,8 +6,8 @@
 //
 
 import UIKit
-
-import JobsIMCore
+import JobsIMCore   // 即时通讯基础模型与协议
+import JobsByUIKit  // UIKit 控件与配置封装
 
 @MainActor
 final class IMReceiptCoordinator: NSObject {
@@ -39,20 +39,28 @@ final class IMReceiptCoordinator: NSObject {
     private(set) var state: State = .off
     private(set) var unknownCount = 0
 
-    init(session: IMSession = .shared, observeLifecycle: Bool = true,
-         foreground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active },
-         factory: Factory? = nil) {
+    init(
+        session: IMSession = .shared,
+        observeLifecycle: Bool = true,
+        foreground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active },
+        factory: Factory? = nil
+    ) {
         self.session = session
         self.foreground = foreground
         self.factory = factory ?? { session, current in
-            return try IMReceiptService(session: session, isCurrent: current)
+            return try IMReceiptService(session: session,
+                                        isCurrent: current)
         }
         super.init()
         if observeLifecycle {
-            NotificationCenter.default.addObserver(self, selector: #selector(pause),
-                name: UIApplication.willResignActiveNotification, object: nil)
-            NotificationCenter.default.addObserver(self, selector: #selector(resume),
-                name: UIApplication.didBecomeActiveNotification, object: nil)
+            onNotification(UIApplication.willResignActiveNotification.rawValue,
+                           queue: .main) { [weak self] _ in
+                self?.pause()
+            }
+            onNotification(UIApplication.didBecomeActiveNotification.rawValue,
+                           queue: .main) { [weak self] _ in
+                self?.resume()
+            }
         }
     }
 
@@ -95,11 +103,15 @@ final class IMReceiptCoordinator: NSObject {
         return candidate === session && bound()
     }
 
-    func isQualified(for candidate: IMSession, objects: Bool = false) -> Bool {
+    func isQualified(
+        for candidate: IMSession,
+        objects: Bool = false
+    ) -> Bool {
         guard candidate === session, bound(), active, foreground(), let context else {
             return false
         }
-        return service?.locallyQualified(context, objects: objects) == true
+        return service?.locallyQualified(context,
+                                         objects: objects) == true
     }
 
     func enable() async throws {
@@ -115,9 +127,10 @@ final class IMReceiptCoordinator: NSObject {
         active = true
         generation = UUID()
         let owner = generation
-        let next = try factory(session, { [weak self] in
-            return self?.isCurrent(owner) == true
-        })
+        let next = try factory(session,
+                               { [weak self] in
+                                   return self?.isCurrent(owner) == true
+                               })
         baseline = Set(try next.candidates().map { Self.key($0) })
         service = next
         state = .verifying
@@ -161,7 +174,7 @@ final class IMReceiptCoordinator: NSObject {
         notify()
     }
 
-    @objc func pause() {
+    func pause() {
         guard enabled else {
             return
         }
@@ -175,7 +188,7 @@ final class IMReceiptCoordinator: NSObject {
         notify()
     }
 
-    @objc func resume() {
+    func resume() {
         guard enabled else {
             return
         }
@@ -229,12 +242,17 @@ final class IMReceiptCoordinator: NSObject {
         return message["id"].text + ":" + message["contentVersion"].text
     }
 
-    private func batch(_ rows: [IMJSON], cursor: inout Int, limit: Int) -> [IMJSON] {
+    private func batch(
+        _ rows: [IMJSON],
+        cursor: inout Int,
+        limit: Int
+    ) -> [IMJSON] {
         guard !rows.isEmpty else {
             cursor = 0
             return []
         }
-        let result = (0..<min(limit, rows.count)).map { rows[(cursor + $0) % rows.count] }
+        let result = (0..<min(limit,
+                              rows.count)).map { rows[(cursor + $0) % rows.count] }
         cursor = (cursor + result.count) % rows.count
         return result
     }
@@ -248,14 +266,17 @@ final class IMReceiptCoordinator: NSObject {
             if let service {
                 currentService = service
             } else {
-                currentService = try factory(session, { [weak self] in
-                    return self?.isCurrent(owner) == true
-                })
+                currentService = try factory(session,
+                                             { [weak self] in
+                                                 return self?.isCurrent(owner) == true
+                                             })
                 service = currentService
             }
             let pending = try currentService.intents().filter { ["prepared", "unknown"].contains($0["state"].text) }
             unknownCount = pending.count
-            for row in batch(pending, cursor: &pendingCursor, limit: 10) {
+            for row in batch(pending,
+                             cursor: &pendingCursor,
+                             limit: 10) {
                 guard isCurrent(owner) else {
                     return
                 }
@@ -300,7 +321,9 @@ final class IMReceiptCoordinator: NSObject {
             // An existing unacknowledged frozen target must not disappear into
             // the startup baseline. Other historical messages stay opt-in.
             let historical = available.filter { baseline.contains(Self.key($0)) }
-            for message in batch(historical, cursor: &targetCursor, limit: 10) {
+            for message in batch(historical,
+                                 cursor: &targetCursor,
+                                 limit: 10) {
                 guard isCurrent(owner) else {
                     return
                 }
@@ -313,7 +336,8 @@ final class IMReceiptCoordinator: NSObject {
                         cooldown[Self.key(message)] = Date().addingTimeInterval(30)
                         continue
                     }
-                    _ = try await currentService.receiveContent(message["id"].text, expectedTarget: target)
+                    _ = try await currentService.receiveContent(message["id"].text,
+                                                                expectedTarget: target)
                     admitted += 1
                 } catch {
                     cooldown[Self.key(message)] = Date().addingTimeInterval(30)

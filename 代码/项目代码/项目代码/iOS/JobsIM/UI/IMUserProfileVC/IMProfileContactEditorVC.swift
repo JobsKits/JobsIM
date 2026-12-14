@@ -6,17 +6,16 @@
 //
 
 import UIKit
-
-import JobsByUIKit
-import JobsIMTransport
-import JobsSwiftBaseDefines
-import JobsSwiftCountryCodeCtrl
-import JobsSwiftDSL
-import SnapKit
+import SnapKit                   // 自动布局约束
+import JobsByUIKit               // UIKit 控件与配置封装
+import JobsSwiftDSL              // 链式配置扩展
+import JobsIMTransport           // 即时通讯请求与实例信任
+import JobsSwiftBaseDefines      // 基础常量与系统工具
+import JobsSwiftCountryCodeCtrl  // 国家和电话区号选择
 
 @MainActor
-final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
-    private static let fieldBorder = UIColor.make(light: 0x89998F, dark: 0x6C7E72)
+final class IMProfileContactEditorVC: UIViewController,
+                                      UITextFieldDelegate {
     private let kind: IMProfileContactKind
     private let saveValue: @MainActor (String) async throws -> Void
     private let removeValue: (@MainActor (String) async throws -> [String])?
@@ -24,19 +23,22 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
     private var existingValues: [String]
     private var submission: Task<Void, Never>?
 
-    private lazy var mainField = makeField(
-        kind == .email ? "profileEmailLocalPart" : "profilePhoneNumber",
-        type: kind == .email ? .emailAddress : .phonePad,
-        identifier: kind == .email ? "profile.contact.emailPrefix" : "profile.contact.phone")
-    private lazy var emailDomain = makeField("profileEmailDomain", type: .emailAddress,
-                                            identifier: "profile.contact.emailSuffix")
+    private lazy var mainField = makeField(kind == .email ? "profileEmailLocalPart" : "profilePhoneNumber",
+                                           type: kind == .email ? .emailAddress : .phonePad,
+                                           identifier: kind == .email ? "profile.contact.emailPrefix" : "profile.contact.phone")
+    private lazy var emailDomain = makeField("profileEmailDomain",
+                                             type: .emailAddress,
+                                             identifier: "profile.contact.emailSuffix")
     private lazy var countryButton = UIButton.sys()
         .byTitleFont(IMUI.font(.footnote))
         .byTintColor(IMUI.green)
         .byTitleColor(IMUI.green)
         .byBackgroundColor(IMUI.selection)
         .byCornerRadius(12)
-        .byContentInsets(NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        .byContentInsets(NSDirectionalEdgeInsets(top: 0,
+                                                 leading: 8,
+                                                 bottom: 0,
+                                                 trailing: 8))
         .byContentHorizontalAlignment(.leading)
         .byTitleAdjustsFontSizeToFitWidth(true)
         .byTitleMinimumScaleFactor(0.80)
@@ -47,27 +49,34 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
         self?.dismiss(animated: true)
     }
     .byBackgroundColor(JobsCor.white)
-    .byTitleColor(IMUI.greenFill)
-    .byBorderWidth(1)
-    .byBorderColor(UIColor.make(hex: 0x89998F))
-    .byAccessibilityIdentifier("profile.contact.cancel")
-    private lazy var save = IMUI.button(IMStrings.text("save"), primary: true) { [weak self] in
+        .byTitleColor(IMUI.greenFill)
+        .byBorderWidth(1)
+        .byBorderColor(IMUI.profileFieldBorder)
+        .byAccessibilityIdentifier("profile.contact.cancel")
+    private lazy var save = IMUI.button(IMStrings.text("save"),
+                                        primary: true) { [weak self] in
         self?.submitForm()
     }.byAccessibilityIdentifier("profile.contact.submit")
-    private lazy var feedback = IMUI.label("", style: .footnote, color: IMUI.secondary)
+    private lazy var feedback = IMUI.label("",
+                                           style: .footnote,
+                                           color: IMUI.secondary)
         .byAccessibilityIdentifier("profile.contact.feedback")
         .byNumberOfLines(0)
         .byHidden(true)
     private lazy var storedRows = IMUI.stack(spacing: 0)
 
-    init(kind: IMProfileContactKind, existingValues: [String] = [],
-         removeValue: (@MainActor (String) async throws -> [String])? = nil,
-         saveValue: @escaping @MainActor (String) async throws -> Void) {
+    init(
+        kind: IMProfileContactKind,
+        existingValues: [String] = [],
+        removeValue: (@MainActor (String) async throws -> [String])? = nil,
+        saveValue: @escaping @MainActor (String) async throws -> Void
+    ) {
         self.kind = kind
         self.existingValues = existingValues
         self.removeValue = removeValue
         self.saveValue = saveValue
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         byModalPresentationStyle(.pageSheet)
         sheetPresentationController?.detents = [.medium(), .large()]
     }
@@ -101,7 +110,8 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
                 make.top.leading.trailing.equalTo(self.view.safeAreaLayoutGuide)
                 make.bottom.equalTo(actions.snp.top).offset(-8)
             }
-        let title = IMUI.label(IMStrings.text(kind.addTitleKey), style: .headline)
+        let title = IMUI.label(IMStrings.text(kind.addTitleKey),
+                               style: .headline)
             .byAccessibilityIdentifier("profile.contact.title")
         IMUI.stack(spacing: 16)
             .byAddArrangedSubviews([title, makeFields(), feedback, storedRows])
@@ -119,20 +129,25 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
             .byAlignment(.center)
         if kind == .email {
             mainField.byTextAlignment(.left)
-            emailDomain.byTextAlignment(.left).byTextContentType(.emailAddress)
+            emailDomain.byTextAlignment(.left)
+                .byTextContentType(.emailAddress)
             let separator = IMUI.label("@")
                 .byAccessibilityIdentifier("profile.contact.emailAt")
                 .byNumberOfLines(1)
-            separator.setContentHuggingPriority(.required, for: .horizontal)
-            separator.setContentCompressionResistancePriority(.required, for: .horizontal)
+            separator.setContentHuggingPriority(.required,
+                                                for: .horizontal)
+            separator.setContentCompressionResistancePriority(.required,
+                                                              for: .horizontal)
             fields.byAddArrangedSubviews([mainField, separator, emailDomain])
             emailDomain.snp.makeConstraints { make in
                 make.width.equalTo(mainField).multipliedBy(1.5).priority(.high)
             }
         } else {
             fields.byAddArrangedSubviews([countryButton, mainField])
-            countryButton.setContentHuggingPriority(.required, for: .horizontal)
-            countryButton.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+            countryButton.setContentHuggingPriority(.required,
+                                                    for: .horizontal)
+            countryButton.setContentCompressionResistancePriority(.defaultHigh,
+                                                                  for: .horizontal)
             countryButton.snp.makeConstraints { make in
                 make.width.greaterThanOrEqualTo(56)
                 make.width.lessThanOrEqualTo(fields).multipliedBy(0.34).priority(999)
@@ -150,7 +165,8 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
         }
         let deleteTitle = IMStrings.text("deleteAction")
         for value in existingValues {
-            let detail = IMUI.label(value, style: .subheadline)
+            let detail = IMUI.label(value,
+                                    style: .subheadline)
             let delete = UIButton.sys()
                 .byImage("trash".sysImg())
                 .byTintColor(JobsCor.systemRed)
@@ -175,19 +191,31 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
         }
     }
 
-    private func makeField(_ title: String, type: UIKeyboardType, identifier: String) -> UITextField {
+    private func makeField(
+        _ title: String,
+        type: UIKeyboardType,
+        identifier: String
+    ) -> UITextField {
         let field = IMUI.field(IMStrings.text(title))
             .byKeyboardType(type)
             .byReturnKeyType(.done)
             .byDelegate(self)
             .byAccessibilityIdentifier(identifier)
             .byBorderWidth(1)
-            .byBorderColor(Self.fieldBorder.resolvedColor(with: traitCollection))
-            .byLeftView(UIView.jobsMake { $0.byFrame(CGRect(x: 0, y: 0, width: 10, height: 1)) })
-            .byRightView(UIView.jobsMake { $0.byFrame(CGRect(x: 0, y: 0, width: 10, height: 1)) })
-        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            .byBorderColor(IMUI.profileFieldBorder.resolvedColor(with: traitCollection))
+            .byLeftView(UIView.jobsMake { $0.byFrame(CGRect(x: 0,
+                                                            y: 0,
+                                                            width: 10,
+                                                            height: 1)) })
+            .byRightView(UIView.jobsMake { $0.byFrame(CGRect(x: 0,
+                                                             y: 0,
+                                                             width: 10,
+                                                             height: 1)) })
+        field.setContentCompressionResistancePriority(.defaultLow,
+                                                      for: .horizontal)
         field.snp.makeConstraints { make in
-            make.height.greaterThanOrEqualTo(max(44, IMUI.font(.body).lineHeight + 16))
+            make.height.greaterThanOrEqualTo(max(44,
+                                                 IMUI.font(.body).lineHeight + 16))
         }
         return field
     }
@@ -197,7 +225,8 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
         guard isViewLoaded, traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) else {
             return
         }
-        let border = Self.fieldBorder.resolvedColor(with: traitCollection)
+        let border = IMUI.profileFieldBorder.resolvedColor(with: traitCollection)
+        cancel.byBorderColor(border)
         mainField.byBorderColor(border)
         if kind == .email {
             emailDomain.byBorderColor(border)
@@ -218,7 +247,8 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
             let code = selected.code.hasPrefix("+") ? selected.code : "+" + selected.code
             return selected.flag + " " + code
         }
-        countryButton.byTitle(countryLabel ?? IMStrings.text("profileCountryCode"), for: .normal)
+        countryButton.byTitle(countryLabel ?? IMStrings.text("profileCountryCode"),
+                              for: .normal)
         countryButton.accessibilityValue = countryLabel
     }
 
@@ -226,14 +256,19 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
         view.byEndEditing(true)
         let picker = JobsSwiftCountryCodeCtrl()
             .byOverrideUserInterfaceStyle(traitCollection.userInterfaceStyle)
-        picker.appearance = .init(background: IMUI.background, row: IMUI.panel,
-                                  title: IMUI.foreground, detail: IMUI.secondary,
-                                  separator: IMUI.separator, index: IMUI.green, selection: IMUI.selection)
+        picker.appearance = .init(background: IMUI.background,
+                                  row: IMUI.panel,
+                                  title: IMUI.foreground,
+                                  detail: IMUI.secondary,
+                                  separator: IMUI.separator,
+                                  index: IMUI.green,
+                                  selection: IMUI.selection)
         picker.countrySelectionHandler = { [weak self] selected in
             self?.country = selected
             self?.updateCountry()
         }
-        present(picker, animated: true)
+        present(picker,
+                animated: true)
     }
 
     private var destination: String? {
@@ -244,12 +279,14 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
                 return value.hasPrefix("+") ? value : code + " " + value
             } ?? value
             let digits = entered.filter { $0.isASCII && $0.isNumber }
-            let phone = entered.range(of: #"^\+?[0-9][0-9 .()\-]*$"#, options: .regularExpression)
+            let phone = entered.range(of: #"^\+?[0-9][0-9 .()\-]*$"#,
+                                      options: .regularExpression)
             return !value.isEmpty && (5...15).contains(digits.count) && phone != nil ? entered : nil
         }
         let domain = (emailDomain.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let address = value + "@" + domain
-        let email = address.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression)
+        let email = address.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#,
+                                  options: .regularExpression)
         return address.utf8.count <= 254 && email != nil ? address : nil
     }
 
@@ -273,15 +310,20 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
         }
         view.byEndEditing(true)
         let title = IMStrings.text("deleteAction")
-        let alert = UIAlertController.make(title: title, message: value, style: .alert)
-        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
-        alert.addAction(UIAlertAction.make(title, style: .destructive) { [weak self] in
+        let alert = UIAlertController.make(title: title,
+                                           message: value,
+                                           style: .alert)
+        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                           style: .cancel) {})
+        alert.addAction(UIAlertAction.make(title,
+                                           style: .destructive) { [weak self] in
             self?.runSubmission { editor in
                 editor.existingValues = try await removeValue(value)
                 editor.renderStoredValues()
             }
         })
-        IMUI.presentDialog(alert, on: self)
+        IMUI.presentDialog(alert,
+                           on: self)
     }
 
     private func runSubmission(_ action: @escaping @MainActor (IMProfileContactEditorVC) async throws -> Void) {
@@ -320,6 +362,7 @@ final class IMProfileContactEditorVC: UIViewController, UITextFieldDelegate {
     }
 
     private func showError(_ message: String) {
-        feedback.byText(message).byHidden(false)
+        feedback.byText(message)
+            .byHidden(false)
     }
 }

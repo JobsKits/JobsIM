@@ -6,9 +6,8 @@
 //
 
 import UIKit
-
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 extension UIColor {
 
@@ -16,9 +15,14 @@ extension UIColor {
         return UIColor(hex: hex)
     }
 
-    static func make(light: UInt32, dark: UInt32) -> UIColor {
-        UIColor { traits in
-            UIColor.make(hex: traits.userInterfaceStyle == .dark ? dark : light)
+    static func make(
+        light: UInt32,
+        dark: UInt32
+    ) -> UIColor {
+        return UIColor { traits in
+            return UIColor.make(
+                hex: traits.userInterfaceStyle == .dark ? dark : light
+            )
         }
     }
 }

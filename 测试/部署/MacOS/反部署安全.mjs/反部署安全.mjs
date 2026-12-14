@@ -11,7 +11,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const report = path.resolve(process.env.JOBSIM_UNDEPLOY_REPORT ?? path.join(root, '项目相关报告/测试/部署/20261118-成对部署反部署/MacOS/安全夹具-' + Date.now()));
 fs.mkdirSync(report, { recursive: true });
 const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'JobsIM-反部署 空格.')));
-const files = ['Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command', 'Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command'].map(p => path.join(root, '部署/MacOS', p));
+const files = ['【MacOS】部署.command', '【MacOS】反部署.command']
+  .map(name => path.join(root, '部署', 'MacOS', name, name));
 const results = [];
 const digest = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const before = files.map(p => ({ path: path.relative(root, p), sha256: digest(p) }));
@@ -59,6 +60,147 @@ write_legacy_plan_fixture() {
 `;
 const cases = [
   ['原点与新建资源', 'origin_verify_tree; [[ -f "$STATE/.Deployment/origin" ]]'],
+  ['已退出持有者的旧事务锁可恢复，业务和 journal 不变', String.raw`
+    /usr/bin/true &
+    expired=$!
+    wait "$expired"
+    mkdir "$STATE/Lock"
+    print -r -- "$expired" > "$STATE/Lock/pid"
+    acquire_lock > "$2/recovery.log"
+    grep -Fq "原进程 $expired 退出" "$2/recovery.log"
+    [[ "$(cat "$STATE/Lock/pid")" == "$$" && "$LOCK_HELD" == 1 ]]
+    release_lock
+    [[ ! -e "$STATE/Lock" && "$(cat "$STATE/MainDatabase/record")" == synthetic-business &&
+       "$(cat "$STATE/JournalDatabase/record")" == synthetic-journal ]]
+  `],
+  ['活动事务或带未知文件的锁保持原样', String.raw`
+    mkdir "$STATE/Lock"
+    print -r -- "$$" > "$STATE/Lock/pid"
+    original="$(transaction_lock_identity)"
+    if acquire_lock; then exit 31; fi
+    [[ "$(transaction_lock_identity)" == "$original" && "$(cat "$STATE/Lock/pid")" == "$$" ]]
+    /usr/bin/true &
+    expired=$!
+    wait "$expired"
+    print -r -- "$expired" > "$STATE/Lock/pid"
+    print 'unknown' > "$STATE/Lock/unknown"
+    if acquire_lock; then exit 32; fi
+    [[ "$(cat "$STATE/Lock/pid")" == "$expired" && "$(cat "$STATE/Lock/unknown")" == unknown ]]
+  `],
+  ['事务锁恢复并发时仅一轮取得锁', String.raw`
+    /usr/bin/true &
+    expired=$!
+    wait "$expired"
+    mkdir "$STATE/Lock"
+    print -r -- "$expired" > "$STATE/Lock/pid"
+    export STATE REPO DEFAULT_INSTANCE_STATE
+    contender='source "$1"; umask 077; set -u; LOCK_HELD=0; CLEANING=1; acquire_lock || exit $?; print "$$" > "$2"; sleep 2; release_lock'
+    /bin/zsh -c "$contender" contender "$1" "$2/winner1" &
+    first=$!
+    /bin/zsh -c "$contender" contender "$1" "$2/winner2" &
+    second=$!
+    first_status=0; second_status=0
+    wait "$first" || first_status=$?
+    wait "$second" || second_status=$?
+    [[ "$first_status:$second_status" == 0:2 || "$first_status:$second_status" == 2:0 ]]
+    [[ ! -e "$STATE/Lock" ]]
+  `],
+  ['部署启动进程被终止后守护回收本轮锁', String.raw`
+    export STATE REPO DEFAULT_INSTANCE_STATE
+    controller='source "$1"; umask 077; set -u; LOCK_HELD=0; CLEANING=1
+      stop_backend(){ :; }; stop_tunnel(){ :; }; stop_nats(){ :; }; stop_clusters(){ print stopped > "$STATE/guard-result"; }
+      acquire_lock && start_startup_guardian || exit $?
+      print ready > "$STATE/guard-ready"
+      /bin/sleep 3'
+    /bin/zsh -c "$controller" controller "$1" &
+    child=$!
+    for (( attempt=0; attempt<30; attempt++ )); do
+        [[ ! -f "$STATE/guard-ready" ]] || break
+        sleep .1
+    done
+    [[ -f "$STATE/guard-ready" ]] || exit 30
+    kill -KILL "$child"
+    wait "$child" || true
+    for (( attempt=0; attempt<30; attempt++ )); do
+        [[ -e "$STATE/Lock" ]] || break
+        sleep .1
+    done
+    [[ ! -e "$STATE/Lock" && "$(cat "$STATE/guard-result")" == stopped ]]
+  `],
+  ['已确认无备份归零接续旧锁并停止匹配的旧服务', String.raw`
+    source "$REPO/部署/公共组件/数据库数据归零/macos.sh"
+    source "$REPO/部署/公共组件/数据库数据归零/reset.sh"
+    YES=0; NO_BACKUP=0; RESET_KEEP_LOCK=1; ROLES=(identity)
+    NATS_CONFIG="$STATE/Secrets/absent-nats.conf"; NATS_STORE="$STATE/Application/JetStream"
+    printf '{"mode":"debug","deploymentId":"11111111-1111-4111-8111-111111111111"}\n' > "$STATE/frontend-build.json"
+    printf 'project=%s\nuid=%s\npg_main=%s\npg_journal=%s\nhttps=%s\nrole_base=%s\n' \
+      "$REPO" "$(id -u)" "$MAIN_PORT" "$JOURNAL_PORT" "$HTTPS_PORT" "$ROLE_PORT" > "$STATE/receipt.txt"
+    print main > "$STATE/Processes/Main.cluster"
+    print journal > "$STATE/Processes/Journal.cluster"
+    print fixture > "$STATE/Secrets/operator.password"
+    /usr/bin/true &
+    expired=$!
+    wait "$expired"
+    mkdir "$STATE/Lock"
+    print -r -- "$expired" > "$STATE/Lock/pid"
+    printf '%s\n' '#!/bin/zsh' 'trap "exit 0" TERM' 'while true; do /bin/sleep .1; done' > "$STATE/Bin/JobsIMd"
+    chmod 700 "$STATE/Bin/JobsIMd"
+    "$STATE/Bin/JobsIMd" "$STATE/Application" &
+    fixture_server=$!
+    trap 'kill -TERM "$fixture_server" 2>/dev/null || true' EXIT
+    print -r -- "$fixture_server" > "$STATE/Processes/server.pid"
+    LC_ALL=C ps -p "$fixture_server" -o lstart= > "$STATE/Processes/server.start"
+    process_matches
+
+    # 选择确认和 SQL 使用夹具，进程身份、锁和归零事务流程运行真实源码。
+    jobsim_reset_prompt(){ RESET_BACKUP_ROOT=''; }
+    check_cluster(){ [[ -d "$2" ]]; }
+    lsof(){ return 1; }
+    prepare_clusters(){ ! process_live "$fixture_server" && [[ "$(cat "$STATE/Lock/pid")" == "$$" ]]; }
+    stop_clusters(){ :; }
+    backup_instance(){ return 41; }
+    jobsim_reset_execute_sql(){ if [[ "$2" == 1 ]]; then : > "$STATE/MainDatabase/record"; fi; }
+    jobsim_reset_main 1
+    [[ "$RESET_COMPLETED" == 1 && "$LOCK_HELD" == 1 && ! -s "$STATE/MainDatabase/record" &&
+       "$(cat "$STATE/JournalDatabase/record")" == synthetic-journal && ! -e "$STATE/Application/database-reset.pending" ]]
+    release_lock
+    [[ ! -e "$STATE/Lock" ]]
+  `],
+  ['PostgreSQL 19 用于新实例，已有 18 双库继续匹配旧工具', String.raw`
+    PG_BIN="$2"; NATS_BIN="$2/nats"
+    printf '%s\n' '#!/bin/zsh' 'print -r -- "pg_ctl (PostgreSQL) $FIXTURE_PG_VERSION"' > "$PG_BIN/pg_ctl"
+    printf '%s\n' '#!/bin/zsh' 'print "nats-server: v2.15.3"' > "$NATS_BIN"
+    chmod u+x "$PG_BIN/pg_ctl" "$NATS_BIN"
+    select_native_node() { NODE_NATIVE_PATH=/usr/bin/node; NODE_NATIVE_VERSION=26.14.0; }
+    tool_at_least() { [[ "$1" == "$2" ]]; }
+    resolve_latest_asset() {
+        case "$1" in
+            node) RESOLVED_VERSION=26.14.0 ;;
+            nats-server) RESOLVED_VERSION=2.15.3 ;;
+            postgres) RESOLVED_VERSION=19.0 ;;
+        esac
+        RESOLVED_ROW=$'fixture\tdarwin\tarm64\t'"$RESOLVED_VERSION"$'\t-\t-\t-\tunsupported'
+        RESOLVED_KIND=unsupported
+    }
+    source ${JSON.stringify(path.join(root,'部署/公共组件/依赖版本/postgres.sh'))}
+    export FIXTURE_PG_VERSION=19.0
+    JOBS_IM_PG_BIN="$PG_BIN" jobsim_find_pg_tools pg_ctl
+    verify_native_tool_targets > "$2/pg19.txt" || exit $?
+    grep -Fq 'PostgreSQL 官方最新=19.0；本机=19.0；本实例要求 19.x' "$2/pg19.txt"
+    export FIXTURE_PG_VERSION=18.7
+    result=0
+    (verify_native_tool_targets) > "$2/wrong-version.txt" || result=$?
+    [[ "$result" == 2 ]]
+    grep -Fq '请为 JobsIM 提供 PostgreSQL 19.x 配套工具' "$2/wrong-version.txt"
+    if JOBS_IM_PG_BIN="$PG_BIN" jobsim_find_pg_tools pg_ctl; then exit 93; fi
+    print 18 > "$STATE/MainDatabase/PG_VERSION"
+    print 18 > "$STATE/JournalDatabase/PG_VERSION"
+    JOBS_IM_PG_BIN="$PG_BIN" jobsim_find_pg_tools pg_ctl
+    verify_native_tool_targets > "$2/pg18.txt" || exit $?
+    grep -Fq 'PostgreSQL 官方最新=19.0；本机=18.7；本实例要求 18.x' "$2/pg18.txt"
+    print 19 > "$STATE/JournalDatabase/PG_VERSION"
+    if jobsim_pg_required_major; then exit 94; fi
+  `],
   ['旧设备号变化时按卷UUID接续且重复核验不改账本', String.raw`
     ledger="$STATE/.Deployment"
     recorded_device=$(( $(stat -f %d "$STATE") + 1 ))
@@ -214,12 +356,25 @@ const cases = [
   ['dump失败不生成完整备份', String.raw`stop_backend(){ return 0; }; stop_tunnel(){ return 0; }; stop_nats(){ return 0; }; prepare_clusters(){ return 0; }; require_host_space(){ return 0; }; BACKUPS="$2/backups"; RECOVERY="$2/recovery"; mkdir "$RECOVERY"; print synthetic > "$RECOVERY/key.pem"; print synthetic > "$RECOVERY/cert.pem"; write_nats_backup_manifest(){ print synthetic > "$1"; }; OPENSSL=/usr/bin/false; PG_BIN=/nonexistent-tools; ROLES=(identity); if backup_instance; then exit 34; fi; [[ -f "$STATE/MainDatabase/record" && -z "$(find "$BACKUPS" -name '*.cms' -print)" ]]`],
   ['条件调用不能吞集群身份失败', String.raw`print synthetic > "$STATE/Secrets/operator.password"; print 18 > "$STATE/MainDatabase/PG_VERSION"; PG_BIN=/nonexistent-tools; check_cluster(){ return 42; }; code=0; prepare_clusters || code=$?; [[ "$code" == 42 && -f "$STATE/MainDatabase/record" ]]`],
   ['实际磁盘4GiB门禁及超大预算拒绝', 'available="$(/bin/df -Pk "$STATE" | awk \'END{print $4}\')"; result=0; require_host_space 0 "$STATE" || result=$?; if (( available < 4194304 )); then [[ "$result" == 2 ]]; else [[ "$result" == 0 ]]; fi; if require_host_space 9223372036854775807 "$STATE"; then exit 35; fi; [[ -f "$STATE/MainDatabase/record" ]]'],
-  ['本地只能选择局域网调试且默认不准备穿透', String.raw`
-    CLOUDFLARED_EXECUTABLE=''; prepare_selector(){ return 0; }
+  ['本地访问默认局域网且仅设两个选项，选择前不准备穿透', String.raw`
+    CLOUDFLARED_EXECUTABLE=''; PUBLIC_HOST=127.0.0.1; prepare_selector(){ return 0; }
+    LOG_FILE="$2/部署提示.log"; BACKUPS="$2/备份"; configure_instance_paths(){ return 0; }
     wifi_lan_ip(){ print '192.168.50.77'; }
-    pick_operation(){ if [[ "$1" == 部署模式 ]]; then [[ "$3" == $'local\t本地调试（同一 Wi-Fi 真机）' ]] || return 43; SELECTED_OPERATION=local; else SELECTED_OPERATION=lan; fi; }
+    pick_operation(){
+        if [[ "$1" == 部署模式 ]]; then
+            SELECTED_OPERATION=local
+        elif [[ "$1" == 本地调试访问方式 && $# == 5 && "$3" == 1 &&
+                "$4" == $'lan\t局域网 IP（同网真机，默认）' && "$5" == $'quick\t局域网 IP ＋ 临时 HTTPS 域名（Cloudflare Tunnel）' ]]; then
+            [[ "$2" == *'按回车确认当前项'* ]] &&
+                grep -Fq '本地调试访问方式｜请在菜单中用方向键选择，再按回车确认。' "$LOG_FILE" || return 44
+            SELECTED_OPERATION=quick
+        else
+            return 43
+        fi
+    }
     select_im_mode
-    [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == lan && "$JOBS_IM_PUBLIC_URL" == "https://192.168.50.77:$HTTPS_PORT" && -z "$CLOUDFLARED_EXECUTABLE" && -z "$NGROK_CA_SHARE" ]]
+    grep -Fq '已选本地调试访问方式：局域网和 Cloudflare Tunnel。' "$LOG_FILE"
+    [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == lan && "$QUICK_REQUESTED" == 1 && "$JOBS_IM_PUBLIC_URL" == "https://192.168.50.77:$HTTPS_PORT" && -z "$CLOUDFLARED_EXECUTABLE" ]]
   `],
   ['前端收据匹配本机部署身份并可安全重复发布', String.raw`
     RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"; LOG_FILE="$RUN_DIR/run.log"
@@ -248,7 +403,6 @@ const cases = [
     MAIN_PORT=16543; JOURNAL_PORT=16544; HTTPS_PORT=9443; ROLE_PORT=18101; NATS_PORT=4222
     NATS_MAX_FILE=536870912; NATS_MAX_MEMORY=33554432; SERVICES=(gateway)
     DEFAULT_INSTANCE_STATE="$STATE"; ACTION=run; DEPLOY_MODE=''; PUBLIC_HOST=127.0.0.1
-    REPO="$2/源码"; mkdir "$REPO"
     JOBS_IM_BACKUP_DIR="$2/备份"; JOBS_IM_RECOVERY_DIR="$2/恢复"
     configure_instance_paths
     [[ "$NATS_CONFIG" == "$STATE/Secrets/nats.conf" && "$JOBS_IM_NATS_TOKEN_FILE" == "$STATE/Secrets/nats.token" ]]
@@ -261,19 +415,21 @@ const cases = [
   `],
   ['显式选择同一 Wi-Fi 真机调试启用局域网和 iPhone 重发菜单', String.raw`
     RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"
-    PUBLIC_URL=''; QR_PAGE=''; CLOUDFLARED_EXECUTABLE=''
+    PUBLIC_URL=''; PUBLIC_HOST=127.0.0.1; QR_PAGE=''; CLOUDFLARED_EXECUTABLE=''
+    BACKUPS="$2/备份"
     FZF_EXECUTABLE=/usr/bin/true
     confirm_action(){ return 0; }
     require_web_source(){ return 0; }
-    local_api_json(){ printf 200; }
+    local_api_json(){ if [[ "$1" == /website/earth.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
     configure_instance_paths(){ return 0; }
     prepare_selector(){ return 0; }
     pick_operation(){
         case "$1" in
             部署模式) SELECTED_OPERATION=local ;;
-            本地证书交付)
-                [[ "$3" == $'lan\t局域网和设备文件传输' && "$4" == $'ngrok\t另行确认 ngrok 临时分享公开 CA' ]] || return 44
+            本地调试访问方式)
+                [[ $# == 5 && "$4" == $'lan\t局域网 IP（同网真机，默认）' ]] || return 44
                 SELECTED_OPERATION=lan ;;
+            其他) printf '%s\n' "$@" > "$RUN_DIR/other-menu"; return 10 ;;
             *) return 44 ;;
         esac
     }
@@ -300,25 +456,29 @@ const cases = [
     write_connection(){ return 0; }
     handoff_lan_files_to_iphone(){ [[ $# == 0 || "$1" == initial ]]; }
     prepare_im_qr(){ return 0; }
+    start_startup_guardian(){ return 0; }; stop_startup_guardian(){ return 0; }
     start_session_guardian(){ return 0; }
     monitor_im_session(){
         start_im_browser_menu
         wait "$BROWSER_MENU_PID"
     }
-    run_instance < /dev/null
+    run_instance < /dev/null || exit $?
     [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" == lan && "$PUBLIC_HOST" == 192.168.50.77 ]]
     [[ -z "$CLOUDFLARED_EXECUTABLE" && -z "$PUBLIC_URL" ]]
-    grep -Fxq $'lan\t局域网用户端' "$RUN_DIR/menu.tsv"
-    grep -Fxq $'iphone\t重新发送 iPhone 联调文件' "$RUN_DIR/menu.tsv"
-    grep -q '^retry[[:space:]]' "$RUN_DIR/menu.tsv"
-    if grep -Eq '^(local|public)[[:space:]]' "$RUN_DIR/menu.tsv"; then exit 46; fi
+    [[ "$(cut -f1 "$RUN_DIR/menu.tsv")" == $'result\nwebsite\nadmin\nweb\ncli\nother' ]]
+    run_im_other_menu
+    grep -Fxq $'iphone\t重新发送移动端联调文件 · iPhone' "$RUN_DIR/other-menu"
+    grep -Fxq $'android\t重新发送移动端联调文件 · Android' "$RUN_DIR/other-menu"
+    grep -Fxq $'harmony\t重新发送移动端联调文件 · 鸿蒙' "$RUN_DIR/other-menu"
+    grep -Fq '← 返回上一层' "$RUN_DIR/other-menu"
     [[ "$(cat "$RUN_DIR/order")" == $'backend\nhealth\nreceipt\nweb' ]]
   `],
   ['iPhone 重发菜单调用实际会话分支且保持后端运行', String.raw`
     RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"
     DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_URL=''; TUNNEL_PID=''; QR_PAGE=''; QR_TERMINAL_SHOWN=0
     FZF_EXECUTABLE=fixture_iphone_menu
-    fixture_iphone_menu(){ grep -Fx $'iphone\t重新发送 iPhone 联调文件'; }
+    fixture_iphone_menu(){ grep -Fx $'other\t其他'; }
+    pick_operation(){ [[ "$1" == 其他 ]] || return 94; SELECTED_OPERATION=iphone; }
     handoff_lan_files_to_iphone(){
         if [[ "$1" == poll ]]; then
             print started > "$RUN_DIR/poll-started"
@@ -361,7 +521,7 @@ const cases = [
         LOCAL_ACCESS="$access"
         start_im_browser_menu
         wait "$BROWSER_MENU_PID"
-        ! grep -Eq '^iphone[[:space:]]' "$RUN_DIR/menu.tsv"
+        [[ "$(cut -f1 "$RUN_DIR/menu.tsv")" == $'result\nwebsite\nadmin\nweb\ncli\nother' ]]
     done
   `],
   ['sync-iphone 核对现有后端归属、Wi-Fi 监听、严格 TLS 和身份才补送', String.raw`
@@ -415,7 +575,7 @@ SCRIPT
         [[ "$1" == retry && "$SERVER_PID" == "$fixture_backend_pid" ]] && iphone_handoff_session_live || return 96
         print delivered > "$RUN_DIR/iphone-delivered.tsv"
     }
-    for scenario in wrong-owner stale-process wrong-origin wrong-bind untrusted unhealthy wrong-bootstrap healthy; do
+    for scenario in wrong-owner stale-process wrong-origin wrong-bind untrusted unhealthy wrong-bootstrap healthy quick; do
         cp "$2/original-owner" "$STATE/owner"
         cp "$2/original-start" "$STATE/Processes/server.start"
         origin_ip=192.168.50.77; wifi_ip=192.168.50.77
@@ -425,7 +585,12 @@ SCRIPT
             wrong-origin) origin_ip=127.0.0.1 ;;
             wrong-bind) wifi_ip=192.168.50.78; origin_ip="$wifi_ip" ;;
         esac
-        printf '{"deploymentId":"%s","url":"https://%s:%s"}\n' "$deployment_id" "$origin_ip" "$HTTPS_PORT" > "$STATE/connection.json"
+        if [[ "$scenario" == quick ]]; then
+            printf '{"deploymentId":"%s","url":"https://fixture.trycloudflare.com","tlsTrust":"system"}\n' "$deployment_id" > "$STATE/connection.json"
+            printf '{"mode":"debug","deploymentId":"%s","url":"https://%s:%s"}\n' "$deployment_id" "$origin_ip" "$HTTPS_PORT" > "$STATE/frontend-build.json"
+        else
+            printf '{"deploymentId":"%s","url":"https://%s:%s"}\n' "$deployment_id" "$origin_ip" "$HTTPS_PORT" > "$STATE/connection.json"
+        fi
         : > "$RUN_DIR/strict-tls.calls"
         code=0
         sync_running_iphone > "$RUN_DIR/$scenario.log" 2>&1 || code=$?
@@ -434,21 +599,25 @@ SCRIPT
             untrusted) [[ "$code" == 60 && "$(wc -l < "$RUN_DIR/strict-tls.calls")" -eq 1 ]] ;;
             unhealthy) [[ "$code" == 22 && "$(wc -l < "$RUN_DIR/strict-tls.calls")" -eq 1 ]] ;;
             wrong-bootstrap) [[ "$code" == 2 && "$(wc -l < "$RUN_DIR/strict-tls.calls")" -eq 2 ]] ;;
-            healthy)
+            healthy|quick)
                 [[ "$code" == 0 && "$(wc -l < "$RUN_DIR/strict-tls.calls")" -eq 2 ]]
                 grep -Fxq delivered "$RUN_DIR/iphone-delivered.tsv"
                 grep -Eq 'iOS Debug 同 Wi-Fi 证书联调码：[0-9]{6}$' "$RUN_DIR/healthy.log" ;;
         esac
-        if [[ "$scenario" != healthy ]]; then [[ ! -e "$RUN_DIR/iphone-delivered.tsv" ]]; fi
+        if [[ "$scenario" == quick ]]; then
+            [[ "$(plutil -extract url raw -o - "$RUN_DIR/phone-connection.json")" == "https://$wifi_ip:$HTTPS_PORT" ]]
+        elif [[ "$scenario" != healthy ]]; then
+            [[ ! -e "$RUN_DIR/iphone-delivered.tsv" ]]
+        fi
     done
     process_matches
     print done > "$STATE/Application/fixture-release"
     wait "$fixture_backend_pid"
   `],
   ['同一 Wi-Fi 真机接入说明写入纯文本日志', String.raw`
-    DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_URL=''
+    DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_URL=''; PUBLIC_HOST=192.168.50.77
     RUN_DIR="$2"; LOG_FILE="$2/部署.log"; TERM=xterm-256color; fixture_ca_ready=1
-    url="https://192.168.50.77:$HTTPS_PORT"; JOBS_IM_PUBLIC_URL="$url"
+    url="https://192.168.50.77:$HTTPS_PORT"; JOBS_IM_PUBLIC_URL="$url"; fixture_lan_url="$url"
     OPENSSL=fixture_openssl
     fixture_fingerprint='00:00:00:07'
     for byte in {1..28}; do fixture_fingerprint+=:00; done
@@ -456,7 +625,7 @@ SCRIPT
     local_api_json(){
         case "$1" in
             /api/bootstrap) print '{"deploymentId":"fixture-id"}' ;;
-            /api/deployment/connection.json) cmp "$STATE/connection.json" "$RUN_DIR/phone-connection.json" ;;
+            /api/deployment/connection.json) grep -Fq "\"url\":\"$fixture_lan_url\"" "$RUN_DIR/phone-connection.json" ;;
             /api/deployment/ca.crt) [[ "$fixture_ca_ready" == 1 ]] ;;
             *) return 45 ;;
         esac
@@ -469,14 +638,17 @@ SCRIPT
         grep -Fq '「导入部署地址」' "$output"
         grep -Fq '「部署地址.json」' "$output"
         grep -Fq '「信任证书.crt」' "$output"
-        grep -Fq "$STATE/connection.json" "$output"
-        grep -Fxq "$url" "$output"
-        grep -Fxq "$url/api/deployment/connection.json" "$output"
-        grep -Fxq "$url/api/deployment/ca.crt" "$output"
+        grep -Fq "$RUN_DIR/phone-connection.json" "$output"
+        if grep -Fxq "$url" "$output"; then exit 46; fi
+        grep -Fxq "局域网部署地址下载：$url/api/deployment/connection.json" "$output"
+        grep -Fxq "公开 CA 证书下载：$url/api/deployment/ca.crt" "$output"
+        grep -Fq '也可手工填入用户端网址' "$output"
+        grep -Fq '使用公网穿透时，同网真机请填局域网 HTTPS 网关' "$output"
         grep -Fq '实例专用证书信任' "$output"
         grep -Fq "$STATE/TLS/ca.crt" "$output"
         grep -Fq "$fixture_fingerprint" "$output"
         grep -Fq 'iOS Debug 同 Wi-Fi 证书联调码：000007' "$output"
+        grep -Fq '指纹校验框输入六位码' "$output"
         grep -Fq '重新发送 iPhone 联调文件' "$output"
         if grep -q $'\033' "$output"; then exit 46; fi
     done
@@ -485,14 +657,38 @@ SCRIPT
     grep -Fq '未启用手机文件下载' "$2/offline.txt"
     grep -Fq "$STATE/TLS/ca.crt" "$2/offline.txt"
     if grep -Fq '/api/deployment/' "$2/offline.txt"; then exit 46; fi
-    LOCAL_ACCESS=quick; PUBLIC_URL='https://fixture.trycloudflare.com'
+    LOCAL_ACCESS=quick; fixture_ca_ready=1
+    write_connection before-tunnel > "$2/before-tunnel.txt"
+    PUBLIC_URL='https://fixture.trycloudflare.com'
     write_connection > "$2/quick.txt"
     grep -Fq '「导入部署地址」' "$2/quick.txt"
     grep -Fq '"url":"https://fixture.trycloudflare.com"' "$STATE/connection.json"
+    grep -Fq "\"url\":\"$url\"" "$RUN_DIR/phone-connection.json"
+    grep -Fq "局域网部署地址下载：$url/api/deployment/connection.json" "$2/before-tunnel.txt"
+    grep -Fq 'iOS Debug 同 Wi-Fi 证书联调码：000007' "$2/before-tunnel.txt"
+    grep -Fq '同网真机继续使用已显示的局域网 HTTPS 网关' "$2/quick.txt"
     if grep -Eq '/api/deployment/|证书联调码' "$2/quick.txt"; then exit 46; fi
+    if grep -Fq 'https://fixture.trycloudflare.com/api/deployment/' "$2/quick.txt"; then exit 46; fi
     LOCAL_ACCESS=private; PUBLIC_URL=''; JOBS_IM_PUBLIC_URL="https://127.0.0.1:$HTTPS_PORT"
     write_connection > "$2/local.txt"
     if grep -Eq '「导入部署地址」|证书联调码' "$2/local.txt"; then exit 46; fi
+  `],
+  ['ngrok 仅从 LAN 运行辅助入口明确确认一次', String.raw`
+    RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"; LOG_FILE="$RUN_DIR/run.log"
+    DEPLOY_MODE=local; LOCAL_ACCESS=lan; NGROK_SHARE_TOKEN=fixture; NGROK_CA_SHARE_REQUESTED=0
+    ngrok(){ return 92; }
+    request_ngrok_ca_share <<< cancel
+    [[ ! -e "$RUN_DIR/phone-ca-ngrok-request" && "$NGROK_CA_SHARE_REQUESTED" == 0 ]]
+    print 'https://fixture.invalid/ca.crt' > "$RUN_DIR/phone-ca-ngrok-url"
+    request_ngrok_ca_share <<< ''
+    [[ "$(cat "$RUN_DIR/phone-ca-ngrok-request")" == share-ca-v1 && "$NGROK_CA_SHARE_REQUESTED" == 1 ]]
+    grep -Fq 'https://fixture.invalid/ca.crt' "$LOG_FILE"
+    rm "$RUN_DIR/phone-ca-ngrok-request"
+    request_ngrok_ca_share < /dev/null
+    [[ ! -e "$RUN_DIR/phone-ca-ngrok-request" ]]
+    LOCAL_ACCESS=quick; NGROK_CA_SHARE_REQUESTED=0
+    request_ngrok_ca_share <<< ''
+    [[ ! -e "$RUN_DIR/phone-ca-ngrok-request" ]]
   `],
   ['六位联调校验码包含前导零并支持完整 SHA-256 指纹', String.raw`
     suffix=''
@@ -517,6 +713,9 @@ SCRIPT
     phone="$2/只在夹具中的 iPhone"; mkdir -p "$phone/Documents"
     print fixture-retained > "$phone/Documents/connection.json"
     container_id=00000000-0000-4000-8000-000000000001
+    send_iphone_debug_configuration() {
+        printf '%s\t%s\n' "$2" "$3" > "$RUN_DIR/iphone-debug-delivered.tsv"
+    }
     clean_previous_iphone_handoffs() {
         if [[ "$scenario" == success && "$2" == 11111111-1111-4111-8111-222222222222 && "$3" == 00008110-012345678901800E &&
               "$4" == JobsIM-LAN-* && "$5" == "$descriptor" && "$6" == "$fingerprint" &&
@@ -693,6 +892,89 @@ SCRIPT
     grep -Fq '已向 iPhone 交付并核验' "$RUN_DIR/installed.log"
     cmp -s "$2/original-connection.json" "$STATE/connection.json"
     cmp -s "$2/original-ca.crt" "$STATE/TLS/ca.crt"
+  `],
+  ['iPhone Debug 私有配置可覆盖最新地址和 CA，逐字节回读后区分送达与已应用', String.raw`
+    device=11111111-1111-4111-8111-222222222222
+    install=22222222-2222-4222-8222-222222222222
+    descriptor=33333333-3333-4333-8333-333333333333
+    name=JobsIM-Debug-Deployment.json
+    phone="$2/模拟容器"; mkdir -p "$phone/Library"
+    printf 'fixture retained\n' > "$phone/Library/retained"
+    iphone_installation_id(){ print -r -- "$install"; }
+    sleep(){ return 0; }
+    jobs_im_coredevice(){
+        local operation="$2:$3:$4" from='' to='' json='' subdirectory='' filter='' activate=0 bundle=''
+        shift 4
+        while (( $# )); do
+            case "$1" in
+                --source) from="$2"; shift 2 ;;
+                --destination) to="$2"; shift 2 ;;
+                --json-output) json="$2"; shift 2 ;;
+                --subdirectory) subdirectory="$2"; shift 2 ;;
+                --filter) filter="$2"; shift 2 ;;
+                --domain-type) [[ "$2" == appDataContainer ]] || return 81; shift 2 ;;
+                --device) [[ "$2" == "$device" ]] || return 81; shift 2 ;;
+                --domain-identifier) [[ "$2" == com.jobs.im ]] || return 81; shift 2 ;;
+                --timeout) (( $2 >= 5 )) || return 81; shift 2 ;;
+                --no-recurse) shift ;;
+                --activate) activate=1; shift ;;
+                com.jobs.im) bundle="$1"; shift ;;
+                *) return 81 ;;
+            esac
+        done
+        case "$operation" in
+            device:info:files)
+                [[ "$subdirectory" == Library && "$filter" == "name = '$name'" ]] || return 81
+                local remote=''
+                if [[ -e "$phone/Library/$name" ]]; then
+                    local linked=false
+                    [[ "$scenario" != symlink ]] || linked=true
+                    remote="$(printf '{"name":"%s","resources":{"isDirectory":false,"isSymbolicLink":%s}}' "$name" "$linked")"
+                fi
+                printf '{"result":{"files":[%s]}}\n' "$remote" > "$json" ;;
+            device:copy:to)
+                [[ "$to" == "Library/$name" ]] || return 81
+                cp "$from" "$phone/$to"
+                if [[ "$scenario" == applied ]]; then
+                    local issued origin
+                    issued="$(/usr/bin/plutil -extract issuedAt raw -o - "$from")"
+                    origin="$(/usr/bin/plutil -extract connection.url raw -o - "$from")"
+                    printf '{"issuedAt":%s,"url":"%s","deploymentId":"%s","caSha256":"%s"}\n' "$issued" "$origin" "$descriptor" "$fingerprint" > "$phone/Library/JobsIM-Debug-Deployment-Applied.json"
+                fi ;;
+            device:copy:from)
+                [[ "$from" == "Library/$name" || "$from" == Library/JobsIM-Debug-Deployment-Applied.json ]] || return 81
+                [[ -f "$phone/$from" ]] || return 1
+                cp "$phone/$from" "$to"
+                [[ "$scenario" != corrupt || "$from" != "Library/$name" ]] || print corrupt >> "$to" ;;
+            device:process:launch)
+                [[ "$activate" == 1 && "$bundle" == com.jobs.im ]] || return 81
+                touch "$RUN_DIR/activated" ;;
+            *) return 81 ;;
+        esac
+    }
+    for scenario in pending applied symlink corrupt; do
+        RUN_DIR="$2/$scenario"; mkdir -p "$RUN_DIR/readback"; LOG_FILE="$RUN_DIR/测试.log"
+        case "$scenario" in
+            pending) origin=https://192.168.50.12:9443; fingerprint=abc123 ;;
+            *) origin=https://192.168.50.13:9443; fingerprint=def456 ;;
+        esac
+        printf '{"deploymentId":"%s","url":"%s","protocolVersion":"1","caSha256":"%s"}\n' "$descriptor" "$origin" "$fingerprint" > "$RUN_DIR/receipt.json"
+        print -r -- "synthetic public PEM $scenario" > "$RUN_DIR/ca.crt"
+        if [[ "$scenario" == symlink || "$scenario" == corrupt ]]; then
+            if send_iphone_debug_configuration "$RUN_DIR" "$device" "$install" "$RUN_DIR/receipt.json" "$RUN_DIR/ca.crt" "$fingerprint"; then exit 82; fi
+            [[ ! -e "$RUN_DIR/iphone-debug-delivered.tsv" ]]
+            if [[ "$scenario" == symlink ]]; then cmp -s "$phone/Library/$name" "$2/applied/$name"; fi
+            continue
+        fi
+        send_iphone_debug_configuration "$RUN_DIR" "$device" "$install" "$RUN_DIR/receipt.json" "$RUN_DIR/ca.crt" "$fingerprint"
+        [[ -f "$RUN_DIR/activated" ]]
+        [[ "$(/usr/bin/plutil -extract connection.url raw -o - "$phone/Library/$name")" == "$origin" ]]
+        /usr/bin/plutil -extract certificate raw -o - "$phone/Library/$name" | /usr/bin/base64 -D | cmp -s - "$RUN_DIR/ca.crt"
+        grep -Fxq -- "$device"$'\t'"$install" "$RUN_DIR/iphone-debug-delivered.tsv"
+        if [[ "$scenario" == pending ]]; then grep -Fq '已交付 iPhone Debug' "$LOG_FILE"
+        else grep -Fq 'iPhone Debug 已验证并切换' "$LOG_FILE"; fi
+    done
+    grep -Fxq 'fixture retained' "$phone/Library/retained"
   `],
   ['iPhone 旧交付只精确清理可证明材料及可选工具降级', String.raw`
     OPENSSL="$(command -v openssl)"; if (( $+JOBS_IM_OPENSSL )); then OPENSSL="$JOBS_IM_OPENSSL"; fi
@@ -899,11 +1181,7 @@ SCRIPT
     start_im_browser_menu
     wait "$BROWSER_MENU_PID"
     [[ ! -s "$RUN_DIR/output" && ! -e "$RUN_DIR/AccessQR" && -z "$QR_PAGE" ]]
-    grep -Fxq $'admin\t打开后端管理' "$RUN_DIR/menu.tsv"
-    grep -Fxq $'website\t打开项目官网' "$RUN_DIR/menu.tsv"
-    grep -q '^stop[[:space:]]' "$RUN_DIR/menu.tsv"
-    ! grep -Eq '^(local|retry|qr)[[:space:]]' "$RUN_DIR/menu.tsv"
-    if grep -q '^qr' "$RUN_DIR/menu.tsv"; then exit 47; fi
+    [[ "$(cut -f1 "$RUN_DIR/menu.tsv")" == $'result\nwebsite\nadmin\nweb\ncli\nother' ]]
     LOCAL_ACCESS=lan; im_qr_available
     LOCAL_ACCESS=quick; PUBLIC_URL=https://synthetic.trycloudflare.com; im_qr_available
     PUBLIC_URL=''; if im_qr_available; then exit 48; fi
@@ -940,14 +1218,17 @@ SCRIPT
   ['Web 路径迁移同时覆盖 Node、构建和宿主收据', String.raw`
     current="$REPO/代码/项目代码/项目代码/Web"
     legacy="$REPO/代码/项目代码/前端/Web"
-    mkdir -p "$current/Public" "$legacy/Public" "$2/工具"
-    mkdir -p "$REPO/代码/项目官网" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd"
-    touch "$current/package-lock.json" "$current/vite.config.ts" "$legacy/package-lock.json" "$legacy/vite.config.ts"
-    touch "$REPO/代码/项目官网/index.html" "$REPO/代码/项目官网/style.css" "$REPO/代码/项目官网/signal-valley.webp" \
-        "$REPO/代码/项目代码/后端/Go/go.mod" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd/main.go"
+    website="$REPO/代码/项目官网"
+    mkdir -p "$current/Public" "$legacy/Public" "$2/工具" "$REPO/JobsIMKits/Web"
+    mkdir -p "$website" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd"
+    for source_file in "$current/package-lock.json" "$current/vite.config.ts" "$legacy/package-lock.json" "$legacy/vite.config.ts" \
+        "$REPO/代码/项目代码/后端/Go/go.mod" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd/main.go" \
+        "$website/"{index.html,style.css,space.css,website.js,translations.js,diagram-viewport.js,page-jump.css,page-jump.js,Stars.svg,Layers.svg,Globe.svg,earth.js}; do
+        print 'isolated source' > "$source_file"
+    done
     print '{"engines":{"node":">=22.12.0"}}' > "$current/package.json"
     print '{"engines":{"node":">=99.0.0"}}' > "$legacy/package.json"
-    print 'current widget' > "$current/Public/JobsIMHostChat.js"
+    print 'current widget' > "$REPO/JobsIMKits/Web/JobsIMHostChat.js"
     print 'legacy widget' > "$legacy/Public/JobsIMHostChat.js"
     printf '#!/bin/sh\nprintf "v24.22.1\\n"\n' > "$2/工具/node"
     printf '#!/bin/sh\nnode --version\n' > "$2/工具/npm"
@@ -956,6 +1237,20 @@ SCRIPT
 
     resolve_web_source
     [[ "$WEB_SOURCE" == "$current" ]]
+    for platform in MacOS Windows Ubuntu RockyLinux AlibabaCloudLinux; do
+        mkdir -p "$REPO/部署/$platform"
+        print 'isolated chart source' > "$REPO/部署/$platform/README.md"
+    done
+    if require_web_source 2>"$2/缺少部署说明"; then exit 45; fi
+    grep -Fq '/Debian/README.md' "$2/缺少部署说明"
+    mkdir -p "$REPO/部署/Debian"
+    print 'isolated chart source' > "$REPO/部署/Debian/README.md"
+    if require_web_source 2>"$2/缺少构建依赖"; then exit 46; fi
+    grep -Fq '按 package-lock.json 刷新依赖' "$2/缺少构建依赖"
+    mkdir -p "$2/依赖缓存/mermaid/dist"
+    print 'isolated browser bundle' > "$2/依赖缓存/mermaid/dist/mermaid.min.js"
+    ln -s "$2/依赖缓存" "$current/node_modules"
+    ln -s "$2/依赖缓存" "$legacy/node_modules"
     select_native_node ''
     [[ "$NODE_NATIVE_PATH" == "$JOBS_IM_NODE" ]]
     WEB_RUNTIME="$2/网页产物"; mkdir "$WEB_RUNTIME"
@@ -964,16 +1259,16 @@ SCRIPT
         if [[ "$1" == '编译 Web 客户端' ]]; then
             local output="$7"
             mkdir -p "$output/website"
-            touch "$output/index.html" "$output/website/index.html" "$output/website/style.css" "$output/website/signal-valley.webp"
+            touch "$output/index.html" "$output/website/"{index.html,style.css,space.css,website.js,translations.js,diagram-viewport.js,page-jump.css,page-jump.js,Stars.svg,Layers.svg,Globe.svg,earth.js,deployment-flowcharts.json,architecture-flowcharts.json,mermaid.min.js}
         fi
     }
     build_web
-    [[ -f "$WEB_RUNTIME/index.html" && -f "$WEB_RUNTIME/website/style.css" && -f "$WEB_RUNTIME/website/signal-valley.webp" ]]
+    [[ -f "$WEB_RUNTIME/index.html" && -f "$WEB_RUNTIME/website/style.css" && -f "$WEB_RUNTIME/website/earth.js" ]]
 
     if typeset -f publish_host_chat_ready >/dev/null; then
         RUN_DIR="$2/宿主回执"; mkdir "$RUN_DIR"
         printf '{"url":"https://127.0.0.1:%s","caFile":"%s"}\n' "$HTTPS_PORT" "$STATE/TLS/ca.crt" > "$STATE/Application/host-chat-pending.json"
-        local_api_json() { [[ "$1" == /JobsIMHostChat.js && "$2" == 5 ]] && cat "$current/Public/JobsIMHostChat.js"; }
+        local_api_json() { [[ "$1" == /JobsIMHostChat.js && "$2" == 5 ]] && cat "$REPO/JobsIMKits/Web/JobsIMHostChat.js"; }
         publish_host_chat_ready
         [[ -s "$STATE/host-chat-ready.json" ]]
     fi
@@ -995,33 +1290,52 @@ SCRIPT
     run_instance || code=$?
     [[ "$code" == 2 && ! -e "$mode_called" ]]
   `],
-  ['三个 Web 入口和官网主图均返回 HTTPS 200 后才打印地址', String.raw`
+  ['三个 Web 入口和官网地球脚本均返回 HTTPS 200 且脚本类型正确后才打印地址卡', String.raw`
     PUBLIC_URL=''; JOBS_IM_PUBLIC_URL='https://fixture.invalid:443'; code=0; response=302
+    DEPLOY_MODE=local; LOCAL_ACCESS=private; RUN_DIR="$2"; WEB_ENTRIES_ORIGIN='https://stale.invalid'
     local_api_json() {
         [[ "$2" == 5 && "$3" == --output && "$4" == /dev/null && "$5" == --write-out ]] || return 41
-        if [[ "$1" == /website/signal-valley.webp ]]; then printf '%s' "$response"; else printf 200; fi
+        if [[ "$1" == /website/earth.js ]]; then
+            [[ "$6" == '%{http_code} %{content_type}' ]] || return 42
+            printf '%s' "$response"
+        else
+            printf 200
+        fi
     }
     show_im_web_entries > "$2/entries" 2> "$2/entry-errors" || code=$?
-    [[ "$code" == 2 && ! -s "$2/entries" ]]
+    [[ "$code" == 2 && ! -s "$2/entries" && -z "$WEB_ENTRIES_ORIGIN" ]]
     grep -Fq 'HTTP 302' "$2/entry-errors"
-    response=200
+    response='200 text/html; charset=utf-8'
+    if show_im_web_entries > "$2/entries" 2> "$2/entry-errors"; then exit 43; fi
+    [[ ! -s "$2/entries" && -z "$WEB_ENTRIES_ORIGIN" ]]
+    response='200 text/javascript; charset=utf-8'
     show_im_web_entries > "$2/entries"
-    grep -Fxq '前端 Web：https://fixture.invalid:443/' "$2/entries"
-    grep -Fxq '后端管理：https://fixture.invalid:443/admin/' "$2/entries"
-    grep -Fxq '项目官网：https://fixture.invalid:443/website/' "$2/entries"
+    [[ ! -s "$2/entries" && "$WEB_ENTRIES_ORIGIN" == "$JOBS_IM_PUBLIC_URL" ]]
+    prepare_im_qr > "$2/entries"
+    grep -Fxq 'https://fixture.invalid:443/' "$2/entries"
+    grep -Fxq 'https://fixture.invalid:443/admin/' "$2/entries"
+    grep -Fxq 'https://fixture.invalid:443/website/' "$2/entries"
   `],
-  ['官网须通过部署机默认信任才打开', String.raw`
+  ['系统信任未通过仍打开官网与后台，后台网址不携带预填令牌', String.raw`
     PUBLIC_URL=''; JOBS_IM_PUBLIC_URL='https://fixture.invalid:443'
     DEPLOY_MODE=server; trusted=0
     open() { printf '%s\n' "$1" >> "$opened"; }
     opened="$2/opened"
-    browser_im_web_entry_ready() { [[ "$1" == "$JOBS_IM_PUBLIC_URL/website/" && "$trusted" == 1 ]]; }
-    if open_im_web_entry /website/ > "$2/trust-hint"; then exit 41; fi
-    [[ ! -e "$opened" ]]
+    prefill_called="$2/prefill-called"
+    browser_im_web_entry_ready() { [[ "$trusted" == 1 ]]; }
+    deployment_admin_receipt() { touch "$prefill_called"; return 41; }
+    open_im_web_entry /website/ > "$2/trust-hint"
+    open_im_web_entry /admin/ >> "$2/trust-hint"
+    [[ "$(< "$opened")" == "$JOBS_IM_PUBLIC_URL/website/"$'\n'"$JOBS_IM_PUBLIC_URL/admin/" ]]
+    [[ ! -e "$prefill_called" ]]
     grep -Fq '浏览器信任检查未通过' "$2/trust-hint"
+    grep -Fq "$JOBS_IM_PUBLIC_URL/admin/" "$2/trust-hint"
     trusted=1
     open_im_web_entry /website/
-    grep -Fxq 'https://fixture.invalid:443/website/' "$opened"
+    [[ "$(tail -n 1 "$opened")" == "$JOBS_IM_PUBLIC_URL/website/" ]]
+    JOBS_IM_PUBLIC_URL='http://fixture.invalid:443'
+    if open_im_web_entry /website/; then exit 42; fi
+    [[ "$(wc -l < "$opened")" -eq 3 ]]
   `],
   ['下载遇到本地写错误或磁盘门禁不做网络重试', String.raw`
     RUN_DIR="$2/下载"; mkdir "$RUN_DIR"; LOG_FILE="$RUN_DIR/deploy.log"; bad_disk=0
@@ -1054,6 +1368,127 @@ SCRIPT
     fixture_nc(){ return 66; }
     if cloudflare_network_ready; then exit 67; fi
   `],
+  ['调试管理员初始化及非交互输出不透出凭据，预填仅用于已信任调试后台', String.raw`
+    DEPLOY_MODE=local; RUN_DIR="$2"; LOG_FILE="$2/deploy.log"; : > "$LOG_FILE"
+    local_seal=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ
+    admin_fixture_mode=ready
+    deployment_admin_receipt() {
+        local requested=report
+        if (( $# > 0 )); then requested="$1"; fi
+        printf '%s\n' "$requested" >> "$admin_calls"
+        case "$admin_fixture_mode" in
+            ready)
+                if [[ "$requested" != report ]]; then
+                    [[ "$1" == https://fixture.invalid:9443 ]] || return 89
+                    printf '{"status":"ready","prefillToken":"%s"}\n' "$local_seal"
+                else
+                    print '{"status":"ready","username":"fixture-admin","password":"fixture-admin-password"}'
+                fi ;;
+            changed) print '{"status":"credentials-changed"}' ;;
+        esac
+    }
+    mark="$2/admin-calls"; admin_calls="$mark"
+    bootstrap_file="$STATE/Secrets/admin-bootstrap.json"
+    print '{"deploymentId":"fixture-deployment","username":"fixture-admin","password":"fixture-admin-password","totpSecret":"FIXTURESETUPKEY","operationId":"fixture-operation"}' > "$bootstrap_file"
+    chmod 600 "$bootstrap_file"
+    prepare_im_debug_admin > "$2/operator.txt"
+    show_im_debug_admin 'https://fixture.invalid:9443' >> "$2/operator.txt"
+    [[ "$(wc -l < "$mark")" -eq 1 && ! -s "$LOG_FILE" ]]
+    if grep -Eq 'totpSecret|FIXTURESETUPKEY|验证器|首次绑定' "$LOG_FILE" "$2/operator.txt"; then exit 86; fi
+    if grep -Fq 'fixture-admin-password' "$2/operator.txt"; then exit 81; fi
+    DEPLOY_MODE=server; LOG_FILE="$2/production.log"; : > "$LOG_FILE"; chmod 600 "$LOG_FILE"
+    prepare_im_debug_admin
+    [[ ! -s "$LOG_FILE" ]]
+    DEPLOY_MODE=local
+    PUBLIC_URL=https://fixture.invalid:9443
+    browser_im_web_entry_ready(){ [[ "$1" == "$PUBLIC_URL/admin/" ]]; }
+    open(){ printf '%s\n' "$1" >> "$admin_calls.opened"; }
+    open_im_web_entry /admin/ > "$2/browser.txt"
+    grep -Fxq "$PUBLIC_URL/admin/#jobsim-admin=$local_seal" "$mark.opened"
+    local_seal=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPU
+    open_im_web_entry /admin/ >> "$2/browser.txt"
+    grep -Fxq "$PUBLIC_URL/admin/#jobsim-admin=$local_seal" "$mark.opened"
+    if grep -Fq 'jobsim-admin=' "$LOG_FILE" "$2/browser.txt"; then exit 82; fi
+    admin_fixture_mode=changed
+    open_im_web_entry /admin/
+    [[ "$(tail -n 1 "$mark.opened")" == "$PUBLIC_URL/admin/" ]]
+  `],
+  ['临时域名分配后先切换网关，等节点注册才探测公网', String.raw`
+    DEPLOY_MODE=local; LOCAL_ACCESS=quick; PUBLIC_URL=''; CLOUDFLARED_EXECUTABLE=''
+    RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"
+    run_im_quick_client(){
+        local tick=0
+        print 'https://fixture.trycloudflare.com'
+        until [[ -f "$RUN_DIR/gateway-switched" ]] || (( tick == 100 )); do
+            /bin/sleep .05
+            (( tick+=1 ))
+        done
+        [[ -f "$RUN_DIR/gateway-switched" ]] || return 83
+        print 'Registered tunnel connection'
+        while [[ ! -f "$RUN_DIR/probed" ]] && (( tick < 160 )); do
+            /bin/sleep .05
+            (( tick+=1 ))
+        done
+    }
+    stop_backend(){ return 0; }
+    launch_im_backend(){
+        [[ "$1" == https://fixture.trycloudflare.com ]] || return 81
+        ! grep -Fq 'Registered tunnel connection' "$RUN_DIR/tunnel.log" || return 82
+        touch "$RUN_DIR/gateway-switched"
+    }
+    verify_public_origin(){
+        [[ "$1" == https://fixture.trycloudflare.com && "$2" == quick ]] &&
+            grep -Fq 'Registered tunnel connection' "$RUN_DIR/tunnel.log" &&
+            touch "$RUN_DIR/probed"
+    }
+    start_im_tunnel
+    [[ -f "$RUN_DIR/probed" ]]
+    wait "$TUNNEL_PID"
+  `],
+  ['公网 DNS 和边缘晚就绪可重试，之后仍核对实例 ID', String.raw`
+    RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"; TUNNEL_PID=$$
+    local_api_json(){ print '{"deploymentId":"current-instance"}'; }
+    sleep(){ SECONDS=$(( SECONDS + $1 )); }
+    public_origin_curl(){
+        local attempt output='' endpoint='' wrong=''
+        printf '1\n' >> "$RUN_DIR/requests"
+        attempt="$(wc -l < "$RUN_DIR/requests")"
+        while (( $# )); do
+            case "$1" in
+                --output) output="$2"; shift ;;
+                https://fixture.trycloudflare.com/api/*) endpoint="$1" ;;
+            esac
+            shift
+        done
+        case "$attempt:$endpoint" in
+            *1:*/api/health) print 000; return 6 ;;
+            *2:*/api/health) print 530; return 0 ;;
+            *3:*/api/health|*5:*/api/health) print 200; return 0 ;;
+            *4:*/api/bootstrap) print '{"deploymentId":"current-instance"}' > "$output" ;;
+            *6:*/api/bootstrap) print '{"deploymentId":"wrong-instance"}' > "$output" ;;
+            *) return 81 ;;
+        esac
+        print 200
+    }
+    verify_public_origin https://fixture.trycloudflare.com quick
+    grep -Fq '临时域名 DNS 解析失败' "$RUN_DIR/public-probe.log"
+    grep -Fq 'HTTP 530' "$RUN_DIR/public-probe.log"
+    if verify_public_origin https://fixture.trycloudflare.com quick; then exit 82; fi
+    [[ "$(awk 'END {print NR}' "$RUN_DIR/requests")" == 6 ]]
+  `],
+  ['公网探测有截止时间且证书失败不会重试', String.raw`
+    RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"; TUNNEL_PID=$$
+    sleep(){ SECONDS=$(( SECONDS + 30 )); }
+    public_origin_curl(){ print 1 >> "$RUN_DIR/requests"; print 000; return 6; }
+    code=0
+    wait_im_tunnel_api https://fixture.trycloudflare.com /api/health "$RUN_DIR/health" "$(( SECONDS + 60 ))" || code=$?
+    [[ "$code" == 75 && "$(awk 'END {print NR}' "$RUN_DIR/requests")" == 2 ]]
+    : > "$RUN_DIR/requests"
+    public_origin_curl(){ print 1 >> "$RUN_DIR/requests"; print 000; return 60; }
+    code=0
+    wait_im_tunnel_api https://fixture.trycloudflare.com /api/health "$RUN_DIR/health" "$(( SECONDS + 60 ))" || code=$?
+    [[ "$code" == 60 && "$(awk 'END {print NR}' "$RUN_DIR/requests")" == 1 ]]
+  `],
   ['穿透准备失败保持局域网', String.raw`
     DEPLOY_MODE=local; LOCAL_ACCESS=lan; CLOUDFLARED_EXECUTABLE=''; PUBLIC_URL=''
     RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"
@@ -1073,13 +1508,102 @@ SCRIPT
     DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_HOST=192.168.50.77; JOBS_IM_PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"
     RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"
     CLOUDFLARED_EXECUTABLE=/usr/bin/false; PUBLIC_URL=''; TUNNEL_PID=''
-    local_api_json(){ printf 200; }; tool_healthy(){ return 0; }; cloudflare_network_ready(){ return 0; }
+    local_api_json(){ if [[ "$1" == /website/earth.js ]]; then printf '200 application/javascript'; else printf 200; fi; }; tool_healthy(){ return 0; }; cloudflare_network_ready(){ return 0; }
     stop_browser_menu(){ return 0; }; expire_im_qr(){ return 0; }; stop_tunnel(){ return 0; }; stop_backend(){ return 0; }
     start_im_tunnel(){ PUBLIC_URL=https://synthetic.trycloudflare.com; TUNNEL_PID=999999999; return 7; }
     launch_im_backend(){ ACTUAL_ORIGIN="$1"; return 0; }; write_connection(){ [[ -z "$PUBLIC_URL" ]]; }; prepare_im_qr(){ return 0; }
     attempt_public_access <<< ""
     [[ -z "$PUBLIC_URL" && -z "$TUNNEL_PID" && "$ACTUAL_ORIGIN" == "$JOBS_IM_PUBLIC_URL" && "$LOCAL_ACCESS" == lan && -f "$STATE/MainDatabase/record" && -f "$STATE/Application/instance.json" ]]
   `],
+  ['公网网页核验失败不发布 Tunnel 连接文件', String.raw`
+    DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_HOST=192.168.50.77; JOBS_IM_PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"
+    RUN_DIR="$2/证据"; mkdir "$RUN_DIR"
+    local_api_json(){ return 0; }; tool_healthy(){ return 0; }; cloudflare_network_ready(){ return 0; }
+    prepare_im_quick_tool(){ CLOUDFLARED_EXECUTABLE=/usr/bin/true; }
+    start_im_tunnel(){ PUBLIC_URL=https://fixture.trycloudflare.com; }
+    show_im_web_entries(){ return 69; }
+    write_connection(){ print unexpected > "$RUN_DIR/connection-written"; }
+    recover_private_after_tunnel(){ PUBLIC_URL=''; LOCAL_ACCESS=lan; }
+    attempt_public_access <<< ""
+    [[ ! -e "$RUN_DIR/connection-written" && -z "$PUBLIC_URL" && "$LOCAL_ACCESS" == lan ]]
+  `],
+  ['公网超时可保留同域名等待、重建新域名或明确回退', String.raw`
+    DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_URL=''; RUN_DIR="$2/诊断"
+    mkdir "$RUN_DIR"
+    local_api_json(){ return 0; }; tool_healthy(){ return 0; }; cloudflare_network_ready(){ return 0; }
+    prepare_im_quick_tool(){ CLOUDFLARED_EXECUTABLE=/usr/bin/true; }
+    expire_im_qr(){ return 0; }; prepare_im_qr(){ return 0; }
+    attempt=0; prompt_count=0; expected_result=success
+    start_im_tunnel(){
+        (( attempt+=1 )); PUBLIC_URL="https://fixture-$attempt.trycloudflare.com"; TUNNEL_PID=$attempt
+        print 'Registered tunnel connection' > "$RUN_DIR/tunnel.log"
+        if (( attempt == 2 )); then return 0; fi
+        return 75
+    }
+    verify_public_origin(){ [[ "$1" == https://fixture-1.trycloudflare.com && "$TUNNEL_PID" == 1 ]] || return 91; return 75; }
+    select_im_tunnel_timeout(){
+        (( prompt_count+=1 ))
+        case "$prompt_count" in 1) SELECTED_OPERATION=wait;; 2) SELECTED_OPERATION=retry;; 3) SELECTED_OPERATION=lan;; *) exit 92;; esac
+    }
+    stop_tunnel(){ [[ "$PUBLIC_URL" == https://fixture-1.trycloudflare.com && "$TUNNEL_PID" == 1 ]] && touch "$RUN_DIR/old-stopped"; }
+    show_im_web_entries(){ [[ "$PUBLIC_URL" == https://fixture-2.trycloudflare.com && -f "$RUN_DIR/old-stopped" ]]; }
+    write_connection(){ [[ "$PUBLIC_URL" == https://fixture-2.trycloudflare.com ]] && touch "$RUN_DIR/connection-written"; }
+    recover_private_after_tunnel(){ [[ "$expected_result" == lan ]] || exit 93; PUBLIC_URL=''; LOCAL_ACCESS=lan; }
+    attempt_public_access <<< ""
+    [[ "$attempt:$prompt_count" == 2:2 && -f "$RUN_DIR/connection-written" ]]
+    LOCAL_ACCESS=lan; PUBLIC_URL=''; expected_result=lan
+    attempt_public_access <<< ""
+    [[ "$attempt:$prompt_count" == 3:3 && "$LOCAL_ACCESS" == lan && -z "$PUBLIC_URL" ]]
+  `],
+  ['申请域名收到 HTTP 429 后交给选择器，选择重建或回退才行动', String.raw`
+    DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_URL=''; TUNNEL_PID=''; RUN_DIR="$2/Tunnel"
+    mkdir "$RUN_DIR"
+    LOG_FILE="$RUN_DIR/activity.log"
+    : > "$LOG_FILE"
+    local_api_json(){ return 0; }; tool_healthy(){ return 0; }; cloudflare_network_ready(){ return 0; }
+    prepare_im_quick_tool(){ CLOUDFLARED_EXECUTABLE=''; }
+    expire_im_qr(){ return 0; }; prepare_im_qr(){ return 0; }
+    run_im_quick_client(){
+        print 'quick tunnel provisioning failed with status 429: [10000] Tunnelstore request failed'
+        print attempt >> "$RUN_DIR/attempts"
+        return 1
+    }
+    select_im_tunnel_timeout(){
+        [[ "$1" == 76 && -z "$PUBLIC_URL" && ! -s "$RUN_DIR/public-probe.log" ]] || exit 81
+        grep -Fq '申请临时域名时收到 HTTP 429' "$LOG_FILE" || exit 82
+        if [[ "$(awk 'END {print NR}' "$RUN_DIR/attempts")" == 1 ]]; then
+            SELECTED_OPERATION=retry
+        else
+            SELECTED_OPERATION=lan
+        fi
+    }
+    stop_tunnel(){ ! process_live "$TUNNEL_PID"; }
+    stop_backend(){ exit 83; }
+    show_im_web_entries(){ exit 84; }
+    recover_private_after_tunnel(){ LOCAL_ACCESS=lan; PUBLIC_URL=''; touch "$RUN_DIR/fallback"; }
+    attempt_public_access <<< ""
+    [[ "$LOCAL_ACCESS" == lan && -f "$RUN_DIR/fallback" && "$(awk 'END {print NR}' "$RUN_DIR/attempts")" == 2 ]]
+    grep -Fq '已选择回退到局域网' "$LOG_FILE"
+  `, true],
+  ['临时域名分配超时可等待原进程，只切换一次网关', String.raw`
+    DEPLOY_MODE=local; LOCAL_ACCESS=quick; PUBLIC_URL=''; TUNNEL_PID=$$; RUN_DIR="$2/Tunnel"
+    mkdir "$RUN_DIR"
+    : > "$RUN_DIR/tunnel.log"
+    verify_public_origin(){ [[ "$1" == https://fixture.trycloudflare.com && "$2" == quick ]]; }
+    stop_backend(){ print stop >> "$RUN_DIR/switches"; }
+    launch_im_backend(){ [[ "$1" == https://fixture.trycloudflare.com ]]; }
+    code=0
+    continue_im_tunnel "$SECONDS" || code=$?
+    [[ "$code" == 75 && -z "$PUBLIC_URL" && ! -e "$RUN_DIR/switches" ]]
+    print 'https://fixture.trycloudflare.com' > "$RUN_DIR/tunnel.log"
+    code=0
+    sleep(){ SECONDS=$(( SECONDS + 10 )); }
+    continue_im_tunnel "$(( SECONDS + 2 ))" || code=$?
+    [[ "$code" == 75 && "$PUBLIC_URL" == https://fixture.trycloudflare.com ]]
+    print 'Registered tunnel connection' >> "$RUN_DIR/tunnel.log"
+    continue_im_tunnel "$(( SECONDS + 2 ))"
+    [[ "$(cat "$RUN_DIR/switches")" == stop ]]
+  `, true],
   ['穿透晚退进入恢复路径', String.raw`SERVER_PID=$$; DEPLOY_MODE=local; LOCAL_ACCESS=quick; TUNNEL_PID=999999999; PUBLIC_URL=https://synthetic.trycloudflare.com; BROWSER_MENU_PID=''; CALLED=0; recover_private_after_tunnel(){ CALLED=1; PUBLIC_URL=''; TUNNEL_PID=''; SERVER_PID=999999999; }; code=0; monitor_im_session || code=$?; [[ "$CALLED" == 1 && -z "$PUBLIC_URL" && "$code" == 127 && -f "$STATE/Application/instance.json" ]]`],
 ];
 
@@ -1099,6 +1623,33 @@ const terminalStage = String.raw`
   exit "$code"
 `;
 
+const terminalTunnelTimer = String.raw`
+  if [[ -t 1 ]]; then /bin/stty rows 24 cols 100 </dev/tty; fi
+  RUN_DIR="$2"; LOG_FILE="$2/tunnel-timer.log"; TUNNEL_PID=$$
+  local_api_json() { print '{"deploymentId":"tunnel-timer-fixture"}'; }
+  public_origin_curl() {
+    local route="$argv[-1]" output
+    while (( $# > 1 )); do
+      case "$1" in --output) output="$2"; shift ;; esac
+      shift
+    done
+    print -r -- "$route" >> "$RUN_DIR/routes"
+    /bin/sleep "$probe_delay"
+    case "$route" in
+      */api/health)
+        if [[ "$probe_result" == cert-failure ]]; then print 000; return 60; fi
+        print '{}' > "$output" ;;
+      */api/bootstrap) print '{"deploymentId":"tunnel-timer-fixture"}' > "$output" ;;
+      *) return 81 ;;
+    esac
+    print 200
+  }
+  probe_result="$3"; probe_delay="$4"; code=0
+  verify_public_origin https://timer-fixture.trycloudflare.com quick || code=$?
+  print 'NEXT-TUNNEL-LINE'
+  exit "$code"
+`;
+
 const terminalDownload = String.raw`
   RUN_DIR="$2"; LOG_FILE="$2/download.log"; HOST_ALLOWANCE=100000
   printf 'HTTP/1.1 302 Found\r\nContent-Length: 7\r\n\r\nHTTP/2 206\r\nContent-Length: 80\r\nContent-Range: bytes 20-99/100\r\n\r\n' > "$2/headers"
@@ -1110,6 +1661,254 @@ const terminalDownload = String.raw`
     printf "%050d" 0 >> "$1"
   ' fixture "$2/partial"
 `;
+
+const terminalModuleDownload = String.raw`
+  if [[ -t 1 ]]; then /bin/stty rows 24 cols 110 </dev/tty; fi
+  LOG_FILE="$2/module-progress.log"
+  pending="$2/cache/$(go_module_cache_key example.test/Widget)/@v/v1.1.0.zip"
+  cached="$2/cache/example.test/delta/@v/v1.1.0.zip"
+  [[ "$pending" == *'/example.test/!widget/@v/v1.1.0.zip' ]]
+  mkdir -p "$(dirname "$pending")" "$(dirname "$cached")"
+  print -r -- fixture > "$cached"
+  print -r -- checksum > "$cached"hash
+  printf '%0999d' 0 > "$pending"12.tmp
+  touch -t 200001010000 "$pending"12.tmp
+  code=0
+  run_deploy_stage '隔离后端依赖更新' "$2" --module-progress "$pending" "$cached" -- /bin/sh -c '
+    printf "%0123d" 0 > "$1"34.tmp
+    sleep "$2"
+    printf "%0198d" 0 >> "$1"34.tmp
+    sleep "$2"
+    mv "$1"34.tmp "$1"
+    printf checksum > "$1"hash
+    sleep "$2"
+    exit 17
+  ' fixture "$pending" "$3" || code=$?
+  printf 'NEXT-MODULE-LINE\n'
+  exit "$code"
+`;
+
+const terminalDeployment = String.raw`
+  if [[ -t 1 ]]; then stty rows "$4" cols "$3" </dev/tty; fi
+  RUN_DIR="$2"; LOG_FILE="$2/deployment.log"; : > "$LOG_FILE"; chmod 600 "$LOG_FILE"
+  DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_HOST=192.168.50.77; QUICK_REQUESTED=1
+  DEPLOYMENT_RESULT_DEFER=1
+  collect_im_deployment_host() {
+      lan=192.168.50.77; public_ip=203.0.113.5; geography=云南·昆明
+      device=Fixture-Machine; system=macOS-fixture; stamp='2026-12-07 09:15:20 CST (+0800)'
+  }
+  url="https://$PUBLIC_HOST:$HTTPS_PORT"
+  fingerprint="00000007$(printf '%056d' 0)"
+  PUBLIC_URL=''
+  local_api_json() { print '{"deploymentId":"11111111-1111-4111-8111-111111111111"}'; }
+  acquire_lock
+  write_frontend_build_receipt "$url"
+  release_lock
+  log_phone_setup "$url" "$fingerprint" 1
+  JOBS_IM_PUBLIC_URL="$url"
+  if [[ "$6" == tunnel || "$5" == server ]]; then PUBLIC_URL=https://fixture-domain.trycloudflare.com; fi
+  public_origin_curl() { if [[ "$argv[-1]" == */website/earth.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
+  local_api_json() { if [[ "$1" == /website/earth.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
+  show_im_web_entries
+  deployment_admin_receipt() {
+    if [[ "$#" == 1 && "$1" == verify ]]; then print verified >> "$RUN_DIR/verified"; fi
+    print '{"status":"ready","username":"admin","password":"A7bK8L"}'
+  }
+  mkdir -p "$STATE/Bin"
+  cat > "$STATE/Bin/JobsIMd" <<'SERVER'
+#!/bin/zsh
+[[ "$1" == --prepare-production-admin ]] || exit 2
+print called >> "$FIXTURE_DEPLOYMENT/prepared"
+print '{"status":"setup-required","username":"production_admin","setupToken":"fixture_production_initialization_token_123456789","totpSecret":"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567","emailDelivery":true}'
+SERVER
+  export FIXTURE_DEPLOYMENT="$RUN_DIR" FIXTURE_QR_MODE="$6"
+  chmod 700 "$STATE/Bin/JobsIMd"
+  QR_BINARY="$RUN_DIR/fixture-qr"
+  cat > "$QR_BINARY" <<'QR'
+#!/bin/zsh
+[[ "$1" == --authenticator && "$2" == --terminal-width && "$4" == --terminal-height ]] || exit 2
+receipt="$(cat)"
+[[ "$(print -r -- "$receipt" | /usr/bin/plutil -extract username raw -o - -)" == production_admin ]] || exit 3
+print -r -- 'SYNTHETIC-BINDING-MATRIX'
+QR
+  chmod 700 "$QR_BINARY"
+  mv "$QR_BINARY" "$RUN_DIR/fixture-bind"
+  cat > "$QR_BINARY" <<'QR'
+#!/bin/zsh
+if [[ "$1" == --authenticator ]]; then exec "$FIXTURE_DEPLOYMENT/fixture-bind" "$@"; fi
+if [[ "$1" == --terminal-entry ]]; then
+  case "$2" in
+    https://fixture-domain.trycloudflare.com/*) print -r -- "SYNTHETIC-PUBLIC-MATRIX" ;;
+    https://192.168.50.77:19443/*) print -r -- "SYNTHETIC-LAN-MATRIX" ;;
+    *) exit 2 ;;
+  esac
+  exit 0
+fi
+[[ "$1" == --output-dir && "$5" == --matrix-only && "$FIXTURE_QR_MODE" != qr-failed ]] || exit 2
+[[ "$7" == 项目官网*'/website/' && "$9" == 后端管理*'/admin/' ]] || exit 3
+[[ "$*" != *A7bK8L* ]] || exit 4
+directory="$2"
+shift 10
+[[ "$1" == 用户端*'/' ]] || exit 5
+mkdir -p -- "$directory"
+for index in 1 2 3; do
+  print fixture > "$directory/0$index.png"
+  print fixture > "$directory/0$index.svg"
+done
+print fixture > "$directory/index.html"
+print -r -- "encoder-only：$directory/index.html"
+QR
+  chmod 700 "$QR_BINARY"
+  print '{"deploymentId":"fixture","username":"admin","password":"A7bK8L"}' > "$STATE/Secrets/admin-bootstrap.json"
+  chmod 600 "$STATE/Secrets/admin-bootstrap.json"
+  DEPLOY_MODE="$5"
+  prepare_im_debug_admin
+  print BEFORE-RESULTS
+  print_im_deployment_summary
+  if [[ "$DEPLOY_MODE" == server && -t 1 ]]; then
+    browser_im_web_entry_ready() { return 0; }
+    open(){ print -r -- "$1" >> "$RUN_DIR/opened"; }
+    open_im_web_entry /admin/
+    grep -Fxq "$PUBLIC_URL/admin/#jobsim-setup=fixture_production_initialization_token_123456789" "$RUN_DIR/opened"
+    [[ "$(wc -l < "$RUN_DIR/prepared")" -eq 1 ]]
+  fi
+  print NEXT-NORMAL-LINE
+`;
+
+const stripTerminalSgr = text => text.replace(/\u001b\[[0-9;]*m/g, '');
+
+const backendUpdateFixture = String.raw`
+  RUN_DIR="$2/runtime"
+  mkdir "$RUN_DIR"
+  LOG_FILE="$RUN_DIR/deploy.log"
+  YES="$3"
+  mkdir "$2/source"
+  printf 'fixture.invalid/backend\tv1.0.0\tv1.1.0\n' > "$2/updates"
+  expected_source="$2/source"
+  expected_report="$2/updates"
+  stage_status="$4"
+  stage_module_updates() {
+    [[ "$1" == "$expected_source" && "$2" == "$expected_report" ]] || return 41
+    print STAGED >> "$RUN_DIR/decisions"
+    return "$stage_status"
+  }
+  offer_backend_dependency_update "$expected_source" "$expected_report"
+  if [[ ! -t 0 ]]; then
+    IFS= read -r remaining
+    [[ -z "$remaining" ]]
+    IFS= read -r remaining
+    [[ "$remaining" == PRESERVED ]]
+  fi
+  print PROCEEDED
+  if [[ -f "$RUN_DIR/decisions" ]]; then
+    cat "$RUN_DIR/decisions"
+  fi
+`;
+
+function verifyBackendUpdatePrompt(scriptIndex, script, library, env) {
+  const runner = path.join(base, scriptIndex + '-backend-update.exp');
+  fs.writeFileSync(runner, String.raw`
+    set timeout 3
+    set answer [lindex $argv 0]
+    set command [lrange $argv 1 end]
+    spawn -noecho {*}$command
+    if {$answer ne "none"} {
+      expect {
+        -re {回车[^\r\n]*跳过} { send -- [binary format H* $answer] }
+        timeout { exit 90 }
+        eof { exit 91 }
+      }
+    }
+    expect {
+      timeout { exit 92 }
+      eof {}
+    }
+    exit [lindex [wait] 3]
+  `);
+  const scenarios = [
+    { key: 'empty-enter', keys: '0d', stage: true },
+    { key: 'failed-candidate', keys: '0d', stage: true, stageStatus: '17' },
+    { key: 'nonempty-enter', keys: '780d', stage: false },
+    { key: 'space-enter', keys: '200d', stage: false },
+    { key: 'backslash-enter', keys: '5c0d', stage: false },
+    { key: 'eof', keys: '04', stage: false },
+    { key: 'assume-yes', keys: 'none', stage: false, assumeYes: true },
+    { key: 'non-tty', stage: false }
+  ];
+  for (const scenario of scenarios) {
+    const fixtureName = scriptIndex + '-backend-update-' + scenario.key;
+    const directory = path.join(base, fixtureName);
+    fs.mkdirSync(directory);
+    const program = '/bin/zsh';
+    const args = ['-c', setup + '\n' + backendUpdateFixture, 'probe', library, directory,
+      scenario.assumeYes ? '1' : '0', scenario.stageStatus ?? '0'];
+    const options = { cwd: '/', encoding: 'utf8', timeout: 9000, env };
+    const run = scenario.keys
+      ? spawnSync('/usr/bin/expect', [runner, scenario.keys, program, ...args], options)
+      : spawnSync(program, args, { ...options, input: '\nPRESERVED\n' });
+    const output = (run.stdout ?? '') + (run.stderr ?? '');
+    const plain = stripTerminalSgr(output);
+    const expectedPrompt = Boolean(scenario.keys) && !scenario.assumeYes;
+    const staged = (plain.match(/^STAGED\r?$/gm) ?? []).length;
+    const expectedFallback = Boolean(scenario.stageStatus);
+    const passed = run.status === 0 && /^PROCEEDED\r?$/m.test(plain) &&
+      staged === (scenario.stage ? 1 : 0) &&
+      /回车[^\r\n]*跳过/.test(plain) === expectedPrompt &&
+      /退出码 17.*按现有源码锁构建/.test(plain) === expectedFallback;
+    const name = '业务依赖升级确认 ' + scenario.key;
+    results.push({ script: path.relative(root, script), name, exitCode: passed ? 0 : 1, error: run.error?.code ?? null });
+    fs.writeFileSync(path.join(report, fixtureName + '.log'), output);
+    process.stdout.write(`${passed ? 'PASS' : 'FAIL'} ${scriptIndex} ${name}\n`);
+  }
+}
+
+function verifyTunnelTimer(scriptIndex, script, library, env) {
+  const scenarios = [
+    { key: 'terminal', tty: true, animate: true, delay: '1.35', status: 0 },
+    { key: 'no-color', tty: true, animate: false, delay: '0', status: 60 },
+    { key: 'redirected', tty: false, animate: false, delay: '0', status: 0 },
+  ];
+  for (const scenario of scenarios) {
+    const fixtureName = scriptIndex + '-tunnel-timer-' + scenario.key;
+    const directory = path.join(base, fixtureName);
+    fs.mkdirSync(directory);
+    const args = ['-c', setup + '\n' + terminalTunnelTimer, 'probe', library, directory,
+      scenario.status === 0 ? 'ready' : 'cert-failure', scenario.delay];
+    const options = {
+      cwd: '/', encoding: 'utf8', timeout: 12000, stdio: ['ignore', 'pipe', 'pipe'],
+      env: scenario.key === 'no-color' ? { ...env, NO_COLOR: '' } : env,
+    };
+    const run = scenario.tty
+      ? spawnSync('/usr/bin/script', ['-q', '/dev/null', '/bin/zsh', ...args], options)
+      : spawnSync('/bin/zsh', args, options);
+    const output = (run.stdout ?? '') + (run.stderr ?? '');
+    const cleanOutput = stripTerminalSgr(output);
+    const readFixture = name => {
+      const file = path.join(directory, name);
+      return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    };
+    const log = readFixture('tunnel-timer.log');
+    const routes = readFixture('routes').replaceAll('https://timer-fixture.trycloudflare.com/api/', '');
+    const elapsed = [...output.matchAll(/\r\u001b\[K已等待 (\d+) 秒 \/ 60 秒/g)].map(frame => Number(frame[1]));
+    const result = scenario.status === 0 ? '已就绪' : '未就绪';
+    const status = new RegExp(`Cloudflare Tunnel｜公网 HTTPS ${result}，用时 (\\d+) 秒。`);
+    const animationPassed = scenario.animate
+      ? elapsed.length >= 2 && elapsed.every((sample, index) => !index || sample > elapsed[index - 1]) &&
+        new RegExp(`已等待 \\d+ 秒 / 60 秒\\r\\u001b\\[K${status.source}`).test(cleanOutput) &&
+        Number(status.exec(cleanOutput)?.[1]) >= elapsed.at(-1)
+      : !/[\u001b]|已等待 \d+/.test(output);
+    const passed = run.status === scenario.status && animationPassed &&
+      routes === (scenario.status === 0 ? 'health\nbootstrap\n' : 'health\n') &&
+      /节点已连接，等待临时域名的公网 HTTPS 就绪（最多 60 秒）/.test(cleanOutput) &&
+      status.test(cleanOutput) && /\r?\nNEXT-TUNNEL-LINE\r?\n/.test(cleanOutput) &&
+      status.test(log) && !/[\u001b\r]|已等待 \d+/.test(log) &&
+      (scenario.status === 0 || /校验失败（curl 60）/.test(cleanOutput));
+    const name = '临时公网 HTTPS 计时 ' + scenario.key;
+    results.push({ script: path.relative(root, script), name, exitCode: passed ? 0 : 1, error: run.error?.code ?? null });
+    fs.writeFileSync(path.join(report, fixtureName + '.log'), output);
+    process.stdout.write(`${passed ? 'PASS' : 'FAIL'} ${scriptIndex} ${name}\n`);
+  }
+}
 
 for (const [scriptIndex, script] of files.entries()) {
   const library = path.join(base, 'functions-' + scriptIndex + '.zsh');
@@ -1129,6 +1928,47 @@ for (const [scriptIndex, script] of files.entries()) {
   fs.mkdirSync(terminalDirectory);
   const env = { ...process.env, TERM: 'xterm-256color', PLAIN_OUTPUT: '0', IS_SOURCETREE_RUNTIME: '0' };
   delete env.NO_COLOR;
+  const tableName = '工具表按完整目录省略长路径，fzf 只用于菜单';
+  const goPath = '/private/var/folders/r6/JobsIM-deploy-session.fixture/bootstrap-environment/工具目录/Go/go1.27.5/MacOS-arm64/go/bin/go';
+  const cloudflaredPath = '/opt/homebrew/bin/cloudflared';
+  const tableRun = spawnSync('/usr/bin/script', ['-q', '/dev/null', '/bin/zsh', '-c', String.raw`
+    set -eu
+    source "$1"
+    trap - EXIT
+    REPO="$2"; LOG_FILE="$3"
+    go_path="$4"
+    cloudflared_path="$5"
+    /bin/stty rows 24 cols 183
+    resolve_latest_tool() {
+        case "$1" in
+            go) TOOL_VERSION_ROW="$(tool_version_table_row go 1.27.4 1.27.5 1.27.5 "$go_path")" ;;
+            fzf)
+                FZF_EXECUTABLE=/opt/homebrew/bin/fzf
+                TOOL_VERSION_ROW="$(tool_version_table_row fzf 0.75.0 0.75.0 0.75.0 "$FZF_EXECUTABLE")"
+                ;;
+        esac
+    }
+    prepare_latest_tools
+    [[ "$FZF_EXECUTABLE" == /opt/homebrew/bin/fzf ]]
+    show_tool_version_table "$(tool_version_table_row cloudflared 2026.12.0 2026.12.0 2026.12.0 "$cloudflared_path")"
+  `, 'probe', library, root, path.join(terminalDirectory, 'version-table.log'), goPath, cloudflaredPath],
+    { cwd: '/', encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 12000, env });
+  const tableOutput = (tableRun.stdout ?? '').replace(/\x1b\[[0-9;]*m/g, '').replace(/^\^D\x08\x08/, '').replace(/\r/g, '');
+  const tableLines = tableOutput.split('\n').filter(line => /^[┌│├└]/u.test(line));
+  const width = line => Array.from(line).reduce((sum, char) => sum + (/[\u3400-\u9fff]/u.test(char) ? 2 : 1), 0);
+  const tableLogPath = path.join(terminalDirectory, 'version-table.log');
+  const tableLog = fs.existsSync(tableLogPath) ? fs.readFileSync(tableLogPath, 'utf8') : '';
+  const tablePassed = tableRun.status === 0 && tableLines.length === 10 && tableLines.every((line, index) =>
+    /[┐│┤┘]$/u.test(line) && width(line) === width(tableLines[index < 5 ? 0 : 5]) && width(line) <= 90) &&
+    tableLines[3].includes('…/go1.27.5/MacOS-arm64/go/bin/go') &&
+    tableLines[8].includes(cloudflaredPath) && !/fzf/.test(tableOutput) &&
+    tableOutput.includes('┘\n可执行文件｜go｜' + goPath) &&
+    tableLog === tableOutput;
+  results.push({ script: path.relative(root, script), name: tableName, exitCode: tablePassed ? 0 : 1, error: tableRun.error?.code ?? null });
+  fs.writeFileSync(path.join(report, scriptIndex + '-version-table.log'), tableOutput + (tableRun.stderr ?? ''));
+  process.stdout.write(`${tablePassed ? 'PASS' : 'FAIL'} ${scriptIndex} ${tableName}\n`);
+  verifyBackendUpdatePrompt(scriptIndex, script, library, env);
+  verifyTunnelTimer(scriptIndex, script, library, env);
   const terminal = spawnSync('/usr/bin/script',
     ['-q', '/dev/null', '/bin/zsh', '-c', setup + '\n' + terminalStage, 'probe', library, terminalDirectory],
     { cwd: '/', encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 12000, env });
@@ -1169,6 +2009,127 @@ for (const [scriptIndex, script] of files.entries()) {
   results.push({ script: path.relative(root, script), name: downloadName, exitCode: downloadPassed ? 0 : 1, error: downloadTerminal.error?.code ?? plainDownload.error?.code ?? null });
   fs.writeFileSync(path.join(report, scriptIndex + '-terminal-download.log'), downloadOutput + (downloadTerminal.stderr ?? ''));
   process.stdout.write((downloadPassed ? 'PASS ' : 'FAIL ') + scriptIndex + ' ' + downloadName + '\n');
+
+  const moduleModes = [
+    { key: 'terminal', tty: true, delay: '1.35' },
+    { key: 'redirected', tty: false, delay: '0' },
+  ];
+  for (const mode of moduleModes) {
+    const fixtureName = scriptIndex + '-module-progress-' + mode.key;
+    const directory = path.join(base, fixtureName);
+    fs.mkdirSync(directory);
+    const args = ['/bin/zsh', '-c', setup + '\n' + terminalModuleDownload, 'probe', library, directory, mode.delay];
+    const run = spawnSync(mode.tty ? '/usr/bin/script' : args.shift(),
+      mode.tty ? ['-q', '/dev/null', ...args] : args,
+      { cwd: '/', encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 12000, env });
+    const output = (run.stdout ?? '') + (run.stderr ?? '');
+    const logPath = path.join(directory, 'module-progress.log');
+    const log = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8') : '';
+    const visible = mode.tty
+      ? /\r\u001b\[KGo 依赖下载｜ZIP 缓存 1\/2｜正在写入 123 字节/.test(output) &&
+        /\r\u001b\[KGo 依赖下载｜ZIP 缓存 1\/2｜正在写入 321 字节/.test(output) &&
+        /ZIP 缓存 2\/2[^\r\n]*\r\u001b\[K部署阶段｜隔离后端依赖更新｜退出码 17/.test(stripTerminalSgr(output))
+      : !/[\u001b]|ZIP 缓存|正在写入/.test(output);
+    const passed = run.status === 17 && visible &&
+      /\r?\nNEXT-MODULE-LINE\r?\n/.test(output) &&
+      log.includes('退出码 17') && !/[\r\u001b]|ZIP 缓存|正在写入/.test(log);
+    const name = 'Go 依赖更新实时 ZIP 字节与缓存进度 ' + mode.key;
+    results.push({ script: path.relative(root, script), name, exitCode: passed ? 0 : 1, error: run.error?.code ?? null });
+    fs.writeFileSync(path.join(report, fixtureName + '.log'), output);
+    process.stdout.write(`${passed ? 'PASS' : 'FAIL'} ${scriptIndex} ${name}\n`);
+  }
+
+  const deploymentEnv = { ...env, TERM_PROGRAM: 'Apple_Terminal' };
+  delete deploymentEnv.TMUX;
+  delete deploymentEnv.STY;
+  const deploymentModes = [
+    { key: 'wide', columns: '180', rows: '40', tty: true, env: deploymentEnv },
+    { key: 'wrapped', columns: '50', rows: '46', tty: true, env: deploymentEnv },
+    { key: 'narrow', columns: '39', rows: '40', tty: true, env: deploymentEnv },
+    { key: 'short', columns: '180', rows: '4', tty: true, env: deploymentEnv },
+    { key: 'no-color', columns: '180', rows: '40', tty: true, env: { ...deploymentEnv, NO_COLOR: '' } },
+    { key: 'redirected', columns: '180', rows: '40', tty: false, env: deploymentEnv },
+    { key: 'production', columns: '180', rows: '40', tty: true, env: deploymentEnv, production: true },
+    { key: 'tunnel', columns: '180', rows: '40', tty: true, env: deploymentEnv },
+    { key: 'qr-failed', columns: '180', rows: '40', tty: true, env: deploymentEnv }
+  ];
+  const deploymentRuns = deploymentModes.map(mode => {
+    const directory = path.join(base, scriptIndex + '-deployment-' + mode.key);
+    fs.mkdirSync(directory);
+    const args = ['/bin/zsh', '-c', setup + '\n' + terminalDeployment, 'probe', library, directory, mode.columns, mode.rows, mode.production ? 'server' : 'local', mode.key];
+    const run = spawnSync(mode.tty ? '/usr/bin/script' : args.shift(),
+      mode.tty ? ['-q', '/dev/null', ...args] : args,
+      { cwd: '/', encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000, env: mode.env });
+    const output = run.stdout ?? '';
+    const logFile = path.join(directory, 'deployment.log');
+    fs.writeFileSync(path.join(report, scriptIndex + '-deployment-' + mode.key + '.log'), output + (run.stderr ?? ''));
+    const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8')
+      .replaceAll(directory, 'FIXTURE').replaceAll(directory.replaceAll(' ', '\\ '), 'FIXTURE') : '';
+    return { mode, output, log, run, verified: fs.existsSync(path.join(directory, 'verified')) };
+  });
+
+  const [wide, wrapped, narrow, short, noColor, redirected, production, tunnel, failedQR] = deploymentRuns;
+  const gateway = 'https://192.168.50.77:19443';
+  const publicURL = 'https://fixture-domain.trycloudflare.com';
+  const values = new Map([
+    ['局域网部署地址下载', gateway + '/api/deployment/connection.json'],
+    ['公开 CA 证书下载', gateway + '/api/deployment/ca.crt'],
+    ['iOS Debug 同 Wi-Fi 证书联调码', '000007']
+  ]);
+  const summaryHeading = '━━━━━━━━━━ 部署结果 ━━━━━━━━━━';
+  const checkLine = (log, line) => log.split('\n').filter(entry => entry === line).length === 1;
+  const checks = {
+    ran: deploymentRuns.every(({ run }) => run.status === 0),
+    singleResultInLogs: deploymentRuns.every(item => {
+      const origin = item.mode.key === 'tunnel' || item.mode.production ? publicURL : gateway;
+      return checkLine(item.log, summaryHeading) && !/[\r\u001b]/.test(item.log) &&
+        [...values].every(([label, value]) => checkLine(item.log, label + '：' + value)) &&
+        ['/website/', '/admin/', '/'].every(route => checkLine(item.log, origin + route));
+    }),
+    noAlternateResult: deploymentRuns.every(item =>
+      !item.output.includes('\u001b[?1049h') && item.output.includes('NEXT-NORMAL-LINE')),
+    networkMetadata: ['设备：Fixture-Machine', '系统：macOS-fixture', '公网出口 IP：203.0.113.5',
+      '公网 IP 归属地（估算）：云南·昆明', '部署时间：2026-12-07 09:15:20 CST (+0800)']
+      .every(line => wide.log.includes(line)),
+    emphasizedSingleLine: ['━━━━━━━━━━ 部署结果 ━━━━━━━━━━', '项目官网', '后端管理', '用户端'].every(label =>
+      wide.output.includes('\u001b[1;31m' + label) && deploymentRuns.every(item => checkLine(item.log, label))),
+    noDoubleHeightOrGraphics: deploymentRuns.every(item =>
+      !/\u001b#[345]/.test(item.output) && !item.output.includes('encoder-only') &&
+      !/[▀▄█]/.test(item.output)),
+    singleOfflinePage: deploymentRuns.filter(item => item.mode.key !== 'qr-failed').every(item =>
+      checkLine(item.log, '网页二维码：FIXTURE/AccessQR/index.html') &&
+      (item.output.match(/AccessQR\/index\.html/g) ?? []).length === 1),
+    debugPassword: wide.verified && stripTerminalSgr(wide.output).replaceAll('\r', '').includes(
+      gateway + '/admin/\nSYNTHETIC-LAN-MATRIX\n管理员账户：admin\n管理员密码：A7bK8L\n') &&
+      deploymentRuns.every(item => !item.log.includes('A7bK8L') && !item.log.includes('管理员账户')),
+    terminalEntryMatrices: deploymentRuns.every(item => {
+      const output = stripTerminalSgr(item.output).replaceAll('\r', '');
+      if (['no-color', 'redirected', 'production'].includes(item.mode.key)) {
+        return !/SYNTHETIC-(LAN|PUBLIC)-MATRIX/.test(output);
+      }
+      const tunneled = item.mode.key === 'tunnel';
+      const origin = tunneled ? publicURL : gateway;
+      const matrix = tunneled ? 'SYNTHETIC-PUBLIC-MATRIX' : 'SYNTHETIC-LAN-MATRIX';
+      return ['/website/', '/admin/', '/'].every(route => output.includes(origin + route + '\n' + matrix + '\n')) &&
+        (output.match(/SYNTHETIC-(LAN|PUBLIC)-MATRIX/g) ?? []).length === 3;
+    }) && deploymentRuns.every(item => !/SYNTHETIC-(LAN|PUBLIC)-MATRIX/.test(item.log)),
+    publicDebugCredentials: tunnel.verified && stripTerminalSgr(tunnel.output).replaceAll('\r', '').includes(
+      publicURL + '/admin/\nSYNTHETIC-PUBLIC-MATRIX\n管理员账户：admin\n管理员密码：A7bK8L\n'),
+    failedQR: failedQR.output.includes('扫码页准备失败') && !failedQR.output.includes('AccessQR/index.html') &&
+      stripTerminalSgr(failedQR.output).replaceAll('\r', '').includes(gateway + '/admin/\nSYNTHETIC-LAN-MATRIX\n管理员账户'),
+    productionPrivacy: production.output.includes('SYNTHETIC-BINDING-MATRIX') &&
+      production.output.includes('输入设置密钥') && !production.log.includes('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567') &&
+      !production.output.includes('fixture_production_initialization_token') &&
+      !production.verified && !production.output.includes('A7bK8L'),
+    plainOutput: [noColor, redirected].every(item => !item.output.includes('\u001b')) &&
+      !redirected.verified && !redirected.output.includes('A7bK8L')
+  };
+  const deploymentPassed = Object.values(checks).every(Boolean);
+  const deploymentName = '部署结果只写一份，浏览器扫码页与正式私有验证器分开';
+  results.push({ script: path.relative(root, script), name: deploymentName, exitCode: deploymentPassed ? 0 : 1,
+    error: deploymentRuns.find(item => item.run.error)?.run.error?.code ?? null });
+  if (!deploymentPassed) fs.writeFileSync(path.join(report, scriptIndex + '-deployment-checks.json'), JSON.stringify(checks, null, 2));
+  process.stdout.write((deploymentPassed ? 'PASS ' : 'FAIL ') + scriptIndex + ' ' + deploymentName + '\n');
 }
 const after = files.map(p => ({ path: path.relative(root, p), sha256: digest(p) }));
 const summary = { status: results.every(r => r.exitCode === 0) && JSON.stringify(before) === JSON.stringify(after) ? 'passed' : 'failed', passed: results.filter(r => r.exitCode === 0).length, failed: results.filter(r => r.exitCode !== 0).length, inputStable: JSON.stringify(before) === JSON.stringify(after), before, after, results, privateFixture: base, liveInstanceTouched: false };

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jobsimkit_direct">Direct chat</string>
+    <string name="jobsimkit_group">Chat room</string>
+    <string name="jobsimkit_close">Close</string>
+    <string name="jobsimkit_refresh">Refresh</string>
+    <string name="jobsimkit_loading">Loading chat…</string>
+    <string name="jobsimkit_history_failed">History unavailable. Use Refresh to try again.</string>
+    <string name="jobsimkit_empty">No messages yet.</string>
+    <string name="jobsimkit_message">Message</string>
+    <string name="jobsimkit_send">Send</string>
+    <string name="jobsimkit_sending">Sending…</string>
+    <string name="jobsimkit_retry">Retry original</string>
+    <string name="jobsimkit_send_failed">Send failed</string>
+    <string name="jobsimkit_member">Member</string>
+    <string name="jobsimkit_too_long">Message is over the 16 KiB limit.</string>
+</resources>

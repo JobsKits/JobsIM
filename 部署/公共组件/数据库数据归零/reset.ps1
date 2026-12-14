@@ -25,8 +25,36 @@ function Assert-ResetInstance {
     return [pscustomobject]@{ origin = $origin; profile = $profile; deployment = $deployment }
 }
 
+# 接收精确确认词，错误输入留在原确认步骤。
+function Confirm-DatabaseResetWithoutBackup {
+    Clear-JobsConfigPendingInput
+    $warningIcon = '⚠️  '
+    $pointerIcon = '  👉  '
+    $confirmation = '进行二次确认。← 回到上一页配置。'
+    while ($true) {
+        if (Test-JobsEnterChoiceColor) {
+            Write-Host $warningIcon -NoNewline
+            Write-Host '高危操作' -ForegroundColor Yellow -NoNewline
+            Write-Host $pointerIcon -NoNewline
+            Write-Host '输入大写' -ForegroundColor White -NoNewline
+            Write-Host 'YES' -ForegroundColor Red -NoNewline
+            Write-Host $confirmation -ForegroundColor White
+        } else {
+            Write-Host "${warningIcon}高危操作${pointerIcon}输入大写YES$confirmation"
+        }
+        $reply = Read-JobsConfigChoice '' -AllowBack -HideBackHint
+        if ($reply.Back) { return 'back' }
+        $answer = $reply.Answer
+        if ($null -eq $answer) {
+            if ($Action -ne 'reset-database') { throw '确认输入已结束，取消当前部署／反部署操作。' }
+            return $null
+        }
+        if ($answer -ceq 'YES') { return [pscustomobject]@{ backupRoot = '' } }
+        Write-Host '确认未通过，未执行归零。'
+    }
+}
 # 选择归零方式和备份目录。直接归零走独立的精确确认。
-function Read-DatabaseResetChoice {
+function Read-DatabaseResetChoice([switch]$AllowBack) {
     if ([Console]::IsInputRedirected) { throw '数据库归零须在交互终端执行。' }
     try {
         $script:FzfExecutable = Find-InstalledFzf
@@ -41,25 +69,17 @@ function Read-DatabaseResetChoice {
     $chooseDirectory = $false
     while ($true) {
         if (!$chooseDirectory) {
-            $choice = Select-KeyboardChoice @('backup|备份后归零（默认）','clear|不备份直接归零','cancel|取消') `
-                '归零方式 · ↑/↓ 选择，回车确认，Esc/Ctrl+C 取消' -KeyboardOnly
+            $choice = Select-KeyboardChoice @('back|返回','backup|备份后归零（默认）','clear|不备份直接归零') `
+                '归零方式 · ↑/↓ 选择，回车确认，← 返回，Esc/Ctrl+C 取消' -KeyboardOnly -AllowBack -InitialPosition 2
+            if ($choice -eq 'back') {
+                if ($AllowBack) { return 'back' }
+                return $null
+            }
             if ($choice -eq 'cancel') { return $null }
             if ($choice -eq 'clear') {
-                while ($true) {
-                    Write-JobsEnterChoiceText -NoNewline '输入大写 YES 确认不备份直接归零：'
-                    $answer = [Console]::ReadLine()
-                    if ($null -eq $answer) {
-                        if ($Action -ne 'reset-database') { throw '确认输入已结束，取消当前部署／反部署操作。' }
-                        return $null
-                    }
-                    if ($answer -ceq 'YES') { return [pscustomobject]@{ backupRoot = '' } }
-                    $choice = Select-KeyboardChoice @('cancel|取消（默认）','retry|重新确认不备份归零') `
-                        '确认未通过 · ↑/↓ 选择，回车确认，← 返回上一层，Esc/Ctrl+C 取消' -KeyboardOnly -AllowBack
-                    if ($choice -eq 'cancel') { return $null }
-                    if ($choice -eq 'back') { break }
-                    if ($choice -ne 'retry') { throw 'fzf 选择未完成，未执行归零。' }
-                }
-                continue
+                $confirmation = Confirm-DatabaseResetWithoutBackup
+                if ($confirmation -eq 'back') { continue }
+                return $confirmation
             }
             if ($choice -ne 'backup') { throw 'fzf 选择未完成，未执行归零。' }
             $chooseDirectory = $true
@@ -67,15 +87,16 @@ function Read-DatabaseResetChoice {
 
         $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory, [Environment+SpecialFolderOption]::DoNotVerify)
         Write-Host "系统桌面：$desktop"
-        $choice = Select-KeyboardChoice @('desktop|使用系统桌面（默认）','custom|指定其他目录','cancel|取消') `
+        $choice = Select-KeyboardChoice @('desktop|使用系统桌面（默认）','custom|指定其他目录','back|← 返回','cancel|取消') `
             '备份目录 · ↑/↓ 选择，回车确认，← 返回上一层，Esc/Ctrl+C 取消' -KeyboardOnly -AllowBack
         if ($choice -eq 'cancel') { return $null }
         if ($choice -eq 'back') { $chooseDirectory = $false; continue }
         if ($choice -eq 'desktop') {
             $candidate = $desktop
         } elseif ($choice -eq 'custom') {
-            Write-JobsEnterChoiceText -NoNewline '请输入或拖入绝对目录，空行返回备份目录菜单：'
-            $candidate = [Console]::ReadLine()
+            $reply = Read-JobsConfigChoice '请输入或拖入绝对目录，空行返回备份目录菜单：' -AllowBack
+            if ($reply.Back) { continue }
+            $candidate = $reply.Answer
             if ($null -eq $candidate) {
                 if ($Action -ne 'reset-database') { throw '目录输入已结束，取消当前部署／反部署操作。' }
                 return $null
@@ -129,24 +150,43 @@ function Invoke-BusinessDatabaseReset([string]$Role, [string]$Deployment, [int]$
     }
 }
 
-function Reset-BusinessDatabases {
+# 记录实际归零步骤的起止与耗时，保留原操作的返回值和失败。
+function Invoke-DatabaseResetStage([string]$Name, [scriptblock]$Operation) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    Write-Host "归零进度｜$Name｜开始"
+    try {
+        & $Operation
+    } catch {
+        Write-Host "归零进度｜$Name｜失败，用时 $(Format-DeploymentElapsed $clock.Elapsed)"
+        throw
+    }
+    Write-Host "归零进度｜$Name｜完成，用时 $(Format-DeploymentElapsed $clock.Elapsed)"
+}
+# 在确认后按实际归零步骤推进，保留已提交的清理断点。
+function Reset-BusinessDatabases([switch]$AllowBack) {
     if ($Yes -or $NoBackup) { throw '归零请在操作菜单内确认，不能使用 -Yes 或 -NoBackup。' }
     $reviewed = Assert-ResetInstance
-    $choice = Read-DatabaseResetChoice
+    $choice = Read-DatabaseResetChoice -AllowBack:$AllowBack
+    if ($choice -eq 'back') { return 'back' }
     if (!$choice) { Write-Host '已取消，未执行归零。'; return }
 
-    Request-HostStop
-    Stop-Backend
-    Require-Stopped
-    Stop-Nats
-    Wait-RunFinalization
-    Stop-ManagedPg
-    Enter-Transaction
-    $instance = Assert-ResetInstance
-    if ($instance.deployment -cne $reviewed.deployment) { throw '实例标识在确认期间变化，未归零。' }
-    if ($Action -ne 'reset-database' -and
-        (!$instance.origin.sealed -or (Get-SnapshotHash (Get-ResourceSnapshot)) -cne $instance.origin.snapshotHash)) {
-        throw '部署原点未封存或资源已变化，未执行归零。'
+    Invoke-DatabaseResetStage '停止调试服务并锁定实例' {
+        Request-HostStop
+        Stop-Backend
+        Require-Stopped
+        Stop-Nats
+        Wait-RunFinalization
+        Stop-ManagedPg
+        Enter-Transaction
+    }
+    $instance = Invoke-DatabaseResetStage '复核实例标识与归属' {
+        $verified = Assert-ResetInstance
+        if ($verified.deployment -cne $reviewed.deployment) { throw '实例标识在确认期间变化，未归零。' }
+        if ($Action -ne 'reset-database' -and
+            (!$verified.origin.sealed -or (Get-SnapshotHash (Get-ResourceSnapshot)) -cne $verified.origin.snapshotHash)) {
+            throw '部署原点未封存或资源已变化，未执行归零。'
+        }
+        $verified
     }
     $script:Origin = $instance.origin
     $script:PgBin = $instance.profile.bin
@@ -161,16 +201,23 @@ function Reset-BusinessDatabases {
         Write-Host '继续上次尚未全部完成的数据库归零。'
     }
     try {
-        Start-ManagedPg
-        foreach ($role in $rolesToClear) { Invoke-BusinessDatabaseReset $role $instance.deployment 0 }
+        Invoke-DatabaseResetStage '启动 PostgreSQL 以核验业务库' { Start-ManagedPg }
+        for ($index = 0; $index -lt $rolesToClear.Count; $index++) {
+            $role = $rolesToClear[$index]
+            Invoke-DatabaseResetStage "核验业务库 $($index + 1)/$($rolesToClear.Count) $role" {
+                Invoke-BusinessDatabaseReset $role $instance.deployment 0
+            }
+        }
         if ($choice.backupRoot) {
-            $script:Backups = $choice.backupRoot
-            Assert-StatePath
-            Find-OperationalTools
-            # The verified backup snapshots managed PG while it is stopped.
-            Stop-ManagedPg
-            try { Backup-Instance } catch { throw ('备份失败，本轮未执行归零。' + $_.Exception.Message) }
-            Start-ManagedPg
+            Invoke-DatabaseResetStage '创建并验证归零备份' {
+                $script:Backups = $choice.backupRoot
+                Assert-StatePath
+                Find-OperationalTools
+                # The verified backup snapshots managed PG while it is stopped.
+                Stop-ManagedPg
+                try { Backup-Instance } catch { throw ('备份失败，本轮未执行归零。' + $_.Exception.Message) }
+            }
+            Invoke-DatabaseResetStage '重新启动 PostgreSQL 以清理业务库' { Start-ManagedPg }
         }
         if (!$isResume) {
             $marker = [IO.File]::Open($pending, [IO.FileMode]::CreateNew)
@@ -181,28 +228,34 @@ function Reset-BusinessDatabases {
                 $marker.Dispose()
             }
         }
-        foreach ($role in $rolesToClear) {
-            try { Invoke-BusinessDatabaseReset $role $instance.deployment 1 }
-            catch { throw "域 $role 归零未完成。此前成功的域已提交，正常启动已暂停；可重新运行本入口。" }
-            Write-Host "已归零：$role"
-        }
-        try {
-            Assert-PlainPath $NatsStore
-            if ((Test-Path -LiteralPath $NatsStore) -and
-                (Get-ChildItem -LiteralPath $NatsStore -Force | Select-Object -First 1)) {
-                $retiredStore = Join-Path $State ('Application/RetiredJetStream-' + [Guid]::NewGuid().ToString('N'))
-                [IO.Directory]::Move($NatsStore, $retiredStore)
-                Write-Host "旧 JetStream 已隔离保留：$retiredStore"
+        for ($index = 0; $index -lt $rolesToClear.Count; $index++) {
+            $role = $rolesToClear[$index]
+            Invoke-DatabaseResetStage "清理业务库 $($index + 1)/$($rolesToClear.Count) $role" {
+                try { Invoke-BusinessDatabaseReset $role $instance.deployment 1 }
+                catch { throw "域 $role 归零未完成。此前成功的域已提交，正常启动已暂停；可重新运行本入口。" }
             }
-            if (Test-Path -LiteralPath $NatsConfig -PathType Leaf) { Protect-Directory $NatsStore }
-        } catch {
-            throw '业务域已清理，但旧 JetStream 未隔离。正常启动已暂停，可重新运行本入口。'
+        }
+        Invoke-DatabaseResetStage '隔离旧 JetStream' {
+            try {
+                Assert-PlainPath $NatsStore
+                if ((Test-Path -LiteralPath $NatsStore) -and
+                    (Get-ChildItem -LiteralPath $NatsStore -Force | Select-Object -First 1)) {
+                    $retiredStore = Join-Path $State ('Application/RetiredJetStream-' + [Guid]::NewGuid().ToString('N'))
+                    [IO.Directory]::Move($NatsStore, $retiredStore)
+                    Write-Host "旧 JetStream 已隔离保留：$retiredStore"
+                }
+                if (Test-Path -LiteralPath $NatsConfig -PathType Leaf) { Protect-Directory $NatsStore }
+            } catch {
+                throw '业务域已清理，但旧 JetStream 未隔离。正常启动已暂停，可重新运行本入口。'
+            }
         }
     } finally {
-        Stop-ManagedPg
+        Invoke-DatabaseResetStage '停止归零用 PostgreSQL' { Stop-ManagedPg }
     }
-    [IO.File]::Delete($pending)
-    Seal-Origin
+    Invoke-DatabaseResetStage '完成归零登记' {
+        [IO.File]::Delete($pending)
+        Seal-Origin
+    }
     $script:ResetCompleted = $true
     if ($Action -eq 'reset-database') {
         Write-Host '业务数据库归零完成。重新使用本机部署入口启动调试服务。'
@@ -211,34 +264,103 @@ function Reset-BusinessDatabases {
     }
 }
 
+
+# 控制台逐键读取，保留整行文本和已有回车语义。
+# 等上一页的重复按键和回车排空，再进入新的配置页。
+function Clear-JobsConfigPendingInput {
+    if ([Console]::IsInputRedirected) { return }
+    $maximum = [System.Diagnostics.Stopwatch]::StartNew()
+    $idle = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($idle.ElapsedMilliseconds -lt 180 -and $maximum.ElapsedMilliseconds -lt 1500) {
+        if ([Console]::KeyAvailable) {
+            $null = [Console]::ReadKey($true)
+            $idle.Restart()
+        } else {
+            Start-Sleep -Milliseconds 10
+        }
+    }
+    if ($idle.ElapsedMilliseconds -lt 180) { throw [OperationCanceledException]::new('切换配置页时终端仍持续收到按键，本轮配置已取消。') }
+}
+
+function Read-JobsConfigChoice([string]$Prompt, [switch]$AllowBack, [switch]$PromptOnOwnLine, [switch]$HideBackHint) {
+    if (!$AllowBack -or [Console]::IsInputRedirected) {
+        Write-JobsEnterChoiceText -NoNewline:(!$PromptOnOwnLine) $Prompt
+        return @{ Back = $false; Answer = [Console]::ReadLine() }
+    }
+    if (!$HideBackHint) { $Prompt += '（← 回到上一页配置）' }
+    if ($Prompt) { Write-JobsEnterChoiceText -NoNewline:(!$PromptOnOwnLine) $Prompt }
+    $answer = [Text.StringBuilder]::new()
+    while ($true) {
+        $key = [Console]::ReadKey($true)
+        switch ($key.Key) {
+            LeftArrow {
+                Clear-JobsConfigPendingInput
+                Write-Host ''
+                return @{ Back = $true; Answer = $null }
+            }
+            Enter { Write-Host ''; return @{ Back = $false; Answer = $answer.ToString() } }
+            Backspace {
+                if ($answer.Length -gt 0) {
+                    $answer.Length--
+                    [Console]::Write("`b `b")
+                }
+            }
+            Escape { Write-Host ''; return @{ Back = $false; Answer = $null } }
+            default {
+                if (![char]::IsControl($key.KeyChar)) {
+                    [void]$answer.Append($key.KeyChar)
+                    [Console]::Write($key.KeyChar)
+                }
+            }
+        }
+    }
+}
+
 # 按部署方向解释完整输入行，并恢复调用方的备份位置及锁所有权。
-function Invoke-OptionalDatabaseReset([string]$Flow) {
+function Invoke-OptionalDatabaseReset([string]$Flow, [switch]$AllowBack) {
     $script:ResetCompleted = $false
-    if ($Yes -or [Console]::IsInputRedirected -or
-        !(Test-Path -LiteralPath (Join-Path $State 'Application/instance.json') -PathType Leaf)) { return }
+    if ($Yes -or [Console]::IsInputRedirected) {
+        Write-Host '数据库归零：无人值守或输入已重定向，未询问，保留现有数据。'
+        return
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $State 'Application/instance.json') -PathType Leaf)) {
+        Write-Host '数据库归零：没有现有实例，无需归零。'
+        return
+    }
     if ($Mode -eq 'server' -or
         !(Test-Path -LiteralPath (Join-Path $State 'origin.json') -PathType Leaf) -or
         !(Test-Path -LiteralPath (Join-Path $State 'Postgres/journal.connection-profile.json') -PathType Leaf) -or
-        (Read-Origin).mode -cne 'local') { return }
-    if ($Flow -eq 'deploy') {
-        Write-JobsEnterChoiceText -NoNewline '部署前是否归零本机调试数据库？回车跳过，输入任意字符后回车进入归零：'
-    } else {
-        Write-JobsEnterChoiceText -NoNewline '反部署前是否归零本机调试数据库？回车进入归零，输入任意字符后回车跳过：'
-    }
-    $answer = [Console]::ReadLine()
-    if ($null -eq $answer) { throw '输入已结束，取消当前部署／反部署操作。' }
-    if (($Flow -eq 'deploy' -and $answer -ceq '') -or ($Flow -eq 'undeploy' -and $answer -cne '')) {
-        Write-Host '已跳过数据库归零。'
+        (Read-Origin).mode -cne 'local') {
+        Write-Host '数据库归零：当前实例不符合受管调试归零条件，未询问，保留现有数据。'
         return
     }
-    $originalBackups = $Backups
-    try {
-        Reset-BusinessDatabases
-    } finally {
-        $script:Backups = $originalBackups
-        if (!$script:ResetCompleted -and $script:Lock) {
-            $script:Lock.Dispose()
-            $script:Lock = $null
+    $prompt = if ($Flow -eq 'deploy') {
+        '是否保留PostgreSQL里的生产数据？（回车 = 保留；任意字符 + 回车 = 归零）'
+    } else {
+        '是否保留PostgreSQL里的生产数据？（回车 = 进入归零菜单；任意字符 + 回车 = 保留）'
+    }
+    while ($true) {
+        if ($AllowBack) { Clear-JobsConfigPendingInput }
+        $inputChoice = Read-JobsConfigChoice $prompt -AllowBack:$AllowBack -PromptOnOwnLine -HideBackHint
+        if ($inputChoice.Back) { return 'back' }
+        $answer = $inputChoice.Answer
+        if ($null -eq $answer) { throw '输入已结束，取消当前部署／反部署操作。' }
+        if (($Flow -eq 'deploy' -and $answer -ceq '') -or ($Flow -eq 'undeploy' -and $answer -cne '')) {
+            $selection = if ($Flow -eq 'deploy') { '收到空行' } else { '收到非空输入' }
+            Write-Host "数据库归零：${selection}，保留现有数据。"
+            return
+        }
+        Write-Host '数据库归零：已进入归零方式选择。'
+        $originalBackups = $Backups
+        try {
+            $resetResult = Reset-BusinessDatabases -AllowBack:$AllowBack
+            if ($resetResult -notcontains 'back') { return }
+        } finally {
+            $script:Backups = $originalBackups
+            if (!$script:ResetCompleted -and $script:Lock) {
+                $script:Lock.Dispose()
+                $script:Lock = $null
+            }
         }
     }
 }

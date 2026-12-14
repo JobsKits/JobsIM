@@ -17,7 +17,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-构建[二维码组件](../../../部署/公共组件/地址二维码/README.md)，实际生成HTML／SVG／PNG；Mac使用系统CoreImage解码PNG逐字核对URL，另核拒绝带凭据／token的网址。测试不公开服务、建立隧道或打开真实浏览器。
+构建[二维码组件](../../../部署/公共组件/地址二维码/README.md)，实际生成 HTML／SVG／PNG，核对页面与 SVG 内嵌的 JobsIM 品牌图。Mac 使用系统 CoreImage 解码 PNG，逐字核对公网三入口、回环地址、253 字符域名及过长地址的黑白码回退。测试还核对带凭据或令牌的网址被拒绝。测试不公开服务、建立隧道或打开真实浏览器。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、执行 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 

@@ -118,7 +118,12 @@ export function pendingInitial(username?: string): InitialAuth | undefined {
     )
     .at(-1);
 }
-export function prepareInitial(kind: "login" | "register", username: string, freshProof = false): InitialAuth {
+export function prepareInitial(
+  kind: "login" | "register",
+  username: string,
+  freshProof = false,
+  rejectedFamilyId?: string,
+): InitialAuth {
   username = username.trim();
   const previous = pendingInitial(username);
   if (previous && !previous.expired && !freshProof) {
@@ -130,7 +135,8 @@ export function prepareInitial(kind: "login" | "register", username: string, fre
   if (previous && freshProof && !retirementChain) throw Error("AUTH_RECOVERY_REQUIRED");
   const recovery = recoveryForUsername(username);
   const known = active?.deploymentId === deployment && (!active.username || active.username === username) ? active.familyId : undefined;
-  const previousFamilyId = previous?.previousFamilyId ?? previous?.receivedFamilyId ?? recovery?.familyId ?? known;
+  const candidateFamilyId = previous?.previousFamilyId ?? previous?.receivedFamilyId ?? recovery?.familyId ?? known;
+  const previousFamilyId = candidateFamilyId === rejectedFamilyId ? undefined : candidateFamilyId;
   const previousRequestIds = previous && (previous.expired || freshProof)
     ? [...new Set([...(previous.previousRequestIds ?? []), ...(previous.previousRequestId ? [previous.previousRequestId] : []), previous.requestId])]
     : [];
@@ -147,8 +153,9 @@ export function prepareInitial(kind: "login" | "register", username: string, fre
   persistInitial(intent);
   return intent;
 }
-export function hasInitialProof(requestId: string): boolean {
-  return initialProofs.has(requestId);
+export function matchesInitialProof(requestId: string, proof: string): boolean | undefined {
+  const original = initialProofs.get(requestId);
+  return original === undefined ? undefined : original === proof;
 }
 export function retainInitialProof(requestId: string, proof: string) {
   const previous = initialProofs.get(requestId);

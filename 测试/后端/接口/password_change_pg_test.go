@@ -8,7 +8,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -34,7 +37,7 @@ func (f *passwordChangePGTransport) RoundTrip(r *http.Request) (*http.Response, 
 		if err := f.app.authorize(w, r); err != nil {
 			writeError(w, r, err)
 		}
-	case "/internal/state", "/internal/append":
+	case "/internal/state", "/internal/append", "/internal/auth-retirement":
 		if r.URL.Path == "/internal/state" {
 			f.mu.Lock()
 			hook := f.beforeState
@@ -93,6 +96,301 @@ func pcExec(t *testing.T, ctx context.Context, a *App, sql string, args ...any) 
 	t.Helper()
 	if _, err := a.DB.Exec(ctx, sql, args...); err != nil {
 		t.Fatal("owned credential fixture SQL failed; private values suppressed")
+	}
+}
+
+func TestDeploymentAdminPasswordLoginPGKeepsMFA(t *testing.T) {
+	ctx, a, user, _, _, _ := newPasswordChangePGApp(t)
+	const password = "vD4t-A"
+	admin := newID()
+	factor := newID()
+	secret := bytes.Repeat([]byte{0x41}, 20)
+	sealed, err := a.seal(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(secret), "mfa:"+factor+":"+admin)
+	if err != nil {
+		t.Fatal("fixture TOTP encryption failed")
+	}
+	pcExec(t, ctx, a, `INSERT INTO auth.users(id,username,display_name,password_hash,admin) VALUES($1,'admin','admin',$2,true)`, admin, deploymentAdminPasswordHashPrefix+hashPassword(password))
+	pcExec(t, ctx, a, `INSERT INTO auth.mfa_factors(id,user_id,secret_ciphertext,last_accepted_step) VALUES($1,$2,$3,-1)`, factor, admin, sealed)
+	pcExec(t, ctx, a, `UPDATE auth.users SET password_hash=$2 WHERE id=$1`, user.ID, hashPassword(password))
+	call := func(path, username, candidate, otp string) int {
+		body, _ := json.Marshal(map[string]string{
+			"username": username, "password": candidate, "otp": otp, "requestId": newID(), "deviceName": "isolated-admin-test",
+		})
+		request := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-JobsIM-Client", "web")
+		request.Header.Set("Origin", a.Config.PublicURL)
+		response := httptest.NewRecorder()
+		a.Handler().ServeHTTP(response, request)
+		return response.Code
+	}
+	code := totpCode(secret, time.Now().Unix()/30)
+	for _, check := range []struct {
+		name, path, username, password, otp string
+		status                              int
+	}{
+		{"ordinary account", "/api/auth/login", user.Username, password, "", 401},
+		{"ordinary registration", "/api/auth/register", "short_try", password, "", 400},
+		{"missing TOTP", "/api/auth/login", "admin", password, "", 403},
+		{"incorrect password", "/api/auth/login", "admin", "T4jk_u", code, 401},
+		{"valid current TOTP", "/api/auth/login", "admin", password, code, 200},
+		{"replayed TOTP", "/api/auth/login", "admin", password, code, 403},
+	} {
+		if status := call(check.path, check.username, check.password, check.otp); status != check.status {
+			t.Errorf("%s returned HTTP %d, want %d", check.name, status, check.status)
+		}
+	}
+}
+
+func TestDeploymentAdminLegacyPasswordMigrationPG(t *testing.T) {
+	ctx, a, user, _, token, journal := newPasswordChangePGApp(t)
+	factor, operation := newID(), newID()
+	secret := bytes.Repeat([]byte{0x65}, 20)
+	legacy := deploymentAdminSecret{
+		DeploymentID: a.Config.DeploymentID,
+		Username:     user.Username,
+		Password:     strings.Repeat("12", 24),
+		TOTPSecret:   base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(secret),
+		OperationID:  operation,
+	}
+	sealed, err := a.seal(legacy.TOTPSecret, "mfa:"+factor+":"+user.ID)
+	if err != nil {
+		t.Fatal("could not seal synthetic authenticator")
+	}
+	pcExec(t, ctx, a, `UPDATE auth.users SET admin=true,password_hash=$2 WHERE id=$1`, user.ID, hashPassword(legacy.Password))
+	pcExec(t, ctx, a, `INSERT INTO auth.mfa_factors(id,user_id,secret_ciphertext,last_accepted_step) VALUES($1,$2,$3,-1)`, factor, user.ID, sealed)
+	pcExec(t, ctx, a, `INSERT INTO auth.admin_operations(request_id,actor_id,target_id,action,request_digest,state,result)
+VALUES($1,$2,$2,'bootstrap',$3,'completed','{}')`, operation, user.ID, tokenDigest("synthetic bootstrap"))
+	path := filepath.Join(t.TempDir(), "admin-bootstrap.json")
+	if err := writePrivateHostChatJSON(path, legacy); err != nil {
+		t.Fatal("could not save synthetic legacy receipt")
+	}
+	journal.block("result")
+	if _, err := a.rotateDeploymentAdminPassword(ctx, path, legacy, true); err == nil {
+		t.Fatal("missing journal acknowledgement did not suspend publication")
+	}
+	readReceipt := func() deploymentAdminSecret {
+		t.Helper()
+		var receipt deploymentAdminSecret
+		raw, err := readPrivateHostChatDebugFile(path, 4096)
+		if err != nil || json.Unmarshal(raw, &receipt) != nil {
+			t.Fatal("private synthetic receipt is unreadable")
+		}
+		return receipt
+	}
+	if readReceipt() != legacy {
+		t.Fatal("receipt changed before journal completion")
+	}
+	journal.block("")
+	next, err := a.rotateDeploymentAdminPassword(ctx, path, legacy, true)
+	if err != nil {
+		t.Fatalf("legacy transition did not resume: %v", err)
+	}
+	want := legacy
+	want.Password = next.Password
+	if !deploymentAdminPasswordPattern.MatchString(next.Password) || next != want || readReceipt() != next {
+		t.Fatal("migration did not replace only the password with a six-character value")
+	}
+	if pcCount(t, ctx, a, `SELECT count(*) FROM auth.password_changes WHERE state='completed'`) != 1 ||
+		pcCount(t, ctx, a, `SELECT count(*) FROM journal.entries WHERE kind='auth.invalidate_user'`) != 2 ||
+		pcCount(t, ctx, a, `SELECT count(*) FROM auth.sessions WHERE user_id=$1 AND revoked_at IS NULL`, user.ID) != 0 ||
+		pcCount(t, ctx, a, `SELECT count(*) FROM auth.mfa_factors WHERE id=$1 AND revoked_at IS NULL AND last_accepted_step=-1`, factor) != 1 {
+		t.Fatal("migration did not preserve MFA, retire existing sessions, and journal once")
+	}
+	if pcCall(a, "/api/auth/password-change", token, passwordChangeTestRequest()).Code == 200 {
+		t.Fatal("retired session could still submit a credential update")
+	}
+	if err := writePrivateHostChatJSON(path, legacy); err != nil {
+		t.Fatal("could not simulate a stale copy of the original receipt")
+	}
+	recovered, err := a.rotateDeploymentAdminPassword(ctx, path, legacy, true)
+	if err != nil || recovered != next || readReceipt() != next {
+		t.Fatal("concurrent/retried publication did not preserve the committed credential")
+	}
+	login := func(password, otp string) int {
+		body, _ := json.Marshal(map[string]string{"username": user.Username, "password": password, "otp": otp, "requestId": newID()})
+		r := httptest.NewRequest("POST", "/api/auth/login", bytes.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, r)
+		return w.Code
+	}
+	otp := totpCode(secret, time.Now().Unix()/30)
+	if login(legacy.Password, otp) != 401 || login(next.Password, "") != 403 || login(next.Password, otp) != 200 {
+		t.Fatal("legacy password, new password and retained OTP were not enforced by login")
+	}
+}
+
+func TestDebugDeploymentAdminFixedLoginAndBackingRotationPG(t *testing.T) {
+	ctx, a, user, _, _, journal := newPasswordChangePGApp(t)
+	a.Config.DeploymentMode = "debug"
+	root := t.TempDir()
+	a.Config.StateDir = filepath.Join(root, "Application")
+	secrets := filepath.Join(root, "Secrets")
+	if err := os.Mkdir(secrets, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(a.Config.StateDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(secrets, "admin-bootstrap.json")
+	factor := newID()
+	old := deploymentAdminSecret{
+		DeploymentID: a.Config.DeploymentID,
+		Username:     debugDeploymentAdminUsername,
+		Password:     debugDeploymentAdminPassword,
+		TOTPSecret:   base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(bytes.Repeat([]byte{0x71}, 20)),
+		OperationID:  newID(),
+	}
+	sealed, err := a.seal(old.TOTPSecret, "mfa:"+factor+":"+user.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pcExec(t, ctx, a, `UPDATE auth.users SET username=$2,admin=true,password_hash=$3 WHERE id=$1`,
+		user.ID, old.Username, deploymentAdminPasswordHashPrefix+hashPassword(old.Password))
+	pcExec(t, ctx, a, `INSERT INTO auth.mfa_factors(id,user_id,secret_ciphertext,last_accepted_step) VALUES($1,$2,$3,-1)`, factor, user.ID, sealed)
+	pcExec(t, ctx, a, `INSERT INTO auth.admin_operations(request_id,actor_id,target_id,action,request_digest,state,result)
+VALUES($1,$2,$2,'bootstrap',$3,'completed','{}')`, old.OperationID, user.ID, tokenDigest("synthetic bootstrap"))
+	if err := writePrivateHostChatJSON(path, old); err != nil {
+		t.Fatal(err)
+	}
+	identity := httptest.NewServer(a.Handler())
+	defer identity.Close()
+	gateway := &App{Role: "gateway", Client: identity.Client(), Config: Config{
+		DeploymentMode: "debug", Key: a.Config.Key, RoleURLs: map[string]string{"identity": identity.URL},
+	}}
+	server := httptest.NewUnstartedServer(gateway.Handler())
+	gateway.Config.PublicURL = "https://" + server.Listener.Addr().String()
+	a.Config.PublicURL = gateway.Config.PublicURL
+	server.StartTLS()
+	defer server.Close()
+	client := server.Client()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Jar = jar
+	call := func(method, route string, payload, result any, headers map[string]string) int {
+		t.Helper()
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := http.NewRequest(method, server.URL+route, bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", server.URL)
+		r.Header.Set("X-JobsIM-Client", "web")
+		for name, value := range headers {
+			r.Header.Set(name, value)
+		}
+		response, err := client.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode == http.StatusOK && result != nil {
+			if err := json.NewDecoder(response.Body).Decode(result); err != nil {
+				t.Fatal("could not decode successful response")
+			}
+		}
+		return response.StatusCode
+	}
+	login := func(password, requestID string, out *authResult, headers map[string]string) int {
+		var result any
+		if out != nil {
+			result = out
+		}
+		return call(http.MethodPost, "/api/auth/login", map[string]string{
+			"username": old.Username, "password": password, "requestId": requestID,
+		}, result, headers)
+	}
+	forwarded := map[string]string{"X-Forwarded-For": "192.168.50.3"}
+	if status := login(old.Password, newID(), nil, forwarded); status != http.StatusUnauthorized {
+		t.Fatalf("forwarded request could use the matching database credential, status %d", status)
+	}
+	journal.block("result")
+	if _, err := a.rotateDeploymentAdminPassword(ctx, path, old, false); err == nil {
+		t.Fatal("missing journal acknowledgement did not suspend publication")
+	}
+	if persisted, err := readDeploymentAdminSecret(a.Config, path); err != nil || persisted != old {
+		t.Fatal("private receipt changed before durable rotation completed")
+	}
+	journal.block("")
+	next, err := a.rotateDeploymentAdminPassword(ctx, path, old, false)
+	if err != nil || next.Password == old.Password || !deploymentAdminPasswordPattern.MatchString(next.Password) {
+		t.Fatal("fixed backing password was not rotated safely")
+	}
+	if persisted, err := readDeploymentAdminSecret(a.Config, path); err != nil || persisted != next {
+		t.Fatal("private receipt does not contain the committed ordinary credential")
+	}
+	var prefilled deploymentAdminPrefillCredentials
+	status := call(http.MethodPost, deploymentAdminPrefillPath, struct{}{}, &prefilled, nil)
+	if status != http.StatusOK || prefilled.Username != old.Username || prefilled.Password != old.Password {
+		t.Fatalf("same-machine HTTPS prefill did not return the alias, status %d", status)
+	}
+	if status := call(http.MethodPost, deploymentAdminPrefillPath, struct{}{}, nil, forwarded); status != http.StatusGone {
+		t.Fatalf("proxied request could obtain local debug credentials, status %d", status)
+	}
+	requestID := newID()
+	var browser authResult
+	if status := login(prefilled.Password, requestID, &browser, nil); status != http.StatusOK || browser.FamilyID == "" ||
+		browser.Token != "" || browser.RefreshToken != "" {
+		t.Fatalf("verified local debug login failed, status %d", status)
+	}
+	if !browser.AccessExpiresAt.Equal(debugWebSessionDeadline) || !browser.IdleExpiresAt.Equal(debugWebSessionDeadline) ||
+		!browser.AbsoluteExpiresAt.Equal(debugWebSessionDeadline) {
+		t.Fatal("debug administrator browser login inherited an ordinary time limit")
+	}
+	var replay authResult
+	if status := login(prefilled.Password, requestID, &replay, nil); status != http.StatusOK || replay.FamilyID != browser.FamilyID {
+		t.Fatalf("retry before confirmation did not resume the same browser session, status %d", status)
+	}
+	if status := login(next.Password, requestID, nil, forwarded); status != http.StatusConflict {
+		t.Fatalf("a different password reused the original request fingerprint, status %d", status)
+	}
+	var csrf struct {
+		Token string `json:"csrfToken"`
+	}
+	family := map[string]string{"X-JobsIM-Auth-Family": browser.FamilyID}
+	if status := call(http.MethodGet, "/api/auth/csrf", nil, &csrf, family); status != http.StatusOK || csrf.Token == "" {
+		t.Fatalf("browser did not obtain its CSRF proof, status %d", status)
+	}
+	family["X-CSRF-Token"] = csrf.Token
+	if status := call(http.MethodPost, "/api/auth/confirm", struct{}{}, nil, family); status != http.StatusOK {
+		t.Fatalf("browser session did not confirm, status %d", status)
+	}
+	if pcCount(t, ctx, a, `SELECT count(*) FROM auth.local_auth_requests
+		WHERE request_id=$1 AND expires_at<=now() AND octet_length(delivery_ciphertext)=0`, requestID) != 1 {
+		t.Fatal("confirming the browser did not consume the original delivery")
+	}
+	var refreshed authResult
+	if status := call(http.MethodPost, "/api/auth/refresh", refreshRequest{
+		RequestID: newID(), FamilyID: browser.FamilyID, RefreshGeneration: browser.RefreshGeneration,
+	}, &refreshed, family); status != http.StatusOK || refreshed.FamilyID != browser.FamilyID || refreshed.RefreshGeneration != "2" ||
+		!refreshed.AccessExpiresAt.Equal(debugWebSessionDeadline) || !refreshed.IdleExpiresAt.Equal(debugWebSessionDeadline) ||
+		refreshed.Token != "" || refreshed.RefreshToken != "" {
+		t.Fatalf("explicit refresh changed the debug session policy, status %d", status)
+	}
+	if status := call(http.MethodPost, "/api/auth/logout", struct{}{}, nil, family); status != http.StatusOK {
+		t.Fatalf("debug browser session could not be explicitly signed out, status %d", status)
+	}
+	if pcCount(t, ctx, a, `SELECT count(*) FROM auth.sessions WHERE family_id=$1 AND revoked_at IS NOT NULL`, browser.FamilyID) != 1 {
+		t.Fatal("logout left the debug browser session active")
+	}
+	var tunneled authResult
+	if status := login(next.Password, newID(), &tunneled, forwarded); status != http.StatusOK {
+		t.Fatalf("ordinary managed credential was unavailable, status %d", status)
+	}
+	if !tunneled.AccessExpiresAt.Equal(debugWebSessionDeadline) || !tunneled.IdleExpiresAt.Equal(debugWebSessionDeadline) {
+		t.Fatal("proxied debug administrator browser login did not keep its session")
+	}
+	pcExec(t, ctx, a, `DELETE FROM auth.rate_windows`)
+	a.Config.DeploymentMode = "online"
+	if status := login(old.Password, newID(), nil, nil); status != http.StatusUnauthorized {
+		t.Fatalf("fixed credential was accepted in production, status %d", status)
 	}
 }
 

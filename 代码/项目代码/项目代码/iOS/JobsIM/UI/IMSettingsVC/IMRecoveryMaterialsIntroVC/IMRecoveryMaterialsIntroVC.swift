@@ -5,19 +5,21 @@
 //  Created by Jobs on 2026年11月27日，星期五.
 //
 
-import JobsByUIKit
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit       // 自动布局约束
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMRecoveryMaterialsIntroVC: UIViewController {
 
     private let didConfirm: () -> Void
     private lazy var panel = UIView.jobsMake {
-        $0.byBackgroundColor(IMUI.panel).byCornerRadius(20)
+        $0.byBackgroundColor(IMUI.panel)
+            .byCornerRadius(20)
     }
-    private lazy var titleLabel = IMUI.label(IMStrings.text("recoveryCodes"), style: .headline)
+    private lazy var titleLabel = IMUI.label(IMStrings.text("recoveryCodes"),
+                                             style: .headline)
     private lazy var explanation = UITextView.jobsMake {
         $0.byEditable(false)
             .byFont(IMUI.font(.body))
@@ -29,7 +31,8 @@ final class IMRecoveryMaterialsIntroVC: UIViewController {
 
     init(didConfirm: @escaping () -> Void) {
         self.didConfirm = didConfirm
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         byModalPresentationStyle(.overFullScreen)
     }
 
@@ -51,13 +54,16 @@ final class IMRecoveryMaterialsIntroVC: UIViewController {
         let cancel = IMUI.button(IMStrings.text("cancel")) { [weak self] in
             self?.dismiss(animated: true)
         }
-        let confirm = IMUI.button(IMStrings.text("continue"), primary: true) { [weak self] in
+        let confirm = IMUI.button(IMStrings.text("continue"),
+                                  primary: true) { [weak self] in
             guard let self else {
                 return
             }
-            self.dismiss(animated: true, completion: self.didConfirm)
+            self.dismiss(animated: true,
+                         completion: self.didConfirm)
         }.byAccessibilityIdentifier("settings.recovery.continue")
-        let actions = IMUI.stack(spacing: 8).byAxis(.horizontal).byDistribution(.fillEqually)
+        let actions = IMUI.stack(spacing: 8).byAxis(.horizontal)
+            .byDistribution(.fillEqually)
             .byAddArrangedSubviews([cancel, confirm])
         actions.snp.makeConstraints { make in
             make.height.greaterThanOrEqualTo(44)

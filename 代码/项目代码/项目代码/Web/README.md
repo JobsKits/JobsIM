@@ -16,17 +16,36 @@
 
 [H5 专项](../../../../测试/前端/Web/h5-browser.cjs/README.md)覆盖 Chrome 触控模拟、四种尺寸、三档字号、十种语言和三种主题；iOS／Android 真机键盘、安全区与麦克风验收独立记录。
 
-部署后的 `/admin/` 可用管理员身份打开「开屏图片」，预览并发布 JPEG 或 PNG（最多 3 MiB），也可确认撤下当前图。iOS 在完整下载并校验后于下次冷启动显示新图。
+桌面设置使用独立双栏工作区。手机和触控平板按 iOS 的基础设置、隐私、账号管理、存储与数据组织成可折叠分组，语言点选后返回，字号从底部面板立即调整。两端沿用非秘密的主题、语言及字号偏好；设置地址保存在浏览器导航记录。用户名发现、入群确认和待确认邀请使用同一实例的服务端接口。通知遵循浏览器许可，通知预览按实例和账号默认关闭。 [界面源码](./Src/SettingsWorkspace.tsx) · [交付记录](../../../../项目相关报告/资产盘点/README.md#web-desktop-settings-layout)
+
+左下角头像打开个人中心。顶部显示当前头像、显示名称和「@用户名」。名称输入框旁可保存，极窄屏会自动换行。底部提供设置、切换账号和退出登录，退出仍需二次确认。短窗口可在弹窗内纵向滚动。[个人中心需求](../../../../需求/IM需求明细表.md/IM需求明细表.md#web-personal-center-layout)
+
+部署后的 `/admin/` 顶部 JobsIM 字标与图标垂直居中，默认字号为 24px。可用管理员身份打开「开屏图片」，预览并发布 JPEG 或 PNG（最多 3 MiB），也可确认撤下当前图。iOS 在完整下载并校验后于下次冷启动显示新图。
+
+同一部署机使用浏览器直接打开本机局域网或回环 HTTPS 后台，证书已受信任且实例处于调试模式时，登录弹窗会填入受管调试账密。也可从部署终端的「后端管理页面」使用一次性预填。调试部署的 Web 管理员在浏览器会话内保持登录。主动退出、浏览器清除会话 Cookie、权限撤销、安全或恢复代际变化，以及切换到正式模式仍使其会话失效。调试后台重新登录时，如果实例明确拒绝已失效的旧会话标识，表单自动补试一次，并保留原认证请求的核对记录。
+
+后台「功能开关」从实例读取当前状态。点开项目后可同时看到当前与提交后的状态。保存成功后列表更新。网络中断时界面核对原请求，保留结果待确认的操作。
+
+官网随 Web 构建发布到 `/website/`。修改地球场景后，先按[官网构建说明](../../../项目官网/README.md#deployment)重建场景脚本，再构建 Web。官网、客户端和后台共用[纸飞机图标](./Public/Logo.svg)。
+
+部署后的 Web 客户端可从「设置 → 连接与帮助 → 常见问题」在新标签页打开当前实例的 `/website/#faq`。官网问答无需登录。 [详细 FAQ](../../../../FAQ.md) · [项目官网说明](../../../项目官网/README.md)
+
+管理员可在 `/admin/#admin-section-website-contact` 打开「官网咨询」，从独立咨询列表查看访客消息、下载附件及回复。该入口需要当前实例启用官网咨询与有效管理员身份，回复另受后台写权限约束。会话列表与当前会话各有「刷新」按钮，浏览器页面可见时也会同步最新列表和已打开咨询。桌面回复区位于会话面板底部，长消息历史可独立滚动。窄屏可通过页面滚动使用回复、附件和发送操作。正文限 2000 个 Unicode 字符。回复失败后保留草稿，原文重试沿用原请求标识。草稿仅保存在当前后台模块的内存中。 [需求](../../../../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits) · [浏览器验收入口](../../../../测试/前端/Web/browser.cjs/README.md)
 
 ### 1.1、<span id="web-host-chat">宿主聊天组件</span>
 
-JobsIM 独立 Web 构建发布 [`/JobsIMHostChat.js`](./Public/JobsIMHostChat.js)。宿主可通过自己的可信同源入口加载该脚本。组件将浮动按钮和聊天面板置于 Shadow DOM，使用宿主提供的传输函数。宿主 CSP 需要允许该脚本、组件内联样式和私有图片预览使用的 `blob:`。默认文案为简体中文。
+JobsIM 独立 Web 构建将 [JobsIMKits 源码](../../../../JobsIMKits/Web/JobsIMHostChat.js)发布为 `/JobsIMHostChat.js`。宿主可把组件包拷入自己的工程，通过可信同源入口加载脚本。组件将浮动按钮和聊天面板置于 Shadow DOM，使用宿主提供的传输函数。宿主 CSP 需要允许该脚本、组件内联样式和私有图片预览使用的 `blob:`。默认文案为简体中文。 [组件包说明](../../../../JobsIMKits/README.md)
 
 `JobsIMHostChat.mount(root, {label, openingMode, resolveTarget, onNavigate, onImageSent, renderActions})` 返回 `open()`、`close()`、`dispose()`。省略 `openingMode` 时按 `same-page` 在当前页面右下角打开小窗，浮钮可拖动。指定 `new-page` 后，组件把目标交给 `onNavigate(target)`，由宿主导航。新页可用 `JobsIMHostChat.mountPanel(root, options)` 挂载完整面板，返回 `dispose()`。
 
 `resolveTarget({signal})` 提供 `conversationId`、可选 `title` 和四个异步传输函数。`listMessages({signal})` 返回按时间排序的 `{id, own, senderName?, text?, image?, createdAt?}` 数组。`sendText({text, clientId, signal})` 和 `sendImage({file, clientId, signal})` 返回已提交的 `{id}`，重试沿用原 `clientId`。`loadImage({messageId, signal})` 返回获权的图片 `Blob`。宿主应在认证、权限或上下文变化时结束原组件，传输函数按 `signal` 取消请求并对已知的认证或权限失败保留 HTTP 状态。
 
 `onImageSent({conversationId, messageId})` 在真实发送响应后触发。宿主可用 `renderActions(container, {conversationId})` 挂载业务区并返回清理函数。业务区通过命名插槽呈现，用宿主样式渲染。关闭、卸载和切换上下文时结束旧业务区及载入任务，释放图片 URL。聊天及图片回执由 JobsIM 负责，业务动作通过宿主服务处理。 [接口与配置](../../后端/Go/接口契约/README.md#host-chat-implementation)
+
+
+私聊输入区的视频按钮打开 [**WebRTC**](https://www.w3.org/TR/webrtc/) 通话面板。来电在 Web 前台显示，接听前仅展示邀请信息。双方可开关摄像头和麦克风，页面结束通话时释放设备。视频通话使用当前实例的 HTTPS 信令。 [单机 ICE／TURN 配置](../../后端/Go/README.md#run)
+
+原生聊天使用实例构建中的 `/rtc-call/?conversationId=<id>&locale=<语言>`，来电页面可加 `incoming=1`。该页面把通话信令交给 `window.JobsIMCallBridge.request(path, method, body?)`，关闭时调用 `close()`。iOS 以当前可信实例加载。Android 和 HarmonyOS 通过固定的原生组件域呈现页面及所需静态资源，客户端沿已登记的 CA 发起 HTTPS 获取。原生端持有认证会话，桥接只向获权通话页面开放当次会话范围内的操作。 [双端联调入口](../../../../测试/前端/Web/video-call.cjs/README.md)
 
 ## 二、准备与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -65,13 +84,13 @@ npm run dev
 
 服务端恢复数据改变 `restoreEpoch` 后，旧消息队列被冻结；旧缓存单独归档，历史重新拉取，不把旧操作变成新消息。页面关闭会提示尚存草稿／Outbox。浏览器存储能力和配额仍受系统限制，不能据此宣称达到强保护等级。
 
-API 普通超时默认5秒，可在构建／开发时用 `VITE_API_TIMEOUT_MS` 配置为500～30000毫秒；启动探测3秒，附件请求120秒。当前服务端附件上限64 MiB，图片另受服务端20 MiB限制。Logo、图标、字体随包提供；自托管头像和图片异步加载，未就绪或失败保留本地Logo。每个动态列表提供完整空态及重新加载入口。
+API 普通超时默认5秒，可在构建／开发时用 `VITE_API_TIMEOUT_MS` 配置为500～30000毫秒；启动探测3秒，普通附件请求120秒。普通附件上限64 MiB，图片另受服务端20 MiB限制。聊天相册视频使用专用分片接口，每片最多2 MiB。Logo、图标、字体随包提供；自托管头像和图片异步加载，未就绪或失败保留本地Logo。每个动态列表提供完整空态及重新加载入口。
 
 未读按新消息ID去重，编辑／反应不重复计数。有 `sync_self_state` 时只提交聚焦前台、无模态且通过真实命中检测的可见气泡ID，绑定原成员代际；不把打开会话或滚到底当全部已读。本人连续读点与稀疏观察由服务端合并，精确未读来自实时GET，失败显示 `~N` 本机估算；手动未读是独立标记。尚无S2的原S1仍使用本机阅读显示规则。通知默认不展示正文，个人静音停止相应本机通知，浏览器不支持通知也不阻断入库；不宣称外部推送或对方公开已读。
 
 群成员移除／退出固定使用原看到的membershipGeneration；退出后该会话旧待发队列在严格事务中冻结，重新入群不自动恢复。群改名结果未知先刷新权威状态；转让及新治理动作使用原nonce／所见版本／actor与target代际，只查原结果，明确重试不换原body，真实转让不走ownerId PATCH。举报先保存原操作ID与理由，再提交；刷新或丢响应后沿原ID核对，不额外持久化被举报消息的原文预览。
 
-头像先持久化原文件、操作ID、资料版本与恢复代次，再上传；未知结果沿原操作核对。历史头像操作返回 `current=false` 时仍重新读取当前资料，不能用旧结果回滚头像。管理员登录和治理写操作使用验证器MFA，功能修改保留同一请求与授权对账。恢复后的 `contentUnavailable` 消息显示占位，不开放正文或附件动作。
+头像先持久化原文件、操作ID、资料版本与恢复代次，再上传；未知结果沿原操作核对。历史头像操作返回 `current=false` 时仍重新读取当前资料，不能用旧结果回滚头像。独立后台 `/admin/` 采用左侧目录和右侧内容区，窄屏将目录放到内容上方。未登录时入口卡只显示「登录」。菜单保留各栏目图标，通过背景和右侧箭头标出选中项。以服务端部署模式为准，正式上线的管理员登录与后台治理写操作使用验证器，调试模式使用账号和密码登录。功能修改保留同一请求与授权对账。恢复后的 `contentUnavailable` 消息显示占位，不开放正文或附件动作。
 
 ## 四、视觉、依赖与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -219,7 +238,11 @@ global事实清除已导入正文／Blob及相应密文暂存；取消只退出�
 
 ## 十四、<span id="web-durable-attachments">附件原单队列与本机停止待发</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-真实聊天的文件选择与录音确认共用输入区“附件待发原单”。先将原Blob、SHA-256、固定上传requestId／消息clientMsgId、原user／device／family／epoch／namespace、会话／准入／回复CV写入同库`attachment-sends|namespace`严格事务，再请求实时`stable-upload-v1`能力。每个本人scope最多32项、保留Blob总量64 MiB；语音单条8 MiB，配额或写失败不上传，不自动淘汰唯一原文件。不保存密码、OTP、AT／RT或CSRF。
+普通附件与录音确认共用输入区“附件待发原单”。先将原Blob、SHA-256、固定上传requestId／消息clientMsgId、原user／device／family／epoch／namespace、会话／准入／回复CV写入同库`attachment-sends|namespace`严格事务，再请求实时`stable-upload-v1`能力。每个本人scope最多32项、保留Blob总量64 MiB；语音单条8 MiB，配额或写失败不上传，不自动淘汰唯一原文件。不保存密码、OTP、AT／RT或CSRF。
+
+移动浏览器的工具面板进入聊天时已准备好，按加号打开，时间线随输入栏调整。输入文字时保留表情并使用发送按钮。键盘回车可换行。个人资料顶部向下拉展开头像历史，继续下拉保持轮播位置，向上拉收起。联系人星标保存在当前本机账号范围内，可在本人上方展开和收起。[跨端盘点](../../../../项目相关报告/资产盘点/README.md#jobsim-mobile-daily-parity-20261212)
+
+相册视频没有应用级总大小或时长上限。选择后在当前聊天展示首帧、服务端已确认百分比和可暂停／继续的圆环。网页以原始文件的切片调用 `/api/media/video-uploads`，按同一上传编号和服务端字节偏移继续。浏览器本地只保留上传描述和 JPEG 首帧。断线重试耗尽、关闭或重载页面后，仍可在原聊天看到首帧和红色中断标记。服务端收齐文件后，消息沿用原 clientMsgId 入发送队列。已送达的消息从原附件权限下读取 JPEG，浏览器无法解码本地素材时，缩略图取决于接收端的编解码支持。
 
 重新打开页面只列本机原单；用户可“只核对原结果”，不会创建上传或入Outbox。明确继续才沿同nonce、同manifest与同bytes重试；prepared只有原对象ID，committed完整校验后先持久收据，再与原Outbox同事务标enqueued，继续保留Blob。服务器验证接受原消息后精确释放原文件；未知、旧family或namespace退休均不借后来登录发送。当前同本人可导出旧文件或明确在本机停止原待发，不携新身份请求旧HTTP。无稳定上传能力时保留原单，不回退旧非幂等上传。
 

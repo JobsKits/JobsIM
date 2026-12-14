@@ -7,8 +7,7 @@
 
 import UIKit
 import UniformTypeIdentifiers
-
-import JobsIMCore
+import JobsIMCore  // 即时通讯基础模型与协议
 
 struct IMIncomingContactRequestMedia: Sendable {
     let id: String
@@ -39,13 +38,19 @@ struct IMIncomingContactRequestMedia: Sendable {
             } else {
                 type = UTType(filenameExtension: suffix) ?? .jpeg
             }
-            return Self(id: id, type: type)
+            return Self(id: id,
+                        type: type)
         }
     }
 
     @MainActor
-    func download(in session: IMSession, namespace: IMNamespace, family: String) async throws -> URL {
-        guard session.ownsSynchronization(namespace: namespace, family: family), !Task.isCancelled else {
+    func download(
+        in session: IMSession,
+        namespace: IMNamespace,
+        family: String
+    ) async throws -> URL {
+        guard session.ownsSynchronization(namespace: namespace,
+                                          family: family), !Task.isCancelled else {
             throw IMSession.SessionError.noInstance
         }
         let fallback = isVideo ? "mp4" : "jpg"
@@ -55,16 +60,22 @@ struct IMIncomingContactRequestMedia: Sendable {
         do {
             _ = try await session.authorized(synchronizationFamily: family) { api, token in
                 if isVideo {
-                    return try await api.downloadContactVerificationVideo(id, to: file, token: token)
+                    return try await api.downloadContactVerificationVideo(id,
+                                                                          to: file,
+                                                                          token: token)
                 }
-                return try await api.download(id, to: file, token: token, collection: "media/contact-verification")
+                return try await api.download(id,
+                                              to: file,
+                                              token: token,
+                                              collection: "media/contact-verification")
             }
             try Task.checkCancellation()
-            guard session.ownsSynchronization(namespace: namespace, family: family) else {
+            guard session.ownsSynchronization(namespace: namespace,
+                                              family: family) else {
                 throw IMSession.SessionError.noInstance
             }
-            try FileManager.default.setAttributes(
-                [.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete], ofItemAtPath: file.path)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete],
+                                                  ofItemAtPath: file.path)
             return file
         } catch {
             try? FileManager.default.removeItem(at: file)
@@ -74,7 +85,8 @@ struct IMIncomingContactRequestMedia: Sendable {
 
     func thumbnail(at file: URL) async -> UIImage? {
         guard isVideo else {
-            return await IMContactRequestMediaItem.photo(at: file, maxPixelSize: 360)
+            return await IMContactRequestMediaItem.photo(at: file,
+                                                         maxPixelSize: 360)
         }
         return await IMContactVerificationPoster.firstFrame(at: file)
     }

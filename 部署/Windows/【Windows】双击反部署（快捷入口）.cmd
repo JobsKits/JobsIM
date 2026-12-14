@@ -7,8 +7,8 @@ if not defined shortcut_engine for %%P in (pwsh.exe) do set "shortcut_engine=%%~
 if not defined shortcut_engine goto shortcut_host_missing
 set "shortcut_target="
 set "shortcut_count=0"
-for /d %%D in ("%~dp0Undeployment\*.ps1") do (
-  if exist "%%~fD\%%~nxD" if not exist "%%~fD\%%~nxD\" (
+for /d %%D in ("%~dp0*.ps1") do (
+  if exist "%%~fD\undeployment.entry" if not exist "%%~fD\deployment.entry" if exist "%%~fD\%%~nxD" if not exist "%%~fD\%%~nxD\" (
     set /a shortcut_count+=1 >nul
     set "shortcut_target=%%~fD\%%~nxD"
   )

@@ -7,11 +7,19 @@ import picker from '@ohos.file.picker';
 import fs from '@ohos.file.fs';
 import cryptoFramework from '@ohos.security.cryptoFramework';
 import { SecureSession, NativeServices } from '../Data/NativeServices';
-import { Api } from '../Data/Api';
+import { AvatarTransfer, chatVideoPoster, stageAvatar } from '../Data/AvatarTransfer';
+import { Api, ContactUploadScope } from '../Data/Api';
+import { ChatVideoUpload } from '../Data/ChatVideo';
+import { verificationFormat } from '../Data/ContactVerificationMedia';
+import { camera, cameraPicker } from '@kit.CameraKit';
+import { JobsGridLabels, JobsGridMedia, JobsMediaGrid, JobsMediaPreview } from 'jobs_media_grid';
+import { JobsMediaSource, JobsMediaSourceSheet } from 'jobs_media_source_sheet';
 import { AuthCoordinator } from '../Data/AuthCoordinator';
 import { LocalStore } from '../Data/Store';
 import { SyncStore } from '../Data/SyncStore';
 import { SyncEngine, SyncEnginePorts } from '../Data/SyncEngine';
+import { LiveSync } from '../Data/LiveSync';
+import { ActiveCall, VideoCall, VideoCallBridge } from '../components/VideoCall';
 import { SyncIdentity, SyncJSON, SyncRules } from '../Data/SyncProtocol';
 import { SyncText } from '../Data/SyncText';
 import { PresenceText } from '../Data/PresenceText';
@@ -50,15 +58,20 @@ import pasteboard from '@ohos.pasteboard';
 import abilityAccessCtrl, { Permissions } from '@ohos.abilityAccessCtrl';
 import geoLocationManager from '@ohos.geoLocationManager';
 import image from '@ohos.multimedia.image';
+import vibrator from '@ohos.vibrator';
+import { playTabTick } from '../Data/TabFeedback';
 import photoAccessHelper from '@ohos.file.photoAccessHelper';
 import fileUri from '@ohos.file.fileuri';
 import { generateBarcode, scanBarcode, scanCore } from '@kit.ScanKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Strings } from '../Data/Strings';
 import { MobileText } from '../Data/MobileText';
-import { VoiceHold } from '../Data/VoiceHold';
+import { AccountText } from '../Data/AccountText';
+import { ContactRequestText } from '../Data/ContactRequestText';
+import { audioDuration, VoiceHold } from '../Data/VoiceHold';
 import { ChatPattern } from '../components/ChatPattern';
 import { DeploymentAddress } from '../Data/DeploymentAddress';
-import { User, Conversation, Message, Bootstrap, AuthResult, ConversationList, MessageList, LookupPage, UserList, Codes, Isolation, MediaResult, ContactRequest, ContactsResult, GroupMember, MemberList, ReopenResult, PendingOperation, Rules, DraftState, AuthContext, SessionPointer, DeviceSession, SessionList, AvatarPending, AvatarOperation, Report, ReportList, ReportDraft, Reaction, ConversationDraft, Announcement, AnnouncementIntent, AnnouncementMutation, AnnouncementOperation, AuthConnection, AuthPorts, AuthStateEntry, CredentialPair, ApiFailure } from '../Data/Models';
+import { User, Conversation, Message, ChatVideoMark, Bootstrap, AuthResult, ConversationList, MessageList, LookupPage, UserList, Codes, Isolation, MediaResult, ContactRequest, ContactsResult, GroupMember, MemberList, ReopenResult, PendingOperation, Rules, DraftState, AuthContext, SessionPointer, DeviceSession, SessionList, AvatarPending, AvatarOperation, Report, ReportList, ReportDraft, Reaction, ConversationDraft, Announcement, AnnouncementIntent, AnnouncementMutation, AnnouncementOperation, AuthConnection, AuthPorts, AuthStateEntry, CredentialPair, ApiFailure } from '../Data/Models';
 
 enum JobsIMTypeSize {
   Welcome = 30,
@@ -81,6 +94,7 @@ interface PresenceLookup { userIds: string[]; }
 interface PresenceUpdate { online: boolean; }
 interface ProfileEdits { address?: string; signature?: string; }
 interface PeerReadReceipts { readMessageIds: string[]; }
+interface ContactRequestReceipt { id?: string; state: string; }
 
 interface FrontendBuildReceipt { url: string; deploymentId: string; caPem?: string; }
 
@@ -234,6 +248,9 @@ struct Index {
   @State reportTarget: string = '';
   @State reportReason: string = '';
   @State avatarPending: boolean = false;
+  @State avatarUploading: boolean = false;
+  private avatarTransfer?: AvatarTransfer;
+  private cancellingAvatars: Set<string> = new Set();
   @State avatarPath: string = '';
   private secure: SecureSession = new SecureSession();
   private sessionAlias: string = '';
@@ -246,14 +263,36 @@ struct Index {
   @State username: string = '';
   @State password: string = '';
   @State code: string = '';
+  @State authNotice: string = '';
+  @State addAccountFamily: string = '';
+  @State accountSheetOpen: boolean = false;
+  private accountConfirmationOpen: boolean = false;
+  private accountScroller: ListScroller = new ListScroller();
+  @State savedAccounts: User[] = [];
   @State info: string = '';
   @State offline: boolean = false;
+  @State connectionFailed: boolean = false;
   @State busy: boolean = false;
   @State conversations: Conversation[] = [];
   @State people: User[] = [];
   @State contactPresence: Record<string, boolean> = {};
   @State contactAvatars: Record<string, image.PixelMap> = {};
   @State requests: ContactRequest[] = [];
+  private contactDirectoryRead?: Promise<void>;
+  private contactDirectoryScope: string = '';
+  private contactDirectoryGeneration: number = 0;
+  @State verificationPerson: User | undefined = undefined;
+  @State verificationRequest: ContactRequest | undefined = undefined;
+  @State verificationItems: JobsGridMedia[] = [];
+  @State verificationText: string = '';
+  @State verificationSources: boolean = false;
+  @State verificationPreviewIndex: number = -1;
+  @State verificationQueued: boolean = false;
+  @State verificationNotice: string = '';
+  @State verificationDragging: boolean = false;
+  private verificationFiles: string[] = [];
+  private verificationActive: Set<string> = new Set();
+  private verificationGeneration: number = 0;
   @State results: User[] = [];
   @State blockedIds: string[] = [];
   @State managedPeer: string = '';
@@ -266,6 +305,15 @@ struct Index {
   @State selectedConversations: string[] = [];
   private visibleOutgoing: Set<string> = new Set();
   @State emojiTab: string = '';
+  @State chatTools: boolean = false;
+  private chatTimelineScroller: Scroller = new Scroller();
+  private followChatTail: boolean = true;
+  private chatTailTimer: number = -1;
+  @State videoCall: VideoCallBridge | undefined = undefined;
+  @State videoCallsSupported: boolean = false;
+  private videoPollAt: number = 0;
+  private videoPollBusy: boolean = false;
+  private openedIncomingCall: string = '';
   @State recentEmoji: string[] = [];
   @State peerReadIDs: string[] = [];
   @State recallTarget: Message | undefined = undefined;
@@ -287,6 +335,9 @@ struct Index {
   @State voiceMode: boolean = false;
   @State voiceSeconds: number = -1;
   @State voiceSamples: number[] = [];
+  @State audioDurations: Record<string, number> = {};
+  private audioDurationLoading: Set<string> = new Set<string>();
+  private audioDurationScope: number = 0;
   private voiceSession?: VoiceHold;
   private voiceStartedAt: number = 0;
   private voiceTimer: number = -1;
@@ -308,6 +359,7 @@ struct Index {
   @State mentionedUserIds: string[] = [];
   @State mentionAll: boolean = false;
   @State mentionsSupported: boolean = false;
+  private sendAdmissionSupported: boolean = false;
   @State announcementsSupported: boolean = false;
   @State roleAdmissionSupported: boolean = false;
   @State forwardingSupported: boolean = false;
@@ -326,10 +378,35 @@ struct Index {
   @State memberIds: string = '';
   @State newGroup: boolean = true;
   @State codes: string[] = [];
+  @State messageBadge: number = 0;
+  @State messageMenuOpen: boolean = false;
+  @State sendingText: boolean = false;
+  @State sendingMessageIDs: string[] = [];
+  @State starredContactIds: string[] = [];
+  @State starredContactsExpanded: boolean = true;
+  private starredContactRevision: number = 0;
+  @State chatVideoMarks: ChatVideoMark[] = [];
+  @State chatVideoActiveId: string = '';
+  @State chatVideoProgress: number = 0;
+  @State chatVideoPaused: boolean = false;
+  @State chatVideoFrames: Record<string, string> = {};
+  private chatVideoUpload?: ChatVideoUpload;
+  private chatVideoSelecting: boolean = false;
+  private chatVideoFrameLoading: Set<string> = new Set<string>();
+  private chatVideoScope: number = 0;
+
+  private badgeGeneration: number = 0;
   @State unread: Record<string, number> = {};
   @State historyMore: boolean = false;
   @State notificationsEnabled: boolean = false;
   private pollTimer: number = -1;
+  private liveSync?: LiveSync;
+  private liveOwner: string = '';
+  private liveToken: string = '';
+  private liveEligible: boolean = false;
+  private liveFailures: number = 0;
+  private liveRetryAt: number = 0;
+  private syncPollAt: number = 0;
   private presenceTimer: number = -1;
   private presenceRevision: number = 0;
   private presenceKey: string = '';
@@ -385,18 +462,74 @@ struct Index {
   }
   onPageShow(): void { this.foregroundVisible = true; this.startPolling(); if(this.page==='migration'){this.openMigration(false);} if(this.page==='receipts'){this.openReceipt();} }
   onPageHide(): void { this.resetChatPanels(); this.cancelAddressLookup(); this.closeAvatarHistory(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.foregroundVisible = false; this.closeExport(); this.stopSync(); this.stopPolling(); }
-  aboutToDisappear(): void { this.foregroundVisible = false; this.clearContactAvatars(); this.resetChatPanels(); this.cancelAddressLookup(); this.closeAvatarHistory(); this.clearProfileCode(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.closeExport(); this.stopSync(); this.stopPolling(); }
+  aboutToDisappear(): void { this.foregroundVisible = false; this.clearContactVerification(); this.clearContactAvatars(); this.resetChatPanels(); this.cancelAddressLookup(); this.closeAvatarHistory(); this.clearProfileCode(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.closeExport(); this.stopSync(); this.stopPolling(); }
   private abilityVisibilityChanged(): void { if (!this.appVisible) { this.resetChatPanels(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.stopSync(); this.stopPolling(); } else if (this.foregroundVisible) { this.startPolling(); if(this.page==='migration'){this.openMigration(false);} if(this.page==='receipts'){this.openReceipt();} } }
   private stopSync(): void { this.syncLife++; this.synchronizer?.cancel(); this.synchronizer = undefined; this.syncKey = ''; }
   private startPolling(): void {
     this.startPresence();
     if (this.pollTimer >= 0) { return; }
-    this.pollTimer = setInterval(() => {
-      if (this.foregroundVisible && this.appVisible && !this.busy && this.token.length > 0 && this.page !== 'exports' && this.page !== 'password' && this.page !== 'deletion' && this.page !== 'groupTools' && this.page !== 'migration' && this.page !== 'receipts' && !this.passwordPaused() && !this.deletionPaused()) { this.run(async () => this.reload()); }
-    }, 5000);
+    this.syncPollAt = 0;
+    this.pollTimer = setInterval(() => this.tickSync(), 500);
+    this.tickSync();
+  }
+  private syncPollEnabled(): boolean {
+    return this.foregroundVisible && this.appVisible && this.token.length > 0 &&
+      !['exports', 'password', 'deletion', 'groupTools', 'migration', 'receipts'].includes(this.page) &&
+      !this.passwordPaused() && !this.deletionPaused();
+  }
+  private liveBinding(): string {
+    const owner = this.auth?.stamp() ?? '';
+    if (!owner || !this.auth?.currentFamily() || !this.syncPollEnabled() || !this.liveEligible || this.syncRestricted) { return ''; }
+    return this.base + '|' + owner;
+  }
+  private closeLiveSync(): void {
+    this.liveSync?.close();
+    this.liveSync = undefined;
+  }
+  private tickSync(): void {
+    const now = Date.now();
+    this.pollVideoCall(now);
+    const owner = this.liveBinding();
+    if (this.liveOwner !== owner || (owner && this.liveToken !== this.token)) {
+      this.closeLiveSync();
+      this.liveOwner = owner;
+      this.liveToken = owner ? this.token : '';
+      this.liveFailures = 0;
+      this.liveRetryAt = 0;
+      this.syncPollAt = 0;
+    }
+    if (owner && !this.liveSync && now >= this.liveRetryAt) {
+      const socket = new LiveSync();
+      const token = this.token;
+      this.liveSync = socket;
+      const current = (): boolean => this.liveSync === socket && owner === this.liveBinding() && token === this.token;
+      socket.open(this.base, token, this.caPath, current, () => {
+        if (!current()) { return; }
+        this.liveFailures = 0;
+        this.syncPollAt = 0;
+        this.pullSync(Date.now());
+      }, () => {
+        if (!current()) { return; }
+        this.liveSync = undefined;
+        const cap = Math.min(30000, 1000 * Math.pow(2, Math.min(5, this.liveFailures++)));
+        this.liveRetryAt = Date.now() + 500 + Math.floor(Math.random() * (cap - 499));
+        this.syncPollAt = 0;
+      });
+    }
+    this.pullSync(now);
+  }
+  private pullSync(now: number): void {
+    if (!this.syncPollEnabled() || this.addAccountFamily || this.accountSheetOpen ||
+      this.accountConfirmationOpen || this.busy || now < this.syncPollAt) { return; }
+    this.syncPollAt = now + (this.liveSync?.connected ? 30000 : 3000);
+    this.run(async () => this.reload());
   }
   private stopPolling(): void {
+    this.closeVideoCall();
     this.stopPresence(true);
+    this.closeLiveSync();
+    this.liveOwner = '';
+    this.liveToken = '';
     if (this.pollTimer >= 0) { clearInterval(this.pollTimer); this.pollTimer = -1; }
   }
   private presenceIdentity(): string {
@@ -520,12 +653,32 @@ struct Index {
     const payload = JSON.stringify({ text: this.draft, replyId: this.replyId, editId: this.editId, editVersion: this.editVersion, mentionedUserIds: this.mentionedUserIds.slice(), mentionAll: this.mentionAll });
     this.draftTail = this.draftTail.then(async () => { await this.store.setValue(namespace, key, payload); }).catch((error: Error) => { this.info = error.message; });
   }
-  private updateDraft(value: string): void { this.draft = value; this.persistDraft(); }
+  private updateDraft(value: string): void {
+    this.draft = value;
+    if (value.trim().length > 0) { this.setChatTools(false); }
+    this.persistDraft();
+  }
   onBackPress(): boolean {
+    if (this.page === 'connect' && this.addAccountFamily) { this.page = 'auth'; return true; }
+    if (this.page === 'auth' && this.addAccountFamily) {
+      if (this.mode === 'login') {
+        this.returnToAccount();
+      } else if (!this.busy) {
+        this.mode = 'login';
+        this.code = '';
+        this.authNotice = '';
+      }
+      return true;
+    }
+    if (this.verificationPreviewIndex >= 0) { this.verificationPreviewIndex = -1; return true; }
+    if (this.exitContactVerification()) { return true; }
+    if (this.videoCall) { this.closeVideoCall(); return true; }
+    if (this.chatTools) { this.chatTools = false; return true; }
     if (this.recallTarget) { this.closeRecall(); return true; }
     if (this.editingConversations) { this.exitConversationEdit(); return true; }
     if (this.emojiTab) { this.emojiTab = ''; return true; }
-    if (this.page === 'friends') { this.page = 'contacts'; return true; }
+    if (this.messageMenuOpen) { this.messageMenuOpen = false; return true; }
+    if (this.page === 'friends' || this.page === 'requests') { this.page = 'contacts'; return true; }
     if (this.page === 'profile' || this.page === 'profileQR') { this.page = 'settings'; return true; }
     if (this.page === 'exports') { this.page = 'settings'; return true; }
     if (this.page === 'mentions' || this.page === 'announcement' || this.page === 'forward' || this.page === 'self') { this.page = 'chats'; return true; }
@@ -981,6 +1134,7 @@ struct Index {
   }
   private clearSyncRAM(): void {
     this.forwardViews.clear();
+    this.resetChatVideo();
     this.rows = this.rows.filter((row: Message) => row.state === 'pending' || row.state === 'frozen');
     this.lookupRows = []; this.lookupCursor = ''; this.lookupMore = false;
     this.forwardSource = undefined; this.announcement = undefined; this.announcementCandidate = undefined;
@@ -1015,6 +1169,7 @@ struct Index {
     const ports: AuthPorts = {
       current: () => this.authOwner === owner && this.authConnectionIdentity() === identity,
       read: (scope: string, key: string) => this.store.value(scope, key),
+      savedBindings: (scope: string) => this.store.savedAuthBindings(scope),
       write: (scope: string, values: AuthStateEntry[]) => this.store.saveAuthState(scope, values),
       commit: (scope: string, oldNamespaces: string[], namespace: string, values: AuthStateEntry[]) => this.store.commitAuthBinding(scope, oldNamespaces, namespace, values),
       freeze: (namespace: string, reason: string) => this.store.freeze(namespace, reason),
@@ -1031,10 +1186,26 @@ struct Index {
       nonce: () => util.generateRandomUUID(true),
       publish: (pair: CredentialPair | undefined, user: User | undefined) => {
         if (this.authOwner !== owner || this.authConnectionIdentity() !== identity) { return; }
-        if (!pair || !user) { this.resetSessionView(); return; }
+        if (!pair || !user) {
+          this.resetSessionView();
+          this.addAccountFamily = '';
+          if (this.page === 'auth' || this.page === 'settings') { this.page = 'chats'; }
+          return;
+        }
+        const nextAlias = 'JobsIM|' + Isolation.namespace(pair.profile, pair.deployment, pair.userId, false,
+          pair.epoch, pair.deviceId, pair.sourceContextId);
+        if (this.sessionAlias && this.sessionAlias !== nextAlias) {
+          if (this.userId !== pair.userId) {
+            const prior = new Api(this.base, this.token, this.caPath);
+            const change: PresenceUpdate = { online: false };
+            prior.request<Object>('/me/presence', 'PATCH', JSON.stringify(change)).catch((_error: Error) => {});
+          }
+          this.resetSessionView();
+        }
         if(this.receiptAutoIdentity&&this.receiptAutoIdentity.family!==pair.familyId){this.receiptAutomatic?.stop();this.receiptAutomatic=undefined;this.receiptAutoIdentity=undefined;this.receiptAutoEnabled=false;}
         this.token = pair.token; this.userId = pair.userId; this.deviceId = pair.deviceId; this.sourceContextId = pair.sourceContextId;
-        this.sessionAlias = 'JobsIM|' + this.namespace(); this.me = user; this.username = pair.username;
+        this.sessionAlias = nextAlias; this.me = user;
+        if (!this.addAccountFamily) { this.username = pair.username; }
       },
       features: (bootstrap: Bootstrap) => { if (this.authOwner === owner) { this.applyFeatures(bootstrap); } }
     };
@@ -1048,8 +1219,11 @@ struct Index {
     try { await action(); this.offline = false; }
     catch (error) {
       if ((error as Error).message === 'SESSION_SCOPE_CHANGED' && actionNamespace !== this.namespace()) { return; }
+      hilog.warn(0x0000, 'JobsIM', '%{private}s', (error as Error).message);
       this.offline = true; this.info = (error as Error).message;
-      if (actionNamespace === this.namespace() && this.userId && ((error instanceof ApiFailure && (error.status === 0 || error.status >= 500 || ['NOT_A_MEMBER', 'HISTORY_NOT_ALLOWED'].includes(error.code))) || this.info.startsWith('SYNC_'))) {
+      if (actionNamespace === this.namespace() && this.token && error instanceof ApiFailure &&
+        (error.status === 0 || error.status >= 500)) { this.connectionFailed = true; }
+      if (actionNamespace === this.namespace() && this.userId && ((error instanceof ApiFailure && (error.status >= 500 || error.code === 'INVALID_RESPONSE' || ['NOT_A_MEMBER', 'HISTORY_NOT_ALLOWED'].includes(error.code))) || this.info.startsWith('SYNC_'))) {
         await this.syncData.syncRestrict(this.syncIdentity(), 'SYNC_UNAVAILABLE', false);
         this.syncRestricted = true; this.clearSyncRAM(); this.info = SyncText.text(this.language, 'restricted');
       }
@@ -1185,8 +1359,8 @@ struct Index {
     await this.saveSetting('serverAddressHistory', JSON.stringify(this.recentServerAddresses));
     this.info = result.name + ' · ' + result.deploymentId; this.page = 'chats';
   }
-  private async verifyEpoch(): Promise<void> {
-    if (this.deploymentId.length === 0) { return; }
+  private async verifyEpoch(): Promise<Bootstrap | undefined> {
+    if (this.deploymentId.length === 0) { return undefined; }
     const result = await this.api().request<Bootstrap>('/bootstrap');
     if (result.deploymentId !== this.deploymentId) { throw new Error('Deployment identity changed'); }
     if (!/^[1-9][0-9]*$/.test(result.restoreEpoch)) { throw new Error('Invalid restore epoch'); }
@@ -1196,9 +1370,11 @@ struct Index {
       this.restoreEpoch = result.restoreEpoch; await this.saveSetting('restoreEpoch', this.restoreEpoch);
       throw new Error('RESTORE_EPOCH_CHANGED: sign in again; old outbox frozen');
     }
+    return result;
   }
   private async authenticate(explicitNew: boolean = false): Promise<void> {
     if (this.deploymentId.length === 0) { this.openConnectionForm(); return; }
+    if (this.addAccountFamily && this.username === this.me?.username) { throw new Error('DIFFERENT_ACCOUNT_REQUIRED'); }
     await this.verifyEpoch(); await this.verifySavedCA();
     const auth = this.ensureAuth();
     const requestKey = 'authRequest:' + this.mode + ':' + this.username;
@@ -1214,15 +1390,66 @@ struct Index {
       if (error instanceof ApiFailure && ['INVALID_CREDENTIALS', 'MFA_REQUIRED', 'MFA_INVALID', 'INVALID_USERNAME', 'INVALID_PASSWORD', 'USERNAME_TAKEN', 'USERNAME_RESERVED', 'RESERVED_USERNAME'].includes(error.code) && !(await auth.pending(this.username))) { await this.saveSetting(requestKey, ''); }
       throw error as Error;
     }
-    await this.saveSetting(requestKey, ''); this.password = ''; this.code = ''; await this.reload();
+    await this.saveSetting(requestKey, ''); this.password = ''; this.code = '';
+    this.mode = 'login'; this.addAccountFamily = '';
+    this.username = this.me?.username ?? '';
+    if (this.page === 'auth') { this.page = 'settings'; }
+  }
+  private accountText(key: string): string { return AccountText.text(this.language, key); }
+  private authVisible(): boolean {
+    return this.page === 'auth' || (!this.userId &&
+      !['connect', 'settings', 'exports', 'password', 'deletion', 'groupTools', 'migration', 'receipts'].includes(this.page));
+  }
+  private authFailure(error: Error): string {
+    const code = error instanceof ApiFailure ? error.code : error.message;
+    if (code === 'DIFFERENT_ACCOUNT_REQUIRED') { return 'different'; }
+    if (['INVALID_CREDENTIALS', 'INVALID_PASSWORD', 'INVALID_USERNAME'].includes(code)) { return 'credentials'; }
+    if (['MFA_REQUIRED', 'MFA_INVALID'].includes(code)) { return 'otp'; }
+    if (['DEPLOYMENT_CHANGED', 'RESTORE_EPOCH_CHANGED', 'AUTH_REFRESH_UNSUPPORTED', 'TRANSPORT_UNKNOWN'].includes(code) ||
+      code.includes('Trusted CA') || code.includes('Invalid restore epoch')) { return 'connection'; }
+    return 'authFailed';
+  }
+  private async submitAuth(explicitNew: boolean = false): Promise<void> {
+    this.authNotice = '';
+    const family = this.auth?.currentFamily();
+    try {
+      await this.authenticate(explicitNew);
+    } catch (error) {
+      hilog.warn(0x0000, 'JobsIM', '%{private}s', (error as Error).message);
+      this.authNotice = this.authFailure(error as Error);
+      return;
+    }
+    if (this.token && family !== this.auth?.currentFamily()) { await this.reload(); }
+  }
+  private canReturnToAccount(): boolean {
+    return !!this.addAccountFamily && !!this.auth?.canReturn(this.addAccountFamily);
+  }
+  private openAddAccount(): void {
+    const family = this.auth?.currentFamily() ?? '';
+    if (!this.userId || !family || this.busy) { return; }
+    this.accountSheetOpen = false;
+    this.addAccountFamily = family;
+    this.authNotice = '';
+    this.username = ''; this.password = ''; this.code = ''; this.mode = 'login';
+    this.page = 'auth';
+  }
+  private returnToAccount(): void {
+    if (this.busy || !this.canReturnToAccount()) { return; }
+    this.addAccountFamily = '';
+    this.authNotice = '';
+    this.username = this.me?.username ?? ''; this.password = ''; this.code = ''; this.mode = 'login';
+    this.page = 'settings';
   }
   private async reload(): Promise<void> {
     if (!this.token) { return; }
     this.startPresence();
     const namespace = this.namespace();
     await this.verifyEpoch();
+    const directory = this.refreshContactDirectory();
     await this.ensureSync().run();
     if (namespace !== this.namespace()) { return; }
+    this.connectionFailed = false;
+    this.liveEligible = true;
     this.forwardViews.clear(); this.lookupRows = this.lookupRows.map((row: Message) => row.forwarded ? Rules.unavailableForward(row) : row);
     this.syncRestricted = false;
     await this.loadSelfMetadata();
@@ -1240,21 +1467,48 @@ struct Index {
       this.selectedConversations = this.selectedConversations.filter((id: string) => editable.has(id));
       if (editable.size === 0) { this.exitConversationEdit(); }
     }
-    if (this.conversation) {
-      const current = this.conversations.find((row: Conversation) => row.id === this.conversation?.id);
-      if (current) { this.conversation = current; this.rows = await this.store.list(namespace, current.id, false); }
-      else { this.conversation = undefined; this.rows = []; this.page = 'chats'; }
+    const selection = this.conversation;
+    if (selection) {
+      const stamp = this.auth?.stamp();
+      const stillSelected = (): boolean => namespace === this.namespace() &&
+        stamp === this.auth?.stamp() && this.conversation?.id === selection.id;
+      let current = this.conversations.find((row: Conversation) => row.id === selection.id);
+      if (!current && Rules.currentGroup(selection)) {
+        try {
+          const detail = await this.api().request<Conversation>('/conversations/' + encodeURIComponent(selection.id));
+          if (!stillSelected()) { return; }
+          if (detail.id !== selection.id || !Rules.currentGroup(detail)) {
+            throw new Error('SYNC_OBJECT_ID_MISMATCH');
+          }
+          current = detail;
+          if (!this.conversations.some((row: Conversation) => row.id === detail.id)) {
+            this.conversations = [detail].concat(this.conversations);
+          }
+        } catch (error) {
+          if (!stillSelected()) { return; }
+          if (!(error instanceof ApiFailure) || ![403, 404, 410].includes(error.status)) {
+            throw error as Error;
+          }
+        }
+      }
+      if (current) {
+        const rows = await this.visibleRows(current.id);
+        if (stillSelected()) { this.conversation = current; this.rows = rows; }
+      } else if (stillSelected()) {
+        this.conversation = undefined;
+        this.rows = [];
+        this.page = 'chats';
+      }
     }
-    // Peer display enrichment is freshly authorized; it is not the authority for message installation.
-    const contacts = await this.api().request<ContactsResult>('/contacts');
+    await directory;
     if (namespace !== this.namespace()) { return; }
-    this.reconcileContactAvatars(contacts.items);
-    this.people = contacts.items; this.requests = contacts.requests.filter((row: ContactRequest) => Rules.incoming(row, this.userId));
     this.startPresence();
     const counts: Record<string, number> = {}; const mentions: Record<string, number> = {};
     for (const row of this.conversations) { counts[row.id] = await this.syncData.unread(this.syncIdentity(), row.id); mentions[row.id] = await this.store.mentionCount(namespace, row.id, false); }
+    if (namespace !== this.namespace()) { return; }
     const newlyObserved = Object.keys(counts).some((id: string) => counts[id] > (this.unread[id] ?? 0) && !this.selfMuted(id));
     this.unread = counts; this.mentionUnread = mentions;
+    await this.refreshMessageBadge();
     if (newlyObserved && this.notificationsEnabled && namespace === this.namespace()) { await NativeServices.notify(getContext(this) as common.UIAbilityContext, NativeServices.notificationText(this.language)); }
     if (this.conversation) {
       const conversation = this.conversation;
@@ -1269,12 +1523,50 @@ struct Index {
     if (namespace !== this.namespace()) { return; }
     this.me = me;
     if ((this.me.avatarThumbnailURL ?? '') !== this.ownAvatarRef) { await this.loadOwnAvatar(); }
-    this.avatarPending = (await this.store.value(this.operationNamespace(), 'avatar')).length > 0;
+    const scope = this.operationNamespace();
+    const avatar = await this.store.value(scope, 'avatar');
+    if (scope === this.operationNamespace()) {
+      this.avatarPending = Boolean(avatar) && !this.avatarTransfer?.discarded;
+      this.reconcileAvatarCancellations(scope).catch(() => {});
+    }
+  }
+  private refreshContactDirectory(force: boolean = false): Promise<void> {
+    const namespace = this.namespace();
+    const family = this.auth?.currentFamily();
+    if (!this.token || !family) { return Promise.resolve(); }
+    const scope = namespace + '|' + family;
+    if (!force && this.contactDirectoryRead && this.contactDirectoryScope === scope) { return this.contactDirectoryRead; }
+    const generation = ++this.contactDirectoryGeneration;
+    const current = (): boolean => generation === this.contactDirectoryGeneration &&
+      namespace === this.namespace() && family === this.auth?.currentFamily();
+    const refresh = async (): Promise<void> => {
+      try {
+        const contacts = await this.api().request<ContactsResult>('/contacts');
+        if (!current()) { return; }
+        this.reconcileContactAvatars(contacts.items);
+        this.people = contacts.items;
+        const revision = this.starredContactRevision;
+        const value = await this.store.value(namespace, 'contact-stars');
+        if (!current()) { return; }
+        if (this.starredContactRevision === revision) {
+          this.starredContactIds = value ? JSON.parse(value) as string[] : [];
+        }
+        this.requests = contacts.requests.filter((row: ContactRequest) => Rules.incoming(row, this.userId));
+      } catch (error) {
+        if (current()) { hilog.warn(0x0000, 'JobsIM', '%{private}s', (error as Error).message); }
+      } finally {
+        if (current()) { this.contactDirectoryRead = undefined; }
+      }
+    };
+    const pending = Promise.resolve().then(refresh);
+    this.contactDirectoryScope = scope;
+    this.contactDirectoryRead = pending;
+    return pending;
   }
   private async open(conversation: Conversation): Promise<void> {
     this.lookupFocusId = '';
     const changing = this.conversation?.id !== conversation.id;
-    if (changing) { this.resetChatPanels(); }
+    if (changing) { this.resetChatPanels(); this.chatVideoMarks = []; }
     this.conversation = conversation;
     if (changing) { this.observedVisible.clear(); this.cloudReplyVersion = ''; this.draftRevision++; }
     if (conversation.state === 'local_only') { this.rows = await this.syncData.retained(this.syncIdentity(), conversation.id); this.historyMore = false; this.draft = ''; return; }
@@ -1290,11 +1582,13 @@ struct Index {
     for (const cached of await this.store.list(namespace, conversation.id, false)) { if (cached.forwarded) { await this.clearForwardSidecar(cached.id); } }
     await this.store.maskForwards(namespace, conversation.id);
     this.rows = await this.store.list(namespace, conversation.id, false);
+    if (changing) { await this.loadChatVideoMarks(namespace, conversation.id); }
     await this.store.setValue(namespace, 'unread:' + conversation.id, '0', false);
     await this.store.readMentions(namespace, conversation.id, false);
     await this.syncData.readLocal(this.syncIdentity(), conversation.id);
     const mentions = JSON.parse(JSON.stringify(this.mentionUnread)) as Record<string, number>; mentions[conversation.id] = 0; this.mentionUnread = mentions;
     const counts = JSON.parse(JSON.stringify(this.unread)) as Record<string, number>; counts[conversation.id] = 0; this.unread = counts;
+    await this.refreshMessageBadge();
     await this.syncConversation(conversation);
   }
   private async syncConversation(conversation: Conversation): Promise<void> {
@@ -1324,45 +1618,73 @@ struct Index {
       await this.syncConversation(conversation);
     } while (this.historyMore && this.conversation?.id === conversation.id && namespace === this.namespace());
   }
-  private async submit(row: Message): Promise<void> {
+  private async submit(row: Message, checkOriginal: boolean = true): Promise<void> {
+    if (this.sendingMessageIDs.includes(row.clientMsgId)) { return; }
+    this.sendingMessageIDs = this.sendingMessageIDs.concat([row.clientMsgId]);
+    try {
+      await this.submitPendingMessage(row, checkOriginal);
+    } finally {
+      this.sendingMessageIDs = this.sendingMessageIDs.filter((id: string) => id !== row.clientMsgId);
+    }
+  }
+
+  private async submitPendingMessage(row: Message, checkOriginal: boolean): Promise<void> {
     if (this.conversation?.state === 'local_only' || row.state !== 'pending' || row.restoreEpoch !== this.restoreEpoch) { return; }
     const namespace = this.namespace();
+    const owner = this.auth?.stamp();
+    const current = (): boolean => Boolean(owner) && owner === this.auth?.stamp() && namespace === this.namespace();
+    const updateRows = async (): Promise<void> => {
+      if (!current() || this.conversation?.id !== row.conversationId) { return; }
+      const rows = await this.visibleRows(row.conversationId);
+      if (current() && this.conversation?.id === row.conversationId) { this.rows = rows; }
+    };
     const original = (await this.store.list(namespace, row.conversationId, false)).find((value: Message) => value.id === row.id && value.clientMsgId === row.clientMsgId);
-    if (!original || original.state !== 'pending' || namespace !== this.namespace()) { return; }
+    if (!original || original.state !== 'pending' || !current() ||
+        Rules.outgoingBody(original) !== Rules.outgoingBody(row)) { return; }
     row = original;
-    const bootstrap = await this.api().request<Bootstrap>('/bootstrap');
-    if (namespace !== this.namespace() || bootstrap.deploymentId !== this.deploymentId || bootstrap.restoreEpoch !== this.restoreEpoch) { return; }
-    await this.syncData.ready(this.syncIdentity());
-    let result: Message | undefined = undefined;
+    const bootstrap = await this.verifyEpoch();
+    if (!bootstrap || !current()) { return; }
+    const synchronizer = this.ensureSync();
+    let result: Message;
     try {
-      if (row.sendAttempted) {
-        try { if (!await this.ensureSync().resolve(row.clientMsgId)) { throw new Error('SYNC_ORIGINAL_BODY_CHANGED'); } await this.ensureSync().run(); if (this.conversation) { this.rows = await this.visibleRows(this.conversation.id); } return; }
-        catch (error) { if (!String(error).includes('HTTP 404')) { throw error as Error; } }
+      if (checkOriginal || row.sendAttempted) {
+        try {
+          if (!await synchronizer.resolve(row.clientMsgId)) { throw new Error('SYNC_ORIGINAL_BODY_CHANGED'); }
+          await synchronizer.run();
+          await updateRows();
+          return;
+        }
+        catch (error) { if (!(error instanceof ApiFailure) || error.status !== 404 || error.code !== 'MESSAGE_RESULT_NOT_FOUND') { throw error as Error; } }
       }
-      if (!result) {
-        if (!row.sendAdmission) { row.state = 'frozen'; row.freezeReason = 'SEND_ADMISSION_CHANGED'; await this.store.put(namespace, row, false); throw new Error(this.t('admissionChanged')); }
-        if (!Rules.admissionSupported(bootstrap, this.deploymentId)) { throw new Error(this.t('admissionUnsupported')); }
-        if (row.type === 'forward' && bootstrap.features?.forwarding !== true) { throw new Error(this.t('featureUnavailable')); }
-        if (row.mentionAll === true && !Rules.roleAdmissionSupported(bootstrap, this.deploymentId)) { throw new Error(this.t('featureUnavailable')); }
-        if ((row.mentionAll === true || (row.mentionedUserIds?.length ?? 0) > 0) && bootstrap.features?.mentions !== true) { throw new Error(this.t('featureUnavailable')); }
-        row.sendAttempted = true; await this.store.put(namespace, row, false);
-        if (namespace !== this.namespace()) { return; }
-        result = await this.api().request<Message>('/conversations/' + row.conversationId + '/messages', http.RequestMethod.POST, Rules.outgoingBody(row));
+      if (!current()) { return; }
+      await this.syncData.ready(this.syncIdentity());
+      if (!current()) { return; }
+      if (!row.sendAdmission || !Rules.admissionSupported(bootstrap, this.deploymentId) ||
+          (row.type === 'forward' && bootstrap.features?.forwarding !== true) ||
+          (row.mentionAll === true && !Rules.roleAdmissionSupported(bootstrap, this.deploymentId)) ||
+          ((row.mentionAll === true || (row.mentionedUserIds?.length ?? 0) > 0) && bootstrap.features?.mentions !== true)) {
+        throw new ApiFailure(409, 'SEND_ADMISSION_CHANGED');
       }
+      row.sendAttempted = true;
+      await this.store.put(namespace, row, false);
+      if (!current()) { return; }
+      result = await this.api().request<Message>('/conversations/' + row.conversationId + '/messages', http.RequestMethod.POST, Rules.outgoingBody(row));
     } catch (error) {
-      if (Rules.permanentMentionRejection(String(error)) || Rules.permanentForwardRejection(String(error))) {
+      if (current() && (Rules.permanentMentionRejection(String(error)) ||
+          Rules.permanentForwardRejection(String(error)) ||
+          (error instanceof ApiFailure && ['NOT_A_MEMBER', 'HISTORY_NOT_ALLOWED'].includes(error.code)))) {
         row.state = 'frozen'; row.freezeReason = String(error);
         await this.store.put(namespace, row, false);
-        if (namespace === this.namespace() && this.conversation?.id === row.conversationId) { this.rows = await this.store.list(namespace, row.conversationId, false); }
+        await updateRows();
         throw new Error(this.t('admissionChanged'));
       }
-      throw new Error(String(error));
+      throw error as Error;
     }
-    if (namespace !== this.namespace()) { return; }
+    if (!current()) { return; }
     if (result.senderId !== row.senderId || result.clientMsgId !== row.clientMsgId || result.conversationId !== row.conversationId) { throw new Error('Original result scope mismatch'); }
-    if (!await this.ensureSync().resolve(row.clientMsgId)) { throw new Error('SYNC_ORIGINAL_BODY_CHANGED'); }
-    await this.ensureSync().run();
-    if (this.conversation) { this.rows = await this.store.list(namespace, this.conversation.id, false); }
+    if (!await synchronizer.resolve(row.clientMsgId)) { throw new Error('SYNC_ORIGINAL_BODY_CHANGED'); }
+    await synchronizer.run();
+    await updateRows();
   }
   private async selectForward(row: Message): Promise<void> {
     const namespace = this.namespace();
@@ -1394,7 +1716,7 @@ struct Index {
     await this.store.put(namespace, row, false);
     this.page = 'chats'; this.forwardSource = undefined;
     await this.open(current);
-    await this.submit(row);
+    await this.submit(row, false);
   }
   private async refreshForwardProjections(conversation: Conversation): Promise<void> {
     const namespace = this.namespace();
@@ -1444,31 +1766,76 @@ struct Index {
     if (path.startsWith(prefix) && !path.includes('..')) { try { fs.unlinkSync(path); } catch (_) {} }
     await this.store.setValue(this.namespace(), key, '');
   }
-  private async send(type: string = 'text', attachmentId: string = '', name: string = '', original?: Conversation, preserveDraft: boolean = false): Promise<void> {
-    const conversation = original ?? this.conversation;
+  private async submitComposerText(): Promise<void> {
+    if (this.sendingText || !this.draft.trim()) { return; }
     const namespace = this.namespace();
-    if (!conversation || !Rules.writable(conversation) || (this.draft.length === 0 && attachmentId.length === 0)) { return; }
+    this.sendingText = true;
+    this.emojiTab = '';
+    try { await this.send(); }
+    catch (error) {
+      if (namespace === this.namespace()) { this.info = (error as Error).message; }
+    } finally { this.sendingText = false; }
+  }
+  private async send(type: string = 'text', attachmentId: string = '', name: string = '', original?: Conversation,
+    preserveDraft: boolean = false, clientId: string = '', queued?: () => void): Promise<void> {
+    let conversation = original ?? this.conversation;
+    const namespace = this.namespace();
+    if (!conversation || !Rules.writable(conversation) ||
+        (this.draft.length === 0 && attachmentId.length === 0 && name.length === 0)) { return; }
     if (!preserveDraft && this.editId.length > 0) {
       await this.api().request<Message>('/messages/' + this.editId, 'PATCH', JSON.stringify({ text: this.draft, expectedVersion: this.editVersion }));
       this.editId = ''; this.editVersion = ''; this.draft = ''; this.mentionedUserIds = []; this.mentionAll = false; this.persistDraft(); await this.syncConversation(conversation); return;
     }
-    await this.verifyEpoch();
-    if (namespace !== this.namespace() || this.conversation?.id !== conversation.id) { return; }
-    if (!conversation.sendAdmission) { throw new Error(this.t('admissionUnsupported')); }
-    if ((this.mentionAll || this.mentionedUserIds.length > 0) && !this.mentionsSupported) { throw new Error(this.t('featureUnavailable')); }
-    const id = util.generateRandomUUID(true);
+    const stamp = this.auth?.stamp();
+    const revision = this.draftRevision;
+    if (!conversation.sendAdmission && this.sendAdmissionSupported) {
+      const id = conversation.id;
+      const detail = await this.api().request<Conversation>('/conversations/' + encodeURIComponent(id));
+      if (namespace !== this.namespace() || stamp !== this.auth?.stamp() ||
+          this.conversation?.id !== id || (!preserveDraft && revision !== this.draftRevision)) { return; }
+      if (detail.id !== id) { throw new Error(this.t('admissionUnsupported')); }
+      this.conversation = detail;
+      if (!Rules.writable(detail)) { return; }
+      conversation = detail;
+    }
+    const credential = this.auth?.passwordOwner();
+    if (!credential || Date.parse(credential.idleExpiresAt) <= Date.now() ||
+        Date.parse(credential.absoluteExpiresAt) <= Date.now() ||
+        this.passwordPaused() || this.deletionPaused() || !this.sendAdmissionSupported || !conversation.sendAdmission) {
+      throw new Error(this.t('admissionUnsupported'));
+    }
+    await this.syncData.ready(this.syncIdentity());
+    await this.draftTail;
+    if (namespace !== this.namespace() || stamp !== this.auth?.stamp() ||
+        this.conversation?.id !== conversation.id || (!preserveDraft && revision !== this.draftRevision)) { return; }
+    if (!preserveDraft && (this.mentionAll || this.mentionedUserIds.length > 0) && !this.mentionsSupported) {
+      throw new Error(this.t('featureUnavailable'));
+    }
+    const id = clientId || util.generateRandomUUID(true);
     const row: Message = { id: id, conversationId: conversation.id, senderId: this.userId, clientMsgId: id, type: type, text: name.length > 0 ? name : this.draft, replyToId: preserveDraft ? '' : this.replyId, attachmentId: attachmentId, createdAt: new Date().toISOString(), version: '1', sequence: '0', deleted: false, pinned: false, favorite: false, reactions: [], state: 'pending', restoreEpoch: this.restoreEpoch, sendAdmission: conversation.sendAdmission, mentionedUserIds: !preserveDraft && this.mentionedUserIds.length > 0 ? this.mentionedUserIds.slice() : undefined, mentionAll: !preserveDraft && this.mentionAll ? true : undefined };
-    await this.store.put(this.namespace(), row, false); this.rows = this.rows.concat([row]);
-    if (!preserveDraft) { this.draft = ''; this.replyId = ''; this.mentionedUserIds = []; this.mentionAll = false; this.persistDraft(); }
-    await this.submit(row);
+    await this.store.enqueue(namespace, row, !preserveDraft);
+    queued?.();
+    if (namespace !== this.namespace() || stamp !== this.auth?.stamp() || this.conversation?.id !== conversation.id) { return; }
+    this.rows = this.rows.concat([row]);
+    if (!preserveDraft && revision === this.draftRevision) {
+      this.draft = ''; this.replyId = ''; this.mentionedUserIds = []; this.mentionAll = false; this.draftRevision++;
+    }
+    await this.submit(row, false);
   }
   private resetChatPanels(): void {
+    this.chatTools = false;
+    if (this.chatTailTimer >= 0) { clearTimeout(this.chatTailTimer); this.chatTailTimer = -1; }
+    this.followChatTail = true;
     this.emojiTab = '';
     this.voiceMode = false;
     this.resetVoice(false);
     this.peerReadIDs = [];
     this.visibleOutgoing.clear();
     this.closeRecall();
+    this.audioDurationScope++;
+    this.audioDurations = {};
+    this.audioDurationLoading.clear();
+    this.resetChatVideo();
   }
 
   private async beginVoice(): Promise<void> {
@@ -1529,12 +1896,19 @@ struct Index {
     if (send && longEnough) {
       const conversation = this.conversation;
       const namespace = this.namespace();
+      const owner = this.auth?.stamp();
+      const recordedDuration = Math.max(1, Math.round((Date.now() - this.voiceStartedAt) / 1000));
+      const current = (): boolean => namespace === this.namespace() && owner === this.auth?.stamp() &&
+        this.conversation?.id === conversation?.id && this.appVisible && this.foregroundVisible;
       this.run(async () => {
         try {
           await voice.finish(true);
-          if (!conversation || namespace !== this.namespace() || this.conversation?.id !== conversation.id ||
-              !this.appVisible || !this.foregroundVisible) { return; }
+          if (!conversation || !current()) { return; }
+          const duration = await audioDuration(voice.path).catch(() => 0);
+          if (!current()) { return; }
           const attachmentID = (await this.api().upload(voice.path, 'audio/mp4', 'voice.m4a')).id;
+          if (!current()) { return; }
+          this.rememberChatAudioDuration('/media/' + attachmentID, duration || recordedDuration);
           await this.send('audio', attachmentID, 'voice.m4a', conversation, true);
         } finally { voice.removeFile(); }
       });
@@ -1544,10 +1918,59 @@ struct Index {
   }
 
   private leaveChat(): void {
+    this.closeVideoCall();
+    this.chatTools = false;
     this.resetChatPanels();
     this.conversation = undefined;
     this.rows = [];
     this.replyId = '';
+  }
+
+  private startVideoCall(incoming: boolean = false): void {
+    const target = this.conversation;
+    const family = this.auth?.currentFamily() ?? '';
+    const stamp = this.namespace();
+    const origin = this.base;
+    if (this.videoCall || !target || !family || !this.canVideoCall() ||
+        !/^https:\/\/(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(?::[0-9]+)?$/.test(origin)) { return; }
+    this.chatTools = false;
+    this.resetChatPanels();
+    this.videoCall = new VideoCallBridge(target.id, this.language, incoming, this.api(),
+      () => this.canVideoCall() && this.conversation?.id === target.id && this.namespace() === stamp &&
+        this.base === origin && this.auth?.currentFamily() === family && !!this.videoCall,
+      () => this.closeVideoCall());
+  }
+
+  private closeVideoCall(): void {
+    this.videoCall?.end();
+    this.videoCall = undefined;
+  }
+
+  private canVideoCall(): boolean {
+    const target = this.conversation;
+    return this.videoCallsSupported && this.syncPollEnabled() && !this.offline && this.page === 'chats' &&
+      target?.kind === 'direct' && Rules.writable(target);
+  }
+
+  private pollVideoCall(now: number): void {
+    if (this.videoCall) {
+      if (!this.videoCall.isCurrent()) { this.closeVideoCall(); }
+      return;
+    }
+    if (!this.canVideoCall() || this.videoPollBusy || now < this.videoPollAt) { return; }
+    const target = this.conversation?.id;
+    const stamp = this.namespace();
+    const family = this.auth?.currentFamily();
+    this.videoPollAt = now + 2200;
+    this.videoPollBusy = true;
+    this.api().request<ActiveCall>('/calls/active').then((active: ActiveCall) => {
+      const call = active.call;
+      if (call?.direction !== 'incoming' || call.state !== 'ringing' || call.conversationId !== target ||
+          this.conversation?.id !== target || this.namespace() !== stamp || this.auth?.currentFamily() !== family ||
+          !this.canVideoCall() || call.id === this.openedIncomingCall || this.videoCall) { return; }
+      this.openedIncomingCall = call.id;
+      this.startVideoCall(true);
+    }).catch(() => {}).finally(() => { this.videoPollBusy = false; });
   }
 
   private async toggleEmoji(): Promise<void> {
@@ -1685,6 +2108,196 @@ struct Index {
     const type = result.contentType.startsWith('image/') ? 'image' : result.contentType.startsWith('audio/') ? 'audio' : result.contentType.startsWith('video/') ? 'video' : 'file';
     await this.send(type, result.id, result.name, conversation);
   }
+  private chatVideoFile(id: string): string {
+    const context = getContext(this) as common.UIAbilityContext;
+    return context.filesDir + '/chat-video-pending-' + id + '.jpg';
+  }
+
+  private writeChatVideoFrame(path: string, bytes: ArrayBuffer): void {
+    const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+    try {
+      if (fs.writeSync(file.fd, bytes) !== bytes.byteLength) { throw new Error('VIDEO_FRAME_INCOMPLETE'); }
+    } finally { fs.closeSync(file); }
+  }
+
+  private removeChatVideoFile(path: string): void {
+    try { fs.unlinkSync(path); } catch (_) {}
+  }
+
+  private async loadChatVideoMarks(namespace: string, conversation: string): Promise<void> {
+    const value = await this.store.value(namespace, 'chat-video:' + conversation);
+    if (namespace !== this.namespace() || conversation !== this.conversation?.id) { return; }
+    const marks = value ? JSON.parse(value) as ChatVideoMark[] : [];
+    this.chatVideoMarks = marks.filter((mark: ChatVideoMark) => /^[0-9a-f-]{36}$/i.test(mark.id) &&
+      !this.rows.some((row: Message) => row.clientMsgId === mark.id));
+  }
+
+  private resetChatVideo(): void {
+    this.chatVideoScope++;
+    this.chatVideoUpload = undefined;
+    this.chatVideoActiveId = '';
+    this.chatVideoProgress = 0;
+    this.chatVideoPaused = false;
+    for (const path of Object.values(this.chatVideoFrames)) { this.removeChatVideoFile(path); }
+    this.chatVideoFrames = {};
+    this.chatVideoFrameLoading.clear();
+  }
+
+  private async chooseChatVideo(): Promise<void> {
+    const conversation = this.conversation;
+    const namespace = this.namespace();
+    const stamp = this.auth?.stamp();
+    const family = this.auth?.currentFamily() ?? '';
+    if (!conversation || !Rules.writable(conversation) || !stamp || !family ||
+        this.chatVideoUpload || this.chatVideoSelecting) { return; }
+    const current = (): boolean => namespace === this.namespace() && stamp === this.auth?.stamp() &&
+      this.conversation?.id === conversation.id && this.page === 'chats';
+    this.chatVideoSelecting = true;
+    let job: ChatVideoUpload | undefined;
+    try {
+      const options = new photoAccessHelper.PhotoSelectOptions();
+      options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.VIDEO_TYPE;
+      options.maxSelectNumber = 1;
+      const selection = await new photoAccessHelper.PhotoViewPicker().select(options);
+      if (!current() || selection.photoUris.length === 0) { return; }
+      const source = selection.photoUris[0];
+      const file = fs.openSync(source, fs.OpenMode.READ_ONLY);
+      let size: number;
+      try { size = fs.statSync(file.fd).size; } finally { fs.closeSync(file); }
+      if (!Number.isSafeInteger(size) || size < 1) { throw new Error(this.t('featureUnavailable')); }
+      const id = util.generateRandomUUID(true);
+      const label = source.match(/\/([^/?]+\.(?:mov|mp4|webm|m4v))(?:\?|$)/i);
+      const name = label ? decodeURIComponent(label[1]) : 'video-' + id.slice(0, 8) + '.mp4';
+      const poster = await chatVideoPoster(source, size);
+      if (!current()) { return; }
+      job = new ChatVideoUpload(id, source, size, name);
+      this.writeChatVideoFrame(this.chatVideoFile(id), poster);
+      const marks = this.chatVideoMarks.concat([{ id: id, name: name }]);
+      try {
+        await this.store.setValue(namespace, 'chat-video:' + conversation.id, JSON.stringify(marks));
+      } catch (error) {
+        this.removeChatVideoFile(this.chatVideoFile(id));
+        throw error as Error;
+      }
+      if (!current()) { return; }
+      this.chatVideoMarks = marks;
+      this.chatVideoUpload = job;
+      this.chatVideoActiveId = id;
+      this.chatVideoProgress = 0;
+      this.chatVideoPaused = false;
+      const active = (): boolean => current() && this.chatVideoUpload === job && this.foregroundVisible && this.appVisible;
+      const attachment = await job.upload(this.api(), family, conversation.id, poster, active, () => {
+        if (active() && job) { this.chatVideoProgress = Math.floor(job.progress * 100); }
+      });
+      if (!active()) { return; }
+      await this.send('video', attachment, name, conversation, true, id, () => {
+        const remaining = marks.filter((mark: ChatVideoMark) => mark.id !== id);
+        if (current()) { this.chatVideoMarks = remaining; }
+        this.store.setValue(namespace, 'chat-video:' + conversation.id, JSON.stringify(remaining)).catch(() => {});
+        this.removeChatVideoFile(this.chatVideoFile(id));
+      });
+    } catch (error) {
+      if (!job && current()) { this.info = (error as Error).message; }
+    } finally {
+      this.chatVideoSelecting = false;
+      if (this.chatVideoUpload === job) {
+        this.chatVideoUpload = undefined;
+        this.chatVideoActiveId = '';
+        this.chatVideoPaused = false;
+      }
+    }
+  }
+
+  private toggleChatVideoUpload(id: string): void {
+    const job = this.chatVideoUpload;
+    if (!job || job.id !== id) { return; }
+    job.paused = !job.paused;
+    this.chatVideoPaused = job.paused;
+  }
+
+  private rememberChatAudioDuration(resource: string, duration: number): void {
+    if (duration <= 0) { return; }
+    const durations = JSON.parse(JSON.stringify(this.audioDurations)) as Record<string, number>;
+    durations[resource] = duration;
+    this.audioDurations = durations;
+  }
+
+  private async loadChatAudioDuration(row: Message): Promise<void> {
+    const resource = Rules.forwardPath(row);
+    if (!resource || this.conversation?.state === 'local_only' || this.audioDurations[resource] ||
+        this.audioDurationLoading.has(resource) || this.audioDurationLoading.size >= 4) { return; }
+    const context = getContext(this) as common.UIAbilityContext;
+    const path = context.cacheDir + '/chat-audio-metadata-' + util.generateRandomUUID(true);
+    const namespace = this.namespace();
+    const identity = this.syncIdentity();
+    const scope = this.audioDurationScope;
+    const life = this.syncLife;
+    const current = (): boolean => namespace === this.namespace() && life === this.syncLife &&
+      scope === this.audioDurationScope && this.conversation?.id === row.conversationId &&
+      this.rows.some((item: Message) => item.id === row.id && Rules.forwardPath(item) === resource);
+    this.audioDurationLoading.add(resource);
+    try {
+      const guard = await this.syncData.ready(identity);
+      if (!current()) { return; }
+      const result = await this.api().download(resource);
+      if (!current() || !result.contentType.startsWith('audio/')) { return; }
+      this.writeChatVideoFrame(path, result.data);
+      const duration = await audioDuration(path);
+      if (current() && await this.syncData.canShow(identity, guard, row.id) && current()) {
+        this.rememberChatAudioDuration(resource, duration);
+      }
+    } catch (_) {} finally {
+      this.removeChatVideoFile(path);
+      if (scope === this.audioDurationScope) { this.audioDurationLoading.delete(resource); }
+    }
+  }
+
+  private async loadChatVideoFrame(row: Message): Promise<void> {
+    const resource = Rules.forwardPath(row);
+    if (!resource || this.conversation?.state === 'local_only' || this.chatVideoFrames[row.id] ||
+        this.chatVideoFrameLoading.has(row.id) || this.chatVideoFrameLoading.size >= 4) { return; }
+    const namespace = this.namespace();
+    const scope = this.chatVideoScope;
+    const life = this.syncLife;
+    const identity = this.syncIdentity();
+    this.chatVideoFrameLoading.add(row.id);
+    const context = getContext(this) as common.UIAbilityContext;
+    const base = context.cacheDir + '/attachment-video-frame-' + util.generateRandomUUID(true);
+    const frame = base + '.jpg';
+    const source = base + '.video';
+    const current = (): boolean => namespace === this.namespace() && scope === this.chatVideoScope &&
+      life === this.syncLife && this.conversation?.id === row.conversationId &&
+      this.rows.some((item: Message) => item.id === row.id && Rules.forwardPath(item) === resource);
+    try {
+      const guard = await this.syncData.ready(identity);
+      const transport = this.api();
+      let cover: ArrayBuffer | undefined;
+      if (!row.forwarded) {
+        try {
+          const result = await transport.download(resource + '/poster');
+          if (result.contentType.split(';')[0] === 'image/jpeg') { cover = result.data; }
+        } catch (error) {
+          if (!(error instanceof ApiFailure) || error.status !== 404) { return; }
+        }
+      }
+      if (!cover && current()) {
+        await transport.downloadChatVideo(resource, source, current);
+        cover = await chatVideoPoster(source, fs.statSync(source).size);
+      }
+      if (!cover || !current() || !await this.syncData.canShow(identity, guard, row.id) || !current()) { return; }
+      this.writeChatVideoFrame(frame, cover);
+      await this.syncData.rememberSidecar(identity, guard, row.id, frame, true);
+      if (!current() || !await this.syncData.canShow(identity, guard, row.id) || !current()) { return; }
+      const frames = JSON.parse(JSON.stringify(this.chatVideoFrames)) as Record<string, string>;
+      frames[row.id] = frame;
+      this.chatVideoFrames = frames;
+    } catch (_) {} finally {
+      if (scope === this.chatVideoScope) { this.chatVideoFrameLoading.delete(row.id); }
+      if (this.chatVideoFrames[row.id] !== frame) { this.removeChatVideoFile(frame); }
+      this.removeChatVideoFile(source);
+    }
+  }
+
   private async searchPeople(): Promise<void> {
     this.results = (await this.api().request<UserList>('/users?q=' + encodeURIComponent(this.query))).items;
   }
@@ -1744,13 +2357,22 @@ struct Index {
     }
   }
   private async create(retry: boolean = false): Promise<void> {
+    const namespace = this.namespace();
+    const stamp = this.auth?.stamp();
+    const current = (): boolean => namespace === this.namespace() && stamp === this.auth?.stamp();
     let draft: ConversationDraft = { kind: this.newGroup ? 'group' : 'direct', title: this.newTitle, memberIds: this.memberIds.split(',').map((id: string) => id.trim()).filter((id: string) => id.length > 0) };
     const previous = await this.store.value(this.operationNamespace(), 'operation:create-conversation');
     if (retry && previous.length > 0) { draft = JSON.parse((JSON.parse(previous) as PendingOperation).payload) as ConversationDraft; }
+    if (!current()) { return; }
     const operation = await this.beginOperation('create-conversation', JSON.stringify(draft));
+    if (!current()) { return; }
     const row = await this.api().request<Conversation>('/conversations', 'POST', JSON.stringify({ kind: draft.kind, title: draft.title, memberIds: draft.memberIds, requestId: operation.requestId }));
+    if (!current()) { return; }
     await this.finishOperation('create-conversation');
-    this.conversations = [row].concat(this.conversations); this.page = 'chats'; await this.open(row);
+    if (!current()) { return; }
+    this.conversations = [row].concat(this.conversations.filter((item: Conversation) => item.id !== row.id));
+    this.page = 'chats';
+    await this.open(row);
   }
   private async beginOperation(key: string, payload: string): Promise<PendingOperation> {
     const old = await this.store.value(this.operationNamespace(), 'operation:' + key);
@@ -1806,8 +2428,287 @@ struct Index {
   }
   private async requestAction(request: ContactRequest, action: string): Promise<void> {
     if (!Rules.incoming(request, this.userId)) { return; }
-    await this.api().request<Object>('/contacts/requests/' + encodeURIComponent(request.id) + '/' + action, 'POST', '{}');
+    const namespace = this.namespace();
+    const family = this.auth?.currentFamily();
+    const result = await this.api().request<ContactRequestReceipt>('/contacts/requests/' + encodeURIComponent(request.id) + '/' + action, 'POST', '{}');
+    if (namespace !== this.namespace() || family !== this.auth?.currentFamily()) { return; }
+    if (result.state !== (action === 'accept' ? 'accepted' : 'rejected')) { throw new Error('CONTACT_REQUEST_RESPONSE_INVALID'); }
+    this.requests = this.requests.filter((row: ContactRequest) => row.id !== request.id &&
+      (action !== 'accept' || row.requesterId !== request.requesterId));
+    await this.refreshContactDirectory(true);
+    if (namespace !== this.namespace() || family !== this.auth?.currentFamily()) { return; }
+    if (this.page === 'requests' || (this.page === 'friendReview' && this.verificationRequest?.id === request.id)) {
+      this.clearContactVerification();
+      this.page = this.requests.length === 0 ? 'contacts' : 'requests';
+    }
     await this.reload();
+  }
+  private clearContactVerification(): void {
+    this.verificationGeneration += 1;
+    this.verificationPreviewIndex = -1;
+    this.verificationSources = false;
+    this.verificationPerson = undefined;
+    this.verificationRequest = undefined;
+    this.verificationItems = [];
+    this.verificationText = '';
+    this.verificationQueued = false;
+    this.verificationNotice = '';
+    this.verificationDragging = false;
+    this.verificationActive.clear();
+    for (const file of this.verificationFiles) {
+      try { fs.unlinkSync(file); } catch (_) {}
+    }
+    this.verificationFiles = [];
+  }
+
+  private exitContactVerification(): boolean {
+    if (this.page !== 'friendVerification' && this.page !== 'friendReview') { return false; }
+    if (this.busy) { return true; }
+    const composing = this.page === 'friendVerification';
+    this.clearContactVerification();
+    this.page = composing ? 'friends' : 'requests';
+    return true;
+  }
+
+  private async openContactVerification(person: User): Promise<void> {
+    this.clearContactVerification();
+    const namespace = this.namespace();
+    const original = await this.store.value(this.operationNamespace(), 'operation:add:' + person.id);
+    if (namespace !== this.namespace()) { return; }
+    this.verificationPerson = person;
+    this.verificationQueued = Boolean(original);
+    if (original) {
+      const pending = JSON.parse(original) as PendingOperation;
+      const text = SyncJSON.parse(pending.payload).get('verificationText');
+      this.verificationText = typeof text.value === 'string' ? text.string() : '';
+    }
+    this.page = 'friendVerification';
+  }
+
+  private async chooseVerificationSource(source: JobsMediaSource): Promise<void> {
+    this.verificationSources = false;
+    if (source === JobsMediaSource.Cancel || this.busy || this.verificationItems.length >= 9) { return; }
+    const generation = this.verificationGeneration;
+    const namespace = this.namespace();
+    try {
+      let uris: string[] = [];
+      if (source === JobsMediaSource.Camera) {
+        const result = await cameraPicker.pick(getContext(this) as common.UIAbilityContext,
+          [cameraPicker.PickerMediaType.PHOTO, cameraPicker.PickerMediaType.VIDEO],
+          { cameraPosition: camera.CameraPosition.CAMERA_POSITION_BACK });
+        if (result.resultCode === 0 && result.resultUri) { uris.push(result.resultUri); }
+      } else {
+        const options = new photoAccessHelper.PhotoSelectOptions();
+        options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_VIDEO_TYPE;
+        options.maxSelectNumber = 9 - this.verificationItems.length;
+        uris = (await new photoAccessHelper.PhotoViewPicker().select(options)).photoUris;
+      }
+      if (generation !== this.verificationGeneration || namespace !== this.namespace()) { return; }
+      const next = this.verificationItems.slice();
+      for (const uri of uris) {
+        if (next.length === 9 || next.some((item: JobsGridMedia) => item.source === uri)) { continue; }
+        const format = verificationFormat(uri);
+        next.push({ id: util.generateRandomUUID(true), source: uri, name: 'verification.' + format.extension,
+          video: format.mime.startsWith('video/') });
+      }
+      this.verificationItems = next;
+    } catch (_) {
+      if (generation === this.verificationGeneration) { this.info = this.t('featureUnavailable'); }
+    }
+  }
+
+  private async sendContactVerification(): Promise<void> {
+    const person = this.verificationPerson;
+    const family = this.auth?.currentFamily() ?? '';
+    if (!person || !family) { return; }
+    const namespace = this.namespace();
+    const storeNamespace = this.operationNamespace();
+    const key = 'add:' + person.id;
+    const api = this.api();
+    const current = (): boolean => this.namespace() === namespace && this.auth?.currentFamily() === family;
+    const previous = await this.store.value(storeNamespace, 'operation:' + key);
+    let operation: PendingOperation;
+    if (previous) {
+      operation = JSON.parse(previous) as PendingOperation;
+    } else {
+      const ids: string[] = [];
+      for (const item of this.verificationItems) {
+        if (!current() || typeof item.source !== 'string') { return; }
+        const format = verificationFormat(item.source);
+        const scope: ContactUploadScope = { requestId: item.id, userId: this.userId, deviceId: this.deviceId,
+          familyId: family, restoreEpoch: this.restoreEpoch };
+        ids.push(await api.uploadContactVerification(item.source, item.name, format.mime, scope));
+      }
+      if (!current()) { return; }
+      const body: Record<string, Object> = {};
+      body['userId'] = person.id;
+      if (this.verificationText.trim()) { body['verificationText'] = this.verificationText.trim(); }
+      if (ids.length) { body['verificationAttachmentIds'] = ids; }
+      operation = await this.beginOperation(key, JSON.stringify(body));
+      this.verificationQueued = true;
+    }
+    if (!current()) { return; }
+    const body = JSON.parse(operation.payload) as Record<string, Object>;
+    body['requestId'] = operation.requestId;
+    let receipt: ContactRequestReceipt;
+    try {
+      receipt = await api.request<ContactRequestReceipt>('/contacts/requests', 'POST', JSON.stringify(body));
+    } catch (error) {
+      if (current() && error instanceof ApiFailure && [400, 403, 404, 409, 410, 429].includes(error.status)) {
+        await this.store.setValue(storeNamespace, 'operation:' + key, '');
+        if (current()) { this.verificationQueued = false; }
+      }
+      throw error as Error;
+    }
+    if (!current()) { return; }
+    if (receipt.state !== 'accepted' && (receipt.state !== 'pending' || !SyncRules.uuid(receipt.id ?? ''))) {
+      throw new Error('CONTACT_REQUEST_RESPONSE_INVALID');
+    }
+    await this.store.setValue(storeNamespace, 'operation:' + key, '');
+    if (!current()) { return; }
+    this.verificationQueued = false;
+    if (receipt.state === 'accepted') { throw new Error('CONTACT_ALREADY_FRIEND'); }
+    this.clearContactVerification();
+    this.results = [];
+    this.page = 'friends';
+    this.info = ContactRequestText.text(this.language, 'sent');
+    await this.refreshContactDirectory(true);
+  }
+  private async submitContactVerification(): Promise<void> {
+    const generation = this.verificationGeneration;
+    this.verificationNotice = '';
+    try {
+      await this.sendContactVerification();
+    } catch (error) {
+      if (generation !== this.verificationGeneration) { return; }
+      hilog.warn(0x0000, 'JobsIM', '%{private}s', (error as Error).message);
+      const code = error instanceof ApiFailure ? error.code : (error as Error).message;
+      this.verificationNotice = ContactRequestText.failure(this.language, code);
+    }
+  }
+
+  private reviewContactVerification(request: ContactRequest): void {
+    if (!Rules.incoming(request, this.userId)) { return; }
+    this.clearContactVerification();
+    this.verificationRequest = request;
+    const refs = request.verificationAttachments ?? [];
+    this.verificationItems = refs.slice(0, 9).map((ref, index: number): JobsGridMedia => {
+      return { id: ref.id ?? 'unavailable-' + index, name: ref.name, source: '', video: ref.contentType.startsWith('video/') };
+    });
+    this.page = 'friendReview';
+    this.loadVerificationPhotos(this.verificationGeneration);
+  }
+
+  private async loadVerificationPhotos(generation: number): Promise<void> {
+    for (let index = 0; generation === this.verificationGeneration && index < this.verificationItems.length; index++) {
+      if (!this.verificationItems[index].video) {
+        await this.loadVerificationPreview(index, true);
+      }
+    }
+  }
+
+  private async loadVerificationPreview(index: number, quiet: boolean = false): Promise<void> {
+    const item = this.verificationItems[index];
+    if (!this.verificationRequest || !item || item.source || this.verificationActive.has(item.id) ||
+        !/^[0-9a-f-]{36}$/i.test(item.id)) { return; }
+    const generation = this.verificationGeneration;
+    const namespace = this.namespace();
+    this.verificationActive.add(item.id);
+    try {
+      const result = await this.api().download('/media/contact-verification/' + item.id);
+      if (generation !== this.verificationGeneration || namespace !== this.namespace() ||
+          !/^(image|video)\//.test(result.contentType)) { return; }
+      const directory = (getContext(this) as common.UIAbilityContext).cacheDir;
+      const path = directory + '/contact-verification-' + util.generateRandomUUID(true) + this.resourceExtension(result.contentType);
+      this.verificationFiles.push(path);
+      const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+      try {
+        if (fs.writeSync(file.fd, result.data) !== result.data.byteLength) { throw new Error('CONTACT_VERIFICATION_UNAVAILABLE'); }
+      } finally {
+        fs.closeSync(file);
+      }
+      const resolved: JobsGridMedia = { id: item.id, name: item.name,
+        source: fileUri.getUriFromPath(path), video: result.contentType.startsWith('video/') };
+      this.verificationItems = this.verificationItems.map((entry: JobsGridMedia) => entry.id === item.id ? resolved : entry);
+    } catch (_) {
+      if (!quiet && generation === this.verificationGeneration) { this.info = this.t('featureUnavailable'); }
+    } finally {
+      if (generation === this.verificationGeneration) { this.verificationActive.delete(item.id); }
+    }
+  }
+
+  private verificationLabel(chinese: string, english: string): string {
+    return this.language.startsWith('zh') ? chinese : english;
+  }
+
+  private verificationLabels(): JobsGridLabels {
+    return { add: this.verificationLabel('添加资源', 'Add media'),
+      trash: this.verificationLabel('拖动到此处进行删除', 'Drag here to remove'), close: this.t('back'),
+      mute: this.verificationLabel('关闭声音', 'Mute'), unmute: this.verificationLabel('开启声音', 'Unmute') };
+  }
+
+  @Builder private verificationSourceSheet() {
+    JobsMediaSourceSheet({ libraryTitle: this.verificationLabel('相册', 'Library'), cameraTitle: this.verificationLabel('相机', 'Camera'),
+      cancelTitle: this.t('cancel'), cardColor: this.panel(), labelColor: this.foreground(), separatorColor: this.separator(),
+      choose: (source: JobsMediaSource) => { this.chooseVerificationSource(source); } });
+  }
+
+  @Builder private verificationPreview() {
+    JobsMediaPreview({ items: this.verificationItems, initialIndex: this.verificationPreviewIndex, labels: this.verificationLabels(),
+      onPage: (index: number) => { this.loadVerificationPreview(index); },
+      onClose: () => this.verificationPreviewIndex = -1 });
+  }
+
+  @Builder private contactVerification() {
+    Column({ space: 12 }) {
+      this.action('back', () => { this.exitContactVerification(); });
+      if (this.verificationPerson) {
+        Text(this.verificationPerson?.displayName ?? '').fontSize(20).fontColor(this.foreground());
+        if (this.verificationQueued) {
+          Text(this.t('resolvePending')).fontColor(this.secondaryText());
+        } else {
+          TextArea({ text: this.verificationText, placeholder: this.verificationLabel('验证消息', 'Verification message') })
+            .fontColor(this.foreground()).maxLength(500).height(92).enabled(!this.busy)
+            .onChange((value: string) => this.verificationText = value);
+        }
+      } else if (this.verificationRequest) {
+        Text(this.verificationRequest?.requester?.displayName ?? this.t('unavailableUser')).fontSize(20).fontColor(this.foreground());
+        if (this.verificationRequest?.verificationText) {
+          Text(this.verificationRequest?.verificationText ?? '').fontColor(this.foreground());
+        }
+      }
+      if (!this.verificationQueued) {
+        JobsMediaGrid({ items: this.verificationItems, editing: Boolean(this.verificationPerson), busy: this.busy,
+          labels: this.verificationLabels(), foreground: this.foreground(), surface: this.panel(),
+          onAdd: () => this.verificationSources = true,
+          onPreview: (index: number) => this.verificationPreviewIndex = index,
+          onChange: (items: JobsGridMedia[]) => this.verificationItems = items,
+          onDragChange: (dragging: boolean) => this.verificationDragging = dragging });
+      }
+      if (this.verificationPerson) {
+        this.action(this.verificationQueued ? 'retry' : 'send', () => this.run(async () => this.submitContactVerification()));
+        if (this.verificationNotice) {
+          Text(this.verificationNotice).fontColor(this.foreground()).fontSize(JobsIMTypeSize.Control * this.fontScale);
+        }
+      }
+      if (this.verificationRequest) {
+        Row({ space: 8 }) {
+          if (this.verificationRequest?.requester) {
+            this.action('accept', () => this.decideVerification('accept'));
+          }
+          this.action('reject', () => this.decideVerification('reject'));
+        };
+      }
+    }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
+      .bindSheet(this.verificationSources, this.verificationSourceSheet(), { height: SheetSize.FIT_CONTENT,
+        onDisappear: () => this.verificationSources = false })
+      .bindContentCover(this.verificationPreviewIndex >= 0, this.verificationPreview(), { onDisappear: () => this.verificationPreviewIndex = -1 });
+  }
+
+  private decideVerification(action: string): void {
+    const request = this.verificationRequest;
+    if (!request) { return; }
+    this.run(async () => this.requestAction(request, action));
   }
   private async groupSettings(): Promise<void> {
     if (!this.conversation || this.conversation.kind !== 'group') { return; }
@@ -1859,6 +2760,14 @@ struct Index {
     if (this.token.length > 0) { await this.reload(); }
   }
   private resetSessionView(): void {
+    this.avatarTransfer?.stop(false); this.avatarTransfer = undefined; this.avatarUploading = false;
+    this.accountSheetOpen = false; this.savedAccounts = [];
+    this.connectionFailed = false;
+    this.contactDirectoryGeneration++; this.contactDirectoryRead = undefined; this.contactDirectoryScope = '';
+    this.clearContactVerification();
+    this.closeLiveSync();
+    this.liveEligible = false;
+    this.sendAdmissionSupported = false;
     this.stopPresence(false);
     this.clearContactAvatars();
     this.receiptAutomatic?.stop();this.receiptAutomatic=undefined;this.receiptAutoIdentity=undefined;this.receiptAutoEnabled=false;
@@ -1867,10 +2776,12 @@ struct Index {
     this.stopSync(); this.forwardViews.clear(); this.clearSyncRAM(); this.syncRestricted = false; this.localEntries = false;
     this.selfService = undefined; this.selfKey = ''; this.selfSupported = false; this.selfAll = false; this.selfViews = {}; this.selfView = undefined; this.selfOperations = []; this.selfDraftEntries = []; this.cloudFontKey = ''; this.cloudFont = 'standard'; this.cloudReplyVersion = ''; this.draftRevision++;
     this.sessionAlias = ''; this.sourceContextId = ''; this.token = ''; this.userId = ''; this.deviceId = ''; this.me = undefined;
+    this.starredContactRevision++;
+    this.starredContactIds = []; this.starredContactsExpanded = true;
     this.conversation = undefined; this.rows = []; this.people = []; this.requests = []; this.results = []; this.conversations = []; this.avatarPath = '';
     this.mentionedUserIds = []; this.mentionAll = false; this.mentionsSupported = false; this.announcementsSupported = false; this.roleAdmissionSupported = false; this.mentionUnread = {}; this.announcement = undefined; this.announcementCandidate = undefined; this.announcementPending = false; this.announcementRejected = false;
     this.resetChatPanels(); this.exitConversationEdit(); this.closeAvatarHistory(); this.clearProfileCode(); this.cancelAddressLookup();
-    this.members = []; this.deviceSessions = []; this.reports = []; this.blockedIds = []; this.unread = {}; this.codes = [];
+    this.members = []; this.deviceSessions = []; this.reports = []; this.blockedIds = []; this.unread = {}; this.messageBadge = 0; this.badgeGeneration++; this.messageMenuOpen = false; this.codes = [];
     this.draft = ''; this.replyId = ''; this.editId = ''; this.query = ''; this.reportTarget = ''; this.reportReason = ''; this.managedPeer = '';
     this.avatarPending = false; this.historyMore = false; this.ownAvatarRef = '';
   }
@@ -1881,9 +2792,67 @@ struct Index {
     this.resetSessionView(); await this.saveSetting('session', '');
   }
   private async logout(): Promise<void> {
-    if (this.token.length > 0) { await this.ensureAuth().logout(); }
-    else { await this.clearSession(); }
-    this.page = 'chats';
+    try {
+      if (this.token) { await this.ensureAuth().logout(); }
+      else { await this.clearSession(); }
+    } finally {
+      if (!this.token) {
+        this.page = 'chats';
+        this.username = ''; this.password = ''; this.code = ''; this.mode = 'login'; this.authNotice = '';
+        await this.saveSetting('session', '');
+      }
+    }
+  }
+  private async openAccountSheet(): Promise<void> {
+    const family = this.auth?.currentFamily() ?? '';
+    this.savedAccounts = await this.auth?.savedAccounts() ?? [];
+    if (family && family === this.auth?.currentFamily()) { this.accountSheetOpen = true; }
+  }
+  private async chooseSavedAccount(account: User): Promise<void> {
+    if (account.id === this.userId) { this.accountSheetOpen = false; return; }
+    try {
+      await this.ensureAuth().switchAccount(account.username);
+    } catch (error) {
+      hilog.warn(0x0000, 'JobsIM', '%{private}s', (error as Error).message);
+      this.accountSheetOpen = false;
+      this.info = this.accountText('unavailable');
+      return;
+    }
+    this.accountSheetOpen = false;
+    this.page = 'settings';
+    await this.reload();
+  }
+  private confirmAccountChange(account?: User): void {
+    if (this.busy || this.accountConfirmationOpen || !this.userId) { return; }
+    const current = this.userId;
+    const owner = this.auth?.currentFamily();
+    const logout = !account || account.id === current;
+    const title = logout ? this.t('logout') : this.accountText('remove');
+    const close = () => {
+      this.accountConfirmationOpen = false;
+      if (this.accountSheetOpen) { this.accountScroller.closeAllSwipeActions(); }
+    };
+    this.accountConfirmationOpen = true;
+    AlertDialog.show({
+      title: title,
+      message: logout ? this.accountText('confirmLogout') : this.accountText('confirmRemove').replace('%s', account?.username ?? ''),
+      cancel: close,
+      primaryButton: { value: this.t('cancel'), action: close },
+      secondaryButton: { value: title, style: DialogButtonStyle.HIGHLIGHT, fontColor: '#FFFFFF', backgroundColor: '#B3261E',
+        action: () => {
+          close();
+          if (current !== this.userId || owner !== this.auth?.currentFamily()) { return; }
+          this.run(async () => {
+            if (logout) {
+              this.accountSheetOpen = false;
+              await this.logout();
+            } else if (account) {
+              await this.ensureAuth().removeSavedAccount(account.username);
+              this.savedAccounts = await this.ensureAuth().savedAccounts();
+            }
+          });
+        } }
+    });
   }
   private async generateCodes(): Promise<void> {
     const operation = await this.beginOperation('recovery-codes', '{}');
@@ -1916,74 +2885,190 @@ struct Index {
     const namespace = this.namespace();
     const identity = this.syncIdentity(); const guard = await this.syncData.ready(identity); const life = this.syncLife;
     if (row.forwarded) { await this.clearForwardSidecar(row.id); }
-    const result = await this.api().download(resource);
     if (namespace !== this.namespace() || life !== this.syncLife || !await this.syncData.canShow(identity, guard, row.id)) { return; }
     const context = getContext(this) as common.UIAbilityContext;
-    const path = context.cacheDir + '/attachment-' + util.generateRandomUUID(true) + this.resourceExtension(result.contentType);
-    const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
-    try { fs.writeSync(file.fd, result.data); fs.fsyncSync(file.fd); } finally { fs.closeSync(file); }
-    try { await this.syncData.rememberSidecar(identity, guard, row.id, path); if (life !== this.syncLife || !await this.syncData.canShow(identity, guard, row.id)) { throw new Error('SYNC_LOCAL_GUARD_CHANGED'); } await NativeServices.openFile(context, path, result.contentType, row.text); }
-    catch (error) { fs.unlinkSync(path); throw error as Error; }
-  }
-  private async fileDigest(path: string): Promise<string> {
-    const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
-    const bytes = new ArrayBuffer(fs.statSync(file.fd).size);
-    try { if (fs.readSync(file.fd, bytes) !== bytes.byteLength) { throw new Error('Incomplete file'); } } finally { fs.closeSync(file); }
-    const md = cryptoFramework.createMd('SHA256'); await md.update({ data: new Uint8Array(bytes) });
-    return Array.from((await md.digest()).data).map((value: number) => value.toString(16).padStart(2, '0')).join('');
-  }
-  private async chooseAvatar(): Promise<void> {
-    if ((await this.store.value(this.operationNamespace(), 'avatar')).length > 0) { await this.reconcileAvatar(); return; }
-    this.me = await this.api().request<User>('/me');
-    const context = getContext(this) as common.UIAbilityContext;
-    const options = new picker.DocumentSelectOptions(); options.maxSelectNumber = 1;
-    const selected = await new picker.DocumentViewPicker(context).select(options);
-    if (selected.length === 0) { return; }
-    const source = fs.openSync(selected[0], fs.OpenMode.READ_ONLY);
-    const path = context.filesDir + '/avatar-original-' + util.generateRandomUUID(true);
+    const base = context.cacheDir + '/attachment-' + util.generateRandomUUID(true);
+    let path = base + '.mp4';
+    let mime: string;
+    const current = (): boolean => namespace === this.namespace() && life === this.syncLife &&
+      this.conversation?.id === row.conversationId && this.rows.some((item: Message) =>
+        item.id === row.id && Rules.forwardPath(item) === resource);
     try {
-      const size = fs.statSync(source.fd).size;
-      if (size > 2 * 1024 * 1024 || size === 0) { throw new Error(this.t('avatarLimit')); }
-      const bytes = new ArrayBuffer(size);
-      if (fs.readSync(source.fd, bytes) !== size) { throw new Error('Incomplete original avatar'); }
-      const target = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
-      try { fs.writeSync(target.fd, bytes); fs.fsyncSync(target.fd); } finally { fs.closeSync(target); }
-    } finally { fs.closeSync(source); }
-    const pending: AvatarPending = { requestId: util.generateRandomUUID(true), path: path, expectedVersion: this.me.profileVersion ?? '1', sha256: await this.fileDigest(path) };
-    await this.store.setValue(this.operationNamespace(), 'avatar', JSON.stringify(pending)); this.avatarPending = true;
-    await this.reconcileAvatar();
+      if (row.type === 'video') {
+        mime = await this.api().downloadChatVideo(resource, path, current);
+      } else {
+        const result = await this.api().download(resource);
+        if (!current() || !await this.syncData.canShow(identity, guard, row.id)) { return; }
+        mime = result.contentType;
+        path = base + this.resourceExtension(mime);
+        this.writeChatVideoFrame(path, result.data);
+      }
+      await this.syncData.rememberSidecar(identity, guard, row.id, path);
+      if (!current() || !await this.syncData.canShow(identity, guard, row.id)) { throw new Error('SYNC_LOCAL_GUARD_CHANGED'); }
+      await NativeServices.openFile(context, path, mime, row.text);
+    } catch (error) { this.removeChatVideoFile(path); throw error as Error; }
   }
-  private async reconcileAvatar(): Promise<void> {
-    const raw = await this.store.value(this.operationNamespace(), 'avatar');
-    if (raw.length === 0) { return; }
-    const pending = JSON.parse(raw) as AvatarPending;
-    if (await this.fileDigest(pending.path) !== pending.sha256) { throw new Error('Original avatar changed; cannot resend'); }
-    let operation: AvatarOperation;
-    try { operation = await this.api().request<AvatarOperation>('/me/avatar/operations/' + pending.requestId); }
-    catch (error) {
-      if (!(error as Error).message.includes('HTTP 404')) { throw error as Error; }
-      operation = await this.api().avatar(pending.path, pending.requestId, pending.expectedVersion);
+  private async fileDigest(path: string, job: AvatarTransfer): Promise<string> {
+    const file = fs.openSync(path, fs.OpenMode.READ_ONLY);
+    const md = cryptoFramework.createMd('SHA256');
+    const chunk = new ArrayBuffer(256 * 1024);
+    try {
+      for (;;) {
+        job.check();
+        const read = await fs.read(file.fd, chunk);
+        if (!read) { break; }
+        await md.update({ data: new Uint8Array(chunk, 0, read) });
+      }
+      return Array.from((await md.digest()).data).map((value: number) => value.toString(16).padStart(2, '0')).join('');
+    } finally { fs.closeSync(file); }
+  }
+  private unlinkAvatar(path: string): void {
+    const root = (getContext(this) as common.UIAbilityContext).filesDir + '/avatar-original-';
+    if (path.startsWith(root) && !path.slice(root.length).includes('/')) {
+      try { fs.unlinkSync(path); } catch (_) {}
     }
-    if (operation.status === 'prepared') {
-      operation = await this.api().avatar(pending.path, pending.requestId, pending.expectedVersion);
+  }
+
+  private confirmCancelAvatar(): void {
+    const job = this.avatarTransfer;
+    if (!job || job.cancelled || job.scope !== this.operationNamespace()) { return; }
+    AlertDialog.show({ message: this.mobile('cancelUploadPrompt'), autoCancel: false,
+      primaryButton: { value: this.mobile('continueUpload'), action: () => {} },
+      secondaryButton: { value: this.mobile('cancelUpload'), action: () => {
+        if (this.avatarTransfer === job && job.scope === this.operationNamespace()) {
+          job.stop(true); this.avatarUploading = false; this.avatarPending = false;
+          this.discardAvatar(job).catch(() => {});
+        }
+      } }
+    });
+  }
+
+  private discardAvatar(job: AvatarTransfer): Promise<void> {
+    if (job.discardWork) { return job.discardWork; }
+    const pending = job.pending;
+    if (!pending) { return Promise.resolve(); }
+    const cleanup = async (): Promise<void> => {
+      await this.store.discardAvatar(job.scope, pending, job.submitted);
+      this.unlinkAvatar(pending.path);
+      if (job.submitted) { await this.reconcileAvatarCancellations(job.scope); }
+    };
+    job.discardWork = cleanup();
+    return job.discardWork;
+  }
+
+  private async reconcileAvatarCancellations(scope: string): Promise<void> {
+    const current = (): boolean => scope === this.operationNamespace() && Boolean(this.token);
+    if (!current() || this.cancellingAvatars.has(scope)) { return; }
+    this.cancellingAvatars.add(scope);
+    try {
+      for (const id of await this.store.avatarCancellations(scope)) {
+        if (!current()) { return; }
+        const api = this.api();
+        const path = '/me/avatar/operations/' + encodeURIComponent(id);
+        let result: AvatarOperation;
+        try { result = await api.request<AvatarOperation>(path, 'DELETE'); }
+        catch (error) {
+          if (!current() || !(error instanceof ApiFailure) || ![404, 405].includes(error.status)) { return; }
+          try { result = await api.request<AvatarOperation>(path); }
+          catch (lookup) {
+            if (!(lookup instanceof ApiFailure) || lookup.status !== 404) { return; }
+            // Older servers cannot reserve cancellation; only remove the local retry payload.
+            continue;
+          }
+        }
+        if (!current() || result.operationId !== id) { return; }
+        if (!['applied', 'cancelled', 'superseded'].includes(result.status)) { continue; }
+        if (result.user?.id === this.userId) {
+          this.me = result.user;
+          if ((this.me.avatarThumbnailURL ?? '') !== this.ownAvatarRef) { await this.loadOwnAvatar(); }
+        }
+        await this.store.finishAvatarCancellation(scope, id);
+      }
+    } finally { this.cancellingAvatars.delete(scope); }
+  }
+
+  private async chooseAvatar(resume: boolean = false): Promise<void> {
+    if (this.avatarTransfer || !this.token) { return; }
+    const scope = this.operationNamespace();
+    const job = new AvatarTransfer(scope, () => scope === this.operationNamespace());
+    this.avatarTransfer = job;
+    try {
+      const raw = await this.store.value(job.scope, 'avatar');
+      job.check();
+      if (raw) {
+        job.pending = JSON.parse(raw) as AvatarPending;
+        job.submitted = true;
+        this.avatarUploading = true;
+      } else {
+        if (resume) { return; }
+        const api = this.api();
+        const profile = await api.request<User>('/me'); job.check();
+        const context = getContext(this) as common.UIAbilityContext;
+        const options = new picker.DocumentSelectOptions(); options.maxSelectNumber = 1;
+        const selected = await new picker.DocumentViewPicker(context).select(options);
+        job.check();
+        if (!selected.length) { return; }
+        this.avatarUploading = true;
+        job.stagedPath = context.filesDir + '/avatar-original-' + util.generateRandomUUID(true);
+        await stageAvatar(selected[0], job.stagedPath, job); job.check();
+        const digest = await this.fileDigest(job.stagedPath, job); job.check();
+        job.pending = { requestId: util.generateRandomUUID(true), path: job.stagedPath,
+          expectedVersion: profile.profileVersion ?? '1', sha256: digest };
+        await this.store.setValue(job.scope, 'avatar', JSON.stringify(job.pending));
+        job.stagedPath = ''; job.check();
+        this.avatarPending = true;
+      }
+      const pending = job.pending;
+      if (!pending) { return; }
+      if (raw && await this.fileDigest(pending.path, job) !== pending.sha256) { throw new Error('AVATAR_FORMAT'); }
+      job.check();
+      const api = this.api();
+      let operation: AvatarOperation;
+      try { operation = await api.request<AvatarOperation>('/me/avatar/operations/' + pending.requestId); }
+      catch (error) {
+        job.check();
+        if (!(error instanceof ApiFailure) || error.status !== 404 || error.code !== 'AVATAR_OPERATION_NOT_FOUND') { throw error as Error; }
+        operation = await api.avatar(pending.path, pending.requestId, pending.expectedVersion, job);
+      }
+      job.check();
+      if (operation.status === 'prepared') {
+        operation = await api.avatar(pending.path, pending.requestId, pending.expectedVersion, job); job.check();
+      }
+      if (operation.status === 'prepared') { this.info = this.t('pending'); return; }
+      const profile = await api.request<User>('/me'); job.check();
+      this.me = profile;
+      this.info = this.t(operation.current ? 'avatarUpdated' : 'originalOnly');
+      await this.store.setValue(job.scope, 'avatar', '');
+      this.unlinkAvatar(pending.path); job.check(); this.avatarPending = false;
+      await this.loadOwnAvatar();
+    } catch (error) {
+      if (!job.cancelled && this.avatarTransfer === job) {
+        this.info = error instanceof ApiFailure && error.status === 0 ? this.mobile('chatConnectionRetry') : this.mobile('avatarMediaLimit');
+      }
+    } finally {
+      try {
+        if (job.stagedPath) { this.unlinkAvatar(job.stagedPath); }
+        if (job.discarded) {
+          await this.discardAvatar(job);
+          if (this.avatarTransfer === job) { this.avatarPending = false; }
+        }
+      } finally {
+        if (this.avatarTransfer === job) { this.avatarTransfer = undefined; this.avatarUploading = false; }
+      }
     }
-    if (operation.status === 'prepared') { this.info = this.t('pending'); return; }
-    this.me = await this.api().request<User>('/me');
-    this.info = this.t(operation.current ? 'avatarUpdated' : 'originalOnly');
-    await this.store.setValue(this.operationNamespace(), 'avatar', ''); this.avatarPending = false;
-    if (pending.path.startsWith((getContext(this) as common.UIAbilityContext).filesDir + '/avatar-original-')) { fs.unlinkSync(pending.path); }
-    await this.loadOwnAvatar();
   }
   private async loadOwnAvatar(): Promise<void> {
     this.avatarPath = '';
+    const scope = this.operationNamespace();
     const url = this.me?.avatarThumbnailURL;
     if (!url || !url.startsWith('/api/avatars/')) { this.ownAvatarRef = ''; return; }
     const result = await this.api().download(url.substring(4));
+    if (scope !== this.operationNamespace() || this.me?.avatarThumbnailURL !== url) { return; }
     const path = (getContext(this) as common.UIAbilityContext).cacheDir + '/own-avatar-' + util.generateRandomUUID(true) + '.jpg';
     const file = fs.openSync(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
     try { fs.writeSync(file.fd, result.data); } finally { fs.closeSync(file); }
     await this.store.setValue(this.namespace(), 'own-avatar-sidecar:' + path.slice(path.lastIndexOf('/') + 1), path);
-    this.avatarPath = path; this.ownAvatarRef = url;
+    if (scope === this.operationNamespace() && this.me?.avatarThumbnailURL === url) { this.avatarPath = path; this.ownAvatarRef = url; }
   }
   private ownProfileForm(): void {
     this.addressDraft = this.me?.address ?? '';
@@ -2024,6 +3109,34 @@ struct Index {
     } finally {
       if (current()) { this.locatingAddress = false; }
     }
+  }
+
+  private async shareChatLocation(): Promise<void> {
+    const conversation = this.conversation;
+    if (!conversation || !Rules.writable(conversation)) { return; }
+    const namespace = this.namespace();
+    const stamp = this.auth?.stamp();
+    const current = (): boolean => namespace === this.namespace() && stamp === this.auth?.stamp() &&
+      this.page === 'chats' && this.conversation?.id === conversation.id && Rules.writable(this.conversation);
+    const context = getContext(this) as common.UIAbilityContext;
+    const permissions: Permissions[] = ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'];
+    const access = await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(context, permissions);
+    if (!current()) { return; }
+    if (!access.authResults.includes(0)) { throw new Error(this.mobile('addressUnavailable')); }
+    const location = await geoLocationManager.getCurrentLocation();
+    if (!current()) { return; }
+    const link = Rules.locationLink(location.latitude, location.longitude);
+    if (!link || location.accuracy < 0 || Math.abs(Date.now() - location.timeStamp) > 120000) {
+      throw new Error(this.mobile('addressUnavailable'));
+    }
+    AlertDialog.show({
+      title: this.mobile('locate'),
+      message: link,
+      primaryButton: { value: this.t('cancel'), action: () => {} },
+      secondaryButton: { value: this.t('send'), action: () => {
+        if (current()) { this.run(async () => this.send('text', '', link, conversation, true)); }
+      } }
+    });
   }
 
   private async saveProfileEdits(): Promise<void> {
@@ -2207,6 +3320,8 @@ struct Index {
     await this.finishOperation('report'); this.reportReason = ''; await this.showReports();
   }
   private applyFeatures(bootstrap: Bootstrap): void {
+    this.videoCallsSupported = bootstrap.features?.video_calls === true;
+    this.sendAdmissionSupported = Rules.admissionSupported(bootstrap, this.deploymentId);
     this.roleAdmissionSupported = Rules.roleAdmissionSupported(bootstrap, this.deploymentId);
     this.forwardingSupported = bootstrap.features?.forwarding === true;
     this.peerReceiptsSupported = bootstrap.features?.peer_read_receipts === true;
@@ -2262,7 +3377,9 @@ struct Index {
       if (this.conversation?.id === row.conversationId) { this.rows = await this.visibleRows(row.conversationId); }
       this.info = this.t('originalMessageFound');
     } catch (error) {
-      if (error instanceof ApiFailure && error.status === 404) { throw new Error(this.t('originalNotFound')); }
+      if (error instanceof ApiFailure && error.status === 404 && error.code === 'MESSAGE_RESULT_NOT_FOUND') {
+        this.info = this.t('originalNotFound'); return;
+      }
       throw error as Error;
     }
   }
@@ -2426,13 +3543,27 @@ struct Index {
     Column({ space: 18 }) {
       Text(this.t('welcome')).fontSize(JobsIMTypeSize.Welcome * this.fontScale).fontWeight(FontWeight.Bold).fontColor(this.foreground()).width('100%')
       Text(this.t('connectionHelp')).fontSize(JobsIMTypeSize.Body * this.fontScale).fontColor(this.secondaryText()).width('100%')
-      Flex({ wrap: FlexWrap.Wrap }) { ForEach(['login', 'register', 'recover'], (key: string) => { Button(this.t(key)).type(ButtonType.Normal).backgroundColor(this.mode === key ? '#287C66' : this.bubble()).fontColor(this.mode === key ? '#FFFFFF' : this.foreground()).height(48).margin({ right: 8, bottom: 8 }).onClick(() => { this.mode = key; this.code = ''; }) }) }
+      Flex({ wrap: FlexWrap.Wrap }) { ForEach(['login', 'register', 'recover'], (key: string) => { Button(this.t(key)).type(ButtonType.Normal).backgroundColor(this.mode === key ? '#287C66' : this.bubble()).fontColor(this.mode === key ? '#FFFFFF' : this.foreground()).height(48).margin({ right: 8, bottom: 8 }).enabled(!this.busy).onClick(() => { this.mode = key; this.code = ''; this.authNotice = ''; }) }) }
       TextInput({ placeholder: this.t('username'), text: this.username }).jobsInputStyle(this.fontScale, this.fieldColors()).height(52).onChange((value: string) => this.username = value)
       TextInput({ placeholder: this.t('password'), text: this.password }).jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.Password).height(52).onChange((value: string) => this.password = value)
       if (this.mode === 'login') { TextInput({ placeholder: this.t('otp'), text: this.code }).jobsInputStyle(this.fontScale, this.fieldColors()).height(52).onChange((value: string) => this.code = value) }
       if (this.mode === 'recover') { TextInput({ placeholder: this.t('code'), text: this.code }).jobsInputStyle(this.fontScale, this.fieldColors()).height(52).onChange((value: string) => this.code = value) }
-      this.action('continue', () => this.run(async () => this.authenticate()), true)
-      if (this.mode === 'login') { this.action('authVerifyAgain', () => this.confirmChange('authVerifyAgain', async () => this.authenticate(true), this.t('authVerifyExplanation'))) }
+      this.action(this.mode, () => this.run(async () => this.submitAuth()), true)
+      if (this.mode === 'login' && this.canReturnToAccount()) {
+        Button() {
+          Row({ space: 8 }) {
+            Path({ width: 18, height: 18, commands: 'M 11 3 L 5 9 L 11 15' })
+              .stroke(this.accentText()).strokeWidth(2).fill(Color.Transparent)
+            Text(this.accountText('return')).fontSize(JobsIMTypeSize.Control * this.fontScale).fontColor(this.accentText())
+          }
+        }.type(ButtonType.Normal).constraintSize({ minHeight: 48 }).borderRadius(12).backgroundColor(this.bubble())
+          .accessibilityText(this.accountText('return'))
+          .enabled(!this.busy).onClick(() => this.returnToAccount())
+      }
+      if (this.authNotice) {
+        Text(this.accountText(this.authNotice)).fontColor(this.foreground()).fontSize(JobsIMTypeSize.Control * this.fontScale)
+      }
+      if (this.mode === 'login') { this.action('authVerifyAgain', () => this.confirmChange('authVerifyAgain', async () => this.submitAuth(true), this.t('authVerifyExplanation'))) }
       Text(this.t('authUnknownHelp')).fontColor(this.secondaryText()).fontSize(JobsIMTypeSize.Control * this.fontScale)
       this.action('connect', () => this.openConnectionForm())
     }.padding(24).width('100%')
@@ -2488,6 +3619,7 @@ struct Index {
       Image(this.avatarPath ? 'file://' + this.avatarPath : $r('app.media.app_icon'))
         .width(72).height(72).borderRadius(12).clip(true).objectFit(ImageFit.Cover)
         .backgroundColor(this.avatarPath ? this.panel() : '#267961')
+        .onClick(() => { this.chooseAvatar(); })
         .gesture(PanGesture({ direction: PanDirection.Down, distance: 24 }).onActionEnd(() => {
           this.expandAvatar().catch(() => {});
         }))
@@ -2559,11 +3691,28 @@ struct Index {
       if (this.selfSupported) { this.selfFontControls(); this.selfButton('title', () => this.run(async () => this.openSelfState())) }
       if (this.token.length > 0) {
         Text(this.me?.displayName ?? this.username).fontSize(JobsIMTypeSize.RowTitle * this.fontScale).fontWeight(FontWeight.Medium).fontColor(this.foreground())
+        Row({ space: 6 }) {
+          Text('@' + (this.me?.username ?? this.username)).fontColor(this.secondaryText())
+          if (this.avatarUploading) {
+            Stack() {
+              LoadingProgress().width(24).height(24).color(this.foreground())
+              Text('↑').fontSize(16).fontColor(this.foreground())
+            }.width(44).height(44).accessibilityText(this.mobile('cancelUpload'))
+              .onClick(() => this.confirmCancelAvatar())
+          }
+        }
         this.ownAvatarView()
+        Button(this.accountText('switch')).type(ButtonType.Normal).height(48).borderRadius(12)
+          .fontSize(JobsIMTypeSize.Control * this.fontScale).fontColor(this.foreground()).backgroundColor(this.bubble())
+          .enabled(!this.busy).onClick(() => this.run(async () => this.openAccountSheet()))
+          .bindSheet(this.accountSheetOpen, this.accountSwitchSheet(), {
+            height: SheetSize.FIT_CONTENT, backgroundColor: this.panel(), showClose: false,
+            onDisappear: () => this.accountSheetOpen = false
+          })
         Button(this.mobile('signature') + ' · ' + this.mobile('address')).height(48).onClick(() => this.ownProfileForm())
         Button(this.mobile('myQR')).height(48).onClick(() => this.run(async () => this.openProfileCode()))
-        this.action('avatar', () => this.run(async () => this.chooseAvatar()))
-        if (this.avatarPending) { this.action('reconcileAvatar', () => this.run(async () => this.reconcileAvatar())) }
+        this.action('avatar', () => this.chooseAvatar())
+        if (this.avatarPending) { this.action('reconcileAvatar', () => this.chooseAvatar(true)) }
         this.action('sessions', () => this.run(async () => { this.deviceSessions = (await this.api().request<SessionList>('/auth/sessions')).items; this.page = 'sessions'; }))
         this.action('myReports', () => this.run(async () => this.showReports()))
         this.action(this.notificationsEnabled ? 'disableNotifications' : 'enableNotifications', () => this.run(async () => {
@@ -2574,9 +3723,36 @@ struct Index {
         TextInput({ placeholder: this.t('password'), text: this.password }).jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.Password).onChange((value: string) => this.password = value)
         this.action('codes', () => this.run(async () => this.generateCodes()))
         ForEach(this.codes, (value: string) => { Text(value).fontColor(this.foreground()).copyOption(CopyOptions.LocalDevice) })
+        this.action('logout', () => this.confirmAccountChange())
       }
-      this.action('logout', () => this.run(async () => this.logout()))
     }.padding(20).width('100%').alignItems(HorizontalAlign.Start)
+  }
+  @Builder private removeAccountAction(account: User) {
+    Button(this.accountText('remove')).type(ButtonType.Normal).height(60).padding({ left: 14, right: 14 })
+      .backgroundColor('#B3261E').fontColor('#FFFFFF').onClick(() => this.confirmAccountChange(account))
+  }
+  @Builder private accountSwitchSheet() {
+    List({ scroller: this.accountScroller }) {
+      ForEach(this.savedAccounts, (account: User) => {
+        ListItem() {
+          Button() {
+            Row({ space: 12 }) {
+              Text(Array.from(account.displayName || account.username)[0] ?? '?').width(36).height(36).borderRadius(18)
+                .fontColor('#FFFFFF').backgroundColor('#287C66').textAlign(TextAlign.Center)
+              Text(account.displayName || account.username).fontColor(this.foreground())
+                .fontSize(JobsIMTypeSize.Body * this.fontScale).layoutWeight(1)
+            }.width('100%')
+          }.type(ButtonType.Normal).width('100%').height(60).backgroundColor(this.panel())
+            .onClick(() => this.run(async () => this.chooseSavedAccount(account)))
+        }.swipeAction({ end: { builder: () => this.removeAccountAction(account), actionAreaDistance: 56,
+          onAction: () => this.confirmAccountChange(account) }, edgeEffect: SwipeEdgeEffect.None })
+      }, (account: User) => account.id)
+      ListItem() {
+        Button(this.accountText('other')).width('100%').height(60).type(ButtonType.Normal)
+          .backgroundColor(this.panel()).fontColor(this.accentText()).onClick(() => this.openAddAccount())
+      }
+    }.width('100%').constraintSize({ maxHeight: '50%' }).divider({ strokeWidth: 1, color: this.separator() })
+      .backgroundColor(this.panel()).padding({ left: 16, right: 16, bottom: 16 })
   }
   @Builder private exportButton(key: string, action: () => void, enabled: boolean = true) {
     Button(this.e(key)).height(52).width('100%').type(ButtonType.Normal).backgroundColor(this.bubble()).fontColor(this.foreground()).fontSize(JobsIMTypeSize.Body * this.fontScale).enabled(enabled && !this.exportBusy).onClick(action)
@@ -2797,43 +3973,129 @@ struct Index {
       if (visible && ratio >= 0.5) { this.loadContactAvatar(person); }
     })
   }
-  @Builder private contacts() {
+  @Builder private requestInbox() {
     Column({ space: 16 }) {
-      this.action('refresh', () => this.run(async () => this.reload()))
       Text(this.t('requests')).fontSize(JobsIMTypeSize.SectionTitle * this.fontScale).fontWeight(FontWeight.Medium).fontColor(this.foreground())
       if (this.requests.length === 0) { this.empty() }
       ForEach(this.requests, (request: ContactRequest) => {
         Column({ space: 8 }) {
           Text(request.requester?.displayName ?? this.t('unavailableUser')).fontSize(JobsIMTypeSize.RowTitle * this.fontScale).fontWeight(FontWeight.Medium).fontColor(this.foreground())
           Text(request.requester?.username ?? request.requesterId).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.secondaryText())
-          Row({ space: 8 }) {
+          if (request.verificationText || (request.verificationAttachments?.length ?? 0) > 0) {
+            Button(this.verificationLabel('查看好友申请', 'Review friend request')).onClick(() => this.reviewContactVerification(request));
+          } else { Row({ space: 8 }) {
             if (request.requester) { this.action('accept', () => this.run(async () => this.requestAction(request, 'accept'))) }
             this.action('reject', () => this.run(async () => this.requestAction(request, 'reject')))
-          }
+          } }
         }.width('100%').padding(14).alignItems(HorizontalAlign.Start).backgroundColor(this.panel()).borderRadius(14)
       }, (request: ContactRequest) => request.id)
-      Text(this.t('contacts')).fontSize(JobsIMTypeSize.SectionTitle * this.fontScale).fontWeight(FontWeight.Medium).fontColor(this.foreground())
-      if (this.people.length === 0) { this.empty() }
-      ForEach(this.people, (person: User) => {
-        Column({ space: 8 }) {
-          Row({ space: 12 }) {
-            this.contactAvatar(person)
-            Text(person.displayName + ' · @' + person.username).fontSize(JobsIMTypeSize.RowTitle * this.fontScale)
-              .fontWeight(FontWeight.Medium).fontColor(this.foreground()).layoutWeight(1)
-          }.width('100%')
-          Flex({ wrap: FlexWrap.Wrap }) {
-            this.action('newChat', () => this.run(async () => this.directConversation(person)))
-            this.action('report', () => { this.reportType = 'user'; this.reportTarget = person.id; this.reportReason = ''; this.page = 'reports'; })
-            this.action('deleteContact', () => this.confirmChange('deleteContact', async () => this.contactAction(person.id, 'deleteContact')))
-            this.action('block', () => this.confirmChange('block', async () => this.contactAction(person.id, 'block')))
+    }.width('100%').padding(20)
+  }
+  private pendingApplicantCount(): number {
+    return Rules.incomingRequesterCount(this.requests, this.userId);
+  }
+
+  private contactGroups(): Conversation[] {
+    return this.conversations.filter((row: Conversation) => Rules.currentGroup(row));
+  }
+
+  @Builder private groupConversations() {
+    Column({ space: 12 }) {
+      this.action('back', () => { this.page = 'contacts'; })
+      Text(this.t('group')).fontSize(JobsIMTypeSize.PageTitle * this.fontScale)
+        .fontWeight(FontWeight.Medium).fontColor(this.foreground()).width('100%')
+      if (this.contactGroups().length === 0) {
+        this.emptyWith(() => this.run(async () => this.reload()))
+      }
+      ForEach(this.contactGroups(), (row: Conversation) => {
+        Button(row.title || this.t('group')).height(48).width('100%')
+          .backgroundColor(this.panel()).fontColor(this.foreground())
+          .onClick(() => {
+            this.page = 'chats';
+            this.run(async () => this.open(row));
+          })
+      }, (row: Conversation) => row.id)
+    }.padding(20).width('100%')
+  }
+
+  private contactRows(starred: boolean): User[] {
+    return Rules.contactDirectoryRows(this.people, this.starredContactIds, this.userId, starred);
+  }
+
+  private confirmContactStar(person: User): void {
+    const namespace = this.namespace();
+    const stamp = this.auth?.stamp();
+    const enabled = !this.starredContactIds.includes(person.id);
+    const label = this.mobile(enabled ? 'addContactStar' : 'removeContactStar');
+    AlertDialog.show({ message: person.displayName,
+      secondaryButton: { value: this.t('cancel'), action: () => {} },
+      primaryButton: { value: label, action: () => {
+        if (!stamp || namespace !== this.namespace() || stamp !== this.auth?.stamp() ||
+            !this.people.some((item: User) => item.id === person.id)) { return; }
+        this.run(async () => {
+          const current = (): boolean => namespace === this.namespace() && stamp === this.auth?.stamp();
+          const before = this.starredContactIds;
+          const remaining = before.filter((id: string) => id !== person.id);
+          const updated = enabled ? remaining.concat([person.id]) : remaining;
+          const revision = ++this.starredContactRevision;
+          await this.store.setValue(namespace, 'contact-stars', JSON.stringify(updated));
+          if (current() && revision === this.starredContactRevision) {
+            this.starredContactIds = updated;
+            if (enabled) { this.starredContactsExpanded = true; }
           }
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-        .padding({ top: 4, bottom: 12 })
-        .borderWidth({ bottom: 1 })
-        .borderColor(this.separator())
-      }, (person: User) => person.id + (person.avatarThumbnailURL ?? ''))
+        });
+      } }
+    });
+  }
+
+  @Builder private contactRow(person: User) {
+    Column({ space: 8 }) {
+      Row({ space: 12 }) {
+        this.contactAvatar(person)
+        Text(person.displayName + ' · @' + person.username).fontSize(JobsIMTypeSize.RowTitle * this.fontScale)
+          .fontWeight(FontWeight.Medium).fontColor(this.foreground()).layoutWeight(1)
+      }.width('100%').gesture(LongPressGesture().onAction(() => this.confirmContactStar(person)))
+      Flex({ wrap: FlexWrap.Wrap }) {
+        this.action('newChat', () => this.run(async () => this.directConversation(person)))
+        this.action('report', () => { this.reportType = 'user'; this.reportTarget = person.id; this.reportReason = ''; this.page = 'reports'; })
+        this.action('deleteContact', () => this.confirmChange('deleteContact', async () => this.contactAction(person.id, 'deleteContact')))
+        this.action('block', () => this.confirmChange('block', async () => this.contactAction(person.id, 'block')))
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+      .padding({ top: 4, bottom: 12 }).borderWidth({ bottom: 1 }).borderColor(this.separator())
+  }
+
+  @Builder private contacts() {
+    Column({ space: 16 }) {
+      this.action('refresh', () => this.run(async () => this.reload()))
+      Button(this.mobile('newFriends') + (this.pendingApplicantCount() > 0 ? ' · ' + this.pendingApplicantCount() : ''))
+        .height(48).fontColor(this.pendingApplicantCount() > 0 ? this.accentText() : this.secondaryText())
+        .onClick(() => { this.page = 'requests'; this.refreshContactDirectory(true); })
+      Button(this.t('group') + ' · ' + this.contactGroups().length)
+        .height(48).fontColor(this.contactGroups().length > 0 ? this.accentText() : this.secondaryText())
+        .onClick(() => { this.page = 'groupConversations'; this.run(async () => this.reload()); })
+      Text(this.t('contacts')).fontSize(JobsIMTypeSize.SectionTitle * this.fontScale)
+        .fontWeight(FontWeight.Medium).fontColor(this.foreground())
+      Row({ space: 10 }) {
+        Text(this.contactRows(true).length ? '★' : '☆').fontSize(22)
+          .fontColor(this.contactRows(true).length ? this.accentText() : this.secondaryText())
+        Text(this.mobile('starredContacts')).fontWeight(FontWeight.Medium).fontColor(this.foreground()).layoutWeight(1)
+        Text(this.starredContactsExpanded ? '⌄' : '›').fontColor(this.secondaryText())
+      }.width('100%').height(48).padding({ left: 10, right: 10 }).borderRadius(10).backgroundColor(this.panel())
+        .accessibilityGroup(true).onClick(() => { this.starredContactsExpanded = !this.starredContactsExpanded; })
+      if (this.starredContactsExpanded) {
+        ForEach(this.contactRows(true), (person: User) => { this.contactRow(person); }, (person: User) => person.id)
+      }
+      if (this.me) {
+        Row({ space: 12 }) {
+          Image(this.avatarPath ? 'file://' + this.avatarPath : $r('app.media.app_icon'))
+            .width(44).height(44).objectFit(ImageFit.Cover).borderRadius(9)
+          Text(this.me.displayName + ' · @' + this.me.username).fontSize(JobsIMTypeSize.RowTitle * this.fontScale)
+            .fontWeight(FontWeight.Medium).fontColor(this.foreground()).layoutWeight(1)
+        }.width('100%').padding({ top: 4, bottom: 12 }).onClick(() => this.ownProfileForm())
+      }
+      if (this.people.length === 0) { this.empty() }
+      ForEach(this.contactRows(false), (person: User) => { this.contactRow(person); }, (person: User) => person.id)
       Button(this.mobile('friends')).height(48).onClick(() => {
         this.query = '';
         this.results = [];
@@ -2859,7 +4121,7 @@ struct Index {
       ForEach(this.results, (person: User) => {
         Row({ space: 12 }) {
           Text(person.displayName + ' · @' + person.username).layoutWeight(1).fontColor(this.foreground())
-          this.action('add', () => this.run(async () => this.contactAction(person.id, 'add')))
+          this.action('add', () => this.run(async () => this.openContactVerification(person)))
         }.width('100%')
       }, (person: User) => person.id)
     }.padding(20).width('100%').alignItems(HorizontalAlign.Start)
@@ -3014,7 +4276,6 @@ struct Index {
       Button(this.g('title')).height(52).width('100%').onClick(() => this.openGroupTools(this.conversation?.id ?? ''))
       this.action('back', () => this.page = 'chats')
       Text(this.conversation?.title ?? '').fontSize(JobsIMTypeSize.PageTitle * this.fontScale).fontWeight(FontWeight.Medium).fontColor(this.foreground())
-      if (this.conversation && !Rules.writable(this.conversation)) { Text(this.t('readOnly')).fontColor(this.foreground()) }
       if (this.conversation?.state === 'local_only') { Text(SyncText.text(this.language, 'localOnly')).fontColor(this.foreground()).width('100%') }
       if (this.conversation && Rules.writable(this.conversation)) {
         TextInput({ placeholder: this.t('title'), text: this.groupTitle }).jobsInputStyle(this.fontScale, this.fieldColors()).onChange((value: string) => this.groupTitle = value)
@@ -3057,16 +4318,62 @@ struct Index {
       this.action('retryOriginal', () => this.run(async () => this.create(true)))
     }.padding(24)
   }
+  @Builder private uploadVideoBubble(mark: ChatVideoMark) {
+    Stack({ alignContent: Alignment.Center }) {
+      Image(fileUri.getUriFromPath(this.chatVideoFile(mark.id))).width('100%').height('100%').objectFit(ImageFit.Cover)
+      if (mark.id === this.chatVideoActiveId) {
+        Stack({ alignContent: Alignment.Center }) {
+          Progress({ value: this.chatVideoProgress, total: 100, type: ProgressType.Ring })
+            .width(54).height(54).color('#FFFFFF').backgroundColor('#687776').style({ strokeWidth: 4 })
+          Text(this.chatVideoProgress.toString() + '%').fontSize(12 * this.fontScale).fontColor('#FFFFFF')
+        }.width(54).height(54)
+          .accessibilityText(this.mobile(this.chatVideoPaused ? 'continueUpload' : 'pauseVideoUpload'))
+          .onClick(() => this.toggleChatVideoUpload(mark.id))
+      } else {
+        Stack({ alignContent: Alignment.BottomStart }) {
+          Text('!').fontSize(16).fontWeight(FontWeight.Bold).fontColor('#FFFFFF').textAlign(TextAlign.Center)
+            .width(24).height(24).backgroundColor('#A62B40').borderRadius(12)
+            .accessibilityText(this.mobile('videoUploadFailed'))
+        }.width('100%').height('100%').padding(8).hitTestBehavior(HitTestMode.None)
+      }
+    }.width(212).height(164).borderRadius(12).clip(true).backgroundColor(this.bubble()).alignSelf(ItemAlign.End)
+  }
+
   @Builder private messageBubble(row: Message) {
     Column({ space: 6 }) {
       if (row.senderId !== this.userId) {
         Text(row.senderId.slice(0, 12)).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.accentText())
       }
+      if (row.type === 'video' && this.conversation?.state !== 'local_only' && !row.deleted &&
+          !row.contentUnavailable && !row.forwardUnavailable && Rules.forwardPath(row).length > 0) {
+        Stack({ alignContent: Alignment.Center }) {
+          if (this.chatVideoFrames[row.id]) {
+            Image(fileUri.getUriFromPath(this.chatVideoFrames[row.id])).width('100%').height('100%').objectFit(ImageFit.Cover)
+          }
+          Button('▶').type(ButtonType.Circle).width(44).height(44).fontColor('#142520').backgroundColor('#FFFFFF')
+            .accessibilityText(this.t('openAttachment')).onClick(() => this.run(async () => this.openAttachment(row)))
+        }.width(212).height(164).borderRadius(12).clip(true).backgroundColor(this.bubble())
+          .onVisibleAreaChange([0.2], (visible: boolean, ratio: number) => {
+            if (visible && ratio >= 0.2) { this.loadChatVideoFrame(row); }
+          })
+      }
+      if (row.type === 'audio' && this.conversation?.state !== 'local_only' && !row.deleted &&
+          !row.contentUnavailable && !row.forwardUnavailable && Rules.forwardPath(row).length > 0) {
+        Row({ space: 8 }) {
+          Button('▶').type(ButtonType.Circle).width(44).height(44).fontColor('#142520').backgroundColor('#FFFFFF')
+            .accessibilityText(this.t('openAttachment')).onClick(() => this.run(async () => this.openAttachment(row)))
+          Text(this.audioDurations[Rules.forwardPath(row)] ? this.secondsLabel(this.audioDurations[Rules.forwardPath(row)]) : '—:——')
+            .fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.secondaryText())
+        }.onVisibleAreaChange([0.25], (visible: boolean, ratio: number) => {
+          if (visible && ratio >= 0.25) { this.loadChatAudioDuration(row); }
+        })
+      } else {
       Text((row.contentUnavailable || row.forwardUnavailable) ? this.t('contentUnavailable') :
         (row.deleted ? this.t('retracted') : (row.type === 'forward' && row.state === 'pending' ? this.t('forwardPending') : row.text)))
         .fontSize(JobsIMTypeSize.RowTitle * this.fontScale)
         .fontColor(this.foreground())
         .copyOption(CopyOptions.LocalDevice)
+      }
       Row({ space: 5 }) {
         Text(this.messageTime(row.createdAt)).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.secondaryText())
         if (this.isSentMessage(row)) {
@@ -3100,7 +4407,7 @@ struct Index {
       Flex({ wrap: FlexWrap.Wrap }) {
         ForEach(this.emojiTab === 'recent' ? this.recentEmoji : this.emojiChoices, (emoji: string) => {
           Button(emoji).type(ButtonType.Normal).width(48).height(44).fontSize(22).backgroundColor(this.panel())
-            .onClick(() => this.run(async () => this.insertEmoji(emoji)))
+            .onClick(() => { this.insertEmoji(emoji).catch(() => {}); })
         }, (emoji: string) => emoji)
       }
     }.width('100%').padding(10).backgroundColor(this.panel()).borderRadius(12)
@@ -3112,26 +4419,93 @@ struct Index {
       Column({ space: 16 }) {
         Text(this.mobile(this.recallTarget?.type === 'audio' ? 'recallVoice' : 'recallMessage'))
           .fontSize(JobsIMTypeSize.SectionTitle * this.fontScale).fontWeight(FontWeight.Medium).fontColor(this.foreground())
-        Text(this.mobile('remaining') + ' ' + this.secondsLabel(this.recallSeconds))
-          .fontSize(JobsIMTypeSize.Control * this.fontScale).fontColor(this.secondaryText())
-        Row({ space: 10 }) {
-          Button(this.t('cancel')).layoutWeight(1).height(48).backgroundColor(this.bubble()).fontColor(this.foreground())
-            .onClick(() => this.closeRecall())
-          Button(this.t('retract')).layoutWeight(1).height(48).backgroundColor('#A62B40').fontColor('#FFFFFF')
-            .enabled(this.recallSeconds > 0).onClick(() => {
-              const row = this.recallTarget;
-              this.closeRecall();
-              if (row) { this.run(async () => this.messageAction(row, 'retract')); }
-            })
-        }.width('100%')
+        Button(this.t('retract') + ' · ' + this.secondsLabel(this.recallSeconds))
+          .type(ButtonType.Normal).width('100%').height(48)
+          .backgroundColor(this.recallSeconds > 0 ? '#A62B40' : this.bubble())
+          .fontColor(this.recallSeconds > 0 ? '#FFFFFF' : this.secondaryText())
+          .enabled(this.recallSeconds > 0).onClick(() => {
+            const row = this.recallTarget;
+            if (!row || !this.isSentMessage(row) || this.conversation?.id !== row.conversationId ||
+                this.recallRemaining(row) === 0) { return; }
+            this.closeRecall();
+            this.run(async () => this.messageAction(row, 'retract'));
+          })
+        Button(this.t('cancel')).type(ButtonType.Normal).width('100%').height(48)
+          .backgroundColor(Color.Transparent).fontColor(this.foreground())
+          .onClick(() => this.closeRecall())
       }.padding(20).width('86%').constraintSize({ maxWidth: 480 }).backgroundColor(this.panel()).borderRadius(20)
     }.width('100%').height('100%')
   }
 
+  private setChatTools(open: boolean): void {
+    if (this.chatTools === open) { return; }
+    if (open) {
+      this.emojiTab = '';
+      this.getUIContext().getFocusController().clearFocus();
+    }
+    this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut }, () => { this.chatTools = open; });
+  }
+
+  private preserveChatTail(): void {
+    if (!this.followChatTail || this.chatTailTimer >= 0) { return; }
+    const conversation = this.conversation?.id;
+    this.chatTailTimer = setTimeout(() => {
+      this.chatTailTimer = -1;
+      if (this.followChatTail && this.page === 'chats' && this.conversation?.id === conversation) {
+        this.chatTimelineScroller.scrollEdge(Edge.Bottom);
+      }
+    }, 0);
+  }
+
+  private showsChatMentions(): boolean {
+    return this.conversation?.kind === 'group' && this.mentionsSupported && this.editId.length === 0;
+  }
+
+  private chatToolsHeight(): number {
+    return this.showsChatMentions() || this.canVideoCall() ? 112 : 60;
+  }
+
+  @Builder private chatTool(label: string, enabled: boolean, action: () => void) {
+    Button(label).type(ButtonType.Normal).height(48).layoutWeight(1).borderRadius(10)
+      .fontSize(JobsIMTypeSize.Control * this.fontScale).labelStyle({ maxLines: 2 })
+      .backgroundColor(this.bubble()).fontColor(this.accentText()).enabled(enabled).onClick(action)
+  }
+
+  @Builder private chatToolPanel() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      Column({ space: 4 }) {
+        Row({ space: 6 }) {
+          this.chatTool(this.t('attachment'), true, () => { this.setChatTools(false); this.run(async () => this.attach()); })
+          this.chatTool(this.mobile('albumVideo'), !this.chatVideoActiveId, () => {
+            this.setChatTools(false);
+            this.chooseChatVideo();
+          })
+          this.chatTool(this.mobile('locate'), true, () => {
+            this.setChatTools(false);
+            this.run(async () => this.shareChatLocation());
+          })
+        }.width('100%')
+        if (this.showsChatMentions() || this.canVideoCall()) {
+          Row({ space: 6 }) {
+            if (this.showsChatMentions()) {
+              this.chatTool(this.t('mentions'), true, () => this.run(async () => this.selectMentions()))
+            }
+            if (this.canVideoCall()) {
+              this.chatTool(this.videoTitle(), true, () => this.startVideoCall())
+            }
+          }.width('100%')
+        }
+      }.width('100%').height(this.chatToolsHeight()).padding({ top: 6, bottom: 6, left: 12, right: 12 })
+        .backgroundColor(this.panel()).position({ x: 0, y: 0 })
+        .translate({ y: this.chatTools ? 0 : this.chatToolsHeight() })
+    }.width('100%').height(this.chatTools ? this.chatToolsHeight() : 0).clip(true)
+      .accessibilityLevel(this.chatTools ? 'auto' : 'no-hide-descendants')
+      .hitTestBehavior(this.chatTools ? HitTestMode.Default : HitTestMode.None)
+  }
+
   @Builder private conversationView() {
-    Column({ space: 12 }) {
-      Column({ space: 12 }) {
-        Row({ space: 10 }) {
+    Column() {
+      Row({ space: 10 }) {
           this.action('back', () => this.leaveChat())
           Column({ space: 2 }) {
             Text(this.conversation?.title ?? '').fontSize(JobsIMTypeSize.PageTitle * this.fontScale)
@@ -3143,21 +4517,22 @@ struct Index {
             }
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           this.action('refresh', () => this.run(async () => this.reload()))
-        }.width('100%')
+      }.width('100%').padding({ left: 12, right: 12, top: 6, bottom: 6 }).backgroundColor(this.panel())
+      Scroll(this.chatTimelineScroller) {
+      Column({ space: 12 }) {
         if (this.conversation) { this.action('report', () => { this.reportType = 'conversation'; this.reportTarget = this.conversation?.id ?? ''; this.reportReason = ''; this.page = 'reports'; }) }
         if (this.conversation?.kind === 'group') { this.action('groupSettings', () => this.run(async () => this.groupSettings())) }
         if (this.conversation?.kind === 'group' && this.announcementsSupported) { this.action('announcement', () => this.run(async () => this.showAnnouncement())) }
         Button(this.m('title')).height(48).enabled(!this.busy).onClick(()=>this.openMigration())
         this.action('searchMessages', () => this.run(async () => this.showLookup('search', true)))
         if (this.lookupFocusId.length > 0) { this.action('showConversation', () => this.lookupFocusId = '') }
-        if (this.conversation && !Rules.writable(this.conversation)) { Text(this.t('readOnly')).fontColor(this.foreground()) }
         TextInput({ placeholder: this.t('search'), text: this.query }).jobsInputStyle(this.fontScale, this.fieldColors()).onChange((value: string) => this.query = value)
         if (this.historyMore) { this.action('loadHistory', () => this.run(async () => this.loadRemainingHistory())) }
         if (this.selfSupported) { this.selfButton('title', () => this.run(async () => this.openSelfState())); if (this.conversation?.state !== 'local_only') { this.selfButton('observe', () => this.run(async () => this.observeDisplayed())) } }
         ForEach(this.rows.filter((row: Message) => this.lookupFocusId.length > 0 ? row.id === this.lookupFocusId : this.query.length === 0 || row.text.includes(this.query)), (row: Message) => {
           Column({ space: 8 }) {
             this.messageBubble(row)
-            if (!(row.contentUnavailable || row.forwardUnavailable) && row.type !== 'text') {
+            if (!(row.contentUnavailable || row.forwardUnavailable) && row.type !== 'text' && row.type !== 'video' && row.type !== 'audio') {
               Text(this.t('attachment') + ' · ' + row.type).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.secondaryText())
               if (this.conversation?.state !== 'local_only' && !row.deleted && Rules.forwardPath(row).length > 0) { this.action('openAttachment', () => this.run(async () => this.openAttachment(row))) }
             }
@@ -3170,21 +4545,26 @@ struct Index {
             if (this.conversation?.state !== 'local_only' && !row.deleted && !(row.contentUnavailable || row.forwardUnavailable) && row.state !== 'pending' && row.state !== 'frozen' && this.forwardingSupported) { this.action('forward', () => this.run(async () => this.selectForward(row))) }
             if (row.forwarded) { Text(this.t('forwarded')).fontColor(this.foreground()) }
             if (row.forwardUnavailable && !row.deleted && row.senderId === this.userId) { this.action('retract', () => this.confirmRecall(row)) }
-            if (row.state === 'pending') { this.action('retry', () => this.run(async () => this.submit(row))) }
+            if (row.state === 'pending' && !this.sendingMessageIDs.includes(row.clientMsgId)) {
+              Button(this.mobile('resendMessage')).type(ButtonType.Normal).height(48)
+                .backgroundColor(Color.Transparent).fontColor(this.dark ? '#FF8995' : '#A52C40')
+                .onClick(() => this.run(async () => this.submit(row)))
+            }
             if ((row.state === 'pending' || row.state === 'frozen')) {
               if (row.state === 'frozen') { Text(this.t('admissionChanged')).fontColor(this.foreground()) }
               this.action('checkResult', () => this.run(async () => this.reconcileMessage(row)))
             }
           }.padding({ top: 8, bottom: 8 }).alignItems(row.senderId === this.userId ? HorizontalAlign.End : HorizontalAlign.Start).width('100%').onVisibleAreaChange([0.5], (visible: boolean, ratio: number) => this.observeVisibility(row, visible, ratio))
         }, (row: Message) => row.id)
-      }.width('100%').constraintSize({ minHeight: this.rows.length === 0 ? 236 : 0 })
-        .onClick(() => { this.emojiTab = ''; })
+        ForEach(this.chatVideoMarks, (mark: ChatVideoMark) => { this.uploadVideoBubble(mark); }, (mark: ChatVideoMark) => mark.id)
+      }.width('100%').padding(12).onAreaChange(() => this.preserveChatTail())
+        .onClick(() => { this.emojiTab = ''; this.setChatTools(false); })
+      }.width('100%').layoutWeight(1).align(Alignment.Top)
+        .onAreaChange(() => this.preserveChatTail())
+        .onScrollStop(() => { this.followChatTail = this.chatTimelineScroller.isAtEnd(); })
       if (this.editId.length > 0) { Row() { Text(this.t('edit') + ' · ' + this.editId.slice(0, 8)).fontColor(this.foreground()); this.action('cancel', () => { this.editId = ''; this.editVersion = ''; this.persistDraft(); }) } }
       if (this.replyId.length > 0) { Text(this.t('reply') + ' · ' + this.replyId.slice(0, 8)).fontColor(this.foreground()).onClick(() => { this.replyId = ''; this.persistDraft(); }) }
       if (this.conversation && Rules.writable(this.conversation)) {
-      if (this.conversation.kind === 'group' && this.mentionsSupported && this.editId.length === 0) {
-        this.action('mentions', () => this.run(async () => this.selectMentions()))
-      }
       if (this.mentionAll || this.mentionedUserIds.length > 0) { Row({ space: 8 }) { Text(this.mentionAll ? this.t('mentionAll') : this.t('mentions') + ' · ' + String(this.mentionedUserIds.length)).fontColor(this.foreground()); this.action('mentionClear', () => { this.mentionedUserIds = []; this.mentionAll = false; this.persistDraft(); }) } }
       if (this.voiceSeconds >= 0) {
         Row({ space: 8 }) {
@@ -3194,29 +4574,45 @@ struct Index {
           }, (sample: number, index: number) => index.toString() + ':' + sample.toString())
         }.height(44).padding(8).backgroundColor(this.panel()).accessibilityText(this.mobile('recording'))
       }
-      if (this.voiceMode) {
-        Button(this.mobile('hold')).height(56).width('100%').enabled(!this.busy)
-          .gesture(LongPressGesture({ duration: 300 })
-            .onAction(() => { this.beginVoice(); })
-            .onActionEnd(() => this.resetVoice(true))
-            .onActionCancel(() => this.resetVoice(false)))
-      } else {
-        TextInput({ placeholder: this.t('message'), text: this.draft }).jobsInputStyle(this.fontScale, this.fieldColors())
-          .height(56).onFocus(() => { this.emojiTab = ''; }).onChange((value: string) => this.updateDraft(value))
-      }
-      Flex({ wrap: FlexWrap.Wrap }) {
-        Button(this.voiceMode ? '⌨' : '🎙').height(48).accessibilityText(this.mobile(this.voiceMode ? 'message' : 'hold'))
-          .enabled(!this.editId).onClick(() => { this.emojiTab = ''; this.resetVoice(false); this.voiceMode = !this.voiceMode; })
-        Button('☺').height(48).accessibilityText(this.mobile('emoji')).onClick(() => {
-          this.resetVoice(false); this.voiceMode = false;
-          this.run(async () => this.toggleEmoji());
+      Row({ space: 6 }) {
+        Button(this.voiceMode ? '⌨' : '🎙').type(ButtonType.Normal).width(44).height(48)
+          .accessibilityText(this.mobile(this.voiceMode ? 'message' : 'hold'))
+          .enabled(!this.editId).onClick(() => {
+            this.emojiTab = '';
+            this.setChatTools(false);
+            this.resetVoice(false);
+            this.voiceMode = !this.voiceMode;
+          })
+        if (this.voiceMode) {
+          Button(this.mobile('hold')).height(48).layoutWeight(1).enabled(!this.busy)
+            .gesture(LongPressGesture({ duration: 300 })
+              .onAction(() => { this.beginVoice(); })
+              .onActionEnd(() => this.resetVoice(true))
+              .onActionCancel(() => this.resetVoice(false)))
+        } else {
+          TextInput({ placeholder: this.t('message'), text: this.draft }).jobsInputStyle(this.fontScale, this.fieldColors())
+            .height(48).layoutWeight(1).onFocus(() => { this.emojiTab = ''; this.setChatTools(false); })
+            .onChange((value: string) => this.updateDraft(value))
+        }
+        Button('☺').type(ButtonType.Normal).width(44).height(48).accessibilityText(this.mobile('emoji')).onClick(() => {
+          this.setChatTools(false);
+          this.resetVoice(false);
+          this.voiceMode = false;
+          this.toggleEmoji().catch(() => {});
         })
-        this.action('attachment', () => { this.emojiTab = ''; this.run(async () => this.attach()); })
-        this.action('send', () => { this.emojiTab = ''; this.run(async () => this.send()); }, true)
-      }
+        if (!this.voiceMode && this.draft.trim().length > 0) {
+          Button(this.t('send')).type(ButtonType.Normal).height(48).borderRadius(12)
+            .fontColor('#FFFFFF').backgroundColor('#287C66').enabled(!this.sendingText)
+            .onClick(() => this.submitComposerText())
+        } else {
+          Button('+').type(ButtonType.Normal).width(44).height(48).fontSize(24).accessibilityText(this.t('attachment'))
+            .onClick(() => this.setChatTools(!this.chatTools))
+        }
+      }.width('100%').padding({ left: 12, right: 12, top: 8, bottom: 8 }).backgroundColor(this.panel())
+      this.chatToolPanel()
       if (this.emojiTab) { this.emojiPanel() }
       }
-    }.padding(20).width('100%')
+    }.width('100%').height('100%')
   }
   @Builder private mentionsView() {
     Column({ space: 12 }) {
@@ -3346,6 +4742,59 @@ struct Index {
       }, (item: SelfOperationItem) => item.id)
     }.padding(20).width('100%')
   }
+  private videoTitle(): string {
+    if (this.language === 'zh-Hant') { return '視訊通話'; }
+    if (this.language.startsWith('zh')) { return '视频通话'; }
+    return 'Video call';
+  }
+
+  private showsChatConnectionRetry(): boolean {
+    return this.page === 'chats' && !!this.conversation && this.connectionFailed;
+  }
+
+  private async refreshMessageBadge(): Promise<void> {
+    const identity = this.syncIdentity();
+    const generation = ++this.badgeGeneration;
+    const count = await this.syncData.messageBadge(identity);
+    if (generation === this.badgeGeneration && identity.namespace === this.namespace()) { this.messageBadge = count; }
+  }
+  private async acknowledgeMessageBadge(): Promise<void> {
+    this.messageMenuOpen = false;
+    const identity = this.syncIdentity();
+    await this.syncData.acknowledgeMessageBadge(identity);
+    if (identity.namespace === this.namespace()) { await this.refreshMessageBadge(); }
+  }
+  private showMessageMenu(): void {
+    if (!this.userId || this.messageMenuOpen) { return; }
+    vibrator.startVibration({ type: 'time', duration: 25 }, { usage: 'touch' }).catch(() => {});
+    playTabTick(getContext(this) as common.UIAbilityContext).catch(() => {});
+    this.messageMenuOpen = true;
+  }
+  private selectHomePage(page: string): void {
+    this.clearContactVerification();
+    this.leaveChat();
+    this.page = page;
+    if (page === 'contacts') { this.refreshContactDirectory(); }
+  }
+  @Builder private messageMenu() {
+    Button(this.mobile('allRead')).type(ButtonType.Normal).height(48).borderRadius(12)
+      .fontColor(this.foreground()).backgroundColor(this.panel())
+      .onClick(() => this.acknowledgeMessageBadge().catch(() => {}))
+  }
+  @Builder private homeTabContent(page: string, count: number) {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Text(page === 'chats' ? this.mobile('messagesTab') : this.t(page)).height(56).width('100%').textAlign(TextAlign.Center)
+        .fontColor(this.page === page ? this.accentText() : this.secondaryText())
+        .fontSize(JobsIMTypeSize.Control * this.fontScale)
+      if (count > 0) {
+        Text(String(count)).height(20).constraintSize({ minWidth: 20 }).padding({ left: 5, right: 5 })
+          .textAlign(TextAlign.Center).fontSize(12).fontWeight(FontWeight.Bold)
+          .fontColor(Color.White).backgroundColor('#B42330').borderRadius(10).margin({ right: 5, top: 2 })
+      }
+    }.width('100%').height(56).borderRadius(12)
+      .backgroundColor(this.page === page ? this.bubble() : this.surface())
+  }
+
   build() {
     Stack() {
     Column() {
@@ -3358,9 +4807,9 @@ struct Index {
             this.action('edit', () => { this.editingConversations = true; })
           }
         }
-        if (this.page === 'friends') { this.action('back', () => { this.page = 'contacts'; }) }
+        if (this.page === 'friends' || this.page === 'requests') { this.action('back', () => { this.page = 'contacts'; }) }
         if (this.page === 'profile' || this.page === 'profileQR') { this.action('back', () => { this.page = 'settings'; }) }
-        Text(this.page === 'friends' ? this.mobile('friends') : this.page === 'profileQR' ? this.mobile('myQR') :
+        Text(this.page === 'requests' ? this.mobile('newFriends') : this.page === 'friends' ? this.mobile('friends') : this.page === 'profileQR' ? this.mobile('myQR') :
           this.page === 'profile' ? (this.me?.displayName ?? this.username) : 'JobsIM')
           .fontSize(JobsIMTypeSize.SectionTitle * this.fontScale)
           .fontWeight(FontWeight.Bold)
@@ -3391,10 +4840,20 @@ struct Index {
       .borderWidth({ bottom: this.page === 'friends' ? 0 : 1 })
       .borderColor(this.separator())
       if (this.busy) { LoadingProgress().width(28).height(28).color('#287C66') }
-      if (this.offline) { Text(this.t('offline')).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.secondaryText()).padding({ left: 20, right: 20, top: 8, bottom: 8 }).width('100%').backgroundColor(this.bubble()) }
-      if (this.info.length > 0) { Text(this.info).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.foreground()).padding(8).width('100%') }
+      if (this.showsChatConnectionRetry()) {
+        Button(this.mobile('chatConnectionRetry')).type(ButtonType.Normal).width('100%').constraintSize({ minHeight: 48 })
+          .fontSize(JobsIMTypeSize.Control * this.fontScale).fontColor(this.accentText()).backgroundColor(this.bubble())
+          .labelStyle({ maxLines: 2 })
+          .enabled(!this.busy).onClick(() => this.run(async () => this.reload()))
+      } else if (!this.authVisible()) {
+        if (this.offline) { Text(this.t('offline')).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.secondaryText()).padding({ left: 20, right: 20, top: 8, bottom: 8 }).width('100%').backgroundColor(this.bubble()) }
+        if (this.info.length > 0) { Text(this.info).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.foreground()).padding(8).width('100%') }
+      }
       Stack() {
-        if (this.page === 'chats' && this.conversation) { ChatPattern({ dark: this.dark }) }
+        if (this.page === 'chats' && this.conversation) {
+          ChatPattern({ dark: this.dark })
+          this.conversationView()
+        } else {
         Scroll() { Column() {
         if (this.page === 'connect') { this.connectionForm() }
         else if (this.page === 'settings') { this.settings() }
@@ -3404,7 +4863,7 @@ struct Index {
         else if (this.page === 'groupTools') { this.groupToolsPage() }
         else if (this.page === 'migration') { this.migrationPage() }
         else if(this.page==='receipts'){this.receiptPage()}
-        else if (this.userId.length === 0) { this.authentication() }
+        else if (this.authVisible()) { this.authentication() }
         else if (this.page === 'sessions') { this.sessionsView() }
         else if (this.page === 'reports') { this.reportsView() }
         else if (this.page === 'profile') { this.ownProfileView() }
@@ -3415,33 +4874,47 @@ struct Index {
         else if (this.page === 'mentions') { this.mentionsView() }
         else if (this.page === 'announcement') { this.announcementView() }
         else if (this.page === 'self') { this.selfPage() }
-        else if (this.conversation) { this.conversationView() }
         else if (this.page === 'contacts') { this.contacts() }
+        else if (this.page === 'groupConversations') { this.groupConversations() }
+        else if (this.page === 'requests') { this.requestInbox() }
+        else if (this.page === 'friendVerification' || this.page === 'friendReview') { this.contactVerification() }
         else if (this.page === 'friends') { this.addFriendsView() }
         else if (this.page === 'new') { this.createForm() }
         else { this.chats() }
         }.width('100%') }.height('100%').width('100%').align(Alignment.Top)
+          .scrollBar(this.page === 'settings' ? BarState.Off : BarState.Auto)
+          .enableScrollInteraction(!this.verificationDragging)
+        }
       }.layoutWeight(1).width('100%')
+      if (!this.addAccountFamily) {
       Row({ space: 4 }) {
-        ForEach(['chats', 'contacts', 'settings'], (page: string) => {
-          Button(this.t(page))
-            .layoutWeight(1)
-            .height(56)
-            .type(ButtonType.Normal)
-            .borderRadius(12)
-            .fontSize(JobsIMTypeSize.Control * this.fontScale)
-            .fontWeight(this.page === page ? FontWeight.Medium : FontWeight.Regular)
-            .backgroundColor(this.page === page ? this.bubble() : this.surface())
-            .fontColor(this.page === page ? this.accentText() : this.secondaryText())
-            .onClick(() => { this.leaveChat(); this.page = page; })
+        ForEach(['contacts', 'chats', 'settings'], (page: string) => {
+          if (page === 'chats') {
+            Button() { this.homeTabContent(page, this.messageBadge) }.type(ButtonType.Normal)
+              .padding(0).height(56).layoutWeight(1).backgroundColor(this.surface())
+              .accessibilityText(this.mobile('messagesTab') + ' ' + this.messageBadge)
+              .onClick(() => { if (!this.messageMenuOpen) { this.selectHomePage(page); } })
+              .gesture(LongPressGesture({ repeat: false, duration: 450 }).onAction(() => this.showMessageMenu()))
+              .bindPopup(this.messageMenuOpen, { builder: this.messageMenu, placement: Placement.Top, enableArrow: true,
+                onStateChange: (event) => { this.messageMenuOpen = event.isVisible; } })
+          } else {
+            Button() { this.homeTabContent(page, page === 'contacts' ? this.pendingApplicantCount() : 0) }
+              .type(ButtonType.Normal).padding(0).height(56).layoutWeight(1).backgroundColor(this.surface())
+              .accessibilityText(this.t(page) + (page === 'contacts' && this.pendingApplicantCount() > 0 ? ' ' + this.pendingApplicantCount() : ''))
+              .onClick(() => this.selectHomePage(page))
+          }
         })
       }
       .width('100%')
       .padding({ top: 6, left: 12, right: 12 })
       .borderWidth({ top: 1 })
       .borderColor(this.separator())
+      }
     }.height('100%').width('100%').backgroundColor(this.surface()).padding({ top: 24, bottom: 16 })
     if (this.recallTarget) { this.recallConfirmation() }
+    if (this.videoCall) {
+      VideoCall({ bridge: this.videoCall, titleText: this.videoTitle(), closeText: this.t('back'), errorText: this.t('featureUnavailable') })
+    }
     }.width('100%').height('100%')
   }
 }

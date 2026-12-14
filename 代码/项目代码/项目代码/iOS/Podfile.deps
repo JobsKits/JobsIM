@@ -1,8 +1,9 @@
 pod 'BRPickerViewSwift',        :path => File.join(JOBS_PODS_PATH, 'BRPickerViewSwift@Pods')
 pod 'JobsAvatarHistory',        :path => File.join(JOBS_PODS_PATH, 'JobsAvatarHistory@Pods')
+pod 'JobsAvatarInitials',       :path => File.join(JOBS_PODS_PATH, 'JobsAvatarInitials@Pods'), :testspecs => ['Stability']
 pod 'JobsCountdownButton',      :path => File.join(JOBS_PODS_PATH, 'JobsCountdownButton@Pods')
 pod 'JobsPhotoSourceSheet',     :path => File.join(JOBS_PODS_PATH, 'JobsPhotoSourceSheet@Pods')
-pod 'JobsContactIndex',         :path => File.join(JOBS_PODS_PATH, 'JobsContactIndex@Pods')
+pod 'JobsMediaGrid',            :path => File.join(JOBS_PODS_PATH, 'JobsMediaGrid@Pods'), :testspecs => ['Stability']
 pod 'JobsVoicePlayback',        :path => File.join(JOBS_PODS_PATH, 'JobsVoicePlayback@Pods')
 pod 'JobsByPhotosUI',           :path => File.join(JOBS_PODS_PATH, 'JobsByPhotosUI@Pods')
 pod 'JobsByQuartzCore',         :path => File.join(JOBS_PODS_PATH, 'JobsByQuartzCore@Pods')
@@ -36,7 +37,6 @@ pod 'JobsIMStorage',            :path => 'JobsByPods/JobsIMStorage'
 pod 'JobsIMTransport',          :path => 'JobsByPods/JobsIMTransport'
 pod 'JXSegmentedView',          '1.4.1'
 pod 'FSPopoverView',            '3.1.6'
-pod 'AFNetworking',             :path => 'Vendor/AFNetworking-4.0.1'
 pod 'Alamofire',                :path => 'Vendor/Alamofire-5.12.2'
 pod 'BMPlayer',                 :path => 'Vendor/BMPlayer-1.3.2'
 pod 'CocoaLumberjack',          :path => 'Vendor/CocoaLumberjack-3.10.0'
@@ -56,5 +56,4 @@ pod 'SVGKit',                   :path => 'Vendor/SVGKit-3.0.0'
 pod 'SkeletonView',             :path => 'Vendor/SkeletonView-1.30.4'
 pod 'SnapKit',                  :path => 'Vendor/SnapKit-5.0.1'
 pod 'SwiftMessages',            :path => 'Vendor/SwiftMessages-10.0.2'
-pod 'YTKNetwork',               :path => 'Vendor/YTKNetwork-3.0.6'
 pod 'lottie-ios',               :path => 'Vendor/lottie-ios-4.6.1'

@@ -5,10 +5,10 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
-import Foundation
 import CryptoKit
-import JobsIMCore
-import JobsSwiftDSL
+import Foundation
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMRememberedLoginStore {
@@ -20,7 +20,8 @@ final class IMRememberedLoginStore {
         let userID: String?
     }
 
-    private struct Username: Codable, Equatable {
+    private struct Username: Codable,
+                             Equatable {
         let value: String
         let userID: String?
     }
@@ -35,7 +36,8 @@ final class IMRememberedLoginStore {
             var names = history ?? []
             let remembered = ([selected] + candidates.keys.sorted()).compactMap { candidates[$0] }
             for candidate in remembered where !names.contains(where: { $0.value == candidate.username }) {
-                names.append(Username(value: candidate.username, userID: candidate.userID))
+                names.append(Username(value: candidate.username,
+                                      userID: candidate.userID))
             }
             return names
         }
@@ -65,7 +67,10 @@ final class IMRememberedLoginStore {
         return names
     }
 
-    func recordSuccessfulLogin(_ user: IMJSON, for profile: String) throws {
+    func recordSuccessfulLogin(
+        _ user: IMJSON,
+        for profile: String
+    ) throws {
         let session = IMSession.shared
         let name = user["username"].text
         let userID = user["id"].text
@@ -74,16 +79,22 @@ final class IMRememberedLoginStore {
               session.user["id"].text == userID, session.user["username"].text == name else {
             throw IMSession.SessionError.noInstance
         }
-        let username = Username(value: name, userID: userID)
-        var record = try read(profile) ?? Record(selected: "", candidates: [:])
+        let username = Username(value: name,
+                                userID: userID)
+        var record = try read(profile) ?? Record(selected: "",
+                                                 candidates: [:])
         guard record.history?.first != username else {
             return
         }
         record.rememberUsername(username)
-        try write(record, profile: profile)
+        try write(record,
+                  profile: profile)
     }
 
-    func restore(for profile: String, username: String? = nil) throws -> Candidate? {
+    func restore(
+        for profile: String,
+        username: String? = nil
+    ) throws -> Candidate? {
         guard !profile.isEmpty, IMSession.shared.profile == profile,
               !IMSession.shared.demo, let record = try read(profile) else {
             return nil
@@ -92,13 +103,16 @@ final class IMRememberedLoginStore {
         return record.candidates[name]
     }
 
-    func persistAfterVerifiedAuthentication(for profile: String,
-                                            username: String,
-                                            password: String,
-                                            enabled: Bool) throws {
+    func persistAfterVerifiedAuthentication(
+        for profile: String,
+        username: String,
+        password: String,
+        enabled: Bool
+    ) throws {
         let name = normalize(username)
         guard enabled else {
-            try forget(for: profile, username: name)
+            try forget(for: profile,
+                       username: name)
             return
         }
         let session = IMSession.shared
@@ -108,15 +122,23 @@ final class IMRememberedLoginStore {
               !password.isEmpty, password.utf8.count <= 4096 else {
             throw IMSession.SessionError.noInstance
         }
-        var record = try read(profile) ?? Record(selected: name, candidates: [:])
+        var record = try read(profile) ?? Record(selected: name,
+                                                 candidates: [:])
         record.selected = name
-        record.candidates[name] = Candidate(username: name, password: password, userID: pair.userID)
-        record.rememberUsername(Username(value: name, userID: pair.userID))
+        record.candidates[name] = Candidate(username: name,
+                                            password: password,
+                                            userID: pair.userID)
+        record.rememberUsername(Username(value: name,
+                                         userID: pair.userID))
         // 用户明确勾选的密码和账户索引一并存入本机解锁后可读的Keychain。
-        try write(record, profile: profile)
+        try write(record,
+                  profile: profile)
     }
 
-    func forget(for profile: String, username: String? = nil) throws {
+    func forget(
+        for profile: String,
+        username: String? = nil
+    ) throws {
         guard !profile.isEmpty else {
             return
         }
@@ -133,10 +155,16 @@ final class IMRememberedLoginStore {
         if record.selected == name {
             record.selected = record.candidates.keys.sorted().first ?? ""
         }
-        try write(record, profile: profile)
+        try write(record,
+                  profile: profile)
     }
 
-    func forget(for profile: String, userID: String, legacyUsername: String, eraseHistory: Bool = false) throws {
+    func forget(
+        for profile: String,
+        userID: String,
+        legacyUsername: String,
+        eraseHistory: Bool = false
+    ) throws {
         guard !profile.isEmpty, UUID(uuidString: userID) != nil else {
             throw IMSession.SessionError.invalidInstance
         }
@@ -163,7 +191,8 @@ final class IMRememberedLoginStore {
         if record.candidates[record.selected] == nil {
             record.selected = record.candidates.keys.sorted().first ?? ""
         }
-        try write(record, profile: profile)
+        try write(record,
+                  profile: profile)
     }
 
     private func normalize(_ value: String) -> String {
@@ -172,7 +201,8 @@ final class IMRememberedLoginStore {
 
     private func digest(_ value: String) -> String {
         return SHA256.hash(data: Data(value.utf8)).map {
-            String(format: "%02x", $0)
+            String(format: "%02x",
+                   $0)
         }.joined()
     }
 
@@ -207,10 +237,12 @@ final class IMRememberedLoginStore {
             installation = existing
         } else {
             installation = UUID().uuidString
-            defaults.set(installation, forKey: Self.installationKey)
+            defaults.set(installation,
+                         forKey: Self.installationKey)
         }
         let identity = [origin, scope.epoch, installation].joined(separator: "\u{0}")
-        return ActiveKeys(primary: "remembered-login-v3:" + digest(identity), prior: prior)
+        return ActiveKeys(primary: "remembered-login-v3:" + digest(identity),
+                          prior: prior)
     }
 
     private func read(_ profile: String) throws -> Record? {
@@ -235,13 +267,16 @@ final class IMRememberedLoginStore {
             }
         }
         if let result, !keys.prior.isEmpty {
-            try writeKey(result, key: keys.primary)
+            try writeKey(result,
+                         key: keys.primary)
             for previous in keys.prior {
-                try IMKeychain.write(nil, key: previous)
+                try IMKeychain.write(nil,
+                                     key: previous)
                 usernameCache.removeValue(forKey: previous)
             }
         }
-        UserDefaults.standard.set(keys.primary, forKey: profileLink(profile))
+        UserDefaults.standard.set(keys.primary,
+                                  forKey: profileLink(profile))
         return result
     }
 
@@ -249,25 +284,37 @@ final class IMRememberedLoginStore {
         guard let value = try IMKeychain.readValidated(key) else {
             return nil
         }
-        return try JSONDecoder.make().decode(Record.self, from: Data(value.utf8))
+        return try JSONDecoder.make().decode(Record.self,
+                                             from: Data(value.utf8))
     }
 
-    private func write(_ record: Record, profile: String) throws {
+    private func write(
+        _ record: Record,
+        profile: String
+    ) throws {
         guard let keys = activeKeys(for: profile) else {
             throw IMSession.SessionError.noInstance
         }
-        try writeKey(record, key: keys.primary)
-        UserDefaults.standard.set(keys.primary, forKey: profileLink(profile))
+        try writeKey(record,
+                     key: keys.primary)
+        UserDefaults.standard.set(keys.primary,
+                                  forKey: profileLink(profile))
     }
 
-    private func writeKey(_ record: Record, key: String) throws {
+    private func writeKey(
+        _ record: Record,
+        key: String
+    ) throws {
         if record.usernames.isEmpty, record.candidates.isEmpty {
-            try IMKeychain.write(nil, key: key)
+            try IMKeychain.write(nil,
+                                 key: key)
             usernameCache.removeValue(forKey: key)
             return
         }
         let bytes = try JSONEncoder.make().encode(record)
-        try IMKeychain.write(String(decoding: bytes, as: UTF8.self), key: key)
+        try IMKeychain.write(String(decoding: bytes,
+                                    as: UTF8.self),
+                             key: key)
         usernameCache[key] = record.usernames.map(\.value)
     }
 
@@ -282,7 +329,8 @@ final class IMRememberedLoginStore {
             keys.append(saved)
         }
         for key in Set(keys) {
-            try IMKeychain.write(nil, key: key)
+            try IMKeychain.write(nil,
+                                 key: key)
             usernameCache.removeValue(forKey: key)
         }
         defaults.removeObject(forKey: link)

@@ -354,7 +354,7 @@ async function captureVerified(request) {
       .locator(".conversation-row")
       .filter({ hasText: "Forward Peer " + stamp })
       .click();
-    await page.getByRole("button", { name: "待发送", exact: true }).click();
+    await page.locator(".message-meta").getByRole("button", { name: "重试", exact: true }).click();
     await page.waitForFunction(
       () => !document.querySelector(".message-meta button"),
     );
@@ -402,7 +402,7 @@ async function captureVerified(request) {
       .locator(".conversation-row")
       .filter({ hasText: "Forward Peer " + stamp })
       .click();
-    await page.getByRole("button", { name: "待发送", exact: true }).click();
+    await page.locator(".message-meta").getByRole("button", { name: "重试", exact: true }).click();
     await page.waitForFunction(
       () => !document.querySelector(".message-meta button"),
     );

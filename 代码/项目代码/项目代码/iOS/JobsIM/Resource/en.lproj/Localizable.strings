@@ -115,7 +115,7 @@
 "acceptedContact" = "Accepted";
 "reopenContact" = "Allow new contact requests from this person";
 "cloudUnavailable" = "Cloud access restricted · local history kept";
-"readOnly" = "This conversation is read-only. Drafts and pending messages are kept.";
+"readOnly" = "You can’t send messages in this conversation.";
 "open" = "Open";
 "reviewed" = "Reviewed";
 "dismissed" = "Dismissed";
@@ -136,6 +136,7 @@
 "recoveryWarning" = "Account recovery codes reset your login password and revoke sessions. Store them safely; this is the only display. They do not recover MFA.";
 "sendAdmissionPaused" = "Sending paused · verify original result";
 "reconcileOriginal" = "Check original result";
+"retryOriginalMessage" = "Retry original message";
 
 "loadMore" = "Load more";
 "loadingMessages" = "Loading messages…";
@@ -493,7 +494,7 @@
 "profileSignaturePlaceholder" = "Say something...";
 "avatarVideoLimit" = "Choose an avatar video no longer than 1 minute.";
 
-"authBrandHint" = "Proudly made by Jobs";
+"authReturnToApp" = "Back to app";
 "authOTPChallenge" = "Authenticator code";
 "authMFASetupRequired" = "Contact your administrator to finish setting up two-factor authentication.";
 "authMFANextCode" = "Wait for the next authenticator code, then enter it.";
@@ -543,9 +544,19 @@
 "contactVerificationHint" = "Write a message (up to 500 characters) or add up to 9 photos or videos.";
 "contactVerificationMedia" = "Add photo or video";
 "contactVerificationPhotoLibrary" = "Choose from Photos";
+"contactVerificationCaptureKinds" = "Photo or video";
 "contactVerificationDragDelete" = "Drag here to delete";
 "contactVerificationRemove" = "Remove attachment";
 "contactVerificationMediaLimit" = "Choose a valid photo up to 20 MiB or video up to 64 MiB.";
+"contactRequestRateLimited" = "Too many friend requests. Try again shortly.";
+"contactRequestAlreadyPending" = "A friend request is already pending. Wait for the recipient to respond.";
+"contactRequestAlreadyFriends" = "You are already friends. Open Contacts to start a chat.";
+"contactRequestConflict" = "The request differs from the original. Review it and send it again.";
+"contactRequestNetwork" = "Check your network connection and retry.";
+"contactRequestRetry" = "The friend request could not be completed. Try again shortly.";
+"contactRequestOutcomePending" = "The previous request’s outcome is unconfirmed. Retry the original request first.";
+"contactRequestRetryOriginal" = "Retry original request";
+"contactRequestNotAllowed" = "You cannot send a friend request to this person right now.";
 "contactVerificationSent" = "Friend request sent";
 "contactVerificationUploading" = "Uploading attachments";
 "contactVerificationPreview" = "View verification attachment";
@@ -707,6 +718,9 @@
 "recallConfirmVideo" = "Recall this video?";
 "recallConfirmFile" = "Recall this file?";
 "recallConfirmMessage" = "Recall this message?";
+"recalledByYou" = "You recalled a message";
+"recalledMessage" = "A message was recalled";
+"reeditRecalledMessage" = "Edit again";
 "recallTimeRemaining" = "Time remaining %@";
 "forwardIndividually" = "Forward individually";
 "forwardMerged" = "Forward as chat history";
@@ -741,3 +755,11 @@
 "groupSearchClearMember" = "Clear member filter";
 "groupSearchPreviousMonth" = "Previous month";
 "groupSearchNextMonth" = "Next month";
+"messageTabDismissAll" = "Mark all as read";
+"avatarCancelQuestion" = "Cancel this upload?";
+"avatarContinueUpload" = "Continue uploading";
+"avatarCancelUpload" = "Cancel upload";
+"chatVideoPause" = "Pause upload";
+"chatVideoResume" = "Resume upload";
+"chatVideoInterrupted" = "Video upload interrupted";
+"resendFromBubble" = "Send again";

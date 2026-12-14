@@ -5,8 +5,8 @@ set -eu
 setopt NO_NOMATCH PIPE_FAIL
 SCRIPT_DIR="${${(%):-%x}:A:h}"
 REPO="${SCRIPT_DIR}/../../../.."; REPO="${REPO:A}"
-RUN="$REPO/部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command"
-STOP="$REPO/部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command"
+RUN="$REPO/部署/MacOS/【MacOS】部署.command/【MacOS】部署.command"
+STOP="$REPO/部署/MacOS/【MacOS】反部署.command/【MacOS】反部署.command"
 MODE="${1:-unit}"
 CONTROLLER=''
 cleanup() {
@@ -18,7 +18,22 @@ cleanup() {
 TRAPEXIT() { cleanup; }
 TRAPINT() { cleanup; exit 130; }
 TRAPTERM() { cleanup; exit 143; }
+# 校验实际交付的组件包，防止 Web 脚本更新后遗漏清单摘要。
+verify_kits_manifest() {
+    local manifest="$REPO/JobsIMKits/jobsim-kits.json"
+    local widget="$REPO/JobsIMKits/Web/JobsIMHostChat.js"
+    local schema expected_sha actual_sha
+    schema="$(/usr/bin/plutil -extract schema raw -expect string -o - "$manifest")" || return 1
+    expected_sha="$(/usr/bin/plutil -extract webSHA256 raw -expect string -o - "$manifest")" || return 1
+    actual_sha="$(/usr/bin/shasum -a 256 "$widget")" || return 1
+    actual_sha="${actual_sha%% *}"
+    if [[ "$schema" != jobsim-kits-v1 || "$expected_sha" != "$actual_sha" ]]; then
+        print -u2 -r -- "JobsIMKits 清单版本或 Web SHA-256 不匹配。请核对 $manifest 与 $widget"
+        return 1
+    fi
+}
 unit_tests() {
+    verify_kits_manifest || return 1
     local file
     for file in "$REPO"/部署/MacOS/**/*.command(.N); do zsh -n "$file"; done
     for file in "$REPO"/部署/{Ubuntu,Debian,RockyLinux,AlibabaCloudLinux}/**/*.sh(.N); do bash -n "$file"; done
@@ -33,7 +48,7 @@ unit_tests() {
     if "$RUN" check --state "$fixture/foreign" >/dev/null 2>&1; then print -u2 '错误接管无收据state'; return 2; fi
     [[ "$(cat "$fixture/foreign/sentinel")" == keep ]] || return 2
     rm -- "$fixture/foreign/sentinel"; rmdir "$fixture/foreign" "$fixture"
-    print 'PASS：Mac/Linux语法、check/plan零state写入、陌生非空state拒绝接管。'
+    print 'PASS：JobsIMKits 清单与 Web SHA-256 一致，MacOS／Linux 语法通过，check／plan 不写入 state，拒绝接管陌生非空 state。'
 }
 wait_ready() {
     local count=0

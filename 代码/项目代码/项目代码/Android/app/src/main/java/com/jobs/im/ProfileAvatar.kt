@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -76,9 +77,10 @@ internal fun presenceColor(online: Boolean): Color {
 }
 
 @Composable
-internal fun AccountAvatar(person: Person, model: ChatModel) {
+internal fun AccountAvatar(person: Person, model: ChatModel, onPick: () -> Unit) {
     var expanded by remember(model.storageNamespace) { mutableStateOf(false) }
-    val pull = Modifier.pointerInput(expanded) {
+    val pull = Modifier.clickable(enabled = model.features["avatars"] == true && !model.busy,
+        onClickLabel = Strings.text(model.language, "avatar"), onClick = onPick).pointerInput(expanded) {
         var movement = 0f
         val threshold = 30.dp.toPx()
         detectVerticalDragGestures(

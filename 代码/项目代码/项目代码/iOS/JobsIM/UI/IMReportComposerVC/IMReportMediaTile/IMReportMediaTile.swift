@@ -5,10 +5,9 @@
 //  Created by Jobs on 2026年11月30日，星期一.
 //
 
-import AVFoundation
 import UIKit
-
-import JobsByUIKit
+import AVFoundation
+import JobsByUIKit  // UIKit 控件与配置封装
 
 struct IMReportMediaTile: Sendable {
     let evidence: IMReportEvidenceSelection
@@ -31,12 +30,15 @@ struct IMReportMediaTile: Sendable {
         if evidence.mimeType.hasPrefix("video/") {
             let generator = AVAssetImageGenerator(asset: AVURLAsset.make(url: evidence.url))
             generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 360, height: 360)
+            generator.maximumSize = CGSize(width: 360,
+                                           height: 360)
             let frame = try? await generator.image(at: .zero)
             thumbnail = frame.map { UIImage(cgImage: $0.image) }
         } else {
-            thumbnail = await IMContactRequestMediaItem.photo(at: evidence.url, maxPixelSize: 360)
+            thumbnail = await IMContactRequestMediaItem.photo(at: evidence.url,
+                                                              maxPixelSize: 360)
         }
-        return Self(evidence: evidence, thumbnail: thumbnail)
+        return Self(evidence: evidence,
+                    thumbnail: thumbnail)
     }
 }

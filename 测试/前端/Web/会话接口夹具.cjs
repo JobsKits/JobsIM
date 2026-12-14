@@ -1,7 +1,7 @@
 // Created by Jobs on 2026年12月1日，星期二.
 const { randomUUID } = require("node:crypto");
 
-async function installChatFixture(page, { signedIn = true } = {}) {
+async function installChatFixture(page, { signedIn = true, featureOverrides = {} } = {}) {
   const actor = { id: randomUUID(), username: "chat_fixture", displayName: "Jobs" };
   const peer = { id: randomUUID(), username: "lin_fixture", displayName: "林间" };
   const conversation = {
@@ -9,7 +9,7 @@ async function installChatFixture(page, { signedIn = true } = {}) {
     ownerId: actor.id, memberIds: [actor.id, peer.id], cursor: "2",
     sendAdmission: "fixture-admission",
   };
-  const features = { auth_refresh: true, send_admission: true, media: true };
+  const features = { auth_refresh: true, send_admission: true, media: true, ...featureOverrides };
   const session = {
     user: actor, deviceId: randomUUID(), familyId: randomUUID(), restoreEpoch: "1",
     sourceContextId: "personal", refreshGeneration: "0",
@@ -44,6 +44,7 @@ async function installChatFixture(page, { signedIn = true } = {}) {
     const method = request.method();
     const respond = (json, status = 200) => route.fulfill({ status, json });
     const missing = (code = "FIXTURE_ROUTE_UNAVAILABLE", status = 404) => respond({ error: { code } }, status);
+    if (url.pathname === "/api/health") return respond({ status: "ok", service: "gateway" });
     if (url.pathname === "/api/bootstrap") return respond(bootstrap);
     if (url.pathname === "/api/auth/context") return signedIn ? respond(session) : missing("AUTH_REQUIRED", 401);
     if (!signedIn) return missing("AUTH_REQUIRED", 401);

@@ -219,6 +219,8 @@ async function nativeAPI(route, method = "GET", body, token) {
     await page.locator(".modal-overlay").waitFor({ state: "hidden" });
     console.log("PASS browser mandatory MFA login");
     await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("navigation", { name: "设置", exact: true })
+      .getByRole("link", { name: "账号管理", exact: true }).click();
     await page.getByRole("button", { name: "管理后台", exact: true }).click();
     await page.locator(".admin-columns").waitFor();
     const readCaps = () =>
@@ -251,14 +253,6 @@ async function nativeAPI(route, method = "GET", body, token) {
     await page
       .locator(".admin-operation")
       .getByRole("button", { name: "提交", exact: true })
-      .click();
-    await page
-      .locator(".admin-operation")
-      .getByRole("button", { name: "重试", exact: true })
-      .waitFor();
-    await page
-      .locator(".admin-operation")
-      .getByRole("button", { name: "重试", exact: true })
       .click();
     await page.locator(".admin-operation").waitFor({ state: "hidden" });
     assert.equal(records.length, 2);

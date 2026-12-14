@@ -6,8 +6,8 @@
 //
 
 import Foundation
-import JobsIMCore
-import JobsIMTransport
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsIMTransport  // 即时通讯请求与实例信任
 
 struct IMPersonalEditorSnapshot: Equatable {
 
@@ -47,7 +47,8 @@ final class IMPersonalStateService {
 
     func operations(conversation: String? = nil) throws -> [IMJSON] {
         try requireCurrent()
-        return try session.store.list("self-state-operations", namespace: namespace).filter {
+        return try session.store.list("self-state-operations",
+                                      namespace: namespace).filter {
             $0["familyId"].text == family && ["pending", "rejected"].contains($0["state"].text)
                 && (conversation == nil || $0["conversationId"].text == conversation)
         }
@@ -61,14 +62,20 @@ final class IMPersonalStateService {
 
     func retainedDraftConversationIDs() throws -> [String] {
         try requireCurrent()
-        return Self.recoverableDraftConversations(
-            drafts: try session.store.list("self:draft", namespace: namespace),
-            operations: try session.store.list("self-state-operations", namespace: namespace),
-            family: family ?? "", epoch: namespace.restoreEpoch).sorted()
+        return Self.recoverableDraftConversations(drafts: try session.store.list("self:draft",
+                                                                                 namespace: namespace),
+                                                  operations: try session.store.list("self-state-operations",
+                                                                                     namespace: namespace),
+                                                  family: family ?? "",
+                                                  epoch: namespace.restoreEpoch).sorted()
     }
 
-    static func recoverableDraftConversations(drafts: [IMJSON], operations: [IMJSON],
-                                               family: String, epoch: String) -> Set<String> {
+    static func recoverableDraftConversations(
+        drafts: [IMJSON],
+        operations: [IMJSON],
+        family: String,
+        epoch: String
+    ) -> Set<String> {
         var ids = Set(drafts.filter { !$0["ownedText"].text.isEmpty }.map { $0["conversationId"].text })
         for operation in operations {
             let conversation = operation["conversationId"].text
@@ -82,17 +89,28 @@ final class IMPersonalStateService {
         return Set(ids.filter { (try? IMSyncProtocol.id(.string($0))) != nil })
     }
 
-    func read(_ kind: String, conversation: String) async throws -> IMJSON {
+    func read(
+        _ kind: String,
+        conversation: String
+    ) async throws -> IMJSON {
         try requireCurrent()
         _ = try IMSyncProtocol.id(.string(conversation))
-        let value = try await session.action("conversations/" + conversation + "/" + kind, method: "GET")
+        let value = try await session.action("conversations/" + conversation + "/" + kind,
+                                             method: "GET")
         try requireCurrent()
-        try Self.validateCurrent(value, kind: kind, conversation: conversation, namespace: namespace)
+        try Self.validateCurrent(value,
+                                 kind: kind,
+                                 conversation: conversation,
+                                 namespace: namespace)
         return value
     }
 
-    static func validateCurrent(_ value: IMJSON, kind: String, conversation: String,
-                                namespace: IMNamespace) throws {
+    static func validateCurrent(
+        _ value: IMJSON,
+        kind: String,
+        conversation: String,
+        namespace: IMNamespace
+    ) throws {
         guard value["scopeId"].text == namespace.deploymentID,
             value["sourceContextId"] == .string("personal"), value["userId"].text == namespace.account,
             value["revisionEpoch"].text == namespace.restoreEpoch,
@@ -105,7 +123,8 @@ final class IMPersonalStateService {
         if kind == "view" {
             let ref: IMJSON = .object(["id": value["id"], "subjectUserId": .string(namespace.account),
                                       "conversationId": .string(conversation), "kind": .string("conversation_view")])
-            try IMSyncProtocol.personalBody(value, reference: ref)
+            try IMSyncProtocol.personalBody(value,
+                                            reference: ref)
         } else if kind == "read" {
             _ = try IMSyncProtocol.counter(value["readPoint"]["epoch"])
             _ = try IMSyncProtocol.counter(value["readPoint"]["sequence"])
@@ -125,9 +144,11 @@ final class IMPersonalStateService {
             projection.removeValue(forKey: "recovery")
             let ref: IMJSON = .object(["id": value["id"], "subjectUserId": .string(namespace.account),
                                       "conversationId": .string(conversation), "kind": .string("draft")])
-            try IMSyncProtocol.personalBody(.object(projection), reference: ref)
+            try IMSyncProtocol.personalBody(.object(projection),
+                                            reference: ref)
             guard case .bool = value["writable"],
-                try IMSyncProtocol.text(value["draftAdmission"], limit: 16384).hasPrefix("da1.")
+                try IMSyncProtocol.text(value["draftAdmission"],
+                                        limit: 16384).hasPrefix("da1.")
             else {
                 try IMSyncProtocol.refuse()
             }
@@ -142,10 +163,15 @@ final class IMPersonalStateService {
         }
     }
 
-    func changeView(_ changes: [String: IMJSON], conversation: String, expected: IMJSON) async throws -> IMJSON {
+    func changeView(
+        _ changes: [String: IMJSON],
+        conversation: String,
+        expected: IMJSON
+    ) async throws -> IMJSON {
         let path = "conversations/" + conversation + "/view"
         try requireNoPending(path)
-        let current = try await read("view", conversation: conversation)
+        let current = try await read("view",
+                                     conversation: conversation)
         guard current["version"] == expected["version"],
             current["manualUnreadGeneration"] == expected["manualUnreadGeneration"]
         else {
@@ -156,36 +182,49 @@ final class IMPersonalStateService {
             patch["expectedManualUnreadGeneration"] = current["manualUnreadGeneration"]
         }
         try requireNoPending(path)
-        return try await session.writePersonalState(path: path, method: "PATCH", conversation: conversation,
+        return try await session.writePersonalState(path: path,
+                                                    method: "PATCH",
+                                                    conversation: conversation,
                                                     body: ["revisionEpoch": .string(namespace.restoreEpoch),
                                                            "expectedVersion": current["version"], "changes": .object(patch)])
     }
 
-    private func verifiedReply(_ seen: IMJSON, conversation: String) async throws -> IMJSON {
+    private func verifiedReply(
+        _ seen: IMJSON,
+        conversation: String
+    ) async throws -> IMJSON {
         let id = try IMSyncProtocol.id(seen["messageId"])
         guard try IMSyncProtocol.counter(seen["sourceVersion"]) > 0 else {
             try IMSyncProtocol.refuse()
         }
-        let source = try await session.action("messages/" + id, method: "GET")
+        let source = try await session.action("messages/" + id,
+                                              method: "GET")
         try requireCurrent()
         guard source["id"].text == id, source["conversationId"].text == conversation,
             source["contentVersion"] == seen["sourceVersion"],
             source["deleted"] != .bool(true), source["contentUnavailable"] != .bool(true),
             source["forwardUnavailable"] != .bool(true),
-            try IMSyncProtocol.text(source["replyAdmission"], limit: 16384).hasPrefix("dr1.")
+            try IMSyncProtocol.text(source["replyAdmission"],
+                                    limit: 16384).hasPrefix("dr1.")
         else {
             try IMSyncProtocol.refuse("DRAFT_SOURCE_CHANGED")
         }
         _ = try IMSyncProtocol.id(source["senderId"])
         _ = try IMSyncProtocol.counter(source["version"])
-        return seen.setting("replyAdmission", source["replyAdmission"])
+        return seen.setting("replyAdmission",
+                            source["replyAdmission"])
     }
 
-    func saveDraft(_ editor: IMPersonalEditorSnapshot, conversation: String, expected: IMJSON,
-                   clear: Bool = false) async throws -> IMJSON {
+    func saveDraft(
+        _ editor: IMPersonalEditorSnapshot,
+        conversation: String,
+        expected: IMJSON,
+        clear: Bool = false
+    ) async throws -> IMJSON {
         let path = "conversations/" + conversation + "/draft"
         try requireNoPending(path)
-        let current = try await read("draft", conversation: conversation)
+        let current = try await read("draft",
+                                     conversation: conversation)
         guard current["version"] == expected["version"] else {
             try IMSyncProtocol.refuse("DRAFT_CHANGED_RESELECT")
         }
@@ -196,17 +235,25 @@ final class IMPersonalStateService {
                 try IMSyncProtocol.refuse("DRAFT_NOT_WRITABLE")
             }
             body["ownedText"] = .string(editor.text)
-            body["reply"] = editor.reply == .null ? .null : try await verifiedReply(editor.reply, conversation: conversation)
+            body["reply"] = editor.reply == .null ? .null : try await verifiedReply(editor.reply,
+                                                                                    conversation: conversation)
         }
         try requireCurrent()
         try requireNoPending(path)
-        return try await session.writePersonalState(path: path, method: clear ? "DELETE" : "PUT",
-                                                    conversation: conversation, body: body)
+        return try await session.writePersonalState(path: path,
+                                                    method: clear ? "DELETE" : "PUT",
+                                                    conversation: conversation,
+                                                    body: body)
     }
 
-    func textForAdoption(conversation: String, expected: IMJSON, recovery: Bool,
-                         includeReply: Bool) async throws -> (String, IMJSON) {
-        let latest = try await read("draft", conversation: conversation)
+    func textForAdoption(
+        conversation: String,
+        expected: IMJSON,
+        recovery: Bool,
+        includeReply: Bool
+    ) async throws -> (String, IMJSON) {
+        let latest = try await read("draft",
+                                    conversation: conversation)
         guard latest["version"] == expected["version"],
             !recovery || latest["recovery"]["operationId"] == expected["recovery"]["operationId"]
         else {
@@ -218,14 +265,18 @@ final class IMPersonalStateService {
         }
         var reply = IMJSON.null
         if includeReply, !recovery, latest["replyState"] == .string("available"), latest["reply"] != .null {
-            let verified = try await verifiedReply(latest["reply"], conversation: conversation)
+            let verified = try await verifiedReply(latest["reply"],
+                                                   conversation: conversation)
             reply = .object(["messageId": verified["messageId"], "sourceVersion": verified["sourceVersion"]])
         }
         try requireCurrent()
         return (text, reply)
     }
 
-    func resume(_ original: IMJSON, retry: Bool) async throws -> IMJSON {
+    func resume(
+        _ original: IMJSON,
+        retry: Bool
+    ) async throws -> IMJSON {
         try requireCurrent()
         guard original["state"] == .string("pending"), original["familyId"].text == family,
             try operations().contains(original)
@@ -233,9 +284,11 @@ final class IMPersonalStateService {
             try IMSyncProtocol.refuse("SELF_ORIGINAL_OPERATION_MISSING")
         }
         // The current local guard is captured by writePersonalState; never rewrite the original body.
-        return try await session.writePersonalState(path: original["path"].text, method: original["method"].text,
+        return try await session.writePersonalState(path: original["path"].text,
+                                                    method: original["method"].text,
                                                     conversation: original["conversationId"].text,
-                                                    body: original["body"].fields, retryOriginal: retry)
+                                                    body: original["body"].fields,
+                                                    retryOriginal: retry)
     }
 
     func archiveRejected(_ original: IMJSON) throws {
@@ -245,11 +298,17 @@ final class IMPersonalStateService {
         else {
             try IMSyncProtocol.refuse("SYNC_CONTEXT_CHANGED")
         }
-        try session.store.transitionSelfStateOperation(namespace: namespace, expectedGuard: guardState,
-                                                       original: original, state: "archived", reason: original["reason"].text)
+        try session.store.transitionSelfStateOperation(namespace: namespace,
+                                                       expectedGuard: guardState,
+                                                       original: original,
+                                                       state: "archived",
+                                                       reason: original["reason"].text)
     }
 
-    static func displayedConversations(_ values: [IMJSON], filter: Int) -> [IMJSON] {
+    static func displayedConversations(
+        _ values: [IMJSON],
+        filter: Int
+    ) -> [IMJSON] {
         return values.filter { value in
             let view = value["personalView"]
             if filter == 3 {
@@ -279,7 +338,10 @@ final class IMPersonalStateService {
         }
     }
 
-    static func requireObservedMembership(_ read: IMJSON, original: String) throws {
+    static func requireObservedMembership(
+        _ read: IMJSON,
+        original: String
+    ) throws {
         guard try IMSyncProtocol.counter(.string(original)) > 0,
             read["membershipGeneration"] == .string(original), read["writable"] == .bool(true),
             read["countStatus"] == .string("exact_current_source")
@@ -288,7 +350,11 @@ final class IMPersonalStateService {
         }
     }
 
-    static func validateResult(_ result: IMJSON, original: IMJSON, namespace: IMNamespace) throws {
+    static func validateResult(
+        _ result: IMJSON,
+        original: IMJSON,
+        namespace: IMNamespace
+    ) throws {
         let draft = original["path"].text.hasSuffix("/draft")
         _ = try IMSyncProtocol.id(result["operationId"])
         _ = try IMSyncProtocol.counter(result["result"]["version"])
@@ -310,7 +376,10 @@ final class IMPersonalStateService {
                 try IMSyncProtocol.refuse("SYNC_ORIGINAL_RESULT_MISMATCH")
             }
         } else if original["path"].text.hasSuffix("/view") {
-            try validateCurrent(result["result"], kind: "view", conversation: original["conversationId"].text, namespace: namespace)
+            try validateCurrent(result["result"],
+                                kind: "view",
+                                conversation: original["conversationId"].text,
+                                namespace: namespace)
         } else if original["path"].text.hasSuffix("/read") {
             _ = try IMSyncProtocol.counter(result["result"]["readPoint"]["epoch"])
             _ = try IMSyncProtocol.counter(result["result"]["readPoint"]["sequence"])

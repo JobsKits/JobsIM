@@ -11,10 +11,9 @@ import AppKit
 #elseif os(iOS) || os(tvOS)
 import UIKit
 #endif
-
-import JobsByUIKit
-import JobsSwiftDSL
-import JobsSwiftBaseDefines
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 // MARK: - Builder
 @MainActor
@@ -34,8 +33,7 @@ public final class JobsDialogBoxBuilder {
                                                            left: 12,
                                                            bottom: 10,
                                                            right: 12)
-    public var bubbleColor: UIColor = UIColor(gray: 0.15,
-                                              alpha: 0.95)
+    public var bubbleColor: UIColor = IMUI.dialogBubbleFill
     public var shadowColor: UIColor = JobsCor.black
     public var shadowOpacity: Float = 0.25
     public var shadowRadius: CGFloat = 10
@@ -90,11 +88,13 @@ public final class JobsDialogBoxBuilder {
     }
 
     @discardableResult
-    public func byStyle(bubbleColor: UIColor? = nil,
-                        shadowColor: UIColor? = nil,
-                        shadowOpacity: Float? = nil,
-                        shadowRadius: CGFloat? = nil,
-                        shadowOffset: CGSize? = nil) -> Self {
+    public func byStyle(
+        bubbleColor: UIColor? = nil,
+        shadowColor: UIColor? = nil,
+        shadowOpacity: Float? = nil,
+        shadowRadius: CGFloat? = nil,
+        shadowOffset: CGSize? = nil
+    ) -> Self {
         if let v = bubbleColor {
             self.bubbleColor = v
         }
@@ -127,8 +127,7 @@ public final class JobsDialogBoxBuilder {
         dialog.byCornerRadius(cornerRadius)
         dialog.arrowSize = arrowSize
         dialog.contentPadding = contentPadding
-        dialog
-            .byShadowColor(shadowColor)
+        dialog.byShadowColor(shadowColor)
             .byShadowOpacity(shadowOpacity)
             .byShadowRadius(shadowRadius)
             .byShadowOffset(shadowOffset)
@@ -158,25 +157,25 @@ public final class JobsDialogBoxBuilder {
         // outside tap dismiss（可按需删）
         dialog.installOutsideTapDismiss(in: container)
         // 动画
-        dialog
-            .byAlpha(0)
+        dialog.byAlpha(0)
             .byTransform(CGAffineTransform(scaleX: 0.98,
                                            y: 0.98))
         UIView.animate(withDuration: 0.18,
                        delay: 0,
                        options: [.curveEaseOut]) {
-            dialog
-                .byAlpha(1)
+            dialog.byAlpha(1)
                 .byTransform(.identity)
         }
         return dialog
     }
     // MARK: - Positioning
-    private static func computeDialogFrame(anchorFrame: CGRect,
-                                           dialogSize: CGSize,
-                                           direction: JobsResolvedEdge,
-                                           spacing: CGFloat,
-                                           inBounds bounds: CGRect) -> CGRect {
+    private static func computeDialogFrame(
+        anchorFrame: CGRect,
+        dialogSize: CGSize,
+        direction: JobsResolvedEdge,
+        spacing: CGFloat,
+        inBounds bounds: CGRect
+    ) -> CGRect {
         var x: CGFloat = 0
         var y: CGFloat = 0
         switch direction {
@@ -202,9 +201,11 @@ public final class JobsDialogBoxBuilder {
         let maxX = bounds.maxX - dialogSize.width - 8
         let minY = bounds.minY + 8
         let maxY = bounds.maxY - dialogSize.height - 8
-        x = min(max(x,minX),
+        x = min(max(x,
+                    minX),
                 maxX)
-        y = min(max(y,minY),
+        y = min(max(y,
+                    minY),
                 maxY)
         return CGRect(x: x,
                       y: y,
@@ -212,16 +213,21 @@ public final class JobsDialogBoxBuilder {
                       height: dialogSize.height)
     }
 
-    private static func computeArrowRatio(anchorFrame: CGRect,
-                                          dialogFrame: CGRect,
-                                          resolvedDirection: JobsResolvedEdge,
-                                          cornerRadius: CGFloat,
-                                          arrowBaseWidth: CGFloat) -> CGFloat {
+    private static func computeArrowRatio(
+        anchorFrame: CGRect,
+        dialogFrame: CGRect,
+        resolvedDirection: JobsResolvedEdge,
+        cornerRadius: CGFloat,
+        arrowBaseWidth: CGFloat
+    ) -> CGFloat {
         let halfBase = arrowBaseWidth / 2
-        func clamp(_ v: CGFloat,
-                   _ a: CGFloat,
-                   _ b: CGFloat) -> CGFloat {
-            min(max(v,a),
+        func clamp(
+            _ v: CGFloat,
+            _ a: CGFloat,
+            _ b: CGFloat
+        ) -> CGFloat {
+            min(max(v,
+                    a),
                 b)
         }
         switch resolvedDirection {
@@ -254,8 +260,7 @@ extension UIView {
     }
 
     public func byDialogBoxContent(_ block: @escaping (UIView) -> Void) -> JobsDialogBoxBuilder {
-        self
-            .byDialogBox()
+        self.byDialogBox()
             .byDialogBoxContent(block)
     }
 }
@@ -268,8 +273,7 @@ public final class JobsDialogBoxView: UIControl {
     fileprivate var arrowSize: CGSize = CGSize(width: 14,
                                                height: 10)
     fileprivate var cornerRadius: CGFloat = 12
-    fileprivate var bubbleColor: UIColor = UIColor(gray: 0.15,
-                                                   alpha: 0.95)
+    fileprivate var bubbleColor: UIColor = IMUI.dialogBubbleFill
     fileprivate var contentPadding: UIEdgeInsets = UIEdgeInsets(top: 10,
                                                                 left: 12,
                                                                 bottom: 10,
@@ -286,8 +290,7 @@ public final class JobsDialogBoxView: UIControl {
         layer.insertSublayer(shapeLayer,
                              at: 0)
         shapeLayer.byFillColor(bubbleColor)
-        contentView
-            .byBackgroundColor(JobsCor.clear)
+        contentView.byBackgroundColor(JobsCor.clear)
             .byAddTo(self)
     }
 
@@ -301,8 +304,7 @@ public final class JobsDialogBoxView: UIControl {
     }
 
     fileprivate func updateShape() {
-        shapeLayer
-            .byFillColor(bubbleColor)
+        shapeLayer.byFillColor(bubbleColor)
             .byFrame(bounds)
             .byPath(makePath().cgPath)
     }
@@ -348,10 +350,10 @@ public final class JobsDialogBoxView: UIControl {
             let tipY = full.minY
             let baseY = bubble.minY
             let cx = bubble.minX + bubble.width * arrowPositionRatio
-            path
-                .byMove(to: CGPoint(x: cx - halfBase,
+            path.byMove(to: CGPoint(x: cx - halfBase,
                                     y: baseY))
-                .byAddLine(to: CGPoint(x: cx, y: tipY))
+                .byAddLine(to: CGPoint(x: cx,
+                                       y: tipY))
                 .byAddLine(to: CGPoint(x: cx + halfBase,
                                        y: baseY))
                 .byClose()
@@ -361,10 +363,10 @@ public final class JobsDialogBoxView: UIControl {
             let tipY = full.maxY
             let baseY = bubble.maxY
             let cx = bubble.minX + bubble.width * arrowPositionRatio
-            path
-                .byMove(to: CGPoint(x: cx - halfBase,
+            path.byMove(to: CGPoint(x: cx - halfBase,
                                     y: baseY))
-                .byAddLine(to: CGPoint(x: cx, y: tipY))
+                .byAddLine(to: CGPoint(x: cx,
+                                       y: tipY))
                 .byAddLine(to: CGPoint(x: cx + halfBase,
                                        y: baseY))
                 .byClose()
@@ -374,10 +376,10 @@ public final class JobsDialogBoxView: UIControl {
             let tipX = full.maxX
             let baseX = bubble.maxX
             let cy = bubble.minY + bubble.height * arrowPositionRatio
-            path
-                .byMove(to: CGPoint(x: baseX,
+            path.byMove(to: CGPoint(x: baseX,
                                     y: cy - halfBase))
-                .byAddLine(to: CGPoint(x: tipX, y: cy))
+                .byAddLine(to: CGPoint(x: tipX,
+                                       y: cy))
                 .byAddLine(to: CGPoint(x: baseX,
                                        y: cy + halfBase))
                 .byClose()
@@ -387,10 +389,10 @@ public final class JobsDialogBoxView: UIControl {
             let tipX = full.minX
             let baseX = bubble.minX
             let cy = bubble.minY + bubble.height * arrowPositionRatio
-            path
-                .byMove(to: CGPoint(x: baseX,
+            path.byMove(to: CGPoint(x: baseX,
                                     y: cy - halfBase))
-                .byAddLine(to: CGPoint(x: tipX, y: cy))
+                .byAddLine(to: CGPoint(x: tipX,
+                                       y: cy))
                 .byAddLine(to: CGPoint(x: baseX,
                                        y: cy + halfBase))
                 .byClose()

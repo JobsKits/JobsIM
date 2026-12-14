@@ -53,6 +53,10 @@ export class SyncStore implements SyncStorePort {
         'CREATE TABLE IF NOT EXISTS sync_originals(namespace TEXT,id TEXT,conversation TEXT,sender TEXT,route TEXT,body TEXT,hash TEXT,state TEXT,serverid TEXT,PRIMARY KEY(namespace,id))',
         'CREATE TABLE IF NOT EXISTS sync_cleanup(namespace TEXT,id TEXT,key TEXT,path TEXT,PRIMARY KEY(namespace,id,key))'
       ]) { await db.executeSql(sql); }
+      const badgeColumn = await this.values(db, "SELECT name FROM pragma_table_info('sync_unread') WHERE name='badgeAcknowledged'");
+      if (!badgeColumn.length) {
+        await db.executeSql('ALTER TABLE sync_unread ADD COLUMN badgeAcknowledged INTEGER NOT NULL DEFAULT 0');
+      }
       const physical = await this.value(db, '__sync_store__', 'physical');
       if (!physical) {
         if ((await this.values(db, "SELECT value FROM local_state WHERE key='sync:control' OR key LIKE 'registered:%'")).length > 0) { throw new Error('SYNC_STORE_INVALID'); }
@@ -200,7 +204,7 @@ export class SyncStore implements SyncStorePort {
       await db.executeSql("DELETE FROM messages WHERE namespace=? AND id=? AND state NOT IN('pending','frozen')", [ns, id]);
       await db.executeSql("UPDATE sync_originals SET body='' WHERE namespace=? AND state='confirmed' AND serverid=?", [ns, id]);
       for (const conversation of conversations) { await this.set(db, ns, 'unread:' + conversation, '0'); }
-      for (const key of ['forward-sidecar:' + id, 'media-sidecar:' + id, '__notification__']) { await db.executeSql('INSERT OR IGNORE INTO sync_cleanup VALUES(?,?,?,?)', [ns, id, key, key === '__notification__' ? '' : await this.value(db, ns, key)]); }
+      for (const key of ['forward-sidecar:' + id, 'media-sidecar:' + id, 'media-poster-sidecar:' + id, '__notification__']) { await db.executeSql('INSERT OR IGNORE INTO sync_cleanup VALUES(?,?,?,?)', [ns, id, key, key === '__notification__' ? '' : await this.value(db, ns, key)]); }
     }
   }
   private async beforePut(db: relationalStore.RdbStore, ns: string, input: Message): Promise<Message | undefined> {
@@ -231,7 +235,7 @@ export class SyncStore implements SyncStorePort {
       await db.executeSql('INSERT OR REPLACE INTO messages VALUES(?,?,?,?,?,?)', [ns, row.conversationId, row.id, raw, 'received', row.createdAt]);
       const receipt = await this.values(db, 'SELECT CAST(unread AS TEXT) FROM mention_receipts WHERE namespace=? AND id=?', [ns, row.id]);
       await db.executeSql('INSERT OR REPLACE INTO mention_receipts VALUES(?,?,?,?)', [ns, row.conversationId, row.id, Rules.mentionUnread(receipt.length ? receipt[0] === '1' : undefined, row, identity.user, baseline) ? 1 : 0]);
-      if (!baseline && !old.length && row.senderId !== identity.user && !row.deleted && !row.contentUnavailable) { await db.executeSql('INSERT OR IGNORE INTO sync_unread VALUES(?,?,?)', [ns, row.id, row.conversationId]); }
+      if (!baseline && !old.length && row.senderId !== identity.user && !row.deleted && !row.contentUnavailable) { await db.executeSql('INSERT OR IGNORE INTO sync_unread(namespace,id,conversation) VALUES(?,?,?)', [ns, row.id, row.conversationId]); }
       if (!row.forwarded && !row.deleted && !row.contentUnavailable) { await db.executeSql('INSERT OR REPLACE INTO sync_eligibility VALUES(?,?,?,?)', [ns, row.id, row.version, await this.hash(raw)]); }
     } else {
       let raw = projection.object;
@@ -303,11 +307,24 @@ export class SyncStore implements SyncStorePort {
       return this.values(db, 'SELECT DISTINCT c.payload FROM sync_retained_conversations c JOIN sync_retained r ON r.namespace=c.namespace AND r.conversation=c.id JOIN sync_eligibility e ON e.namespace=r.namespace AND e.id=r.id LEFT JOIN sync_terminal t ON t.scope=? AND t.id=r.id WHERE c.namespace=? AND t.id IS NULL ORDER BY c.id', [SyncRules.scope(identity), identity.namespace]);
     });
   }
-  async rememberSidecar(identity: SyncIdentity, guard: string, id: string, path: string): Promise<void> {
+  async rememberSidecar(identity: SyncIdentity, guard: string, id: string, path: string, poster: boolean = false): Promise<void> {
     await this.transaction(async (db: relationalStore.RdbStore) => {
       const control = await this.matched(db, identity);
       if (!control || control.guard !== guard || control.restriction || await this.terminal(db, SyncRules.scope(identity), id)) { throw new Error('SYNC_LOCAL_GUARD_CHANGED'); }
-      await this.set(db, identity.namespace, 'media-sidecar:' + id, path);
+      await this.set(db, identity.namespace, (poster ? 'media-poster-sidecar:' : 'media-sidecar:') + id, path);
+    });
+  }
+  async messageBadge(identity: SyncIdentity): Promise<number> {
+    return this.store.syncAccess(async (db: relationalStore.RdbStore) => {
+      await this.matched(db, identity);
+      const rows = await this.values(db, 'SELECT count(*) FROM sync_unread WHERE namespace=? AND badgeAcknowledged=0', [identity.namespace]);
+      return Number(rows[0]);
+    });
+  }
+  async acknowledgeMessageBadge(identity: SyncIdentity): Promise<void> {
+    await this.transaction(async (db: relationalStore.RdbStore) => {
+      await this.matched(db, identity);
+      await db.executeSql('UPDATE sync_unread SET badgeAcknowledged=1 WHERE namespace=? AND badgeAcknowledged=0', [identity.namespace]);
     });
   }
   async readLocal(identity: SyncIdentity, conversation: string): Promise<void> { await this.transaction(async (db: relationalStore.RdbStore) => { await this.matched(db, identity); await db.executeSql('DELETE FROM sync_unread WHERE namespace=? AND conversation=?', [identity.namespace, conversation]); await db.executeSql('UPDATE mention_receipts SET unread=0 WHERE namespace=? AND conversation=?', [identity.namespace, conversation]); }); }

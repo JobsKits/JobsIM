@@ -5,17 +5,17 @@
 //  Created by Jobs on 2026年11月17日，星期二。
 //
 
-import GKNavigationBarSwift
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import GKNavigationBarSwift  // 自定义导航栏与页面转场
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
 
 @MainActor
 final class IMAccountDeletionVC: IMBaseVC {
 
-    static let destructiveColor = UIColor.make(light: 0xA52C40, dark: 0xFF8995)
+    static let destructiveColor = IMUI.destructiveText
 
     private let username: String
     private let verificationOnly: Bool
@@ -24,50 +24,65 @@ final class IMAccountDeletionVC: IMBaseVC {
     private var limit = 10
     private var work: Task<Void, Never>?
     private lazy var service = IMAccountDeletionService(username: username)
-    private lazy var password = IMUI.field(IMStrings.text("currentPassword"), secure: true)
+    private lazy var password = IMUI.field(IMStrings.text("currentPassword"),
+                                           secure: true)
         .byTextContentType(.password)
         .byAccessibilityIdentifier("accountDeletion.password")
-    private lazy var recovery = IMUI.field(IMStrings.text("deletionRecoveryCode"), secure: true)
+    private lazy var recovery = IMUI.field(IMStrings.text("deletionRecoveryCode"),
+                                           secure: true)
         .byTextContentType(.oneTimeCode)
-    private lazy var otp = IMUI.field(IMStrings.text("authOTP"), secure: true)
+    private lazy var otp = IMUI.field(IMStrings.text("authOTP"),
+                                      secure: true)
         .byTextContentType(.oneTimeCode)
         .byKeyboardType(.numberPad)
-    private lazy var notice = IMUI.label("", style: .footnote, color: IMUI.secondary)
+    private lazy var notice = IMUI.label("",
+                                         style: .footnote,
+                                         color: IMUI.secondary)
     private lazy var originals = IMUI.stack(spacing: 12)
     private lazy var scroll = UIScrollView.jobsMake { view in
         view.byKeyboardDismissMode(.interactive)
     }
     private lazy var stack = IMUI.stack(spacing: 16)
-    private lazy var identity = IMUI.label(username, style: .headline)
-    private lazy var explanation = IMUI.label(
-        IMStrings.text(verificationOnly ? "authDeletionVerificationHelp" : "deletionHelp"),
-        style: .footnote, color: IMUI.secondary)
-    private lazy var proofExplanation = IMUI.label(IMStrings.text("deletionProofHelp"), style: .footnote, color: IMUI.secondary)
+    private lazy var identity = IMUI.label(username,
+                                           style: .headline)
+    private lazy var explanation = IMUI.label(IMStrings.text(verificationOnly ? "authDeletionVerificationHelp" : "deletionHelp"),
+                                              style: .footnote,
+                                              color: IMUI.secondary)
+    private lazy var proofExplanation = IMUI.label(IMStrings.text("deletionProofHelp"),
+                                                   style: .footnote,
+                                                   color: IMUI.secondary)
     private lazy var reloadButton = IMUI.button(IMStrings.text("reload")) { [weak self] in
         self?.resumeCleanup()
     }
     private lazy var importButton = IMUI.button(IMStrings.text("deletionImportReceipt")) { [weak self] in
         self?.importReceipt()
     }
-    private lazy var submit = IMUI.button(
-        IMStrings.text(verificationOnly ? "authContinue" : "deletionRequest"), primary: true
-    ) { [weak self] in
+    private lazy var submit = IMUI.button(IMStrings.text(verificationOnly ? "authContinue" : "deletionRequest"),
+                                          primary: true) { [weak self] in
         guard let self else {
             return
         }
         if self.verificationOnly {
-            self.perform(id: self.verificationRequestID, operation: "check")
+            self.perform(id: self.verificationRequestID,
+                         operation: "check")
             return
         }
-        IMUI.confirm(self, title: IMStrings.text("accountDeletion"), message: IMStrings.text("deletionHelp")) { [weak self] in
-            self?.perform(id: nil, operation: "submit")
+        IMUI.confirm(self,
+                     title: IMStrings.text("accountDeletion"),
+                     message: IMStrings.text("deletionHelp")) { [weak self] in
+            self?.perform(id: nil,
+                          operation: "submit")
         }
     }
 
-    init(username: String, verificationOnly: Bool = false) {
+    init(
+        username: String,
+        verificationOnly: Bool = false
+    ) {
         self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         self.verificationOnly = verificationOnly
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -115,8 +130,10 @@ final class IMAccountDeletionVC: IMBaseVC {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         mounted = true
-        NotificationCenter.default.addObserver(self, selector: #selector(clearSensitiveState),
-                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
+        onNotification(UIApplication.didEnterBackgroundNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.clearSensitiveState()
+        }
         reload()
         if !verificationOnly {
             resumeCleanup()
@@ -126,11 +143,11 @@ final class IMAccountDeletionVC: IMBaseVC {
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         mounted = false
-        NotificationCenter.default.removeObserver(self, name: UIApplication.didEnterBackgroundNotification, object: nil)
+        removeNotification(UIApplication.didEnterBackgroundNotification.rawValue)
         clearSensitiveState()
     }
 
-    @objc private func clearSensitiveState() {
+    private func clearSensitiveState() {
         work?.cancel()
         password.byText("")
         recovery.byText("")
@@ -174,7 +191,10 @@ final class IMAccountDeletionVC: IMBaseVC {
         }
     }
 
-    private func perform(id: String?, operation: String) {
+    private func perform(
+        id: String?,
+        operation: String
+    ) {
         guard mounted, work == nil else {
             return
         }
@@ -186,9 +206,9 @@ final class IMAccountDeletionVC: IMBaseVC {
         }
         let credential: IMAccountDeletionService.Credential
         do {
-            credential = try IMAccountDeletionService.credential(
-                password: password.text ?? "", recoveryCode: verificationOnly ? "" : recovery.text ?? "",
-                otp: verificationOnly ? "" : otp.text ?? "")
+            credential = try IMAccountDeletionService.credential(password: password.text ?? "",
+                                                                 recoveryCode: verificationOnly ? "" : recovery.text ?? "",
+                                                                 otp: verificationOnly ? "" : otp.text ?? "")
         } catch {
             notice.byText(IMStrings.text(verificationOnly ? "authVerificationFailed" : "deletionProofHelp"))
             return
@@ -204,12 +224,16 @@ final class IMAccountDeletionVC: IMBaseVC {
             switch operation {
             case "submit":
                 let original = try await self.service.prepare()
-                _ = try await self.service.perform(original["id"].text, credential: credential, action: .submit)
+                _ = try await self.service.perform(original["id"].text,
+                                                   credential: credential,
+                                                   action: .submit)
             case "check", "retry":
                 guard let id else {
                     return
                 }
-                let result = try await self.service.perform(id, credential: credential, action: operation == "check" ? .check : .retry)
+                let result = try await self.service.perform(id,
+                                                            credential: credential,
+                                                            action: operation == "check" ? .check : .retry)
                 if self.verificationOnly {
                     let pending = ["pending", "requested", "cancel_pending", "processing"]
                         .contains(result?["status"].text ?? "")
@@ -221,12 +245,14 @@ final class IMAccountDeletionVC: IMBaseVC {
                 guard let id else {
                     return
                 }
-                _ = try await self.service.query(id, credential: credential)
+                _ = try await self.service.query(id,
+                                                 credential: credential)
             case "cancel":
                 guard let id else {
                     return
                 }
-                _ = try await self.service.cancel(id, credential: credential)
+                _ = try await self.service.cancel(id,
+                                                  credential: credential)
             default:
                 break
             }
@@ -237,7 +263,8 @@ final class IMAccountDeletionVC: IMBaseVC {
         guard work == nil, !verificationOnly else {
             return
         }
-        IMUI.prompt(self, title: IMStrings.text("deletionImportReceipt")) { [weak self] code in
+        IMUI.prompt(self,
+                    title: IMStrings.text("deletionImportReceipt")) { [weak self] code in
             guard let self, self.mounted else {
                 return
             }
@@ -283,13 +310,20 @@ final class IMAccountDeletionVC: IMBaseVC {
                 let state = row["state"].text
                 let key = ["pending", "requested", "cancel_pending", "processing", "completed", "cancelled", "retired"].contains(state)
                     ? "deletionState_" + state : "deletionState_unknown"
-                originals.byAddArrangedSubview(IMUI.label(row["createdAt"].text, style: .caption1, color: IMUI.secondary))
-                originals.byAddArrangedSubview(IMUI.label(IMStrings.text(key), style: .headline))
+                originals.byAddArrangedSubview(IMUI.label(row["createdAt"].text,
+                                                          style: .caption1,
+                                                          color: IMUI.secondary))
+                originals.byAddArrangedSubview(IMUI.label(IMStrings.text(key),
+                                                          style: .headline))
                 if let until = IMSyncProtocol.date(row["result"]["cancelUntil"].text) {
-                    originals.byAddArrangedSubview(IMUI.label(DateFormatter.localizedString(from: until, dateStyle: .medium, timeStyle: .short), style: .footnote))
+                    originals.byAddArrangedSubview(IMUI.label(DateFormatter.localizedString(from: until,
+                                                                                            dateStyle: .medium,
+                                                                                            timeStyle: .short),
+                                                              style: .footnote))
                 }
                 if state == "completed" && row["cleanup"] != .bool(true) {
-                    originals.byAddArrangedSubview(IMUI.label(IMStrings.text("deletionCleanupPending"), style: .footnote))
+                    originals.byAddArrangedSubview(IMUI.label(IMStrings.text("deletionCleanupPending"),
+                                                              style: .footnote))
                 }
                 var actions = [("check", "deletionCheck")]
                 if ["unknown", "unsent", "pending"].contains(state) {
@@ -308,11 +342,15 @@ final class IMAccountDeletionVC: IMBaseVC {
                             return
                         }
                         if operation == "cancel" {
-                            IMUI.confirm(self, title: IMStrings.text("deletionCancel"), message: IMStrings.text("deletionCancelHelp")) { [weak self] in
-                                self?.perform(id: row["id"].text, operation: operation)
+                            IMUI.confirm(self,
+                                         title: IMStrings.text("deletionCancel"),
+                                         message: IMStrings.text("deletionCancelHelp")) { [weak self] in
+                                self?.perform(id: row["id"].text,
+                                              operation: operation)
                             }
                         } else {
-                            self.perform(id: row["id"].text, operation: operation)
+                            self.perform(id: row["id"].text,
+                                         operation: operation)
                         }
                     }
                     button.byEnabled(work == nil)

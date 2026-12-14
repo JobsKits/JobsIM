@@ -3,8 +3,8 @@ setlocal DisableDelayedExpansion
 where pwsh >nul 2>nul || (echo PowerShell 7.4+ required & exit /b 2)
 set "shortcut_target="
 set "shortcut_count=0"
-for /d %%D in ("%~dp0Deployment\*.ps1") do (
-  if exist "%%~fD\%%~nxD" (
+for /d %%D in ("%~dp0*.ps1") do (
+  if exist "%%~fD\deployment.entry" if not exist "%%~fD\undeployment.entry" if exist "%%~fD\%%~nxD" if not exist "%%~fD\%%~nxD\" (
     set /a shortcut_count+=1 >nul
     set "shortcut_target=%%~fD\%%~nxD"
   )

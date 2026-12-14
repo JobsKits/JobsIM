@@ -120,6 +120,8 @@ class NativeSyncEngine(private val database: ChatDatabase) {
                 store.commit(identity, control, manifest, pages, delta, values, classification, proofs, reading, current)
             } catch (error: Exception) {
                 if (error is CancellationException || !current()) throw error
+                if (error is java.net.SocketException || error is java.net.SocketTimeoutException ||
+                    error is java.net.UnknownHostException) throw error
                 val reason = when (error) { is SyncFailure -> error.reason; is ApiFailure -> error.code; else -> "SYNC_UNAVAILABLE" }
                 runCatching { store.restrict(identity, reason, reason in obsolete, current) }
                 restricted(reason)

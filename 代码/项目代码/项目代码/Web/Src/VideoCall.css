@@ -1,0 +1,108 @@
+.native-video-call {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 16px;
+  padding: 20px;
+}
+
+.native-video-call h1,
+.video-call h2,
+.video-call p {
+  margin: 0;
+}
+
+.video-call {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(14px, 4vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.video-call[open] {
+  display: grid;
+  gap: 16px;
+}
+
+.video-call::backdrop {
+  background: #101c16a6;
+}
+
+.video-call header {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.video-call header p {
+  color: var(--muted);
+}
+
+.video-call-media {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #16201c;
+}
+
+.video-call-remote {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 52dvh;
+  object-fit: contain;
+}
+
+.video-call-local {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 24%;
+  aspect-ratio: 4 / 3;
+  border: 1px solid #ffffff7a;
+  border-radius: 8px;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.video-call-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.native-video-call button,
+.video-call button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--rail);
+  font: inherit;
+  cursor: pointer;
+}
+
+.native-video-call button.video-call-primary,
+.video-call button.video-call-primary {
+  color: #fff;
+  background: #276b57;
+  border-color: transparent;
+}
+
+.video-call button.video-call-danger {
+  color: #fff;
+  background: #a4363c;
+  border-color: transparent;
+}

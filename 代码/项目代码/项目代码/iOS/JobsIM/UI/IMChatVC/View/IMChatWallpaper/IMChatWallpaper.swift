@@ -5,16 +5,16 @@
 //  Created by Jobs on 2026年11月26日，星期四.
 //
 
-import JobsByUIKit
-import JobsSwiftDSL
 import UIKit
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMChatWallpaper: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        byBackgroundColor(UIColor.make(light: 0xF4F8F5, dark: 0x121B17))
+        byBackgroundColor(IMUI.wallpaperBackground)
             .byContentMode(.redraw)
             .byUserInteractionEnabled(false)
     }
@@ -28,10 +28,11 @@ final class IMChatWallpaper: UIView {
             return
         }
         // Stagger the low-contrast pattern behind the message bubbles.
-        let stroke = UIColor.make(light: 0xB9D4C4, dark: 0x355147).withAlphaComponent(0.48)
+        let stroke = IMUI.wallpaperMotif.withAlphaComponent(0.48)
         let symbols = ["bubble.left", "paperplane", "leaf", "moon.stars", "star", "sparkle"]
         let outlines = symbols.map { name in
-            name.sysImg(pointSize: 25).withTintColor(stroke, renderingMode: .alwaysOriginal)
+            name.sysImg(pointSize: 25).withTintColor(stroke,
+                                                     renderingMode: .alwaysOriginal)
         }
         let spacing: CGFloat = 58
         for row in 0...Int(bounds.height / spacing) {
@@ -42,13 +43,20 @@ final class IMChatWallpaper: UIView {
                                      y: CGFloat(row) * spacing + 20)
                 let rotation = CGFloat((row + column * 3) % 7 - 3) * 0.12
                 context.saveGState()
-                context.translateBy(x: center.x, y: center.y)
+                context.translateBy(x: center.x,
+                                    y: center.y)
                 context.rotate(by: rotation)
-                outline.draw(in: CGRect(x: -12, y: -10, width: 24, height: 21))
+                outline.draw(in: CGRect(x: -12,
+                                        y: -10,
+                                        width: 24,
+                                        height: 21))
                 context.restoreGState()
 
                 stroke.setFill()
-                context.fillEllipse(in: CGRect(x: center.x + 18, y: center.y + 18, width: 2, height: 2))
+                context.fillEllipse(in: CGRect(x: center.x + 18,
+                                               y: center.y + 18,
+                                               width: 2,
+                                               height: 2))
             }
         }
     }

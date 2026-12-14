@@ -115,7 +115,7 @@
 "acceptedContact" = "ཁས་བླངས་ཟིན་";
 "reopenContact" = "འབྲེལ་གཏུག་རེ་ཞུ་གསར་པ་ཆོག་";
 "cloudUnavailable" = "སྤྲིན་མཛོད་འཛུལ་ཞུགས་བཀག འཕྲུལ་ཆས་ལོ་རྒྱུས་ཉར་ཡོད།";
-"readOnly" = "འཕྲིན་གླེང་ཀློག་ཙམ་ཡིན། ཟིན་བྲིས་ཉར་ཡོད།";
+"readOnly" = "གླེང་མོལ་འདིར་འཕྲིན་ཡིག་སྐུར་མི་ཐུབ།";
 "open" = "སྒུག་བཞིན་";
 "reviewed" = "ཞིབ་བཤེར་ཟིན་";
 "dismissed" = "ཕྱིར་བཏང་";
@@ -136,6 +136,7 @@
 "recoveryWarning" = "རྩིས་ཐོའི་སླར་གསོ་ཨང་གིས་གསང་ཚིག་བསྐྱར་སྒྲིག་དང་དུས་སྐབས་ཕྱིར་འཐེན་བྱེད། ཐེངས་གཅིག་ཁོ་ན་སྟོན། MFA སླར་གསོ་མི་བྱེད།";
 "sendAdmissionPaused" = "གཏོང་བ་གནས་སྐབས་མཚམས་བཞག སྔར་གྱི་འབྲས་བུ་ཞིབ་བཤེར་བྱོས།";
 "reconcileOriginal" = "སྔར་གྱི་འབྲས་བུ་ཞིབ་བཤེར།";
+"retryOriginalMessage" = "འཕྲིན་སྔོན་མ་སླར་སྐུར།";
 
 "loadMore" = "མང་བ་སྟོན།";
 "loadingMessages" = "འཕྲིན་ཡིག་འཇུག་བཞིན་པ།";
@@ -493,7 +494,7 @@
 "profileSignaturePlaceholder" = "གང་ཞིག་བྲིས་དང་...";
 "avatarVideoLimit" = "སྐར་མ་ 1 ལས་མི་བརྒལ་བའི་ངོ་སྤྲོད་བརྙན་ཐུང་ཞིག་འདེམས།";
 
-"authBrandHint" = "Jobs ཡིས་གཟི་བརྗིད་ངང་བཟོས།";
+"authReturnToApp" = "ཉེར་སྤྱོད་ལ་ཕྱིར་ལོག";
 "authOTPChallenge" = "བདེན་དཔང་ཨང་།";
 "authMFASetupRequired" = "དོ་དམ་པར་འབྲེལ་བ་བྱས་ཏེ་རིམ་གཉིས་བདེན་དཔང་སྒྲིག་འགོད་ཚར་བར་བྱོས།";
 "authMFANextCode" = "བདེན་དཔང་ཨང་གསར་པ་བྱུང་རྗེས་འཇུག་རོགས།";
@@ -543,9 +544,19 @@
 "contactVerificationHint" = "ར་སྤྲོད་འཕྲིན་ཡིག་བྲིས། ༼ཡིག་འབྲུ་ ༥༠༠ བར༽ ཡང་ན་པར་དང་བརྙན་ ༩ བར་སྣོན།";
 "contactVerificationMedia" = "པར་རམ་བརྙན་སྣོན།";
 "contactVerificationPhotoLibrary" = "པར་མཛོད་ནས་འདེམས།";
+"contactVerificationCaptureKinds" = "པར་རམ་བརྙན་ཟློས།";
 "contactVerificationDragDelete" = "འདིར་དྲུད་ནས་སུབ།";
 "contactVerificationRemove" = "ཟུར་སྣོན་མེད་པ་བཟོ།";
 "contactVerificationMediaLimit" = "པར་ 20 MiB ཡང་ན་བརྙན་ 64 MiB བར་འདེམ་རོགས།";
+"contactRequestRateLimited" = "གྲོགས་པོའི་རེ་ཞུ་མང་དྲགས་པས་ཏོག་ཙམ་ནས་བསྐྱར་ཚོད་བྱོས།";
+"contactRequestAlreadyPending" = "གྲོགས་པོའི་རེ་ཞུ་ཞིག་སྒུག་བཞིན་ཡོད། ལན་ལ་སྒུག་རོགས།";
+"contactRequestAlreadyFriends" = "ཁྱེད་གཉིས་གྲོགས་པོ་ཡིན། འབྲེལ་གཏུག་ཐོ་ནས་གླེང་མོལ་བྱོས།";
+"contactRequestConflict" = "རེ་ཞུའི་ནང་དོན་མི་མཐུན། ཞིབ་བཤེར་བྱས་ནས་བསྐྱར་གཏོང་བྱོས།";
+"contactRequestNetwork" = "དྲ་སྦྲེལ་ལ་ཞིབ་བཤེར་བྱས་ནས་བསྐྱར་ཚོད་བྱོས།";
+"contactRequestRetry" = "གྲོགས་པོའི་རེ་ཞུ་མ་ཐུབ། ཏོག་ཙམ་ནས་བསྐྱར་ཚོད་བྱོས།";
+"contactRequestOutcomePending" = "སྔོན་མའི་རེ་ཞུའི་འབྲས་བུ་ད་དུང་གཏན་འཁེལ་མེད། སྔོན་མའི་རེ་ཞུ་བསྐྱར་ཚོད་ལྟ་བྱོས།";
+"contactRequestRetryOriginal" = "སྔོན་མའི་རེ་ཞུ་བསྐྱར་ཚོད་ལྟ་བྱོས།";
+"contactRequestNotAllowed" = "ད་ལྟ་གྲོགས་པོའི་རེ་ཞུ་གཏོང་མི་ཐུབ།";
 "contactVerificationSent" = "གྲོགས་པོའི་རེ་ཞུ་བཏང་ཟིན།";
 "contactVerificationUploading" = "ཟུར་སྣོན་ཡིག་ཆ་ཡར་སྐུར་བཞིན་པ།";
 "contactVerificationPreview" = "ངོ་སྤྲོད་ཟུར་སྣོན་ལྟ་བ།";
@@ -707,6 +718,9 @@
 "recallConfirmVideo" = "བརྙན་འདི་ཕྱིར་བསྡུ་འམ།";
 "recallConfirmFile" = "ཡིག་ཆ་འདི་ཕྱིར་བསྡུ་འམ།";
 "recallConfirmMessage" = "འཕྲིན་འདི་ཕྱིར་བསྡུ་འམ།";
+"recalledByYou" = "ཁྱེད་ཀྱིས་འཕྲིན་ཞིག་ཕྱིར་བསྡུས།";
+"recalledMessage" = "འཕྲིན་ཞིག་ཕྱིར་བསྡུས་ཟིན།";
+"reeditRecalledMessage" = "བསྐྱར་བཅོས།";
 "recallTimeRemaining" = "ལྷག་པའི་དུས་ཚོད %@";
 "forwardIndividually" = "རེ་རེ་བཞིན་སྐུར་བ།";
 "forwardMerged" = "མཉམ་དུ་སྐུར་བ།";
@@ -741,3 +755,11 @@
 "groupSearchClearMember" = "མིང་གི་འཚག་ཆས་སུབ།";
 "groupSearchPreviousMonth" = "སྔོན་མའི་ཟླ་བ།";
 "groupSearchNextMonth" = "རྗེས་མའི་ཟླ་བ།";
+"messageTabDismissAll" = "ཚང་མ་བཀླགས་ཟིན།";
+"avatarCancelQuestion" = "ཡར་སྐུར་མཚམས་འཇོག་གམ།";
+"avatarContinueUpload" = "ཡར་སྐུར་མུ་མཐུད།";
+"avatarCancelUpload" = "ཡར་སྐུར་མཚམས་འཇོག";
+"chatVideoPause" = "ཡར་འཇུག་གནས་སྐབས་མཚམས་འཇོག";
+"chatVideoResume" = "ཡར་འཇུག་མུ་མཐུད";
+"chatVideoInterrupted" = "བརྙན་ཡར་འཇུག་ཆད་པ།";
+"resendFromBubble" = "སླར་སྐུར།";

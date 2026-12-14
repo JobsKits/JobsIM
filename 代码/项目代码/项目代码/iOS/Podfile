@@ -14,7 +14,13 @@ target 'JobsIM' do
   end
 end
 post_install do |installer|
+  template_pods = Pathname.new(File.join(JOBS_TEMPLATE_ROOT, 'JobsByPods'))
   installer.pods_project.targets.each do |target|
+    # SwiftPM manifests beside shared Swift sources belong to package resolution only.
+    target.source_build_phase.files.select do |entry|
+      ref = entry.file_ref
+      ref && File.basename(ref.path.to_s) == 'Package.swift' && ref.real_path.dirname.parent == template_pods
+    end.each(&:remove_from_project)
     target.build_configurations.each do |config|
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
       config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
@@ -34,4 +40,17 @@ post_install do |installer|
   project.save
   check = Xcodeproj::Project.open(project.path)
   raise 'Pods根对象异常' unless check.root_object.isa == 'PBXProject' && check.root_object.uuid == root_uuid
+end
+
+post_integrate do |installer|
+  project = Xcodeproj::Project.open(installer.config.installation_root + 'JobsIM.xcodeproj')
+  app = project.targets.find { |target| target.name == 'JobsIM' }
+  phase = app.shell_script_build_phases.find { |item| item.name == '[CP] Copy Pods Resources' }
+  next unless phase
+
+  # CocoaPods discovers host catalogs from its working directory, alongside its declared Pod resources.
+  scope = 'cd "${SRCROOT}/JobsIM" || exit 1' + "\n"
+  phase.shell_script = scope + phase.shell_script unless phase.shell_script.start_with?(scope)
+  phase.always_out_of_date = '1'
+  project.save if project.dirty?
 end

@@ -246,11 +246,19 @@ WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='n
 			return value, err
 		}
 	}
+	return a.stagePasswordChange(ctx, value, previous, replacement)
+}
+
+func (a *App) stagePasswordChange(ctx context.Context, value passwordChangeRecord, previous, replacement string) (passwordChangeRecord, error) {
+	if value.ExpectedGeneration >= math.MaxInt64 || value.ExpectedSecurity >= math.MaxInt64 {
+		return value, fail(409, "GENERATION_EXHAUSTED", "The account requires controlled security maintenance")
+	}
 	value.Generation, value.Security = value.ExpectedGeneration+1, value.ExpectedSecurity+1
-	value.Ciphertext, err = a.seal(replacement, a.passwordChangeAAD(value))
+	ciphertext, err := a.seal(replacement, a.passwordChangeAAD(value))
 	if err != nil {
 		return value, err
 	}
+	value.Ciphertext = ciphertext
 	tx, err := a.DB.Begin(ctx)
 	if err != nil {
 		return value, err
@@ -260,7 +268,7 @@ WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='n
 	var hash string
 	var pending *string
 	err = tx.QueryRow(ctx, `SELECT credential_generation,security_version,password_hash,pending_operation_id FROM auth.users
-WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='none' FOR UPDATE`, u.ID).Scan(&generation, &security, &hash, &pending)
+WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='none' FOR UPDATE`, value.User).Scan(&generation, &security, &hash, &pending)
 	if err != nil || pending != nil || generation != value.ExpectedGeneration || security != value.ExpectedSecurity || !bytes.Equal([]byte(hash), []byte(previous)) {
 		return value, fail(409, "PASSWORD_CHANGE_CONTEXT_CHANGED", "Account state changed before the original password change was prepared")
 	}
@@ -268,7 +276,7 @@ WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='n
 	if err = tx.QueryRow(ctx, `SELECT restore_epoch::text FROM auth.instance WHERE singleton FOR SHARE`).Scan(&epoch); err != nil {
 		return value, err
 	}
-	if epoch != q.RestoreEpoch {
+	if epoch != value.Epoch {
 		return value, fail(409, "RESTORE_EPOCH_CHANGED", "Original password change belongs to another restore epoch")
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO auth.password_changes(user_id,request_id,device_id,restore_epoch,request_digest,operation_id,

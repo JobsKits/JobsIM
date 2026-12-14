@@ -51,16 +51,19 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public retryAfterMs?: number,
+    public readonly fromServer = false,
   ) {
     super(message);
   }
 }
-function boundary(code: string): ApiError {
+function boundary(code: string, fromServer = false): ApiError {
   blockAuth(code);
   return new ApiError(
     code === "AUTH_CONTEXT_CHANGED" ? 409 : 401,
     code,
     "Authentication required",
+    undefined,
+    fromServer,
   );
 }
 function abortedContext() {
@@ -76,11 +79,13 @@ async function responseError(response: Response): Promise<ApiError> {
   const retryAfter = response.headers.get("Retry-After");
   const delay = retryAfter === null ? NaN : /^\d+$/.test(retryAfter)
     ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+  const hasErrorCode = typeof data.error?.code === "string";
   return new ApiError(
     response.status,
-    data.error?.code ?? "network",
+    hasErrorCode ? data.error.code : "network",
     data.error?.message ?? response.statusText,
     Number.isFinite(delay) ? Math.max(0, delay) : undefined,
+    hasErrorCode,
   );
 }
 function checkSnapshot(snapshot: AuthSnapshot, signal: AbortSignal) {
@@ -123,7 +128,7 @@ async function raw(
     }
     headers.set("X-CSRF-Token", token);
   }
-  if (options.body && !(options.body instanceof FormData))
+  if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/json");
   return fetch("/api" + path, {
     ...options,
@@ -206,6 +211,9 @@ async function refreshSession(original: AuthSnapshot): Promise<void> {
       return;
     }
     const expired = await responseError(probe);
+    // No refresh has been sent. A temporarily unavailable identity service
+    // says nothing about the validity of this browser session.
+    if (expired.status >= 500 || expired.status === 429) throw expired;
     if (expired.code !== "ACCESS_EXPIRED")
       throw boundary(
         expired.code === "AUTH_CONTEXT_CHANGED"
@@ -216,6 +224,7 @@ async function refreshSession(original: AuthSnapshot): Promise<void> {
     checkSnapshot(snapshot, signal);
     if (!challenge.ok) {
       const error = await responseError(challenge);
+      if (error.status >= 500 || error.status === 429) throw error;
       throw boundary(
         error.code === "AUTH_CONTEXT_CHANGED"
           ? error.code
@@ -327,7 +336,7 @@ async function request(
     } else {
       if (error instanceof ApiError && error.code === "AUTH_CONTEXT_CHANGED")
         throw authSnapshotCurrent(snapshot)
-          ? boundary(error.code)
+          ? boundary(error.code, error.fromServer)
           : abortedContext();
       throw error;
     }

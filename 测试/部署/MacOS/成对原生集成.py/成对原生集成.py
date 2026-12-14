@@ -23,8 +23,8 @@ from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[4]
-RUN = ROOT / "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command"
-UNDEPLOY = ROOT / "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command"
+RUN = ROOT / "部署/MacOS/【MacOS】部署.command/【MacOS】部署.command"
+UNDEPLOY = ROOT / "部署/MacOS/【MacOS】反部署.command/【MacOS】反部署.command"
 
 
 def build_inputs():
@@ -187,10 +187,10 @@ def main():
                 return False
             origin = json.loads(receipt.read_text())["url"] if args.local_only else f"https://localhost:{ports[2]}"
             return subprocess.run(["/usr/bin/curl", "--noproxy", "*", "--fail", "--silent", "--cacert", str(state / "TLS/ca.crt"), "--max-time", "1", f"{origin}/api/health"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-        responders = [("部署模式 >", b"\r"), ("本地证书交付 >", b"\r")] if args.local_only else [("部署模式 >", b"\x1b[B\r")]
+        responders = [("部署模式 >", b"\r"), ("本地调试访问方式 >", b"\r")] if args.local_only else [("部署模式 >", b"\x1b[B\r")]
         responders.append(("部署前是否归零", b"\r"))
         # 二维码先留屏，测试若读到提示则显式回车打开菜单；健康等待不依赖菜单选择。
-        responders.append(("二维码保留在终端供查看", b"\r"))
+        responders.append(("按回车打开项目官网和后端管理，再进入运行菜单", b"\r"))
         summary["deployment"] = wait_pty(controller, master, report / "部署PTY.log", responders, healthy)
         if not summary["deployment"].get("running"):
             raise RuntimeError("正式部署未启动；查看PTY原件")
@@ -216,9 +216,11 @@ def main():
             ("/admin/", "index.html"),
             ("/website/", "website/index.html"),
             ("/website/style.css", "website/style.css"),
-            ("/website/signal-valley.webp", "website/signal-valley.webp"),
+            ("/website/earth.js", "website/earth.js"),
         ]:
             with opener.open(f"{origin}{route}", timeout=5) as response:
+                if route == "/website/earth.js" and response.headers.get_content_type() not in {"application/javascript", "text/javascript"}:
+                    raise RuntimeError("官网地球脚本的响应类型不正确")
                 if response.status != 200 or response.read() != (runtime / asset).read_bytes():
                     raise RuntimeError(f"严格 HTTPS 页面与发布资源不同 {route}")
             summary["verifiedWebEntries"][route] = 200

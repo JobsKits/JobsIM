@@ -192,7 +192,7 @@ func (a *App) contacts(w http.ResponseWriter, r *http.Request) error {
  (r.requester_id=$1 OR (NOT EXISTS(SELECT 1 FROM directory.blocks b WHERE(b.owner_id=$1 AND b.peer_id=r.requester_id)OR(b.owner_id=r.requester_id AND b.peer_id=$1)) AND (EXISTS(SELECT 1 FROM directory.contacts c WHERE c.owner_id=$1 AND c.peer_id=r.requester_id AND c.state='friend') OR(r.recipient_id=$1 AND r.state='pending' AND EXISTS(SELECT 1 FROM directory.contacts c WHERE c.owner_id=r.recipient_id AND c.peer_id=r.requester_id AND c.request_gate='open' AND c.request_generation=r.generation))))),
  (r.requester_id=$1 OR EXISTS(SELECT 1 FROM directory.contacts c WHERE c.owner_id=$1 AND c.peer_id=r.requester_id AND c.state='friend'))
  FROM directory.contact_requests r WHERE r.requester_id=$1 OR (r.recipient_id=$1 AND r.recipient_deleted_at IS NULL)
- ORDER BY r.created_at DESC LIMIT 100`, u.ID)
+ ORDER BY (r.recipient_id=$1 AND r.state='pending') DESC, r.created_at DESC, r.id DESC LIMIT 100`, u.ID)
 	if e != nil {
 		return e
 	}
@@ -393,67 +393,56 @@ func (a *App) contactRequest(w http.ResponseWriter, r *http.Request) error {
 	} else if !allowed {
 		return usernameDiscoveryDenied()
 	}
-	var id string
-	e = tx.QueryRow(r.Context(), `SELECT id::text FROM directory.contact_requests WHERE requester_id=$1 AND recipient_id=$2 AND state='pending' AND generation=$3`, u.ID, q.UserID, gen).Scan(&id)
-	if e == nil {
-		return fail(409, "CONTACT_REQUEST_PENDING", "An application is already pending; reload its original request")
-	}
-	if e == pgx.ErrNoRows {
-		var first contactVerificationMedia
-		names := make([]string, 0, len(attachmentIDs))
-		contentTypes := make([]string, 0, len(attachmentIDs))
-		for _, attachmentID := range attachmentIDs {
-			var media contactVerificationMedia
-			if e = a.rpc(r.Context(), "media", "/internal/contact-verification/object", map[string]string{
-				"objectId": attachmentID, "ownerId": u.ID,
-			}, &media); e != nil {
-				return e
-			}
-			names = append(names, media.Name)
-			contentTypes = append(contentTypes, media.ContentType)
-			if first.ID == "" {
-				first = media
-				first.ID = attachmentID
-			}
-		}
-		if e = contactRequestRate(r.Context(), tx, u.ID, q.UserID); e != nil {
+	var first contactVerificationMedia
+	names := make([]string, 0, len(attachmentIDs))
+	contentTypes := make([]string, 0, len(attachmentIDs))
+	for _, attachmentID := range attachmentIDs {
+		var media contactVerificationMedia
+		if e = a.rpc(r.Context(), "media", "/internal/contact-verification/object", map[string]string{
+			"objectId": attachmentID, "ownerId": u.ID,
+		}, &media); e != nil {
 			return e
 		}
-		if gate != "open" {
-			if _, e = tx.Exec(r.Context(), `UPDATE directory.contacts SET request_gate='open' WHERE owner_id=$1 AND peer_id=$2`, q.UserID, u.ID); e != nil {
-				return e
-			}
+		names = append(names, media.Name)
+		contentTypes = append(contentTypes, media.ContentType)
+		if first.ID == "" {
+			first = media
+			first.ID = attachmentID
 		}
-		id = newID()
-		tag, err := tx.Exec(r.Context(), `INSERT INTO directory.contact_requests
-			(id,request_id,requester_id,recipient_id,state,generation,verification_text,verification_attachment,verification_attachment_name,verification_attachment_type)
-			VALUES($1,$2,$3,$4,'pending',$5,$6,NULLIF($7,'')::uuid,$8,$9)
-			ON CONFLICT (verification_attachment) WHERE verification_attachment IS NOT NULL DO NOTHING`,
-			id, q.RequestID, u.ID, q.UserID, gen, text, first.ID, first.Name, first.ContentType)
+	}
+	if e = contactRequestRate(r.Context(), tx, u.ID, q.UserID); e != nil {
+		return e
+	}
+	if gate != "open" {
+		if _, e = tx.Exec(r.Context(), `UPDATE directory.contacts SET request_gate='open' WHERE owner_id=$1 AND peer_id=$2`, q.UserID, u.ID); e != nil {
+			return e
+		}
+	}
+	id := newID()
+	tag, err := tx.Exec(r.Context(), `INSERT INTO directory.contact_requests
+		(id,request_id,requester_id,recipient_id,state,generation,verification_text,verification_attachment,verification_attachment_name,verification_attachment_type)
+		VALUES($1,$2,$3,$4,'pending',$5,$6,NULLIF($7,'')::uuid,$8,$9)
+		ON CONFLICT (verification_attachment) WHERE verification_attachment IS NOT NULL DO NOTHING`,
+		id, q.RequestID, u.ID, q.UserID, gen, text, first.ID, first.Name, first.ContentType)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return fail(409, "CONTACT_VERIFICATION_ALREADY_USED", "Use a separate photo or video for a new request")
+	}
+	if len(attachmentIDs) != 0 {
+		// Acquire object uniqueness in a fixed order while retaining the original carousel order.
+		tag, err = tx.Exec(r.Context(), `INSERT INTO directory.contact_request_attachments
+			(object_id,request_id,position,name,content_type)
+			SELECT m.object_id,$1,m.position,m.name,m.content_type
+			FROM unnest($2::uuid[],$3::text[],$4::text[]) WITH ORDINALITY AS m(object_id,name,content_type,position)
+			ORDER BY m.object_id ON CONFLICT (object_id) DO NOTHING`, id, attachmentIDs, names, contentTypes)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() != 1 {
+		if tag.RowsAffected() != int64(len(attachmentIDs)) {
 			return fail(409, "CONTACT_VERIFICATION_ALREADY_USED", "Use a separate photo or video for a new request")
 		}
-		if len(attachmentIDs) != 0 {
-			// Acquire object uniqueness in a fixed order while retaining the original carousel order.
-			tag, err = tx.Exec(r.Context(), `INSERT INTO directory.contact_request_attachments
-				(object_id,request_id,position,name,content_type)
-				SELECT m.object_id,$1,m.position,m.name,m.content_type
-				FROM unnest($2::uuid[],$3::text[],$4::text[]) WITH ORDINALITY AS m(object_id,name,content_type,position)
-				ORDER BY m.object_id ON CONFLICT (object_id) DO NOTHING`, id, attachmentIDs, names, contentTypes)
-			if err != nil {
-				return err
-			}
-			if tag.RowsAffected() != int64(len(attachmentIDs)) {
-				return fail(409, "CONTACT_VERIFICATION_ALREADY_USED", "Use a separate photo or video for a new request")
-			}
-		}
-		e = nil
-	}
-	if e != nil {
-		return e
 	}
 	if e = tx.Commit(r.Context()); e != nil {
 		return e
@@ -510,15 +499,12 @@ func (a *App) resolveContact(w http.ResponseWriter, r *http.Request, accept bool
 		return e
 	}
 	if accept {
-		_, e = tx.Exec(r.Context(), `UPDATE directory.contacts SET state='friend',permission_generation=permission_generation+1,updated_at=now() WHERE ((owner_id=$1 AND peer_id=$2)OR(owner_id=$2 AND peer_id=$1)) AND state<>'friend'`, requester, recipient)
-	} else {
-		_, e = tx.Exec(r.Context(), `UPDATE directory.contacts SET request_gate='open',request_generation=request_generation+1 WHERE owner_id=$1 AND peer_id=$2`, recipient, requester)
-	}
-	if e != nil {
-		return e
-	}
-	if _, e = tx.Exec(r.Context(), `UPDATE directory.contact_requests SET state='rejected' WHERE ((requester_id=$1 AND recipient_id=$2)OR(requester_id=$2 AND recipient_id=$1)) AND state='pending'`, requester, recipient); e != nil {
-		return e
+		if _, e = tx.Exec(r.Context(), `UPDATE directory.contacts SET state='friend',permission_generation=permission_generation+1,updated_at=now() WHERE ((owner_id=$1 AND peer_id=$2)OR(owner_id=$2 AND peer_id=$1)) AND state<>'friend'`, requester, recipient); e != nil {
+			return e
+		}
+		if _, e = tx.Exec(r.Context(), `UPDATE directory.contact_requests SET state='rejected' WHERE ((requester_id=$1 AND recipient_id=$2)OR(requester_id=$2 AND recipient_id=$1)) AND state='pending'`, requester, recipient); e != nil {
+			return e
+		}
 	}
 	if e = tx.Commit(r.Context()); e != nil {
 		return e

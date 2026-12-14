@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import JobsIMCore
+import JobsIMCore  // 即时通讯基础模型与协议
 
 @MainActor
 enum IMGroupInviteConfirmation {
@@ -16,7 +16,9 @@ enum IMGroupInviteConfirmation {
     }
 
     static func set(_ value: Bool) async throws -> Bool {
-        let result = try await request("conversations/invitation-confirmation", method: "PUT", body: ["enabled": .bool(value)])
+        let result = try await request("conversations/invitation-confirmation",
+                                       method: "PUT",
+                                       body: ["enabled": .bool(value)])
         return try enabled(result)
     }
 
@@ -41,7 +43,8 @@ enum IMGroupInviteConfirmation {
         guard let id = inviteID(in: url) else {
             throw IMSession.SessionError.invalidInstance
         }
-        let result = try await request("conversations/member-invitations/accept", method: "POST",
+        let result = try await request("conversations/member-invitations/accept",
+                                       method: "POST",
                                        body: ["inviteId": .string(id)])
         let chat = result["conversation"]
         guard result["status"] == .string("joined"), chat["kind"] == .string("group"),
@@ -69,12 +72,18 @@ enum IMGroupInviteConfirmation {
         return enabled
     }
 
-    private static func request(_ path: String, method: String = "GET", body: [String: IMJSON] = [:]) async throws -> IMJSON {
+    private static func request(
+        _ path: String,
+        method: String = "GET",
+        body: [String: IMJSON] = [:]
+    ) async throws -> IMJSON {
         let session = IMSession.shared
         guard let pair = session.currentCredentialPair, !session.demo else {
             throw IMSession.SessionError.noInstance
         }
-        let value = try await session.action(path, method: method, body: body)
+        let value = try await session.action(path,
+                                             method: method,
+                                             body: body)
         guard session.namespace == pair.namespace, session.currentCredentialPair?.familyID == pair.familyID,
               !Task.isCancelled
         else {

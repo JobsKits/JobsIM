@@ -5,59 +5,87 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import JobsIMCore
 import UIKit
+import JobsIMCore  // 即时通讯基础模型与协议
 
 @MainActor
 enum IMAvatarLoader {
-    static func image(_ path: String,
-                      namespace: IMNamespace,
-                      maxPixelSize: Int = 288,
-                      own: Bool = false) async -> UIImage? {
-        if own, let local = cachedOwnImage(path, namespace: namespace, maxPixelSize: maxPixelSize) {
+    static func image(
+        _ path: String,
+        namespace: IMNamespace,
+        maxPixelSize: Int = 288,
+        own: Bool = false
+    ) async -> UIImage? {
+        if own, let local = cachedOwnImage(path,
+                                           namespace: namespace,
+                                           maxPixelSize: maxPixelSize) {
             return local
         }
-        guard let file = await localFile(path, namespace: namespace, own: own) else {
+        guard let file = await localFile(path,
+                                         namespace: namespace,
+                                         own: own) else {
             return nil
         }
         defer {
             try? FileManager.default.removeItem(at: file)
         }
-        return UIImage.makeAvatar(contentsOfFile: file.path, maxPixelSize: maxPixelSize)
+        return UIImage.makeAvatar(contentsOfFile: file.path,
+                                  maxPixelSize: maxPixelSize)
     }
 
-    static func cachedOwnImage(_ path: String, namespace: IMNamespace, maxPixelSize: Int = 288) -> UIImage? {
-        guard let file = ownFile(path, namespace: namespace) else {
+    static func cachedOwnImage(
+        _ path: String,
+        namespace: IMNamespace,
+        maxPixelSize: Int = 288
+    ) -> UIImage? {
+        guard let file = ownFile(path,
+                                 namespace: namespace) else {
             return nil
         }
-        return UIImage.makeAvatar(contentsOfFile: file.path, maxPixelSize: maxPixelSize)
+        return UIImage.makeAvatar(contentsOfFile: file.path,
+                                  maxPixelSize: maxPixelSize)
     }
 
-    static func containsOwnFile(_ path: String, namespace: IMNamespace, privatePlayback: Bool = false) -> Bool {
-        guard let file = ownFile(path, namespace: namespace, privatePlayback: privatePlayback) else {
+    static func containsOwnFile(
+        _ path: String,
+        namespace: IMNamespace,
+        privatePlayback: Bool = false
+    ) -> Bool {
+        guard let file = ownFile(path,
+                                 namespace: namespace,
+                                 privatePlayback: privatePlayback) else {
             return false
         }
         return FileManager.default.fileExists(atPath: file.path)
     }
 
-    static func cacheConfirmedUpload(at source: URL, mimeType: String, profile: IMJSON, namespace: IMNamespace) {
+    static func cacheConfirmedUpload(
+        at source: URL,
+        mimeType: String,
+        profile: IMJSON,
+        namespace: IMNamespace
+    ) {
         let session = IMSession.shared
         guard profile["id"] == session.user["id"],
               let family = session.ownProfilePresentation.cacheFamily(in: namespace) else {
             return
         }
-        let folder = ownDirectory(namespace: namespace, family: family)
+        let folder = ownDirectory(namespace: namespace,
+                                  family: family)
         if mimeType == "video/mp4" {
             guard let thumbnail = assetID(in: profile["avatarThumbnailURL"].text),
                   let poster = try? uploadedVideoPoster(at: source) else {
                 return
             }
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(at: folder,
+                                                     withIntermediateDirectories: true)
             try? poster.write(to: folder.appendingPathComponent(thumbnail),
                               options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } else if ["image/jpeg", "image/png", "image/gif"].contains(mimeType),
                   let original = assetID(in: profile["avatarURL"].text) {
-            cacheOwnFile(source, at: folder.appendingPathComponent(original), maxBytes: 16 * 1024 * 1024)
+            cacheOwnFile(source,
+                         at: folder.appendingPathComponent(original),
+                         maxBytes: 16 * 1024 * 1024)
         }
     }
 
@@ -68,7 +96,8 @@ enum IMAvatarLoader {
             try? file.close()
         }
         guard let header = try file.read(upToCount: 9), header.count == 9,
-              let magic = String(bytes: header.prefix(5), encoding: .ascii),
+              let magic = String(bytes: header.prefix(5),
+                                 encoding: .ascii),
               ["JIMV1", "JIMV2"].contains(magic) else {
             return nil
         }
@@ -85,12 +114,14 @@ enum IMAvatarLoader {
         return data
     }
 
-    static func localFile(_ path: String,
-                          namespace: IMNamespace,
-                          video: Bool = false,
-                          own: Bool = false,
-                          privatePlayback: Bool = false,
-                          progress: (@MainActor @Sendable (Double?) -> Void)? = nil) async -> URL? {
+    static func localFile(
+        _ path: String,
+        namespace: IMNamespace,
+        video: Bool = false,
+        own: Bool = false,
+        privatePlayback: Bool = false,
+        progress: (@MainActor @Sendable (Double?) -> Void)? = nil
+    ) async -> URL? {
         let session = IMSession.shared
         let family = session.currentCredentialPair?.familyID
         guard !Task.isCancelled, session.namespace == namespace, !session.demo,
@@ -101,8 +132,11 @@ enum IMAvatarLoader {
         }
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let file = video ? temporary.appendingPathExtension("mp4") : temporary
-        if own, let cached = ownFile(path, namespace: namespace, privatePlayback: privatePlayback),
-           (try? FileManager.default.copyItem(at: cached, to: file)) != nil {
+        if own, let cached = ownFile(path,
+                                     namespace: namespace,
+                                     privatePlayback: privatePlayback),
+           (try? FileManager.default.copyItem(at: cached,
+                                              to: file)) != nil {
             return file
         }
         // 他人的头像继续通过当前服务端权限读取。
@@ -114,13 +148,17 @@ enum IMAvatarLoader {
                     throw CancellationError()
                 }
                 if video {
-                    if let progress {
-                        await progress(nil)
-                    }
-                    return try await api.downloadAvatarVideo(id, to: file, token: token,
-                                                             privatePlayback: privatePlayback, progress: progress ?? { _ in })
+                    progress?(nil)
+                    return try await api.downloadAvatarVideo(id,
+                                                             to: file,
+                                                             token: token,
+                                                             privatePlayback: privatePlayback,
+                                                             progress: progress ?? { _ in })
                 }
-                return try await api.download(id, to: file, token: token, collection: "avatars")
+                return try await api.download(id,
+                                              to: file,
+                                              token: token,
+                                              collection: "avatars")
             }
             guard !Task.isCancelled, session.namespace == namespace,
                 session.currentCredentialPair?.familyID == family
@@ -128,8 +166,12 @@ enum IMAvatarLoader {
                 try? FileManager.default.removeItem(at: file)
                 return nil
             }
-            if own, let cached = ownFile(path, namespace: namespace, privatePlayback: privatePlayback) {
-                cacheOwnFile(file, at: cached, maxBytes: video ? 64 * 1024 * 1024 : 16 * 1024 * 1024)
+            if own, let cached = ownFile(path,
+                                         namespace: namespace,
+                                         privatePlayback: privatePlayback) {
+                cacheOwnFile(file,
+                             at: cached,
+                             maxBytes: video ? 64 * 1024 * 1024 : 16 * 1024 * 1024)
             }
             return file
         } catch {
@@ -138,31 +180,51 @@ enum IMAvatarLoader {
         }
     }
 
-    static func pruneOwnFiles(namespace: IMNamespace, family: String, keeping paths: Set<String>) {
-        let directory = ownDirectory(namespace: namespace, family: family)
+    static func pruneOwnFiles(
+        namespace: IMNamespace,
+        family: String,
+        keeping paths: Set<String>
+    ) {
+        let directory = ownDirectory(namespace: namespace,
+                                     family: family)
         let ids = Set(paths.compactMap(assetID(in:)))
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory,
+                                                                  includingPropertiesForKeys: nil)) ?? []
         for file in files where !ids.contains(file.deletingPathExtension().lastPathComponent) {
             try? FileManager.default.removeItem(at: file)
         }
     }
 
-    private static func ownFile(_ path: String, namespace: IMNamespace, privatePlayback: Bool = false) -> URL? {
+    private static func ownFile(
+        _ path: String,
+        namespace: IMNamespace,
+        privatePlayback: Bool = false
+    ) -> URL? {
         let presentation = IMSession.shared.ownProfilePresentation
         guard let family = presentation.cacheFamily(in: namespace),
-              let id = assetID(in: path), presentation.mayCache(path, in: namespace) else {
+              let id = assetID(in: path), presentation.mayCache(path,
+                                                                in: namespace) else {
             return nil
         }
-        let cached = ownDirectory(namespace: namespace, family: family).appendingPathComponent(id)
+        let cached = ownDirectory(namespace: namespace,
+                                  family: family).appendingPathComponent(id)
         return privatePlayback ? cached.appendingPathExtension("playback") : cached
     }
 
-    private static func ownDirectory(namespace: IMNamespace, family: String) -> URL {
-        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Media", isDirectory: true)
-            .appendingPathComponent(namespace.key, isDirectory: true)
-            .appendingPathComponent("OwnAvatar", isDirectory: true)
-            .appendingPathComponent(family, isDirectory: true)
+    private static func ownDirectory(
+        namespace: IMNamespace,
+        family: String
+    ) -> URL {
+        return FileManager.default.urls(for: .cachesDirectory,
+                                        in: .userDomainMask)[0]
+            .appendingPathComponent("Media",
+                                    isDirectory: true)
+            .appendingPathComponent(namespace.key,
+                                    isDirectory: true)
+            .appendingPathComponent("OwnAvatar",
+                                    isDirectory: true)
+            .appendingPathComponent(family,
+                                    isDirectory: true)
     }
 
     private static func assetID(in path: String) -> String? {
@@ -171,10 +233,15 @@ enum IMAvatarLoader {
             return nil
         }
         let id = String(path.dropFirst(prefix.count))
-        return id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) == nil ? nil : id
+        return id.range(of: "^[A-Za-z0-9_-]+$",
+                        options: .regularExpression) == nil ? nil : id
     }
 
-    private static func cacheOwnFile(_ source: URL, at destination: URL, maxBytes: Int) {
+    private static func cacheOwnFile(
+        _ source: URL,
+        at destination: URL,
+        maxBytes: Int
+    ) {
         let manager = FileManager.default
         guard !manager.fileExists(atPath: destination.path) else {
             return
@@ -189,11 +256,14 @@ enum IMAvatarLoader {
                   size > 0, size <= maxBytes else {
                 return
             }
-            try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-            try manager.copyItem(at: source, to: staged)
+            try manager.createDirectory(at: directory,
+                                        withIntermediateDirectories: true)
+            try manager.copyItem(at: source,
+                                 to: staged)
             try manager.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                                       ofItemAtPath: staged.path)
-            try manager.moveItem(at: staged, to: destination)
+            try manager.moveItem(at: staged,
+                                 to: destination)
         } catch {
             return
         }

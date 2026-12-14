@@ -8,7 +8,8 @@
 import CryptoKit
 import Foundation
 
-public struct IMNamespace: Hashable, Sendable {
+public struct IMNamespace: Hashable,
+                           Sendable {
 
     public let profile: String
     public let account: String
@@ -19,8 +20,13 @@ public struct IMNamespace: Hashable, Sendable {
     public let deviceID: String
 
     public init(
-        profile: String, account: String, demo: Bool, restoreEpoch: String = "1",
-        deploymentID: String = "", sourceContextID: String = "", deviceID: String = ""
+        profile: String,
+        account: String,
+        demo: Bool,
+        restoreEpoch: String = "1",
+        deploymentID: String = "",
+        sourceContextID: String = "",
+        deviceID: String = ""
     ) {
         self.profile = profile
         self.account = account
@@ -38,7 +44,8 @@ public struct IMNamespace: Hashable, Sendable {
         }
         let raw = components.joined(separator: "\u{0}")
         return SHA256.hash(data: Data(raw.utf8)).map {
-            String(format: "%02x", $0)
+            String(format: "%02x",
+                   $0)
         }.joined()
     }
 }

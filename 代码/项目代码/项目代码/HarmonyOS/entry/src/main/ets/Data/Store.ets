@@ -1,6 +1,6 @@
 import relationalStore from '@ohos.data.relationalStore';
 import common from '@ohos.app.ability.common';
-import { Message, Rules, AuthStateEntry } from './Models';
+import { Message, Rules, AuthStateEntry, AvatarPending } from './Models';
 export interface StoreSyncHooks {
   put: (db: relationalStore.RdbStore, namespace: string, row: Message) => Promise<Message | undefined>;
   remove: (db: relationalStore.RdbStore, namespace: string, id: string) => Promise<void>;
@@ -44,6 +44,20 @@ export class LocalStore {
       const db = this.database(demo); db.beginTransaction();
       try { await this.putNow(namespace, message, demo); db.commit(); }
       catch (error) { db.rollBack(); throw error as Error; }
+    });
+  }
+  async enqueue(namespace: string, message: Message, clearDraft: boolean): Promise<void> {
+    await this.serialized(async () => {
+      const db = this.database(false);
+      db.beginTransaction();
+      try {
+        await this.putNow(namespace, message, false);
+        if (clearDraft) { await this.setValueNow(namespace, 'draft:' + message.conversationId, ''); }
+        db.commit();
+      } catch (error) {
+        db.rollBack();
+        throw error as Error;
+      }
     });
   }
   private async putNow(namespace: string, message: Message, demo: boolean): Promise<void> {
@@ -103,6 +117,19 @@ export class LocalStore {
   async value(namespace: string, key: string, demo: boolean = false): Promise<string> {
     const result = await this.database(demo).query(new relationalStore.RdbPredicates('local_state').equalTo('namespace', namespace).equalTo('key', key));
     try { return result.goToFirstRow() ? result.getString(result.getColumnIndex('value')) : ''; } finally { result.close(); }
+  }
+  async savedAuthBindings(namespace: string): Promise<string[]> {
+    return this.syncAccess(async (db: relationalStore.RdbStore) => {
+      const result = await db.querySql('SELECT value FROM local_state WHERE namespace=? AND key LIKE ? ORDER BY key',
+        [namespace, 'binding:%']);
+      const values: string[] = [];
+      try {
+        while (result.goToNextRow()) { values.push(result.getString(0)); }
+      } finally {
+        result.close();
+      }
+      return values;
+    });
   }
   async setValue(namespace: string, key: string, value: string, demo: boolean = false): Promise<void> {
     await this.serialized(async () => this.setValueNow(namespace, key, value, demo));
@@ -173,6 +200,33 @@ export class LocalStore {
     await this.setValue(namespace, 'cursor:' + conversation, '');
     await this.setValue(namespace, 'unread:' + conversation, '0');
     await this.readMentions(namespace, conversation, false);
+  }
+
+  async discardAvatar(namespace: string, pending: AvatarPending, submitted: boolean): Promise<void> {
+    await this.syncAccess(async (db: relationalStore.RdbStore) => {
+      db.beginTransaction();
+      try {
+        if (submitted) { await this.setValueNow(namespace, 'cancel-avatar:' + pending.requestId, pending.requestId); }
+        await db.executeSql('DELETE FROM local_state WHERE namespace=? AND key=? AND value=?',
+          [namespace, 'avatar', JSON.stringify(pending)]);
+        db.commit();
+      } catch (error) { db.rollBack(); throw error as Error; }
+    });
+  }
+
+  async avatarCancellations(namespace: string): Promise<string[]> {
+    return this.syncAccess(async (db: relationalStore.RdbStore) => {
+      const result = await db.querySql("SELECT value FROM local_state WHERE namespace=? AND key LIKE 'cancel-avatar:%'", [namespace]);
+      const rows: string[] = [];
+      try { while (result.goToNextRow()) { rows.push(result.getString(0)); } } finally { result.close(); }
+      return rows;
+    });
+  }
+
+  async finishAvatarCancellation(namespace: string, id: string): Promise<void> {
+    await this.syncAccess(async (db: relationalStore.RdbStore) => {
+      await db.executeSql('DELETE FROM local_state WHERE namespace=? AND key=?', [namespace, 'cancel-avatar:' + id]);
+    });
   }
 
   async saveAuthState(scope: string, values: AuthStateEntry[]): Promise<void> {

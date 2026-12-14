@@ -5,13 +5,14 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import JobsByUIKit
-import JobsIMCore
 import UIKit
 import UserNotifications
+import JobsIMCore   // 即时通讯基础模型与协议
+import JobsByUIKit  // UIKit 控件与配置封装
 
 @MainActor
-final class IMNotifications: NSObject, UNUserNotificationCenterDelegate {
+final class IMNotifications: NSObject,
+                             UNUserNotificationCenterDelegate {
     static let shared = IMNotifications()
     private var delivered: Set<String> = []
     func configure() {
@@ -20,13 +21,20 @@ final class IMNotifications: NSObject, UNUserNotificationCenterDelegate {
     func enabled(namespace: IMNamespace) -> Bool {
         return UserDefaults.standard.bool(forKey: "notifications:" + namespace.key)
     }
-    func request(namespace: IMNamespace, withoutPrompt: Bool = false) async throws {
+    func request(
+        namespace: IMNamespace,
+        withoutPrompt: Bool = false
+    ) async throws {
         let options: UNAuthorizationOptions = withoutPrompt
             ? [.alert, .sound, .badge, .provisional] : [.alert, .sound, .badge]
         let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: options)
-        UserDefaults.standard.set(allowed, forKey: "notifications:" + namespace.key)
+        UserDefaults.standard.set(allowed,
+                                  forKey: "notifications:" + namespace.key)
     }
-    func deliver(_ message: IMJSON, namespace: IMNamespace) {
+    func deliver(
+        _ message: IMJSON,
+        namespace: IMNamespace
+    ) {
         guard enabled(namespace: namespace), namespace == IMSession.shared.namespace, !namespace.demo else {
             return
         }
@@ -34,18 +42,18 @@ final class IMNotifications: NSObject, UNUserNotificationCenterDelegate {
         guard delivered.insert(id).inserted else {
             return
         }
-        let content = UNMutableNotificationContent.jobsMake { content in
-            content.title = "JobsIM"
-            content.body =
-                UserDefaults.standard.bool(forKey: "notificationPreview:" + namespace.key)
-                    && !IMForwardService.isForward(message)
-                ? message["text"].text : IMStrings.text("notificationMessage")
-            if message["mentionedMe"] == .bool(true) {
-                content.body = IMStrings.text("mentionedYou") + " · " + content.body
-            }
-            content.userInfo = ["namespace": namespace.key, "conversationId": message["conversationId"].text]
-        }
-        let request = UNNotificationRequest.make(identifier: id, content: content)
+        let showsPreview = UserDefaults.standard.bool(forKey: "notificationPreview:" + namespace.key)
+            && !IMForwardService.isForward(message)
+        let preview = showsPreview ? message["text"].text : IMStrings.text("notificationMessage")
+        let body = message["mentionedMe"] == .bool(true)
+            ? IMStrings.text("mentionedYou") + " · " + preview
+            : preview
+        let content = UNMutableNotificationContent.make(title: "JobsIM",
+                                                        body: body,
+                                                        userInfo: ["namespace": namespace.key,
+                                                                   "conversationId": message["conversationId"].text])
+        let request = UNNotificationRequest.make(identifier: id,
+                                                 content: content)
         UNUserNotificationCenter.current().add(request)
     }
     func clearAll(namespace: IMNamespace) {
@@ -56,7 +64,10 @@ final class IMNotifications: NSObject, UNUserNotificationCenterDelegate {
             clearPrefix("JobsIM:" + key + ":")
         }
     }
-    func clear(conversation: String, namespace: IMNamespace) {
+    func clear(
+        conversation: String,
+        namespace: IMNamespace
+    ) {
         clearPrefix("JobsIM:" + namespace.key + ":" + conversation + ":")
     }
     private func clearPrefix(_ prefix: String) {
@@ -73,7 +84,8 @@ final class IMNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         let namespace = notification.request.content.userInfo["namespace"] as? String
         return await presentation(namespace)
@@ -83,13 +95,18 @@ final class IMNotifications: NSObject, UNUserNotificationCenterDelegate {
             ? [.banner, .list] : []
     }
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
     ) async {
         let namespace = response.notification.request.content.userInfo["namespace"] as? String
         let id = response.notification.request.content.userInfo["conversationId"] as? String
-        await open(namespace: namespace, id: id)
+        await open(namespace: namespace,
+                   id: id)
     }
-    private func open(namespace: String?, id: String?) async {
+    private func open(
+        namespace: String?,
+        id: String?
+    ) async {
         let session = IMSession.shared
         guard namespace == session.namespace.key, !session.demo, session.token != nil, let id else {
             return

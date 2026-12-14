@@ -6,15 +6,16 @@
 //
 
 import UIKit
-
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import JobsSwiftSearcher
-import SnapKit
+import SnapKit            // 自动布局约束
+import JobsIMCore         // 即时通讯基础模型与协议
+import JobsByUIKit        // UIKit 控件与配置封装
+import JobsSwiftDSL       // 链式配置扩展
+import JobsSwiftSearcher  // 列表查找与搜索
 
 @MainActor
-final class IMGroupMemberSelectionVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
+final class IMGroupMemberSelectionVC: IMBaseVC,
+                                      UITableViewDataSource,
+                                      UITableViewDelegate {
     private let people: [IMJSON]
     private var visiblePeople: [IMJSON]
     private let titleKey: String
@@ -27,6 +28,8 @@ final class IMGroupMemberSelectionVC: IMBaseVC, UITableViewDataSource, UITableVi
                                             onChange: { [weak self] in self?.filter($0) },
                                             onSubmit: { [weak self] in self?.filter($0) })
     private lazy var table = UITableView.make()
+        .byRegisterCellOnID(CellCls: IMConversationCell.self,
+                            ID: "group.memberPicker")
         .byBackgroundColor(IMUI.background)
         .byKeyboardDismissMode(.interactive)
         .byDataSource(self)
@@ -35,17 +38,26 @@ final class IMGroupMemberSelectionVC: IMBaseVC, UITableViewDataSource, UITableVi
         .byRowHeight(UITableView.automaticDimension)
         .bySeparatorStyle(.none)
         .byAccessibilityIdentifier("group.memberPicker.list")
-    private lazy var empty = IMUI.label(IMStrings.text("empty"), style: .body, color: IMUI.secondary)
+    private lazy var empty = IMUI.label(IMStrings.text("empty"),
+                                        style: .body,
+                                        color: IMUI.secondary)
         .byTextAlignment(.center)
 
-    init(titleKey: String, people: [IMJSON], onSelect: @escaping (IMJSON) -> Void) {
+    init(
+        titleKey: String,
+        people: [IMJSON],
+        onSelect: @escaping (IMJSON) -> Void
+    ) {
         self.titleKey = titleKey
         self.people = people.sorted {
-            $0.firstText("displayName", "username").localizedStandardCompare($1.firstText("displayName", "username")) == .orderedAscending
+            $0.firstText("displayName",
+                         "username").localizedStandardCompare($1.firstText("displayName",
+                                                                           "username")) == .orderedAscending
         }
         visiblePeople = self.people
         self.onSelect = onSelect
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -55,7 +67,6 @@ final class IMGroupMemberSelectionVC: IMBaseVC, UITableViewDataSource, UITableVi
     override func viewDidLoad() {
         screenTitle = IMStrings.text(titleKey)
         super.viewDidLoad()
-        table.register(IMConversationCell.self, forCellReuseIdentifier: "group.memberPicker")
         search.byAddTo(content) { make in
             make.top.left.right.equalToSuperview().inset(12)
             make.height.equalTo(48)
@@ -79,29 +90,43 @@ final class IMGroupMemberSelectionVC: IMBaseVC, UITableViewDataSource, UITableVi
     private func filter(_ text: String) {
         let query = IMUI.searchQuery(text)
         visiblePeople = people.filter {
-            query.isEmpty || IMUI.match(query, in: $0["displayName"].text) != nil
-                || IMUI.match(query, in: "@" + $0["username"].text) != nil
+            query.isEmpty || IMUI.match(query,
+                                        in: $0["displayName"].text) != nil
+                || IMUI.match(query,
+                              in: "@" + $0["username"].text) != nil
         }
         empty.byHidden(!visiblePeople.isEmpty)
         table.reloadData()
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         return visiblePeople.count
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let person = visiblePeople[indexPath.row]
-        let cell = tableView.dequeueReusableCell(withIdentifier: "group.memberPicker", for: indexPath) as! IMConversationCell
+        let cell = tableView.dequeueReusableCell(withIdentifier: "group.memberPicker",
+                                                 for: indexPath) as! IMConversationCell
         let model = titleKey == "groupManageAdmins"
-            ? person.setting("lastMessage", .string(IMStrings.text(person["role"].text == "admin" ? "groupAdmin" : "member")))
+            ? person.setting("lastMessage",
+                             .string(IMStrings.text(person["role"].text == "admin" ? "groupAdmin" : "member")))
             : person
-        cell.configure(model, showsContactInitial: true)
+        cell.configure(model,
+                       showsContactInitial: true)
         cell.setContactSeparatorVisible(true)
         return cell.byAccessibilityIdentifier("group.memberPicker.item." + person["id"].text)
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
         let person = visiblePeople[indexPath.row]
         dismiss(animated: true) { [onSelect] in
             onSelect(person)

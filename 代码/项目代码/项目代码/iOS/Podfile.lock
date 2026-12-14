@@ -1,19 +1,4 @@
 PODS:
-  - AFNetworking (4.0.1):
-    - AFNetworking/NSURLSession (= 4.0.1)
-    - AFNetworking/Reachability (= 4.0.1)
-    - AFNetworking/Security (= 4.0.1)
-    - AFNetworking/Serialization (= 4.0.1)
-    - AFNetworking/UIKit (= 4.0.1)
-  - AFNetworking/NSURLSession (4.0.1):
-    - AFNetworking/Reachability
-    - AFNetworking/Security
-    - AFNetworking/Serialization
-  - AFNetworking/Reachability (4.0.1)
-  - AFNetworking/Security (4.0.1)
-  - AFNetworking/Serialization (4.0.1)
-  - AFNetworking/UIKit (4.0.1):
-    - AFNetworking/NSURLSession
   - Alamofire (5.12.2)
   - BMPlayer (1.3.2):
     - BMPlayer/Full (= 1.3.2)
@@ -42,6 +27,8 @@ PODS:
     - JobsSwiftDSL
     - JobsSwiftTimer
     - SnapKit
+  - JobsAvatarInitials (0.1.0)
+  - JobsAvatarInitials/Stability (0.1.0)
   - JobsByPhotosUI (0.0.1):
     - JobsSwiftDSL
   - JobsByQuartzCore (0.0.1):
@@ -75,7 +62,6 @@ PODS:
   - JobsByWebKit (0.0.1):
     - JobsByUIKit
     - JobsSwiftDSL
-  - JobsContactIndex (1.0.0)
   - JobsCountdownButton (0.0.1):
     - JobsByUIKit
     - JobsSwiftBaseDefines
@@ -110,6 +96,14 @@ PODS:
     - JobsToast
     - SnapKit
   - Jobsl10n (0.1.14)
+  - JobsMediaGrid (0.1.0):
+    - JobsPhotoSourceSheet
+    - JobsSwiftDSL
+    - SDWebImage
+  - JobsMediaGrid/Stability (0.1.0):
+    - JobsPhotoSourceSheet
+    - JobsSwiftDSL
+    - SDWebImage
   - JobsNavBar (0.1.14):
     - JobsSwiftBaseDefines
     - JobsSwiftBlock
@@ -130,10 +124,14 @@ PODS:
     - JobsSwiftBlock
     - JobsTextTools
   - JobsSwiftBlock (0.1.0):
+    - JobsSwiftBlock/Core (= 0.1.0)
     - Kingfisher
     - Moya
     - SnapKit
-    - YTKNetwork
+  - JobsSwiftBlock/Core (0.1.0):
+    - Kingfisher
+    - Moya
+    - SnapKit
   - JobsSwiftCountryCodeCtrl (0.0.1):
     - JobsByUIKit
     - Jobsl10n
@@ -145,7 +143,17 @@ PODS:
     - JobsSwiftBaseDefines
     - JobsToast
   - JobsSwiftDSL (0.1.0):
-    - AFNetworking
+    - BMPlayer
+    - GKNavigationBarSwift
+    - JobsGetWindow
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDSL/Core (= 0.1.0)
+    - JobsTextTools
+    - RxCocoa
+    - RxSwift
+    - SnapKit
+  - JobsSwiftDSL/Core (0.1.0):
     - BMPlayer
     - GKNavigationBarSwift
     - JobsGetWindow
@@ -155,7 +163,6 @@ PODS:
     - RxCocoa
     - RxSwift
     - SnapKit
-    - YTKNetwork
   - JobsSwiftFoundation (0.1.1):
     - JobsByUIKit
     - JobsSwiftDSL
@@ -240,11 +247,8 @@ PODS:
   - SwiftMessages (10.0.2):
     - SwiftMessages/App (= 10.0.2)
   - SwiftMessages/App (10.0.2)
-  - YTKNetwork (3.0.6):
-    - AFNetworking/NSURLSession (~> 4.0)
 
 DEPENDENCIES:
-  - AFNetworking (from `Vendor/AFNetworking-4.0.1`)
   - Alamofire (from `Vendor/Alamofire-5.12.2`)
   - BMPlayer (from `Vendor/BMPlayer-1.3.2`)
   - "BRPickerViewSwift (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/BRPickerViewSwift@Pods`)"
@@ -254,11 +258,12 @@ DEPENDENCIES:
   - GKNavigationBarSwift (from `Vendor/GKNavigationBarSwift-1.7.3`)
   - GRDB.swift (from `Vendor/GRDB.swift-7.11.1`)
   - "JobsAvatarHistory (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarHistory@Pods`)"
+  - "JobsAvatarInitials (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarInitials@Pods`)"
+  - "JobsAvatarInitials/Stability (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarInitials@Pods`)"
   - "JobsByPhotosUI (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByPhotosUI@Pods`)"
   - "JobsByQuartzCore (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByQuartzCore@Pods`)"
   - "JobsByUIKit (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByUIKit@Pods`)"
   - "JobsByWebKit (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByWebKit@Pods`)"
-  - "JobsContactIndex (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsContactIndex@Pods`)"
   - "JobsCountdownButton (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsCountdownButton@Pods`)"
   - "JobsGetWindow (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsGetWindow@Pods`)"
   - "JobsImageTools (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsImageTools@Pods`)"
@@ -267,6 +272,8 @@ DEPENDENCIES:
   - JobsIMTransport (from `JobsByPods/JobsIMTransport`)
   - "JobsInheritance (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsInheritance@Pods`)"
   - "Jobsl10n (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/Jobsl10n@Pods`)"
+  - "JobsMediaGrid (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsMediaGrid@Pods`)"
+  - "JobsMediaGrid/Stability (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsMediaGrid@Pods`)"
   - "JobsNavBar (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNavBar@Pods`)"
   - "JobsNetworking (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNetworking@Pods`)"
   - "JobsNetworking/Async (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNetworking@Pods`)"
@@ -303,7 +310,6 @@ DEPENDENCIES:
   - SnapKit (from `Vendor/SnapKit-5.0.1`)
   - SVGKit (from `Vendor/SVGKit-3.0.0`)
   - SwiftMessages (from `Vendor/SwiftMessages-10.0.2`)
-  - YTKNetwork (from `Vendor/YTKNetwork-3.0.6`)
 
 SPEC REPOS:
   trunk:
@@ -312,8 +318,6 @@ SPEC REPOS:
     - "NSObject+Rx"
 
 EXTERNAL SOURCES:
-  AFNetworking:
-    :path: Vendor/AFNetworking-4.0.1
   Alamofire:
     :path: Vendor/Alamofire-5.12.2
   BMPlayer:
@@ -330,6 +334,8 @@ EXTERNAL SOURCES:
     :path: Vendor/GRDB.swift-7.11.1
   JobsAvatarHistory:
     :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarHistory@Pods"
+  JobsAvatarInitials:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarInitials@Pods"
   JobsByPhotosUI:
     :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByPhotosUI@Pods"
   JobsByQuartzCore:
@@ -338,8 +344,6 @@ EXTERNAL SOURCES:
     :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByUIKit@Pods"
   JobsByWebKit:
     :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByWebKit@Pods"
-  JobsContactIndex:
-    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsContactIndex@Pods"
   JobsCountdownButton:
     :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsCountdownButton@Pods"
   JobsGetWindow:
@@ -356,6 +360,8 @@ EXTERNAL SOURCES:
     :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsInheritance@Pods"
   Jobsl10n:
     :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/Jobsl10n@Pods"
+  JobsMediaGrid:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsMediaGrid@Pods"
   JobsNavBar:
     :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNavBar@Pods"
   JobsNetworking:
@@ -424,11 +430,8 @@ EXTERNAL SOURCES:
     :path: Vendor/SVGKit-3.0.0
   SwiftMessages:
     :path: Vendor/SwiftMessages-10.0.2
-  YTKNetwork:
-    :path: Vendor/YTKNetwork-3.0.6
 
 SPEC CHECKSUMS:
-  AFNetworking: 6cb654c356739275de16d9f11ddd4404f4b02b5e
   Alamofire: c5f37d8f438dc1d7fd3ff767f2f80fd01ca381d7
   BMPlayer: 22946c27e16776ecf9449ec746dc91ff3ad44763
   BRPickerViewSwift: 9c8103f2989ab713b54eaa3745d14906268102bc
@@ -438,11 +441,11 @@ SPEC CHECKSUMS:
   GKNavigationBarSwift: a7815e2f2b25a3f19b6f6baa49e47a39aa1b2ebd
   GRDB.swift: 182a9022de5d725adfa2a46ad4d7cde0efa25ca3
   JobsAvatarHistory: b20a59b9cebe5015aef6071cacd9b3e9fdfef09f
+  JobsAvatarInitials: 0c7daba3acc2a18c4acb3b1cafdd14b6cae7e2fd
   JobsByPhotosUI: 59eac168f8cc9ea267461114e4617cecb4233b86
   JobsByQuartzCore: 41493f659577e1ddff651abbd43bd8e64e240e1c
   JobsByUIKit: 437e436309baa3e43b7729ef16f5179bd1e38745
   JobsByWebKit: 78551d0e427142cf3d575e808236bd6985742956
-  JobsContactIndex: d5b67219bc4de4891ee94830916ec770e211c753
   JobsCountdownButton: 4ed384b44bb192305fa311b0c08869381b2472d5
   JobsGetWindow: fd200c6cbccc169499d95f7da8b989c445505fa9
   JobsImageTools: 644082e165132e36efe6e0001c300eb08be6f371
@@ -451,15 +454,16 @@ SPEC CHECKSUMS:
   JobsIMTransport: 1fa8e509308cb405049d3a4ac150f728e6be2c82
   JobsInheritance: 8af4fa90b2883de5cbb11544f4458caaafaee461
   Jobsl10n: d0cb22fba9c020945b44dd7cf98c670f76370938
+  JobsMediaGrid: f90687a52572e20398b0dc0b103fb576cc5fedad
   JobsNavBar: 861b1018460a8fd3138cb28c39ab5ff1888a85fd
   JobsNetworking: 55b64fa4aabce03f99d08332233d46caee324751
   JobsPhotoSourceSheet: 46efd74afbeecef8cb0e9f00870fe87fc02ef7e3
   JobsScale: 567a4bbb9bd49508083335fe459eb45456f88402
   JobsSwiftBaseDefines: 6bfc48b7367103752ef22918fc21aca78dde307e
-  JobsSwiftBlock: 5f21ab62947d83e762e082675cfd251025d6abb0
+  JobsSwiftBlock: 3b9714b6b31ef101733b95bd1676318e8e314406
   JobsSwiftCountryCodeCtrl: 800af81c1abb015754e8b1c696662884384692df
   JobsSwiftDebugTools: 7203364a684746f154eb73b717439ce6e7f7aa71
-  JobsSwiftDSL: 0712c10305a5cedcde3e75eaccace81284fb50ab
+  JobsSwiftDSL: 1c16adb57597ef5497c23c673a10ae9a2c767dce
   JobsSwiftFoundation: 2a12060ff7d66a298a9fa9665301ed79d98748c3
   JobsSwiftOpen: 35aefb9f4248a61b29bfe31530854123f762fd5a
   JobsSwiftSearcher: e0bca3a175a00fa1aa3a74fcad11caaa1ae2b255
@@ -487,8 +491,7 @@ SPEC CHECKSUMS:
   SnapKit: 97b92857e3df3a0c71833cce143274bf6ef8e5eb
   SVGKit: 1ad7513f8c74d9652f94ed64ddecda1a23864dea
   SwiftMessages: bfefe945bc05ce7cd328303d53d0d1849e29109d
-  YTKNetwork: c16be90b06be003de9e9cd0d3b187cc8eaf35c04
 
-PODFILE CHECKSUM: 18ad6d7a171954d3ea3b75abde0b8d28f7f63bc8
+PODFILE CHECKSUM: 84c8602ab64fa61cbe2c9ee2a70f7446dc06a757
 
 COCOAPODS: 1.17.0

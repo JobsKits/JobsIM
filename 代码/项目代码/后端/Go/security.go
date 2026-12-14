@@ -85,7 +85,7 @@ func hashPassword(v string) string {
 }
 func verifyPassword(encoded, v string) bool {
 	p := strings.Split(encoded, "$")
-	if len(p) != 6 || p[1] != "argon2id" || p[2] != "v=19" || p[3] != "m=65536,t=3,p=1" {
+	if len(p) != 6 || p[0] != "" && p[0] != deploymentAdminPasswordHashPrefix || p[1] != "argon2id" || p[2] != "v=19" || p[3] != "m=65536,t=3,p=1" {
 		return false
 	}
 	salt, e := base64.RawStdEncoding.DecodeString(p[4])

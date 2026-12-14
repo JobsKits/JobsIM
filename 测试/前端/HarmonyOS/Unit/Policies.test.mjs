@@ -9,6 +9,35 @@ test('pending inbox is recipient-bound and never resurrects accepted requests',(
   assert.equal(Rules.incoming(r,'recipient'),true);assert.equal(Rules.incoming(r,'sender'),false);
   for(const state of ['accepted','rejected','expired','cancelled'])assert.equal(Rules.incoming({...r,state},'recipient'),false);
 });
+test('pending badges count each requester once for the current recipient', () => {
+  const request = {id: '1', requesterId: 'sender', recipientId: 'recipient', state: 'pending'};
+  const repeated = [request, {...request, id: '2'}, {...request, id: '3'}];
+  const second = {...request, id: '4', requesterId: 'second'};
+  const processed = {...request, id: '5', requesterId: 'processed', state: 'accepted'};
+  const outgoing = {...request, id: '6', requesterId: 'recipient', recipientId: 'other'};
+  assert.equal(Rules.incomingRequesterCount([...repeated, second, processed, outgoing], 'recipient'), 2);
+  assert.equal(Rules.incomingRequesterCount([processed, outgoing], 'recipient'), 0);
+});
+test('starred contacts appear in one section and the current account is excluded', () => {
+  const people = [{id: 'self'}, {id: 'starred'}, {id: 'ordinary'}];
+  const starred = ['starred', 'self', 'stale'];
+  assert.deepEqual(Rules.contactDirectoryRows(people, starred, 'self', true), [{id: 'starred'}]);
+  assert.deepEqual(Rules.contactDirectoryRows(people, starred, 'self', false), [{id: 'ordinary'}]);
+});
+test('contacts groups count only current server-backed group rows', () => {
+  const group = {kind: 'group', state: 'active'};
+  assert.equal(Rules.currentGroup(group), true);
+  assert.equal(Rules.currentGroup({...group, state: 'owner_unavailable'}), true);
+  assert.equal(Rules.currentGroup({...group, state: 'tombstoned'}), false);
+  assert.equal(Rules.currentGroup({...group, state: 'local_only'}), false);
+  assert.equal(Rules.currentGroup({...group, kind: 'direct'}), false);
+});
+test('shared location uses the native chat map link with three-place precision', () => {
+  assert.equal(Rules.locationLink(29.5859, 103.7561), 'https://maps.apple.com/place?coordinate=29.586,103.756');
+  for (const [latitude, longitude] of [[NaN, 0], [0, Infinity], [-91, 0], [0, 181]]) {
+    assert.equal(Rules.locationLink(latitude, longitude), '');
+  }
+});
 test('read-only and unavailable-owner groups reject writes',()=>{
   assert.equal(Rules.writable({readOnly:true}),false);
   assert.equal(Rules.writable({readOnly:false,state:'owner_unavailable'}),false);

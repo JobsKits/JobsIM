@@ -6,8 +6,8 @@
 //
 
 import Foundation
-import JobsIMCore
-import JobsIMTransport
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMForwardService {
@@ -37,7 +37,8 @@ final class IMForwardService {
             descriptor["features"]["forwarding"] == .bool(true),
             !bundle || descriptor["features"]["forward_bundles"] == .bool(true)
         else {
-            throw failure("FORWARD_PROTOCOL_UNSUPPORTED", key: "forwardUnavailable")
+            throw failure("FORWARD_PROTOCOL_UNSUPPORTED",
+                          key: "forwardUnavailable")
         }
     }
 
@@ -46,20 +47,24 @@ final class IMForwardService {
         let family = session.currentCredentialPair?.familyID
         let id = message["id"].text
         let conversation = message["conversationId"].text
-        guard id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
+        guard id.range(of: "^[A-Za-z0-9_-]+$",
+                       options: .regularExpression) != nil,
             !conversation.isEmpty
         else {
             throw IMSession.SessionError.invalidInstance
         }
-        let generation = try session.store.forwardProjectionGeneration(
-            messageID: id, conversation: conversation, namespace: namespace)
-        let priorVerification = session.forwardVerificationTime(id, namespace: namespace)
+        let generation = try session.store.forwardProjectionGeneration(messageID: id,
+                                                                       conversation: conversation,
+                                                                       namespace: namespace)
+        let priorVerification = session.forwardVerificationTime(id,
+                                                                namespace: namespace)
         do {
             let latest: IMJSON
             if let readRequest {
                 latest = try await readRequest("messages/" + id)
             } else {
-                latest = try await session.action("messages/" + id, method: "GET")
+                latest = try await session.action("messages/" + id,
+                                                  method: "GET")
             }
             guard !Task.isCancelled, session.namespace == namespace,
                 session.currentCredentialPair?.familyID == family, latest["id"].text == id,
@@ -70,47 +75,64 @@ final class IMForwardService {
             let unavailable = latest["deleted"] == .bool(true) || latest["contentUnavailable"] == .bool(true)
                 || latest["forwardUnavailable"] == .bool(true)
             if Self.isForward(latest) || Self.isForward(message) {
-                guard try session.store.forwardProjectionGeneration(
-                    messageID: id, conversation: conversation, namespace: namespace) == generation,
-                    !unavailable || session.forwardVerificationTime(id, namespace: namespace) == priorVerification
+                guard try session.store.forwardProjectionGeneration(messageID: id,
+                                                                    conversation: conversation,
+                                                                    namespace: namespace) == generation,
+                    !unavailable || session.forwardVerificationTime(id,
+                                                                    namespace: namespace) == priorVerification
                 else {
                     throw IMSession.SessionError.noInstance
                 }
-                try session.store.applyForwardProjection(
-                    latest, conversation: conversation, namespace: namespace,
-                    expectedGeneration: generation)
+                try session.store.applyForwardProjection(latest,
+                                                         conversation: conversation,
+                                                         namespace: namespace,
+                                                         expectedGeneration: generation)
             } else {
-                try session.store.save([latest], collection: "messages:" + conversation, namespace: namespace)
+                try session.store.save([latest],
+                                       collection: "messages:" + conversation,
+                                       namespace: namespace)
             }
             if unavailable {
-                IMMediaCache.purge(messageID: id, namespace: namespace)
-                session.removeForwardView(id, namespace: namespace)
+                IMMediaCache.purge(messageID: id,
+                                   namespace: namespace)
+                session.removeForwardView(id,
+                                          namespace: namespace)
             }
             if Self.isForward(latest), !unavailable {
-                let view = latest.setting("forwardProjectionGeneration", .string(generation))
-                return try session.acceptForwardView(view, namespace: namespace, generation: generation)
+                let view = latest.setting("forwardProjectionGeneration",
+                                          .string(generation))
+                return try session.acceptForwardView(view,
+                                                     namespace: namespace,
+                                                     generation: generation)
             }
             if !Self.isForward(latest), latest["deleted"] != .bool(true),
-                let stored = try session.store.list("messages:" + conversation, namespace: namespace)
+                let stored = try session.store.list("messages:" + conversation,
+                                                    namespace: namespace)
                     .first(where: { $0["id"].text == id }),
                 stored["deleted"] != .bool(true), stored["version"] == latest["version"]
             {
                 // 源转发许可只交给本次显式操作，不从持久历史回读临时proof。
                 return latest
             }
-            return try session.store.list("messages:" + conversation, namespace: namespace)
+            return try session.store.list("messages:" + conversation,
+                                          namespace: namespace)
                 .first(where: { $0["id"].text == id }) ?? latest
         } catch {
             if Self.isForward(message), !Task.isCancelled, session.namespace == namespace,
                 session.currentCredentialPair?.familyID == family,
-                session.forwardVerificationTime(id, namespace: namespace) == priorVerification,
-                (try? session.store.forwardProjectionGeneration(
-                    messageID: id, conversation: conversation, namespace: namespace)) == generation
+                session.forwardVerificationTime(id,
+                                                namespace: namespace) == priorVerification,
+                (try? session.store.forwardProjectionGeneration(messageID: id,
+                                                                conversation: conversation,
+                                                                namespace: namespace)) == generation
             {
-                session.removeForwardView(id, namespace: namespace)
-                try? session.store.redactForward(
-                    messageID: id, conversation: conversation, namespace: namespace)
-                IMMediaCache.purge(messageID: id, namespace: namespace)
+                session.removeForwardView(id,
+                                          namespace: namespace)
+                try? session.store.redactForward(messageID: id,
+                                                 conversation: conversation,
+                                                 namespace: namespace)
+                IMMediaCache.purge(messageID: id,
+                                   namespace: namespace)
             }
             throw error
         }
@@ -127,34 +149,48 @@ final class IMForwardService {
             latest["forwardUnavailable"] != .bool(true), !latest["forwardAdmission"].text.isEmpty,
             latest["forwardBundleCount"] == .null
         else {
-            throw failure("FORWARD_SOURCE_UNAVAILABLE", key: "forwardUnavailable")
+            throw failure("FORWARD_SOURCE_UNAVAILABLE",
+                          key: "forwardUnavailable")
         }
         guard !displayed["contentVersion"].text.isEmpty,
             latest["contentVersion"] == displayed["contentVersion"]
         else {
-            throw failure("FORWARD_SOURCE_RESELECT", key: "forwardChanged")
+            throw failure("FORWARD_SOURCE_RESELECT",
+                          key: "forwardChanged")
         }
         return latest
     }
 
-    func send(_ source: IMJSON, to target: String, clientID: String = UUID().uuidString) async throws {
+    func send(
+        _ source: IMJSON,
+        to target: String,
+        clientID: String = UUID().uuidString
+    ) async throws {
         guard !source["forwardAdmission"].text.isEmpty, !source["contentVersion"].text.isEmpty else {
-            throw failure("FORWARD_SOURCE_UNAVAILABLE", key: "forwardUnavailable")
+            throw failure("FORWARD_SOURCE_UNAVAILABLE",
+                          key: "forwardUnavailable")
         }
         try await sendReferences([
             "forwardOfId": source["id"],
             "forwardSourceVersion": source["contentVersion"],
             "forwardAdmission": source["forwardAdmission"],
-        ], to: target, clientID: clientID)
+        ],
+                                 to: target,
+                                 clientID: clientID)
     }
 
-    func sendBundle(_ displayed: [IMJSON], to target: String) async throws {
+    func sendBundle(
+        _ displayed: [IMJSON],
+        to target: String
+    ) async throws {
         let ids = displayed.map { $0["id"].text }
         guard !ids.isEmpty, ids.count <= Self.maximumBundleSize, Set(ids).count == ids.count else {
-            throw failure("INVALID_FORWARD", key: "forwardUnavailable")
+            throw failure("INVALID_FORWARD",
+                          key: "forwardUnavailable")
         }
         if session.demo {
-            try sendDemoBundle(displayed, to: target)
+            try sendDemoBundle(displayed,
+                               to: target)
             return
         }
         let namespace = session.namespace
@@ -176,17 +212,24 @@ final class IMForwardService {
         }
         try await sendReferences([
             "forwardSources": .array(sources), "forwardBundleCount": .number(Decimal(sources.count)),
-        ], to: target, clientID: UUID().uuidString)
+        ],
+                                 to: target,
+                                 clientID: UUID().uuidString)
     }
 
-    private func sendReferences(_ references: [String: IMJSON], to target: String, clientID: String) async throws {
+    private func sendReferences(
+        _ references: [String: IMJSON],
+        to target: String,
+        clientID: String
+    ) async throws {
         let namespace = session.namespace
         try await requireProtocol(bundle: references["forwardSources"] != nil)
         let destination = try await IMMessageListService(session: session).conversation(target)
         guard session.namespace == namespace else {
             throw IMSession.SessionError.noInstance
         }
-        let admission = try session.admissionSnapshot(target, supplied: destination["sendAdmission"].text)
+        let admission = try session.admissionSnapshot(target,
+                                                      supplied: destination["sendAdmission"].text)
         // 原引用与两个资格快照先持久化；待发记录不包含投影正文或附件。
         var fields = references
         fields.merge([
@@ -196,21 +239,27 @@ final class IMForwardService {
             "restoreEpoch": .string(session.restoreEpoch), "sendAdmission": .string(admission),
             "createdAt": .string(ISO8601DateFormatter.make().string(from: Date())),
             "status": .string("queued"),
-        ], uniquingKeysWith: { _, field in field })
+        ],
+                     uniquingKeysWith: { _, field in field })
         let body = IMJSON.object(fields)
-        try session.store.enqueue(body, conversation: target, namespace: namespace)
-        try await submit(body, namespace: namespace)
+        try session.store.enqueue(body,
+                                  conversation: target,
+                                  namespace: namespace)
+        try await submit(body,
+                         namespace: namespace)
     }
 
     func cachedBundleEntries(_ displayed: IMJSON) throws -> [IMJSON]? {
         if session.demo {
             return try demoBundleEntries(displayed)
         }
-        return try session.cachedForwardBundle(displayed, namespace: session.namespace)
+        return try session.cachedForwardBundle(displayed,
+                                               namespace: session.namespace)
     }
 
     private func demoBundleEntries(_ displayed: IMJSON) throws -> [IMJSON]? {
-        return try session.store.list("demo-forward-bundles", namespace: session.namespace).first {
+        return try session.store.list("demo-forward-bundles",
+                                      namespace: session.namespace).first {
             $0["id"] == displayed["id"] && $0["conversationId"] == displayed["conversationId"]
         }?["items"].list
     }
@@ -220,54 +269,70 @@ final class IMForwardService {
         let family = session.currentCredentialPair?.familyID
         let id = displayed["id"].text
         let conversation = displayed["conversationId"].text
-        guard id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
+        guard id.range(of: "^[A-Za-z0-9_-]+$",
+                       options: .regularExpression) != nil,
             !conversation.isEmpty, displayed["deleted"] != .bool(true), displayed["forwardUnavailable"] != .bool(true)
         else {
-            throw failure("FORWARD_BUNDLE_UNAVAILABLE", key: "forwardUnavailable")
+            throw failure("FORWARD_BUNDLE_UNAVAILABLE",
+                          key: "forwardUnavailable")
         }
         if session.demo {
             guard let entries = try demoBundleEntries(displayed) else {
-                throw failure("FORWARD_BUNDLE_UNAVAILABLE", key: "forwardUnavailable")
+                throw failure("FORWARD_BUNDLE_UNAVAILABLE",
+                              key: "forwardUnavailable")
             }
             return entries
         }
-        let generation = try session.store.forwardProjectionGeneration(
-            messageID: id, conversation: conversation, namespace: namespace)
+        let generation = try session.store.forwardProjectionGeneration(messageID: id,
+                                                                       conversation: conversation,
+                                                                       namespace: namespace)
         let path = "messages/" + id + "/forward-bundle"
         let result: IMJSON
         if let readRequest {
             result = try await readRequest(path)
         } else {
-            result = try await session.action(path, method: "GET")
+            result = try await session.action(path,
+                                              method: "GET")
         }
         guard !Task.isCancelled, session.namespace == namespace,
             session.currentCredentialPair?.familyID == family,
             result["id"].text == id, result["conversationId"].text == conversation,
             result["contentVersion"] == displayed["contentVersion"],
-            generation == (try session.store.forwardProjectionGeneration(
-                messageID: id, conversation: conversation, namespace: namespace))
+            generation == (try session.store.forwardProjectionGeneration(messageID: id,
+                                                                         conversation: conversation,
+                                                                         namespace: namespace))
         else {
-            throw failure("FORWARD_BUNDLE_UNAVAILABLE", key: "forwardUnavailable")
+            throw failure("FORWARD_BUNDLE_UNAVAILABLE",
+                          key: "forwardUnavailable")
         }
         let context = ["sourceConversationKind", "sourceConversationTitle"]
         let entries = result["items"].list.map { entry in
             context.reduce(entry) { value, key in
-                result[key] == .null ? value : value.setting(key, result[key])
+                result[key] == .null ? value : value.setting(key,
+                                                             result[key])
             }
         }
-        try session.cacheForwardBundle(entries, messageID: id, conversation: conversation,
-                                       version: result["contentVersion"], generation: generation, namespace: namespace)
+        try session.cacheForwardBundle(entries,
+                                       messageID: id,
+                                       conversation: conversation,
+                                       version: result["contentVersion"],
+                                       generation: generation,
+                                       namespace: namespace)
         return entries
     }
 
-    func bundleAttachment(_ entry: IMJSON, from displayed: IMJSON) async throws -> URL {
+    func bundleAttachment(
+        _ entry: IMJSON,
+        from displayed: IMJSON
+    ) async throws -> URL {
         let id = displayed["id"].text
         let path = entry["attachmentURL"].text
         let prefix = "/api/messages/" + id + "/forward-bundle/"
         guard path.hasPrefix(prefix), let position = Int(path.dropFirst(prefix.count)),
             (1...Self.maximumBundleSize).contains(position), path == prefix + String(position)
         else {
-            throw failure("FORWARD_ATTACHMENT_UNAVAILABLE", key: "forwardUnavailable")
+            throw failure("FORWARD_ATTACHMENT_UNAVAILABLE",
+                          key: "forwardUnavailable")
         }
         let namespace = session.namespace
         let family = session.currentCredentialPair?.familyID
@@ -280,30 +345,38 @@ final class IMForwardService {
         guard session.namespace == namespace, session.currentCredentialPair?.familyID == family,
             let authorized = entries.first(where: { $0["attachmentURL"].text == path })
         else {
-            throw failure("FORWARD_ATTACHMENT_UNAVAILABLE", key: "forwardUnavailable")
+            throw failure("FORWARD_ATTACHMENT_UNAVAILABLE",
+                          key: "forwardUnavailable")
         }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,
+                                                                                   isDirectory: true)
+        try FileManager.default.createDirectory(at: folder,
+                                                withIntermediateDirectories: false)
         let filename = URL(fileURLWithPath: entry["text"].text).lastPathComponent
         let file = folder.appendingPathComponent(filename.isEmpty || filename == "." || filename == ".." ? "attachment" : filename)
         do {
             if session.demo {
-                try copyDemoAttachment(authorized, to: file, namespace: namespace)
+                try copyDemoAttachment(authorized,
+                                       to: file,
+                                       namespace: namespace)
             } else {
                 let relative = id + "/forward-bundle/" + String(position)
                 _ = try await session.authorized { api, token in
-                    return try await api.download(relative, to: file, token: token, collection: "messages")
+                    return try await api.download(relative,
+                                                  to: file,
+                                                  token: token,
+                                                  collection: "messages")
                 }
             }
             guard !Task.isCancelled, session.namespace == namespace,
                 session.currentCredentialPair?.familyID == family,
                 try await bundleEntries(displayed).contains(where: { $0["attachmentURL"].text == path })
             else {
-                throw failure("FORWARD_ATTACHMENT_UNAVAILABLE", key: "forwardUnavailable")
+                throw failure("FORWARD_ATTACHMENT_UNAVAILABLE",
+                              key: "forwardUnavailable")
             }
-            try FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-                ofItemAtPath: file.path)
+            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                                                  ofItemAtPath: file.path)
             return file
         } catch {
             try? FileManager.default.removeItem(at: folder)
@@ -311,29 +384,44 @@ final class IMForwardService {
         }
     }
 
-    private func copyDemoAttachment(_ entry: IMJSON, to file: URL, namespace: IMNamespace) throws {
+    private func copyDemoAttachment(
+        _ entry: IMJSON,
+        to file: URL,
+        namespace: IMNamespace
+    ) throws {
         let id = entry["attachmentId"].text
         let filename = URL(fileURLWithPath: entry["text"].text).lastPathComponent
-        guard id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil, !filename.isEmpty,
-            let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        guard id.range(of: "^[A-Za-z0-9_-]+$",
+                       options: .regularExpression) != nil, !filename.isEmpty,
+            let root = FileManager.default.urls(for: .cachesDirectory,
+                                                in: .userDomainMask).first
         else {
-            throw failure("FORWARD_ATTACHMENT_UNAVAILABLE", key: "forwardUnavailable")
+            throw failure("FORWARD_ATTACHMENT_UNAVAILABLE",
+                          key: "forwardUnavailable")
         }
-        let source = root.appendingPathComponent(namespace.key, isDirectory: true)
+        let source = root.appendingPathComponent(namespace.key,
+                                                 isDirectory: true)
             .appendingPathComponent(id + "-" + filename)
-        try FileManager.default.copyItem(at: source, to: file)
+        try FileManager.default.copyItem(at: source,
+                                         to: file)
     }
 
-    private func sendDemoBundle(_ messages: [IMJSON], to target: String) throws {
+    private func sendDemoBundle(
+        _ messages: [IMJSON],
+        to target: String
+    ) throws {
         let namespace = session.namespace
         let id = UUID().uuidString
-        let contacts = try session.store.list("contacts", namespace: namespace)
-        let sourceConversation = try session.store.list("conversations", namespace: namespace).first {
+        let contacts = try session.store.list("contacts",
+                                              namespace: namespace)
+        let sourceConversation = try session.store.list("conversations",
+                                                        namespace: namespace).first {
             $0["id"] == messages.first?["conversationId"]
         }
         let isOwnConversation = sourceConversation?["kind"].text == "self"
             || sourceConversation?["peer"]["id"] == session.user["id"]
-        let sourceTitle = isOwnConversation ? session.user.firstText("displayName", "username")
+        let sourceTitle = isOwnConversation ? session.user.firstText("displayName",
+                                                                     "username")
             : sourceConversation?.firstText("title") ?? ""
         let entries: [IMJSON] = messages.sorted { $0["createdAt"].text < $1["createdAt"].text }
             .enumerated().map { index, message in
@@ -343,7 +431,8 @@ final class IMForwardService {
                 : contacts.first(where: { $0["id"] == sender }) ?? .null
             let hasAttachment = !message["attachmentId"].text.isEmpty
             return .object([
-                "senderId": sender, "senderName": .string(profile.firstText("displayName", "username")),
+                "senderId": sender, "senderName": .string(profile.firstText("displayName",
+                                                                            "username")),
                 "avatarURL": profile["avatarURL"], "avatarThumbnailURL": profile["avatarThumbnailURL"],
                 "createdAt": message["createdAt"], "type": message["type"], "text": message["text"],
                 "attachmentId": message["attachmentId"], "durationMs": message["durationMs"],
@@ -355,30 +444,36 @@ final class IMForwardService {
         }
         try session.store.save([.object([
             "id": .string(id), "conversationId": .string(target), "items": .array(entries),
-        ])], collection: "demo-forward-bundles", namespace: namespace)
+        ])],
+                               collection: "demo-forward-bundles",
+                               namespace: namespace)
         try session.store.save([.object([
             "id": .string(id), "clientMsgId": .string(id), "conversationId": .string(target),
             "senderId": session.user["id"], "type": .string("forward"), "forwarded": .bool(true),
             "status": .string("demo"), "forwardBundleCount": .number(Decimal(entries.count)),
             "createdAt": .string(ISO8601DateFormatter.make().string(from: Date())),
-        ])], collection: "messages:" + target, namespace: namespace)
+        ])],
+                               collection: "messages:" + target,
+                               namespace: namespace)
     }
 
     func retryOriginal(_ clientID: String) async throws {
         let namespace = session.namespace
-        guard let original = try session.store.originalOutbox(clientID: clientID, namespace: namespace),
+        guard let original = try session.store.originalOutbox(clientID: clientID,
+                                                              namespace: namespace),
             original["type"].text == "forward",
-            let visible = try session.store.list(
-                "messages:" + original["conversationId"].text, namespace: namespace
-            )
+            let visible = try session.store.list("messages:" + original["conversationId"].text,
+                                                 namespace: namespace)
             .first(where: { $0["clientMsgId"].text == clientID }),
             visible["status"].text == "frozen", visible["freezeReason"].text == "forward_unknown"
         else {
-            throw failure("FORWARD_RETRY_FORBIDDEN", key: "forwardUnavailable")
+            throw failure("FORWARD_RETRY_FORBIDDEN",
+                          key: "forwardUnavailable")
         }
         do {
             let acknowledged = try await session.reconcileOriginalMessage(clientID)
-            cacheAcknowledgedProjection(acknowledged, namespace: namespace)
+            cacheAcknowledgedProjection(acknowledged,
+                                        namespace: namespace)
             return
         } catch let error as IMAPIError where error.status == 404 && error.code == "MESSAGE_RESULT_NOT_FOUND"
         {
@@ -388,10 +483,14 @@ final class IMForwardService {
         guard session.namespace == namespace else {
             throw IMSession.SessionError.noInstance
         }
-        try await submit(original, namespace: namespace)
+        try await submit(original,
+                         namespace: namespace)
     }
 
-    private func submit(_ original: IMJSON, namespace: IMNamespace) async throws {
+    private func submit(
+        _ original: IMJSON,
+        namespace: IMNamespace
+    ) async throws {
         let clientID = original["clientMsgId"].text
         let conversation = original["conversationId"].text
         do {
@@ -402,9 +501,11 @@ final class IMForwardService {
             let payload = IMSession.wireFields(original.fields)
             let result: IMJSON
             if let sendRequest {
-                result = try await sendRequest(path, payload)
+                result = try await sendRequest(path,
+                                               payload)
             } else {
-                result = try await session.action(path, body: payload)
+                result = try await session.action(path,
+                                                  body: payload)
             }
             guard session.namespace == namespace, result["clientMsgId"].text == clientID,
                 result["conversationId"].text == conversation, result["senderId"] == session.user["id"]
@@ -412,51 +513,70 @@ final class IMForwardService {
                 throw IMSession.SessionError.invalidInstance
             }
             let acknowledged = try await session.reconcileOriginalMessage(clientID)
-            cacheAcknowledgedProjection(acknowledged, namespace: namespace)
+            cacheAcknowledgedProjection(acknowledged,
+                                        namespace: namespace)
         } catch {
             let apiError = error as? IMAPIError
             let unknown =
                 apiError == nil || [0, 401, 408, 425, 429].contains(apiError?.status ?? 0)
                 || (apiError?.status ?? 0) >= 500
-            try session.store.freezeOutbox(
-                clientID: clientID, conversation: conversation, namespace: namespace,
-                reason: unknown ? "forward_unknown" : "forward_invalid")
+            try session.store.freezeOutbox(clientID: clientID,
+                                           conversation: conversation,
+                                           namespace: namespace,
+                                           reason: unknown ? "forward_unknown" : "forward_invalid")
             throw error
         }
     }
 
-    private func cacheAcknowledgedProjection(_ message: IMJSON, namespace: IMNamespace) {
+    private func cacheAcknowledgedProjection(
+        _ message: IMJSON,
+        namespace: IMNamespace
+    ) {
         let id = message["id"].text
         let conversation = message["conversationId"].text
         guard session.namespace == namespace, Self.isForward(message),
             message["contentUnavailable"] != .bool(true), !IMSession.invalidatesCachedForward(message),
-            let generation = try? session.store.forwardProjectionGeneration(
-                messageID: id, conversation: conversation, namespace: namespace)
+            let generation = try? session.store.forwardProjectionGeneration(messageID: id,
+                                                                            conversation: conversation,
+                                                                            namespace: namespace)
         else {
             return
         }
-        let view = message.setting("forwardProjectionGeneration", .string(generation))
-        _ = try? session.acceptForwardView(view, namespace: namespace, generation: generation)
+        let view = message.setting("forwardProjectionGeneration",
+                                   .string(generation))
+        _ = try? session.acceptForwardView(view,
+                                           namespace: namespace,
+                                           generation: generation)
     }
 
-    func refreshCached(_ conversation: String, reusesVerifiedViews: Bool = false) async {
+    func refreshCached(
+        _ conversation: String,
+        reusesVerifiedViews: Bool = false
+    ) async {
         guard !session.demo else {
             return
         }
         let namespace = session.namespace
-        let values = (try? session.store.list("messages:" + conversation, namespace: namespace)) ?? []
+        let values = (try? session.store.list("messages:" + conversation,
+                                              namespace: namespace)) ?? []
         for value in values where Self.isForward(value) && value["status"].text.isEmpty {
             guard session.namespace == namespace else {
                 return
             }
-            if reusesVerifiedViews, session.hasRecentlyVerifiedForward(value, namespace: namespace) {
+            if reusesVerifiedViews, session.hasRecentlyVerifiedForward(value,
+                                                                       namespace: namespace) {
                 continue
             }
             _ = try? await current(value)
         }
     }
 
-    private func failure(_ code: String, key: String) -> IMAPIError {
-        return IMAPIError(status: 409, code: code, message: IMStrings.text(key))
+    private func failure(
+        _ code: String,
+        key: String
+    ) -> IMAPIError {
+        return IMAPIError(status: 409,
+                          code: code,
+                          message: IMStrings.text(key))
     }
 }

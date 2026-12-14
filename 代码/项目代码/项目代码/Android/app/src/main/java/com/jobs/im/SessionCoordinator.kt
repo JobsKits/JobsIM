@@ -367,6 +367,23 @@ class SessionApi(
         fields: Map<String, String>,
     ): JSONObject = authenticated { it.upload(name, mime, bytes, path, fields) }
 
+    internal override suspend fun videoUpload(
+        target: ChatVideoUploadTarget,
+        family: String,
+        body: ByteArray?,
+    ): JSONObject {
+        require(original?.session?.familyId == family)
+        return authenticated { it.videoUpload(target, family, body) }
+    }
+
+    internal override suspend fun downloadChatMedia(path: String, file: java.io.File, kind: ChatMediaKind): String =
+        try {
+            authenticated { it.downloadChatMedia(path, file, kind) }
+        } catch (failure: Exception) {
+            file.delete()
+            throw failure
+        }
+
     override suspend fun download(path: String, limit: Int): Pair<ByteArray, String> =
         authenticated {
             it.download(path, limit)
@@ -396,6 +413,15 @@ class LegacyReadOnlyApi(base: String, private val raw: Api, ca: ByteArray?) : Ap
 
     override suspend fun upload(name: String, mime: String, bytes: ByteArray, path: String,
         fields: Map<String, String>): JSONObject = error("AUTH_REFRESH_UNSUPPORTED")
+
+    internal override suspend fun videoUpload(
+        target: ChatVideoUploadTarget,
+        family: String,
+        body: ByteArray?,
+    ): JSONObject = error("AUTH_REFRESH_UNSUPPORTED")
+
+    internal override suspend fun downloadChatMedia(path: String, file: java.io.File, kind: ChatMediaKind): String =
+        raw.downloadChatMedia(path, file, kind)
 
     override suspend fun download(path: String, limit: Int) = raw.download(path, limit)
 

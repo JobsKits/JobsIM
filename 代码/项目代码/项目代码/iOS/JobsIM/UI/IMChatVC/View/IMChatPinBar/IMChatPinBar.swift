@@ -5,27 +5,37 @@
 //  Created by Jobs on 2026年11月26日，星期四.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit       // 自动布局约束
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMChatPinBar: UIView {
 
-    private lazy var scroll = UIScrollView.jobsMake { view in
-        view.byShowsHorizontalScrollIndicator(false)
-        view.isPagingEnabled = true
-    }
+    private lazy var scroll = UIScrollView().byShowsVerticalScrollIndicator(false)
+        .byPagingEnabled(true)
     private lazy var pages = UIStackView.jobsMake { stack in
-        stack.byAxis(.horizontal)
+        stack.byAxis(.vertical)
     }
     private var items: [IMJSON] = []
     private var unpinIDs = Set<String>()
 
-    var locate: ((IMJSON) -> Void)?
-    var chooseUnpin: ((IMJSON, UIView) -> Void)?
+    private var locate: ((IMJSON) -> Void)?
+    private var chooseUnpin: ((IMJSON, UIView) -> Void)?
+
+    @discardableResult
+    func byLocate(_ action: @escaping (IMJSON) -> Void) -> Self {
+        locate = action
+        return self
+    }
+
+    @discardableResult
+    func byChooseUnpin(_ action: @escaping (IMJSON, UIView) -> Void) -> Self {
+        chooseUnpin = action
+        return self
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -38,7 +48,7 @@ final class IMChatPinBar: UIView {
         }
         pages.byAddTo(scroll) { make in
             make.edges.equalTo(self.scroll.contentLayoutGuide.snp.edges)
-            make.height.equalTo(self.scroll.frameLayoutGuide.snp.height)
+            make.width.equalTo(self.scroll.frameLayoutGuide.snp.width)
         }
     }
 
@@ -46,16 +56,21 @@ final class IMChatPinBar: UIView {
         fatalError("init(coder:) is unavailable")
     }
 
-    func display(_ messages: [IMJSON], unpinIDs: Set<String>) {
-        let samePages = messages.count == items.count && zip(messages, items).allSatisfy { pair in
+    func display(
+        _ messages: [IMJSON],
+        unpinIDs: Set<String>
+    ) {
+        let samePages = messages.count == items.count && zip(messages,
+                                                             items).allSatisfy { pair in
             pair.0["id"] == pair.1["id"] && Self.preview(pair.0) == Self.preview(pair.1)
         }
         if samePages && unpinIDs == self.unpinIDs {
             items = messages
             return
         }
-        let width = scroll.bounds.width
-        let previousPage = width > 0 ? Int((scroll.contentOffset.x / width).rounded()) : 0
+        let previousPage = Self.pageIndex(offset: scroll.contentOffset.y,
+                                          pageHeight: scroll.bounds.height,
+                                          count: items.count)
         let previousID = items.indices.contains(previousPage) ? items[previousPage]["id"] : .null
         items = messages
         self.unpinIDs = unpinIDs
@@ -63,26 +78,51 @@ final class IMChatPinBar: UIView {
             page.removeFromSuperview()
         }
         for (index, message) in items.enumerated() {
-            addPage(message, index: index)
+            addPage(message,
+                    index: index)
         }
         byHidden(items.isEmpty)
+        scroll.isScrollEnabled = items.count > 1
         byLayoutIfNeeded()
-        let target = items.firstIndex { $0["id"] == previousID } ?? min(previousPage, max(0, items.count - 1))
-        scroll.setContentOffset(CGPoint(x: CGFloat(target) * scroll.bounds.width, y: 0), animated: false)
+        let target = items.firstIndex { $0["id"] == previousID } ?? min(previousPage,
+                                                                        max(0,
+                                                                            items.count - 1))
+        scroll.setContentOffset(CGPoint(x: 0,
+                                        y: CGFloat(target) * scroll.bounds.height),
+                                animated: false)
     }
 
-    private func addPage(_ message: IMJSON, index: Int) {
+    static func pageIndex(
+        offset: CGFloat,
+        pageHeight: CGFloat,
+        count: Int
+    ) -> Int {
+        guard pageHeight > 0, count > 1 else {
+            return 0
+        }
+        return min(max(0,
+                       Int((offset / pageHeight).rounded())),
+                   count - 1)
+    }
+
+    private func addPage(
+        _ message: IMJSON,
+        index: Int
+    ) {
         let page = UIView.jobsMake { _ in }
         pages.byAddArrangedSubview(page)
         page.snp.makeConstraints { make in
-            make.width.equalTo(scroll.frameLayoutGuide.snp.width)
+            make.height.equalTo(scroll.frameLayoutGuide.snp.height)
         }
         let position = items.count == 1 ? "" : " \(index + 1)/\(items.count)"
         let caption = IMStrings.text("pin") + position
         let preview = Self.preview(message)
         let id = message["id"]
-        let title = IMUI.label(caption, style: .caption1, color: IMUI.green).byNumberOfLines(1)
-        let detail = IMUI.label(preview, style: .subheadline).byNumberOfLines(1)
+        let title = IMUI.label(caption,
+                               style: .caption1,
+                               color: IMUI.green).byNumberOfLines(1)
+        let detail = IMUI.label(preview,
+                                style: .subheadline).byNumberOfLines(1)
         let canUnpin = unpinIDs.contains(message["id"].text)
         let text = IMUI.stack(spacing: 3)
             .byAddArrangedSubviews([title, detail])
@@ -91,7 +131,9 @@ final class IMChatPinBar: UIView {
                 make.trailing.equalToSuperview().inset(canUnpin ? 52 : 14)
                 make.centerY.equalToSuperview()
             }
-        let indicators = IMUI.stack(spacing: min(3, 18 / CGFloat(max(1, items.count))))
+        let indicators = IMUI.stack(spacing: min(3,
+                                                 18 / CGFloat(max(1,
+                                                                  items.count))))
             .byDistribution(.fillEqually)
             .byAddTo(page) { make in
                 make.leading.equalToSuperview().inset(6)
@@ -128,7 +170,8 @@ final class IMChatPinBar: UIView {
                     guard let self, let current = self.items.first(where: { $0["id"] == id }) else {
                         return
                     }
-                    self.chooseUnpin?(current, button)
+                    self.chooseUnpin?(current,
+                                      button)
                 }
             button.byAddTo(page) { make in
                 make.trailing.equalToSuperview().inset(4)
@@ -146,7 +189,8 @@ final class IMChatPinBar: UIView {
         if message["type"].text == "audio" {
             return IMStrings.text("audio")
         }
-        let value = message.firstText("text", "name")
+        let value = message.firstText("text",
+                                      "name")
         return value.isEmpty ? IMStrings.text("attachment") : value
     }
 }

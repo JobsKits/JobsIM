@@ -5,27 +5,28 @@
 //  Created by Jobs on 2026年11月27日，星期五.
 //
 
+import Foundation
 import AudioToolbox
-import JobsContactIndex
-import UIKit
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 enum IMContactSectionIndex {
 
-    static func make(keys: [String], selectedKey: @escaping (Int) -> Void) -> JobsContactIndexView {
-        let index = JobsContactIndexView(keys: keys, selectionHandler: selectedKey)
-        index.applyAvailableColor(IMUI.green, inactiveColor: IMUI.secondary,
-                                  fill: IMUI.greenFill, label: .white)
-        index.accessibilityIdentifier = "contacts.index"
-        index.accessibilityLabel = IMStrings.text("contactsIndex")
-        index.setIndicatorAccessibilityIdentifier("contacts.index.indicator")
-        if let file = Bundle.main.url(forResource: "contact-index-tick", withExtension: "wav"),
-           let sound = TickSound(file: file) {
-            index.setTickHandler {
+    static func make(
+        keys: [String],
+        selectedKey: @escaping (Int) -> Void
+    ) -> IMContactIndexView {
+        let sound = Bundle.main.url(forResource: "contact-index-tick",
+                                    withExtension: "wav")
+            .flatMap { TickSound(file: $0) }
+        return IMContactIndexView(keys: keys,
+                                  selectionHandler: selectedKey) {
+            if let sound {
                 AudioServicesPlaySystemSound(sound.id)
             }
         }
-        return index
+        .byAccessibilityIdentifier("contacts.index")
+            .byAccessibilityLabel(IMStrings.text("contactsIndex"))
     }
 
     private final class TickSound {
@@ -33,7 +34,8 @@ enum IMContactSectionIndex {
 
         init?(file: URL) {
             var sound: SystemSoundID = 0
-            guard AudioServicesCreateSystemSoundID(file as CFURL, &sound) == kAudioServicesNoError else {
+            guard AudioServicesCreateSystemSoundID(file as CFURL,
+                                                   &sound) == kAudioServicesNoError else {
                 return nil
             }
             id = sound

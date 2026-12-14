@@ -26,4 +26,8 @@ pwsh -NoLogo -NoProfile -File ./生命周期.ps1/生命周期.ps1 -ReportDirecto
 
 对象身份反例以实际宿主 inode／uid／链接数替代 Windows FILE_ID_INFO／SID：覆盖同字节文件替换、Application及state目录换壳、owner／链接数变化、真实硬链接及缺身份旧清单；Windows原生对象API只编译，未执行。最终确认覆盖空行、非空、空白字符与EOF，`-Yes` 不旁路。
 
+Tunnel 夹具用受控网络和子进程结果覆盖两项访问菜单、网络预检失败、穿透启动失败、公网页面未通过时阻止发布连接文件、重试成功与隧道晚退回落。PowerShell 宿主验证局域网文件在公网切换后仍采用实例 CA 与局域网 IP，公网描述采用系统信任和 BFF 的实际公网 origin。MacOS 宿主的 Windows 生命周期隔离套件 56 项通过，包含运行中 ngrok 单独确认和临时资料清理。
+
+Quick Tunnel 夹具验证连接注册、DNS 与边缘网关恢复、证书校验失败及部署身份不匹配，以及完成公网验证前阻止发布的顺序。
+
 <a id="🔚" href="#前言">返回前言</a>

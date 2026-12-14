@@ -1,8 +1,12 @@
 package jobsim
 
 import (
+	"context"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestNgrokCertificateOnly(t *testing.T) {
@@ -45,5 +49,29 @@ func TestNgrokCertificateEndpointIdentity(t *testing.T) {
 	const nonPublic = `{"endpoints":[{"url":"https://127.0.0.1/","upstream":{"url":"http://127.0.0.1:3000"}}]}`
 	if got := ngrokPublicCertificateOrigin([]byte(nonPublic), "http://127.0.0.1:3000"); got != "" {
 		t.Fatalf("loopback endpoint accepted: %q", got)
+	}
+}
+
+func TestNgrokCertificateShareNeedsLocalApproval(t *testing.T) {
+	directory := t.TempDir()
+	marker := filepath.Join(directory, "phone-ca-ngrok-request")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	if err := os.WriteFile(marker, []byte("not-approved\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if waitForLANCertificateShareRequest(ctx, directory) {
+		t.Fatal("incorrect marker allowed publication")
+	}
+	if err := os.WriteFile(marker, []byte("share-ca-v1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	approved, stop := context.WithTimeout(context.Background(), time.Second)
+	defer stop()
+	if !waitForLANCertificateShareRequest(approved, directory) {
+		t.Fatal("own deployment approval was not recognized")
+	}
+	if waitForLANCertificateShareRequest(ctx, directory) {
+		t.Fatal("canceled deployment still allowed publication")
 	}
 }

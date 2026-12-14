@@ -4,6 +4,6 @@
 main() {
     local script_dir="${${(%):-%x}:A:h}"
     if (( $# == 0 )); then set -- run; fi
-    exec "$script_dir/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command" "$@"
+    exec "$script_dir/【MacOS】部署.command/【MacOS】部署.command" "$@"
 }
 main "$@"

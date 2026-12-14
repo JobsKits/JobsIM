@@ -11,6 +11,7 @@
 | 文件 | 职责 | 主要调用 |
 | --- | --- |
 | [useVisibleViewport.ts](../Src/useVisibleViewport.ts) | 桌面／手机可见视口、键盘／焦点与捏合处理；卸载清理监听，读取按实际可见交集裁剪 | --- |
+| [vite.config.ts](../vite.config.ts) | 打包[官网](../../../../项目官网/README.md)和同源图表 | `websiteAssets` 读取首页、交互脚本、样式、场景包及[静态地球](../../../../项目官网/Globe.svg)，使用 [Logo.svg](../Public/Logo.svg) 作为品牌图标 |
 | [main.tsx](../Src/main.tsx) | 浏览器入口 | App、CSS |
 | [App.tsx](../Src/App.tsx) | 会话、联系人、设置和登录交互 | api、storage、i18n |
 | [AdminPanel.tsx](../Src/AdminPanel.tsx) | 管理员账号、举报处理与功能开关 | MFA step-up、目标／版本绑定、原操作对账 |

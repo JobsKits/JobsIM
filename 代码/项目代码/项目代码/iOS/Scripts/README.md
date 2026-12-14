@@ -17,7 +17,7 @@
 
 ---
 
-本目录提供 [**Ruby**](https://www.ruby-lang.org) 原生工程准备、配置维护与模拟器构建入口。脚本从自身位置解析工程根目录，固定路径保持不变；客户端运行说明见[上级 README](../README.md)。
+本目录提供 [**Ruby**](https://www.ruby-lang.org) 原生工程准备、配置维护与模拟器构建入口。脚本从自身位置解析工程根目录，固定路径保持不变；客户端运行说明见[上级 README](../README.md)。Xcode 的手动 Pod Install 和 Pod Update 入口见 [ScriptsByPods](./ScriptsByPods/README.md)。
 
 ## 一、<span id="entries">入口与影响范围</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -56,6 +56,8 @@ ruby Scripts/Build.rb --test <模拟器UUID> --only=JobsIMTests/IMSessionTests
 Xcode 直接运行同样经过编译前阶段。其他部署主机提供收据时可把 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 传给 Xcode。Debug 证书默认取收据邻近的 `TLS/ca.crt`，也可显式传入 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE`。普通真机或发布构建须使用实际部署材料。隔离模拟器的 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1` 测试入口保留手动配置场景。
 
 ## 三、<span id="project-model">同步目录与签名</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+生成或迁移工程时，会清理旧演示主机配置的同步目录引用。Debug 和 Release 均按文件名排除 `demo-host.json`，旧工作副本中残留的文件不会进入 App。
 
 生成器使用 `PBXFileSystemSynchronizedRootGroup` 对应物理 `JobsIM/`，由 [**Swift**](https://www.swift.org/) 源码、Assets 和十语 `.lproj` 自动形成 App 成员。`App`、`Resource`、`Services`、`UI` 及下级目录随磁盘变化；`Resource/Info.plist`、`Resource/Simulator.entitlements` 保持可见，但排除自动资源成员资格，继续由构建设置引用。现有工程迁移会移除这些物理文件的旧显式引用，避免重复编译或复制；测试源码和夹具仍归原测试 target。
 

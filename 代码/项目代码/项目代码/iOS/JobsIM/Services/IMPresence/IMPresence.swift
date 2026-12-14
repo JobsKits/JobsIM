@@ -6,10 +6,10 @@
 //
 
 import UIKit
-
-import JobsIMCore
-import JobsIMTransport
-import JobsSwiftDSL
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsByUIKit      // UIKit 控件与配置封装
+import JobsSwiftDSL     // 链式配置扩展
+import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMPresence {
@@ -62,7 +62,8 @@ final class IMPresence {
             await pending?.value
             await oldHeartbeat?.value
             if let oldBinding {
-                _ = await publish(false, using: oldBinding)
+                _ = await publish(false,
+                                  using: oldBinding)
             }
         }
         withdrawal = release
@@ -77,10 +78,12 @@ final class IMPresence {
             var announced = false
             while !Task.isCancelled, active, let binding = Binding(session: IMSession.shared), binding.scope == scope {
                 lastAdvertised = binding
-                let published = await publish(true, using: binding)
+                let published = await publish(true,
+                                              using: binding)
                 if published, !announced, !Task.isCancelled, active, authenticatedScope == scope {
                     announced = true
-                    NotificationCenter.default.post(name: Self.didPublish, object: self)
+                    NSObject.post(Self.didPublish.rawValue,
+                                  object: self)
                 }
                 do {
                     try await Task.sleep(for: .seconds(30))
@@ -98,15 +101,19 @@ final class IMPresence {
         await withdrawal?.value
         var result: [String: Bool] = [:]
         let uniqueIDs = Set(userIDs.compactMap { UUID(uuidString: $0)?.uuidString.lowercased() }).sorted()
-        for start in stride(from: 0, to: uniqueIDs.count, by: 100) {
+        for start in stride(from: 0,
+                            to: uniqueIDs.count,
+                            by: 100) {
             try Task.checkCancellation()
             guard active, authenticatedScope == scope else {
                 return [:]
             }
-            let ids = uniqueIDs[start..<min(start + 100, uniqueIDs.count)]
-            let response = try await IMSession.shared.action("contacts/presence", body: [
-                "userIds": .array(ids.map(IMJSON.string)),
-            ])
+            let ids = uniqueIDs[start..<min(start + 100,
+                                            uniqueIDs.count)]
+            let response = try await IMSession.shared.action("contacts/presence",
+                                                             body: [
+                                                                 "userIds": .array(ids.map(IMJSON.string)),
+                                                             ])
             guard active, authenticatedScope == scope else {
                 return [:]
             }
@@ -124,16 +131,22 @@ final class IMPresence {
     }
 
     static func color(_ online: Bool) -> UIColor {
-        return online ? IMUI.green : UIColor.make(light: 0x58645F, dark: 0x929D96)
+        return online ? IMUI.green : IMUI.offlineIndicator
     }
 
     private var authenticatedScope: IMNamespace? {
         return Binding(session: IMSession.shared)?.scope
     }
 
-    private func publish(_ online: Bool, using binding: Binding) async -> Bool {
+    private func publish(
+        _ online: Bool,
+        using binding: Binding
+    ) async -> Bool {
         do {
-            _ = try await binding.api.request("me/presence", method: "PATCH", body: ["online": .bool(online)], token: binding.token)
+            _ = try await binding.api.request("me/presence",
+                                              method: "PATCH",
+                                              body: ["online": .bool(online)],
+                                              token: binding.token)
             return true
         } catch {
             return false

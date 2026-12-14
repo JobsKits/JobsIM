@@ -1,0 +1,261 @@
+.admin-website-contact {
+  display: grid;
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+  min-height: 26rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.admin-website-contact section {
+  min-width: 0;
+}
+
+.admin-website-inbox {
+  border-inline-end: 1px solid var(--line);
+}
+
+.admin-website-contact-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+}
+
+.admin-website-contact-bar button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.admin-website-contact-bar button:hover,
+.admin-website-inbox li button:hover {
+  background: var(--hover);
+}
+
+.admin-website-inbox ul,
+.admin-website-messages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-website-inbox li button {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 11px 12px;
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+}
+
+.admin-website-inbox li button[aria-current] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.admin-website-inbox li span,
+.admin-website-contact time,
+.admin-website-no-selection,
+.admin-website-reply span {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
+.admin-website-inbox li .admin-website-waiting {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.admin-website-thread {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.admin-website-thread h2 {
+  flex: 1 0 auto;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.admin-website-contact p[role] {
+  padding: 0 12px;
+}
+
+.admin-website-no-selection {
+  margin: auto;
+  padding: 12px;
+  text-align: center;
+}
+
+.admin-website-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 55dvh;
+  padding: 12px;
+  border-block: 1px solid var(--line);
+  overflow-y: auto;
+}
+
+.admin-website-messages > li {
+  flex: none;
+  width: fit-content;
+  max-width: min(86%, 42rem);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--hover);
+  overflow-wrap: anywhere;
+}
+
+.admin-website-messages > .admin-website-message-staff {
+  align-self: flex-end;
+  background: var(--accent-soft);
+}
+
+.admin-website-messages > li > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 12px;
+}
+
+.admin-website-messages > li > p {
+  margin: 5px 0 0;
+  white-space: pre-wrap;
+}
+
+.admin-website-reply {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  margin-block-start: auto;
+  padding: 12px;
+  align-items: center;
+}
+
+.admin-website-reply label,
+.admin-website-reply textarea,
+.admin-website-reply .admin-website-attachments,
+.admin-website-upload {
+  grid-column: 1 / -1;
+}
+
+.admin-website-reply textarea {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  resize: vertical;
+}
+
+.admin-website-reply button {
+  min-height: 40px;
+}
+
+.admin-website-attachments {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+}
+
+.admin-website-reply .admin-website-attachments {
+  max-height: min(24dvh, 9rem);
+  overflow-y: auto;
+}
+
+.admin-website-attachments li,
+.admin-website-attachments button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-website-attachments button,
+.admin-website-attach {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.admin-website-messages .admin-website-attachments button {
+  padding: 6px 10px;
+  max-width: 100%;
+  text-align: start;
+}
+
+.admin-website-attachments button:hover,
+.admin-website-attach:hover {
+  background: var(--hover);
+}
+
+.admin-website-attachments svg {
+  flex: none;
+}
+
+.admin-website-upload {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+@media (min-width: 761px) {
+  .admin-website-contact {
+    height: max(26rem, calc(100dvh - 14rem));
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .admin-website-inbox,
+  .admin-website-thread {
+    overflow-y: auto;
+  }
+
+  .admin-website-thread > :not(.admin-website-messages) {
+    flex-shrink: 0;
+  }
+
+  .admin-website-messages {
+    flex: 1 1 0;
+    min-height: 5rem;
+    max-height: none;
+  }
+
+  .admin-website-reply textarea {
+    min-height: clamp(6rem, 14dvh, 10rem);
+  }
+}
+
+@media (max-width: 700px), (max-width: 1000px) and (hover: none) and (pointer: coarse) {
+  .app.admin-entry:has(.admin-website-contact) {
+    position: relative;
+    inset: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-website-contact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .admin-website-inbox {
+    border-inline-end: 0;
+  }
+
+  .admin-website-no-selection,
+  .admin-website-contact[data-thread-open="true"] .admin-website-inbox {
+    display: none;
+  }
+}

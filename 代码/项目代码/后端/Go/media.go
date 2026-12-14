@@ -13,6 +13,7 @@ import (
 func (a *App) mediaRoutes(h func(string, func(http.ResponseWriter, *http.Request) error), internal func(func(http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request) error) {
 	a.reportMediaRoutes(h, internal)
 	a.mediaUploadRoutes(h)
+	a.chatVideoUploadRoutes(h)
 	a.avatarMediaRoutes(h, internal)
 	a.exportMediaRoutes(h, internal)
 	a.forwardMediaRoutes(h, internal)
@@ -36,10 +37,13 @@ func (a *App) mediaRoutes(h func(string, func(http.ResponseWriter, *http.Request
 			return e
 		}
 		var owner, ct string
-		var bound *string
-		e := a.DB.QueryRow(r.Context(), `SELECT owner_id::text,content_type,message_id::text FROM media.objects WHERE id=$1 AND purpose='chat_attachment'`, q.ObjectID).Scan(&owner, &ct, &bound)
+		var bound, conversation *string
+		e := a.DB.QueryRow(r.Context(), `SELECT owner_id::text,content_type,message_id::text,conversation_id::text FROM media.objects WHERE id=$1 AND purpose='chat_attachment'`, q.ObjectID).Scan(&owner, &ct, &bound, &conversation)
 		if e != nil || owner != q.UserID {
 			return fail(403, "OBJECT_NOT_OWNED", "Private object not owned")
+		}
+		if conversation != nil && *conversation != q.ConversationID {
+			return fail(403, "OBJECT_CONVERSATION_CHANGED", "Attachment belongs to a different original conversation")
 		}
 		if q.Type != "file" && !strings.HasPrefix(ct, q.Type+"/") {
 			return fail(400, "TYPE_MISMATCH", "Attachment type differs")
@@ -47,7 +51,7 @@ func (a *App) mediaRoutes(h func(string, func(http.ResponseWriter, *http.Request
 		if bound != nil && *bound != q.MessageID {
 			return fail(409, "OBJECT_ALREADY_BOUND", "Separate upload required")
 		}
-		tag, e := a.DB.Exec(r.Context(), `UPDATE media.objects SET conversation_id=$2,message_id=$3 WHERE id=$1 AND purpose='chat_attachment' AND(message_id IS NULL OR message_id=$3)`, q.ObjectID, q.ConversationID, q.MessageID)
+		tag, e := a.DB.Exec(r.Context(), `UPDATE media.objects SET conversation_id=$2,message_id=$3 WHERE id=$1 AND purpose='chat_attachment' AND(conversation_id IS NULL OR conversation_id=$2) AND(message_id IS NULL OR message_id=$3)`, q.ObjectID, q.ConversationID, q.MessageID)
 		if e != nil {
 			return e
 		}
@@ -171,32 +175,44 @@ func (a *App) uploadForPurpose(w http.ResponseWriter, r *http.Request, purpose s
 	respond(w, 200, map[string]any{"id": id, "name": name, "contentType": ct, "size": total, "url": "/api/media/" + id})
 	return nil
 }
-func (a *App) download(w http.ResponseWriter, r *http.Request) error {
+
+type chatMediaDownload struct {
+	name, contentType, storageKey, messageID string
+}
+
+func (a *App) authorizeChatMediaDownload(r *http.Request) (chatMediaDownload, error) {
+	var d chatMediaDownload
 	u, e := a.current(r)
 	if e != nil {
-		return e
+		return d, e
 	}
-	var owner, name, ct, key string
+	var owner string
 	var message *string
-	e = a.DB.QueryRow(r.Context(), `SELECT owner_id::text,name,content_type,storage_key,message_id::text FROM media.objects WHERE id=$1 AND purpose='chat_attachment'`, r.PathValue("id")).Scan(&owner, &name, &ct, &key, &message)
+	id := r.PathValue("id")
+	e = a.DB.QueryRow(r.Context(), `SELECT owner_id::text,name,content_type,storage_key,message_id::text FROM media.objects WHERE id=$1 AND purpose='chat_attachment'`, id).Scan(&owner, &d.name, &d.contentType, &d.storageKey, &message)
 	if e != nil {
-		return fail(404, "OBJECT_NOT_FOUND", "Object unavailable")
+		return d, fail(404, "OBJECT_NOT_FOUND", "Object unavailable")
 	}
-	if e = a.requireMediaOwnerReadable(r.Context(), r.PathValue("id")); e != nil {
-		return e
+	if e = a.requireMediaOwnerReadable(r.Context(), id); e != nil {
+		return d, e
 	}
 	if message != nil {
-		if e = a.mediaAttachmentAccess(r.Context(), *message, r.PathValue("id"), u.ID, u.DeviceID, r.Header.Get("X-JobsIM-Store-Generation"), u.RestoreEpoch, ""); e != nil {
-			return e
+		if e = a.mediaAttachmentAccess(r.Context(), *message, id, u.ID, u.DeviceID, r.Header.Get("X-JobsIM-Store-Generation"), u.RestoreEpoch, ""); e != nil {
+			return d, e
 		}
+		d.messageID = *message
 	} else if owner != u.ID {
-		return fail(403, "FORBIDDEN", "Private upload")
+		return d, fail(403, "FORBIDDEN", "Private upload")
 	}
-	messageID := ""
-	if message != nil {
-		messageID = *message
+	return d, nil
+}
+
+func (a *App) download(w http.ResponseWriter, r *http.Request) error {
+	d, err := a.authorizeChatMediaDownload(r)
+	if err != nil {
+		return err
 	}
-	return a.servePrivateMedia(w, r, r.PathValue("id"), name, ct, key, messageID)
+	return a.servePrivateMedia(w, r, r.PathValue("id"), d.name, d.contentType, d.storageKey, d.messageID)
 }
 func (a *App) servePrivateMedia(w http.ResponseWriter, r *http.Request, objectID, name, ct, key, messageID string) error {
 	if key == "." || key != objectID || key != filepath.Base(key) {

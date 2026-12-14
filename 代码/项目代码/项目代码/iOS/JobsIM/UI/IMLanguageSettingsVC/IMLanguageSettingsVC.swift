@@ -5,11 +5,11 @@
 //  Created by Jobs on 2026年11月26日，星期四.
 //
 
-import GKNavigationBarSwift
-import JobsByUIKit
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import GKNavigationBarSwift  // 自定义导航栏与页面转场
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
 
 @MainActor
 final class IMLanguageSettingsVC: IMBaseVC,
@@ -28,20 +28,27 @@ final class IMLanguageSettingsVC: IMBaseVC,
         table.byAddTo(content) { make in
             make.edges.equalToSuperview()
         }
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(reloadLocalization),
-                                               name: IMStrings.languageDidChange,
-                                               object: nil)
+        onNotification(IMStrings.languageDidChange.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.reloadLocalization()
+        }
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         return IMStrings.languages.count + 1
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let option = language(at: indexPath.row)
         let selected = option.code == IMStrings.languagePreference
-        let cell = UITableViewCell.make(style: .default, reuseIdentifier: nil)
+        let cell = UITableViewCell.make(style: .default,
+                                        reuseIdentifier: nil)
         let visibleTitle = option.flag.isEmpty ? option.name : option.flag + "  " + option.name
         IMUI.cellTheme(cell)
             .byText(visibleTitle)
@@ -62,8 +69,12 @@ final class IMLanguageSettingsVC: IMBaseVC,
         return cell
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         let code = language(at: indexPath.row).code
         byIMPop(animated: false)
         guard code != IMStrings.languagePreference else {
@@ -80,7 +91,7 @@ final class IMLanguageSettingsVC: IMBaseVC,
         return IMStrings.languages[row - 1]
     }
 
-    @objc private func reloadLocalization() {
+    private func reloadLocalization() {
         screenTitle = IMStrings.text("settingsLanguage")
         gk_navTitle = screenTitle
         table.byReloadData()

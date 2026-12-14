@@ -10,7 +10,8 @@ import AVFoundation
 extension AVAudioRecorder {
 
     static func make(url: URL) throws -> AVAudioRecorder {
-        return try AVAudioRecorder(url: url, settings: voiceSettings)
+        return try AVAudioRecorder(url: url,
+                                   settings: voiceSettings)
     }
 
     static var voiceSettings: [String: Any] {

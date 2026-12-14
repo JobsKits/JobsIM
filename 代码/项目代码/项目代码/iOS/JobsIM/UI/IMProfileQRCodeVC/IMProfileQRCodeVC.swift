@@ -5,19 +5,20 @@
 //  Created by Jobs on 2026年11月27日，星期五.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import JobsSwiftTimer
-import JobsToast
-import Photos
-import SnapKit
-import UniformTypeIdentifiers
 import UIKit
+import Photos
+import UniformTypeIdentifiers
+import SnapKit               // 自动布局约束
+import JobsToast             // 短时提示
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftTimer        // 计时器封装
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
-final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
+final class IMProfileQRCodeVC: IMBaseVC,
+                               UIDocumentPickerDelegate {
     private struct Section {
         let header: IMCollapsibleHeader
         let panel: UIStackView
@@ -63,9 +64,18 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
             sections[kind] = section
             list.byAddArrangedSubviews([section.header.button, section.panel])
         }
-        onSelector(IMProfileQRCodeCache.didChange.rawValue, selector: #selector(cacheDidChange))
-        onSelector(UIApplication.didBecomeActiveNotification.rawValue, selector: #selector(cacheDidChange))
-        onSelector(IMOwnProfilePresentation.didChange, selector: #selector(profileDidChange))
+        onNotification(IMProfileQRCodeCache.didChange.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.cacheDidChange()
+        }
+        onNotification(UIApplication.didBecomeActiveNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.cacheDidChange()
+        }
+        onNotification(IMOwnProfilePresentation.didChange,
+                       queue: .main) { [weak self] _ in
+            self?.profileDidChange()
+        }
     }
 
     private func makeSection(_ kind: IMProfileQRKind) -> Section {
@@ -79,10 +89,14 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
         header.button.snp.makeConstraints { make in
             make.height.greaterThanOrEqualTo(48).priority(999)
         }
+        let saveAction = UIAccessibilityCustomAction(name: IMStrings.text("profileQRSavePhoto")) { [weak self] _ in
+            return self?.saveCode(kind) ?? false
+        }
         let surface = UIButton.sys()
             .byBackgroundColor(.white)
             .byCornerRadius(10)
             .byAccessibilityLabel(title)
+            .byAccessibilityCustomActions([saveAction])
             .byAccessibilityIdentifier("profile.qr.image." + kind.rawValue)
             .byHidden(true)
             .onTap { [weak self] _ in
@@ -95,11 +109,6 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
                 self?.saveCode(kind)
             }
         surface.accessibilityHint = IMStrings.text("profileQRCopy")
-        surface.accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: IMStrings.text("profileQRSavePhoto")) { [weak self] _ in
-                self?.saveCode(kind) ?? false
-            }
-        ]
         surface.snp.makeConstraints { make in
             make.height.equalTo(224).priority(999)
         }
@@ -114,7 +123,9 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
             make.height.equalToSuperview().offset(-28).priority(999)
             make.width.lessThanOrEqualToSuperview().offset(-28)
         }
-        let remaining = IMUI.label("", style: .footnote, color: IMUI.secondary)
+        let remaining = IMUI.label("",
+                                   style: .footnote,
+                                   color: IMUI.secondary)
             .byNumberOfLines(0)
             .byAccessibilityIdentifier("profile.qr.remaining." + kind.rawValue)
         let panel = IMUI.stack(spacing: 8)
@@ -123,8 +134,11 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
         if kind == .file {
             panel.byAddArrangedSubview(offers)
         }
-        return Section(header: header, panel: panel, surface: surface,
-                       image: image, remaining: remaining)
+        return Section(header: header,
+                       panel: panel,
+                       surface: surface,
+                       image: image,
+                       remaining: remaining)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -167,14 +181,14 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
         updateOfferPolling()
     }
 
-    @objc private func cacheDidChange() {
+    private func cacheDidChange() {
         guard isShowingPage else {
             return
         }
         refreshVisibleCodes()
     }
 
-    @objc private func profileDidChange() {
+    private func profileDidChange() {
         guard isShowingPage, (try? discovery.requireCurrent()) != nil else {
             refreshVisibleCodes()
             return
@@ -184,7 +198,8 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
         let thumb = profile["avatarThumbnailURL"].text
         let paths = (profile["contentType"].text == "video/mp4" ? [thumb] : [thumb, full])
             .filter { !$0.isEmpty }
-        let next = Brand(username: profile["username"].text, avatarPaths: paths)
+        let next = Brand(username: profile["username"].text,
+                         avatarPaths: paths)
         guard brand != next else {
             refreshVisibleCodes()
             return
@@ -193,7 +208,9 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
         avatarTask?.cancel()
         let namespace = session.namespace
         profileAvatar = paths.lazy.compactMap {
-            IMAvatarLoader.cachedOwnImage($0, namespace: namespace, maxPixelSize: 288)
+            IMAvatarLoader.cachedOwnImage($0,
+                                          namespace: namespace,
+                                          maxPixelSize: 288)
         }.first
         renderedCodes.removeAll()
         refreshVisibleCodes()
@@ -202,7 +219,10 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
         }
         avatarTask = Task { [weak self] in
             for path in paths {
-                let avatar = await IMAvatarLoader.image(path, namespace: namespace, maxPixelSize: 288, own: true)
+                let avatar = await IMAvatarLoader.image(path,
+                                                        namespace: namespace,
+                                                        maxPixelSize: 288,
+                                                        own: true)
                 guard let self, !Task.isCancelled, self.brand == next,
                       (try? self.discovery.requireCurrent()) != nil else {
                     return
@@ -229,8 +249,8 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
                 if renderedCodes[kind]?.source !== value.image {
                     let avatar = profileAvatar ?? IMAvatarView.fallbackImage
                     renderedCodes[kind] = (value.image, Self.makeCodeArtwork(value.image,
-                                                                            avatar: avatar,
-                                                                            username: brand.username))
+                                                                             avatar: avatar,
+                                                                             username: brand.username))
                 }
             } else {
                 renderedCodes[kind] = nil
@@ -241,45 +261,70 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
             }
             section.surface.byHidden(artwork == nil)
             section.remaining.byHidden(kind == .contact && value != nil)
-            section.remaining.byText(remainingText(expiration: value?.expires, now: now))
+            section.remaining.byText(remainingText(expiration: value?.expires,
+                                                   now: now))
         }
     }
 
-    static func makeCodeArtwork(_ code: UIImage, avatar: UIImage?, username: String) -> UIImage {
+    static func makeCodeArtwork(
+        _ code: UIImage,
+        avatar: UIImage?,
+        username: String
+    ) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
-        let bounds = CGRect(origin: .zero, size: code.size)
-        return UIGraphicsImageRenderer(size: bounds.size, format: format).image { context in
+        let bounds = CGRect(origin: .zero,
+                            size: code.size)
+        return UIGraphicsImageRenderer(size: bounds.size,
+                                       format: format).image { context in
             let canvas = context.cgContext
             canvas.interpolationQuality = .none
             code.draw(in: bounds)
             // Keep the issuer's QR quiet zone, and use the H correction level for the centered artwork.
             let side = bounds.width * 0.28
-            let card = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
+            let card = CGRect(x: bounds.midX - side / 2,
+                              y: bounds.midY - side / 2,
+                              width: side,
+                              height: side)
             UIColor.white.setFill()
-            UIBezierPath(roundedRect: card, cornerRadius: side * 0.10).fill()
+            UIBezierPath(roundedRect: card,
+                         cornerRadius: side * 0.10).fill()
             let photoSize = side * 0.56
-            let photoRect = CGRect(x: card.midX - photoSize / 2, y: card.minY + side * 0.07,
-                                   width: photoSize, height: photoSize)
+            let photoRect = CGRect(x: card.midX - photoSize / 2,
+                                   y: card.minY + side * 0.07,
+                                   width: photoSize,
+                                   height: photoSize)
             if let image = avatar?.images?.first ?? avatar, image.size.width > 0, image.size.height > 0 {
                 canvas.saveGState()
-                UIBezierPath(roundedRect: photoRect, cornerRadius: photoSize * 0.16).addClip()
-                let scale = max(photoSize / image.size.width, photoSize / image.size.height)
+                UIBezierPath(roundedRect: photoRect,
+                             cornerRadius: photoSize * 0.16).addClip()
+                let scale = max(photoSize / image.size.width,
+                                photoSize / image.size.height)
                 let width = image.size.width * scale
                 let height = image.size.height * scale
                 canvas.interpolationQuality = .high
-                image.draw(in: CGRect(x: photoRect.midX - width / 2, y: photoRect.midY - height / 2,
-                                      width: width, height: height))
+                image.draw(in: CGRect(x: photoRect.midX - width / 2,
+                                      y: photoRect.midY - height / 2,
+                                      width: width,
+                                      height: height))
                 canvas.restoreGState()
             }
-            let textRect = CGRect(x: card.minX + side * 0.06, y: card.minY + side * 0.68,
-                                  width: side * 0.88, height: side * 0.29)
-            drawUsername(username, in: textRect, fontSize: side * 0.14)
+            let textRect = CGRect(x: card.minX + side * 0.06,
+                                  y: card.minY + side * 0.68,
+                                  width: side * 0.88,
+                                  height: side * 0.29)
+            drawUsername(username,
+                         in: textRect,
+                         fontSize: side * 0.14)
         }
     }
 
-    private static func drawUsername(_ username: String, in rect: CGRect, fontSize: CGFloat) {
+    private static func drawUsername(
+        _ username: String,
+        in rect: CGRect,
+        fontSize: CGFloat
+    ) {
         guard !username.isEmpty else {
             return
         }
@@ -288,26 +333,45 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
         paragraph.lineBreakMode = .byCharWrapping
         let name = username as NSString
         let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
-        var font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        var font = UIFont.systemFont(ofSize: fontSize,
+                                     weight: .semibold)
         var attributes: [NSAttributedString.Key: Any] = [
             .paragraphStyle: paragraph, .foregroundColor: UIColor.black, .font: font,
         ]
-        let measurement = CGSize(width: rect.width, height: .greatestFiniteMagnitude)
-        var height = name.boundingRect(with: measurement, options: options, attributes: attributes, context: nil).height
+        let measurement = CGSize(width: rect.width,
+                                 height: .greatestFiniteMagnitude)
+        var height = name.boundingRect(with: measurement,
+                                       options: options,
+                                       attributes: attributes,
+                                       context: nil).height
         while height > rect.height && font.pointSize > fontSize * 0.55 {
             font = font.withSize(font.pointSize - 1)
             attributes[.font] = font
-            height = name.boundingRect(with: measurement, options: options, attributes: attributes, context: nil).height
+            height = name.boundingRect(with: measurement,
+                                       options: options,
+                                       attributes: attributes,
+                                       context: nil).height
         }
-        name.draw(with: rect.offsetBy(dx: 0, dy: max(0, rect.height - height) / 2),
-                  options: options, attributes: attributes, context: nil)
+        name.draw(with: rect.offsetBy(dx: 0,
+                                      dy: max(0,
+                                              rect.height - height) / 2),
+                  options: options,
+                  attributes: attributes,
+                  context: nil)
     }
 
-    private func remainingText(expiration: Date?, now: Date) -> String {
+    private func remainingText(
+        expiration: Date?,
+        now: Date
+    ) -> String {
         if let expiration {
-            let seconds = max(0, Int(ceil(expiration.timeIntervalSince(now))))
-            let clock = String(format: "%d:%02d", seconds / 60, seconds % 60)
-            return String(format: IMStrings.text("profileQRTimeRemaining"), clock)
+            let seconds = max(0,
+                              Int(ceil(expiration.timeIntervalSince(now))))
+            let clock = String(format: "%d:%02d",
+                               seconds / 60,
+                               seconds % 60)
+            return String(format: IMStrings.text("profileQRTimeRemaining"),
+                          clock)
         }
         if session.demo {
             return IMStrings.text("connectionNeeded")
@@ -325,11 +389,13 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
             return
         }
         // Read the issuer's deadline on each tick so suspending the app cannot extend validity.
-        let config = JobsSwiftTimerConfig(interval: 1, callbackDeliveryPolicy: .coalesceLatest)
+        let config = JobsSwiftTimerConfig(interval: 1,
+                                          callbackDeliveryPolicy: .coalesceLatest)
         let tick: @MainActor () -> Void = { [weak self] in
             self?.cacheDidChange()
         }
-        countdown = JobsTimer(kind: .foundation, config: config) {
+        countdown = JobsTimer(kind: .foundation,
+                              config: config) {
             Task {
                 await tick()
             }
@@ -344,7 +410,7 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
             return
         }
         UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: value.link]],
-                                     options: [.expirationDate: value.expires])
+                                      options: [.expirationDate: value.expires])
         notice("profileQRCopied")
     }
 
@@ -375,17 +441,21 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
                 return
             }
             guard authorization == .authorized || authorization == .limited else {
-                IMUI.alert(self, message: IMStrings.text("profileQRPhotoPermission"))
+                IMUI.alert(self,
+                           message: IMStrings.text("profileQRPhotoPermission"))
                 return
             }
             do {
                 let createPhoto: @Sendable () -> Void = {
-                    PHAssetCreationRequest.forAsset().addResource(with: .photo, data: png, options: nil)
+                    PHAssetCreationRequest.forAsset().addResource(with: .photo,
+                                                                  data: png,
+                                                                  options: nil)
                 }
                 try await PHPhotoLibrary.shared().performChanges(createPhoto)
                 self.notice("profileQRPhotoSaved")
             } catch {
-                IMUI.alert(self, message: IMStrings.text("profileQRPhotoSaveFailed"))
+                IMUI.alert(self,
+                           message: IMStrings.text("profileQRPhotoSaveFailed"))
             }
         }
         return true
@@ -413,7 +483,10 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
         }
     }
 
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    func documentPicker(
+        _ controller: UIDocumentPickerViewController,
+        didPickDocumentsAt urls: [URL]
+    ) {
         clearExport()
     }
 
@@ -423,7 +496,8 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
 
     private func loadOffers() async {
         do {
-            let result = try await session.action("media/profile-files", method: "GET")
+            let result = try await session.action("media/profile-files",
+                                                  method: "GET")
             try discovery.requireCurrent()
             guard !Task.isCancelled, expanded.contains(.file) else { return }
             for view in offers.arrangedSubviews {
@@ -450,22 +524,32 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
             return
         }
         let dialog = UIAlertController.make(title: IMStrings.text("profileQRConfirmReceive"),
-            message: "@" + offer["senderId"].text + " · " + offer["name"].text, style: .alert)
-        dialog.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
-        dialog.addAction(UIAlertAction.make(IMStrings.text("profileQRReject"), style: .destructive) { [weak self] in
-            self?.decideOffer(offer, accepted: false)
+                                            message: "@" + offer["senderId"].text + " · " + offer["name"].text,
+                                            style: .alert)
+        dialog.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                            style: .cancel) {})
+        dialog.addAction(UIAlertAction.make(IMStrings.text("profileQRReject"),
+                                            style: .destructive) { [weak self] in
+            self?.decideOffer(offer,
+                              accepted: false)
         })
         dialog.addAction(UIAlertAction.make(IMStrings.text("profileQRAccept")) { [weak self] in
-            self?.decideOffer(offer, accepted: true)
+            self?.decideOffer(offer,
+                              accepted: true)
         })
-        present(dialog, animated: true)
+        present(dialog,
+                animated: true)
     }
 
-    private func decideOffer(_ offer: IMJSON, accepted: Bool) {
+    private func decideOffer(
+        _ offer: IMJSON,
+        accepted: Bool
+    ) {
         perform { [weak self] in
             guard let self else { return }
             try self.discovery.requireCurrent()
-            _ = try await self.session.action("media/profile-files/" + offer["id"].text, method: "PUT",
+            _ = try await self.session.action("media/profile-files/" + offer["id"].text,
+                                              method: "PUT",
                                               body: ["accepted": .bool(accepted)])
             try self.discovery.requireCurrent()
             if accepted {
@@ -481,8 +565,10 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
             guard let self else { return }
             try self.discovery.requireCurrent()
             self.clearExport()
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,
+                                                                                       isDirectory: true)
+            try FileManager.default.createDirectory(at: folder,
+                                                    withIntermediateDirectories: false,
                                                     attributes: [.protectionKey: FileProtectionType.complete])
             self.exportDirectory = folder
             do {
@@ -490,10 +576,15 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
                 let safe = name == "." || name == ".." || name == "/" || name.isEmpty ? "JobsIM File" : name
                 let file = folder.appendingPathComponent(safe)
                 _ = try await self.session.authorized { api, token in
-                    try await api.download(offer["id"].text, to: file, token: token, collection: "media/profile-files")
+                    try await api.download(offer["id"].text,
+                                           to: file,
+                                           token: token,
+                                           collection: "media/profile-files")
                 }
                 try self.discovery.requireCurrent()
-                self.present(UIDocumentPickerViewController.makeExporting(file, delegate: self), animated: true)
+                self.present(UIDocumentPickerViewController.makeExporting(file,
+                                                                          delegate: self),
+                             animated: true)
             } catch {
                 self.clearExport()
                 throw error
@@ -509,12 +600,15 @@ final class IMProfileQRCodeVC: IMBaseVC, UIDocumentPickerDelegate {
     }
 
     private func notice(_ key: String) {
-        JobsToast.show(text: IMStrings.text(key), in: view.window,
-                       config: JobsToast.Config().byDuration(1.6).byBackgroundColor(IMUI.greenFill))
+        JobsToast.show(text: IMStrings.text(key),
+                       in: view.window,
+                       config: JobsToast.Config().byDuration(1.6)
+                           .byBackgroundColor(IMUI.greenFill))
     }
 }
 
-enum IMProfileQRKind: String, CaseIterable {
+enum IMProfileQRKind: String,
+                      CaseIterable {
     case contact
     case file
 
@@ -546,7 +640,11 @@ struct IMProfileQRPayload {
         code = String(parts[2])
     }
 
-    static func url(kind: IMProfileQRKind, deployment: String, code: String) -> String? {
+    static func url(
+        kind: IMProfileQRKind,
+        deployment: String,
+        code: String
+    ) -> String? {
         guard UUID(uuidString: deployment) != nil, isOpaqueCode(code) else { return nil }
         return "jobsim://profile-code/" + kind.rawValue + "/" + deployment + "/" + code
     }

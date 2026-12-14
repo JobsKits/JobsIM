@@ -5,13 +5,13 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsIMTransport
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsIMTransport       // 即时通讯请求与实例信任
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMAuthSettingsVC: IMBaseVC {
@@ -35,11 +35,17 @@ final class IMAuthSettingsVC: IMBaseVC {
     private lazy var addressRow = IMUI.stack(spacing: 8).byAxis(.horizontal)
     private lazy var address = IMAuthTextField("serviceURL")
         .byAuthIdentifier("auth.address")
-        .byAddTarget(self, action: #selector(beginAddressEditing), for: .editingDidBegin)
-        .byAddTarget(self, action: #selector(endAddressEditing), for: .editingDidEnd)
-        .byAddTarget(self, action: #selector(addressDraftChanged), for: .editingChanged)
+        .byAddAction(for: .editingDidBegin) { [weak self] _ in
+            self?.beginAddressEditing()
+        }
+        .byAddAction(for: .editingDidEnd) { [weak self] _ in
+            self?.endAddressEditing()
+        }
+        .byAddAction(for: .editingChanged) { [weak self] _ in
+            self?.addressDraftChanged()
+        }
     private lazy var connectionWarning = IMAuthAppearance.label(IMStrings.text("authServerConnectionRequired"))
-        .byTextColor(UIColor.make(light: 0xA52C40, dark: 0xFF8995))
+        .byTextColor(IMUI.destructiveText)
         .byAccessibilityIdentifier("auth.connectionWarning")
     private lazy var clearAddress = IMAuthAppearance.button(IMStrings.text("authClearServerAddress")) { [weak self] in
         guard let self, !self.working else {
@@ -66,8 +72,10 @@ final class IMAuthSettingsVC: IMBaseVC {
         DispatchQueue.main.async { [weak self] in
             self?.view.byEndEditing(true)
         }
-    }.byCancelsTouchesInView(false)
-    private lazy var importAddress = IMAuthAppearance.button("", symbol: "doc.badge.plus") { [weak self] in
+    }
+        .byCancelsTouchesInView(false)
+    private lazy var importAddress = IMAuthAppearance.button("",
+                                                             symbol: "doc.badge.plus") { [weak self] in
         guard let self, !self.working else {
             return
         }
@@ -80,22 +88,25 @@ final class IMAuthSettingsVC: IMBaseVC {
         .byAccessibilityIdentifier("auth.importAddress")
     private lazy var status = IMAuthAppearance.label("")
         .byAccessibilityIdentifier("auth.connectionStatus")
-    private lazy var connect = IMAuthAppearance.button(IMStrings.text("connect"), primary: true, symbol: "link") { [weak self] in
+    private lazy var connect = IMAuthAppearance.button(IMStrings.text("connect"),
+                                                       primary: true,
+                                                       symbol: "link") { [weak self] in
         self?.verifyConnection()
     }.byAccessibilityIdentifier("auth.connect")
     private lazy var moreSettingsGroup = IMUI.stack(spacing: 0)
     private lazy var certificateClip = UIView.jobsMake { view in
-        view.byClipsToBounds(true).byUserInteractionEnabled(false)
+        view.byClipsToBounds(true)
+            .byUserInteractionEnabled(false)
     }
     private lazy var certificateSettings = IMUI.stack(spacing: 8)
     private lazy var certificateImportRow = IMUI.stack(spacing: 8)
         .byAxis(.horizontal)
         .byDistribution(.fillEqually)
     private lazy var moreSettingsHeader = IMCollapsibleHeader.make(title: IMStrings.text("authMoreConnectionSettings"),
-                                                                  identifier: "auth.moreSettings",
-                                                                  expanded: certificateSettingsExpanded,
-                                                                  symbol: "slider.horizontal.3",
-                                                                  leadingInset: 0) { [weak self] in
+                                                                   identifier: "auth.moreSettings",
+                                                                   expanded: certificateSettingsExpanded,
+                                                                   symbol: "slider.horizontal.3",
+                                                                   leadingInset: 0) { [weak self] in
         self?.toggleCertificateSettings()
     }
     private var moreSettings: UIButton { moreSettingsHeader.button }
@@ -118,25 +129,28 @@ final class IMAuthSettingsVC: IMBaseVC {
         self?.importRemoteCertificate()
     }.byAccessibilityIdentifier("auth.remoteCA")
     private lazy var remoteCAArrow = UIImageView.jobsMake {
-        $0.byImage("arrow.down".sysImg(pointSize: 11, weight: .semibold))
+        $0.byImage("arrow.down".sysImg(pointSize: 11,
+                                       weight: .semibold))
             .byContentMode(.scaleAspectFit)
             .byUserInteractionEnabled(false)
     }
     private lazy var removeCA: UIButton = {
-        let button = IMAuthAppearance.button(IMStrings.text("clearTrust"), primary: true,
+        let button = IMAuthAppearance.button(IMStrings.text("clearTrust"),
+                                             primary: true,
                                              symbol: "xmark.shield") { [weak self] in
             self?.view.byEndEditing(true)
             self?.clearTrust()
         }.byAccessibilityIdentifier("auth.clearTrust")
         var configuration = button.configuration
-        configuration?.background.backgroundColor = UIColor.make(hex: 0xA52C40)
+        configuration?.background.backgroundColor = IMUI.connectionDestructiveFill
         button.configuration = configuration
         return button
     }()
 
     init(onContextChanged: @escaping () -> Void) {
         self.onContextChanged = onContextChanged
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -165,7 +179,8 @@ final class IMAuthSettingsVC: IMBaseVC {
             .byMinimumFontSize(12)
         addressRow.byAddArrangedSubviews([address, clearAddress])
         clearAddress.snp.makeConstraints {
-            $0.width.equalTo(max(44, clearAddress.intrinsicContentSize.width)).priority(999)
+            $0.width.equalTo(max(44,
+                                 clearAddress.intrinsicContentSize.width)).priority(999)
         }
         historyRows.byAddTo(historyList) { [unowned self] make in
             make.edges.equalTo(self.historyList.contentLayoutGuide)
@@ -186,15 +201,29 @@ final class IMAuthSettingsVC: IMBaseVC {
         view.jobs_addGestureRetView(dismissKeyboardTap)
         refreshConnectionWarning()
         showStatus(session.lastError)
-        let notifications = NotificationCenter.default
-        notifications.addObserver(self, selector: #selector(refreshConnectionWarning),
-                                  name: IMSession.serverConfigurationDidChange, object: nil)
-        notifications.addObserver(self, selector: #selector(updateRemoteCAAnimation),
-                                  name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
-        notifications.addObserver(self, selector: #selector(updateRemoteCAAnimation),
-                                  name: UIApplication.didBecomeActiveNotification, object: nil)
-        notifications.addObserver(self, selector: #selector(stopRemoteCAAnimation),
-                                  name: UIApplication.willResignActiveNotification, object: nil)
+        onNotification(IMSession.serverConfigurationDidChange.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.refreshConnectionWarning()
+        }
+        #if DEBUG
+            onNotification(IMSession.debugDeploymentAddressDidChange.rawValue,
+                           object: session,
+                           queue: .main) { [weak self] notification in
+                self?.debugDeploymentAddressDidChange(notification)
+            }
+        #endif
+        onNotification(UIAccessibility.reduceMotionStatusDidChangeNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.updateRemoteCAAnimation()
+        }
+        onNotification(UIApplication.didBecomeActiveNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.updateRemoteCAAnimation()
+        }
+        onNotification(UIApplication.willResignActiveNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.stopRemoteCAAnimation()
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -223,7 +252,8 @@ final class IMAuthSettingsVC: IMBaseVC {
     override func accessibilityPerformEscape() -> Bool {
         if address.isFirstResponder {
             view.byEndEditing(true)
-            UIAccessibility.post(notification: .layoutChanged, argument: address)
+            UIAccessibility.post(notification: .layoutChanged,
+                                 argument: address)
             return true
         }
         return super.accessibilityPerformEscape()
@@ -237,7 +267,7 @@ final class IMAuthSettingsVC: IMBaseVC {
         }
     }
 
-    @objc private func beginAddressEditing() {
+    private func beginAddressEditing() {
         if address.text?.isEmpty ?? true {
             address.byText("http://")
             addressDraftChanged()
@@ -250,7 +280,10 @@ final class IMAuthSettingsVC: IMBaseVC {
                 self?.fillFromHistory(entry)
             }.byAccessibilityIdentifier("auth.addressHistory.entry.\(index)")
                 .byContentHorizontalAlignment(.leading)
-                .byContentEdgeInsets(UIEdgeInsets(top: 0, left: 12, bottom: 0, right: 12))
+                .byContentEdgeInsets(UIEdgeInsets(top: 0,
+                                                  left: 12,
+                                                  bottom: 0,
+                                                  right: 12))
                 .byLineBreakMode(.byTruncatingMiddle)
         }
         for button in historyButtons {
@@ -259,16 +292,17 @@ final class IMAuthSettingsVC: IMBaseVC {
                 $0.height.equalTo(44)
             }
         }
-        historyHeight?.update(offset: min(historyButtons.count, 3) * 44)
+        historyHeight?.update(offset: min(historyButtons.count,
+                                          3) * 44)
         historyList.byHidden(historyButtons.isEmpty)
             .byContentOffsetBy(.zero)
     }
 
-    @objc private func endAddressEditing() {
+    private func endAddressEditing() {
         historyList.byHidden(true)
     }
 
-    @objc private func addressDraftChanged() {
+    private func addressDraftChanged() {
         let current = IMSession.serverAddress(from: address.text ?? "")
         if let importedReceipt, IMSession.serverAddress(from: importedReceipt.origin.absoluteString) != current {
             self.importedReceipt = nil
@@ -280,13 +314,28 @@ final class IMAuthSettingsVC: IMBaseVC {
         refreshConnectionWarning()
     }
 
-    @objc private func refreshConnectionWarning() {
+    private func refreshConnectionWarning() {
         let draft = IMSession.serverAddress(from: address.text ?? "")
         let current = session.baseURL.map { IMSession.serverAddress(from: $0.absoluteString) }
         let connected = !draft.isEmpty && draft == current && draft != failedVerificationAddress
             && !session.serverConfigurationNeedsAttention
         connectionWarning.byHidden(connected)
     }
+
+    #if DEBUG
+        private func debugDeploymentAddressDidChange(_ event: Notification) {
+            if !working, !address.isFirstResponder,
+                let previous = event.userInfo?["previousAddress"] as? String,
+                IMSession.serverAddress(from: address.text ?? "") == IMSession.serverAddress(from: previous),
+                let current = session.baseURL?.absoluteString {
+                failedVerificationAddress = nil
+                address.byText(current)
+                addressDraftChanged()
+            } else {
+                refreshConnectionWarning()
+            }
+        }
+    #endif
 
     private func showStatus(_ message: String?) {
         status.byText(message ?? "")
@@ -300,7 +349,8 @@ final class IMAuthSettingsVC: IMBaseVC {
         address.byText(entry)
         addressDraftChanged()
         view.byEndEditing(true)
-        UIAccessibility.post(notification: .layoutChanged, argument: address)
+        UIAccessibility.post(notification: .layoutChanged,
+                             argument: address)
     }
 
     private func assembleCertificateSettings() {
@@ -343,7 +393,7 @@ final class IMAuthSettingsVC: IMBaseVC {
         updateRemoteCAAnimation()
     }
 
-    @objc private func updateRemoteCAAnimation() {
+    private func updateRemoteCAAnimation() {
         guard let circle = remoteCA.imageView else { return }
         if remoteCAArrow.superview !== circle {
             remoteCAArrow.byRemoveFromSuperview()
@@ -375,10 +425,11 @@ final class IMAuthSettingsVC: IMBaseVC {
         cycle.animations = [positions, opacity]
         cycle.duration = duration
         cycle.repeatCount = .infinity
-        icon.add(cycle, forKey: Self.remoteCAAnimationKey)
+        icon.add(cycle,
+                 forKey: Self.remoteCAAnimationKey)
     }
 
-    @objc private func stopRemoteCAAnimation() {
+    private func stopRemoteCAAnimation() {
         remoteCAArrow.layer.removeAnimation(forKey: Self.remoteCAAnimationKey)
     }
 
@@ -401,9 +452,11 @@ final class IMAuthSettingsVC: IMBaseVC {
             self.showStatus(IMStrings.text("connect"))
             let descriptor: IMJSON
             do {
-                descriptor = try await self.session.connect(target, verifiedCertificate: pendingEnrollment?.certificate)
+                descriptor = try await self.session.connect(target,
+                                                            verifiedCertificate: pendingEnrollment?.certificate)
                 if let receipt = self.importedReceipt {
-                    try self.checkImportedBinding(receipt, descriptor: descriptor)
+                    try self.checkImportedBinding(receipt,
+                                                  descriptor: descriptor)
                 }
             } catch {
                 self.failedVerificationAddress = target
@@ -412,12 +465,12 @@ final class IMAuthSettingsVC: IMBaseVC {
             }
             self.failedVerificationAddress = nil
             self.showStatus(nil)
-            let confirmation = UIAlertController.make(
-                title: descriptor["name"].text,
-                message: descriptor["deploymentId"].text + "\n" + descriptor["verifiedURL"].text
-                    + "\nSHA256 " + descriptor["trustFingerprint"].text,
-                style: .alert)
-            confirmation.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
+            let confirmation = UIAlertController.make(title: descriptor["name"].text,
+                                                      message: descriptor["deploymentId"].text + "\n" + descriptor["verifiedURL"].text
+                                                          + "\nSHA256 " + descriptor["trustFingerprint"].text,
+                                                      style: .alert)
+            confirmation.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                                      style: .cancel) {})
             confirmation.addAction(UIAlertAction.make(IMStrings.text("connect")) { [weak self] in
                 guard let self else {
                     return
@@ -434,7 +487,8 @@ final class IMAuthSettingsVC: IMBaseVC {
                     self.onContextChanged()
                 }
             })
-            IMUI.presentDialog(confirmation, on: self)
+            IMUI.presentDialog(confirmation,
+                               on: self)
         }
     }
 
@@ -443,7 +497,9 @@ final class IMAuthSettingsVC: IMBaseVC {
             return
         }
         let target = IMSession.serverAddress(from: address.text ?? "")
-        IMUI.confirm(self, title: IMStrings.text("clearTrust"), message: target) { [weak self] in
+        IMUI.confirm(self,
+                     title: IMStrings.text("clearTrust"),
+                     message: target) { [weak self] in
             guard let self else {
                 return
             }
@@ -495,7 +551,8 @@ final class IMAuthSettingsVC: IMBaseVC {
                 return
             }
             if let addressData {
-                try files.remember(addressData: addressData, certificateData: certificate)
+                try files.remember(addressData: addressData,
+                                   certificateData: certificate)
             }
             if let receipt {
                 importedReceipt = receipt
@@ -505,7 +562,9 @@ final class IMAuthSettingsVC: IMBaseVC {
             addressDraftChanged()
             if let certificate, let fingerprint, IMTrustStore.shared.certificate(for: target)?.fingerprint != fingerprint {
                 DispatchQueue.main.async { [weak self] in
-                    self?.verifyCertificate(certificate, for: target, stageForImport: true)
+                    self?.verifyCertificate(certificate,
+                                            for: target,
+                                            stageForImport: true)
                 }
             }
         } catch {
@@ -513,13 +572,19 @@ final class IMAuthSettingsVC: IMBaseVC {
         }
     }
 
-    private func checkImportedBinding(_ receipt: IMDeploymentImportReceipt, descriptor: IMJSON) throws {
-        let actualID = UUID(uuidString: descriptor.firstText("deploymentId", "deployment_id", "id"))
+    private func checkImportedBinding(
+        _ receipt: IMDeploymentImportReceipt,
+        descriptor: IMJSON
+    ) throws {
+        let actualID = UUID(uuidString: descriptor.firstText("deploymentId",
+                                                             "deployment_id",
+                                                             "id"))
         let trust = descriptor["trustFingerprint"].text
         guard receipt.deploymentID.map({ $0 == actualID }) ?? true,
               receipt.caFingerprint.map({ $0 == IMDeploymentImportReceipt.normalizedFingerprint(trust) }) ?? true,
               !receipt.usesSystemTrust || trust == "system" else {
-            throw IMAPIError(status: 0, code: "DEPLOYMENT_IMPORT_MISMATCH",
+            throw IMAPIError(status: 0,
+                             code: "DEPLOYMENT_IMPORT_MISMATCH",
                              message: IMStrings.text("authDeploymentImportMismatch"))
         }
     }
@@ -529,7 +594,9 @@ final class IMAuthSettingsVC: IMBaseVC {
             return
         }
         let target = IMSession.serverAddress(from: address.text ?? "")
-        IMUI.prompt(self, title: IMStrings.text("authRemoteCAURL"), value: target) { [weak self] source in
+        IMUI.prompt(self,
+                    title: IMStrings.text("authRemoteCAURL"),
+                    value: target) { [weak self] source in
             guard let self, !self.working else {
                 return
             }
@@ -542,20 +609,27 @@ final class IMAuthSettingsVC: IMBaseVC {
                     self.setWorking(false)
                 }
                 let bytes = try await IMRemoteCertificate.download(from: source)
-                self.verifyCertificate(bytes, for: target, permitsLocalCode: false)
+                self.verifyCertificate(bytes,
+                                       for: target,
+                                       permitsLocalCode: false)
             }
         }
     }
 
-    private func verifyCertificate(_ bytes: Data, for target: String, permitsLocalCode: Bool = true,
-                                   stageForImport: Bool = false) {
+    private func verifyCertificate(
+        _ bytes: Data,
+        for target: String,
+        permitsLocalCode: Bool = true,
+        stageForImport: Bool = false
+    ) {
         let proof = permitsLocalCode && IMTrustStore.allowsLocalCode(for: target)
             ? "trustFingerprintOrLocalCode" : "trustFingerprint"
-        IMUI.prompt(self, title: IMStrings.text(proof)) { [weak self] expected in
+        IMUI.prompt(self,
+                    title: IMStrings.text(proof)) { [weak self] expected in
             guard let self else {
                 return
             }
-            self.perform {
+            self.perform { [self] in
                 let enrollment = try IMTrustStore.prepareEnrollment(address: target,
                                                                     certificate: bytes,
                                                                     verification: expected,
@@ -591,7 +665,8 @@ final class IMAuthSettingsVC: IMBaseVC {
         }
         let navigation = UINavigationController.make(files)
         navigation.modalPresentationStyle = .pageSheet
-        present(navigation, animated: true)
+        present(navigation,
+                animated: true)
     }
 
     private func importCertificate(_ file: URL) {
@@ -603,7 +678,8 @@ final class IMAuthSettingsVC: IMBaseVC {
             guard let self else {
                 return
             }
-            self.verifyCertificate(try IMDeploymentImportFiles.read(file), for: target)
+            self.verifyCertificate(try IMDeploymentImportFiles.read(file),
+                                   for: target)
         }
     }
 }

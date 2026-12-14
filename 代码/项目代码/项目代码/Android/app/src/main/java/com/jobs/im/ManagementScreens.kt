@@ -3,9 +3,20 @@ package com.jobs.im
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,80 +28,263 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun ContactsPanel(model: ChatModel, onPerson: (Person) -> Unit) {
+fun ContactsPanel(
+    model: ChatModel,
+    showingInbox: Boolean,
+    showInbox: (Boolean) -> Unit,
+    showingGroups: Boolean,
+    showGroups: (Boolean) -> Unit,
+    onPerson: (Person) -> Unit,
+) {
+    androidx.activity.compose.BackHandler(showingInbox || showingGroups) {
+        showInbox(false)
+        showGroups(false)
+    }
     fun t(key: String) = Strings.text(model.language, key)
-    var query by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            query,
-            { query = it },
-            label = { Text(t("search")) },
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
-            singleLine = true,
-        )
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-            TextButton(onClick = { model.findPeople(query) }, enabled = !model.busy) {
-                Text(t("search"))
-            }
-            TextButton(onClick = { model.refresh() }, enabled = !model.busy) { Text(t("refresh")) }
+    val account = model.storageNamespace
+    var query by remember(account) { mutableStateOf("") }
+    var showsStarred by remember(account) { mutableStateOf(true) }
+    val list = key(account, showingInbox, showingGroups) { rememberLazyListState() }
+    val scroll = rememberCoroutineScope()
+    val normalRoster = !showingInbox && !showingGroups && query.isBlank()
+    val starred = model.starredContacts
+    val starredIds = starred.mapTo(HashSet()) { it.id }
+    val sections = if (normalRoster) ContactAlphabet.groups(model.contacts.filter {
+        it.id != model.userId && it.id !in starredIds
+    }) else emptyMap()
+    val own = model.me?.takeIf { it.id == model.userId }
+    val letterPositions = buildMap {
+        var position = (if (showsStarred) starred.size else 0) + (if (own != null) 1 else 0)
+        for ((letter, contacts) in sections) {
+            put(letter, position)
+            position += 1 + contacts.size
         }
-        LazyColumn(
-            contentPadding = PaddingValues(bottom = 12.dp),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            if (model.requests.isNotEmpty())
-                item {
-                    Text(
-                        t("requests"),
-                        Modifier.padding(start = 16.dp, bottom = 4.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            items(model.requests, key = { "request-" + it.id }) { request ->
-                ListItem(
-                    headlineContent = { Text(request.name, style = MaterialTheme.typography.titleMedium) },
-                    supportingContent = { Text(request.username) },
-                    trailingContent = {
-                        Row {
-                            TextButton(
-                                onClick = { model.resolveRequest(request.id, true) },
-                                enabled = !model.busy,
-                            ) {
-                                Text(t("accept"))
-                            }
-                            TextButton(
-                                onClick = { model.resolveRequest(request.id, false) },
-                                enabled = !model.busy,
-                            ) {
-                                Text(t("reject"))
-                            }
-                        }
-                    },
-                )
-            }
-            items(model.people, key = { it.id }) { person ->
-                ListItem(
-                    headlineContent = { Text(person.name, style = MaterialTheme.typography.titleMedium) },
-                    supportingContent = { Text("@" + person.username) },
-                    leadingContent = { ProfileAvatar(person, model, presence = model.contactPresence[person.id]) },
-                    modifier = Modifier.clickable { onPerson(person) },
-                    trailingContent = {
-                        if (model.contacts.none { it.id == person.id })
-                            TextButton(
-                                onClick = { model.addContact(person.id) },
-                                enabled = !model.busy,
-                            ) {
-                                Text(t("add"))
-                            }
-                    },
-                )
-                HorizontalDivider(
-                    Modifier.padding(start = 76.dp, end = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                )
+    }
+    var selectedForRequest by remember(account) { mutableStateOf<Person?>(null) }
+    var inboxRevision by remember(account) { mutableIntStateOf(0) }
+    var inbox by remember(account) { mutableStateOf<List<ContactInboxEntry>?>(null) }
+    val projectedIds = model.requests.map { it.id }
+    LaunchedEffect(account, model.foreground, showingGroups) {
+        if (model.foreground) {
+            model.refreshContactGroups()
+        }
+    }
+    LaunchedEffect(account, model.foreground, projectedIds, inboxRevision) {
+        if (model.foreground) {
+            try {
+                inbox = model.incomingContactInbox()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep the latest inbox for this identity until the next refresh succeeds.
             }
         }
     }
+    val displayedRequests = model.requests.toList()
+    val verification = inbox?.associate { it.request.id to it.verification }.orEmpty()
+    fun resolve(request: ContactRequest, accept: Boolean) {
+        model.resolveRequest(request.id, accept) {
+            inbox = inbox?.filterNot { it.request.id == request.id }
+            if (model.requests.isEmpty()) showInbox(false)
+            inboxRevision++
+        }
+    }
+    selectedForRequest?.let { person -> ContactRequestComposer(person, model) { selectedForRequest = null } }
+    Column(Modifier.fillMaxSize()) {
+        if (!showingInbox && !showingGroups) {
+            OutlinedTextField(
+                query,
+                { query = it },
+                label = { Text(t("search")) },
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                singleLine = true,
+            )
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                TextButton(onClick = { model.findPeople(query) }, enabled = !model.busy) {
+                    Text(t("search"))
+                }
+                TextButton(onClick = {
+                    model.refresh()
+                    inboxRevision++
+                }, enabled = !model.busy) { Text(t("refresh")) }
+            }
+            ListItem(headlineContent = { Text(MobileChatText.text(model.language, "newFriends")) },
+                leadingContent = {
+                    Icon(Icons.Default.Person, null, tint = if (model.pendingRequesterCount > 0)
+                        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                },
+                trailingContent = { if (model.pendingRequesterCount > 0) Badge { Text(model.pendingRequesterCount.toString()) } },
+                modifier = Modifier.clickable { showInbox(true); inboxRevision++ })
+            ListItem(
+                headlineContent = { Text(t("group")) },
+                leadingContent = {
+                    Icon(Icons.Default.Face, null, tint = if (model.contactGroups.isNotEmpty())
+                        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                },
+                trailingContent = { Text(model.contactGroups.size.toString()) },
+                modifier = Modifier.clickable { showGroups(true) },
+            )
+            if (normalRoster) ListItem(
+                headlineContent = { Text(MobileChatText.text(model.language, "starredFriends")) },
+                leadingContent = {
+                    Icon(if (starred.isEmpty()) Icons.Outlined.Star else Icons.Default.Star, null,
+                        tint = if (starred.isEmpty()) MaterialTheme.colorScheme.outline
+                        else MaterialTheme.colorScheme.tertiary)
+                },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(starred.size.toString())
+                        Icon(if (showsStarred) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null)
+                    }
+                },
+                modifier = Modifier.clickable {
+                    showsStarred = !showsStarred
+                    if (showsStarred) list.requestScrollToItem(0)
+                },
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = list,
+                contentPadding = PaddingValues(end = if (letterPositions.isEmpty()) 0.dp else 30.dp, bottom = 12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                if (showingInbox) {
+                    items(displayedRequests, key = { "request-" + it.id }) { request ->
+                        ListItem(
+                            headlineContent = { Text(request.name, style = MaterialTheme.typography.titleMedium) },
+                            supportingContent = {
+                                Column {
+                                    Text(request.username)
+                                    verification[request.id]?.let { details ->
+                                        if (details.text.isNotBlank()) Text(details.text)
+                                    }
+                                }
+                            },
+                            trailingContent = {
+                                Row {
+                                    TextButton(
+                                        onClick = { resolve(request, true) },
+                                        enabled = !model.busy,
+                                    ) {
+                                        Text(t("accept"))
+                                    }
+                                    TextButton(
+                                        onClick = { resolve(request, false) },
+                                        enabled = !model.busy,
+                                    ) {
+                                        Text(t("reject"))
+                                    }
+                                }
+                            },
+                        )
+                        verification[request.id]?.let { details ->
+                            if (details.attachments.isNotEmpty()) {
+                                Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                                    IncomingContactGrid(request.id, details, model)
+                                }
+                            }
+                        }
+                    }
+                } else if (showingGroups) {
+                    items(model.contactGroups, key = { it.id }) { group ->
+                        ListItem(
+                            headlineContent = { Text(group.title) },
+                            modifier = Modifier.clickable(enabled = !model.busy) { model.open(group) },
+                        )
+                    }
+                } else if (normalRoster) {
+                    if (showsStarred) items(starred, key = { "star/" + it.id }) { person ->
+                        ContactRosterRow(person, model, online = model.contactPresence[person.id],
+                            onOpen = { onPerson(person) }, starred = true, onStar = {
+                                model.setContactStar(person.id, false, account)
+                            })
+                    }
+                    own?.let { person ->
+                        item(key = "own/" + person.id) {
+                            ContactRosterRow(person, model, onOpen = { onPerson(person) })
+                        }
+                    }
+                    for ((letter, contacts) in sections) {
+                        item(key = "letter/$letter") {
+                            Text(letter, Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        items(contacts, key = { it.id }) { person ->
+                            ContactRosterRow(person, model, online = model.contactPresence[person.id],
+                                onOpen = { onPerson(person) }, onStar = {
+                                    model.setContactStar(person.id, true, account)
+                                    showsStarred = true
+                                    list.requestScrollToItem(0)
+                                })
+                        }
+                    }
+                } else items(model.people, key = { it.id }) { person ->
+                    val friend = model.contacts.any { it.id == person.id } && person.id != model.userId
+                    ContactRosterRow(person, model, online = model.contactPresence[person.id],
+                        onOpen = { onPerson(person) }, starred = person.id in starredIds,
+                        onStar = if (friend) {
+                            { model.setContactStar(person.id, person.id !in starredIds, account) }
+                        } else null,
+                        onAdd = if (!friend && person.id != model.userId) {
+                            { selectedForRequest = person }
+                        } else null)
+                }
+            }
+            if (letterPositions.isNotEmpty()) {
+                Column(Modifier.align(Alignment.CenterEnd).width(28.dp).fillMaxHeight()
+                    .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
+                    for ((letter, position) in letterPositions) {
+                        Box(Modifier.fillMaxWidth().height(23.dp)
+                            .clickable { scroll.launch { list.scrollToItem(position) } },
+                            contentAlignment = Alignment.Center) {
+                            Text(letter, style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactRosterRow(
+    person: Person,
+    model: ChatModel,
+    onOpen: () -> Unit,
+    online: Boolean? = null,
+    starred: Boolean = false,
+    onStar: (() -> Unit)? = null,
+    onAdd: (() -> Unit)? = null,
+) {
+    var menu by remember(person.id) { mutableStateOf(false) }
+    val starAction = MobileChatText.text(model.language, if (starred) "unstarContact" else "starContact")
+    Box {
+        ListItem(
+            headlineContent = { Text(person.name, style = MaterialTheme.typography.titleMedium) },
+            supportingContent = { Text("@" + person.username) },
+            leadingContent = { ProfileAvatar(person, model, presence = online) },
+            modifier = Modifier.combinedClickable(onClick = onOpen, onLongClickLabel = onStar?.let { starAction },
+                onLongClick = onStar?.let { { menu = true } }),
+            trailingContent = onAdd?.let {
+                { TextButton(onClick = onAdd, enabled = !model.busy) {
+                    Text(Strings.text(model.language, "add"))
+                } }
+            },
+        )
+        if (onStar != null) DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text(starAction) }, onClick = {
+                menu = false
+                onStar()
+            })
+        }
+    }
+    HorizontalDivider(
+        Modifier.padding(start = 76.dp, end = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+    )
 }
 
 @Composable
@@ -314,7 +508,33 @@ fun AccountTools(model: ChatModel, openQR: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         if (model.token.isNotBlank()) {
             val account = model.me ?: Person(model.userId, model.username, model.username)
-            AccountAvatar(account, model)
+            AccountAvatar(account, model) { avatar.launch(avatarMimeTypes) }
+            val upload = model.avatarUpload
+            val queued = model.pendingAvatarForCancellation
+            val cancelAvailable = upload?.isActive == true || (queued != null && !model.busy)
+            var confirm by remember(upload, queued) { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("@" + account.username)
+                if (cancelAvailable) IconButton(onClick = { confirm = true }) {
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp)
+                        Icon(Icons.Default.KeyboardArrowUp,
+                            MobileChatText.text(model.language, "stopUpload"), Modifier.size(20.dp))
+                    }
+                }
+            }
+            if (confirm && cancelAvailable) AlertDialog(
+                onDismissRequest = { confirm = false },
+                title = { Text(MobileChatText.text(model.language, "cancelUpload")) },
+                dismissButton = { TextButton(onClick = { confirm = false }) {
+                    Text(MobileChatText.text(model.language, "continueUpload"))
+                } },
+                confirmButton = { TextButton(onClick = {
+                    confirm = false
+                    if (upload != null) model.cancelAvatarUpload(upload)
+                    else if (queued != null) model.cancelPendingAvatar(queued)
+                }) { Text(MobileChatText.text(model.language, "stopUpload")) } },
+            )
             TextButton(onClick = openQR, enabled = !model.busy) {
                 Text(MobileProfileText.text(model.language, "myProfileQRCode"))
             }
@@ -333,7 +553,7 @@ fun AccountTools(model: ChatModel, openQR: () -> Unit) {
             }
             if (model.features["avatars"] == true) {
                 TextButton(
-                    onClick = { avatar.launch(arrayOf("image/jpeg", "image/png")) },
+                    onClick = { avatar.launch(avatarMimeTypes) },
                     enabled = !model.busy,
                 ) {
                     Text(t("avatar"))

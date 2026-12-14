@@ -5,28 +5,30 @@
 //  Created by Jobs on 2026年11月14日，星期六.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import JobsVoicePlayback
-import Kingfisher
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import Kingfisher            // 网络图片下载与缓存
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsVoicePlayback     // 语音播放与波形
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
-final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
+final class IMMessageCell: UITableViewCell,
+                           UIContextMenuInteractionDelegate {
 
-    private static let incomingFill = UIColor.make(light: 0xE9EFEB, dark: 0x24332B)
 
     var onAvatar: ((IMJSON) -> Void)?
     var onVoice: (() -> Void)?
     var onContactCard: (() -> Void)?
     var onPlayVideo: (() -> Void)?
+    var onVideoUpload: (() -> Void)?
+    var onSendRetry: (() -> Void)?
     var onSelectMessage: (() -> Void)?
     private var representedSender: IMJSON = .null
     private var own = false
-    private var voiceID: String?
+    private(set) var voiceID: String?
     private var bubbleMenuID: String?
     private var makeBubbleMenu: (() -> UIMenu?)?
     private var bubbleMenuVisibility: ((UIContextMenuConfiguration, UIContextMenuInteraction?) -> Void)?
@@ -41,6 +43,8 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
     private var displayedReceipt = ""
     private var displayedCard: IMContactCard?
     private var dayVisible = false
+    private var showsRecallNotice = false
+    private var onReeditRecall: (() -> Void)?
     private var waveformTask: Task<Void, Never>?
     private var waveformSamples: JobsVoiceWaveformView.Samples?
     private var voiceDurationHint: TimeInterval?
@@ -54,22 +58,34 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
     private var voiceWidth: Constraint?
     private var cardWidth: Constraint?
 
-    private lazy var avatar = IMAvatarView.make(pointSize: 46)
+    private lazy var avatar: IMAvatarView = {
+        let view = IMAvatarView.make(pointSize: 46)
+        let tap = UITapGestureRecognizer.byConfig { [weak self] (_: UITapGestureRecognizer) in
+            self?.openAvatar()
+        }
+        return view.byUserInteractionEnabled(true)
+            .jobs_addGestureRetView(tap)
+            .byAccessibilityTraits(view.accessibilityTraits.union(.button))
+    }()
     private lazy var messageSelection = UIButton.sys()
         .byHidden(true)
         .byAccessibilityIdentifier("chat.messageSelection")
         .onTap { [weak self] _ in self?.onSelectMessage?() }
-    private lazy var senderName = IMUI.label("", style: .caption1)
+    private lazy var senderName = IMUI.label("",
+                                             style: .caption1)
         .byNumberOfLines(1)
     private lazy var bubble = UIView.jobsMake { view in
         view.byCornerRadius(16)
     }
-    private lazy var body = IMUI.label("", style: .body)
+    private lazy var body = IMUI.label("",
+                                       style: .body)
     private lazy var bodyAccessibility = makeTextAccessibilityElement()
     private lazy var metadataAccessibility = makeTextAccessibilityElement(identifier: "message.metadata")
     private lazy var cardAvatar = IMAvatarView.make(pointSize: 34)
-    private lazy var cardName = IMUI.label("", style: .subheadline).byNumberOfLines(1)
-    private lazy var cardUsername = IMUI.label("", style: .caption1).byNumberOfLines(1)
+    private lazy var cardName = IMUI.label("",
+                                           style: .subheadline).byNumberOfLines(1)
+    private lazy var cardUsername = IMUI.label("",
+                                               style: .caption1).byNumberOfLines(1)
     private lazy var cardButton = UIButton.sys().byHidden(true)
         .byAccessibilityIdentifier("chat.contactCard")
         .onTap { [weak self] _ in self?.onContactCard?() }
@@ -77,37 +93,52 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         .onTap { [weak self] _ in self?.onVoice?() }
     private lazy var waveform = JobsVoiceWaveformView(frame: .zero)
         .byAccessibilityIdentifier("message.voice.waveform")
-    private lazy var voiceDuration = IMUI.label("", style: .caption2).byNumberOfLines(1)
-        .byAdjustsFontSizeToFitWidth(true).byMinimumScaleFactor(0.72)
+    private lazy var voiceDuration = IMUI.label("",
+                                                style: .caption2).byNumberOfLines(1)
+        .byAdjustsFontSizeToFitWidth(true)
+        .byMinimumScaleFactor(0.72)
         .byAccessibilityIdentifier("message.voice.duration")
-    private lazy var voiceMetadata = IMUI.label("", style: .caption2).byNumberOfLines(1)
-        .byAdjustsFontSizeToFitWidth(true).byMinimumScaleFactor(0.72)
-        .byTextAlignment(.right).byAccessibilityIdentifier("message.metadata")
+    private lazy var voiceMetadata = IMUI.label("",
+                                                style: .caption2).byNumberOfLines(1)
+        .byAdjustsFontSizeToFitWidth(true)
+        .byMinimumScaleFactor(0.72)
+        .byTextAlignment(.right)
+        .byAccessibilityIdentifier("message.metadata")
     private lazy var voiceFooter = IMUI.stack(spacing: 8).byAxis(.horizontal)
-        .byAlignment(.firstBaseline).byAddArrangedSubviews([voiceDuration, voiceMetadata])
+        .byAlignment(.firstBaseline)
+        .byAddArrangedSubviews([voiceDuration, voiceMetadata])
     private lazy var voiceTrack = IMUI.stack(spacing: 1)
         .byAddArrangedSubviews([waveform, voiceFooter])
     private lazy var voiceControls = IMUI.stack(spacing: 8)
-        .byAxis(.horizontal).byAlignment(.center)
+        .byAxis(.horizontal)
+        .byAlignment(.center)
         .byAddArrangedSubviews([voiceButton, voiceTrack])
         .byHidden(true)
     private lazy var mediaContainer = UIView.jobsMake { view in
-        view.byBackgroundColor(IMUI.panel).byClipsToBounds(true).byCornerRadius(12)
+        view.byBackgroundColor(IMUI.panel)
+            .byClipsToBounds(true)
+            .byCornerRadius(12)
     }.byHidden(true)
     private lazy var preview: AnimatedImageView = {
         let view = AnimatedImageView(frame: .zero)
         view.framePreloadCount = 3
-        return view.byContentMode(.scaleAspectFit).byClipsToBounds(true)
-            .byAccessibilityIdentifier("message.image").byAccessibilityLabel(IMStrings.text("image"))
+        return view.byContentMode(.scaleAspectFit)
+            .byClipsToBounds(true)
+            .byAccessibilityIdentifier("message.image")
+            .byAccessibilityLabel(IMStrings.text("image"))
     }()
     private lazy var imagePlaceholder = UIImageView.jobsMake { view in
-        view.byImage(UIImage.make(symbol: "photo")).byTintColor(IMUI.secondary).byContentMode(.scaleAspectFit)
+        view.byImage(UIImage.make(symbol: "photo"))
+            .byTintColor(IMUI.secondary)
+            .byContentMode(.scaleAspectFit)
     }
     private lazy var videoButton = UIButton.sys()
         .byImage(UIImage.make(symbol: "play.circle.fill")?
-            .withConfiguration(UIImage.SymbolConfiguration(pointSize: 39, weight: .medium)))
+            .withConfiguration(UIImage.SymbolConfiguration(pointSize: 39,
+                                                           weight: .medium)))
         .byTintColor(JobsCor.white)
-        .byAccessibilityIdentifier("message.video.play").byAccessibilityLabel(IMStrings.text("video"))
+        .byAccessibilityIdentifier("message.video.play")
+        .byAccessibilityLabel(IMStrings.text("video"))
         .onTap { [weak self] _ in
             guard let self else { return }
             if self.isSelectingMessage {
@@ -116,35 +147,92 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
                 self.onPlayVideo?()
             }
     }
-    private lazy var detail = IMUI.label("", style: .caption2)
+    private lazy var videoUpload = IMVideoUploadControl(frame: .zero)
+        .byHidden(true)
+        .onTap { [weak self] _ in
+            self?.onVideoUpload?()
+        }
+    private lazy var videoInterrupted = IMUI.label("!",
+                                                  style: .subheadline,
+                                                  color: .white)
+        .byTextAlignment(.center)
+        .byBackgroundColor(IMUI.destructiveFill)
+        .byCornerRadius(11)
+        .byClipsToBounds(true)
+        .byAccessibilityIdentifier("message.video.interrupted")
+        .byAccessibilityLabel(IMStrings.text("chatVideoInterrupted",
+                                              fallback: "Video upload interrupted"))
+        .byHidden(true)
+    private lazy var detail = IMUI.label("",
+                                         style: .caption2)
         .byTextAlignment(.right)
         .byAccessibilityIdentifier("message.metadata")
-    private lazy var dateLabel = IMUI.label("", style: .caption1).byNumberOfLines(1)
+    private lazy var dateLabel = IMUI.label("",
+                                            style: .caption1).byNumberOfLines(1)
         .byAccessibilityIdentifier("chat.timeline.date")
     private lazy var dateMarker = UIView.jobsMake { marker in
-        marker.byBackgroundColor(IMUI.panel).byCornerRadius(11)
+        marker.byBackgroundColor(IMUI.panel)
+            .byCornerRadius(11)
     }
+    private lazy var recallNotice = IMUI.label("",
+                                               style: .footnote,
+                                               color: IMUI.secondary)
+        .byTextAlignment(.center)
+        .byAccessibilityIdentifier("chat.recallNotice")
+    private lazy var reeditRecall = IMUI.button(IMStrings.text("reeditRecalledMessage")) { [weak self] in
+        self?.onReeditRecall?()
+    }
+    .byTitleFont(IMUI.font(.footnote))
+        .byAccessibilityIdentifier("chat.reeditRecalledMessage")
+    private lazy var recallRow = IMUI.stack(spacing: 8)
+        .byAxis(.horizontal)
+        .byAlignment(.center)
+        .byAddArrangedSubviews([recallNotice, reeditRecall])
+        .byHidden(true)
+    private lazy var sendRetry = UIButton.sys()
+        .byTitle(IMStrings.text("resendFromBubble"))
+        .byTitleFont(IMUI.font(.caption2))
+        .byTitleColor(IMUI.destructiveText)
+        .byTintColor(IMUI.destructiveText)
+        .byContentHorizontalAlignment(.trailing)
+        .byAccessibilityIdentifier("message.sendRetry")
+        .byHidden(true)
+        .onTap { [weak self] _ in
+            self?.onSendRetry?()
+        }
     private lazy var messageColumn = IMUI.stack(spacing: 5)
-        .byAddArrangedSubviews([senderName, bubble])
+        .byAddArrangedSubviews([senderName, bubble, sendRetry, recallRow])
 
-    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
-        super.init(style: style, reuseIdentifier: reuseIdentifier)
-        byBackgroundColor(JobsCor.clear).bySelectionStyle(.none)
-        avatar.byUserInteractionEnabled(true).jobs_addGestureRetView(
-            UITapGestureRecognizer.byConfig { [weak self] (_: UITapGestureRecognizer) in
-                self?.openAvatar()
-            }
-        ).byAddTo(contentView)
-        avatar.accessibilityTraits.insert(.button)
+    override init(
+        style: UITableViewCell.CellStyle,
+        reuseIdentifier: String?
+    ) {
+        super.init(style: style,
+                   reuseIdentifier: reuseIdentifier)
+        byBackgroundColor(JobsCor.clear)
+            .bySelectionStyle(.none)
+        avatar.byAddTo(contentView)
         dateMarker.byAddTo(contentView) { make in
             make.top.equalToSuperview().inset(7)
             make.centerX.equalToSuperview()
             make.width.lessThanOrEqualToSuperview().inset(12)
         }
         dateLabel.byAddTo(dateMarker) { make in
-            make.edges.equalToSuperview().inset(UIEdgeInsets(top: 3, left: 10, bottom: 3, right: 10))
+            make.edges.equalToSuperview().inset(UIEdgeInsets(top: 3,
+                                                             left: 10,
+                                                             bottom: 3,
+                                                             right: 10))
         }
         messageColumn.byAddTo(contentView)
+        sendRetry.snp.makeConstraints { make in
+            make.height.greaterThanOrEqualTo(44).priority(999)
+            make.width.greaterThanOrEqualTo(44).priority(999)
+        }
+        reeditRecall.setContentHuggingPriority(.required,
+                                               for: .horizontal)
+        reeditRecall.snp.makeConstraints { make in
+            make.height.greaterThanOrEqualTo(44).priority(.high)
+        }
         messageSelection.byAddTo(contentView) { make in
             make.leading.equalToSuperview().inset(3)
             make.centerY.equalTo(self.avatar)
@@ -154,11 +242,15 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
             .byAlignment(.fill)
             .byAddArrangedSubviews([mediaContainer, body, cardButton, voiceControls, detail])
         body.isAccessibilityElement = false
-        voiceDuration.setContentHuggingPriority(.required, for: .horizontal)
-        voiceDuration.setContentCompressionResistancePriority(UILayoutPriority(751), for: .horizontal)
+        voiceDuration.setContentHuggingPriority(.required,
+                                                for: .horizontal)
+        voiceDuration.setContentCompressionResistancePriority(UILayoutPriority(751),
+                                                              for: .horizontal)
         let cardLabels = IMUI.stack(spacing: 2).byAddArrangedSubviews([cardName, cardUsername])
-        let cardContents = IMUI.stack(spacing: 10).byAxis(.horizontal).byAlignment(.top)
-            .byUserInteractionEnabled(false).byAddArrangedSubviews([cardAvatar, cardLabels])
+        let cardContents = IMUI.stack(spacing: 10).byAxis(.horizontal)
+            .byAlignment(.top)
+            .byUserInteractionEnabled(false)
+            .byAddArrangedSubviews([cardAvatar, cardLabels])
         cardContents.accessibilityElementsHidden = true
         cardContents.byAddTo(cardButton) { make in
             make.top.leading.trailing.equalToSuperview().inset(2)
@@ -198,9 +290,20 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
             make.center.equalToSuperview()
             make.width.height.equalTo(54)
         }
+        videoUpload.byAddTo(mediaContainer) { make in
+            make.center.equalToSuperview()
+            make.width.height.equalTo(52)
+        }
+        videoInterrupted.byAddTo(mediaContainer) { make in
+            make.leading.bottom.equalToSuperview().inset(5)
+            make.width.height.equalTo(22)
+        }
         previewWidth?.deactivate()
         stack.byAddTo(bubble) { make in
-            make.edges.equalToSuperview().inset(UIEdgeInsets(top: 8, left: 12, bottom: 7, right: 12))
+            make.edges.equalToSuperview().inset(UIEdgeInsets(top: 8,
+                                                             left: 12,
+                                                             bottom: 7,
+                                                             right: 12))
         }
     }
 
@@ -213,9 +316,12 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         if !body.isHidden {
             bodyAccessibility.accessibilityFrameInContainerSpace = body.bounds
             let lastLineHeight = metadataFont.lineHeight
-            metadataAccessibility.accessibilityFrameInContainerSpace = CGRect(
-                x: 0, y: max(0, body.bounds.height - lastLineHeight), width: body.bounds.width,
-                height: min(lastLineHeight, body.bounds.height))
+            metadataAccessibility.accessibilityFrameInContainerSpace = CGRect(x: 0,
+                                                                              y: max(0,
+                                                                                     body.bounds.height - lastLineHeight),
+                                                                              width: body.bounds.width,
+                                                                              height: min(lastLineHeight,
+                                                                                          body.bounds.height))
         }
     }
 
@@ -233,18 +339,30 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         return element
     }
 
-    func isAvatarPoint(_ point: CGPoint, in view: UIView) -> Bool {
-        avatar.bounds.contains(avatar.convert(point, from: view))
+    func isAvatarPoint(
+        _ point: CGPoint,
+        in view: UIView
+    ) -> Bool {
+        avatar.bounds.contains(avatar.convert(point,
+                                              from: view))
     }
 
-    func excludesMessageMenu(at point: CGPoint, in view: UIView) -> Bool {
+    func excludesMessageMenu(
+        at point: CGPoint,
+        in view: UIView
+    ) -> Bool {
         let insideVoiceControls = bubbleMenuID != nil && !voiceControls.isHidden
-            && (voiceButton.bounds.contains(voiceButton.convert(point, from: view))
-                || waveform.bounds.contains(waveform.convert(point, from: view)))
+            && (voiceButton.bounds.contains(voiceButton.convert(point,
+                                                                from: view))
+                || waveform.bounds.contains(waveform.convert(point,
+                                                             from: view)))
         let insideCard = bubbleMenuID != nil && !cardButton.isHidden
-            && cardButton.bounds.contains(cardButton.convert(point, from: view))
-        return isAvatarPoint(point, in: view)
-            || dayVisible && dateMarker.convert(point, from: view).y <= dateMarker.bounds.maxY
+            && cardButton.bounds.contains(cardButton.convert(point,
+                                                             from: view))
+        return isAvatarPoint(point,
+                             in: view)
+            || dayVisible && dateMarker.convert(point,
+                                                from: view).y <= dateMarker.bounds.maxY
             || insideVoiceControls || insideCard
     }
 
@@ -257,16 +375,20 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         waveform.onSeek = seek
     }
 
-    func configureBubbleMenu(_ id: String?,
-                             makeMenu: (() -> UIMenu?)? = nil,
-                             visibility: ((UIContextMenuConfiguration, UIContextMenuInteraction?) -> Void)? = nil) {
+    func configureBubbleMenu(
+        _ id: String?,
+        makeMenu: (() -> UIMenu?)? = nil,
+        visibility: ((UIContextMenuConfiguration, UIContextMenuInteraction?) -> Void)? = nil
+    ) {
         bubbleMenuID = id
         makeBubbleMenu = makeMenu
         bubbleMenuVisibility = visibility
     }
 
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
-                                configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
         guard !isSelectingMessage, let bubbleMenuID, let makeBubbleMenu else {
             return nil
         }
@@ -275,16 +397,22 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         }
     }
 
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
-                                willDisplayMenuFor configuration: UIContextMenuConfiguration,
-                                animator: (any UIContextMenuInteractionAnimating)?) {
-        bubbleMenuVisibility?(configuration, interaction)
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        willDisplayMenuFor configuration: UIContextMenuConfiguration,
+        animator: (any UIContextMenuInteractionAnimating)?
+    ) {
+        bubbleMenuVisibility?(configuration,
+                              interaction)
     }
 
-    func contextMenuInteraction(_ interaction: UIContextMenuInteraction,
-                                willEndFor configuration: UIContextMenuConfiguration,
-                                animator: (any UIContextMenuInteractionAnimating)?) {
-        bubbleMenuVisibility?(configuration, nil)
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        willEndFor configuration: UIContextMenuConfiguration,
+        animator: (any UIContextMenuInteractionAnimating)?
+    ) {
+        bubbleMenuVisibility?(configuration,
+                              nil)
     }
 
     private func openAvatar() {
@@ -294,22 +422,31 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         onAvatar?(representedSender)
     }
 
-    private func configureContactCard(_ card: IMContactCard?, own: Bool) {
+    private func configureContactCard(
+        _ card: IMContactCard?,
+        own: Bool
+    ) {
         displayedCard = card
         cardButton.byHidden(card == nil)
         guard let card else {
             cardWidth?.deactivate()
-            cardName.byText("").byHidden(true)
-            cardUsername.byText("").byHidden(true)
+            cardName.byText("")
+                .byHidden(true)
+            cardUsername.byText("")
+                .byHidden(true)
             cardAvatar.show(.null)
             return
         }
         cardWidth?.activate()
         cardAvatar.show(card.sender)
         let username = card.username.isEmpty ? "" : "@" + card.username
-        cardName.byText(card.nickname).byHidden(card.nickname.isEmpty).byNumberOfLines(1)
+        cardName.byText(card.nickname)
+            .byHidden(card.nickname.isEmpty)
+            .byNumberOfLines(1)
             .byTextColor(own ? JobsCor.white : IMUI.foreground)
-        cardUsername.byText(username).byHidden(username.isEmpty).byNumberOfLines(0)
+        cardUsername.byText(username)
+            .byHidden(username.isEmpty)
+            .byNumberOfLines(0)
     }
 
     func emphasizeLocation() {
@@ -324,6 +461,7 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        resetRecallNotice()
         representedSender = .null
         contentView.byBackgroundColor(JobsCor.clear)
         avatar.show(.null)
@@ -331,9 +469,16 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         onVoice = nil
         onContactCard = nil
         onPlayVideo = nil
+        onVideoUpload = nil
+        onSendRetry = nil
+        sendRetry.byHidden(true)
         onSelectMessage = nil
-        showMessageSelection(active: false, selected: false, enabled: false, animated: false)
-        configureContactCard(nil, own: own)
+        showMessageSelection(active: false,
+                             selected: false,
+                             enabled: false,
+                             animated: false)
+        configureContactCard(nil,
+                             own: own)
         voiceID = nil
         voiceFraction = 0
         waveformTask?.cancel()
@@ -346,24 +491,60 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         displayedReceipt = ""
         body.accessibilityElements = nil
         body.attributedText = nil
-        configurePreview(nil, message: .null, localFile: nil)
+        configurePreview(nil,
+                         message: .null,
+                         localFile: nil)
         configureBubbleMenu(nil)
         configureVoiceSeek(nil)
         showVoiceState(nil)
     }
 
-    func configure(_ item: IMJSON, own: Bool, sender: IMJSON = .null, day: Date? = nil, receipt: String = "",
-                   localMediaFile: URL? = nil) {
-        configure(item, own: own, sender: sender, day: day, receipt: receipt, transcript: false, duration: nil,
+    func configure(
+        _ item: IMJSON,
+        own: Bool,
+        sender: IMJSON = .null,
+        day: Date? = nil,
+        receipt: String = "",
+        localMediaFile: URL? = nil,
+        voiceDuration: TimeInterval? = nil
+    ) {
+        configure(item,
+                  own: own,
+                  sender: sender,
+                  day: day,
+                  receipt: receipt,
+                  transcript: false,
+                  duration: voiceDuration,
                   localMediaFile: localMediaFile)
     }
 
-    func configureForwardHistory(_ item: IMJSON, own: Bool, sender: IMJSON, day: Date?, duration: TimeInterval?) {
-        configure(item, own: own, sender: sender, day: day, receipt: "", transcript: true, duration: duration)
+    func configureForwardHistory(
+        _ item: IMJSON,
+        own: Bool,
+        sender: IMJSON,
+        day: Date?,
+        duration: TimeInterval?
+    ) {
+        configure(item,
+                  own: own,
+                  sender: sender,
+                  day: day,
+                  receipt: "",
+                  transcript: true,
+                  duration: duration)
     }
 
-    private func configure(_ item: IMJSON, own: Bool, sender: IMJSON, day: Date?, receipt: String,
-                           transcript: Bool, duration: TimeInterval?, localMediaFile: URL? = nil) {
+    private func configure(
+        _ item: IMJSON,
+        own: Bool,
+        sender: IMJSON,
+        day: Date?,
+        receipt: String,
+        transcript: Bool,
+        duration: TimeInterval?,
+        localMediaFile: URL? = nil
+    ) {
+        resetRecallNotice()
         self.own = own
         representedSender = sender
         voiceDurationHint = duration
@@ -371,8 +552,12 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         dayVisible = day != nil
         dateLabel.byText(day.map(Self.dayTimestamp) ?? "")
         dateMarker.byHidden(!dayVisible)
-        let displayName = sender.firstText("displayName", "username")
-        senderName.byText(displayName).byHidden(own || displayName.isEmpty)
+        let displayName = sender.firstText("displayName",
+                                           "username")
+        senderName.byText(displayName)
+            .byHidden(own || displayName.isEmpty)
+        let canRetry = own && !transcript && item["localSendRetry"] == .bool(true)
+        sendRetry.byHidden(!canRetry)
         avatar.show(sender)
         avatar.byUserInteractionEnabled(!transcript)
         if transcript {
@@ -391,13 +576,16 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         showVoiceState(nil)
         let mediaAttachment = transcript ? nil : Self.attachmentKind(item)
         let media = transcript ? nil : Self.inlineMediaKind(item)
-        configurePreview(media, message: item, localFile: localMediaFile)
+        configurePreview(media,
+                         message: item,
+                         localFile: localMediaFile)
         var text = item["text"].text
         let bundle = Self.isOpenableForwardBundle(item)
         if deleted {
             text = IMStrings.text("delete")
         } else if bundle, let count = Int(item["forwardBundleCount"].text) {
-            text = IMStrings.text("forwardChatHistory") + "\n" + String(format: IMStrings.text("forwardHistoryCount"), count)
+            text = IMStrings.text("forwardChatHistory") + "\n" + String(format: IMStrings.text("forwardHistoryCount"),
+                                                                        count)
         } else if item["contentUnavailable"] == .bool(true)
                     || (mediaAttachment != nil && media == nil && item["status"].text != "frozen") {
             if IMForwardService.isForward(item) {
@@ -420,19 +608,22 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         if !item["replyToId"].text.isEmpty && !deleted {
             text = text.isEmpty ? IMStrings.text("reply") : IMStrings.text("reply") + "\n" + text
         }
-        let card = IMContactCard.message(item, sender: sender)
-        configureContactCard(card, own: own)
+        let card = IMContactCard.message(item,
+                                         sender: sender)
+        configureContactCard(card,
+                             own: own)
         bodyText = text
         bodyAccessibility.accessibilityIdentifier = bundle ? "chat.forwardBundle" : nil
         body.byHidden(voice || card != nil || (text.isEmpty && mediaAttachment != nil))
-        bubble.byBackgroundColor(own ? IMUI.greenFill : Self.incomingFill)
+        bubble.byBackgroundColor(own ? IMUI.greenFill : IMUI.incomingMessageFill)
         let status = item["status"].text
         let translated =
             status == "frozen"
             ? IMStrings.text("sendAdmissionPaused")
-            : status == "queued"
+            : status == "queued" && !canRetry
                 ? IMStrings.text("unknown")
-                : status == "rejected" ? IMStrings.text("error") : ""
+                : status == "rejected" ? IMStrings.text("messageRejected",
+                                                        fallback: "Message rejected") : ""
         let reactions = item["reactions"].list.map {
             $0.firstText("emoji")
         }.joined(separator: " ")
@@ -445,6 +636,36 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
             !$0.isEmpty
         }.joined(separator: "  ")
         updateReceipt(receipt)
+        if item["localVideoUpload"] == .bool(true) {
+            detail.byHidden(true)
+        }
+    }
+
+    private func resetRecallNotice() {
+        guard showsRecallNotice else {
+            return
+        }
+        showsRecallNotice = false
+        onReeditRecall = nil
+        recallRow.byHidden(true)
+        avatar.byHidden(false)
+        bubble.byHidden(false)
+    }
+
+    func showRecallNotice(
+        own: Bool,
+        reedit: (() -> Void)?
+    ) {
+        showsRecallNotice = true
+        onReeditRecall = reedit
+        recallNotice.byText(IMStrings.text(own ? "recalledByYou" : "recalledMessage"))
+        reeditRecall.byHidden(reedit == nil)
+        recallRow.byAxis(traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal)
+            .byHidden(false)
+        senderName.byHidden(true)
+        avatar.byHidden(true)
+        bubble.byHidden(true)
+        placeMessage(own: own)
     }
 
     enum InlineMediaKind: Equatable {
@@ -460,7 +681,9 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
             return .video
         case "":
             // A legacy projection may have the MIME but no message type.
-            let mime = item.firstText("attachmentContentType", "contentType", "mimeType").lowercased()
+            let mime = item.firstText("attachmentContentType",
+                                      "contentType",
+                                      "mimeType").lowercased()
             if mime.hasPrefix("image/") {
                 return .image
             }
@@ -483,7 +706,11 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         return attachmentKind(item)
     }
 
-    private func configurePreview(_ media: InlineMediaKind?, message: IMJSON, localFile: URL?) {
+    private func configurePreview(
+        _ media: InlineMediaKind?,
+        message: IMJSON,
+        localFile: URL?
+    ) {
         previewTask?.cancel()
         previewRevision = UUID()
         preview.stopAnimating()
@@ -492,7 +719,10 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         showsInlineMedia = media != nil
         mediaContainer.byHidden(media == nil)
         imagePlaceholder.byHidden(media != .image)
-        videoButton.byHidden(media != .video)
+        let localUpload = message["localVideoUpload"] == .bool(true)
+        videoButton.byHidden(media != .video || localUpload)
+        videoUpload.byHidden(true)
+        videoInterrupted.byHidden(true)
         guard let media else {
             previewWidth?.deactivate()
             return
@@ -501,14 +731,35 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         let stamp = previewRevision
         let namespace = IMSession.shared.namespace
         previewTask = Task { [weak self] in
-            guard let image = await IMMediaLoader.preview(message, video: media == .video,
-                                                        namespace: namespace, localFile: localFile),
+            guard let image = await IMMediaLoader.preview(message,
+                                                          video: media == .video && !localUpload,
+                                                          namespace: namespace,
+                                                          localFile: localFile),
                   let self, self.previewRevision == stamp else {
                 return
             }
             self.imagePlaceholder.byHidden(true)
             self.preview.byImage(image)
             self.preview.isAccessibilityElement = media == .image
+        }
+    }
+
+    func showVideoUpload(_ state: IMChatVideoUploads.Presentation) {
+        videoButton.byHidden(true)
+        switch state {
+        case .uploading(let progress):
+            videoUpload.show(progress,
+                             paused: false)
+            videoUpload.byHidden(false)
+            videoInterrupted.byHidden(true)
+        case .paused(let progress):
+            videoUpload.show(progress,
+                             paused: true)
+            videoUpload.byHidden(false)
+            videoInterrupted.byHidden(true)
+        case .interrupted:
+            videoUpload.byHidden(true)
+            videoInterrupted.byHidden(false)
         }
     }
 
@@ -524,7 +775,10 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
             && item["status"].text != "frozen"
     }
 
-    func loadVoiceWaveform(from file: URL, for id: String) {
+    func loadVoiceWaveform(
+        from file: URL,
+        for id: String
+    ) {
         guard voiceID == id, waveformSamples == nil else {
             return
         }
@@ -546,7 +800,10 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         }
     }
 
-    func showVoiceState(_ state: JobsVoicePlayback.State?, fraction: Double? = nil) {
+    func showVoiceState(
+        _ state: JobsVoicePlayback.State?,
+        fraction: Double? = nil
+    ) {
         displayedVoiceState = state
         if voiceControls.isHidden != (voiceID == nil) {
             voiceControls.byHidden(voiceID == nil)
@@ -568,22 +825,28 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
                 .byAccessibilityLabel(IMStrings.text(playing ? "voicePause" : "voicePlay") + " · " + IMStrings.text("audio"))
             renderedVoicePlaying = playing
         }
-        voiceFraction = active.map { $0.elapsed / max($0.duration, 0.001) } ?? fraction ?? voiceFraction
+        voiceFraction = active.map { $0.elapsed / max($0.duration,
+                                                      0.001) } ?? fraction ?? voiceFraction
         let duration = active?.duration ?? waveformSamples?.duration ?? voiceDurationHint
         let time = duration.map(JobsVoicePlaybackBar.clock) ?? "–:––"
         let timeColor = foreground.withAlphaComponent(0.85)
         if voiceDuration.text != time || voiceDuration.textColor != timeColor {
-            voiceDuration.byText(time).byTextColor(timeColor)
+            voiceDuration.byText(time)
+                .byTextColor(timeColor)
         }
-        waveform.show(amplitudes: waveformSamples?.amplitudes ?? [], progress: voiceFraction,
-                      played: foreground, remaining: foreground.withAlphaComponent(0.42))
+        waveform.show(amplitudes: waveformSamples?.amplitudes ?? [],
+                      progress: voiceFraction,
+                      played: foreground,
+                      remaining: foreground.withAlphaComponent(0.42))
     }
 
     private func placeMessage(own: Bool) {
         avatarLeading = nil
         avatarTrailing = nil
         columnMinimumLeading = nil
-        messageColumn.byAlignment(own ? .trailing : .leading)
+        messageColumn.byAlignment(showsRecallNotice ? .center : own ? .trailing : .leading)
+        // 收到的消息同时显示昵称和气泡，两者都要进入辅助功能的阅读顺序。
+        messageColumn.accessibilityElements = messageColumn.arrangedSubviews.filter { !$0.isHidden }
         avatar.snp.remakeConstraints { make in
             if dayVisible {
                 make.top.equalTo(dateMarker.snp.bottom).offset(6)
@@ -602,7 +865,11 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
             make.top.equalTo(avatar)
             make.bottom.lessThanOrEqualToSuperview().inset(8).priority(999)
             make.width.lessThanOrEqualTo(480)
-            if own {
+            if showsRecallNotice {
+                make.centerX.equalToSuperview()
+                make.leading.greaterThanOrEqualToSuperview().inset(16)
+                make.trailing.lessThanOrEqualToSuperview().inset(16)
+            } else if own {
                 make.trailing.equalTo(avatar.snp.leading).offset(-6)
                 columnMinimumLeading = make.leading.greaterThanOrEqualToSuperview()
                     .inset(isSelectingMessage ? 48 : 12).constraint
@@ -613,13 +880,17 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         }
     }
 
-    func showMessageSelection(active: Bool, selected: Bool, enabled: Bool, animated: Bool) {
+    func showMessageSelection(
+        active: Bool,
+        selected: Bool,
+        enabled: Bool,
+        animated: Bool
+    ) {
         let layoutChanged = isSelectingMessage != active
         isSelectingMessage = active
         selectionEnabled = enabled
         let icon = selected ? "checkmark.circle.fill" : "circle"
-        messageSelection
-            .byImage(icon.sysImg(pointSize: 24))
+        messageSelection.byImage(icon.sysImg(pointSize: 24))
             .byEnabled(enabled)
             .byTintColor(selected ? IMUI.green : IMUI.secondary)
             .byAccessibilityLabel(IMStrings.text("selectMessages"))
@@ -627,6 +898,7 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         avatar.byUserInteractionEnabled(!active)
         voiceControls.byUserInteractionEnabled(!active)
         cardButton.byUserInteractionEnabled(!active)
+        reeditRecall.byEnabled(!active)
         if active {
             messageSelection.byHidden(false)
         }
@@ -638,7 +910,8 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
             self.contentView.layoutIfNeeded()
         }
         if animated, layoutChanged, window != nil, !UIAccessibility.isReduceMotionEnabled {
-            UIView.animate(withDuration: 0.23, animations: update) { [weak self] _ in
+            UIView.animate(withDuration: 0.23,
+                           animations: update) { [weak self] _ in
                 guard let self, !self.isSelectingMessage else { return }
                 self.messageSelection.byHidden(true)
             }
@@ -654,13 +927,19 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
 
     private var metadataFont: UIFont {
         return UIFontMetrics(forTextStyle: .caption2)
-            .scaledFont(for: IMUI.baseFont(.caption2), compatibleWith: traitCollection)
+            .scaledFont(for: IMUI.baseFont(.caption2),
+                        compatibleWith: traitCollection)
     }
 
-    private func textWithMetadata(_ text: String, style: UIFont.TextStyle, color: UIColor,
-                                  footer: NSAttributedString) -> NSAttributedString {
+    private func textWithMetadata(
+        _ text: String,
+        style: UIFont.TextStyle,
+        color: UIColor,
+        footer: NSAttributedString
+    ) -> NSAttributedString {
         let font = UIFontMetrics(forTextStyle: style)
-            .scaledFont(for: IMUI.baseFont(style), compatibleWith: traitCollection)
+            .scaledFont(for: IMUI.baseFont(style),
+                        compatibleWith: traitCollection)
         // Keep the time with the previous word when a line can contain them together.
         let needsSpacing = text.last?.isWhitespace == false && footer.length > 0
         let content = NSMutableAttributedString(string: text + (needsSpacing ? "\u{00A0}\u{00A0}" : ""),
@@ -679,43 +958,61 @@ final class IMMessageCell: UITableViewCell, UIContextMenuInteractionDelegate {
         let spoken = ([status] + timeFields).filter { !$0.isEmpty }.joined(separator: "  ")
         let time = timeFields.joined(separator: "\u{00A0}\u{00A0}")
         let visible = [status, time].filter { !$0.isEmpty }.joined(separator: "  ")
-        let footer = NSMutableAttributedString(string: visible, attributes: [
-            .font: metadataFont, .foregroundColor: captionColor,
-        ])
+        let footer = NSMutableAttributedString(string: visible,
+                                               attributes: [
+                                                   .font: metadataFont, .foregroundColor: captionColor,
+                                               ])
         if receipt == "✓" {
-            footer.addAttribute(.foregroundColor, value: foreground.withAlphaComponent(0.68),
+            footer.addAttribute(.foregroundColor,
+                                value: foreground.withAlphaComponent(0.68),
                                 range: NSRange(location: footer.length - receipt.utf16.count,
                                                length: receipt.utf16.count))
         }
 
         if voice {
-            voiceMetadata.byAttributedString(footer).byHidden(footer.length == 0).byAccessibilityLabel(spoken)
+            voiceMetadata.byAttributedString(footer)
+                .byHidden(footer.length == 0)
+                .byAccessibilityLabel(spoken)
             detail.byAccessibilityIdentifier("message.status")
-                .byText(statusDetail).byTextColor(captionColor).byHidden(statusDetail.isEmpty)
+                .byText(statusDetail)
+                .byTextColor(captionColor)
+                .byHidden(statusDetail.isEmpty)
         } else if let card = displayedCard {
             detail.byHidden(true)
             let username = card.username.isEmpty ? "" : "@" + card.username
             if username.isEmpty {
-                cardName.byAttributedString(textWithMetadata(card.nickname, style: .subheadline,
-                                                             color: foreground, footer: footer))
-                    .byNumberOfLines(0).byHidden(card.nickname.isEmpty && footer.length == 0)
+                cardName.byAttributedString(textWithMetadata(card.nickname,
+                                                             style: .subheadline,
+                                                             color: foreground,
+                                                             footer: footer))
+                    .byNumberOfLines(0)
+                    .byHidden(card.nickname.isEmpty && footer.length == 0)
             } else {
                 let usernameColor = own ? JobsCor.white.withAlphaComponent(0.86) : IMUI.secondary
-                cardUsername.byAttributedString(textWithMetadata(username, style: .caption1,
-                                                                 color: usernameColor, footer: footer))
+                cardUsername.byAttributedString(textWithMetadata(username,
+                                                                 style: .caption1,
+                                                                 color: usernameColor,
+                                                                 footer: footer))
             }
             let words = [IMStrings.text("composerContactCard"), card.nickname, username, spoken].filter { !$0.isEmpty }
             cardButton.byAccessibilityLabel(words.joined(separator: "，"))
         } else if showsInlineMedia || body.isHidden {
             detail.byAccessibilityIdentifier("message.metadata")
-                .byAttributedString(footer).byHidden(footer.length == 0).byAccessibilityLabel(spoken)
-            body.byAttributedString(textWithMetadata(bodyText, style: .body, color: foreground,
-                                                    footer: NSAttributedString(string: "")))
+                .byAttributedString(footer)
+                .byHidden(footer.length == 0)
+                .byAccessibilityLabel(spoken)
+            body.byAttributedString(textWithMetadata(bodyText,
+                                                     style: .body,
+                                                     color: foreground,
+                                                     footer: NSAttributedString(string: "")))
             bodyAccessibility.accessibilityLabel = bodyText
             body.accessibilityElements = bodyText.isEmpty ? [] : [bodyAccessibility]
         } else {
             detail.byHidden(true)
-            body.byAttributedString(textWithMetadata(bodyText, style: .body, color: foreground, footer: footer))
+            body.byAttributedString(textWithMetadata(bodyText,
+                                                     style: .body,
+                                                     color: foreground,
+                                                     footer: footer))
             bodyAccessibility.accessibilityLabel = bodyText
             metadataAccessibility.accessibilityLabel = spoken
             var elements = [UIAccessibilityElement]()

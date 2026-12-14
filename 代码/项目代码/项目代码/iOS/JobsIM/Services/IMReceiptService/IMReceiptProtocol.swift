@@ -6,8 +6,8 @@
 //
 
 import Foundation
-import JobsIMCore
-import JobsIMTransport
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsIMTransport  // 即时通讯请求与实例信任
 
 enum IMReceiptProtocol {
 
@@ -19,10 +19,15 @@ enum IMReceiptProtocol {
     static let contracts = ["native_sqlite_full_v1", "native_sqlite_full_file_fsync_v1"]
 
     static func fail(_ code: String = "RECEIPT_INVALID_RESPONSE") throws -> Never {
-        throw IMAPIError(status: 0, code: code, message: "Receipt responsibility retained")
+        throw IMAPIError(status: 0,
+                         code: code,
+                         message: "Receipt responsibility retained")
     }
 
-    static func exact(_ value: IMJSON, _ keys: Set<String>) throws {
+    static func exact(
+        _ value: IMJSON,
+        _ keys: Set<String>
+    ) throws {
         guard Set(value.fields.keys) == keys else {
             try fail()
         }
@@ -37,7 +42,8 @@ enum IMReceiptProtocol {
     }
 
     static func hash(_ value: IMJSON) throws -> String {
-        guard case .string = value, value.text.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else {
+        guard case .string = value, value.text.range(of: "^[0-9a-f]{64}$",
+                                                     options: .regularExpression) != nil else {
             try fail()
         }
         return value.text
@@ -62,13 +68,16 @@ enum IMReceiptProtocol {
         }
     }
 
-    static func storage(_ value: IMJSON, namespace: IMNamespace, physical: String) throws {
-        try exact(
-            value,
-            [
-                "qualificationId", "storeGeneration", "restoreEpoch", "profileId", "buildDigest",
-                "verificationDigest", "storageContract", "qualified", "objectQualified",
-            ])
+    static func storage(
+        _ value: IMJSON,
+        namespace: IMNamespace,
+        physical: String
+    ) throws {
+        try exact(value,
+                  [
+                      "qualificationId", "storeGeneration", "restoreEpoch", "profileId", "buildDigest",
+                      "verificationDigest", "storageContract", "qualified", "objectQualified",
+                  ])
         guard value["storeGeneration"].text == physical, value["restoreEpoch"].text == namespace.restoreEpoch else {
             try fail("RECEIPT_CONTEXT_CHANGED")
         }
@@ -94,7 +103,12 @@ enum IMReceiptProtocol {
         }
     }
 
-    static func context(_ value: IMJSON, namespace: IMNamespace, physical: String, schema: String) throws -> IMJSON {
+    static func context(
+        _ value: IMJSON,
+        namespace: IMNamespace,
+        physical: String,
+        schema: String
+    ) throws -> IMJSON {
         guard value["protocol"].text == version, value["scopeId"].text == namespace.deploymentID,
             value["sourceContextId"].text == "personal", value["principalId"].text == namespace.account,
             value["deviceId"].text == namespace.deviceID, value["storeGeneration"].text == physical,
@@ -104,9 +118,12 @@ enum IMReceiptProtocol {
         else {
             try fail("RECEIPT_CONTEXT_CHANGED")
         }
-        try storage(value["storage"], namespace: namespace, physical: physical)
+        try storage(value["storage"],
+                    namespace: namespace,
+                    physical: physical)
         let readiness = value["readiness"]
-        try exact(readiness, Set(protection + ["ready", "blockers"]))
+        try exact(readiness,
+                  Set(protection + ["ready", "blockers"]))
         for field in protection {
             _ = try flag(readiness[field])
         }
@@ -115,7 +132,8 @@ enum IMReceiptProtocol {
         let objects = value["storage"]["objectQualified"] == .bool(true)
         guard case .array(let blockers) = readiness["blockers"], blockers.count <= 32,
             Set(blockers.map(\.text)).count == blockers.count,
-            blockers.allSatisfy({ $0.text.range(of: "^[a-z0-9_]{1,80}$", options: .regularExpression) != nil }),
+            blockers.allSatisfy({ $0.text.range(of: "^[a-z0-9_]{1,80}$",
+                                                options: .regularExpression) != nil }),
             ready == protection.allSatisfy({ readiness[$0] == .bool(true) }), !ready || blockers.isEmpty,
             value["qualification"].text
                 == (objects ? "qualified_content_and_objects" : qualified ? "qualified_content" : "transport_only"),
@@ -128,7 +146,10 @@ enum IMReceiptProtocol {
         return value
     }
 
-    static func profiles(_ value: IMJSON, report: IMJSON) throws -> [IMJSON] {
+    static func profiles(
+        _ value: IMJSON,
+        report: IMJSON
+    ) throws -> [IMJSON] {
         guard value["protocol"].text == version, value["qualifiedAck"] == .bool(false),
             value["declarationRequired"] == .bool(true), value["localDurabilityVerificationRequired"] == .bool(true),
             case .array(let profiles) = value["profiles"], profiles.count <= 64
@@ -137,8 +158,10 @@ enum IMReceiptProtocol {
         }
         var identifiers = Set<String>()
         for profile in profiles {
-            try exact(profile, ["id", "buildDigest", "verificationDigest", "storageContract"])
-            guard profile["id"].text.range(of: "^[a-z0-9_.-]{8,128}$", options: .regularExpression) != nil,
+            try exact(profile,
+                      ["id", "buildDigest", "verificationDigest", "storageContract"])
+            guard profile["id"].text.range(of: "^[a-z0-9_.-]{8,128}$",
+                                           options: .regularExpression) != nil,
                 profile["buildDigest"] == report["buildDigest"], identifiers.insert(profile["id"].text).inserted
             else {
                 try fail()
@@ -155,22 +178,29 @@ enum IMReceiptProtocol {
     }
 
     static func proof(
-        _ token: IMJSON, object: Bool, namespace: IMNamespace, physical: String,
+        _ token: IMJSON,
+        object: Bool,
+        namespace: IMNamespace,
+        physical: String,
         requireUnexpired: Bool = true
     ) throws -> IMJSON {
-        let parts = token.text.split(separator: ".", omittingEmptySubsequences: false)
+        let parts = token.text.split(separator: ".",
+                                     omittingEmptySubsequences: false)
         guard case .string = token, token.text.utf8.count <= (object ? 8192 : 4096), parts.count == 3,
             parts[0] == (object ? "ro1" : "rc1"),
-            try IMMigrationProtocol.decode(.string(String(parts[2])), maximum: 32).count == 32
+            try IMMigrationProtocol.decode(.string(String(parts[2])),
+                                           maximum: 32).count == 32
         else {
             try fail()
         }
-        let bytes = try IMMigrationProtocol.decode(.string(String(parts[1])), maximum: 8192)
+        let bytes = try IMMigrationProtocol.decode(.string(String(parts[1])),
+                                                   maximum: 8192)
         var wrapped = Data("{\"messages\":[".utf8)
         wrapped.append(bytes)
         wrapped.append(Data("]}".utf8))
         _ = try IMMigrationJSON.messageRanges(wrapped)
-        let value = try JSONDecoder.make().decode(IMJSON.self, from: bytes)
+        let value = try JSONDecoder.make().decode(IMJSON.self,
+                                                  from: bytes)
         let common: Set<String> = [
             "scope", "user", "device", "store", "epoch", "qualification", "message",
             "conversation", "contentVersion", "bodyDigest", "permission", "expires",
@@ -208,7 +238,11 @@ enum IMReceiptProtocol {
         return value
     }
 
-    static func recorded(_ value: IMJSON, intent: IMJSON, namespace: IMNamespace) throws -> IMJSON {
+    static func recorded(
+        _ value: IMJSON,
+        intent: IMJSON,
+        namespace: IMNamespace
+    ) throws -> IMJSON {
         let object = intent["kind"].text == "object"
         let body = intent["originalBody"]
         var fields: Set<String> = [
@@ -221,7 +255,8 @@ enum IMReceiptProtocol {
         {
             fields.subtract(["deliveryGeneration", "manifestDigest"])
         }
-        try exact(value, object ? fields.union(["parentReceiptId", "objectId", "sizeBytes", "objectDigest"]) : fields)
+        try exact(value,
+                  object ? fields.union(["parentReceiptId", "objectId", "sizeBytes", "objectDigest"]) : fields)
         guard value["operationId"] == intent["id"], value["status"].text == "recorded",
             value["receiptKind"].text == (object ? "object_received" : "message_content"),
             value["messageId"] == intent["messageId"], value["conversationId"] == intent["conversationId"],
@@ -259,7 +294,8 @@ enum IMReceiptProtocol {
         _ = try counter(value["restoreEpoch"])
         _ = try hash(value["buildDigest"])
         _ = try hash(value["verificationDigest"])
-        guard value["profileId"].text.range(of: "^[a-z0-9_.-]{8,128}$", options: .regularExpression) != nil else {
+        guard value["profileId"].text.range(of: "^[a-z0-9_.-]{8,128}$",
+                                            options: .regularExpression) != nil else {
             try fail()
         }
         if snapshots.isSubset(of: fields) {
@@ -271,8 +307,13 @@ enum IMReceiptProtocol {
         return .object(value.fields.filter { base.contains($0.key) })
     }
 
-    static func declaration(_ row: IMJSON, namespace: IMNamespace, physical: String) throws {
-        try exact(row, ["id", "familyId", "createdAt", "attempts", "state", "originalBody", "result"])
+    static func declaration(
+        _ row: IMJSON,
+        namespace: IMNamespace,
+        physical: String
+    ) throws {
+        try exact(row,
+                  ["id", "familyId", "createdAt", "attempts", "state", "originalBody", "result"])
         _ = try id(row["id"])
         _ = try id(row["familyId"])
         guard IMSyncProtocol.date(row["createdAt"].text) != nil, case .number = row["attempts"],
@@ -286,11 +327,12 @@ enum IMReceiptProtocol {
             try fail()
         }
         let body = row["originalBody"]
-        try exact(
-            body, ["requestId", "storeGeneration", "revisionEpoch", "profileId", "buildDigest", "verificationDigest"])
+        try exact(body,
+                  ["requestId", "storeGeneration", "revisionEpoch", "profileId", "buildDigest", "verificationDigest"])
         guard body["requestId"] == row["id"], body["storeGeneration"].text == physical,
             body["revisionEpoch"].text == namespace.restoreEpoch,
-            body["profileId"].text.range(of: "^[a-z0-9_.-]{8,128}$", options: .regularExpression) != nil
+            body["profileId"].text.range(of: "^[a-z0-9_.-]{8,128}$",
+                                         options: .regularExpression) != nil
         else {
             try fail()
         }
@@ -312,16 +354,19 @@ enum IMReceiptProtocol {
         }
     }
 
-    static func localIntent(_ row: IMJSON, namespace: IMNamespace, physical: String) throws {
-        try exact(
-            row,
-            [
-                "id", "kind", "familyId", "storeGeneration", "restoreEpoch", "schemaVersion", "createdAt",
-                "attempts", "state", "originalBody", "messageId", "conversationId", "contentVersion",
-                "membershipGeneration",
-                "qualificationId", "permissionGeneration", "deliveryGeneration", "manifestDigest", "bodyDigest",
-                "result",
-            ])
+    static func localIntent(
+        _ row: IMJSON,
+        namespace: IMNamespace,
+        physical: String
+    ) throws {
+        try exact(row,
+                  [
+                      "id", "kind", "familyId", "storeGeneration", "restoreEpoch", "schemaVersion", "createdAt",
+                      "attempts", "state", "originalBody", "messageId", "conversationId", "contentVersion",
+                      "membershipGeneration",
+                      "qualificationId", "permissionGeneration", "deliveryGeneration", "manifestDigest", "bodyDigest",
+                      "result",
+                  ])
         for field in ["id", "familyId", "messageId", "conversationId", "qualificationId"] {
             _ = try id(row[field])
         }
@@ -347,19 +392,21 @@ enum IMReceiptProtocol {
         let common: Set<String> = [
             "requestId", "storeGeneration", "revisionEpoch", "qualificationId", "kind", "challenge",
         ]
-        try exact(
-            body,
-            object
-                ? common.union(["parentReceiptId", "objectId", "sizeBytes", "objectDigest"])
-                : common.union(["bodyDigest"]))
+        try exact(body,
+                  object
+                      ? common.union(["parentReceiptId", "objectId", "sizeBytes", "objectDigest"])
+                      : common.union(["bodyDigest"]))
         guard body["requestId"] == row["id"], body["storeGeneration"] == row["storeGeneration"],
             body["revisionEpoch"] == row["restoreEpoch"], body["qualificationId"] == row["qualificationId"],
             body["kind"].text == (object ? "object_received" : "message_content")
         else {
             try fail()
         }
-        let verified = try proof(
-            body["challenge"], object: object, namespace: namespace, physical: physical, requireUnexpired: false)
+        let verified = try proof(body["challenge"],
+                                 object: object,
+                                 namespace: namespace,
+                                 physical: physical,
+                                 requireUnexpired: false)
         for (outer, inner) in [
             ("messageId", "message"), ("conversationId", "conversation"), ("contentVersion", "contentVersion"),
             ("qualificationId", "qualification"), ("permissionGeneration", "permission"), ("bodyDigest", "bodyDigest"),
@@ -377,7 +424,9 @@ enum IMReceiptProtocol {
             try fail()
         }
         if row["result"] != .null {
-            _ = try recorded(row["result"], intent: row, namespace: namespace)
+            _ = try recorded(row["result"],
+                             intent: row,
+                             namespace: namespace)
         }
     }
 }

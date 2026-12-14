@@ -1,6 +1,6 @@
 # <span id="前言">Ubuntu 部署代码地图</span>
 
-![JobsIM](../../../代码/项目代码/项目代码/Web/Public/Logo.svg)
+<img src="../../../%E4%BB%A3%E7%A0%81/%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -19,19 +19,21 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| [部署脚本](../Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh) | 同 Wi-Fi 本地调试与正式上线、工具核验、双 PG 与 NATS、TLS、健康后实际地址与公开前端构建收据、二维码和前台生命周期 |
-| [反部署脚本](../Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh) | 独立内嵌同源函数，原点清单、私有锁、冷备份验真、默认journal保护及逐对象撤回 |
+| [部署脚本](../【Ubuntu】部署.sh/【Ubuntu】部署.sh) | 同 Wi-Fi 本地调试与正式上线、工具核验、双 PG 与 NATS、TLS、健康后实际地址与公开前端构建收据、二维码和前台生命周期 |
+| [反部署脚本](../【Ubuntu】反部署.sh/【Ubuntu】反部署.sh) | 独立内嵌同源函数，原点清单、私有锁、冷备份验真、默认journal保护及逐对象撤回 |
 | [平台说明](../README.md) | 配置、路径、身份、能力与未验证边界 |
 | [官方版本](../../公共组件/依赖版本/README.md) | 仅版本／摘要解析与只读业务库报告，不接管生命周期 |
 | [离线二维码](../../公共组件/地址二维码/README.md) | 只在本机生成实际入口的HTML／SVG／PNG |
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、函数关系 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-`main → parse_arguments → dispatch_action`；部署经`select_deploy_mode / select_local_access / configure_mode_state → capture_resource_origin → acquire_lock → initialize_resource_ledger → prepare_current_tools → prepare_clusters / prepare_databases / prepare_tls → build_source → start_backend_for_url → [明确公开时 attempt_quick_access] → write_connection → monitor_instance / handle_tunnel_exit / recover_local_access`。
+`main → parse_arguments → dispatch_action`；部署经 `configure_deployment → prepare_current_tools → prepare_clusters / prepare_databases / prepare_tls → start_backend_for_url → write_frontend_build_receipt / write_connection → build_web → attempt_quick_access（可选）→ monitor_instance`。
 
 `run_deploy_stage` 在工具解析、依赖检查与 Go／Web 等构建中记录阶段起止。支持原地刷新的终端由 `render_deploy_stage` 串行显示业务输出和计时。`finish_deploy_stage` 回收该阶段的渲染进程及临时输出通道，保留实际退出码。
 
-`write_connection` 在本地 HTTPS 校验后发布连接描述，并给出浏览器需要手动信任的实例公开 CA 路径。
+`start_quick_tunnel` 取得临时域名并等待连接注册，`verify_public_origin` 限时重试暂时性的公网探测失败并核对本轮部署身份。
+
+`write_connection` 在严格局域网 HTTPS 就绪后交付连接资料。私网下载继续使用本轮 `phone-connection.json`，Tunnel 验真后另向标准运行回执写入公信入口。`request_ngrok_ca_share` 由运行菜单独立确认后写本轮请求。切换或退出公网由 `recover_local_access` 与进程监督收尾。
 
 反部署经 `undeploy_select → undeploy_confirm → jobsim_reset_maybe → undeploy_snapshot → undeploy_delete_plan`。新计划只撤回已登记运行资源，保护 MainDatabase、Application、独立 journal 与匹配秘密。旧备份断点沿原校验续跑。`cleanup` 负责本次进程和锁的退出。各发行版与双入口仅平台常量和默认动作不同，交付脚本本身无生成器依赖。
 <a id="🔚" href="#前言">返回前言</a>

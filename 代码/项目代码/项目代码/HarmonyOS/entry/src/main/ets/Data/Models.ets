@@ -8,7 +8,7 @@ export interface Message {
   forwardOfId?: string; forwardSourceVersion?: string; sendAttempted?: boolean;
   deleted: boolean; contentUnavailable?: boolean; pinned: boolean; favorite: boolean; reactions: Reaction[]; state?: string; restoreEpoch?: string; sendAdmission?: string; freezeReason?: string;
 }
-export interface AdmissionFeatures { send_admission?: boolean; role_admission?: boolean; forwarding?: boolean; mentions?: boolean; announcements?: boolean; groups?: boolean; messages?: boolean; auth_refresh?: boolean; auth_retirement_chain?: boolean; authoritative_sync?: boolean; peer_read_receipts?: boolean; sync_jetstream?: boolean; sync_self_state?: boolean; cloud_drafts?: boolean; chat_export?: boolean; own_password_change?: boolean; own_account_deletion?: boolean; }
+export interface AdmissionFeatures { video_calls?: boolean; send_admission?: boolean; role_admission?: boolean; forwarding?: boolean; mentions?: boolean; announcements?: boolean; groups?: boolean; messages?: boolean; auth_refresh?: boolean; auth_retirement_chain?: boolean; authoritative_sync?: boolean; peer_read_receipts?: boolean; sync_jetstream?: boolean; sync_self_state?: boolean; cloud_drafts?: boolean; chat_export?: boolean; own_password_change?: boolean; own_account_deletion?: boolean; }
 export interface Bootstrap { deploymentId: string; name: string; protocolVersion: string; restoreEpoch: string; features?: AdmissionFeatures; }
 export interface AuthResult { token: string; user: User; deviceId: string; restoreEpoch: string; refreshToken?: string; familyId?: string; refreshGeneration?: string; accessExpiresAt?: string; idleExpiresAt?: string; absoluteExpiresAt?: string; sourceContextId?: string; }
 export interface ConversationList { items: Conversation[]; }
@@ -16,6 +16,10 @@ export interface MessageList { items: Message[]; cursor: string; }
 export interface LookupPage { items: Message[]; cursor: string; hasMore: boolean; }
 export interface UserList { items: User[]; }
 export interface Codes { codes?: string[]; batchId: string; }
+export interface ChatVideoResponse {
+  requestId: string; state: string; received: string; size: string; id?: string;
+}
+export interface ChatVideoMark { id: string; name: string; }
 export interface MediaResult { id: string; name: string; contentType: string; size: number; }
 export class Isolation {
   static namespace(profile: string, deployment: string, user: string, demo: boolean, epoch: string = '1', device: string = '', source: string = ''): string {
@@ -32,7 +36,16 @@ export class Isolation {
   }
 }
 
-export interface ContactRequest { id: string; requesterId: string; recipientId: string; state: string; requester?: User; }
+export interface ContactVerificationAttachment { id?: string; name: string; contentType: string; }
+export interface ContactRequest {
+  id: string;
+  requesterId: string;
+  recipientId: string;
+  state: string;
+  requester?: User;
+  verificationText?: string;
+  verificationAttachments?: ContactVerificationAttachment[];
+}
 export interface ContactsResult { items: User[]; requests: ContactRequest[]; }
 export interface GroupMember extends User { role: string; membershipGeneration: string; roleGeneration?: string; }
 export interface MemberList { items: GroupMember[]; nextCursor?: string; }
@@ -115,6 +128,31 @@ export class Rules {
   }
   static incoming(request: ContactRequest, account: string): boolean {
     return request.state === 'pending' && request.recipientId === account;
+  }
+  static incomingRequesterCount(requests: ContactRequest[], account: string): number {
+    const requesters = new Set<string>();
+    for (const request of requests) {
+      if (request.requesterId && Rules.incoming(request, account)) {
+        requesters.add(request.requesterId);
+      }
+    }
+    return requesters.size;
+  }
+  static contactDirectoryRows(people: User[], starredIds: string[], account: string, starred: boolean): User[] {
+    return people.filter((person: User) => person.id !== account && starredIds.includes(person.id) === starred);
+  }
+  static currentGroup(conversation: Conversation): boolean {
+    return conversation.kind === 'group' && conversation.state !== 'local_only' &&
+      conversation.state !== 'tombstoned';
+  }
+  static locationLink(latitude: number, longitude: number): string {
+    if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+        !Number.isFinite(longitude) || Math.abs(longitude) > 180) {
+      return '';
+    }
+    const roundedLatitude = Math.round(latitude * 1000) / 1000;
+    const roundedLongitude = Math.round(longitude * 1000) / 1000;
+    return 'https://maps.apple.com/place?coordinate=' + roundedLatitude + ',' + roundedLongitude;
   }
   static writable(conversation: Conversation): boolean {
     return conversation.readOnly !== true && conversation.state !== 'owner_unavailable' && conversation.state !== 'tombstoned';
@@ -278,6 +316,7 @@ export class ApiFailure extends Error {
 export interface AuthPorts {
   current: () => boolean;
   read: (scope: string, key: string) => Promise<string>;
+  savedBindings?: (scope: string) => Promise<string[]>;
   write: (scope: string, values: AuthStateEntry[]) => Promise<void>;
   commit: (scope: string, oldNamespaces: string[], newNamespace: string, values: AuthStateEntry[]) => Promise<void>;
   freeze: (namespace: string, reason: string) => Promise<void>;

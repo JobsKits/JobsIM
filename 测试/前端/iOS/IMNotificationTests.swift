@@ -7,9 +7,8 @@
 
 import XCTest
 import UserNotifications
-
-import JobsIMCore
-@testable import JobsIM
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
 
 @MainActor
 final class IMNotificationTests: XCTestCase {

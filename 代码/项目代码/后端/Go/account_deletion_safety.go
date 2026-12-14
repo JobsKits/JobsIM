@@ -139,6 +139,9 @@ WHERE governance.account_deletions.row_version<=EXCLUDED.row_version`, text("del
 // after copying backup files. A journal-protected owner floor is required for
 // every exact UUID path; an ordinary filename match is never sufficient.
 func ClearRestoredAccountMedia(ctx context.Context, business *pgx.Conn, stateDir string) error {
+	if _, err := business.Exec(ctx, chatVideoPosterMigration); err != nil {
+		return err
+	}
 	rows, err := business.Query(ctx, `SELECT o.id::text,o.storage_key FROM media.objects o JOIN media.account_erasure_floors f ON f.user_id=o.owner_id`)
 	if err != nil {
 		return err
@@ -162,7 +165,10 @@ func ClearRestoredAccountMedia(ctx context.Context, business *pgx.Conn, stateDir
 		if o.id != o.key || !validObjectID(o.key) {
 			return fmt.Errorf("restored deletion media has an invalid exact storage binding")
 		}
-		if err = os.Remove(filepath.Join(stateDir, "Media", o.key)); err != nil && !os.IsNotExist(err) {
+		if err = clearMediaUploadPaths(stateDir, o.key, true); err != nil {
+			return err
+		}
+		if _, err = business.Exec(ctx, `DELETE FROM media.chat_video_posters WHERE object_id=$1`, o.id); err != nil {
 			return err
 		}
 	}

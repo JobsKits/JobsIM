@@ -35,6 +35,10 @@ func TestMain(m *testing.M) {
 	if os.Getenv("GOWORK") != "off" || os.Getenv("GOTOOLCHAIN") != "local" {
 		os.Exit(51)
 	}
+	if reflect.DeepEqual(os.Args[1:], []string{"env", "GOPROXY"}) {
+		fmt.Println(os.Getenv("JOBS_REPORT_PROXY"))
+		os.Exit(0)
+	}
 	if target := os.Getenv("JOBS_REPORT_ARGS"); target != "" {
 		raw, _ := json.Marshal(os.Args[1:])
 		_ = os.WriteFile(target, raw, 0600)
@@ -46,6 +50,13 @@ func TestMain(m *testing.M) {
 		fmt.Println(`{"Path":"example.com/a","Version":"v0.0.0-20240101000000-abcdef123456","Update":{"Version":"v1.0.0"}}`)
 	case "no-update":
 		fmt.Println(`{"Path":"sample.local/app","Main":true}`)
+	case "fallback":
+		if os.Getenv("GOPROXY") != "direct" {
+			time.Sleep(10 * time.Second)
+			os.Exit(54)
+		}
+		fmt.Println(`{"Path":"sample.local/app","Main":true}`)
+		fmt.Println(`{"Path":"example.com/a","Version":"v1.0.0","Update":{"Version":"v1.1.0"}}`)
 	case "error":
 		fmt.Fprintln(os.Stderr, "secret-token=must-never-be-forwarded")
 		os.Exit(7)
@@ -138,6 +149,30 @@ func TestModuleReportDoesNotLeakFailuresOrConfuseNoUpdates(t *testing.T) {
 			}
 			if mode != "no-update" && stderr == "" {
 				t.Fatal("failed report has no reason")
+			}
+		})
+	}
+}
+func TestModuleReportRetriesDefaultRouteButPreservesConfiguredProxy(t *testing.T) {
+	for _, test := range []struct {
+		name, proxy string
+	}{
+		{name: "default route", proxy: defaultModuleProxy},
+		{name: "custom route", proxy: "https://user:private-token@example.com"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sdk, module, modfile := reportFixture(t)
+			t.Setenv("JOBS_REPORT_TEST_MODE", "fallback")
+			t.Setenv("JOBS_REPORT_PROXY", test.proxy)
+			t.Setenv("GOPROXY", test.proxy)
+			code, out, stderr := execute(t, nil, reportArgs(sdk, module, modfile, 5)...)
+			if test.proxy == defaultModuleProxy {
+				if code != 0 || out != "example.com/a\tv1.0.0\tv1.1.0\n" || !strings.Contains(stderr, "直接查询上游") {
+					t.Fatalf("%d %q %q", code, out, stderr)
+				}
+			} else if code != 3 || out != "" || !strings.Contains(stderr, "达到本次时限") ||
+				strings.Contains(stderr, "直接查询上游") || strings.Contains(stderr, "private-token") {
+				t.Fatalf("%d %q %q", code, out, stderr)
 			}
 		})
 	}

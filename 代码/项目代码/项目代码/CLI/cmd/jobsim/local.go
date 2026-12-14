@@ -2,6 +2,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,6 +82,10 @@ func (c *client) queueAndSend(p pending) error {
 	}
 	if original, exists := previous[p.ClientMsgID]; exists {
 		p.SendAdmission = original.SendAdmission
+		if operationDigest(original) != operationDigest(p) {
+			return fmt.Errorf("same clientMsgId has a different payload")
+		}
+		return c.retry(p.ClientMsgID, false)
 	} else {
 		if p.Type != "forward" {
 			if err = c.store.draft(p.ConversationID, p.Text); err != nil {
@@ -99,7 +104,19 @@ func (c *client) queueAndSend(p pending) error {
 			directoryErr = c.call("GET", "/api/conversations/"+url.PathEscape(p.ConversationID), nil, &current)
 			conversations = []json.RawMessage{current}
 		} else {
-			conversations, directoryErr = c.conversationRecords()
+			var cached string
+			directoryErr = c.store.db.QueryRow("SELECT payload FROM conversations WHERE epoch=? AND id=?",
+				c.epoch, p.ConversationID).Scan(&cached)
+			if directoryErr == nil {
+				if directoryErr = c.store.syncReady(); directoryErr == nil {
+					p.SendAdmission, directoryErr = conversationAdmission(json.RawMessage(cached), p.ConversationID)
+				}
+			} else if errors.Is(directoryErr, sql.ErrNoRows) {
+				directoryErr = nil
+			}
+			if directoryErr == nil && p.SendAdmission == "" {
+				conversations, directoryErr = c.conversationRecords()
+			}
 		}
 		if directoryErr != nil {
 			return directoryErr
@@ -108,15 +125,12 @@ func (c *client) queueAndSend(p pending) error {
 			return err
 		}
 		for _, raw := range conversations {
-			var conversation struct {
-				ID            string `json:"id"`
-				SendAdmission string `json:"sendAdmission"`
-			}
-			if err = json.Unmarshal(raw, &conversation); err != nil {
+			admission, err := conversationAdmission(raw, p.ConversationID)
+			if err != nil {
 				return err
 			}
-			if conversation.ID == p.ConversationID {
-				p.SendAdmission = conversation.SendAdmission
+			if admission != "" {
+				p.SendAdmission = admission
 				break
 			}
 		}
@@ -127,7 +141,26 @@ func (c *client) queueAndSend(p pending) error {
 	if err := c.store.enqueue(p); err != nil {
 		return err
 	}
-	return c.transmit(p)
+	if err := c.transmit(p); err != nil {
+		fmt.Fprintln(os.Stderr, "Pending original ID:", p.ClientMsgID)
+		return err
+	}
+	return nil
+}
+
+func conversationAdmission(raw json.RawMessage, conversationID string) (string, error) {
+	var conversation struct {
+		ID            string `json:"id"`
+		SendAdmission string `json:"sendAdmission"`
+		ReadOnly      bool   `json:"readOnly"`
+	}
+	if err := json.Unmarshal(raw, &conversation); err != nil {
+		return "", err
+	}
+	if conversation.ID != conversationID || conversation.ReadOnly {
+		return "", nil
+	}
+	return conversation.SendAdmission, nil
 }
 func (c *client) transmit(p pending) error {
 	if c.store == nil || c.store.identity.UserID != c.user || c.store.identity.DeploymentID != c.deployment || c.store.epoch != c.epoch {
@@ -185,13 +218,12 @@ func (c *client) transmit(p pending) error {
 	var result json.RawMessage
 	if err := c.call("POST", "/api/conversations/"+url.PathEscape(p.ConversationID)+"/messages", p.payload(), &result); err != nil {
 		var failure *apiFailure
-		if errors.As(err, &failure) && failure.Code == "SEND_ADMISSION_CHANGED" {
+		if errors.As(err, &failure) && staleSendAdmission(failure.Code) {
 			if freezeErr := c.store.freezeAdmission(p); freezeErr != nil {
 				return fmt.Errorf("sending admission rejected; freezing original operation failed: %w", freezeErr)
 			}
 			return fmt.Errorf("sending admission changed; original message frozen; compose a new intent: %w", err)
 		}
-		fmt.Fprintln(os.Stderr, "Pending original ID:", p.ClientMsgID)
 		return err
 	}
 	return c.reconcileReadOnly(p)
@@ -237,7 +269,14 @@ func (c *client) retry(messageID string, reconcile bool) error {
 	// This command is the user's explicit retry. Unknown/409 never reaches creation.
 	if err = c.reconcileReadOnly(p); err == nil {
 		return nil
-	} else if !isAPIStatus(err, 404) {
+	}
+	var failure *apiFailure
+	if !errors.As(err, &failure) || failure.Status != 404 || failure.Code != "MESSAGE_RESULT_NOT_FOUND" {
+		if failure != nil && staleSendAdmission(failure.Code) {
+			if freezeErr := c.store.freezeAdmission(p); freezeErr != nil {
+				return errors.Join(err, freezeErr)
+			}
+		}
 		return err
 	}
 	if p.SendAdmission == "" {
@@ -251,6 +290,16 @@ func (c *client) retry(messageID string, reconcile bool) error {
 	}
 	return c.transmit(p)
 }
+
+func staleSendAdmission(code string) bool {
+	switch code {
+	case "SEND_ADMISSION_CHANGED", "QUALIFICATION_CHANGED", "NOT_A_MEMBER", "HISTORY_NOT_ALLOWED", "MEMBERSHIP_CHANGED":
+		return true
+	default:
+		return false
+	}
+}
+
 func (c *client) syncHistory(conversation, cursor string) error {
 	var page struct {
 		Items  []json.RawMessage `json:"items"`

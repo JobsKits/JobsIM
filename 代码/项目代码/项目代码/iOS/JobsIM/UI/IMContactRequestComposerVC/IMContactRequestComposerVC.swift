@@ -5,38 +5,39 @@
 //  Created by Jobs on 2026年11月26日，星期四.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import JobsSwiftTools
-import PhotosUI
-import SnapKit
-import UniformTypeIdentifiers
 import UIKit
+import PhotosUI
+import UniformTypeIdentifiers
+import SnapKit               // 自动布局约束
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsMediaGrid         // 媒体网格与预览
+import JobsSwiftTools        // 通用应用工具
+import JobsPhotoSourceSheet  // 媒体来源选择面板
 
 @MainActor
-final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate,
-                                        UIImagePickerControllerDelegate, UINavigationControllerDelegate,
-                                        UITextViewDelegate, UIGestureRecognizerDelegate {
-    private static let mediaLimit = 9
-    private static let columns = 3
+final class IMContactRequestComposerVC: IMBaseVC,
+                                        PHPickerViewControllerDelegate,
+                                        UIImagePickerControllerDelegate,
+                                        UINavigationControllerDelegate,
+                                        UITextViewDelegate,
+                                        UIGestureRecognizerDelegate {
+    private static let mediaLimit = JobsMediaGridView.maximumItems
     private let target: IMJSON
     private let profileCode: String
     private let namespace = IMSession.shared.namespace
     private let contactService = IMContactService()
     private var media: [IMContactRequestMediaItem] = []
+    private var importing: [IMContactRequestMediaItem] = []
     private var pending: IMJSON?
     private var busy = false
     private var closed = false
     private var hasSent = false
-    private var rows: [UIStackView] = []
-    private var rowSpacers: [UIView] = []
-    private var mediaTiles: [UIButton] = []
-    private weak var draggedTile: UIButton?
-    private weak var highlightedTile: UIButton?
-    private var dragOrigin: CGPoint = .zero
 
-    private lazy var targetLabel = IMUI.label(target.firstText("username", "displayName"), style: .headline)
+    private lazy var targetLabel = IMUI.label(target.firstText("username",
+                                                               "displayName"),
+                                              style: .headline)
     private lazy var editor = UITextView.jobsMake { text in
         text.byFont(IMUI.font(.body))
             .byTextColor(IMUI.foreground)
@@ -46,29 +47,24 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             .byAccessibilityIdentifier("contact.request.message")
             .byDelegate(self)
     }
-    private lazy var placeholder = IMUI.label(IMStrings.text("contactVerificationHint"), style: .body, color: IMUI.secondary)
+    private lazy var placeholder = IMUI.label(IMStrings.text("contactVerificationHint"),
+                                              style: .body,
+                                              color: IMUI.secondary)
         .byNumberOfLines(0)
         .byUserInteractionEnabled(false)
     private lazy var editorContainer = UIView.jobsMake { _ in }
-    private lazy var grid = IMUI.stack(spacing: 6)
-        .byAccessibilityIdentifier("contact.request.media.grid")
-    private lazy var pendingSummary = IMUI.label(style: .subheadline, color: IMUI.secondary)
+    private lazy var grid = makeMediaGrid()
+    private lazy var pendingSummary = IMUI.label(style: .subheadline,
+                                                 color: IMUI.secondary)
         .byNumberOfLines(0)
-    private lazy var add = UIButton.sys()
-        .byImage("plus".sysImg(pointSize: 27, weight: .regular))
-        .byTintColor(IMUI.secondary)
-        .byBackgroundColor(IMUI.panel)
-        .byCornerRadius(7)
-        .byAccessibilityLabel(IMStrings.text("contactVerificationMedia"))
-        .byAccessibilityIdentifier("contact.request.media.add")
-        .onTap { [weak self] _ in
-            self?.chooseMedia()
-        }
-    private lazy var sendTitle = IMUI.label(IMStrings.text("send"), style: .headline, color: .white)
+    private lazy var sendTitle = IMUI.label(IMStrings.text("send"),
+                                            style: .headline,
+                                            color: .white)
         .byUserInteractionEnabled(false)
     private lazy var uploadIndicator = IMAvatarUploadIndicator()
         .byTintColor(.white)
-    private lazy var send = IMUI.button("", primary: true) { [weak self] in
+    private lazy var send = IMUI.button("",
+                                        primary: true) { [weak self] in
         self?.sendRequest()
     }.byAccessibilityIdentifier("contact.request.send")
         .byAccessibilityLabel(IMStrings.text("send"))
@@ -78,40 +74,17 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
     private lazy var dismissEditorTap = UITapGestureRecognizer.byConfig { [weak self] (_: UITapGestureRecognizer) in
         self?.view.byEndEditing(true)
     }
-    .byDelegate(self)
-    .byCancelsTouchesInView(false)
+        .byDelegate(self)
+        .byCancelsTouchesInView(false)
     private lazy var form = IMUI.stack(spacing: 14)
-    private lazy var dropIcon = UIImageView.jobsMake { icon in
-        icon.byImage(UIImage.make(symbol: "trash"))
-            .byTintColor(.white)
-            .byContentMode(.scaleAspectFit)
-    }
-    private lazy var dropLabel = IMUI.label(IMStrings.text("contactVerificationDragDelete"), style: .subheadline, color: .white)
-        .byTextAlignment(.center)
-        .byNumberOfLines(0)
-    private lazy var dropContent = IMUI.stack(spacing: 5).byAlignment(.center)
-        .byAddArrangedSubviews([dropIcon, dropLabel])
-    private lazy var dropZone = UIView.jobsMake { zone in
-        zone.byBackgroundColor(Self.dropBackground)
-            .byHidden(true)
-            .byUserInteractionEnabled(false)
-            .byAccessibilityIdentifier("contact.request.media.drop")
-    }
-    private lazy var dragGhost = UIImageView.jobsMake { ghost in
-        ghost.byContentMode(.scaleAspectFill)
-            .byBackgroundColor(IMUI.panel)
-            .byCornerRadius(7)
-            .byClipsToBounds(true)
-            .byHidden(true)
-    }
-
-    private static let dropBackground = UIColor.make(light: 0xAA2939, dark: 0xAD3841)
-    private static let activeDropBackground = UIColor.make(light: 0x97182C, dark: 0xD02D42)
-
-    init(target: IMJSON, profileCode: String = "") {
+    init(
+        target: IMJSON,
+        profileCode: String = ""
+    ) {
         self.target = target
         self.profileCode = profileCode
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         hidesBottomBarWhenPushed = true
     }
 
@@ -123,7 +96,6 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
         screenTitle = IMStrings.text("requests")
         super.viewDidLoad()
         assembleForm()
-        assembleDropZone()
         view.jobs_addGestureRetView(dismissEditorTap)
         refreshPending()
         updateControls()
@@ -131,7 +103,6 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        resetDrag()
         if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true
             || session.namespace != namespace {
             closed = true
@@ -145,7 +116,10 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
         updatePlaceholder()
     }
 
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive touch: UITouch
+    ) -> Bool {
         guard editor.isFirstResponder, let touched = touch.view else {
             return false
         }
@@ -177,7 +151,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
         send.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
         sendTitle.isAccessibilityElement = false
         uploadIndicator.isAccessibilityElement = false
-        IMUI.stack(spacing: 7).byAxis(.horizontal).byAlignment(.center)
+        IMUI.stack(spacing: 7).byAxis(.horizontal)
+            .byAlignment(.center)
             .byUserInteractionEnabled(false)
             .byAddArrangedSubviews([sendTitle, uploadIndicator])
             .byAddTo(send) { make in
@@ -191,19 +166,6 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             make.width.equalTo(20).priority(999)
             make.height.equalTo(20)
         }
-    }
-
-    private func assembleDropZone() {
-        dropZone.byAddTo(view) { make in
-            make.leading.trailing.bottom.equalToSuperview()
-        }
-        dropContent.byAddTo(dropZone) { [unowned self] make in
-            make.leading.trailing.equalToSuperview().inset(20)
-            make.top.equalToSuperview().inset(13)
-            make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).inset(13)
-        }
-        dropIcon.snp.makeConstraints { $0.size.equalTo(25) }
-        dragGhost.byAddTo(view)
     }
 
     private var canEdit: Bool {
@@ -229,181 +191,83 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
         if names.isEmpty, let legacy = pending?["verificationAttachmentName"].text, !legacy.isEmpty {
             names = [legacy]
         }
-        pendingSummary.byText(names.joined(separator: "\n")).byHidden(names.isEmpty)
+        if pending != nil {
+            names.insert(IMStrings.text("contactRequestOutcomePending"),
+                         at: 0)
+        }
+        pendingSummary.byText(names.joined(separator: "\n"))
+            .byHidden(names.isEmpty)
+        let title = IMStrings.text(pending == nil ? "send" : "contactRequestRetryOriginal")
+        sendTitle.byText(title)
         send.byEnabled(!busy && !closed && !hasSent)
+            .byAccessibilityLabel(title)
+    }
+
+    private func makeMediaGrid() -> JobsMediaGridView {
+        let loader: JobsMediaPreviewViewController.Loader = { [weak self] item in
+            guard let self, canEdit,
+                  let draft = media.first(where: { UUID(uuidString: $0.file.id) == item.id }) else {
+                throw IMSession.SessionError.noInstance
+            }
+            return try await IMContactRequestGridMedia.resolve(item,
+                                                               at: draft.file.url)
+        }
+        return JobsMediaGridView()
+            .byPresenter(self)
+            .byAccessibilityPrefix("contact.request.media.entry")
+            .byAccessibilityIdentifier("contact.request.media.grid")
+            .byAddTileAccessibilityIdentifier("contact.request.media.add")
+            .byDeleteAreaTitle(IMStrings.text("contactVerificationDragDelete"),
+                               accessibilityIdentifier: "contact.request.media.drop")
+            .byPreviewWhileEditing(true)
+            .byCanPreview { [weak self] in
+                guard let self, canEdit else {
+                    return false
+                }
+                view.byEndEditing(true)
+                return true
+            }
+            .byPreviewLoader(loader)
+            .byOnAddRequested { [weak self] in
+                self?.chooseMedia()
+            }
+            .byOnItemsChange { [weak self] items in
+                self?.applyGridEdits(items)
+            }
     }
 
     private func rebuildGrid() {
-        if draggedTile != nil {
-            resetDrag()
-        }
-        rows.forEach { $0.removeFromSuperview() }
-        rows.removeAll()
-        rowSpacers.removeAll()
-        mediaTiles = media.enumerated().map { index, item in
-            makeTile(for: item, position: index)
-        }
-        var slots = mediaTiles
-        if pending == nil && media.count < Self.mediaLimit {
-            add.byEnabled(canEdit)
-            slots.append(add)
-        }
-        grid.byHidden(slots.isEmpty)
-        for start in stride(from: 0, to: slots.count, by: Self.columns) {
-            let row = IMUI.stack(spacing: 6).byAxis(.horizontal).byDistribution(.fillEqually)
-            rows.append(row)
-            grid.byAddArrangedSubview(row)
-            let tiles = slots[start..<min(start + Self.columns, slots.count)]
-            for tile in tiles {
-                row.byAddArrangedSubview(tile)
-                tile.snp.remakeConstraints { make in
-                    make.height.equalTo(tile.snp.width)
-                }
-            }
-            for _ in tiles.count..<Self.columns {
-                let blank = UIView.jobsMake { _ in }
-                rowSpacers.append(blank)
-                row.byAddArrangedSubview(blank)
+        let items = media.compactMap(\.gridPlaceholder)
+        grid.byEditing(canEdit)
+            .byItems(items)
+            .byHidden(items.isEmpty && !canEdit)
+        for item in media {
+            if let id = UUID(uuidString: item.file.id) {
+                grid.setThumbnail(item.thumbnail,
+                                  for: id)
+                grid.setAccessibilityLabel(item.file.url.lastPathComponent,
+                                           for: id)
             }
         }
     }
 
-    private func makeTile(for item: IMContactRequestMediaItem, position: Int) -> UIButton {
-        let fallback = item.isVideo ? "video" : "photo"
-        let tile = UIButton.sys()
-            .byBackgroundColor(IMUI.panel)
-            .byCornerRadius(7)
-            .byClipsToBounds(true)
-            .byAccessibilityLabel(item.file.url.lastPathComponent)
-            .byAccessibilityIdentifier("contact.request.media.entry.\(position)")
-            .byEnabled(canEdit)
-            .onTap { [weak self] _ in
-                self?.showPreview(id: item.file.id)
-            }
-            .onLongPress(minimumPressDuration: 0.35) { [weak self] sender, gesture in
-                self?.dragMedia(id: item.file.id, tile: sender, with: gesture)
-            }
-        UIImageView.jobsMake { view in
-            view.byImage(item.thumbnail ?? UIImage.make(symbol: fallback))
-                .byContentMode(item.thumbnail == nil ? .center : .scaleAspectFill)
-                .byTintColor(IMUI.secondary)
-                .byUserInteractionEnabled(false)
-        }.byAddTo(tile) { $0.edges.equalToSuperview() }
-        if item.isVideo, item.thumbnail != nil {
-            UIImageView.jobsMake { view in
-                view.byImage(UIImage.make(symbol: "play.circle.fill"))
-                    .byTintColor(.white)
-                    .byBackgroundColor(UIColor.black.withAlphaComponent(0.52))
-                    .byCornerRadius(10)
-                    .byClipsToBounds(true)
-                    .byUserInteractionEnabled(false)
-            }.byAddTo(tile) { make in
-                make.trailing.bottom.equalToSuperview().inset(6)
-                make.size.equalTo(20)
-            }
-        }
-        return tile
-    }
-
-    private func showPreview(id: String) {
-        guard canEdit, let index = media.firstIndex(where: { $0.file.id == id }) else {
-            return
-        }
-        view.byEndEditing(true)
-        let preview = IMContactRequestMediaPreviewVC(items: media, page: index) { [weak self] id in
-            self?.removeMedia(id: id)
-        }
-        byIMPush(preview)
-    }
-
-    private func dragMedia(id: String, tile: UIButton, with gesture: UILongPressGestureRecognizer) {
+    private func applyGridEdits(_ items: [JobsMediaGridItem]) {
         guard canEdit else {
-            if draggedTile === tile {
-                resetDrag()
-            }
             return
         }
-        let position = gesture.location(in: view)
-        switch gesture.state {
-        case .began:
-            guard draggedTile == nil, let item = media.first(where: { $0.file.id == id }) else {
-                return
-            }
-            let bounds = tile.convert(tile.bounds, to: view)
-            draggedTile = tile
-            dragOrigin = CGPoint(x: bounds.midX, y: bounds.midY)
-            tile.byAlpha(0.18)
-            scroll.byScrollEnabled(false)
-            dragGhost.byImage(item.thumbnail ?? UIImage.make(symbol: item.isVideo ? "video" : "photo"))
-                .byHidden(false)
-            dragGhost.snp.remakeConstraints { make in
-                make.leading.equalToSuperview().offset(bounds.minX)
-                make.top.equalToSuperview().offset(bounds.minY)
-                make.size.equalTo(bounds.size)
-            }
-            view.byEndEditing(true)
-            dropZone.byHidden(false)
-            view.layoutIfNeeded()
-        case .changed:
-            guard draggedTile === tile else {
-                return
-            }
-            dragGhost.byTransform(CGAffineTransform(
-                translationX: position.x - dragOrigin.x,
-                y: position.y - dragOrigin.y))
-            let overTrash = dropZone.frame.contains(position)
-            dropZone.byBackgroundColor(overTrash ? Self.activeDropBackground : Self.dropBackground)
-            let destination = overTrash ? nil : swapDestination(at: position, excluding: tile)
-            highlightDropTarget(destination.map { mediaTiles[$0] })
-        case .ended:
-            guard draggedTile === tile else {
-                return
-            }
-            let remove = dropZone.frame.contains(position)
-            let destination = remove ? nil : swapDestination(at: position, excluding: tile)
-            resetDrag()
-            if remove {
-                removeMedia(id: id)
-            } else if let destination, let source = media.firstIndex(where: { $0.file.id == id }) {
-                media.swapAt(source, destination)
-                rebuildGrid()
-            }
-        case .cancelled, .failed:
-            if draggedTile === tile {
-                resetDrag()
-            }
-        default:
-            break
-        }
-    }
-
-    private func swapDestination(at position: CGPoint, excluding source: UIButton) -> Int? {
-        guard scroll.convert(scroll.bounds, to: view).contains(position) else {
-            return nil
-        }
-        return mediaTiles.firstIndex { tile in
-            tile !== source && tile.convert(tile.bounds, to: view).contains(position)
-        }
-    }
-
-    private func highlightDropTarget(_ tile: UIButton?) {
-        guard highlightedTile !== tile else {
+        let drafts = Dictionary(uniqueKeysWithValues: (media + importing).compactMap { item in
+            UUID(uuidString: item.file.id).map { ($0, item) }
+        })
+        let ordered = items.compactMap { drafts[$0.id] }
+        guard ordered.count == items.count else {
             return
         }
-        highlightedTile?.byAlpha(1)
-        highlightedTile = tile
-        highlightedTile?.byAlpha(0.65)
-    }
-
-    private func resetDrag() {
-        draggedTile?.byAlpha(1)
-        draggedTile = nil
-        highlightDropTarget(nil)
-        scroll.byScrollEnabled(true)
-        dragGhost.byTransform(.identity)
-            .byImage(nil)
-            .byHidden(true)
-        dropZone.byBackgroundColor(Self.dropBackground).byHidden(true)
+        let retained = Set(items.map(\.id))
+        for (id, draft) in drafts where !retained.contains(id) {
+            draft.file.remove()
+        }
+        media = ordered
+        rebuildGrid()
     }
 
     private func chooseMedia() {
@@ -411,12 +275,14 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             return
         }
         view.byEndEditing(true)
-        let source = IMContactRequestMediaSourceSheetVC(takePhoto: { [weak self] in
-            self?.openCamera()
-        }, pickFromAlbum: { [weak self] in
-            self?.openPhotoLibrary()
-        })
-        present(source, animated: true)
+        JobsPhotoSourceSheet.present(from: self,
+                                     albumTitle: IMStrings.text("contactVerificationPhotoLibrary"),
+                                     cameraTitle: IMStrings.text("composerCamera"),
+                                     cancelTitle: IMStrings.text("cancel"),
+                                     cameraSubtitle: IMStrings.text("contactVerificationCaptureKinds"),
+                                     accessibilityIdentifierPrefix: "contact.request.media",
+                                     onAlbum: { [weak self] in self?.openPhotoLibrary() },
+                                     onCamera: { [weak self] in self?.openCamera() })
     }
 
     private func openCamera() {
@@ -424,10 +290,12 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             return
         }
         guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-            IMUI.alert(self, message: IMStrings.text("avatarCameraUnavailable"))
+            IMUI.alert(self,
+                       message: IMStrings.text("avatarCameraUnavailable"))
             return
         }
-        PermissionCenter.ensure(.camera, from: self) { [weak self] in
+        PermissionCenter.ensure(.camera,
+                                from: self) { [weak self] in
             guard let self, self.canEdit, self.viewIfLoaded?.window != nil,
                   self.presentedViewController == nil else {
                 return
@@ -435,7 +303,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             let supported = UIImagePickerController.availableMediaTypes(for: .camera) ?? []
             let types = [UTType.image.identifier, UTType.movie.identifier].filter(supported.contains)
             guard !types.isEmpty else {
-                IMUI.alert(self, message: IMStrings.text("avatarCameraUnavailable"))
+                IMUI.alert(self,
+                           message: IMStrings.text("avatarCameraUnavailable"))
                 return
             }
             let picker = UIImagePickerController.jobsMake { picker in
@@ -444,7 +313,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
                     .byVideoQuality(.typeMedium)
                     .byDelegate(self)
             }
-            self.present(picker, animated: true)
+            self.present(picker,
+                         animated: true)
         }
     }
 
@@ -456,10 +326,14 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             .bySelectionLimit(Self.mediaLimit - media.count)
             .bySelection(.ordered)
             .byPreferredAssetRepresentationMode(.compatible)
-        present(PHPickerViewController.make(configuration: configuration).byDelegate(self), animated: true)
+        present(PHPickerViewController.make(configuration: configuration).byDelegate(self),
+                animated: true)
     }
 
-    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+    func picker(
+        _ picker: PHPickerViewController,
+        didFinishPicking results: [PHPickerResult]
+    ) {
         picker.dismiss(animated: true)
         guard canEdit, !results.isEmpty else {
             return
@@ -478,7 +352,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
                 staged.forEach { $0.remove() }
                 return
             }
-            await self.accept(staged, failed: staged.count != providers.count)
+            await self.accept(staged,
+                              failed: staged.count != providers.count)
         }
     }
 
@@ -486,8 +361,10 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
         picker.dismiss(animated: true)
     }
 
-    func imagePickerController(_ picker: UIImagePickerController,
-                               didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+    func imagePickerController(
+        _ picker: UIImagePickerController,
+        didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+    ) {
         guard canEdit, media.count < Self.mediaLimit else {
             picker.dismiss(animated: true)
             return
@@ -500,7 +377,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             let file = await Task.detached(priority: .userInitiated) { () -> IMContactVerificationFile? in
                 if let movie {
                     let identifier = UTType(filenameExtension: movie.pathExtension)?.identifier ?? UTType.quickTimeMovie.identifier
-                    return try? IMContactVerificationFile.stage(from: movie, identifier: identifier)
+                    return try? IMContactVerificationFile.stage(from: movie,
+                                                                identifier: identifier)
                 }
                 guard let bytes = original?.jpegData(compressionQuality: 0.86) else {
                     return nil
@@ -509,7 +387,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
                 defer {
                     try? FileManager.default.removeItem(at: capture)
                 }
-                return try? Self.stageCapture(bytes, at: capture)
+                return try? Self.stageCapture(bytes,
+                                              at: capture)
             }.value
             // The camera's movie URL can disappear after dismissal.
             picker.dismiss(animated: true)
@@ -517,7 +396,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
                 file?.remove()
                 return
             }
-            await self.accept(file.map { [$0] } ?? [], failed: file == nil)
+            await self.accept(file.map { [$0] } ?? [],
+                              failed: file == nil)
         }
     }
 
@@ -530,52 +410,64 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
         return await withCheckedContinuation { continuation in
             // The Photos provider owns the source URL only until this callback returns.
             provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, _ in
-                let staged = url.flatMap { try? IMContactVerificationFile.stage(from: $0, identifier: identifier) }
+                let staged = url.flatMap { try? IMContactVerificationFile.stage(from: $0,
+                                                                                identifier: identifier) }
                 continuation.resume(returning: staged)
             }
         }
     }
 
-    private nonisolated static func stageCapture(_ bytes: Data, at url: URL) throws -> IMContactVerificationFile {
-        try bytes.write(to: url, options: [.atomic, .completeFileProtection])
-        return try IMContactVerificationFile.stage(from: url, identifier: UTType.jpeg.identifier)
+    private nonisolated static func stageCapture(
+        _ bytes: Data,
+        at url: URL
+    ) throws -> IMContactVerificationFile {
+        try bytes.write(to: url,
+                        options: [.atomic, .completeFileProtection])
+        return try IMContactVerificationFile.stage(from: url,
+                                                   identifier: UTType.jpeg.identifier)
     }
 
-    private func accept(_ files: [IMContactVerificationFile], failed: Bool) async {
+    private func accept(
+        _ files: [IMContactVerificationFile],
+        failed: Bool
+    ) async {
+        var selected: [IMContactRequestMediaItem] = []
         for file in files {
-            guard !closed, session.namespace == namespace, media.count < Self.mediaLimit else {
+            guard !closed, session.namespace == namespace, media.count + selected.count < Self.mediaLimit else {
                 file.remove()
                 continue
             }
             let item = await IMContactRequestMediaItem.make(file)
             if !closed && session.namespace == namespace {
-                media.append(item)
+                selected.append(item)
             } else {
                 file.remove()
             }
         }
         busy = false
-        guard !closed, session.namespace == namespace else {
-            clearStagedMedia()
+        guard canEdit else {
+            selected.forEach { $0.file.remove() }
+            if closed || session.namespace != namespace {
+                clearStagedMedia()
+            } else {
+                updateControls()
+            }
             return
         }
+        importing = selected
+        grid.byEditing(true)
+            .byAddingItems(selected.compactMap(\.gridPlaceholder))
+        importing.removeAll()
         updateControls()
         if failed {
-            IMUI.alert(self, message: IMStrings.text("contactVerificationMediaLimit"))
+            IMUI.alert(self,
+                       message: IMStrings.text("contactVerificationMediaLimit"))
         }
     }
 
     private func clearStagedMedia() {
         media.forEach { $0.file.remove() }
         media.removeAll()
-    }
-
-    private func removeMedia(id: String) {
-        guard canEdit, let index = media.firstIndex(where: { $0.file.id == id }) else {
-            return
-        }
-        media.remove(at: index).file.remove()
-        updateControls()
     }
 
     private func sendRequest() {
@@ -585,7 +477,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
         let text = editor.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let files = media.map(\.file)
         guard pending != nil || text.unicodeScalars.count <= 500 else {
-            IMUI.alert(self, message: IMStrings.text("contactVerificationHint"))
+            IMUI.alert(self,
+                       message: IMStrings.text("contactVerificationHint"))
             return
         }
         view.byEndEditing(true)
@@ -593,7 +486,7 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
         updateControls()
         let original = namespace
         let family = session.currentCredentialPair?.familyID
-        Task {
+        Task { [self] in
             defer {
                 self.busy = false
                 if self.closed || self.session.namespace != original || self.session.currentCredentialPair?.familyID != family {
@@ -603,11 +496,11 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
                 }
             }
             do {
-                try await self.contactService.perform(
-                    "request", userID: self.target["id"].text, verificationText: text.isEmpty ? nil : text,
-                    verificationFiles: files,
-                    profileCode: self.profileCode
-                ) { [weak self] uploading in
+                try await self.contactService.perform("request",
+                                                      userID: self.target["id"].text,
+                                                      verificationText: text.isEmpty ? nil : text,
+                                                      verificationFiles: files,
+                                                      profileCode: self.profileCode) { [weak self] uploading in
                     self?.updateUploadIndicator(uploading)
                 }
                 guard !self.closed, self.session.namespace == original,
@@ -622,7 +515,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
                     return
                 }
                 self.refreshPending()
-                IMUI.alert(self, message: IMProfileDiscoveryService.localizedFailure(error))
+                IMUI.alert(self,
+                           message: IMContactService.localizedSubmissionFailure(error))
             }
         }
     }
@@ -643,11 +537,12 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             return
         }
         if let transition = navigation.transitionCoordinator,
-           transition.animate(alongsideTransition: nil, completion: { [weak self] _ in
-               Task { @MainActor in
-                   self?.returnAfterSending(family: family)
-               }
-           }) {
+           transition.animate(alongsideTransition: nil,
+                              completion: { [weak self] _ in
+                                  Task { @MainActor in
+                                      self?.returnAfterSending(family: family)
+                                  }
+                              }) {
             return
         }
         guard navigation.topViewController === self else {
@@ -659,7 +554,8 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             guard let window, current.namespace == scope, current.currentCredentialPair?.familyID == family else {
                 return
             }
-            IMUI.showSuccessToast(IMStrings.text("contactVerificationSent"), in: window,
+            IMUI.showSuccessToast(IMStrings.text("contactVerificationSent"),
+                                  in: window,
                                   identifier: "contact.request.sent")
         }
         byIMPop()
@@ -667,11 +563,12 @@ final class IMContactRequestComposerVC: IMBaseVC, PHPickerViewControllerDelegate
             return
         }
         if let coordinator = navigation.transitionCoordinator,
-           coordinator.animate(alongsideTransition: nil, completion: { context in
-               if !context.isCancelled {
-                   showConfirmation()
-               }
-           }) {
+           coordinator.animate(alongsideTransition: nil,
+                               completion: { context in
+                                   if !context.isCancelled {
+                                       showConfirmation()
+                                   }
+                               }) {
             return
         }
         showConfirmation()

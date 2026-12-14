@@ -152,6 +152,9 @@ export class SyncEngine {
 
     } catch (error) {
       if (responsible && this.current()) {
+        if (error instanceof ApiFailure && error.status === 0 && error.code === 'TRANSPORT_UNKNOWN') {
+          throw error;
+        }
         const reason = error instanceof ApiFailure ? error.code : (error as Error).message;
         await this.ports.store.syncRestrict(this.identity, reason, ['SNAPSHOT_EXPIRED', 'SNAPSHOT_INVALIDATED', 'SYNC_SNAPSHOT_EXPIRED', 'SYNC_PERMISSION_CHANGED'].includes(reason));
       }

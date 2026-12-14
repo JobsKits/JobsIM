@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -376,25 +375,14 @@ func (a *App) clearRetainedMediaBytes(ctx context.Context, object, message, key,
 	if err = a.drainMigrations(ctx); err != nil {
 		return err
 	}
-	path := filepath.Join(a.Config.StateDir, "Media", key)
 	if err = a.mediaRetentionClockGuard(ctx); err != nil {
 		return err
 	}
-	info, err := os.Lstat(path)
-	if err == nil {
-		if !info.Mode().IsRegular() {
-			return fail(503, "MEDIA_STORAGE_INTEGRITY", "Cleanup refuses a nonregular private object")
-		}
-		if err = os.Remove(path); err != nil {
-			return err
-		}
-	} else if !os.IsNotExist(err) {
+	if err = clearMediaUploadPaths(a.Config.StateDir, key, true); err != nil {
 		return err
 	}
-	if err = syncAdmissionDirectory(filepath.Join(a.Config.StateDir, "Media")); err != nil {
-		return err
-	}
-	return nil
+	_, err = a.DB.Exec(ctx, `DELETE FROM media.chat_video_posters WHERE object_id=$1`, object)
+	return err
 }
 
 // Media can use its own database. Its irreversible file cleanup therefore has

@@ -1,0 +1,7 @@
+{
+  "module": {
+    "name": "jobs_media_source_sheet",
+    "type": "har",
+    "deviceTypes": ["phone", "tablet"]
+  }
+}

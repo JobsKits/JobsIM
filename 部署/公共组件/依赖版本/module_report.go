@@ -19,9 +19,13 @@ import (
 	"time"
 )
 
-const reportOutputLimit = 4 * 1024 * 1024
+const (
+	reportOutputLimit  = 4 * 1024 * 1024
+	defaultModuleProxy = "https://proxy.golang.org,direct"
+)
 
 var reportField = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~+/-]*$`)
+var errModuleReportTimeout = errors.New("依赖检查未完成：达到本次时限，已停止本次Go及其子进程")
 
 type sourceSnapshot struct {
 	path   string
@@ -144,10 +148,10 @@ func reportEnvironment() []string {
 	}
 	return append(result, "GOWORK=off", "GOTOOLCHAIN=local")
 }
-func executeModuleReport(ctx context.Context, sdk, module, modfile string) ([]byte, error) {
-	cmd := exec.Command(sdk, "list", "-m", "-u", "-json", "-mod=readonly", "-modfile="+modfile, "all")
-	cmd.Dir = module
-	cmd.Env = reportEnvironment()
+func captureModuleCommand(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	cmd.WaitDelay = time.Second
 	var output, stderr limitedReportBuffer
 	cmd.Stdout = &output
@@ -189,9 +193,45 @@ func executeModuleReport(ctx context.Context, sdk, module, modfile string) ([]by
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return nil, errors.New("依赖检查已中止：已停止本次Go及其子进程")
 		}
-		return nil, errors.New("依赖检查未完成：达到本次时限，已停止本次Go及其子进程")
+		return nil, errModuleReportTimeout
 	}
 	return output.Bytes(), nil
+}
+
+func executeModuleReport(ctx context.Context, sdk, module, modfile string, stderr io.Writer) ([]byte, error) {
+	env := reportEnvironment()
+	query := func(queryContext context.Context, direct bool) ([]byte, error) {
+		cmd := exec.Command(sdk, "list", "-m", "-u", "-json", "-mod=readonly", "-modfile="+modfile, "all")
+		cmd.Dir, cmd.Env = module, env
+		if direct {
+			// Go uses the last value for duplicate environment keys.
+			cmd.Env = append(cmd.Env, "GOPROXY=direct")
+		}
+		return captureModuleCommand(queryContext, cmd)
+	}
+	deadline, _ := ctx.Deadline()
+	budget := time.Until(deadline)
+	// Keep short checks and explicit module-source policies on their original route.
+	if budget < 4*time.Second {
+		return query(ctx, false)
+	}
+	probe := exec.Command(sdk, "env", "GOPROXY")
+	probe.Dir, probe.Env = module, env
+	probeContext, stopProbe := context.WithTimeout(ctx, time.Second)
+	proxy, err := captureModuleCommand(probeContext, probe)
+	stopProbe()
+	if err != nil || strings.TrimSpace(string(proxy)) != defaultModuleProxy {
+		return query(ctx, false)
+	}
+
+	proxyContext, stopProxy := context.WithTimeout(ctx, min(8*time.Second, budget/3))
+	output, err := query(proxyContext, false)
+	stopProxy()
+	if !errors.Is(err, errModuleReportTimeout) || ctx.Err() != nil {
+		return output, err
+	}
+	fmt.Fprintln(stderr, "默认 Go 模块代理响应超时，使用剩余时间直接查询上游。")
+	return query(ctx, true)
 }
 func formatModuleReport(raw []byte) (string, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -253,7 +293,7 @@ func runModuleReport(goBin, moduleDir, modfile string, seconds int, out, stderr 
 	defer stop()
 	ctx, cancel := context.WithTimeout(signalContext, time.Duration(seconds)*time.Second)
 	defer cancel()
-	raw, queryErr := executeModuleReport(ctx, sdk, module, temporary)
+	raw, queryErr := executeModuleReport(ctx, sdk, module, temporary, stderr)
 	for _, before := range snapshots {
 		if !unchanged(before) {
 			return fail("依赖检查未完成：源码mod/sum已变化，请核对；未自动恢复或提交", 2)

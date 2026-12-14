@@ -23,14 +23,6 @@
     },
     "podspecSHA256": "1a8bc33ed0243f9de9eaf12a1674dbc8c89524fce1e040b78df91a1b67d37df0"
   },
-  "AFNetworking": {
-    "version": "4.0.1",
-    "source": {
-      "git": "https://github.com/AFNetworking/AFNetworking.git",
-      "tag": "4.0.1"
-    },
-    "podspecSHA256": "b49101a83c962bcafaa3731174a6d509779e15cef7b33bd2af2fcb78bf346e7a"
-  },
   "SkeletonView": {
     "version": "1.30.4",
     "source": {
@@ -38,14 +30,6 @@
       "tag": "1.30.4"
     },
     "podspecSHA256": "d4050ae477e222458e90af147af9d7b3913711c6ec465cfb949f16704702f9f4"
-  },
-  "YTKNetwork": {
-    "version": "3.0.6",
-    "source": {
-      "git": "https://github.com/yuantiku/YTKNetwork.git",
-      "tag": "3.0.6"
-    },
-    "podspecSHA256": "cc1f059abe26552f91af02dfc33a33c8ac180a80eae72efc6321a6b0256695a9"
   },
   "RxSwift": {
     "version": "6.9.0",

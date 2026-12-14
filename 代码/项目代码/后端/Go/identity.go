@@ -80,6 +80,7 @@ func (a *App) identityRoutes(h func(string, func(http.ResponseWriter, *http.Requ
 	h("PATCH /api/me/username", a.changeOwnUsername)
 	a.groupIssuerRoutes(h, internal)
 	a.mfaRoutes(h, internal)
+	a.productionAdminSetupRoutes(h)
 	a.exportIdentityRoutes(h, internal)
 	a.adminIdentityRoutes(h)
 	a.sessionRefreshRoutes(h)
@@ -249,7 +250,7 @@ func (a *App) authorize(w http.ResponseWriter, r *http.Request) error {
 		}
 		sessionToken, kind = browser.Credentials.Token, "web"
 	}
-	e = a.DB.QueryRow(r.Context(), `SELECT u.id::text,u.username,u.display_name,u.admin,u.created_at,s.web_pending,s.created_at,s.device_id::text,s.access_expires_at FROM auth.sessions s JOIN auth.users u ON u.id=s.user_id JOIN auth.instance i ON i.singleton WHERE s.token_digest=$1 AND s.auth_kind=$5 AND s.family_id IS NOT NULL AND s.revoked_at IS NULL AND (s.export_pending_operation_id IS NULL OR ((s.export_pending_operation_id='logout:'||s.device_id::text OR s.export_pending_operation_id='revoke-device:'||s.user_id::text||':'||s.device_id::text) AND (($3='GET' AND $4='/api/auth/csrf') OR ($3='POST' AND $4='/api/auth/logout' AND s.export_pending_operation_id='logout:'||s.device_id::text) OR ($3='DELETE' AND $4='/api/auth/sessions/'||s.device_id::text AND s.export_pending_operation_id='revoke-device:'||s.user_id::text||':'||s.device_id::text)))) AND s.expires_at>now() AND s.generation=u.credential_generation AND u.state='active' AND u.recovery_state='normal' AND u.deletion_state='none' AND u.pending_operation_id IS NULL AND s.security_version=u.security_version AND s.restore_epoch=$2 AND s.source_context_id='personal' AND s.source_generation=i.personal_source_generation`, tokenDigest(sessionToken), epoch, q.Method, q.Path, kind).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Admin, &registered, &pending, &created, &u.DeviceID, &accessExpires)
+	e = a.DB.QueryRow(r.Context(), `SELECT u.id::text,u.username,u.display_name,u.admin,u.created_at,s.web_pending,s.created_at,s.device_id::text,s.access_expires_at FROM auth.sessions s JOIN auth.users u ON u.id=s.user_id JOIN auth.instance i ON i.singleton WHERE s.token_digest=$1 AND s.auth_kind=$5 AND s.family_id IS NOT NULL AND s.revoked_at IS NULL AND (s.export_pending_operation_id IS NULL OR ((s.export_pending_operation_id='logout:'||s.device_id::text OR s.export_pending_operation_id='revoke-device:'||s.user_id::text||':'||s.device_id::text) AND (($3='GET' AND $4='/api/auth/csrf') OR ($3='POST' AND $4='/api/auth/logout' AND s.export_pending_operation_id='logout:'||s.device_id::text) OR ($3='DELETE' AND $4='/api/auth/sessions/'||s.device_id::text AND s.export_pending_operation_id='revoke-device:'||s.user_id::text||':'||s.device_id::text)))) AND s.expires_at>now() AND s.generation=u.credential_generation AND u.state='active' AND u.recovery_state='normal' AND u.deletion_state='none' AND u.pending_operation_id IS NULL AND s.security_version=u.security_version AND s.restore_epoch=$2 AND s.source_context_id='personal' AND s.source_generation=i.personal_source_generation AND (NOT s.debug_admin_auth OR ($6 AND u.admin))`, tokenDigest(sessionToken), epoch, q.Method, q.Path, kind, !a.Config.adminTOTPRequired()).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Admin, &registered, &pending, &created, &u.DeviceID, &accessExpires)
 	if e != nil {
 		if e == pgx.ErrNoRows {
 			return fail(401, "UNAUTHORIZED", "Sign in again")
@@ -266,7 +267,7 @@ func (a *App) authorize(w http.ResponseWriter, r *http.Request) error {
 		if !bytes.Equal([]byte(q.CSRF), []byte(a.csrf(q.Token))) {
 			return fail(403, "CSRF_REQUIRED", "Invalid CSRF proof")
 		}
-		if q.Origin == "" || q.Origin != a.Config.PublicURL {
+		if q.Origin == "" || q.Origin != deploymentAdminOrigin(a.Config.PublicURL) {
 			return fail(403, "ORIGIN_REJECTED", "Cross-origin request rejected")
 		}
 	}
@@ -311,8 +312,13 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 	}
 	// The local test profile must also be able to verify accounts it registered.
 	password, passwordValidation := normalizePasswordWithMinimum(q.Password, a.Config.registrationPasswordMinimum())
-	if passwordValidation != nil && !fieldFeedback {
+	// Existing managed bootstrap passwords remain usable with the current mode’s TOTP policy.
+	deploymentPassword := !register && deploymentAdminPasswordPattern.MatchString(q.Password)
+	if passwordValidation != nil && !fieldFeedback && !deploymentPassword {
 		return passwordValidation
+	}
+	if deploymentPassword {
+		password = q.Password
 	}
 	if len(q.RequestID) < 8 || len(q.RequestID) > 128 || len(q.DeviceName) > 100 {
 		return fail(400, "INVALID_REQUEST_ID", "A stable requestId of 8–128 bytes is required")
@@ -323,6 +329,13 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 	}
 	if e = a.rate(r.Context(), "user:"+strings.ToLower(name), 5); e != nil {
 		return e
+	}
+	q.Password = password
+	if !register {
+		password, e = a.debugDeploymentAdminLoginPassword(r.Context(), r, name, password)
+		if e != nil {
+			return e
+		}
 	}
 	purpose := "login"
 	if reauthenticate {
@@ -337,7 +350,6 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 		}
 		purpose = "registration"
 	}
-	q.Password = password
 	q.Username = name
 	b, _ := json.Marshal(struct {
 		Request registerRequest `json:"request"`
@@ -372,7 +384,7 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 			}
 		}
 		var validDelivery bool
-		if e = a.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM auth.sessions s JOIN auth.users u ON u.id=s.user_id JOIN auth.instance i ON i.singleton WHERE s.token_digest=$1 AND s.refresh_digest=$5 AND s.refresh_generation=$6::bigint AND s.family_id=$7 AND s.user_id=$2 AND s.device_id=$3 AND s.restore_epoch=$4 AND s.generation=u.credential_generation AND s.security_version=u.security_version AND s.source_generation=i.personal_source_generation AND s.source_context_id='personal' AND s.revoked_at IS NULL AND s.access_expires_at>now() AND s.expires_at>now() AND s.export_pending_operation_id IS NULL AND u.state='active' AND u.recovery_state='normal' AND u.deletion_state='none' AND u.pending_operation_id IS NULL)`, tokenDigest(original.Result.Token), priorUser, priorDevice, epoch, tokenDigest(original.Result.RefreshToken), original.Result.RefreshGeneration, original.Result.FamilyID).Scan(&validDelivery); e != nil {
+		if e = a.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM auth.sessions s JOIN auth.users u ON u.id=s.user_id JOIN auth.instance i ON i.singleton WHERE s.token_digest=$1 AND s.refresh_digest=$5 AND s.refresh_generation=$6::bigint AND s.family_id=$7 AND s.user_id=$2 AND s.device_id=$3 AND s.restore_epoch=$4 AND s.generation=u.credential_generation AND s.security_version=u.security_version AND s.source_generation=i.personal_source_generation AND s.source_context_id='personal' AND s.revoked_at IS NULL AND s.access_expires_at>now() AND s.expires_at>now() AND s.export_pending_operation_id IS NULL AND u.state='active' AND u.recovery_state='normal' AND u.deletion_state='none' AND u.pending_operation_id IS NULL AND (NOT s.debug_admin_auth OR ($8 AND u.admin)))`, tokenDigest(original.Result.Token), priorUser, priorDevice, epoch, tokenDigest(original.Result.RefreshToken), original.Result.RefreshGeneration, original.Result.FamilyID, !a.Config.adminTOTPRequired()).Scan(&validDelivery); e != nil {
 			return e
 		}
 		if !validDelivery {
@@ -405,7 +417,11 @@ CASE WHEN state='active' AND recovery_state='normal' AND deletion_state='none' A
 credential_generation FROM auth.users WHERE username=$1`, name).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Admin, &loginHash, &generation)
 		eligible := e == nil && loginHash != nil
 		hash = loginDummyHash
-		if eligible && passwordValidation == nil {
+		validPolicy := passwordValidation == nil
+		if eligible && u.Admin && strings.HasPrefix(*loginHash, deploymentAdminPasswordHashPrefix+"$") {
+			validPolicy = deploymentPassword
+		}
+		if eligible && validPolicy {
 			hash = *loginHash
 		}
 		verified := verifyPassword(hash, password)
@@ -415,14 +431,14 @@ credential_generation FROM auth.users WHERE username=$1`, name).Scan(&u.ID, &u.U
 			}
 			return fail(401, "INVALID_CREDENTIALS", "Invalid credentials")
 		}
-		if passwordValidation != nil || !verified {
+		if !validPolicy || !verified {
 			if fieldFeedback {
 				return fail(401, "INCORRECT_PASSWORD", "Incorrect password")
 			}
 			return fail(401, "INVALID_CREDENTIALS", "Invalid credentials")
 		}
 		if u.Admin {
-			if e = a.consumeMFA(r.Context(), u.ID, q.OTP); e != nil {
+			if e = a.verifyAdministratorTOTP(r.Context(), u.ID, q.OTP); e != nil {
 				return e
 			}
 		}
@@ -451,11 +467,12 @@ credential_generation FROM auth.users WHERE username=$1`, name).Scan(&u.ID, &u.U
 	}
 	var security, lockedGeneration int64
 	var lockedHash, state, recovery, deletion string
+	var lockedAdmin bool
 	var pending *string
-	if e = tx.QueryRow(r.Context(), `SELECT security_version,credential_generation,password_hash,state,recovery_state,deletion_state,pending_operation_id FROM auth.users WHERE id=$1 FOR UPDATE`, u.ID).Scan(&security, &lockedGeneration, &lockedHash, &state, &recovery, &deletion, &pending); e != nil {
+	if e = tx.QueryRow(r.Context(), `SELECT security_version,credential_generation,password_hash,state,recovery_state,deletion_state,pending_operation_id,admin FROM auth.users WHERE id=$1 FOR UPDATE`, u.ID).Scan(&security, &lockedGeneration, &lockedHash, &state, &recovery, &deletion, &pending, &lockedAdmin); e != nil {
 		return e
 	}
-	if lockedGeneration != generation || lockedHash != hash || pending != nil || recovery != "normal" || deletion != "none" || (!register && state != "active") {
+	if lockedGeneration != generation || lockedHash != hash || lockedAdmin != u.Admin || pending != nil || recovery != "normal" || deletion != "none" || (!register && state != "active") {
 		return fail(401, "INVALID_CREDENTIALS", "Credentials changed during authentication")
 	}
 	var retired bool
@@ -1108,13 +1125,14 @@ func (a *App) anonymousAuthOrigin(r *http.Request) error {
 		return fail(415, "JSON_REQUIRED", "Authentication requires application/json")
 	}
 	origin := r.Header.Get("Origin")
-	if origin != "" && origin != a.Config.PublicURL {
+	expected := deploymentAdminOrigin(a.Config.PublicURL)
+	if origin != "" && origin != expected {
 		return fail(403, "ORIGIN_REJECTED", "Cross-origin authentication rejected")
 	}
 	if origin != "" && r.Header.Get("X-JobsIM-Client") != "web" {
 		return fail(403, "BROWSER_CLIENT_REQUIRED", "Browser authentication must use the sealed BFF flow")
 	}
-	if r.Header.Get("X-JobsIM-Client") == "web" && origin != a.Config.PublicURL {
+	if r.Header.Get("X-JobsIM-Client") == "web" && (origin == "" || origin != expected) {
 		return fail(403, "ORIGIN_REQUIRED", "Web authentication requires the same Origin")
 	}
 	return nil

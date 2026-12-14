@@ -5,13 +5,12 @@
 //  Created by Jobs on 2026年11月17日，星期二.
 //
 
-import Foundation
-import JobsIMCore
-import JobsIMStorage
-import JobsIMTransport
 import XCTest
-
-@testable import JobsIM
+import Foundation
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
+import JobsIMStorage     // 即时通讯本地存储
+import JobsIMTransport   // 即时通讯请求与实例信任
 
 @MainActor
 final class IMMigrationServiceTests: XCTestCase {
@@ -206,7 +205,8 @@ final class IMMigrationServiceTests: XCTestCase {
     func testSourceFreezesVersionAndDropsMutableDisplayAndAdmissionFields() async throws {
         let session = try fixture()
         let peer = try proof(device: "77777777-7777-4777-8777-777777777777", physical: UUID().uuidString.lowercased())
-        var source = message().setting("forwardAdmission", .string("FORBIDDEN_ADMISSION"))
+        let source = IMTestValue(message().setting("forwardAdmission",
+                                                   .string("FORBIDDEN_ADMISSION")))
         var creates: [IMJSON] = []
         let service = try IMMigrationService(session: session, request: { [self] path, _, body, _, _ in
             if path == "sync/migration-results" {
@@ -216,7 +216,7 @@ final class IMMigrationServiceTests: XCTestCase {
                 return capability()
             }
             if path == "messages/" + messageID {
-                return source
+                return source.value
             }
             creates.append(.object(body))
             throw IMAPIError(status: 503, code: "FIXTURE_DELIVERY_LOST", message: "fixture")
@@ -231,7 +231,8 @@ final class IMMigrationServiceTests: XCTestCase {
         for field in ["forwardAdmission", "replyAdmission", "updatedAt", "favorite", "reactions", "clientMsgId"] {
             XCTAssertEqual(body[field], .null)
         }
-        source = source.setting("contentVersion", .string("9007199254740994"))
+        source.value = source.value.setting("contentVersion",
+                                            .string("9007199254740994"))
         do {
             _ = try await service.create(row["id"].text, pairingProof: peer["pairingProof"].text, password: "fixture password", otp: "")
         } catch {}

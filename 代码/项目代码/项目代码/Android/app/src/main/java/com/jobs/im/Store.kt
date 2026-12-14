@@ -132,8 +132,47 @@ data class NativeScope(
     val reason: String,
 )
 
+data class TabUnreadAfterDismissal(val conversationId: String, val incoming: Int, val dismissed: Int?) {
+    fun remaining(unread: Int): Int {
+        val increase = dismissed?.let { unread - it } ?: 0
+        return maxOf(incoming, increase).coerceIn(0, unread)
+    }
+}
+
 @Dao
 abstract class Messages {
+    // This local presentation cursor is independent of message read receipts.
+    @Query("""SELECT substr(mark.`key`, length(:namespace) + length('|tab-unread|') + 1) AS conversationId,
+            COUNT(m.id) AS incoming, CAST(json_extract(mark.payload, '$.count') AS INTEGER) AS dismissed
+        FROM sync_records mark LEFT JOIN messages m ON m.namespace = :namespace
+            AND mark.`key` = :namespace || '|tab-unread|' || m.conversationId
+            AND m.senderId != :user AND m.state = 'received' AND m.retracted = 0 AND m.contentUnavailable = 0
+            AND (m.createdAt > json_extract(mark.payload, '$.at') OR
+                (m.createdAt = json_extract(mark.payload, '$.at') AND NOT EXISTS (
+                    SELECT 1 FROM json_each(mark.payload, '$.ids') known WHERE known.value = m.id)))
+        WHERE mark.namespace = :namespace || '|tab' AND mark.kind = 'tab-unread'
+        GROUP BY mark.`key`""")
+    abstract fun tabUnreadAfterDismissal(namespace: String, user: String):
+        kotlinx.coroutines.flow.Flow<List<TabUnreadAfterDismissal>>
+
+    @Query("""INSERT OR REPLACE INTO sync_records (`key`, namespace, kind, payload)
+        SELECT :namespace || '|tab-unread|' || :conversation, :namespace || '|tab', 'tab-unread',
+               json_object('at', COALESCE(MAX(createdAt), 0), 'ids', json_group_array(id), 'count', :unread)
+        FROM messages WHERE namespace = :namespace AND conversationId = :conversation
+          AND senderId != :user AND state = 'received'
+          AND createdAt = (SELECT MAX(createdAt) FROM messages
+              WHERE namespace = :namespace AND conversationId = :conversation
+                AND senderId != :user AND state = 'received')""")
+    abstract suspend fun dismissConversationTabUnread(namespace: String, conversation: String, user: String, unread: Int)
+
+    @Query("UPDATE operations SET payload = :payload WHERE namespace = :namespace AND purpose = 'avatar' AND requestId = :id")
+    abstract suspend fun markAvatarCancellation(namespace: String, id: String, payload: String)
+
+    @Transaction
+    open suspend fun dismissMessageTabUnread(namespace: String, counts: Map<String, Int>, user: String) {
+        counts.forEach { (id, count) -> dismissConversationTabUnread(namespace, id, user, count) }
+    }
+
     @Query("SELECT * FROM messages WHERE namespace=:namespace AND id>:after AND state NOT IN('pending','frozen') AND retracted=0 AND forwarded=0 AND contentUnavailable=0 AND contentVersion!='' ORDER BY id LIMIT :limit")
     abstract suspend fun receiptCandidates(namespace:String,after:String,limit:Int):List<MessageRow>
     @Query("SELECT namespace FROM messages WHERE substr(namespace,1,length(:prefix))=:prefix UNION SELECT namespace FROM conversation_state WHERE substr(namespace,1,length(:prefix))=:prefix UNION SELECT namespace FROM operations WHERE substr(namespace,1,length(:prefix))=:prefix UNION SELECT namespace FROM sync_records WHERE substr(namespace,1,length(:prefix))=:prefix UNION SELECT namespace FROM native_scopes WHERE substr(namespace,1,length(:prefix))=:prefix")

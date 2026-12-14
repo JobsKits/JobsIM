@@ -1,0 +1,23 @@
+{
+  "name": "jobsim-website",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0",
+    "topojson-client": "3.1.0",
+    "world-atlas": "2.0.2"
+  },
+  "devDependencies": {
+    "cheerio": "1.1.2",
+    "esbuild": "0.25.12",
+    "lucide": "0.468.0",
+    "playwright-core": "1.56.1"
+  }
+}

@@ -5,12 +5,12 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import Foundation
-import Network
 import UIKit
-
-import JobsIMCore
-import JobsIMTransport
+import Network
+import Foundation
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsByUIKit      // UIKit 控件与配置封装
+import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMSyncCoordinator {
@@ -123,9 +123,8 @@ final class IMSyncCoordinator {
                 var minimumDelay = 0.0
                 attempt = connectionAttempt
                 do {
-                    let (api, token) = try await session.authorized(
-                        requiredFeature: "authoritative_sync", synchronizationFamily: current.family
-                    ) {
+                    let (api, token) = try await session.authorized(requiredFeature: "authoritative_sync",
+                                                                    synchronizationFamily: current.family) {
                         api, token in
                         return (api, token)
                     }
@@ -136,22 +135,24 @@ final class IMSyncCoordinator {
                         throw IMSession.SessionError.noInstance
                     }
                     socketStoreGeneration = store
-                    try await api.listenForSyncHints(token: token, didConnect: {
-                        guard self.isCurrent(lifecycle), self.attempt == connectionAttempt,
-                            self.storeGeneration(for: current) == store else {
-                            return
-                        }
-                        self.opened = true
-                        self.consecutiveFailures = 0
-                        self.setConnectionStatus(.connected)
-                        self.requestPull(lifecycle)
-                    }, didWake: {
-                        guard self.isCurrent(lifecycle), self.attempt == connectionAttempt,
-                            self.storeGeneration(for: current) == store else {
-                            return
-                        }
-                        self.requestPull(lifecycle)
-                    })
+                    try await api.listenForSyncHints(token: token,
+                                                     didConnect: {
+                                                         guard self.isCurrent(lifecycle), self.attempt == connectionAttempt,
+                                                             self.storeGeneration(for: current) == store else {
+                                                             return
+                                                         }
+                                                         self.opened = true
+                                                         self.consecutiveFailures = 0
+                                                         self.setConnectionStatus(.connected)
+                                                         self.requestPull(lifecycle)
+                                                     },
+                                                     didWake: {
+                                                         guard self.isCurrent(lifecycle), self.attempt == connectionAttempt,
+                                                             self.storeGeneration(for: current) == store else {
+                                                             return
+                                                         }
+                                                         self.requestPull(lifecycle)
+                                                     })
                 } catch {
                     guard isCurrent(lifecycle), attempt == connectionAttempt else {
                         return
@@ -185,11 +186,13 @@ final class IMSyncCoordinator {
                 socketStoreGeneration = nil
                 opened = false
                 do {
-                    try await Task.sleep(for: .seconds(max(minimumDelay, Double.random(in: 0...delay))))
+                    try await Task.sleep(for: .seconds(max(minimumDelay,
+                                                           Double.random(in: 0...delay))))
                 } catch {
                     return
                 }
-                delay = min(delay * 2, 30)
+                delay = min(delay * 2,
+                            30)
             }
         }
     }
@@ -242,7 +245,8 @@ final class IMSyncCoordinator {
             return
         }
         connectionStatus = status
-        NotificationCenter.default.post(name: Self.connectionStatusDidChange, object: self)
+        NSObject.post(Self.connectionStatusDidChange.rawValue,
+                      object: self)
     }
 
     private func beginRetryWindow(_ lifecycle: UUID) {
@@ -252,7 +256,8 @@ final class IMSyncCoordinator {
         setConnectionStatus(.connecting)
         retryDeadline = Task {
             do {
-                try await Task.sleep(for: .seconds(12), tolerance: .zero)
+                try await Task.sleep(for: .seconds(12),
+                                     tolerance: .zero)
             } catch {
                 return
             }
@@ -289,7 +294,9 @@ final class IMSyncCoordinator {
         else {
             return nil
         }
-        return Binding(namespace: pair.namespace, family: pair.familyID, api: ObjectIdentifier(api))
+        return Binding(namespace: pair.namespace,
+                       family: pair.familyID,
+                       api: ObjectIdentifier(api))
     }
 
     private func isCurrent(_ lifecycle: UUID) -> Bool {
@@ -321,6 +328,7 @@ final class IMSyncCoordinator {
         pull = Task {
             while pending, isCurrent(lifecycle) {
                 pending = false
+                async let inbox = IMSession.shared.contactRequestsSnapshot()
                 let synchronized = await IMSession.shared.synchronizeAuthoritatively()
                 guard isCurrent(lifecycle) else {
                     return
@@ -329,13 +337,15 @@ final class IMSyncCoordinator {
                     consecutiveFailures = 0
                     setConnectionStatus(.connected)
                 } else {
-                    consecutiveFailures = min(consecutiveFailures + 1, 3)
+                    consecutiveFailures = min(consecutiveFailures + 1,
+                                              3)
                     if consecutiveFailures == 3 {
                         setConnectionStatus(.failed)
                     } else if connectionStatus == .connected {
                         beginRetryWindow(lifecycle)
                     }
                 }
+                _ = await inbox
                 // Coalesce bursts even when the authoritative server is replying immediately.
                 try? await Task.sleep(for: .milliseconds(250))
             }

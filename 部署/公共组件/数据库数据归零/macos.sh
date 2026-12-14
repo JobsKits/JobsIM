@@ -22,20 +22,8 @@ jobsim_reset_desktop() {
 # 只定位归零所需的已安装工具。
 find_database_reset_tools() {
     [[ "$(uname -s)" == Darwin ]] || return 2
-    PG_BIN="${JOBS_IM_PG_BIN:-}"
-    local candidate
-    if [[ -z "$PG_BIN" ]]; then
-        for candidate in "$HOME"/Library/Caches/JobsIM/Toolchains/PostgresApp-*/Postgres.app/Contents/Versions/18/bin(N) "$HOME/Library/Application Support/JobsIM"/Toolchains/PostgresApp-*/Postgres.app/Contents/Versions/18/bin(N); do
-            PG_BIN="$candidate"
-        done
-        if [[ -z "$PG_BIN" ]]; then
-            local pg="$(command -v pg_ctl || true)"
-            [[ -z "$pg" ]] || PG_BIN="${pg:h}"
-        fi
-    fi
+    source "$REPO/部署/公共组件/依赖版本/postgres.sh" || return $?
+    jobsim_find_pg_tools pg_ctl pg_controldata psql pg_dump pg_restore || return $?
     OPENSSL="${JOBS_IM_OPENSSL:-$(command -v openssl || true)}"
-    for candidate in pg_ctl pg_controldata psql pg_dump pg_restore; do
-        [[ -x "$PG_BIN/$candidate" ]] || { print -u2 "缺原生PG工具：$candidate"; return 2; }
-    done
     [[ -x "$OPENSSL" ]] && command -v lsof >/dev/null
 }

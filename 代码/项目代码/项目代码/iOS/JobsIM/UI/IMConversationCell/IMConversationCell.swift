@@ -6,13 +6,11 @@
 //
 
 import UIKit
-
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-
-import SnapKit
+import SnapKit               // 自动布局约束
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMConversationCell: UITableViewCell {
@@ -32,10 +30,14 @@ final class IMConversationCell: UITableViewCell {
             self?.contactAvatarAction?()
         }
     private lazy var contactAvatarShade = UIView.jobsMake { shade in
-        shade.byBackgroundColor(.black).byCornerRadius(usesMessageLayout ? 24 : 27).byAlpha(0.42)
-            .byUserInteractionEnabled(false).byHidden(true)
+        shade.byBackgroundColor(.black)
+            .byCornerRadius(usesMessageLayout ? 24 : 27)
+            .byAlpha(0.42)
+            .byUserInteractionEnabled(false)
+            .byHidden(true)
     }
-    private lazy var contactPresence = IMUI.label("", style: .caption2)
+    private lazy var contactPresence = IMUI.label("",
+                                                  style: .caption2)
         .byTextAlignment(.center)
         .byNumberOfLines(1)
         .byAdjustsFontSizeToFitWidth(true)
@@ -50,15 +52,19 @@ final class IMConversationCell: UITableViewCell {
             .byHidden(true)
             .byAccessibilityIdentifier("contacts.separator")
     }
-    private lazy var name = IMUI.label("", style: .headline)
-    private lazy var summary = IMUI.label("", style: .subheadline, color: IMUI.secondary)
-    private lazy var meta = IMUI.label("", style: .caption1, color: IMUI.secondary)
+    private lazy var name = IMUI.label("",
+                                       style: .headline)
+    private lazy var summary = IMUI.label("",
+                                          style: .subheadline,
+                                          color: IMUI.secondary)
+    private lazy var meta = IMUI.label("",
+                                       style: .caption1,
+                                       color: IMUI.secondary)
     private lazy var badge = usesMessageLayout ? IMUnreadCountBadge() : IMUnreadCountBadge(fill: IMUI.greenFill)
     private var contactAvatarLeading: Constraint?
     private var contactMetaTrailing: Constraint?
     private lazy var folderIcon = UIImageView.jobsMake { view in
-        view
-            .byImage("archivebox.fill".sysImg(pointSize: 20))
+        view.byImage("archivebox.fill".sysImg(pointSize: 20))
             .byTintColor(IMUI.green)
             .byContentMode(.center)
             .byBackgroundColor(IMUI.selection)
@@ -66,8 +72,7 @@ final class IMConversationCell: UITableViewCell {
             .byHidden(true)
     }
     private lazy var pinIcon = UIImageView.jobsMake { view in
-        view
-            .byImage("pin.fill".sysImg(pointSize: 12))
+        view.byImage("pin.fill".sysImg(pointSize: 12))
             .byTintColor(IMUI.green)
             .byContentMode(.center)
             .byHidden(true)
@@ -76,8 +81,12 @@ final class IMConversationCell: UITableViewCell {
         return reuseIdentifier == Self.messageListReuseIdentifier
     }
 
-    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
-        super.init(style: style, reuseIdentifier: reuseIdentifier)
+    override init(
+        style: UITableViewCell.CellStyle,
+        reuseIdentifier: String?
+    ) {
+        super.init(style: style,
+                   reuseIdentifier: reuseIdentifier)
         if usesMessageLayout {
             assembleMessageRow()
         } else {
@@ -86,9 +95,9 @@ final class IMConversationCell: UITableViewCell {
     }
 
     private func assembleMessageRow() {
-        byIMThemeBackground(normal: IMUI.conversationCanvas, selected: IMUI.selection)
-        avatar
-            .byBackgroundColor(IMUI.panel)
+        byIMThemeBackground(normal: IMUI.conversationCanvas,
+                            selected: IMUI.selection)
+        avatar.byBackgroundColor(IMUI.panel)
             .byAddTo(contentView) { make in
                 make.leading.equalToSuperview().inset(12)
                 make.centerY.equalToSuperview()
@@ -99,14 +108,13 @@ final class IMConversationCell: UITableViewCell {
             make.edges.equalTo(self.avatar)
         }
         assemblePresenceOverlay()
-        meta
-            .byNumberOfLines(1)
+        meta.byNumberOfLines(1)
             .byAddTo(contentView) { make in
                 make.trailing.equalToSuperview().inset(16)
             }
-        meta.setContentCompressionResistancePriority(.required, for: .horizontal)
-        name
-            .byNumberOfLines(1)
+        meta.setContentCompressionResistancePriority(.required,
+                                                     for: .horizontal)
+        name.byNumberOfLines(1)
             .byLineBreakMode(.byTruncatingTail)
             .byAddTo(contentView) { make in
                 make.leading.equalTo(self.avatar.snp.trailing).offset(12)
@@ -114,10 +122,10 @@ final class IMConversationCell: UITableViewCell {
                 make.top.equalToSuperview().inset(12)
                 make.firstBaseline.equalTo(self.meta.snp.firstBaseline)
             }
-        let previewText = summary.byNumberOfLines(1).byLineBreakMode(.byTruncatingTail)
+        let previewText = summary.byNumberOfLines(1)
+            .byLineBreakMode(.byTruncatingTail)
         let preview = UIStackView.jobsMake { stack in
-            stack
-                .byAlignment(.center)
+            stack.byAlignment(.center)
                 .bySpacing(8)
                 .byAddArrangedSubviews([previewText, pinIcon])
         }
@@ -134,21 +142,17 @@ final class IMConversationCell: UITableViewCell {
             make.top.equalTo(self.name.snp.bottom).offset(4)
             make.bottom.lessThanOrEqualToSuperview().inset(12)
         }
-        UIView.jobsMake { line in
-            line
-                .byBackgroundColor(IMUI.separator)
-                .byAddTo(contentView) { make in
-                    make.leading.equalTo(self.name)
-                    make.trailing.bottom.equalToSuperview()
-                    make.height.equalTo(0.5)
-                }
-        }
+        UIView().byBackgroundColor(IMUI.separator)
+            .byAddTo(contentView) { make in
+                make.leading.equalTo(self.name)
+                make.trailing.bottom.equalToSuperview()
+                make.height.equalTo(0.5)
+            }
     }
 
     private func assembleDefaultRow() {
         byBackgroundColor(IMUI.background)
-        avatar
-            .byBackgroundColor(IMUI.panel)
+        avatar.byBackgroundColor(IMUI.panel)
             .byClipsToBounds(true)
             .byAddTo(contentView) { [unowned self] make in
                 contactAvatarLeading = make.leading.equalToSuperview().offset(24).constraint
@@ -166,8 +170,7 @@ final class IMConversationCell: UITableViewCell {
             make.trailing.lessThanOrEqualTo(meta.snp.leading).offset(-12)
             make.top.equalToSuperview().inset(15)
         }
-        summary
-            .byNumberOfLines(1)
+        summary.byNumberOfLines(1)
             .byAddTo(contentView) { [unowned self] make in
                 make.leading.equalTo(name)
                 make.trailing.lessThanOrEqualTo(self.meta.snp.trailing)
@@ -198,7 +201,10 @@ final class IMConversationCell: UITableViewCell {
         }
     }
 
-    func setContactInsets(leading: CGFloat, trailing: CGFloat) {
+    func setContactInsets(
+        leading: CGFloat,
+        trailing: CGFloat
+    ) {
         contactAvatarLeading?.update(offset: leading)
         contactMetaTrailing?.update(offset: -trailing)
     }
@@ -210,10 +216,14 @@ final class IMConversationCell: UITableViewCell {
         contactSeparator.byHidden(!visible)
     }
 
-    func setContactPresence(_ online: Bool?, isCurrentUser: Bool = false) {
+    func setContactPresence(
+        _ online: Bool?,
+        isCurrentUser: Bool = false
+    ) {
         let title = isCurrentUser ? IMStrings.text("contactsCurrentUser") : online.map(IMPresence.title)
         contactAvatarShade.byHidden(isCurrentUser || online != false)
-        contactPresence.byText(title ?? "").byHidden(title == nil)
+        contactPresence.byText(title ?? "")
+            .byHidden(title == nil)
         if isCurrentUser {
             contactPresence.byTextColor(IMUI.green)
         } else if let online {
@@ -232,7 +242,7 @@ final class IMConversationCell: UITableViewCell {
             }
         }
         contactAvatarButton.isEnabled = true
-        accessibilityCustomActions = [
+        byAccessibilityCustomActions([
             UIAccessibilityCustomAction(name: IMStrings.text("avatar")) { [weak self] _ in
                 guard let action = self?.contactAvatarAction else {
                     return false
@@ -240,7 +250,7 @@ final class IMConversationCell: UITableViewCell {
                 action()
                 return true
             }
-        ]
+        ])
     }
 
     override func prepareForReuse() {
@@ -250,7 +260,7 @@ final class IMConversationCell: UITableViewCell {
         if contactAvatarAction != nil {
             contactAvatarAction = nil
             contactAvatarButton.isEnabled = false
-            accessibilityCustomActions = nil
+            byAccessibilityCustomActions(nil)
             avatar.isAccessibilityElement = true
         }
     }
@@ -259,12 +269,22 @@ final class IMConversationCell: UITableViewCell {
         fatalError("init(coder:) is unavailable")
     }
 
-    func configure(_ item: IMJSON, avatarProfile: IMJSON? = nil, contactSignature: Bool = false,
-                   draft: String = "", matching query: String = "", showsContactInitial: Bool = false) {
+    func configure(
+        _ item: IMJSON,
+        avatarProfile: IMJSON? = nil,
+        contactSignature: Bool = false,
+        draft: String = "",
+        matching query: String = "",
+        showsContactInitial: Bool = false
+    ) {
         accessibilityIdentifier = "conversation." + item["id"].text
-        let title = item.firstText("title", "displayName", "username", "text")
+        let title = item.firstText("title",
+                                   "displayName",
+                                   "username",
+                                   "text")
         name.byText(title)
-        if let highlighted = IMUI.highlight(title, query: query) {
+        if let highlighted = IMUI.highlight(title,
+                                            query: query) {
             name.byAttributedString(highlighted)
         }
         let id = item["id"].text
@@ -279,7 +299,8 @@ final class IMConversationCell: UITableViewCell {
             pinIcon.byHidden(!isPinned)
         }
         if !isFolder {
-            avatar.show(avatarProfile ?? item, showsContactInitial: showsContactInitial)
+            avatar.show(avatarProfile ?? item,
+                        showsContactInitial: showsContactInitial)
         }
         let preview =
             item["lastMessage"].text.isEmpty ? item["lastMessage"]["text"].text : item["lastMessage"].text
@@ -289,7 +310,8 @@ final class IMConversationCell: UITableViewCell {
             if usesMessageLayout {
                 subtitle = item["kind"].text == "self" ? avatarProfile?["signature"].text ?? "" : ""
             } else {
-                subtitle = item.firstText("username", "text")
+                subtitle = item.firstText("username",
+                                          "text")
             }
         }
         if usesMessageLayout, item["lastMessageContactCard"] == .bool(true), !preview.isEmpty {
@@ -309,14 +331,19 @@ final class IMConversationCell: UITableViewCell {
         if showsMention {
             let prefix = "[" + IMStrings.text("conversationListMentionPrefix") + "]"
             let text = subtitle.isEmpty ? prefix : prefix + " " + subtitle
-            let preview = NSMutableAttributedString(string: text, attributes: [.foregroundColor: IMUI.secondary])
-            preview.addAttribute(.foregroundColor, value: JobsCor.systemRed,
-                                 range: NSRange(location: 0, length: prefix.utf16.count))
-            summary.byTextColor(IMUI.secondary).byAttributedString(preview)
+            let preview = NSMutableAttributedString(string: text,
+                                                    attributes: [.foregroundColor: IMUI.secondary])
+            preview.addAttribute(.foregroundColor,
+                                 value: JobsCor.systemRed,
+                                 range: NSRange(location: 0,
+                                                length: prefix.utf16.count))
+            summary.byTextColor(IMUI.secondary)
+                .byAttributedString(preview)
         } else {
             summary.byText(subtitle)
                 .byTextColor(draft.isEmpty ? IMUI.secondary : JobsCor.systemRed)
-            if let highlighted = IMUI.highlight(subtitle, query: query) {
+            if let highlighted = IMUI.highlight(subtitle,
+                                                query: query) {
                 summary.byAttributedString(highlighted)
             }
         }
@@ -337,6 +364,8 @@ final class IMConversationCell: UITableViewCell {
     static func unreadCount(_ item: IMJSON) -> Int {
         let value = item["unreadCount"].text
         let count = Int(value.hasPrefix("~") ? String(value.dropFirst()) : value) ?? 0
-        return max(0, count, value == "•" || item["personalView"]["manualUnread"] == .bool(true) ? 1 : 0)
+        return max(0,
+                   count,
+                   value == "•" || item["personalView"]["manualUnread"] == .bool(true) ? 1 : 0)
     }
 }

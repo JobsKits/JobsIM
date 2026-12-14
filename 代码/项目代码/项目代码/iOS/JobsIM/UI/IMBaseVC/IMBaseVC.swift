@@ -5,13 +5,13 @@
 //  Created by Jobs on 2026年11月14日，星期六.
 //
 
-import GKNavigationBarSwift
-import JobsByUIKit
-import JobsInheritance
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import GKNavigationBarSwift  // 自定义导航栏与页面转场
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsInheritance       // 页面和控件基类
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 class IMBaseVC: BaseVC {
@@ -34,14 +34,14 @@ class IMBaseVC: BaseVC {
         view.byBackgroundColor(usesConversationAppearance ? IMUI.conversationCanvas : IMUI.background)
         let root = navigationController?.viewControllers.first === self
         let leftButton = root ? UIButton.sys().byHidden(true) : makeTabBackButton()
-        jobsSetupGKNav(
-            title: screenTitle, leftButton: leftButton,
-            rightButtons: rightActions)
+        jobsSetupGKNav(title: screenTitle,
+                       leftButton: leftButton,
+                       rightButtons: rightActions)
         applyNavigationAppearance()
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(localizeBackButton),
-                                               name: IMStrings.languageDidChange,
-                                               object: nil)
+        onNotification(IMStrings.languageDidChange.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.localizeBackButton()
+        }
         gk_navigationBar.byHidden(hidesScreenHeader)
         content.byAddTo(view) { [unowned self] make in
             if self.hidesScreenHeader {
@@ -98,7 +98,7 @@ class IMBaseVC: BaseVC {
                                  hidesSeparator: hidesNavigationSeparator)
     }
 
-    @objc private func localizeBackButton() {
+    private func localizeBackButton() {
         if tabBackButton != nil {
             refreshTabBackTitle()
             return
@@ -140,7 +140,8 @@ class IMBaseVC: BaseVC {
             .byTitle(title)
             .byTitleFont(IMUI.font(.subheadline))
             .byImage(UIImage.make(symbol: "chevron.backward"))
-            .byImagePlacement(.leading, padding: 4)
+            .byImagePlacement(.leading,
+                              padding: 4)
             .byAccessibilityLabel(title)
             .byAccessibilityIdentifier("tab.back")
             .onTap { [weak self] _ in
@@ -160,7 +161,8 @@ class IMBaseVC: BaseVC {
         guard let button = tabBackButton, let title = tabBackTitle, button.currentTitle != title else {
             return
         }
-        button.byTitle(title).byAccessibilityLabel(title)
+        button.byTitle(title)
+            .byAccessibilityLabel(title)
         button.sizeToFit()
         button.superview?.setNeedsLayout()
     }
@@ -171,14 +173,24 @@ class IMBaseVC: BaseVC {
     }
 
     func perform(_ work: @escaping @MainActor () async throws -> Void) {
+        perform(failureTitle: nil,
+                work)
+    }
+
+    func perform(
+        failureTitle: String?,
+        _ work: @escaping @MainActor () async throws -> Void
+    ) {
         Task { [weak self] in
             do {
                 try await work()
             } catch {
-                guard let self else {
+                guard let self, !Task.isCancelled, !(error is CancellationError) else {
                     return
                 }
-                IMUI.alert(self, message: error.localizedDescription)
+                IMUI.presentFailure(error,
+                                    on: self,
+                                    title: failureTitle)
             }
         }
     }

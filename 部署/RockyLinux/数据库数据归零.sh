@@ -3,6 +3,6 @@
 main() {
     local script_dir
     script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)" || return $?
-    exec "$script_dir/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh" reset-database "$@"
+    exec "$script_dir/【RockyLinux】部署.sh/【RockyLinux】部署.sh" reset-database "$@"
 }
 main "$@"

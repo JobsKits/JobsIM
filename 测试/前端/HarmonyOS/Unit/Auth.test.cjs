@@ -57,3 +57,75 @@ test('old deletion marker cannot pause or erase a later independent family', asy
  assert.notEqual(f.view.familyId,original.familyId); assert.equal(await f.coordinator.before(f.coordinator.stamp()),f.view.token);
  f.coordinator.deletionPause(original.familyId,true); assert.equal(await f.coordinator.before(f.coordinator.stamp()),f.view.token);
 });
+
+function accountsFixture(shared) {
+ const f=fixture(shared);
+ const bob={id:'55555555-5555-4555-8555-555555555555',username:'bob',displayName:'Bob'};
+ f.ports.savedBindings=async scope=>Array.from(f.data.state.entries())
+   .filter(([key])=>key.startsWith(scope+'::binding:')).map(([,value])=>value);
+ f.handler=async(path,q)=>({
+   ...response(q.requestId),
+   user:q.username==='bob'?bob:user,
+   accessExpiresAt:'2035-11-15T12:15:00Z',
+   idleExpiresAt:'2035-12-15T12:00:00Z',
+   absoluteExpiresAt:'2036-02-13T12:00:00Z'
+ });
+ f.ports.context=async token=>{
+   const pair=Array.from(f.data.secure.values()).map(value=>AuthRules.decode(value)).find(item=>item.token===token);
+   if(!pair) throw new ApiFailure(401,'SESSION_REVOKED');
+   return {user:pair.username==='bob'?bob:user,deviceId:pair.deviceId,restoreEpoch:'1'};
+ };
+ return f;
+}
+
+test('failed second account authentication leaves the active family and cold restore intact',async()=>{
+ const f=accountsFixture(),alice=await login(f);
+ f.handler=async()=>{throw Error('lost second account reply');};
+ await assert.rejects(f.coordinator.authenticate('login','bob','bob-proof','',id(),false),/lost second account/);
+ assert.equal(f.view.familyId,alice.familyId);
+ assert.equal(f.coordinator.canReturn(alice.familyId),true);
+ assert.equal(await f.coordinator.before(f.coordinator.stamp()),alice.token);
+ const reopened=accountsFixture(f.data);
+ await reopened.coordinator.restore();
+ assert.equal(reopened.view.familyId,alice.familyId);
+});
+
+test('saved switch verifies the target before publish and refuses stale results after removal',async()=>{
+ const f=accountsFixture(),alice=await login(f);
+ await f.coordinator.authenticate('login','bob','bob-proof','',id(),false);
+ const bob=f.view;
+ const verified=f.ports.context;
+ f.ports.context=async()=>{throw new ApiFailure(401,'SESSION_REVOKED');};
+ await assert.rejects(f.coordinator.switchAccount('alice'),/SESSION_REVOKED/);
+ assert.equal(f.view.familyId,bob.familyId);
+ f.ports.context=verified;
+ await f.coordinator.switchAccount('alice');
+ assert.equal(f.view.familyId,alice.familyId);
+ await f.coordinator.switchAccount('bob');
+ const held=gate(),started=gate();
+ f.ports.context=async token=>{const context=await verified(token);started.release();await held.promise;return context;};
+ const switching=f.coordinator.switchAccount('alice');
+ await started.promise;
+ await f.coordinator.removeSavedAccount('alice');
+ held.release();
+ await assert.rejects(switching,/AUTH_REAUTH_REQUIRED/);
+ assert.equal(f.view.familyId,bob.familyId);
+ assert.deepEqual((await f.coordinator.savedAccounts()).map(account=>account.username),['bob']);
+ assert.equal(f.data.secure.has(AuthRules.pointer(alice).alias),false);
+});
+
+test('current logout clears only its saved entry and keeps cold start signed out',async()=>{
+ const f=accountsFixture(),alice=await login(f);
+ await f.coordinator.authenticate('login','bob','bob-proof','',id(),false);
+ const bob=f.view,logoutTokens=[];
+ f.ports.logout=async token=>{logoutTokens.push(token);};
+ await f.coordinator.logout();
+ assert.deepEqual(logoutTokens,[bob.token]);
+ assert.deepEqual((await f.coordinator.savedAccounts()).map(account=>account.username),['alice']);
+ assert.equal(f.coordinator.canReturn(bob.familyId),false);
+ assert.equal(f.data.secure.has(AuthRules.pointer(alice).alias),true);
+ assert.equal(f.data.secure.has(AuthRules.pointer(bob).alias),false);
+ const reopened=accountsFixture(f.data);
+ await reopened.coordinator.restore();
+ assert.equal(reopened.view,undefined);
+});

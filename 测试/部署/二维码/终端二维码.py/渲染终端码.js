@@ -10,7 +10,7 @@ function run(argv) {
     const attributes = $.NSMutableDictionary.alloc.init;
     attributes.setObjectForKey(font, $.NSFontAttributeName);
     const dark = argv[2] === 'dark';
-    // ANSI30/47 overrides the surrounding light/dark terminal; plain mode keeps its real polarity.
+    // Honor the QR module colors over the surrounding light or dark terminal.
     const ansi = argv[3] === 'ansi';
     const initialForeground = !dark ? $.NSColor.blackColor : $.NSColor.whiteColor;
     const initialBackground = !dark ? $.NSColor.whiteColor : $.NSColor.blackColor;
@@ -33,7 +33,16 @@ function run(argv) {
             if (part.startsWith('\x1b[')) {
                 if (!ansi) continue;
                 const numbers = part.slice(2, -1).split(';').map(Number);
-                for (const number of numbers) {
+                for (let offset = 0; offset < numbers.length; offset++) {
+                    const number = numbers[offset];
+                    if ((number === 38 || number === 48) && numbers[offset + 1] === 2 && offset + 4 < numbers.length) {
+                        const [red, green, blue] = numbers.slice(offset + 2, offset + 5);
+                        const color = $.NSColor.colorWithSRGBRedGreenBlueAlpha(red / 255, green / 255, blue / 255, 1);
+                        if (number === 38) foreground = color;
+                        else background = color;
+                        offset += 4;
+                        continue;
+                    }
                     if (number === 0) { foreground = initialForeground; background = initialBackground; }
                     if (number === 30) foreground = $.NSColor.blackColor;
                     if (number === 37) foreground = $.NSColor.whiteColor;

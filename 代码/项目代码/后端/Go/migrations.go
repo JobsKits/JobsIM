@@ -102,6 +102,9 @@ func (a *App) migrate(ctx context.Context) error {
 		if _, err = tx.Exec(ctx, `ALTER TABLE control.capabilities ADD COLUMN IF NOT EXISTS version bigint NOT NULL DEFAULT 1; CREATE TABLE IF NOT EXISTS control.operation_results(request_id text PRIMARY KEY,actor_id uuid NOT NULL,request_digest bytea NOT NULL,state text NOT NULL,result jsonb NOT NULL DEFAULT '{}');`); err != nil {
 			return err
 		}
+		if _, err = tx.Exec(ctx, websiteContactSchema); err != nil {
+			return err
+		}
 		for name, enabled := range initialFeatures {
 			if _, err = tx.Exec(ctx, `INSERT INTO control.capabilities(name,enabled) VALUES($1,$2) ON CONFLICT DO NOTHING`, name, enabled); err != nil {
 				return err

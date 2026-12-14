@@ -1,0 +1,7 @@
+{
+  "module": {
+    "name": "jobsim_kits",
+    "type": "har",
+    "deviceTypes": ["phone", "tablet"]
+  }
+}

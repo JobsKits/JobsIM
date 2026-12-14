@@ -7,7 +7,7 @@
 
 import CryptoKit
 import Foundation
-import JobsIMCore
+import JobsIMCore  // 即时通讯基础模型与协议
 
 enum IMDataExportProtocol {
 
@@ -16,12 +16,17 @@ enum IMDataExportProtocol {
     }
 
     static func digest(_ raw: String) -> String {
-        return SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
+        return SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x",
+                                                              $0) }.joined()
     }
 
-    static func body(_ raw: IMJSON, keys: Set<String>) throws -> [String: IMJSON] {
+    static func body(
+        _ raw: IMJSON,
+        keys: Set<String>
+    ) throws -> [String: IMJSON] {
         guard case .string(let text) = raw, text.utf8.count <= 2048,
-            let decoded = try? JSONDecoder.make().decode(IMJSON.self, from: Data(text.utf8)),
+            let decoded = try? JSONDecoder.make().decode(IMJSON.self,
+                                                         from: Data(text.utf8)),
             case .object(let values) = decoded, Set(values.keys) == keys
         else {
             try fail("DATA_EXPORT_STORE_INVALID")
@@ -32,7 +37,11 @@ enum IMDataExportProtocol {
         return values
     }
 
-    static func original(_ row: IMJSON, namespace: IMNamespace, family: String) throws {
+    static func original(
+        _ row: IMJSON,
+        namespace: IMNamespace,
+        family: String
+    ) throws {
         let allowed: Set<String> = ["id", "familyId", "originalBody", "bodySHA256", "createdAt", "jobId", "cancelBody", "cancelSHA256"]
         guard case .object(let fields) = row, Set(fields.keys).isSubset(of: allowed),
             row["familyId"].text == family, !family.isEmpty,
@@ -41,7 +50,8 @@ enum IMDataExportProtocol {
         else {
             try fail("DATA_EXPORT_STORE_INVALID")
         }
-        let creation = try body(row["originalBody"], keys: ["requestId", "restoreEpoch"])
+        let creation = try body(row["originalBody"],
+                                keys: ["requestId", "restoreEpoch"])
         guard creation["requestId"] == row["id"], creation["restoreEpoch"] == .string(namespace.restoreEpoch) else {
             try fail("DATA_EXPORT_CONTEXT_CHANGED")
         }
@@ -51,14 +61,18 @@ enum IMDataExportProtocol {
         }
         if row["cancelBody"] != .null || row["cancelSHA256"] != .null {
             _ = try IMSyncProtocol.id(row["jobId"])
-            _ = try body(row["cancelBody"], keys: ["requestId"])
+            _ = try body(row["cancelBody"],
+                         keys: ["requestId"])
             guard digest(row["cancelBody"].text) == row["cancelSHA256"].text else {
                 try fail("DATA_EXPORT_STORE_INVALID")
             }
         }
     }
 
-    static func view(_ value: IMJSON, expectedJob: String? = nil) throws -> IMJSON {
+    static func view(
+        _ value: IMJSON,
+        expectedJob: String? = nil
+    ) throws -> IMJSON {
         guard value["format"] == .string("zip"), value["scope"] == .string("personal_current") else {
             try fail()
         }
@@ -70,7 +84,8 @@ enum IMDataExportProtocol {
         guard epoch != 0, build != 0, expectedJob == nil || job["id"].text == expectedJob,
             ["requested", "building", "ready", "cancelled", "expired", "failed"].contains(job["state"].text),
             IMSyncProtocol.date(job["expiresAt"].text) != nil,
-            job["cleanupState"].text.range(of: "^[a-z_]{1,48}$", options: .regularExpression) != nil
+            job["cleanupState"].text.range(of: "^[a-z_]{1,48}$",
+                                           options: .regularExpression) != nil
         else {
             try fail()
         }
@@ -79,7 +94,8 @@ enum IMDataExportProtocol {
             metadata[key] = job[key]
         }
         if job["failureCode"] != .null {
-            guard job["failureCode"].text.range(of: "^[A-Z0-9_]{1,64}$", options: .regularExpression) != nil else {
+            guard job["failureCode"].text.range(of: "^[A-Z0-9_]{1,64}$",
+                                                options: .regularExpression) != nil else {
                 try fail()
             }
             metadata["failureCode"] = job["failureCode"]
@@ -90,7 +106,8 @@ enum IMDataExportProtocol {
                 try fail()
             }
             for item in values {
-                guard case .string(let text) = item, text.range(of: "^[a-z_]{1,100}$", options: .regularExpression) != nil else {
+                guard case .string(let text) = item, text.range(of: "^[a-z_]{1,100}$",
+                                                                options: .regularExpression) != nil else {
                     try fail()
                 }
             }
@@ -105,12 +122,17 @@ enum IMDataExportProtocol {
         return .object(result)
     }
 
-    static func ticket(_ value: IMJSON, job: IMJSON, now: Date = Date()) throws -> String {
+    static func ticket(
+        _ value: IMJSON,
+        job: IMJSON,
+        now: Date = Date()
+    ) throws -> String {
         guard value["format"] == .string("zip"), case .string(let token) = value["downloadToken"],
             let deadline = IMSyncProtocol.date(value["expiresAt"].text),
             let expiry = IMSyncProtocol.date(job["expiresAt"].text),
             deadline > now, deadline <= now.addingTimeInterval(65), deadline <= expiry,
-            token.range(of: "^[A-Za-z0-9_-]{16,256}$", options: .regularExpression) != nil
+            token.range(of: "^[A-Za-z0-9_-]{16,256}$",
+                        options: .regularExpression) != nil
         else {
             try fail()
         }

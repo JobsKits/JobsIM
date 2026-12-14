@@ -40,6 +40,14 @@ jobsimd --service=all --addr 127.0.0.1:8443 \
 
 `JOBS_IM_PUBLIC_URL`指定浏览器实际同源HTTPS入口，不能用API内部地址替代；Web静态产物只由gateway托管。`--web-dir`也可由`JOBS_IM_WEB_DIR`传入，支持SPA回退但不列目录、不开放隐藏文件／越界符号链接／未允许扩展；未知API保持JSON错误。网关本地调试须提供证书和私钥，内部角色继续监听回环 HTTP。受控本地 CA 须由客户端核对并单独信任。 [浏览器信任](../../../../部署/README.md#local-browser-trust)
 
+
+视频通话通过 `video_calls` 能力发布。当前有效好友私聊中的两端通过 HTTPS 交换信令，接听端首次明确同意后才收到 SDP。摄像头和麦克风由系统授权，媒体由 [**WebRTC**](https://www.w3.org/TR/webrtc/) 加密传输。呼叫状态在 conversation 角色内存中维护，重启时结束。初始振铃 45 秒，接听后建立通话限时 30 秒，双方连线后每 10 秒上报心跳，一端 40 秒未报告即结束，单次最长 2 小时。结束时删除 SDP，无聊天记录、录制或消息队列写入。
+
+默认 ICE 服务列表为空，可在两端网络允许时直接通话。跨 NAT 或限制较多的网络可在同一主机单独运行 TURN，并向 `jobsimd --service=all` 或 conversation 角色提供以下环境变量。JobsIM 通过 HTTPS 提供信令，TURN 使用自己的监听端口和 UDP 中继端口范围。
+
+- `JOBS_IM_RTC_ICE_URLS` 为逗号分隔的 STUN／TURN 地址，例如 `stun:rtc.example.com:3478,turn:rtc.example.com:3478?transport=udp,turns:rtc.example.com:5349?transport=tcp`。在防火墙开放实际启用的监听协议和端口，以及中继配置的 UDP 端口范围；服务在 NAT 后时还要设置中继的外部地址。TURN 与普通 HTTPS 网关分别配置监听端口和 TLS 证书。 [**coturn** 官方配置](https://github.com/coturn/coturn/blob/master/examples/etc/turnserver.conf)
+- `JOBS_IM_RTC_TURN_SECRET_FILE` 为私有常规文件的路径，在 Unix 上权限设为 `0600`。文件中一行 32～256 字节的随机密钥与 [**coturn**](https://github.com/coturn/coturn) 的 `use-auth-secret`／`static-auth-secret` 配置匹配。每次只向当前有权参与该私聊的登录设备签发 2 小时 5 分钟有效的 TURN 派生凭据。共享密钥留在服务端。
+
 注册和密码登录默认至少 15 个 Unicode 码点。受控本地联调可显式传入 `--local-test-registration`，服务只在 HTTPS 发布地址与监听地址指向同一个回环或私有本地地址及端口时允许注册和密码登录使用最少 4 个码点。公开域名或正式入口按 15，恢复及更换密码也按 15。下限由 [bootstrap](./接口契约/README.md) 发布，在服务器端执行。
 
 同步基础依赖是本机自托管[**NATS JetStream**](https://docs.nats.io/nats-concepts/jetstream)，采用[官方nats-server v2.15.3发行包](https://github.com/nats-io/nats-server/releases/tag/v2.15.3)及同版SHA256SUMS校验。先通过私有配置文件启动回环broker，持久store_dir放实例运行数据目录，不能放易清理Caches；Unix的server私有配置和后端tokenfile均0600且归当前用户；WindowsOS由真实owner／DACL限制为当前用户、SYSTEM及Administrators，不用FileMode假装权限。两份文件保存同一个随机token，不能把token写argv／URL／日志。后端读取`JOBS_IM_NATS_URL`与`JOBS_IM_NATS_TOKEN_FILE`，环境只传无秘密URL和文件路径。基本配置文件存储单副本、stream 7天／256MiB；worker精确核验既有配置，冲突拒绝不覆盖。`--service=all`增加独立sync角色；未配置总线时同步flags为false且接口503，不借HTTP补偿冒称已交付NATS。现三平台部署入口的预检／托管接入由部署模块单独验证。
@@ -95,6 +103,10 @@ forwardUnavailable是本次投影占位，临时依赖故障也可200返回；�
 
 管理员通过受控`bootstrap-admin`初始化TOTP，登录及高危写分别验证，验证码时间步单次消费，step-up绑定目标／载荷／版本／设备／原操作／安全代际。封禁／墓碑先停止新准入并执行跨owner清理；恢复墓碑保留处罚，旧会话不复活。受控密码重置只发600秒单次凭证，不设共享密码、不代登录、不重置MFA。静态头像走独立profile prepared／媒体真实解码裁剪／CAS完成，原操作事实可查；最小举报目前只持用户选定目标与理由，不复制聊天正文作为治理后门。
 
+平台部署使用 `jobsimd --ensure-deployment-admin-file` 初始化首位管理员并核对当前密码和已绑定的 TOTP。首次创建时生成随机六字符密码。升级时，仅能核对原部署身份、旧密码和 TOTP 且仍处初始凭据代际的管理员可迁移。改密通过原独立日志、会话撤销和恢复围栏完成，提交后原子更新私有凭据文件。`--verify-deployment-admin-file` 只读核对现有凭据，用于重新显示绑定二维码以及配合 `--admin-prefill-origin` 发行五分钟单次预填凭证。网关仅在已配置 HTTPS 来源和部署主机匹配时通过 `POST /api/admin/deployment-credentials` 兑换，响应禁止缓存，登录继续验证 TOTP 并限制尝试频率。[部署端用法](../../../../部署/README.md#deployment-admin)
+
+业务数据库归零保留管理员私有回执与独立日志。遇到同一初始化操作的旧用户名保留记录时，部署命令以只读连接核对日志所属实例、原用户名及旧账号已从业务库移除。核对通过后，用当前待完成账号的标识续写独立日志并完成初始化。同一账号中断后沿原操作重试，旧审计和私有回执继续保留。
+
 Web未登录register/login/recover使用同源Origin＋JSON＋`X-JobsIM-Client:web`，不先获取已登录CSRF，也未声称实现匿名挑战；成功SetCookie后先GET csrf再POST confirm。原生使用bearer无需浏览器确认。`GET /api/auth/context`提供真实设备ID和恢复代际；不返回token。`GET /api/me`保持flat User。
 
 访问／刷新以只读auth_refresh标识新协议：AT默认15分钟，RT闲置30天、首次认证绝对90天。稳定family／session内单代原子消费，used摘要继续定位家族；重用只撤相应家族，独立设备不连坐。未知不重用旧RT，须本人重新验证关联撤旧；初始认证300秒交付单独实现，不用于refresh。旧7天单token迁移明确失效，不能被升级为RT。Web只有不透明BFF Cookie，上游凭据对密封在identity；access过期后通过受CSRF／Origin保护的refresh-context／refresh继续，浏览器JS不拿AT／RT。
@@ -105,7 +117,7 @@ Web已激活请求必须X-JobsIM-Auth-Family绑定原标签身份，Cookie被其
 
 新消息还必须冻结Conversation的本人sendAdmission；群退重入及direct删友／拉黑后重新接受都会使旧快照失效。先按当前读取ACL核既成原ID，缺失／失效快照的未建消息返回`SEND_ADMISSION_CHANGED`永久冻结，不用最新资格修补旧队列。bootstrap／capabilities只读`send_admission=true`是端侧必须核验的安全能力，不能被管理员关闭。旧服务没有该标志时，不向它POST旧缺快照队列。
 
-聊天图片原件限20MiB、文件总上传限64MiB。检查图片像素、GIF帧／时长／累计像素，MPEG4按真实音轨handler区分AAC/M4A与视频，不按扩展名或客户端MIME放行。头像当前仅静态标准JPEG/PNG≤2MiB／16MP，重编码512／128 JPEG并剥元数据，使用中头像不套聊天附件保留期；当前好友／共同有效会话可见且blocks优先拒绝，普通media接口不能旁路。E2EE、收讫删除、RTC、邮件、厂商推送及强保护不能被能力接口冒充开启。
+聊天图片原件限20MiB、文件总上传限64MiB。检查图片像素、GIF帧／时长／累计像素，MPEG4按真实音轨handler区分AAC/M4A与视频，不按扩展名或客户端MIME放行。头像当前仅静态标准JPEG/PNG≤2MiB／16MP，重编码512／128 JPEG并剥元数据，使用中头像不套聊天附件保留期；当前好友／共同有效会话可见且blocks优先拒绝，普通media接口不能旁路。消息 E2EE、收讫删除、群组通话、邮件、厂商推送及强保护不能被能力接口冒充开启。
 
 正式本人数据导出后端已接`/api/me/data-exports`六条入口，最终候选`chat_export=true`：当前本人公开资料／设备元数据、静态头像、关系、获权会话／成员、本人view／read／已应用文本草稿／字号偏好、本人举报理由与公开状态及当前普通消息／附件；forward只出占位。服务端私有加密制品完整认证后经TLS交付可用ZIP，普通客户端不接收解密key；原完整body只读查单、源版本holder／独立journal、24小时／60秒期限、同步源排空与持久清理、恢复拒旧均有[独立真实证据](../../../../项目相关报告/测试/后端/20261116-正式本人导出/README.md)。具体DTO与范围见[正式导出契约](./接口契约/README.md#personal-data-export)。五端正式导出入口仍需接线，不能据后端切片宣称完整I。
 

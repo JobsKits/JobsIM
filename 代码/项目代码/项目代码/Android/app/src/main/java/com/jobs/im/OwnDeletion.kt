@@ -76,12 +76,16 @@ class OwnDeletionModel(private val database: ChatDatabase, private val scope: Co
     private fun check(env: PasswordEnvironment) { if (environment() != env) throw CancellationException("DELETION_CONTEXT_CHANGED") }
     fun cancelSensitive() { active?.cancel() }
     fun blocked(family: String) = family.isNotEmpty() && rows.any { it.meta.profile == environment().profile && it.meta.family == family && OwnDeletionRules.blocked(it) }
+    internal suspend fun savedRows(profile: String, origin: String, deployment: String) =
+        database.syncRecords().rows(namespace(profile), "account-deletion").map {
+            val row = OwnDeletionRules.parse(JSONObject(it.payload))
+            require(row.meta.profile == profile && row.meta.origin == origin && row.meta.deployment == deployment && key(row) == it.key)
+            row
+        }.sortedByDescending { it.meta.created }
+
     suspend fun load() {
         val env = environment()
-        val found = database.syncRecords().rows(namespace(env.profile), "account-deletion").map {
-            val row = OwnDeletionRules.parse(JSONObject(it.payload))
-            require(row.meta.profile == env.profile && row.meta.origin == env.origin && row.meta.deployment == env.deployment && key(row) == it.key); row
-        }.sortedByDescending { it.meta.created }
+        val found = savedRows(env.profile, env.origin, env.deployment)
         check(env); rows.clear(); rows.addAll(found)
     }
     fun refresh() = scope.launch { try { load(); failed = false } catch (_: Exception) { failed = true } }

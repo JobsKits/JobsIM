@@ -5,14 +5,14 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import Foundation
-import CryptoKit
-import Security
 import XCTest
-
-import JobsIMCore
-@testable import JobsIMTransport
-@testable import JobsIM
+import Security
+import CryptoKit
+import Foundation
+@testable import JobsIM           // JobsIM 应用测试入口
+import JobsIMCore                 // 即时通讯基础模型与协议
+import JobsIMStorage              // 即时通讯本地存储
+@testable import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMLifecycleTests: XCTestCase {
@@ -327,6 +327,85 @@ final class IMLifecycleTests: XCTestCase {
         XCTAssertNil(store.certificate(for: address))
     }
 
+    #if DEBUG
+        func testDebugDeploymentHandoffChecksFreshnessPrivateOriginAndCA() throws {
+            let fixture = try IMIntegrationFixture.certificate()
+            let deploymentID = UUID()
+            let now = Date(timeIntervalSince1970: 2_000_000)
+            func handoff(url: String, fingerprint: String, issuedAt: Int64 = 1_999_999) -> IMDebugDeploymentHandoff {
+                return IMDebugDeploymentHandoff(issuedAt: issuedAt, connection: .object([
+                    "url": .string(url), "protocolVersion": .string("1"),
+                    "deploymentId": .string(deploymentID.uuidString), "caSha256": .string(fingerprint),
+                ]), certificate: fixture.certificateDER)
+            }
+            let address = "https://192.168.24.37:49173"
+            let valid = handoff(url: address, fingerprint: fixture.fingerprint)
+            let candidate = try valid.verifiedCandidate()
+            XCTAssertEqual(candidate.deploymentID, deploymentID)
+            XCTAssertEqual(candidate.certificate.address, address)
+            XCTAssertEqual(candidate.certificate.fingerprint, fixture.fingerprint)
+            XCTAssertTrue(valid.isNewer(than: 1_999_998, now: now))
+            XCTAssertFalse(valid.isNewer(than: 1_999_999, now: now))
+            XCTAssertFalse(handoff(url: address, fingerprint: fixture.fingerprint, issuedAt: 1_913_599)
+                .isNewer(than: 0, now: now))
+            XCTAssertFalse(handoff(url: address, fingerprint: fixture.fingerprint, issuedAt: 2_000_121)
+                .isNewer(than: 0, now: now))
+            XCTAssertThrowsError(try handoff(url: address, fingerprint: String(repeating: "0", count: 64))
+                .verifiedCandidate())
+            for invalid in ["https://192.168.24.37", "https://192.168.24.37:49173/api", "https://chat.example:443"] {
+                XCTAssertThrowsError(try handoff(url: invalid, fingerprint: fixture.fingerprint).verifiedCandidate())
+            }
+        }
+
+        func testDebugDeploymentMoveRetainsDraftAndSessionOnlyForSameIdentityAndEpoch() throws {
+            let session = IMSession(store: try IMLocalStore(path: ":memory:"))
+            let fixture = try IMIntegrationFixture.certificate()
+            let address = "https://192.168.24.37:49170"
+            let newAddress = "https://192.168.24.37:49171"
+            let profile = UUID().uuidString
+            let deploymentID = UUID().uuidString
+            let defaults = UserDefaults.standard
+            let keys = ["instanceURL", "instanceProfile", "instanceDeployment", "instanceTrustFingerprint"]
+            let scopedKeys = ["debugInstanceCA:" + newAddress, "epoch:" + profile]
+            let oldValues = (keys + scopedKeys).map { defaults.object(forKey: $0) }
+            defer {
+                defaults.removeObject(forKey: "epoch:" + session.profile)
+                for (key, value) in zip(keys + scopedKeys, oldValues) {
+                    defaults.set(value, forKey: key)
+                }
+            }
+            session.baseURL = URL(string: address)
+            session.profile = profile
+            session.deployment = deploymentID
+            session.token = "debug-handoff-fixture-token"
+            session.user = .object(["id": .string("fixture-account")])
+            defaults.set(fixture.fingerprint, forKey: "instanceTrustFingerprint")
+            let trust = try IMInstanceCertificate(
+                address: newAddress, certificate: fixture.certificateDER, verifiedFingerprint: fixture.fingerprint)
+            try IMTrustStore.shared.saveDebugHandoffCertificate(trust)
+            let priorNamespace = session.namespace
+            let draft = IMJSON.object(["id": .string("fixture-draft"), "text": .string("Keep me")])
+            try session.store.save([draft], collection: "drafts", namespace: priorNamespace)
+            let descriptor = IMJSON.object([
+                "verifiedURL": .string(newAddress), "deploymentId": .string(deploymentID),
+                "trustFingerprint": .string(fixture.fingerprint), "restoreEpoch": .string("1"),
+            ])
+
+            session.useInstance(descriptor, recordHistory: false, source: .debugHandoff)
+            XCTAssertEqual(session.baseURL?.absoluteString, newAddress)
+            XCTAssertEqual(session.namespace, priorNamespace)
+            XCTAssertEqual(session.token, "debug-handoff-fixture-token")
+            XCTAssertEqual(try session.store.list("drafts", namespace: session.namespace), [draft])
+            XCTAssertEqual(IMTrustStore.shared.certificate(for: newAddress)?.fingerprint, fixture.fingerprint)
+
+            session.useInstance(descriptor.setting("restoreEpoch", .string("2")),
+                                recordHistory: false, source: .debugHandoff)
+            XCTAssertNil(session.token)
+            XCTAssertNotEqual(session.profile, profile)
+            XCTAssertEqual(try session.store.list("drafts", namespace: priorNamespace), [draft])
+        }
+    #endif
+
     func testStrictInstanceTrustDoesNotUseSystemRootStore() async throws {
         let strict = try IMIntegrationFixture.client()
         let bootstrap = try await strict.request("bootstrap")
@@ -354,20 +433,22 @@ final class IMLifecycleTests: XCTestCase {
             SecCertificateCreateWithData(
                 nil, Data(base64Encoded: encoded, options: .ignoreUnknownCharacters)! as CFData))
         let root = try XCTUnwrap(SecCertificateCreateWithData(nil, certificate.certificateDER as CFData))
-        func makeTrust(_ host: String, date: Date? = nil) throws -> SecTrust {
+        // These certificates are valid for two days. Test hostname checks within that interval.
+        let fixtureDate = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-15T12:00:00Z"))
+        func makeTrust(_ host: String, date: Date) throws -> SecTrust {
             var trust: SecTrust?
             XCTAssertEqual(
                 SecTrustCreateWithCertificates(
                     [leaf, root] as CFArray, SecPolicyCreateSSL(true, host as CFString), &trust),
                 errSecSuccess)
             let value = try XCTUnwrap(trust)
-            if let date { SecTrustSetVerifyDate(value, date as CFDate) }
+            XCTAssertEqual(SecTrustSetVerifyDate(value, date as CFDate), errSecSuccess)
             return value
         }
         let evaluator = IMInstanceEvaluator(certificate: certificate)
-        XCTAssertNoThrow(try evaluator.evaluate(makeTrust("127.0.0.1"), forHost: "127.0.0.1"))
+        XCTAssertNoThrow(try evaluator.evaluate(makeTrust("127.0.0.1", date: fixtureDate), forHost: "127.0.0.1"))
         XCTAssertThrowsError(
-            try evaluator.evaluate(makeTrust("wrong.example.invalid"), forHost: "wrong.example.invalid"))
+            try evaluator.evaluate(makeTrust("wrong.example.invalid", date: fixtureDate), forHost: "wrong.example.invalid"))
         XCTAssertThrowsError(
             try evaluator.evaluate(
                 makeTrust("127.0.0.1", date: Date(timeIntervalSince1970: 4102444800)), forHost: "127.0.0.1"))

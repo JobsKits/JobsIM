@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise database reset only on a new private JobsIM fixture."""
+"""Exercise database reset and optional PostgreSQL upgrade on a private JobsIM fixture."""
 
 import argparse
 import hashlib
@@ -18,12 +18,16 @@ import uuid
 
 repo = Path(__file__).resolve().parents[3]
 entry = repo / '部署/MacOS/【MacOS】数据库数据归零.command'
+deploy = repo / '部署/MacOS/【MacOS】部署.command/【MacOS】部署.command'
+undeploy = repo / '部署/MacOS/【MacOS】反部署.command/【MacOS】反部署.command'
 pty_helpers = runpy.run_path(str(Path(__file__).parent / '成对原生集成.py/成对原生集成.py'))
 roles = ('identity', 'directory', 'conversation', 'message', 'media', 'control', 'sync')
 
 parser = argparse.ArgumentParser(description=__doc__)
 for name in ('pg-bin', 'jobsimd', 'nats-server', 'openssl'):
     parser.add_argument('--' + name, type=Path, required=True)
+parser.add_argument('--without-backup', action='store_true', help='Use the separate uppercase YES confirmation.')
+parser.add_argument('--upgrade-to-pg-bin', type=Path, help='Upgrade both fixture clusters from 18 to 19 before reset.')
 args = parser.parse_args()
 pg = args.pg_bin.resolve()
 
@@ -35,13 +39,17 @@ def run(tool, *args, env=None, check=True):
     return p
 
 def run_reset(environment, backup, log):
-    child, master = pty_helpers['start_pty']([str(entry)], environment)
-    try:
-        result = pty_helpers['wait_pty'](child, master, log, [
+    if args.without_backup:
+        actions = [('归零方式', b'\x1b[B\r'), ('进行二次确认。', b'YES\r')]
+    else:
+        actions = [
             ('归零方式', b'\r'),
             ('← 返回上一层', b'\x1b[B\r'),
             ('请输入或拖入绝对目录', (str(backup)+'\r').encode()),
-        ], timeout=45)
+        ]
+    child, master = pty_helpers['start_pty']([str(entry)], environment)
+    try:
+        result = pty_helpers['wait_pty'](child, master, log, actions, timeout=45)
     finally:
         os.close(master)
     output = log.read_text(errors='replace')
@@ -88,6 +96,48 @@ def safe_ports():
     finally:
         for listener in listening:
             listener.close()
+
+def upgrade_fixture(state, environment):
+    origin = state/'.Deployment'
+    origin.mkdir(mode=0o700)
+    device = subprocess.check_output(['/bin/df', '-P', str(state)], text=True).splitlines()[1].split()[0]
+    volume_info = subprocess.check_output(['/usr/sbin/diskutil', 'info', '-plist', device])
+    volume = subprocess.check_output(['/usr/bin/plutil', '-extract', 'VolumeUUID', 'raw', '-o', '-', '-'], input=volume_info).decode().strip().upper()
+    (origin/'origin').write_text(f'JobsIM-resources-v2\n{os.getuid()}\n{state}\n{volume}:{state.stat().st_ino}\n1\n')
+    (origin/'resources.tsv').write_text(''.join(
+        f'reused\t{entry.name}\t{"d" if entry.is_dir() else "f"}\t{volume}:{entry.stat().st_ino}\n'
+        for entry in state.iterdir() if entry != origin
+    ))
+    migration_env = dict(environment, JOBS_IM_PG_OLD_BIN=str(pg), JOBS_IM_PG_NEW_BIN=str(args.upgrade_to_pg_bin.resolve()))
+    command = [str(deploy), 'upgrade-postgresql', '--state', str(state), '--yes']
+    old_clusters = {name:(state/'Processes'/f'{name}.cluster').read_text() for name in ('Main','Journal')}
+    migration = subprocess.run(command, env=migration_env, capture_output=True, text=True, timeout=100)
+    if migration.returncode:
+        for log in (*origin.glob('postgresql-19.*/*/migration.log'), *origin.glob('postgresql-19.*/*/new/pg_upgrade_output.d/*/log/pg_upgrade_server.log')):
+            print(log.read_text(errors='replace')[-4000:])
+        raise RuntimeError(migration.stdout + migration.stderr)
+    retained = next(path.parent for path in origin.glob('postgresql-19.*/completed'))
+    for name, old_identity in old_clusters.items():
+        assert (state/(name+'Database')/'PG_VERSION').read_text().strip() == '19'
+        assert (retained/name/'old'/'PG_VERSION').read_text().strip() == '18'
+        assert old_identity == (retained/name/'receipt').read_text().split()[1]+'\n'
+        assert (state/'Processes'/f'{name}.cluster').read_text() != old_identity
+    assert not (origin/'postgresql-19.pending').exists()
+    assert not (state/'Lock').exists()
+    # Re-create the checkpoint shape after Main publication and before Journal publication.
+    journal = state/'JournalDatabase'
+    journal.rename(retained/'Journal/new')
+    (retained/'Journal/old').rename(journal)
+    (state/'Processes/Journal.cluster').write_text(old_clusters['Journal'])
+    (retained/'completed').rename(origin/'postgresql-19.pending')
+    blocked = subprocess.run([str(deploy), 'run', '--state', str(state), '--yes'], env=migration_env, capture_output=True, text=True, timeout=15)
+    assert blocked.returncode == 2 and '双库切换尚未完成' in blocked.stderr
+    recovery = subprocess.run([str(undeploy), *command[1:]], env=migration_env, check=True, capture_output=True, text=True, timeout=30)
+    assert '已切换业务库和独立日志库' in recovery.stdout
+    assert (retained/'Journal/old'/'PG_VERSION').read_text().strip() == '18'
+    assert not (origin/'postgresql-19.pending').exists() and not (state/'Lock').exists()
+    repeat = subprocess.run(command, env=migration_env, check=True, capture_output=True, text=True, timeout=15)
+    assert '已经是 PostgreSQL 19' in repeat.stdout
 
 with tempfile.TemporaryDirectory(prefix='jobsim-reset-real-') as workspace:
     root = Path(workspace).resolve()
@@ -208,10 +258,32 @@ with tempfile.TemporaryDirectory(prefix='jobsim-reset-real-') as workspace:
                 epoch=sql(journal_port,'jobsim_journal','SELECT restore_epoch FROM journal.restore_epochs')
                 assert int(clock)>0 and (app_state/'JetStream').is_dir()
                 stop('Main');stop('Journal')
+                if args.upgrade_to_pg_bin:
+                    upgrade_fixture(state, reset_env)
+                    pg = args.upgrade_to_pg_bin.resolve()
+                    reset_env['JOBS_IM_PG_BIN'] = str(pg)
+                    start('Main',main_port); start('Journal',journal_port)
+                    start_application(log)
+                    assert sql(main_port,'postgres','SHOW server_version_num').startswith('19')
+                    assert sql(journal_port,'postgres','SHOW server_version_num').startswith('19')
+                    assert sql(main_port,'jobsim_identity','SELECT count(*) FROM auth.users')==auth_count
+                    assert sql(main_port,'jobsim_message',f"SELECT text FROM message.messages WHERE id='{message}'")=='synthetic-message'
+                    assert sql(journal_port,'jobsim_journal','SELECT restore_epoch FROM journal.restore_epochs')==epoch
+                    assert http('/api/auth/login',{'username':'fixture_one','password':'test-fixture-good-password','deviceName':'fixture','requestId':str(uuid.uuid4())})[0]==200
+                    stop_child(server); stop_child(nats)
+                    stop('Main'); stop('Journal')
+                    print('PASS PostgreSQL 18 to 19: both populations reopen, account login and message survive, original clusters retained')
                 completed = run_reset(reset_env, backup, root / 'reset.log')
-                archive = next(backup.glob('*/JobsIM-*.cms'))
-                assert hashlib.sha256(archive.read_bytes()).hexdigest() == archive.with_suffix('.cms.sha256').read_text().split()[0]
-                assert '已生成并解密验真' in completed and '旧 JetStream 已隔离保留' in completed
+                if args.without_backup:
+                    assert not list(backup.iterdir()) and '已生成并解密验真' not in completed
+                else:
+                    archive = next(backup.glob('*/JobsIM-*.cms'))
+                    assert hashlib.sha256(archive.read_bytes()).hexdigest() == archive.with_suffix('.cms.sha256').read_text().split()[0]
+                    assert '已生成并解密验真' in completed
+                assert '旧 JetStream 已隔离保留' in completed
+                assert '预检 1/7 · identity' in completed
+                assert '清理 7/7 · sync' in completed
+                assert '隔离旧 JetStream｜完成' in completed
                 assert not list((app_state/'JetStream').iterdir()) and list(app_state.glob('RetiredJetStream-*/JetStream'))
                 assert marker.exists() and not (app_state/'database-reset.pending').exists()
                 start('Main',main_port); start('Journal',journal_port)
@@ -233,6 +305,7 @@ with tempfile.TemporaryDirectory(prefix='jobsim-reset-real-') as workspace:
                 raise
             finally:
                 stop_child(server); stop_child(nats)
-        print('PASS actual current Go migrations in all nine roles; dual PG18, NATS and TLS restart; real auth registration, relation and message FK clearing; new empty broker; preserved governance identity, clock, erasure floor, journal epoch and attachment file; old login denied and registration allowed')
+        version = run('pg_ctl', '--version').stdout.strip().removeprefix('pg_ctl ')
+        print(f'PASS actual current Go migrations in all nine roles; dual {version}, NATS and TLS restart; real auth registration, relation and message FK clearing; new empty broker; preserved governance identity, clock, erasure floor, journal epoch and attachment file; old login denied and registration allowed')
     finally:
         stop('Main');stop('Journal')

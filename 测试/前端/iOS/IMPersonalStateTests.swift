@@ -5,18 +5,111 @@
 //  Created by Jobs on 2026年11月16日，星期一.
 //
 
-import Foundation
-import JobsByUIKit
-import JobsIMCore
-import JobsIMStorage
-import JobsSwiftDSL
 import UIKit
 import XCTest
-
-@testable import JobsIM
+import Foundation
+@testable import JobsIM      // JobsIM 应用测试入口
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsIMStorage         // 即时通讯本地存储
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMPersonalStateTests: XCTestCase {
+
+    func testSharedThemeFollowsAppPreferenceAndSceneAppearance() async throws {
+        guard #available(iOS 17.0, *) else {
+            throw XCTSkip("Overriding the host scene's system appearance requires iOS 17.")
+        }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = try XCTUnwrap((scene.delegate as? SceneDelegate)?.window)
+        let originalPreference = IMThemePreference.current
+        let originalSetting = UserDefaults.standard.object(forKey: "theme")
+        let previousOverride = scene.traitOverrides.contains(UITraitUserInterfaceStyle.self)
+            ? scene.traitOverrides.userInterfaceStyle : nil
+        defer {
+            if let previousOverride {
+                scene.traitOverrides.userInterfaceStyle = previousOverride
+            } else {
+                scene.traitOverrides.remove(UITraitUserInterfaceStyle.self)
+            }
+            originalPreference.select()
+            UserDefaults.standard.set(
+                originalSetting,
+                forKey: "theme"
+            )
+        }
+
+        let label = UILabel.jobsMake {
+            $0.byTextColor(JobsCor.label)
+        }
+        IMThemePreference.light.select()
+        XCTAssertEqual(
+            label.textColor,
+            UIColor.black
+        )
+        var events: [String] = []
+        let observer = NSObject.onNotification(
+            IMSettingsVC.themePreferenceDidChange.rawValue,
+            on: .main
+        ) { note in
+            if let mode = note.userInfo?["theme"] as? String {
+                events.append(mode)
+            }
+        }
+        defer {
+            observer.cancel()
+        }
+        IMThemePreference.dark.select()
+        IMThemePreference.dark.select()
+        XCTAssertEqual(
+            label.textColor,
+            UIColor.white
+        )
+        XCTAssertEqual(
+            window.overrideUserInterfaceStyle,
+            .dark
+        )
+        IMThemePreference.system.select()
+        XCTAssertEqual(
+            window.overrideUserInterfaceStyle,
+            .unspecified
+        )
+        XCTAssertEqual(
+            events,
+            ["dark", "system"]
+        )
+        let systemIsDark = scene.traitCollection.userInterfaceStyle == .dark
+        XCTAssertEqual(
+            label.textColor,
+            systemIsDark ? UIColor.white : UIColor.black
+        )
+
+        let systemChanged = expectation(description: "Scene appearance reached the bound shared control")
+        let systemObserver = NSObject.onNotification(
+            IMSettingsVC.themePreferenceDidChange.rawValue,
+            on: .main
+        ) { _ in
+            systemChanged.fulfill()
+        }
+        defer {
+            systemObserver.cancel()
+        }
+        scene.traitOverrides.userInterfaceStyle = systemIsDark ? .light : .dark
+        await fulfillment(
+            of: [systemChanged],
+            timeout: 5
+        )
+        XCTAssertEqual(
+            label.textColor,
+            systemIsDark ? UIColor.black : UIColor.white
+        )
+        XCTAssertEqual(
+            events,
+            ["dark", "system", "system"]
+        )
+    }
 
     private let conversation = "11111111-1111-4111-8111-111111111111"
     private let message = "22222222-2222-4222-8222-222222222222"
@@ -150,9 +243,223 @@ final class IMPersonalStateTests: XCTestCase {
                                                                    observations: [], cutoff: nil, explicitRead: marker), 0)
     }
 
-    func testMessageBatchEditingShakeRestoresNormalMode() {
+    func testFinalIncomingDecisionReturnsToContactsAndClearsOnlyThatBadge() async throws {
+        let session = IMSession.shared
+        let previous = (session.demo, session.user)
+        session.demo = true
+        session.user = .object(["id": .string(UUID().uuidString)])
+        let ns = session.namespace
+        let requests = (0..<2).map { _ in
+            IMJSON.object(["id": .string(UUID().uuidString),
+                           "recipientId": .string(ns.account),
+                           "requesterId": .string(UUID().uuidString),
+                           "requesterName": .string("Friend"),
+                           "state": .string("pending")])
+        }
+        defer {
+            for request in requests {
+                try? session.store.remove(request["id"].text, collection: "contact-requests", namespace: ns)
+            }
+            session.user = previous.1
+            session.demo = previous.0
+        }
+        try session.store.save(requests, collection: "contact-requests", namespace: ns)
+        let root = IMRootVC()
+        root.loadViewIfNeeded()
+        let navigation = try XCTUnwrap(root.viewControllers?.first as? UINavigationController)
+        let contacts = try XCTUnwrap(navigation.topViewController as? IMContactsVC)
+        let pending = IMContactRequestsVC()
+        navigation.pushViewController(pending, animated: false)
+        pending.loadViewIfNeeded()
+        pending.viewWillAppear(false)
+        let table = UITableView()
+        for _ in 0..<100 where pending.numberOfSections(in: table) != 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(pending.numberOfSections(in: table), 2)
+        let badge = try XCTUnwrap(root.tabBar.items?.first)
+        XCTAssertEqual(badge.badgeValue, "2")
+        pending.resolveRequest(requests[0]["id"].text, accept: false)
+        for _ in 0..<100 where badge.badgeValue != "1" {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(badge.badgeValue, "1")
+        XCTAssertTrue(navigation.topViewController === pending)
+        pending.resolveRequest(requests[1]["id"].text, accept: true)
+        for _ in 0..<100 where navigation.topViewController !== contacts {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(navigation.topViewController === contacts)
+        XCTAssertNil(badge.badgeValue)
+    }
+
+    func testTabUsesOnlyCurrentExactSourceForSameAccountEpochAndMembership() {
+        let thread: IMJSON = .object(["id": .string(conversation), "membershipGeneration": .string("4")])
+        let direct: IMJSON = .object(["id": .string(message), "scopeId": .string(namespace.deploymentID),
+                                      "sourceContextId": .string("personal"), "userId": .string(namespace.account),
+                                      "conversationId": .string(conversation), "revisionEpoch": .string("2"),
+                                      "version": .string("7"), "membershipGeneration": .string("4"), "writable": .bool(true),
+                                      "readPoint": .object(["epoch": .string("0"), "sequence": .string("0")]),
+                                      "countStatus": .string("exact_current_source"), "countSourceWatermark": .string("901"),
+                                      "unreadCount": .string("8")])
+        XCTAssertEqual(IMConversationListState.verifiedTabRead(direct, for: thread, in: namespace), direct)
+        for (key, wrong) in [("scopeId", IMJSON.string("other")), ("userId", .string("other")),
+                             ("sourceContextId", .string("other")), ("conversationId", .string(message)),
+                             ("revisionEpoch", .string("3")), ("membershipGeneration", .string("3")),
+                             ("writable", .bool(false)), ("countStatus", .string("not_computed")),
+                             ("countSourceWatermark", .number(9)), ("unreadCount", .string("~8"))] {
+            XCTAssertNil(IMConversationListState.verifiedTabRead(direct.setting(key, wrong), for: thread, in: namespace), key)
+        }
+        XCTAssertNil(IMConversationListState.verifiedTabRead(nil, for: thread, in: namespace))
+        XCTAssertNil(IMConversationListState.verifiedTabRead(direct, for: thread, in: namespace,
+                                                           cachedRead: direct.setting("version", .string("8"))))
+    }
+
+    func testTabDismissedExactCountSuppressesLateHistoryAndSurvivesEqualTotalWithNewDelivery() {
+        typealias Room = IMConversationListState.TabRoom
+        func row(_ sequence: String) -> IMJSON {
+            .object(["creationEpoch": .string("2"), "creationSequence": .string(sequence)])
+        }
+        let marker = IMJSON.object(["count": .string("8"), "generation": .string("4"), "cursor": .string("2:100")])
+        let downloaded = ["cached": row("80")]
+        let dismissed: Set<String> = ["cached"]
+        let before = Room(generation: "4", epoch: "2", incoming: downloaded, exactCount: 8)
+        XCTAssertEqual(before.visible(since: .null, dismissedIDs: []), 8)
+        XCTAssertEqual(before.visible(since: marker, dismissedIDs: dismissed), 0)
+        let late = downloaded.merging(["late": row("95")]) { old, _ in old }
+        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: late, exactCount: nil)
+            .visible(since: marker, dismissedIDs: dismissed), 0)
+        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: late, exactCount: 11)
+            .visible(since: marker, dismissedIDs: dismissed), 3)
+        let new = late.merging(["new": row("101")]) { old, _ in old }
+        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: new, exactCount: 8)
+            .visible(since: marker, dismissedIDs: dismissed), 1)
+        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: new, exactCount: 0)
+            .visible(since: marker, dismissedIDs: dismissed), 0)
+        XCTAssertEqual(Room(generation: "5", epoch: "2", incoming: [:], exactCount: 2)
+            .visible(since: marker, dismissedIDs: dismissed), 2)
+        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: [:], exactCount: nil).count, 0)
+        let notice = IMJSON.object(["id": .string("dismissed"), "rooms": .object(["room": marker])])
+        let readElsewhere = Room(generation: "4", epoch: "2", incoming: [:], exactCount: 0)
+        let reconciled = IMConversationListState.reconciledNotice(notice, rooms: ["room": readElsewhere])
+        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: [:], exactCount: 2)
+            .visible(since: reconciled["rooms"]["room"], dismissedIDs: dismissed), 2)
+        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: [:], exactCount: 3, readThrough: 100)
+            .visible(since: marker, dismissedIDs: dismissed), 3)
+    }
+
+    func testDismissDisplayedTabDuringOfflineUsesOriginalSnapshotAndDoesNotAbsorbLaterTail() throws {
+        typealias Room = IMConversationListState.TabRoom
+        let session = IMSession.shared
+        let previous = (session.demo, session.user)
+        session.demo = true
+        session.user = .object(["id": .string(UUID().uuidString)])
+        let ns = session.namespace
+        defer {
+            try? session.store.remove("dismissed", collection: "message-tab-notices", namespace: ns)
+            session.user = previous.1
+            session.demo = previous.0
+        }
+        let shown = Room(generation: "4", epoch: ns.restoreEpoch, incoming: [:], exactCount: 5,
+                         readVersion: "7", sourceWatermark: "900")
+        try IMConversationListState.dismissTabRooms(["room": shown], in: ns)
+        let notice = IMConversationListState.tabNotice(in: ns)
+        let marker = notice["rooms"]["room"]
+        XCTAssertEqual(shown.visible(since: marker, dismissedIDs: []), 0)
+        XCTAssertEqual(marker["cursor"], .null)
+        var later = Room(generation: "4", epoch: ns.restoreEpoch, incoming: [:], exactCount: 6,
+                         historyCursor: ns.restoreEpoch + ":30", readVersion: "7", sourceWatermark: "901")
+        let newer = IMConversationListState.reconciledNotice(notice, rooms: ["room": later])
+        XCTAssertEqual(newer["rooms"]["room"]["cursor"], .null)
+        XCTAssertEqual(later.visible(since: newer["rooms"]["room"], dismissedIDs: []), 1)
+        later.sourceWatermark = "900"
+        let inconsistent = IMConversationListState.reconciledNotice(notice, rooms: ["room": later])
+        XCTAssertEqual(inconsistent["rooms"]["room"]["cursor"], .null)
+        var matching = shown
+        matching.historyCursor = ns.restoreEpoch + ":25"
+        let originalSource = IMConversationListState.reconciledNotice(notice, rooms: ["room": matching])
+        XCTAssertEqual(originalSource["rooms"]["room"]["cursor"], .string(ns.restoreEpoch + ":25"))
+    }
+
+    func testTabDismissalSurvivesRefreshAndPreservesConversationUnread() throws {
+        let session = IMSession.shared
+        let previous = (session.demo, session.user)
+        session.demo = true
+        session.user = .object(["id": .string(UUID().uuidString)])
+        let ns = session.namespace
+        let room = UUID().uuidString
+        let incoming: IMJSON = .object(["id": .string("first"), "senderId": .string("peer")])
+        let next = incoming.setting("id", .string("next"))
+        let thread: IMJSON = .object(["id": .string(room), "kind": .string("direct"), "unreadCount": .number(1)])
+        defer {
+            for entry in [("conversations", room), ("message-tab-notices", "dismissed"),
+                          ("messages:" + room, "first"), ("messages:" + room, "next"), ("unread:" + room, "next"),
+                          ("unread:" + room, "first")] {
+                try? session.store.remove(entry.1, collection: entry.0, namespace: ns)
+            }
+            session.user = previous.1
+            session.demo = previous.0
+        }
+        try session.store.save([thread], collection: "conversations", namespace: ns)
+        for collection in ["messages:" + room, "unread:" + room] {
+            try session.store.save([incoming], collection: collection, namespace: ns)
+        }
+
+        let root = IMRootVC()
+        root.loadViewIfNeeded()
+        root.refreshMessageBadge()
+        let tab = try XCTUnwrap(root.tabBar.items?[IMRootVC.messagesTabIndex])
+        XCTAssertEqual(tab.badgeValue, "1")
+        try IMConversationListState.dismissTabRooms(IMConversationListState.tabRooms(in: ns),
+                                                   in: ns)
+        root.refreshMessageBadge()
+        XCTAssertNil(tab.badgeValue)
+        XCTAssertEqual(try session.store.list("unread:" + room, namespace: ns), [incoming])
+        XCTAssertEqual(try session.store.list("conversations", namespace: ns), [thread])
+
+        // The new arrival must reappear even when another message became read and the total stayed at one.
+        try session.store.remove("first", collection: "unread:" + room, namespace: ns)
+        for collection in ["messages:" + room, "unread:" + room] {
+            try session.store.save([next], collection: collection, namespace: ns)
+        }
+        root.refreshMessageBadge()
+        XCTAssertEqual(tab.badgeValue, "1")
+        session.user = .object(["id": .string(UUID().uuidString)])
+        XCTAssertTrue(IMConversationListState.tabNotice(in: session.namespace) == .null)
+    }
+
+    func testMessageBatchEditingShakeRestoresNormalMode() async throws {
+        let session = IMSession.shared
+        let previous = (session.demo, session.user)
+        session.demo = true
+        session.user = .object(["id": .string(UUID().uuidString)])
+        let namespace = session.namespace
+        let id = UUID().uuidString
+        let row: IMJSON = .object(["id": .string(id), "kind": .string("direct"), "title": .string("Peer")])
+        defer {
+            try? session.store.remove(id, collection: "conversations", namespace: namespace)
+            session.user = previous.1
+            session.demo = previous.0
+        }
+        try session.store.save([row], collection: "conversations", namespace: namespace)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let previousWindow = scene.windows.first { $0.isKeyWindow }
         let controller = IMConversationsVC()
-        controller.loadViewIfNeeded()
+        let window = UIWindow.make(scene: scene)
+            .byRootViewController(controller)
+            .byMakeKeyAndVisible()
+        defer {
+            window.byHidden(true)
+                .byRootViewController(nil)
+            previousWindow?.byMakeKeyAndVisible()
+        }
+        window.layoutIfNeeded()
+        controller.viewWillAppear(false)
+        defer { controller.viewDidDisappear(false) }
+        for _ in 0..<100 where !controller.hasEditableConversations {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(controller.hasEditableConversations)
         controller.setBatchEditing(true, animated: false)
         XCTAssertTrue(controller.isBatchEditing)
         XCTAssertTrue(controller.canBecomeFirstResponder)
@@ -172,7 +479,9 @@ final class IMPersonalStateTests: XCTestCase {
             let item = UITabBarItem.make(title, symbol: symbol, tag: tag)
             item.selectedImage = UIImage.make(symbol: symbol)
             let nativeSelection = try XCTUnwrap(item.selectedImage)
-            animation.play(on: item, accent: .systemGreen, badge: tag == IMRootVC.messagesTabIndex ? .systemRed : nil)
+            item.badgeValue = "12"
+            animation.play(on: item,
+                           accent: .systemGreen)
             try await Task.sleep(for: .milliseconds(90))
             let rendered = try XCTUnwrap(item.selectedImage)
             XCTAssertNotEqual(rendered, nativeSelection, title)
@@ -182,6 +491,7 @@ final class IMPersonalStateTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(60))
             }
             XCTAssertEqual(item.selectedImage, nativeSelection, title)
+            XCTAssertEqual(item.badgeValue, "12")
         }
     }
 
@@ -193,7 +503,8 @@ final class IMPersonalStateTests: XCTestCase {
             .byRootViewController(controller)
             .byMakeKeyAndVisible()
         defer {
-            window.byHidden(true).byRootViewController(nil)
+            window.byHidden(true)
+                .byRootViewController(nil)
             previous?.byMakeKeyAndVisible()
         }
         let table = UITableView.make()

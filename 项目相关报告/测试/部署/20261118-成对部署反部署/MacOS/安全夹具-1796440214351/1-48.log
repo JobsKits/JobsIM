@@ -1,0 +1,7 @@
+此操作将公开本轮 JobsIM 网页及 API，取得链接者可访问入口。关闭运行终端后地址失效。仅使用合成资料。
+按回车同意公开；其它输入或输入结束取消：cloudflared 官方稳定版更新未完成；复用通过回源能力检查的 ，详见本轮工具日志。
+前端 Web：https://192.168.50.77:19443/
+后端管理：https://192.168.50.77:19443/admin/
+项目官网：https://192.168.50.77:19443/website/
+公开入口已撤销；已严格恢复局域网 HTTPS。
+resolve_latest_asset:3: PLATFORM_OS: parameter not set

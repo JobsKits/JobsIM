@@ -1,7 +1,7 @@
 // Created by Jobs on 2026年11月15日，星期日.
 import { useEffect, useRef, useState } from "react";
-import { Download, FileText, RefreshCw } from "lucide-react";
-import { apiBytes } from "./api";
+import { Download, FileText, Play, RefreshCw } from "lucide-react";
+import { apiBytes, ApiError } from "./api";
 import { authSnapshot, authSnapshotCurrent } from "./AuthSession";
 import MessagePlayback, { type MessagePlaybackIdentity } from "./MessagePlayback";
 
@@ -12,6 +12,7 @@ export default function PrivateMedia({
   version,
   t,
   playback,
+  initialPoster,
 }: {
   path: string;
   type: string;
@@ -19,12 +20,27 @@ export default function PrivateMedia({
   version: string;
   t: (key: string) => string;
   playback?: MessagePlaybackIdentity;
+  initialPoster?: Blob;
 }) {
   const [url, setURL] = useState("");
   const [digest, setDigest] = useState("");
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [videoPoster, setVideoPoster] = useState<{ key: string; url: string }>();
+  const [localVideoPoster, setLocalVideoPoster] = useState<{ key: string; url: string }>();
+  const [posterChecked, setPosterChecked] = useState("");
+  const [playRequested, setPlayRequested] = useState("");
+  const [posterUnavailable, setPosterUnavailable] = useState("");
+  const posterPath = type === "video" && !playback?.forwarded &&
+    /^\/api\/media\/[0-9a-f-]{36}$/i.test(path) ? path.substring(4) + "/poster" : "";
+  const posterKey = posterPath ? JSON.stringify([posterPath, version, playback?.namespace, playback?.familyId]) : "";
+  const poster = videoPoster?.key === posterKey ? videoPoster.url :
+    localVideoPoster?.key === posterKey ? localVideoPoster.url : "";
+  const initialPosterRef = useRef(initialPoster);
+  initialPosterRef.current = initialPoster;
+  const waitForVideo = !!posterKey && (posterChecked !== posterKey ||
+    !!poster && playRequested !== posterKey || posterUnavailable === posterKey);
   const downloadContext = useRef<AbortController | null>(null);
   const ownedURL = useRef("");
   useEffect(() => {
@@ -34,12 +50,59 @@ export default function PrivateMedia({
     return () => { controller.abort(); };
   }, [path, type, version, playback?.namespace, playback?.familyId]);
   useEffect(() => {
+    if (!posterPath) return;
+    const controller = new AbortController(), snapshot = authSnapshot();
+    let objectURL = "";
+    const current = () => !controller.signal.aborted && (!playback?.familyId || authSnapshotCurrent(snapshot));
+    const authChanged = () => {
+      if (current()) return;
+      if (objectURL) URL.revokeObjectURL(objectURL);
+      setVideoPoster(undefined);
+      setPosterUnavailable(posterKey);
+    };
+    window.addEventListener("jobsim-auth-required", authChanged);
+    void apiBytes(posterPath, { signal: controller.signal })
+      .then(blob => {
+        if (!current() || blob.type !== "image/jpeg" || !blob.size) return;
+        objectURL = URL.createObjectURL(blob);
+        setVideoPoster({ key: posterKey, url: objectURL });
+      })
+      .catch(error => {
+        if (current() && error instanceof ApiError && [401, 403, 410].includes(error.status)) {
+          setPosterUnavailable(posterKey);
+        }
+      })
+      .finally(() => { if (current()) setPosterChecked(posterKey); });
+    return () => {
+      controller.abort();
+      window.removeEventListener("jobsim-auth-required", authChanged);
+      if (objectURL) URL.revokeObjectURL(objectURL);
+    };
+  }, [posterPath, posterKey, playback?.familyId]);
+  useEffect(() => {
+    if (!posterKey || !initialPosterRef.current) return;
+    const snapshot = authSnapshot();
+    const url = URL.createObjectURL(initialPosterRef.current);
+    setLocalVideoPoster({ key: posterKey, url });
+    const clear = () => {
+      if (authSnapshotCurrent(snapshot)) return;
+      URL.revokeObjectURL(url);
+      setLocalVideoPoster(undefined);
+    };
+    window.addEventListener("jobsim-auth-required", clear);
+    return () => {
+      window.removeEventListener("jobsim-auth-required", clear);
+      URL.revokeObjectURL(url);
+    };
+  }, [posterKey]);
+  useEffect(() => {
     const controller = new AbortController(), snapshot = authSnapshot();
     let active = true,
       objectURL = "";
     setURL("");
     setDigest("");
     setFailed(false);
+    if (waitForVideo) return () => controller.abort();
     if (type === "file") return () => controller.abort();
     if (path.startsWith("blob:")) {
       setURL(path);
@@ -56,8 +119,13 @@ export default function PrivateMedia({
           setDigest(mediaDigest); setURL(objectURL);
         })();
       })
-      .catch(() => {
-        if (active) setFailed(true);
+      .catch(error => {
+        if (!active) return;
+        if (posterKey && error instanceof ApiError && [401, 403, 410].includes(error.status)) {
+          setVideoPoster(undefined);
+          setPosterUnavailable(posterKey);
+        }
+        setFailed(true);
       })
       .finally(() => {
         if (active) setBusy(false);
@@ -68,7 +136,7 @@ export default function PrivateMedia({
       if (objectURL) URL.revokeObjectURL(objectURL);
       if (ownedURL.current === objectURL) ownedURL.current = "";
     };
-  }, [path, type, version, attempt, playback?.namespace, playback?.familyId, playback?.contentVersion]);
+  }, [path, type, version, attempt, playback?.namespace, playback?.familyId, playback?.contentVersion, waitForVideo, posterKey]);
   const download = async () => {
     if (busy) return;
     const controller = downloadContext.current;
@@ -114,13 +182,32 @@ export default function PrivateMedia({
         onError={() => setFailed(true)}
       />
     ) : (
-      <MessagePlayback url={url} path={path} kind={type === "audio" ? "audio" : "video"} name={name} version={version} digest={digest} identity={playback ?? {}}
-        onUnavailable={() => { if (ownedURL.current) URL.revokeObjectURL(ownedURL.current); ownedURL.current = ""; setURL(""); setFailed(true); }} />
+      <MessagePlayback url={url} path={path} kind={type === "audio" ? "audio" : "video"} name={name} version={version} digest={digest} identity={playback ?? {}} poster={poster}
+        playOnLoad={!!poster && playRequested === posterKey}
+        onUnavailable={() => {
+          if (ownedURL.current) URL.revokeObjectURL(ownedURL.current);
+          ownedURL.current = "";
+          setVideoPoster(undefined);
+          if (posterKey) setPosterUnavailable(posterKey);
+          setURL("");
+          setFailed(true);
+        }} />
+    );
+  if (poster && posterUnavailable !== posterKey)
+    return (
+      <button className="video-poster" type="button" aria-label={name} disabled={busy && playRequested === posterKey}
+        onClick={() => {
+          if (playRequested === posterKey && failed) setAttempt(previous => previous + 1);
+          else setPlayRequested(posterKey);
+        }}>
+        <img src={poster} alt={name} onError={() => setVideoPoster(undefined)} />
+        <span>{playRequested === posterKey && busy ? t("working") : <Play size={22} fill="currentColor" />}</span>
+      </button>
     );
   return (
     <div className="private-media-placeholder" role="status">
       <FileText size={24} />
-      <span>{t(busy ? "working" : "contentUnavailable")}</span>
+      <span>{t(busy || posterKey && posterChecked !== posterKey ? "working" : "contentUnavailable")}</span>
       {failed && (
         <button
           className="secondary"

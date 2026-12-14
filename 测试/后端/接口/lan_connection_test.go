@@ -62,7 +62,9 @@ func TestLANConnectionDownloads(t *testing.T) {
 	check := func(origin, filename string, code int) *httptest.ResponseRecorder {
 		t.Helper()
 		res := httptest.NewRecorder()
-		mux.ServeHTTP(res, httptest.NewRequest(http.MethodGet, origin+lanDownloadPrefix+filename, nil))
+		request := httptest.NewRequest(http.MethodGet, origin+lanDownloadPrefix+filename, nil)
+		request.RemoteAddr = "192.168.30.11:50000"
+		mux.ServeHTTP(res, request)
 		if res.Code != code {
 			t.Fatalf("%s %s returned %d (wanted %d)", origin, filename, res.Code, code)
 		}
@@ -115,6 +117,30 @@ func TestLANConnectionDownloads(t *testing.T) {
 		mux = http.NewServeMux()
 		app.lanConnectionDownloads(mux)
 		check(host, "connection.json", http.StatusNotFound)
+	}
+	app.Config.LANConnectionOrigin = origin
+	app.Config.PublicURL = "https://fixture.trycloudflare.com"
+	writeFile(caFile, ca)
+	mux = http.NewServeMux()
+	app.lanConnectionDownloads(mux)
+	check(origin, "ca.crt", http.StatusOK)
+	check(app.Config.PublicURL, "connection.json", http.StatusNotFound)
+	for _, forwardedHeader := range []string{"CF-Connecting-IP", "CF-Ray", "Forwarded", "X-Forwarded-For"} {
+		request := httptest.NewRequest(http.MethodGet, origin+lanDownloadPrefix+"ca.crt", nil)
+		request.RemoteAddr = "192.168.30.50:50000"
+		request.Header.Set(forwardedHeader, "198.51.100.10")
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("forwarded request via %s received LAN files: %d", forwardedHeader, response.Code)
+		}
+	}
+	request := httptest.NewRequest(http.MethodGet, origin+lanDownloadPrefix+"ca.crt", nil)
+	request.RemoteAddr = "198.51.100.10:50000"
+	response = httptest.NewRecorder()
+	mux.ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("public peer received LAN files: %d", response.Code)
 	}
 	app.Config.PublicURL = origin
 	app.Config.LANConnectionFile = ""

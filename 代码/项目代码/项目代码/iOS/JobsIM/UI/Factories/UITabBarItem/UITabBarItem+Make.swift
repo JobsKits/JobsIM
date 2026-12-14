@@ -6,13 +6,18 @@
 //
 
 import UIKit
-
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 extension UITabBarItem {
 
-    static func make(_ title: String, symbol: String, tag: Int) -> UITabBarItem {
-        UITabBarItem(title: title, image: symbol.sysImg, tag: tag)
+    static func make(
+        _ title: String,
+        symbol: String,
+        tag: Int
+    ) -> UITabBarItem {
+        UITabBarItem(title: title,
+                     image: symbol.sysImg,
+                     tag: tag)
     }
 }

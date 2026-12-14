@@ -5,17 +5,76 @@
 //  Created by Jobs on 2026年11月14日，星期六.
 //
 
-import AVFoundation
-import CryptoKit
+import UIKit
 import XCTest
-
-import JobsIMCore
-import JobsIMTransport
-import JobsVoicePlayback
-@testable import JobsIM
+import CryptoKit
+import AVFoundation
+import UniformTypeIdentifiers
+@testable import JobsIM   // JobsIM 应用测试入口
+import JobsIMCore         // 即时通讯基础模型与协议
+import JobsMediaGrid      // 媒体网格与预览
+import JobsIMStorage     // 即时通讯本地存储
+import JobsIMTransport    // 即时通讯请求与实例信任
+import JobsVoicePlayback  // 语音播放与波形
 
 @MainActor
 final class IMMediaTests: XCTestCase {
+
+    func testContactRequestGridPreservesRemoteMediaKeysAndDefersLoading() throws {
+        let firstID = UUID()
+        let secondID = UUID()
+        let first = try XCTUnwrap(IMContactRequestGridMedia.placeholder(id: firstID.uuidString,
+                                                                       isVideo: false, isAnimated: true))
+        let second = try XCTUnwrap(IMContactRequestGridMedia.placeholder(id: secondID.uuidString,
+                                                                        isVideo: true, isAnimated: false))
+        XCTAssertEqual(first.id, firstID)
+        XCTAssertEqual(first.kind, .deferred(.animatedImage))
+        XCTAssertEqual(second.id, secondID)
+        XCTAssertEqual(second.kind, .deferred(.video))
+        XCTAssertNil(IMContactRequestGridMedia.placeholder(id: "invalid", isVideo: false, isAnimated: false))
+    }
+
+    func testContactRequestGridCleansDownloadedVideoAndKeepsTheSendingDraft() async throws {
+        let received = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        let draft = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+        defer {
+            try? FileManager.default.removeItem(at: received)
+            try? FileManager.default.removeItem(at: draft)
+        }
+        try Data([1]).write(to: received)
+        try Data([2]).write(to: draft)
+        let item = JobsMediaGridItem(kind: .deferred(.video))
+        var preview: JobsMediaGridItem? = try await IMContactRequestGridMedia.resolve(item, at: received,
+                                                                                     deletingWhenFinished: true)
+        XCTAssertEqual(preview?.id, item.id)
+        XCTAssertEqual(preview?.kind, .video(received))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: received.path))
+        preview = nil
+        XCTAssertFalse(FileManager.default.fileExists(atPath: received.path))
+
+        _ = try await IMContactRequestGridMedia.resolve(item, at: draft)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: draft.path))
+    }
+
+    func testContactRequestIncomingCellMakesReadOnlyRowsAndKeepsAttachmentIDs() throws {
+        let sender = UUID().uuidString.lowercased()
+        let attachment = IMIncomingContactRequestMedia(id: UUID().uuidString.lowercased(), type: .jpeg)
+        let host = UIViewController()
+        let cell = IMIncomingContactRequestCell(style: .default, reuseIdentifier: nil)
+        let thumbnail = UIImage(systemName: "photo")
+        cell.configure(id: sender, title: "Sender", summary: "", message: "Hi", expanded: true,
+                       media: [attachment], thumbnail: { _ in thumbnail },
+                       presenter: host, canPreview: { true }, load: { $0 }, toggle: {}, decide: nil)
+        let grid = try XCTUnwrap(descendants(of: cell).first(where: { $0 is JobsMediaGridView }) as? JobsMediaGridView)
+        XCTAssertEqual(grid.items.first?.id.uuidString.lowercased(), attachment.id)
+        XCTAssertFalse(grid.isEditing)
+        XCTAssertTrue(cell.missingThumbnails.isEmpty)
+        XCTAssertTrue(descendants(of: grid).contains { $0.accessibilityIdentifier == "contact-request.media.\(sender).0" })
+    }
+
+    private func descendants(of view: UIView) -> [UIView] {
+        return view.subviews + view.subviews.flatMap { descendants(of: $0) }
+    }
 
     func testCancelledVoiceStartupCannotStopReplacementPlayback() async throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".caf")
@@ -54,6 +113,297 @@ final class IMMediaTests: XCTestCase {
         await fulfillment(of: [replacement], timeout: 4)
         XCTAssertEqual(player.state?.id, "replacement")
         XCTAssertGreaterThanOrEqual(player.state?.elapsed ?? 0, 1)
+    }
+
+    func testRealChatVideoResumesAndDeliversPosterAndLargeOriginal() async throws {
+        let api = try IMIntegrationFixture.client()
+        let descriptor = try await api.request("bootstrap")
+        let requestID = UUID().uuidString
+        let sender = try await IMIntegrationFixture.register(api,
+                                                              requestID: requestID)
+        let peerRequestID = UUID().uuidString
+        let peer = try await IMIntegrationFixture.register(api,
+                                                            requestID: peerRequestID)
+        let friendship = try await api.request("contacts/requests",
+                                                method: "POST",
+                                                body: [
+                                                    "userId": peer["user"]["id"],
+                                                    "requestId": .string(UUID().uuidString),
+                                                ],
+                                                token: sender["token"].text)
+        _ = try await api.request("contacts/requests/" + friendship["id"].text + "/accept",
+                                  method: "POST",
+                                  token: peer["token"].text)
+        let conversation = try await api.request("conversations",
+                                                 method: "POST",
+                                                 body: [
+                                                     "kind": .string("direct"),
+                                                     "memberIds": .array([peer["user"]["id"]]),
+                                                 ],
+                                                 token: sender["token"].text)
+        let chat = conversation["id"].text
+        let session = IMSession(store: try IMLocalStore(path: ":memory:"))
+        session.profile = UUID().uuidString
+        session.deployment = descriptor["deploymentId"].text
+        session.restoreEpoch = descriptor["restoreEpoch"].text
+        session.api = api
+        session.user = sender["user"]
+        let pair = try IMCredentialPair(response: sender,
+                                        profile: session.profile,
+                                        deploymentID: session.deployment,
+                                        requestID: requestID)
+        session.credentialPair = pair
+        session.token = pair.accessToken
+        let namespace = session.namespace
+        try session.store.save([conversation.setting("sendAdmission", .null)],
+                               collection: "conversations",
+                               namespace: namespace)
+
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "NativeVideo",
+                                                              withExtension: "data"))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,
+                                                                                       isDirectory: true)
+        try FileManager.default.createDirectory(at: directory,
+                                                withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let input = directory.appendingPathComponent("Native Video.mp4")
+        try FileManager.default.copyItem(at: fixture,
+                                         to: input)
+        do {
+            // 正常 MP4 加一段填充盒，保留可解码视频并跨过原 64 MiB 上传边界。
+            let handle = try FileHandle(forWritingTo: input)
+            defer { try? handle.close() }
+            let freeBoxSize = 65 * 1024 * 1024
+            var size = UInt32(freeBoxSize).bigEndian
+            let header = withUnsafeBytes(of: &size) { Data($0) } + Data("free".utf8)
+            let offset = try handle.seekToEnd()
+            try handle.write(contentsOf: header)
+            try handle.truncate(atOffset: offset + UInt64(freeBoxSize))
+        }
+        let staged = try IMChatPhotoSelection.stage(input,
+                                                    type: .mpeg4Movie,
+                                                    suggestedName: "Native Video.mp4")
+        defer { try? FileManager.default.removeItem(at: staged.directory) }
+        let id = staged.directory.lastPathComponent
+        let messages = "messages:" + chat
+        let delivery = expectation(description: "服务器确认原视频消息")
+        let pause = expectation(description: "已传分片后暂停")
+        var didPause = false
+        var accepted: IMJSON?
+        var queuedPoster: Data?
+        weak var active: IMChatVideoUploads?
+        let upload = IMChatVideoUploads(namespace: namespace,
+                                        family: pair.familyID,
+                                        conversation: chat,
+                                        session: session,
+                                        canSend: { true },
+                                        projectionChanged: {
+                                            if queuedPoster == nil,
+                                               let queued = (try? session.store.list(messages,
+                                                                                    namespace: namespace))?.first(
+                                                                                        where: { $0["id"].text == id }) {
+                                                queuedPoster = try? IMMediaCache.outgoingVideoPoster(queued,
+                                                                                                    namespace: namespace,
+                                                                                                    session: session)
+                                            }
+                                            guard accepted == nil,
+                                                  let sent = (try? session.store.list(messages, namespace: namespace))?.first(where: {
+                                                      $0["clientMsgId"].text.lowercased() == id.lowercased()
+                                                          && $0["id"].text.lowercased() != id.lowercased()
+                                                  }) else {
+                                                return
+                                            }
+                                            accepted = sent
+                                            delivery.fulfill()
+                                        },
+                                        progressChanged: { requestID in
+                                            guard !didPause, let active,
+                                                  case .uploading(let fraction) = active.state(requestID),
+                                                  fraction > 0, fraction < 1 else {
+                                                return
+                                            }
+                                            didPause = true
+                                            active.toggle(requestID)
+                                            pause.fulfill()
+                                        })
+        active = upload
+        defer { upload.clear() }
+        try await upload.start(staged,
+                               mentions: [],
+                               mentionAll: false)
+        await fulfillment(of: [pause], timeout: 30)
+        guard case .paused(let progress) = upload.state(id) else {
+            XCTFail("上传未保留可继续的暂停状态")
+            return
+        }
+        XCTAssertGreaterThan(progress, 0)
+        let initialPoster = try Data(contentsOf: upload.poster(id))
+        let status = try await api.chatVideoRequest("media/video-uploads/" + id,
+                                                     method: "GET",
+                                                     token: pair.accessToken,
+                                                     family: pair.familyID)
+        XCTAssertEqual(status["state"].text, "prepared")
+        XCTAssertGreaterThan(Int64(status["received"].text) ?? 0, 0)
+        upload.toggle(id)
+        await fulfillment(of: [delivery], timeout: 90)
+        let result = try XCTUnwrap(accepted)
+        XCTAssertEqual(result["type"].text, "video")
+        XCTAssertEqual(queuedPoster, initialPoster)
+        let attachment = result["attachmentId"].text
+        XCTAssertNotNil(UUID(uuidString: attachment))
+        XCTAssertTrue(try session.store.allOutbox(namespace: namespace).isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: staged.directory.path))
+
+        let history = try await api.request("conversations/" + chat + "/messages?after=0",
+                                            token: peer["token"].text)
+        let rows = history["items"].list
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.first?["clientMsgId"], result["clientMsgId"])
+        XCTAssertEqual(rows.first?["attachmentId"], result["attachmentId"])
+        let peerMessage = try XCTUnwrap(rows.first)
+        let peerSession = IMSession(store: try IMLocalStore(path: ":memory:"))
+        peerSession.profile = UUID().uuidString
+        peerSession.deployment = session.deployment
+        peerSession.restoreEpoch = session.restoreEpoch
+        peerSession.api = api
+        peerSession.user = peer["user"]
+        let peerPair = try IMCredentialPair(response: peer,
+                                            profile: peerSession.profile,
+                                            deploymentID: peerSession.deployment,
+                                            requestID: peerRequestID)
+        peerSession.credentialPair = peerPair
+        peerSession.token = peerPair.accessToken
+        XCTAssertTrue(try peerSession.store.list(messages,
+                                                namespace: peerSession.namespace).isEmpty)
+        let rendered = await IMMediaLoader.preview(peerMessage,
+                                                   video: true,
+                                                   namespace: peerSession.namespace,
+                                                   localFile: nil,
+                                                   session: peerSession)
+        let frame = try XCTUnwrap(rendered?.cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        try pixel.withUnsafeMutableBytes { bytes in
+            let context = try XCTUnwrap(CGContext(data: bytes.baseAddress,
+                                                 width: 1,
+                                                 height: 1,
+                                                 bitsPerComponent: 8,
+                                                 bytesPerRow: 4,
+                                                 space: CGColorSpaceCreateDeviceRGB(),
+                                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue |
+                                                   CGBitmapInfo.byteOrder32Big.rawValue))
+            context.draw(frame,
+                         in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        XCTAssertGreaterThan(Int(pixel[1]), Int(pixel[0]) + 20)
+        XCTAssertGreaterThan(pixel[1], pixel[2])
+
+        let poster = directory.appendingPathComponent("received.jpg")
+        let video = directory.appendingPathComponent("received.mp4")
+        async let receivedPoster = api.downloadChatVideoPoster(attachment,
+                                                               to: poster,
+                                                               token: peer["token"].text)
+        async let receivedVideo = api.downloadChatVideo(attachment,
+                                                       to: video,
+                                                       token: peer["token"].text)
+        _ = try await (receivedPoster, receivedVideo)
+        XCTAssertEqual(try Data(contentsOf: poster), initialPoster)
+        let hash = SHA256.hash(data: try Data(contentsOf: input,
+                                             options: .mappedIfSafe))
+        XCTAssertEqual(SHA256.hash(data: try Data(contentsOf: video,
+                                                  options: .mappedIfSafe)), hash)
+        let tracks = try await AVURLAsset(url: video).loadTracks(withMediaType: .video)
+        XCTAssertFalse(tracks.isEmpty)
+
+        let interrupted = try IMChatPhotoSelection.stage(fixture,
+                                                         type: .mpeg4Movie,
+                                                         suggestedName: "Interrupted.mp4")
+        defer { try? FileManager.default.removeItem(at: interrupted.directory) }
+        let interruptedID = interrupted.directory.lastPathComponent
+        try await upload.start(interrupted,
+                               mentions: [],
+                               mentionAll: false)
+        let interruptedPoster = try Data(contentsOf: upload.poster(interruptedID))
+        upload.interrupt()
+        let reopened = IMChatVideoUploads(namespace: namespace,
+                                          family: pair.familyID,
+                                          conversation: chat,
+                                          session: session,
+                                          canSend: { true },
+                                          projectionChanged: {},
+                                          progressChanged: { _ in })
+        defer { reopened.clear() }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: interrupted.directory.path))
+        XCTAssertEqual(reopened.rows(merging: []).first?["id"].text, interruptedID)
+        XCTAssertEqual(try Data(contentsOf: reopened.poster(interruptedID)), interruptedPoster)
+        if case .interrupted = reopened.state(interruptedID) {
+            XCTAssertEqual(reopened.rows(merging: []).count, 1)
+        } else {
+            XCTFail("重新进入会话时，未完成上传的首帧应保留中断状态")
+        }
+    }
+
+    func testOutgoingVideoPosterFollowsTheServerIDAndHonorsRevocation() async throws {
+        let session = IMSession(store: try IMLocalStore(path: ":memory:"))
+        session.demo = true
+        session.profile = UUID().uuidString
+        session.user = .object(["id": .string(UUID().uuidString)])
+        let namespace = session.namespace
+        let clientID = UUID().uuidString
+        let serverID = UUID().uuidString
+        let attachmentID = UUID().uuidString
+        let conversationID = UUID().uuidString
+        let collection = "messages:" + conversationID
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "NativeVideo",
+                                                              withExtension: "data"))
+        let movie = source.deletingPathExtension().appendingPathExtension("mp4")
+        try FileManager.default.copyItem(at: fixture,
+                                         to: movie)
+        let image = await IMMediaLoader.videoPoster(movie)
+        let jpeg = try XCTUnwrap(image?.jpegData(compressionQuality: 0.8))
+        try jpeg.write(to: source)
+        defer {
+            try? FileManager.default.removeItem(at: source)
+            try? FileManager.default.removeItem(at: movie)
+            IMMediaCache.purge(messageID: clientID,
+                               namespace: namespace)
+            IMMediaCache.purge(messageID: serverID,
+                               namespace: namespace)
+        }
+        let queued = IMJSON.object([
+            "id": .string(clientID), "clientMsgId": .string(clientID), "attachmentId": .string(attachmentID),
+            "senderId": .string(namespace.account), "conversationId": .string(conversationID),
+            "type": .string("video"), "status": .string("queued"),
+        ])
+        try session.store.replace([queued],
+                                  collection: collection,
+                                  namespace: namespace)
+        try IMMediaCache.keepOutgoingVideoPoster(source,
+                                                clientID: clientID,
+                                                attachmentID: attachmentID,
+                                                namespace: namespace)
+        XCTAssertEqual(try IMMediaCache.outgoingVideoPoster(queued,
+                                                            namespace: namespace,
+                                                            session: session), jpeg)
+        let accepted = queued.setting("id",
+                                      .string(serverID)).setting("status",
+                                                                 .null)
+        try session.store.replace([accepted],
+                                  collection: collection,
+                                  namespace: namespace)
+        let rendered = await IMMediaLoader.preview(accepted,
+                                                   video: true,
+                                                   namespace: namespace,
+                                                   localFile: nil,
+                                                   session: session)
+        XCTAssertNotNil(rendered?.cgImage)
+        try session.store.replace([accepted.setting("contentUnavailable",
+                                                   .bool(true))],
+                                  collection: collection,
+                                  namespace: namespace)
+        XCTAssertNil(try IMMediaCache.outgoingVideoPoster(accepted,
+                                                          namespace: namespace,
+                                                          session: session))
     }
 
     func testRealNativeM4AUploadBindDownloadAndPlayback() async throws {

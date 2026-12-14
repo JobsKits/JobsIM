@@ -36,21 +36,28 @@ type Config struct {
 	Key                         []byte
 	PublicURL                   string
 	LANConnectionFile           string
+	LANConnectionOrigin         string
 	InsecureLoopback            bool
 	LocalTestRegistration       bool
+	DeploymentMode              string
 	RoleURLs                    map[string]string
 	AdminUsername               string
 	AdminPassword               string
 	NATSURL                     string
 	NATSTokenFile               string
+	rtcICE                      rtcICEConfig
 	debugDataReset              *debugDataReset
 }
 
 func (c Config) registrationPasswordMinimum() int {
-	if c.LocalTestRegistration {
+	if c.DeploymentMode == "debug" || c.LocalTestRegistration && c.DeploymentMode == "" {
 		return localTestPasswordMinimum
 	}
 	return productionPasswordMinimum
+}
+
+func (c Config) adminTOTPRequired() bool {
+	return c.DeploymentMode != "debug"
 }
 
 type App struct {
@@ -65,9 +72,13 @@ type App struct {
 	syncTransportMu        sync.Mutex
 	syncLive               *syncLiveHub
 	chatActivity           conversationActivity
+	rtcCalls               rtcBook
 }
 
 func PrepareConfig(c Config) (Config, error) {
+	if c.DeploymentMode != "" && c.DeploymentMode != "online" && c.DeploymentMode != "debug" {
+		return c, fmt.Errorf("deployment mode must be online or debug")
+	}
 	if c.AccountDeletionCooldownDays != nil && (*c.AccountDeletionCooldownDays < 0 || *c.AccountDeletionCooldownDays > 30) {
 		return c, fmt.Errorf("account deletion cooldown must be zero to thirty days")
 	}
@@ -298,6 +309,7 @@ func (a *App) Handler() http.Handler {
 	})
 	if a.Role == "gateway" {
 		a.lanConnectionDownloads(mux)
+		handle("POST "+deploymentAdminPrefillPath, a.redeemDeploymentAdminPrefill)
 		handle("POST /api/host-chat", a.hostChat)
 		for _, prefix := range []string{"/api/", "/internal/"} {
 			mux.Handle(prefix, a.gateway())
@@ -349,12 +361,14 @@ func (a *App) Handler() http.Handler {
 		a.selfDraftRoutes(handle, internal)
 	case "identity":
 		a.identityRoutes(handle, internal)
+		handle("POST "+debugDeploymentAdminReady, internal(a.verifyDebugDeploymentAdminReady))
 	case "directory":
 		a.directoryRoutes(handle, internal)
 		a.profileLocationRoutes(handle)
 		a.sourcePreferencesRoutes(handle)
 	case "conversation":
 		a.conversationRoutes(handle, internal)
+		a.rtcRoutes(handle)
 		a.searchScopeRoutes(handle, internal)
 	case "message":
 		a.messageRoutes(handle, internal)
@@ -408,6 +422,8 @@ func (a *App) gateway() http.Handler {
 		role := "identity"
 		p := r.URL.Path
 		switch {
+		case websiteContactAPI(p), websiteAdminContactAPI(p):
+			role = "control"
 		case reportMediaPath(p):
 			role = "media"
 		case strings.HasPrefix(p, "/api/sync/"):
@@ -442,7 +458,7 @@ func (a *App) gateway() http.Handler {
 			role = "message"
 		case strings.HasPrefix(p, "/api/conversations/") && strings.HasSuffix(p, "/pins"):
 			role = "message"
-		case strings.HasPrefix(p, "/api/conversations"):
+		case isRTCPath(p), strings.HasPrefix(p, "/api/conversations"):
 			role = "conversation"
 		case p == "/api/bootstrap", p == "/api/splash", strings.HasPrefix(p, "/api/capabilities"), strings.HasPrefix(p, "/api/admin/"):
 			role = "control"
@@ -463,6 +479,18 @@ func (a *App) gateway() http.Handler {
 		r.Header.Del("X-JobsIM-Projection-Fence-Mode")
 		r.Header.Del("X-JobsIM-Migration-TLS-Time")
 		r.Header.Del("X-JobsIM-Migration-TLS-Proof")
+		r.Header.Del(websiteContactClient)
+		r.Header.Del(websiteContactProof)
+		a.attestDebugDeploymentAdmin(r)
+		if websiteContactAPI(p) {
+			if err := a.attestWebsiteContact(r); err != nil {
+				writeError(w, r, err)
+				return
+			}
+		}
+		if r.Method == http.MethodGet && websiteContactDownloadPath(p) {
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(websiteContactDownloadLimit))
+		}
 		if mode := gatewayProjectionMode(r); mode != "" {
 			projection := a.withAdmissionFence("gateway:"+mode+"-projection", func(w http.ResponseWriter, request *http.Request) error {
 				forward := request.Clone(request.Context())

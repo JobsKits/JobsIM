@@ -7,7 +7,9 @@
 
 import Foundation
 
-public enum IMJSON: Codable, Sendable, Equatable {
+public enum IMJSON: Codable,
+                    Sendable,
+                    Equatable {
 
     case object([String: IMJSON])
     case array([IMJSON])
@@ -88,7 +90,10 @@ public enum IMJSON: Codable, Sendable, Equatable {
         return [:]
     }
 
-    public func setting(_ key: String, _ value: IMJSON) -> IMJSON {
+    public func setting(
+        _ key: String,
+        _ value: IMJSON
+    ) -> IMJSON {
         var result = fields
         result[key] = value
         return .object(result)

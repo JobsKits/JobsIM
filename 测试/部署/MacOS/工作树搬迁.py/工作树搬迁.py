@@ -9,10 +9,10 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
 SCRIPTS = [
-    ROOT / '部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command',
-    ROOT / '部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command',
-    ROOT / '部署/Ubuntu/Deployment/【Linux】部署JobsIM.sh/【Linux】部署JobsIM.sh',
-    ROOT / '部署/Ubuntu/Undeployment/【Linux】反部署JobsIM.sh/【Linux】反部署JobsIM.sh',
+    ROOT / '部署/MacOS/【MacOS】部署.command/【MacOS】部署.command',
+    ROOT / '部署/MacOS/【MacOS】反部署.command/【MacOS】反部署.command',
+    ROOT / '部署/Ubuntu/【Ubuntu】部署.sh/【Ubuntu】部署.sh',
+    ROOT / '部署/Ubuntu/【Ubuntu】反部署.sh/【Ubuntu】反部署.sh',
 ]
 PROBE = '''set -eu
 umask 077

@@ -5,13 +5,16 @@
 //  Created by Jobs on 2026年11月28日，星期六.
 //
 
-import JobsByUIKit
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit       // 自动布局约束
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
-final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIDocumentPickerDelegate {
+final class IMAuthLocalFilesVC: IMBaseVC,
+                                UITableViewDataSource,
+                                UITableViewDelegate,
+                                UIDocumentPickerDelegate {
 
     enum Kind: Sendable {
         case deploymentAddress
@@ -33,18 +36,25 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
     private var files: [(url: URL, isDirectory: Bool)] = []
     private var completingPicker = false
     private lazy var table = UITableView.make(style: .insetGrouped)
+        .byRegisterCellOnID(CellCls: UITableViewCell.self,
+                            ID: "file")
         .byDataSource(self)
         .byDelegate(self)
         .byBackgroundColor(IMUI.background)
         .byAccessibilityIdentifier("auth.localFiles")
 
-    init(kind: Kind, directory: URL = IMDeploymentImportFiles.documents,
-         allowOmittingCertificate: Bool = false, select: @escaping (URL?) -> Void) {
+    init(
+        kind: Kind,
+        directory: URL = IMDeploymentImportFiles.documents,
+        allowOmittingCertificate: Bool = false,
+        select: @escaping (URL?) -> Void
+    ) {
         self.kind = kind
         self.directory = directory
         self.allowOmittingCertificate = allowOmittingCertificate
         self.select = select
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -61,7 +71,6 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
             }.byAccessibilityIdentifier("auth.localFiles.cancel")]
         }
         super.viewDidLoad()
-        table.register(UITableViewCell.self, forCellReuseIdentifier: "file")
         table.byAddTo(content) { make in
             make.edges.equalToSuperview()
         }
@@ -79,8 +88,9 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
             let files = await Task.detached(priority: .userInitiated) {
                 let manager = FileManager.default
                 let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
-                let entries = (try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys),
-                                                                 options: .skipsHiddenFiles)) ?? []
+                let entries = (try? manager.contentsOfDirectory(at: directory,
+                                                                includingPropertiesForKeys: Array(keys),
+                                                                options: .skipsHiddenFiles)) ?? []
                 return entries.compactMap { file -> (url: URL, isDirectory: Bool)? in
                     guard let values = try? file.resourceValues(forKeys: keys), values.isSymbolicLink != true else {
                         return nil
@@ -98,15 +108,22 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
         }
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         return files.count + (allowOmittingCertificate ? 2 : 1)
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let browsing = indexPath.row == files.count
         let omitting = indexPath.row > files.count
         let file = indexPath.row < files.count ? files[indexPath.row] : nil
-        let cell = tableView.dequeueReusableCell(withIdentifier: "file", for: indexPath)
+        let cell = tableView.dequeueReusableCell(withIdentifier: "file",
+                                                 for: indexPath)
         var row = cell.defaultContentConfiguration()
         row.text = file?.url.lastPathComponent ?? IMStrings.text(omitting ? "authImportNoCertificate" : "authBrowseFiles")
         row.textProperties.font = IMUI.font(.body)
@@ -124,8 +141,12 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
         return cell
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: false)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: false)
         guard !completingPicker, presentedViewController == nil,
               navigationController?.topViewController === self, transitionCoordinator == nil else {
             return
@@ -134,7 +155,8 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
             let picker = kind == .deploymentAddress
                 ? UIDocumentPickerViewController.makeDeploymentAddress(delegate: self)
                 : UIDocumentPickerViewController.makeImporting(delegate: self)
-            present(picker, animated: true)
+            present(picker,
+                    animated: true)
             return
         }
         if allowOmittingCertificate, indexPath.row == files.count + 1 {
@@ -144,15 +166,20 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
         guard files.indices.contains(indexPath.row) else { return }
         let file = files[indexPath.row]
         if file.isDirectory {
-            let next = IMAuthLocalFilesVC(kind: kind, directory: file.url,
-                                          allowOmittingCertificate: allowOmittingCertificate, select: select)
+            let next = IMAuthLocalFilesVC(kind: kind,
+                                          directory: file.url,
+                                          allowOmittingCertificate: allowOmittingCertificate,
+                                          select: select)
             byIMPush(next)
         } else {
             select(file.url)
         }
     }
 
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    func documentPicker(
+        _ controller: UIDocumentPickerViewController,
+        didPickDocumentsAt urls: [URL]
+    ) {
         guard !completingPicker, let file = urls.first else { return }
         completingPicker = true
         // Copy provider data while its selection URL is still valid for this callback.
@@ -160,7 +187,7 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
             guard kind.canSelect(file) else { throw URLError(.cannotDecodeContentData) }
             return try IMDeploymentImportFiles.stagePickedFile(file)
         }
-        let complete: () -> Void = { [weak self] in
+        let complete: @MainActor @Sendable () -> Void = { [weak self] in
             guard let self else { return }
             completingPicker = false
             guard navigationController?.topViewController === self else { return }
@@ -168,15 +195,18 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
             case .success(let url): select(url)
             case .failure:
                 let key = kind == .deploymentAddress ? "authInvalidDeploymentAddressFile" : "authInvalidDeploymentCertificateFile"
-                IMUI.alert(self, message: IMStrings.text(key))
+                IMUI.alert(self,
+                           message: IMStrings.text(key))
             }
         }
         if let transition = controller.transitionCoordinator, controller.isBeingDismissed,
-            transition.animate(alongsideTransition: nil, completion: { _ in complete() }) {
+            transition.animate(alongsideTransition: nil,
+                               completion: { _ in complete() }) {
             return
         }
         if controller.presentingViewController != nil, !controller.isBeingDismissed {
-            controller.dismiss(animated: true, completion: complete)
+            controller.dismiss(animated: true,
+                               completion: complete)
             return
         }
         DispatchQueue.main.async(execute: complete)
@@ -187,14 +217,17 @@ final class IMAuthLocalFilesVC: IMBaseVC, UITableViewDataSource, UITableViewDele
 final class IMDeploymentImportFilesVC: IMBaseVC {
     private var files = IMDeploymentImportFiles.defaults()
     private let onApply: (IMDeploymentImportFiles) -> Void
-    private lazy var address = field(.deploymentAddress, label: "authImportDeploymentFile",
+    private lazy var address = field(.deploymentAddress,
+                                     label: "authImportDeploymentFile",
                                      identifier: "auth.deploymentImport.address")
-    private lazy var certificate = field(.certificate, label: "authImportCertificateFile",
+    private lazy var certificate = field(.certificate,
+                                         label: "authImportCertificateFile",
                                          identifier: "auth.deploymentImport.certificate")
 
     init(onApply: @escaping (IMDeploymentImportFiles) -> Void) {
         self.onApply = onApply
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -208,10 +241,12 @@ final class IMDeploymentImportFilesVC: IMBaseVC {
             .byAddTo(content) { make in make.edges.equalToSuperview() }
         let fields = IMUI.stack(spacing: 16).byAddArrangedSubviews([
             IMUI.stack(spacing: 6).byAddArrangedSubviews([
-                IMUI.label(IMStrings.text("authImportDeploymentFile"), style: .headline), address,
+                IMUI.label(IMStrings.text("authImportDeploymentFile"),
+                           style: .headline), address,
             ]),
             IMUI.stack(spacing: 6).byAddArrangedSubviews([
-                IMUI.label(IMStrings.text("authImportCertificateFile"), style: .headline), certificate,
+                IMUI.label(IMStrings.text("authImportCertificateFile"),
+                           style: .headline), certificate,
             ]),
         ])
         fields.byAddTo(scroll) { make in
@@ -235,8 +270,14 @@ final class IMDeploymentImportFilesVC: IMBaseVC {
         }
     }
 
-    private func field(_ kind: IMAuthLocalFilesVC.Kind, label: String, identifier: String) -> UIButton {
-        let button = IMAuthAppearance.button("", symbol: "folder", toned: true) { [weak self] in
+    private func field(
+        _ kind: IMAuthLocalFilesVC.Kind,
+        label: String,
+        identifier: String
+    ) -> UIButton {
+        let button = IMAuthAppearance.button("",
+                                             symbol: "folder",
+                                             toned: true) { [weak self] in
             self?.chooseFile(kind)
         }.byAccessibilityIdentifier(identifier)
             .byAccessibilityLabel(IMStrings.text(label))
@@ -263,7 +304,9 @@ final class IMDeploymentImportFilesVC: IMBaseVC {
         let selected = kind == .deploymentAddress ? files.address : files.certificate ?? files.address
         let folders = IMDeploymentImportFiles.browsingFolders(for: selected)
         let screens = folders.map {
-            IMAuthLocalFilesVC(kind: kind, directory: $0, allowOmittingCertificate: kind == .certificate) { [weak self] file in
+            IMAuthLocalFilesVC(kind: kind,
+                               directory: $0,
+                               allowOmittingCertificate: kind == .certificate) { [weak self] file in
                 guard let self else { return }
                 if kind == .deploymentAddress {
                     self.files.address = file
@@ -274,6 +317,7 @@ final class IMDeploymentImportFilesVC: IMBaseVC {
                 self.navigationController?.popToViewControllerByAnimated(self)
             }
         }
-        navigationController.setViewControllers(navigationController.viewControllers + screens, animated: true)
+        navigationController.setViewControllers(navigationController.viewControllers + screens,
+                                                animated: true)
     }
 }

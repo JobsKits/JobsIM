@@ -329,7 +329,9 @@ final class IMMessageListUITests: XCTestCase {
         recall.tap()
         let confirmation = app.buttons["chat.confirmRecall"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["chat.recallCountdown"].exists)
+        XCTAssertTrue(confirmation.label.range(of: #"^Recall · [0-5]:[0-5][0-9]$"#,
+                                               options: .regularExpression) != nil)
+        XCTAssertFalse(app.staticTexts["chat.recallCountdown"].exists)
         confirmation.tap()
         XCTAssertTrue(text.waitForNonExistence(timeout: 10))
     }

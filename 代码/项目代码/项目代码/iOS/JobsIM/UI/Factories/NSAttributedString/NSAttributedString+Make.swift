@@ -9,7 +9,11 @@ import Foundation
 
 extension NSAttributedString {
 
-    static func make(string: String, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
-        return NSAttributedString(string: string, attributes: attributes)
+    static func make(
+        string: String,
+        attributes: [NSAttributedString.Key: Any]
+    ) -> NSAttributedString {
+        return NSAttributedString(string: string,
+                                  attributes: attributes)
     }
 }

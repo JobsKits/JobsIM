@@ -10,7 +10,11 @@ import UIKit
 extension UINavigationBarAppearance {
     @MainActor
     static func makeJobsIM(
-        traits: UITraitCollection, titleFont: UIFont, background: UIColor, accent: UIColor, shadow: UIColor
+        traits: UITraitCollection,
+        titleFont: UIFont,
+        background: UIColor,
+        accent: UIColor,
+        shadow: UIColor
     ) -> UINavigationBarAppearance {
         let appearance = UINavigationBarAppearance()
         appearance.configureWithOpaqueBackground()

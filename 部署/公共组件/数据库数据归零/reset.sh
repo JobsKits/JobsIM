@@ -65,16 +65,22 @@ jobsim_reset_fzf() {
 }
 # 将左键返回、取消和启动失败分别传回归零流程。
 jobsim_reset_select() {
-    local header="$1" allow_back="$2" reply code=0 item
-    shift 2
+    local header="$1" allow_back="$2" initial_position="$3" reply code=0 item
+    shift 3
     local -a keys
     keys=(--bind='up:up,down:down,esc:abort,ctrl-c:abort')
-    if [[ "$allow_back" == 1 ]]; then keys+=(--expect=left); fi
+    if (( initial_position > 1 )); then keys+=("--bind=load:pos($initial_position)"); fi
+    if [[ "$allow_back" == 1 ]]; then keys+=(--expect=left,shift-left,alt-left,ctrl-left,ctrl-shift-left,alt-shift-left,ctrl-alt-left,ctrl-alt-shift-left); fi
     reply="$(printf '%s\n' "$@" | jobsim_reset_fzf --no-sort --no-multi --layout=reverse --height=45% \
         --border --disabled --delimiter=$'\t' --with-nth=2 "${keys[@]}" --header="$header")" || code=$?
-    if [[ "$allow_back" == 1 && ( "$reply" == left || "$reply" == left$'\n'* ) ]] && (( code == 0 || code == 1 )); then
-        printf '%s\n' back
-        return 0
+    if [[ "$allow_back" == 1 ]]; then
+        case "$code:${reply%%$'\n'*}" in
+            0:left|1:left|0:*-left|1:*-left)
+                jobs_config_drain_input < /dev/tty || return $?
+                printf '%s\n' back
+                return 0
+                ;;
+        esac
     fi
     if (( code == 130 )) || [[ -z "$reply" && ( "$code" == 0 || "$code" == 1 ) ]]; then
         return 1
@@ -108,6 +114,8 @@ jobsim_reset_backup_path() {
 # 先以菜单选取方式和目录，再取得无备份归零的独立确认。
 jobsim_reset_prompt() {
     local choice answer chosen reset_fzf desktop page=operation
+    local can_go_back="${1:-0}" key_hint="，← 返回" result=0
+    if [[ "$can_go_back" == 1 ]]; then key_hint="，← 回到上一页配置"; fi
     [[ -t 0 ]] || { printf '%s\n' '数据库归零须在交互终端执行。' >&2; return 2; }
     if ! reset_fzf="$(jobsim_reset_find_fzf)" || ! jobsim_reset_fzf --version >/dev/null 2>&1; then
         printf '%s\n' '数据库归零需要可用的 fzf。请用 brew install fzf 或系统包管理器安装，或设置 JOBS_IM_FZF_BIN。' >&2
@@ -117,24 +125,31 @@ jobsim_reset_prompt() {
         '保留数据库结构、部署标识、配置、恢复日志、应用文件、既有备份和恢复密钥。旧 JetStream 将隔离保存。'
     while true; do
         if [[ "$page" == operation ]]; then
-            choice="$(jobsim_reset_select '归零方式 · ↑/↓ 选择，回车确认，Esc/Ctrl+C 取消' 0 \
-                $'backup\t备份后归零（默认）' $'clear\t不备份直接归零' $'cancel\t取消')" || return $?
+            choice="$(jobsim_reset_select "归零方式 · ↑/↓ 选择，回车确认${key_hint}，Esc/Ctrl+C 取消" 1 2 \
+                $'back\t返回' $'backup\t备份后归零（默认）' $'clear\t不备份直接归零')" || return $?
             case "$choice" in
-                cancel) return 1 ;;
+                back)
+                    if [[ "$can_go_back" == 1 ]]; then return 10; fi
+                    return 1
+                    ;;
                 clear)
+                    if command -v jobs_config_drain_input >/dev/null 2>&1; then
+                        jobs_config_drain_input || return $?
+                    fi
                     while true; do
-                        jobs_prompt_print '输入大写 YES 确认不备份直接归零：'
-                        IFS= read -r answer || return 130
+                        result=0
+                        jobsim_reset_print_confirmation
+                        jobsim_reset_read '' 1 0 || result=$?
+                        case "$result" in
+                            10) break ;;
+                            0) answer="$JOBS_CONFIG_ANSWER" ;;
+                            *) return "$result" ;;
+                        esac
                         if [[ "$answer" == YES ]]; then
                             RESET_BACKUP_ROOT=''
                             return 0
                         fi
-                        choice="$(jobsim_reset_select '确认未通过 · ↑/↓ 选择，回车确认，← 返回上一层，Esc/Ctrl+C 取消' 1 \
-                            $'cancel\t取消（默认）' $'retry\t重新确认不备份归零')" || return $?
-                        case "$choice" in
-                            cancel) return 1 ;;
-                            back) break ;;
-                        esac
+                        jobsim_reset_notice '1;33' '确认未通过，数据库未清理。'
                     done
                     ;;
                 backup)
@@ -146,21 +161,39 @@ jobsim_reset_prompt() {
         fi
 
         printf '系统桌面：%s\n' "$desktop"
-        choice="$(jobsim_reset_select '备份目录 · ↑/↓ 选择，回车确认，← 返回上一层，Esc/Ctrl+C 取消' 1 \
-            $'desktop\t使用系统桌面（默认）' $'custom\t指定其他目录' $'cancel\t取消')" || return $?
+        choice="$(jobsim_reset_select '备份目录 · ↑/↓ 选择，回车确认，← 返回上一层，Esc/Ctrl+C 取消' 1 1 \
+            $'desktop\t使用系统桌面（默认）' $'custom\t指定其他目录' $'cancel\t取消' $'back\t← 返回')" || return $?
         case "$choice" in
             cancel) return 1 ;;
             back) page=operation; continue ;;
             desktop) chosen="$desktop" ;;
             custom)
-                jobs_prompt_print '请输入或拖入绝对目录，空行返回备份目录菜单：'
-                IFS= read -r chosen || return 130
+                result=0
+                jobsim_reset_read '请输入或拖入绝对目录，空行返回备份目录菜单：' 1 || result=$?
+                case "$result" in
+                    10) continue ;;
+                    0) chosen="$JOBS_CONFIG_ANSWER" ;;
+                    *) return "$result" ;;
+                esac
                 [[ -n "$chosen" ]] || continue
                 ;;
         esac
         if RESET_BACKUP_ROOT="$(jobsim_reset_backup_path "$chosen")"; then return 0; fi
         printf '%s\n' '请选择既有、可写且位于源码、实例和解密密钥之外的绝对目录。'
     done
+}
+# 分段着色只作用于终端，日志保留同一行纯文本。
+jobsim_reset_print_confirmation() {
+    local warning_icon='⚠️  ' pointer_icon='  👉  '
+    local warning='高危操作' instruction='输入大写' confirmation='进行二次确认。← 回到上一页配置。'
+    local message="${warning_icon}${warning}${pointer_icon}${instruction}YES${confirmation}"
+    if jobsim_display_color; then
+        if [[ -n "${LOG_FILE:-}" && "$LOG_FILE" != /dev/null ]]; then printf '%s\n' "$message" >> "$LOG_FILE"; fi
+        printf '%s\033[33m%s\033[0m%s\033[37m%s\033[31mYES\033[37m%s\033[0m\n' \
+            "$warning_icon" "$warning" "$pointer_icon" "$instruction" "$confirmation"
+    else
+        jobsim_reset_notice '0' "$message"
+    fi
 }
 
 jobsim_reset_validate_instance() {
@@ -205,39 +238,64 @@ jobsim_reset_retire_broker() {
     fi
 }
 
+jobsim_reset_step() {
+    local label="$1" started="$SECONDS" result=0
+    shift
+    jobsim_reset_notice '1;31' "数据库归零｜$label｜开始"
+    "$@" || result=$?
+    if (( result == 0 )); then
+        jobsim_reset_notice '1;32' "数据库归零｜$label｜完成，用时 $((SECONDS - started)) 秒"
+    else
+        jobsim_reset_notice '1;31' "数据库归零｜$label｜失败，退出码 $result，用时 $((SECONDS - started)) 秒"
+    fi
+    return "$result"
+}
+
+jobsim_reset_sql_step() {
+    local label="$1" role="$2" apply="$3"
+    if command -v run_deploy_stage >/dev/null 2>&1; then
+        run_deploy_stage "数据库归零 · $label" "$STATE" jobsim_reset_execute_sql "$role" "$apply"
+    else
+        jobsim_reset_step "$label" jobsim_reset_execute_sql "$role" "$apply"
+    fi
+}
+
 jobsim_reset_apply() {
-    local pending="$STATE/Application/database-reset.pending" role
+    local pending="$STATE/Application/database-reset.pending" role index=0 total="${#ROLES[@]}"
     if [[ -e "$pending" || -L "$pending" ]]; then
         [[ -f "$pending" && ! -L "$pending" && -O "$pending" && "$(cat -- "$pending")" == "$RESET_DEPLOYMENT" ]] ||
             { printf '%s\n' '归零断点归属不明，请核对原实例。' >&2; return 2; }
         printf '%s\n' '继续上次尚未全部完成的数据库归零。'
     fi
     for role in "${ROLES[@]}"; do
-        if ! jobsim_reset_execute_sql "$role" 0; then
+        index=$((index + 1))
+        if ! jobsim_reset_sql_step "预检 $index/$total · $role" "$role" 0; then
             printf '域 %s 未通过归零前检查，本轮未执行清空。\n' "$role" >&2
             return 2
         fi
     done
     if [[ -n "$RESET_BACKUP_ROOT" ]]; then
         BACKUPS="$(mktemp -d "$RESET_BACKUP_ROOT/JobsIM-数据库归零-XXXXXX")" || return $?
-        backup_instance || { printf '%s\n' '备份失败，本轮未执行归零。' >&2; return 2; }
+        jobsim_reset_step '备份并验证业务库' backup_instance ||
+            { printf '%s\n' '备份失败，本轮未执行归零。' >&2; return 2; }
     fi
     if [[ ! -e "$pending" ]]; then
         # Noclobber avoids replacing an existing marker and persists before any database commits.
         (set -C; printf '%s\n' "$RESET_DEPLOYMENT" > "$pending") || return $?
     fi
+    index=0
     for role in "${ROLES[@]}"; do
-        if ! jobsim_reset_execute_sql "$role" 1; then
+        index=$((index + 1))
+        if ! jobsim_reset_sql_step "清理 $index/$total · $role" "$role" 1; then
             printf '域 %s 归零未完成。此前成功的域已提交，正常启动已暂停；可重新运行本入口。\n' "$role" >&2
             return 2
         fi
-        printf '已归零：%s\n' "$role"
     done
-    if ! jobsim_reset_retire_broker; then
+    if ! jobsim_reset_step '隔离旧 JetStream' jobsim_reset_retire_broker; then
         printf '%s\n' '业务域已清理，但旧 JetStream 未隔离。正常启动已暂停，可重新运行本入口。' >&2
         return 2
     fi
-    stop_clusters || return $?
+    jobsim_reset_step '停止归零用数据库' stop_clusters || return $?
     rm -- "$pending" || return $?
     RUN_ACTIVE=0
     if [[ "${RESET_KEEP_LOCK:-0}" == 1 ]]; then
@@ -245,6 +303,12 @@ jobsim_reset_apply() {
     else
         printf '%s\n' '业务数据库归零完成。重新使用本机部署入口启动调试服务。'
     fi
+}
+
+jobsim_reset_stop_services() {
+    stop_backend || return $?
+    stop_tunnel || return $?
+    stop_nats
 }
 
 # 配套入口与主流程共用归零、锁和备份事务。
@@ -257,7 +321,7 @@ jobsim_reset_main() {
     local reviewed_deployment="$RESET_DEPLOYMENT"
     RESET_BACKUP_ROOT=''
     local reply_status
-    if jobsim_reset_prompt; then
+    if jobsim_reset_prompt "${1:-0}"; then
         :
     else
         reply_status=$?
@@ -270,17 +334,33 @@ jobsim_reset_main() {
     acquire_lock || return $?
     jobsim_reset_validate_instance || return $?
     [[ "$RESET_DEPLOYMENT" == "$reviewed_deployment" ]] || return 2
-    stop_backend || return $?
-    stop_tunnel || return $?
-    stop_nats || return $?
-    prepare_clusters || return $?
+    jobsim_reset_step '停止调试服务、穿透及消息代理' jobsim_reset_stop_services || return $?
+    jobsim_reset_step '准备归零用数据库' prepare_clusters || return $?
     jobsim_reset_apply || return $?
     if [[ "${RESET_KEEP_LOCK:-0}" != 1 ]]; then release_lock || return $?; fi
     RESET_COMPLETED=1
 }
+# 保留独立入口与非交互调用的原生整行输入。
+jobsim_reset_read() {
+    if [[ "$2" == 1 ]] && command -v jobs_config_read >/dev/null 2>&1; then
+        jobs_config_read "$1" "${3:-1}"
+    else
+        jobs_prompt_print "$1"
+        IFS= read -r JOBS_CONFIG_ANSWER || return 130
+    fi
+}
+jobsim_reset_notice() {
+    if command -v log_message >/dev/null 2>&1; then
+        log_message "$1" "$2"
+    elif command -v deploy_notice >/dev/null 2>&1; then
+        deploy_notice "$1" "$2"
+    else
+        printf '%s\n' "$2"
+    fi
+}
 # 按部署方向解释完整输入行；脚本化调用跳过可选归零。
 jobsim_reset_maybe() {
-    local flow="$1" answer mode
+    local flow="$1" can_go_back="${2:-0}" prompt answer mode result action skipped_input
     local BACKUPS="$BACKUPS"
     RESET_COMPLETED=0
     [[ "${YES:-0}" != 1 && -t 0 && -f "$STATE/Application/instance.json" ]] || return 0
@@ -292,15 +372,33 @@ jobsim_reset_maybe() {
         return 0
     fi
     case "$flow" in
-        deploy) jobs_prompt_print '部署前是否归零本机调试数据库？回车跳过，输入任意字符后回车进入归零：' ;;
-        undeploy) jobs_prompt_print '反部署前是否归零本机调试数据库？回车进入归零，输入任意字符后回车跳过：' ;;
+        deploy)
+            action='部署'
+            prompt='是否保留PostgreSQL里的生产数据？（回车 = 保留；任意字符 + 回车 = 归零）'
+            skipped_input='空行'
+            ;;
+        undeploy)
+            action='反部署'
+            prompt='是否保留PostgreSQL里的生产数据？（回车 = 进入归零菜单；任意字符 + 回车 = 保留）'
+            skipped_input='非空输入'
+            ;;
         *) return 2 ;;
     esac
-    IFS= read -r answer || return 130
-    if [[ ( "$flow" == deploy && -z "$answer" ) || ( "$flow" == undeploy && -n "$answer" ) ]]; then
-        printf '%s\n' '已跳过数据库归零。'
-        return 0
-    fi
-    find_database_reset_tools || return $?
-    jobsim_reset_main
+    while true; do
+        # 完成退页后的每次选择都读取一条新输入。
+        if [[ "$can_go_back" == 1 ]] && command -v jobs_config_drain_input >/dev/null 2>&1; then
+            jobs_config_drain_input || return $?
+        fi
+        jobsim_reset_read "$prompt " "$can_go_back" 0 || return $?
+        answer="$JOBS_CONFIG_ANSWER"
+        if [[ ( "$flow" == deploy && -z "$answer" ) || ( "$flow" == undeploy && -n "$answer" ) ]]; then
+            jobsim_reset_notice '0' "数据库归零选择：收到${skipped_input}，保留现有数据，继续${action}。"
+            return 0
+        fi
+        jobsim_reset_notice '0' '数据库归零选择：进入归零菜单，等待确认归零方式。'
+        find_database_reset_tools || return $?
+        result=0
+        jobsim_reset_main "$can_go_back" || result=$?
+        [[ "$result" == 10 ]] || return "$result"
+    done
 }

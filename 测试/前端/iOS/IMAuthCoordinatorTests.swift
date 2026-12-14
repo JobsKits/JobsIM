@@ -5,13 +5,12 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import Foundation
-import JobsIMCore
-import JobsIMStorage
-import JobsIMTransport
 import XCTest
-
-@testable import JobsIM
+import Foundation
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
+import JobsIMStorage     // 即时通讯本地存储
+import JobsIMTransport   // 即时通讯请求与实例信任
 
 @MainActor
 final class IMAuthCoordinatorTests: XCTestCase {
@@ -102,9 +101,33 @@ final class IMAuthCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(value.currentCredentialPair, current)
         XCTAssertEqual(try auth.savedAccountBindings().map { $0["userId"].text }, [otherID])
+        XCTAssertEqual(Set(value.savedAccountChoices.map { $0["userId"].text }), Set([userID, otherID]))
         let restarted = try reopened(value)
         let reopenedAuth = IMAuthCoordinator(session: restarted)
         XCTAssertEqual(try reopenedAuth.savedAccountBindings().map { $0["userId"].text }, [otherID])
+    }
+
+    func testAddingAccountWithSecureStorageFailureKeepsOriginalSession() async throws {
+        let value = try session()
+        defer { cleanup(value) }
+        let source = try XCTUnwrap(value.currentCredentialPair)
+        let otherID = UUID().uuidString.lowercased()
+        let other = response()
+            .setting("user", .object(["id": .string(otherID), "username": .string("neighbor")]))
+            .setting("familyId", .string(UUID().uuidString.lowercased()))
+        let auth = IMAuthCoordinator(session: value, request: { _, _, _ in other }, secureWrite: { _, _ in
+            throw IMAPIError(status: 0, code: "FIXTURE_WRITE_FAILED", message: "Fixture write failed")
+        })
+
+        do {
+            _ = try await auth.authenticate(mode: "login", username: "neighbor", password: "fixture",
+                                            otp: "", proposedRequestID: "fixture-add-account", explicitNew: false)
+            XCTFail("An unsecured account replaced the current session")
+        } catch let error as IMAPIError {
+            XCTAssertEqual(error.code, "FIXTURE_WRITE_FAILED")
+        }
+        XCTAssertEqual(value.currentCredentialPair, source)
+        XCTAssertEqual(value.token, source.accessToken)
     }
 
     func testSavedAccountRefreshDoesNotPublishUntilVerifiedActivation() async throws {
@@ -161,6 +184,43 @@ final class IMAuthCoordinatorTests: XCTestCase {
         XCTAssertEqual(value.currentCredentialPair?.accessToken, "target-access-two")
     }
 
+    func testSavedAccountLostRenewalIsNotReportedAsExpiredOrReplayed() async throws {
+        let value = try session()
+        defer { cleanup(value) }
+        let source = try XCTUnwrap(value.currentCredentialPair)
+        let targetID = UUID().uuidString.lowercased()
+        let targetUser = IMJSON.object(["id": .string(targetID), "username": .string("neighbor")])
+        let target = try IMCredentialPair(
+            response: response().setting("user", targetUser).setting("familyId", .string(UUID().uuidString.lowercased())),
+            profile: value.profile, deploymentID: deployment, requestID: "target-initial-request")
+        try value.store.save([savedBinding(source, user: value.user), savedBinding(target, user: targetUser)],
+                             collection: "auth-state", namespace: metadata(value))
+        var requests = 0
+        let auth = IMAuthCoordinator(
+            session: value,
+            request: { _, _, _ in
+                requests += 1
+                throw IMAPIError(status: 0, code: "TRANSPORT_UNKNOWN", message: "", transportFailure: .timeout)
+            }, secureWrite: { _, _ in
+                XCTFail("An unconfirmed renewal must leave secure storage alone")
+            }, secureRead: { _ in
+                return try target.serialized()
+            })
+        for _ in 0..<2 {
+            do {
+                _ = try await auth.prepareSavedAccount(userID: targetID, allowsRefresh: true) { _ in
+                    throw IMAPIError(status: 401, code: "ACCESS_EXPIRED", message: "")
+                }
+                XCTFail("Unconfirmed renewal must not activate the account")
+            } catch let failure as IMAPIError {
+                XCTAssertEqual(failure.code, "SAVED_ACCOUNT_REFRESH_UNKNOWN")
+                XCTAssertEqual(failure.transportFailure, .timeout)
+            }
+        }
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(value.currentCredentialPair, source)
+    }
+
     private func deletionView(_ request: IMJSON, id: String, state: String = "requested", version: String = "1", cancel: String = "") -> IMJSON {
         return .object(["deletionId": .string(id), "requestId": request["id"], "status": .string(state),
                         "requestVersion": .string(version), "restoreEpoch": request["restoreEpoch"],
@@ -212,10 +272,10 @@ final class IMAuthCoordinatorTests: XCTestCase {
         let value = try session()
         defer { cleanup(value) }
         let deletionID = UUID().uuidString.lowercased()
-        var original: IMJSON = .null
+        let preparedRequest = IMTestValue(IMJSON.null)
         var stored: IMJSON?
         var cancelBodies: [IMJSON] = []
-        var wrongPurpose = true
+        let wrongPurpose = IMTestValue(true)
         let service = IMAccountDeletionService(session: value, username: "credential_user", request: { path, body, _ in
             switch path {
             case "bootstrap":
@@ -224,11 +284,12 @@ final class IMAuthCoordinatorTests: XCTestCase {
                 guard let stored else { throw IMAPIError(status: 404, code: "ACCOUNT_DELETION_NOT_FOUND", message: "not found") }
                 return stored
             case "auth/deletion-requests":
-                stored = self.deletionView(original, id: deletionID)
+                stored = self.deletionView(preparedRequest.value,
+                                           id: deletionID)
                 return stored!
             case "auth/data-rights/proofs":
                 return .object(["deletionId": .string(deletionID), "requestVersion": .string("1"), "restoreEpoch": .string("1"),
-                                "purpose": .string(wrongPurpose ? "query" : body["purpose"]!.text),
+                                "purpose": .string(wrongPurpose.value ? "query" : body["purpose"]!.text),
                                 "expiresAt": .string(ISO8601DateFormatter.make().string(from: Date().addingTimeInterval(240))),
                                 "proof": .string(String(repeating: "p", count: 64))])
             case "auth/data-rights/query":
@@ -236,13 +297,18 @@ final class IMAuthCoordinatorTests: XCTestCase {
             case "auth/data-rights/cancel":
                 cancelBodies.append(.object(body))
                 if cancelBodies.count == 1 { throw IMAPIError(status: 0, code: "UNKNOWN", message: "lost response") }
-                stored = self.deletionView(original, id: deletionID, state: "cancelled", version: "2", cancel: body["requestId"]!.text)
+                stored = self.deletionView(preparedRequest.value,
+                                           id: deletionID,
+                                           state: "cancelled",
+                                           version: "2",
+                                           cancel: body["requestId"]!.text)
                 return stored!
             default:
                 throw IMSession.SessionError.invalidInstance
             }
         })
-        original = try await service.prepare()
+        let original = try await service.prepare()
+        preparedRequest.value = original
         let proof = try IMAccountDeletionService.credential(password: " proof secret ")
         _ = try await service.perform(original["id"].text, credential: proof, action: .submit)
         XCTAssertNil(value.currentCredentialPair)
@@ -251,7 +317,7 @@ final class IMAuthCoordinatorTests: XCTestCase {
             XCTFail("Wrong-purpose proof must be rejected before cancellation")
         } catch {}
         XCTAssertTrue(cancelBodies.isEmpty)
-        wrongPurpose = false
+        wrongPurpose.value = false
         do { _ = try await service.cancel(original["id"].text, credential: proof) } catch {}
         XCTAssertEqual(try service.rows().first?["cancelSent"], .bool(true))
         do { _ = try await service.cancel(original["id"].text, credential: proof) } catch {}
@@ -309,13 +375,13 @@ final class IMAuthCoordinatorTests: XCTestCase {
         let observed: IMJSON = .object(["version": .string("9007199254740993"),
                                       "membershipGeneration": .string("7"), "roleGeneration": .string("8")])
         var writes: [[String: IMJSON]] = []
-        var finish = false
+        let finish = IMTestValue(false)
         let service = IMGroupGovernanceService(session: value, request: { _, method, body in
             if method == "GET" {
                 throw IMAPIError(status: 404, code: "GROUP_OPERATION_NOT_FOUND", message: "not found")
             }
             writes.append(body)
-            guard finish else {
+            guard finish.value else {
                 throw IMAPIError(status: 0, code: "TRANSPORT_UNKNOWN", message: "unknown")
             }
             return .object(["requestId": body["requestId"]!, "status": .string("applied"), "action": body["action"]!, "version": .string("9007199254740994")])
@@ -333,7 +399,7 @@ final class IMAuthCoordinatorTests: XCTestCase {
         } catch {}
         XCTAssertEqual(writes.count, 1)
         XCTAssertEqual(pending["payload"]["version"].text, "9007199254740993")
-        finish = true
+        finish.value = true
         _ = try await service.reconcile(group, retry: true)
         XCTAssertEqual(writes.count, 2)
         XCTAssertEqual(writes[0], writes[1])
@@ -541,7 +607,7 @@ final class IMAuthCoordinatorTests: XCTestCase {
         let proof = try IMPasswordChangeService.proof(current: old, replacement: replacement, confirmation: replacement, otp: "123456")
         var writes = 0
         var checks = 0
-        var finish = false
+        let finish = IMTestValue(false)
         let service = IMPasswordChangeService(session: value, username: pair.username, request: { path, body, token in
             if path == "bootstrap" {
                 return .object(["deploymentId": .string(self.deployment), "restoreEpoch": .string("1"),
@@ -555,7 +621,7 @@ final class IMAuthCoordinatorTests: XCTestCase {
             }
             writes += 1
             XCTAssertEqual(token, pair.accessToken)
-            guard finish else {
+            guard finish.value else {
                 throw IMAPIError(status: 0, code: "TRANSPORT_UNKNOWN", message: "unknown")
             }
             return .object(["requestId": body["requestId"]!, "restoreEpoch": .string("1"), "status": .string("changed"),
@@ -578,7 +644,7 @@ final class IMAuthCoordinatorTests: XCTestCase {
         let unknown = try await service.perform(row["id"].text, proof: proof, action: .check)
         XCTAssertNil(unknown)
         XCTAssertEqual(writes, 1)
-        finish = true
+        finish.value = true
         let result = try await service.perform(row["id"].text, proof: proof, action: .retry)
         XCTAssertEqual(result?["status"].text, "changed")
         XCTAssertEqual(writes, 2)
@@ -629,12 +695,12 @@ final class IMAuthCoordinatorTests: XCTestCase {
         let pair = try XCTUnwrap(value.currentCredentialPair)
         let replacement = UUID().uuidString
         let proof = try IMPasswordChangeService.proof(current: UUID().uuidString, replacement: replacement, confirmation: replacement, otp: "")
-        var restored = false
+        let restored = IMTestValue(false)
         var mutationCalls = 0
         let service = IMPasswordChangeService(session: value, username: pair.username, request: { path, body, token in
             if path == "bootstrap" {
-                return .object(["deploymentId": .string(self.deployment), "restoreEpoch": .string(restored ? "2" : "1"),
-                                "features": .object(["own_password_change": .bool(!restored)])])
+                return .object(["deploymentId": .string(self.deployment), "restoreEpoch": .string(restored.value ? "2" : "1"),
+                                "features": .object(["own_password_change": .bool(!restored.value)])])
             }
             if path == "auth/password-change" {
                 mutationCalls += 1
@@ -645,7 +711,7 @@ final class IMAuthCoordinatorTests: XCTestCase {
                             "current": .bool(false), "requiresNewLogin": .bool(false)])
         })
         let row = try await service.prepare()
-        restored = true
+        restored.value = true
         let result = try await service.perform(row["id"].text, proof: proof, action: .check)
         XCTAssertEqual(result?["status"].text, "retired")
         XCTAssertEqual(mutationCalls, 0)

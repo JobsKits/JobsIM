@@ -13,6 +13,7 @@ import (
 	"strings"
 )
 
+const avatarCancelledByUser = "AVATAR_CANCELLED_BY_USER"
 const avatarImageUploadLimit = 2 << 20
 const avatarDirectoryPublicationFence = "avatar:directory:publication"
 const avatarMediaPublicationFence = "avatar:media:publication"
@@ -83,6 +84,20 @@ func (a *App) avatarDirectoryRoutes(h func(string, func(http.ResponseWriter, *ht
 			return e
 		}
 		return a.respondAvatarOperation(w, r, u, r.PathValue("id"))
+	})
+	h("DELETE /api/me/avatar/operations/{id}", func(w http.ResponseWriter, r *http.Request) error {
+		u, err := a.current(r)
+		if err != nil {
+			return err
+		}
+		id := r.PathValue("id")
+		if len(id) < 8 || len(id) > 128 {
+			return fail(400, "AVATAR_OPERATION_REQUIRED", "A valid avatar request ID is required")
+		}
+		if err := a.cancelAvatarUpload(r.Context(), u, id, avatarCancelledByUser); err != nil {
+			return err
+		}
+		return a.respondAvatarOperation(w, r, u, id)
 	})
 	h("POST /internal/avatar/profile", internal(func(w http.ResponseWriter, r *http.Request) error {
 		var q struct {
@@ -213,7 +228,7 @@ func (a *App) publishAvatar(w http.ResponseWriter, r *http.Request) error {
 		if errors.As(e, &rejected) && (rejected.Status == 400 || rejected.Status == 413) {
 			// Deterministic decode failures end only their own preparation; old live avatars remain intact.
 			cancel := a.withAdmissionFence(avatarDirectoryPublicationFence, func(_ http.ResponseWriter, r *http.Request) error {
-				return a.cancelAvatarUpload(r.Context(), u.ID, request, rejected.Code)
+				return a.cancelAvatarUpload(r.Context(), u, request, rejected.Code)
 			})
 			if err := cancel(w, r); err != nil {
 				return err
@@ -273,6 +288,10 @@ func (a *App) reserveAvatarUpload(r *http.Request, u User, request, expected str
 	var oldEpoch int64
 	e = tx.QueryRow(r.Context(), `SELECT request_digest,state,generation,restore_epoch FROM directory.avatar_operations WHERE user_id=$1 AND request_id=$2`, u.ID, request).Scan(&original, &state, &generation, &oldEpoch)
 	if e == nil {
+		// A cancellation may reach the owner while the original POST is still streaming.
+		if state == "cancelled" && len(original) == 0 {
+			return generation, true, nil
+		}
 		if !bytes.Equal(original, digest) {
 			return 0, false, fail(409, "IDEMPOTENCY_CONFLICT", "Original avatar request differs")
 		}
@@ -311,21 +330,41 @@ func (a *App) reserveAvatarUpload(r *http.Request, u User, request, expected str
 	return generation, false, nil
 }
 
-func (a *App) cancelAvatarUpload(ctx context.Context, user, request, code string) error {
+func (a *App) cancelAvatarUpload(ctx context.Context, u User, request, code string) error {
+	epoch, err := strconv.ParseInt(u.RestoreEpoch, 10, 64)
+	if err != nil {
+		return err
+	}
 	tx, err := a.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `SELECT user_id FROM directory.profiles WHERE user_id=$1 FOR UPDATE`, user); err != nil {
+	if code == avatarCancelledByUser {
+		if _, err = tx.Exec(ctx, `INSERT INTO directory.profiles(user_id,display_name) VALUES($1,$2) ON CONFLICT DO NOTHING`, u.ID, u.DisplayName); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec(ctx, `SELECT user_id FROM directory.profiles WHERE user_id=$1 FOR UPDATE`, u.ID); err != nil {
 		return err
 	}
 	cancelled, _ := json.Marshal(map[string]any{"status": "cancelled", "operationId": request, "errorCode": code})
-	if _, err = tx.Exec(ctx, `UPDATE directory.avatar_operations SET state='cancelled',result=$3 WHERE user_id=$1 AND request_id=$2 AND state='prepared'`, user, request, cancelled); err != nil {
+	if code == avatarCancelledByUser {
+		// No content digest or generation exists when cancellation wins the race with reservation.
+		if _, err = tx.Exec(ctx, `INSERT INTO directory.avatar_operations(user_id,request_id,request_digest,source_digest,restore_epoch,generation,state,result)
+			VALUES($1,$2,''::bytea,''::bytea,$3,0,'cancelled',$4) ON CONFLICT DO NOTHING`, u.ID, request, epoch, cancelled); err != nil {
+			return err
+		}
+	}
+	updated, err := tx.Exec(ctx, `UPDATE directory.avatar_operations SET state='cancelled',result=$3
+		WHERE user_id=$1 AND request_id=$2 AND state='prepared' AND restore_epoch=$4`, u.ID, request, cancelled, epoch)
+	if err != nil {
 		return err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE directory.profiles SET pending_avatar_operation_id=NULL WHERE user_id=$1 AND pending_avatar_operation_id=$2`, user, request); err != nil {
-		return err
+	if updated.RowsAffected() == 1 {
+		if _, err = tx.Exec(ctx, `UPDATE directory.profiles SET pending_avatar_operation_id=NULL WHERE user_id=$1 AND pending_avatar_operation_id=$2`, u.ID, request); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }

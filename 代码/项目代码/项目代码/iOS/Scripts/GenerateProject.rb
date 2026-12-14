@@ -37,7 +37,9 @@ end
 documentation = Dir.glob(File.join(root, 'JobsIM/**/*.md')).map do |file|
   Pathname.new(file).relative_path_from(Pathname.new(File.join(root, 'JobsIM'))).to_s
 end
-exceptions.membership_exceptions = (Array(exceptions.membership_exceptions) + ['Resource/Info.plist', 'Resource/Simulator.entitlements'] + documentation).uniq.sort
+legacy_demo_path = 'Resource/DemoHost/demo-host.json'
+existing_exceptions = Array(exceptions.membership_exceptions) - [legacy_demo_path]
+exceptions.membership_exceptions = (existing_exceptions + ['Resource/Info.plist', 'Resource/Simulator.entitlements'] + documentation).uniq.sort
 app.file_system_synchronized_groups << app_group unless app.file_system_synchronized_groups.include?(app_group)
 deployment = app.shell_script_build_phases.find { |phase| phase.name == 'JobsIM Deployment Input' } ||
              app.new_shell_script_build_phase('JobsIM Deployment Input')
@@ -86,7 +88,15 @@ end
 app.build_configurations.each do |c|
   c.build_settings['INFOPLIST_FILE'] = 'JobsIM/Resource/Info.plist'
   c.build_settings['GENERATE_INFOPLIST_FILE'] = 'NO'
+  legacy_name = File.basename(legacy_demo_path)
+  exclusions = c.build_settings.fetch('EXCLUDED_SOURCE_FILE_NAMES', '$(inherited)')
+  if exclusions.is_a?(Array)
+    c.build_settings['EXCLUDED_SOURCE_FILE_NAMES'] = exclusions | [legacy_name]
+  elsif !exclusions.split.include?(legacy_name)
+    c.build_settings['EXCLUDED_SOURCE_FILE_NAMES'] = "#{exclusions} #{legacy_name}".strip
+  end
   c.build_settings['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'AppIcon'
+  c.build_settings.delete('ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME')
   c.build_settings['CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]'] = 'JobsIM/Resource/Simulator.entitlements'
 end
 test.build_configurations.each do |c|

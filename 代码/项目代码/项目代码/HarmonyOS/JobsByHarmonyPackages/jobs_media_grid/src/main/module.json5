@@ -1,0 +1,7 @@
+{
+  "module": {
+    "name": "jobs_media_grid",
+    "type": "har",
+    "deviceTypes": ["phone", "tablet"]
+  }
+}

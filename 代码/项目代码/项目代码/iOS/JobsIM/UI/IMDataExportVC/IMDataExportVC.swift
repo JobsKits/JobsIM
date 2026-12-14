@@ -5,13 +5,13 @@
 //  Created by Jobs on 2026年11月16日，星期一.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsIMTransport
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsIMTransport       // 即时通讯请求与实例信任
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMDataExportVC: IMBaseVC,
@@ -40,9 +40,14 @@ final class IMDataExportVC: IMBaseVC,
     private lazy var exports = IMDataExportService(isCurrent: { [weak self] in
         return self?.mounted == true
     })
-    private lazy var summary = IMUI.label(IMStrings.text("exportSummary"), style: .footnote, color: IMUI.secondary)
-    private lazy var notice = IMUI.label("", style: .footnote, color: IMUI.secondary)
-    private lazy var createButton = IMUI.button(IMStrings.text("exportCreate"), primary: true) { [weak self] in
+    private lazy var summary = IMUI.label(IMStrings.text("exportSummary"),
+                                          style: .footnote,
+                                          color: IMUI.secondary)
+    private lazy var notice = IMUI.label("",
+                                         style: .footnote,
+                                         color: IMUI.secondary)
+    private lazy var createButton = IMUI.button(IMStrings.text("exportCreate"),
+                                                primary: true) { [weak self] in
         self?.createExport()
     }
     private lazy var reloadButton = IMUI.button(IMStrings.text("reload")) { [weak self] in
@@ -76,11 +81,12 @@ final class IMDataExportVC: IMBaseVC,
         table.byAddTo(content) { [unowned self] make in
             make.top.equalTo(header.snp.bottom).offset(8)
             make.left.right.bottom.equalToSuperview()
-        }.byEmptyButtonProvider { [weak self] in
-            IMUI.emptyButton(title: IMStrings.text("exportEmpty")) {
-                self?.reload()
-            }
         }
+            .byEmptyButtonProvider { [weak self] in
+                IMUI.emptyButton(title: IMStrings.text("exportEmpty")) {
+                    self?.reload()
+                }
+            }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -188,68 +194,93 @@ final class IMDataExportVC: IMBaseVC,
             let value = views[id] ?? .null
             let job = value["job"]
             let status = job == .null ? "unknown" : job["state"].text
-            var result = [Row(title: IMStrings.text("export_" + status), detail: time(original["createdAt"].text), action: nil)]
+            var result = [Row(title: IMStrings.text("export_" + status),
+                              detail: time(original["createdAt"].text),
+                              action: nil)]
             if job != .null {
-                result.append(Row(title: IMStrings.text("exportDeadline"), detail: time(job["expiresAt"].text), action: nil))
+                result.append(Row(title: IMStrings.text("exportDeadline"),
+                                  detail: time(job["expiresAt"].text),
+                                  action: nil))
                 if !["published", "cleared"].contains(job["cleanupState"].text) {
-                    result.append(Row(title: IMStrings.text("exportCleanup"), detail: "", action: nil))
+                    result.append(Row(title: IMStrings.text("exportCleanup"),
+                                      detail: "",
+                                      action: nil))
                 }
             }
-            result.append(Row(title: IMStrings.text("exportCheck"), detail: "", action: { [weak self] in
-                self?.check(id)
-            }))
+            result.append(Row(title: IMStrings.text("exportCheck"),
+                              detail: "",
+                              action: { [weak self] in
+                                  self?.check(id)
+                              }))
             if original["jobId"] == .null, enabled {
-                result.append(Row(title: IMStrings.text("exportRetry"), detail: IMStrings.text("exportPendingHint"), action: { [weak self] in
-                    guard let self else {
-                        return
-                    }
-                    IMUI.confirm(self, title: IMStrings.text("exportRetry"), message: IMStrings.text("exportPendingHint")) { [weak self] in
-                        self?.check(id, retry: true)
-                    }
-                }))
+                result.append(Row(title: IMStrings.text("exportRetry"),
+                                  detail: IMStrings.text("exportPendingHint"),
+                                  action: { [weak self] in
+                                      guard let self else {
+                                          return
+                                      }
+                                      IMUI.confirm(self,
+                                                   title: IMStrings.text("exportRetry"),
+                                                   message: IMStrings.text("exportPendingHint")) { [weak self] in
+                                          self?.check(id,
+                                                      retry: true)
+                                      }
+                                  }))
             }
             let terminal = ["cancelled", "expired", "failed"].contains(status)
             if original["jobId"] != .null, !terminal || job["cleanupState"] != .string("cleared") {
-                result.append(Row(title: IMStrings.text(original["cancelBody"] == .null ? "exportCancel" : "exportRetryCancel"), detail: "", action: { [weak self] in
-                    guard let self else {
-                        return
-                    }
-                    IMUI.confirm(self, title: IMStrings.text("exportCancel"), message: IMStrings.text("exportCancelConfirm")) { [weak self] in
-                        self?.run { [weak self] in
-                            guard let self else {
-                                return
-                            }
-                            _ = try await self.exports.cancel(id)
-                            try await self.fetch()
-                        }
-                    }
-                }))
+                result.append(Row(title: IMStrings.text(original["cancelBody"] == .null ? "exportCancel" : "exportRetryCancel"),
+                                  detail: "",
+                                  action: { [weak self] in
+                                      guard let self else {
+                                          return
+                                      }
+                                      IMUI.confirm(self,
+                                                   title: IMStrings.text("exportCancel"),
+                                                   message: IMStrings.text("exportCancelConfirm")) { [weak self] in
+                                          self?.run { [weak self] in
+                                              guard let self else {
+                                                  return
+                                              }
+                                              _ = try await self.exports.cancel(id)
+                                              try await self.fetch()
+                                          }
+                                      }
+                                  }))
             }
             if enabled, status == "ready", job["cleanupState"] == .string("published"),
                 original["cancelBody"] == .null, job["restoreEpoch"].text == exports.namespace.restoreEpoch,
                 let deadline = IMSyncProtocol.date(job["expiresAt"].text), deadline > Date() {
-                result.append(Row(title: IMStrings.text("exportDownload"), detail: IMStrings.text("exportDownloadHint"), action: { [weak self] in
-                    self?.save(id)
-                }))
+                result.append(Row(title: IMStrings.text("exportDownload"),
+                                  detail: IMStrings.text("exportDownloadHint"),
+                                  action: { [weak self] in
+                                      self?.save(id)
+                                  }))
             }
             return result
         }
         if originals.count > shown {
-            rows.append([Row(title: IMStrings.text("loadMore"), detail: "", action: { [weak self] in
-                self?.shown += 20
-                self?.reload()
-            })])
+            rows.append([Row(title: IMStrings.text("loadMore"),
+                             detail: "",
+                             action: { [weak self] in
+                                 self?.shown += 20
+                                 self?.reload()
+                             })])
         }
         table.byReloadData()
             .byReloadEmptyViewAuto()
     }
 
-    private func check(_ id: String, retry: Bool = false) {
+    private func check(
+        _ id: String,
+        retry: Bool = false
+    ) {
         run { [weak self] in
             guard let self else {
                 return
             }
-            _ = try await self.exports.check(id, retry: retry)
+            _ = try await self.exports.check(id,
+                                             retry: retry)
             try await self.fetch()
         }
     }
@@ -268,9 +299,11 @@ final class IMDataExportVC: IMBaseVC,
                 self.discardTemporary()
                 throw error
             }
-            let picker = UIDocumentPickerViewController.makeExporting(file, delegate: self)
+            let picker = UIDocumentPickerViewController.makeExporting(file,
+                                                                      delegate: self)
             self.presentingSave = true
-            self.present(picker, animated: true)
+            self.present(picker,
+                         animated: true)
         }
     }
 
@@ -281,7 +314,10 @@ final class IMDataExportVC: IMBaseVC,
         exportFile = nil
     }
 
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    func documentPicker(
+        _ controller: UIDocumentPickerViewController,
+        didPickDocumentsAt urls: [URL]
+    ) {
         presentingSave = false
         discardTemporary()
     }
@@ -295,20 +331,29 @@ final class IMDataExportVC: IMBaseVC,
         guard let date = IMSyncProtocol.date(raw) else {
             return ""
         }
-        return DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short)
+        return DateFormatter.localizedString(from: date,
+                                             dateStyle: .medium,
+                                             timeStyle: .short)
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {
         return rows.count
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         return rows[section].count
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let row = rows[indexPath.section][indexPath.row]
-        return UITableViewCell.make(style: .subtitle, reuseIdentifier: nil)
+        return UITableViewCell.make(style: .subtitle,
+                                    reuseIdentifier: nil)
             .byText(row.title)
             .bySecondaryText(row.detail)
             .byTitleNumberOfLines(0)
@@ -320,8 +365,12 @@ final class IMDataExportVC: IMBaseVC,
             .byAccessibilityLabel(row.title + " " + row.detail)
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         guard !busy else {
             return
         }

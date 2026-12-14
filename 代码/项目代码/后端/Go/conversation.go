@@ -67,6 +67,7 @@ func (a *App) conversationRoutes(h func(string, func(http.ResponseWriter, *http.
 		return rows.Err()
 	}))
 	h("GET /api/conversations", a.conversations)
+	h("GET /api/conversations/groups", a.groupConversations)
 	h("POST /api/conversations", a.createConversation)
 	h("GET /api/conversations/{id}/activity", a.readConversationActivity)
 	h("PUT /api/conversations/{id}/activity", a.writeConversationActivity)
@@ -244,6 +245,61 @@ func (a *App) conversations(w http.ResponseWriter, r *http.Request) error {
 	respond(w, 200, map[string]any{"items": items})
 	return nil
 }
+func (a *App) groupConversations(w http.ResponseWriter, r *http.Request) error {
+	u, err := a.current(r)
+	if err != nil {
+		return err
+	}
+	after, limit, err := groupPage(r)
+	if err != nil {
+		return err
+	}
+	rows, err := a.DB.Query(r.Context(), `SELECT c.id::text FROM conversation.conversations c
+		JOIN conversation.members m ON m.conversation_id=c.id
+		WHERE m.user_id=$1 AND m.state='active' AND m.export_pending_operation_id IS NULL
+		AND c.kind='group' AND c.state<>'dissolved' AND ($2='' OR c.id>NULLIF($2,'')::uuid)
+		ORDER BY c.id LIMIT $3`, u.ID, after, limit+1)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	next := ""
+	if len(ids) > limit {
+		ids = ids[:limit]
+		next = ids[len(ids)-1]
+	}
+	items := make([]Conversation, 0, len(ids))
+	for _, id := range ids {
+		group, err := a.conversationByID(r, id, u.ID)
+		if denied, ok := err.(*apiError); ok && denied.Code == "NOT_A_MEMBER" {
+			continue
+		}
+		if err == pgx.ErrNoRows {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if group.State != "dissolved" {
+			items = append(items, group)
+		}
+	}
+	respond(w, 200, map[string]any{"items": items, "nextCursor": next})
+	return nil
+}
+
 func (a *App) createConversation(w http.ResponseWriter, r *http.Request) error {
 	u, e := a.current(r)
 	if e != nil {

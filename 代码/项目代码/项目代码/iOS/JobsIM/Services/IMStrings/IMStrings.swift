@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import JobsByUIKit  // UIKit 控件与配置封装
 
 enum IMStrings {
 
@@ -33,7 +34,8 @@ enum IMStrings {
         guard saved == "system" else {
             return saved
         }
-        return Bundle.preferredLocalizations(from: languages.map { $0.code }, forPreferences: Locale.preferredLanguages)
+        return Bundle.preferredLocalizations(from: languages.map { $0.code },
+                                             forPreferences: Locale.preferredLanguages)
             .first ?? "zh-Hans"
     }
 
@@ -49,13 +51,25 @@ enum IMStrings {
         guard code != languagePreference, code == "system" || languages.contains(where: { $0.code == code }) else {
             return
         }
-        UserDefaults.standard.set(code, forKey: "language")
-        NotificationCenter.default.post(name: languageDidChange, object: nil)
+        UserDefaults.standard.set(code,
+                                  forKey: "language")
+        NSObject.post(languageDidChange.rawValue)
     }
 
     static func text(_ key: String) -> String {
-        let path = Bundle.main.path(forResource: effectiveLanguage, ofType: "lproj")
+        let path = Bundle.main.path(forResource: effectiveLanguage,
+                                    ofType: "lproj")
         let bundle = path.flatMap(Bundle.init(path:)) ?? .main
-        return bundle.localizedString(forKey: key, value: key, table: nil)
+        return bundle.localizedString(forKey: key,
+                                      value: key,
+                                      table: nil)
+    }
+
+    static func text(
+        _ key: String,
+        fallback: String
+    ) -> String {
+        let value = text(key)
+        return value == key ? fallback : value
     }
 }

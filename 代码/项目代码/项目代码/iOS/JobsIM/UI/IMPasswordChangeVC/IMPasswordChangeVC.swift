@@ -5,12 +5,12 @@
 //  Created by Jobs on 2026年11月16日，星期一.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMPasswordChangeVC: IMBaseVC {
@@ -21,51 +21,63 @@ final class IMPasswordChangeVC: IMBaseVC {
     private var mounted = false
     private var busy = false
     private var work: Task<Void, Never>?
-    private lazy var changes = IMPasswordChangeService(username: username, isCurrent: { [weak self] in
-        return self?.mounted == true
-    })
-    private lazy var oldPassword = IMUI.field(IMStrings.text("currentPassword"), secure: true)
+    private lazy var changes = IMPasswordChangeService(username: username,
+                                                       isCurrent: { [weak self] in
+                                                           return self?.mounted == true
+                                                       })
+    private lazy var oldPassword = IMUI.field(IMStrings.text("currentPassword"),
+                                              secure: true)
         .byTextContentType(.password)
         .byAccessibilityIdentifier("passwordChange.current")
-    private lazy var newPassword = IMUI.field(IMStrings.text("newPassword"), secure: true)
+    private lazy var newPassword = IMUI.field(IMStrings.text("newPassword"),
+                                              secure: true)
         .byTextContentType(.newPassword)
         .byAccessibilityIdentifier("passwordChange.new")
-    private lazy var confirmation = IMUI.field(IMStrings.text("confirmPassword"), secure: true)
+    private lazy var confirmation = IMUI.field(IMStrings.text("confirmPassword"),
+                                               secure: true)
         .byTextContentType(.newPassword)
         .byAccessibilityIdentifier("passwordChange.confirm")
-    private lazy var otp = IMUI.field(IMStrings.text("authOTP"), secure: true)
+    private lazy var otp = IMUI.field(IMStrings.text("authOTP"),
+                                      secure: true)
         .byTextContentType(.oneTimeCode)
         .byKeyboardType(.numberPad)
-    private lazy var notice = IMUI.label("", style: .footnote, color: IMUI.secondary)
+    private lazy var notice = IMUI.label("",
+                                         style: .footnote,
+                                         color: IMUI.secondary)
     private lazy var originals = IMUI.stack(spacing: 10)
     private lazy var scroll = UIScrollView.jobsMake { view in
         view.byKeyboardDismissMode(.interactive)
     }
     private lazy var stack = IMUI.stack(spacing: 16)
-    private lazy var identity = IMUI.label(username, style: .headline)
-    private lazy var explanation = IMUI.label(
-        IMStrings.text(verificationOnly ? "authPasswordVerificationHelp" : "passwordChangeHelp"),
-        style: .footnote, color: IMUI.secondary)
+    private lazy var identity = IMUI.label(username,
+                                           style: .headline)
+    private lazy var explanation = IMUI.label(IMStrings.text(verificationOnly ? "authPasswordVerificationHelp" : "passwordChangeHelp"),
+                                              style: .footnote,
+                                              color: IMUI.secondary)
     private lazy var reloadButton = IMUI.button(IMStrings.text("reload")) { [weak self] in
         self?.reload()
     }
-    private lazy var submit = IMUI.button(
-        IMStrings.text(verificationOnly ? "authContinue" : "passwordChange"), primary: true
-    ) { [weak self] in
+    private lazy var submit = IMUI.button(IMStrings.text(verificationOnly ? "authContinue" : "passwordChange"),
+                                          primary: true) { [weak self] in
         guard let self else {
             return
         }
         if self.verificationOnly {
-            self.run(id: self.verificationRequestID, action: .check)
+            self.run(id: self.verificationRequestID,
+                     action: .check)
         } else {
             self.start()
         }
     }
 
-    init(username: String, verificationOnly: Bool = false) {
+    init(
+        username: String,
+        verificationOnly: Bool = false
+    ) {
         self.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         self.verificationOnly = verificationOnly
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -102,15 +114,17 @@ final class IMPasswordChangeVC: IMBaseVC {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         mounted = true
-        NotificationCenter.default.addObserver(self, selector: #selector(clearSensitiveState),
-                                               name: UIApplication.didEnterBackgroundNotification, object: nil)
+        onNotification(UIApplication.didEnterBackgroundNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.clearSensitiveState()
+        }
         reload()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         mounted = false
-        NotificationCenter.default.removeObserver(self, name: UIApplication.didEnterBackgroundNotification, object: nil)
+        removeNotification(UIApplication.didEnterBackgroundNotification.rawValue)
         work?.cancel()
         clearProof()
     }
@@ -122,7 +136,7 @@ final class IMPasswordChangeVC: IMBaseVC {
         otp.byText("")
     }
 
-    @objc private func clearSensitiveState() {
+    private func clearSensitiveState() {
         work?.cancel()
         clearProof()
     }
@@ -157,13 +171,17 @@ final class IMPasswordChangeVC: IMBaseVC {
             }
             for row in rows.prefix(50) {
                 let state = row["state"].text
-                originals.byAddArrangedSubview(IMUI.label(row["createdAt"].text, style: .caption1, color: IMUI.secondary))
+                originals.byAddArrangedSubview(IMUI.label(row["createdAt"].text,
+                                                          style: .caption1,
+                                                          color: IMUI.secondary))
                 originals.byAddArrangedSubview(IMUI.label(IMStrings.text(
                     state == "changed" ? "passwordChangeSignedOut" : state == "retired" ? "passwordChangeRetired" : "passwordChangeUnknown"
-                ), style: .footnote))
+                ),
+                                                          style: .footnote))
                 for action in [IMPasswordChangeService.Action.check, .retry] {
                     let button = IMUI.button(IMStrings.text(action == .check ? "passwordChangeCheck" : "passwordChangeRetry")) { [weak self] in
-                        self?.run(id: row["id"].text, action: action)
+                        self?.run(id: row["id"].text,
+                                  action: action)
                     }
                     button.byEnabled(!busy)
                     originals.byAddArrangedSubview(button)
@@ -179,12 +197,18 @@ final class IMPasswordChangeVC: IMBaseVC {
         guard !verificationOnly else {
             return
         }
-        IMUI.confirm(self, title: IMStrings.text("passwordChange"), message: IMStrings.text("passwordChangeHelp")) { [weak self] in
-            self?.run(id: nil, action: .submit)
+        IMUI.confirm(self,
+                     title: IMStrings.text("passwordChange"),
+                     message: IMStrings.text("passwordChangeHelp")) { [weak self] in
+            self?.run(id: nil,
+                      action: .submit)
         }
     }
 
-    private func run(id: String?, action: IMPasswordChangeService.Action) {
+    private func run(
+        id: String?,
+        action: IMPasswordChangeService.Action
+    ) {
         guard mounted, !busy else {
             return
         }
@@ -196,9 +220,10 @@ final class IMPasswordChangeVC: IMBaseVC {
         }
         let proof: [String: IMJSON]
         do {
-            proof = try IMPasswordChangeService.proof(current: oldPassword.text ?? "", replacement: newPassword.text ?? "",
-                confirmation: verificationOnly ? newPassword.text ?? "" : confirmation.text ?? "",
-                otp: verificationOnly ? "" : otp.text ?? "")
+            proof = try IMPasswordChangeService.proof(current: oldPassword.text ?? "",
+                                                      replacement: newPassword.text ?? "",
+                                                      confirmation: verificationOnly ? newPassword.text ?? "" : confirmation.text ?? "",
+                                                      otp: verificationOnly ? "" : otp.text ?? "")
         } catch {
             notice.byText(IMStrings.text(verificationOnly ? "authVerificationFailed" : "passwordChangeInvalid"))
             return
@@ -224,7 +249,9 @@ final class IMPasswordChangeVC: IMBaseVC {
                 } else {
                     original = try await self.changes.prepare()["id"].text
                 }
-                let result = try await self.changes.perform(original, proof: proof, action: action)
+                let result = try await self.changes.perform(original,
+                                                            proof: proof,
+                                                            action: action)
                 guard self.mounted, !Task.isCancelled else {
                     return
                 }

@@ -6,15 +6,16 @@
 //
 
 import AVKit
-import GKNavigationBarSwift
-import JobsByUIKit
-import JobsSwiftDSL
-import SDWebImage
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import SDWebImage            // 图片加载与动图解码
+import GKNavigationBarSwift  // 自定义导航栏与页面转场
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
 
 @MainActor
-class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
+class IMLocalMediaGalleryVC: IMBaseVC,
+                             UIScrollViewDelegate {
     struct Item: Sendable {
         let id: String
         let url: URL?
@@ -62,12 +63,12 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
         self?.byIMPop()
     }
     .byAccessibilityIdentifier(accessibilityPrefix + ".close")
-    .byTitleFont(IMUI.font(.body))
-    .byNumberOfLines(1)
-    .byAddConstraintsClosure { make in
-        make.width.greaterThanOrEqualTo(68)
-        make.height.equalTo(44)
-    }
+        .byTitleFont(IMUI.font(.body))
+        .byNumberOfLines(1)
+        .byAddConstraintsClosure { make in
+            make.width.greaterThanOrEqualTo(68)
+            make.height.equalTo(44)
+        }
     private lazy var loading = UIActivityIndicatorView.jobsMake { indicator in
         indicator.byColor(IMUI.secondary)
             .byAccessibilityIdentifier(accessibilityPrefix + ".loading")
@@ -78,16 +79,25 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
     }.byAccessibilityIdentifier(accessibilityPrefix + ".retry")
         .byHidden(true)
 
-    init(items: [Item], page: Int, accessibilityPrefix: String, remove: ((String) -> Void)? = nil,
-         resolveTemporaryFile: ((String) async throws -> URL)? = nil,
-         resolvePoster: ((String) async -> UIImage?)? = nil) {
+    init(
+        items: [Item],
+        page: Int,
+        accessibilityPrefix: String,
+        remove: ((String) -> Void)? = nil,
+        resolveTemporaryFile: ((String) async throws -> URL)? = nil,
+        resolvePoster: ((String) async -> UIImage?)? = nil
+    ) {
         self.items = items
-        self.page = min(max(page, 0), max(0, items.count - 1))
+        self.page = min(max(page,
+                            0),
+                        max(0,
+                            items.count - 1))
         self.accessibilityPrefix = accessibilityPrefix
         self.remove = remove
         self.resolveTemporaryFile = resolveTemporaryFile
         self.resolvePoster = resolvePoster
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         hidesBottomBarWhenPushed = true
     }
 
@@ -98,7 +108,8 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
     override func viewDidLoad() {
         screenTitle = pageTitle
         if remove != nil {
-            delete.frame.size = CGSize(width: 44, height: 44)
+            delete.frame.size = CGSize(width: 44,
+                                       height: 44)
             rightActions = [delete]
         } else {
             rightActions = [close]
@@ -135,7 +146,9 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
             return
         }
         laidOutWidth = width
-        pages.setContentOffset(CGPoint(x: width * CGFloat(page), y: 0), animated: false)
+        pages.setContentOffset(CGPoint(x: width * CGFloat(page),
+                                       y: 0),
+                               animated: false)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -156,7 +169,10 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
         adoptVisiblePage()
     }
 
-    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+    func scrollViewDidEndDragging(
+        _ scrollView: UIScrollView,
+        willDecelerate decelerate: Bool
+    ) {
         if !decelerate {
             adoptVisiblePage()
         }
@@ -169,19 +185,18 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
     private func renderPages() {
         photos.forEach { $0.removeFromSuperview() }
         photos = items.enumerated().map { index, item in
-            let photo = SDAnimatedImageView.jobsMake { imageView in
-                imageView.maxBufferSize = 24 * 1024 * 1024
-                imageView.byImage(item.thumbnail)
-                    .byContentMode(.scaleAspectFit)
-                    .byAccessibilityIdentifier(accessibilityPrefix + ".page.\(index)")
-            }
+            let photo = SDAnimatedImageView(frame: .zero).byMaxBufferSize(24 * 1024 * 1024)
+                .byImage(item.thumbnail)
+                .byContentMode(.scaleAspectFit)
+                .byAccessibilityIdentifier(accessibilityPrefix + ".page.\(index)")
             contentRow.byAddArrangedSubview(photo)
             photo.snp.makeConstraints { [unowned self] make in
                 make.width.equalTo(pages.frameLayoutGuide)
             }
             return photo
         }
-        dots.byNumberOfPages(items.count).byCurrentPage(page)
+        dots.byNumberOfPages(items.count)
+            .byCurrentPage(page)
         laidOutWidth = 0
         view.setNeedsLayout()
     }
@@ -191,7 +206,9 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
             return
         }
         let visible = Int((pages.contentOffset.x / pages.bounds.width).rounded())
-        let index = min(max(visible, 0), items.count - 1)
+        let index = min(max(visible,
+                            0),
+                        items.count - 1)
         guard index != page else {
             return
         }
@@ -212,14 +229,21 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
         let photo = photos[page]
         photo.byImage(item.thumbnail)
         if let url = item.url {
-            show(item, at: url, in: photo)
+            show(item,
+                 at: url,
+                 in: photo)
         } else if let resolveTemporaryFile {
-            loadRemote(item, in: photo, resolve: resolveTemporaryFile)
+            loadRemote(item,
+                       in: photo,
+                       resolve: resolveTemporaryFile)
         }
     }
 
-    private func loadRemote(_ item: Item, in photo: SDAnimatedImageView,
-                            resolve: @escaping (String) async throws -> URL) {
+    private func loadRemote(
+        _ item: Item,
+        in photo: SDAnimatedImageView,
+        resolve: @escaping (String) async throws -> URL
+    ) {
         loading.byHidden(false)
         loading.startAnimating()
         remoteTask = Task { [weak self, weak photo, resolvePoster] in
@@ -239,7 +263,9 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
                 self.loading.stopAnimating()
                 self.loading.byHidden(true)
                 self.temporaryFile = url
-                self.show(item, at: url, in: photo)
+                self.show(item,
+                          at: url,
+                          in: photo)
             } catch {
                 guard !Task.isCancelled, let self else {
                     return
@@ -251,12 +277,14 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
         }
     }
 
-    private func show(_ item: Item, at url: URL, in photo: SDAnimatedImageView) {
+    private func show(
+        _ item: Item,
+        at url: URL,
+        in photo: SDAnimatedImageView
+    ) {
         if item.isVideo {
-            let controller = AVPlayerViewController.jobsMake { viewController in
-                viewController.player = AVPlayer(url: url)
-                viewController.videoGravity = .resizeAspect
-            }
+            let controller = AVPlayerViewController.make(player: .make(url: url),
+                                                         videoGravity: .resizeAspect)
             player = controller
             addChild(controller)
             controller.view.byAddTo(photo) { $0.edges.equalToSuperview() }
@@ -270,7 +298,8 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
                         return SDAnimatedImage(contentsOfFile: url.path)
                     }.value
                 } else {
-                    image = await IMContactRequestMediaItem.photo(at: url, maxPixelSize: 2048)
+                    image = await IMContactRequestMediaItem.photo(at: url,
+                                                                  maxPixelSize: 2048)
                 }
                 guard !Task.isCancelled else {
                     return
@@ -325,7 +354,8 @@ class IMLocalMediaGalleryVC: IMBaseVC, UIScrollViewDelegate {
             byIMPop()
             return
         }
-        page = min(page, items.count - 1)
+        page = min(page,
+                   items.count - 1)
         renderPages()
         loadPage()
     }

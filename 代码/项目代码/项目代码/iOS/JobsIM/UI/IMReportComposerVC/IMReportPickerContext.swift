@@ -16,10 +16,16 @@ final class IMReportPickerContext {
         self.controller = controller
     }
 
-    func stageFile(from url: URL, folderID: String, limit: Int64) throws -> URL {
+    func stageFile(
+        from url: URL,
+        folderID: String,
+        limit: Int64
+    ) throws -> URL {
         guard let controller else {
             throw CocoaError(.userCancelled)
         }
-        return try controller.stagePickedEvidence(from: url, folderID: folderID, limit: limit)
+        return try controller.stagePickedEvidence(from: url,
+                                                  folderID: folderID,
+                                                  limit: limit)
     }
 }

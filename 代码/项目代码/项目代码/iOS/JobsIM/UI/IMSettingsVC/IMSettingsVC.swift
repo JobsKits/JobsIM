@@ -5,15 +5,15 @@
 //  Created by Jobs on 2026年11月14日，星期六.
 //
 
-import GKNavigationBarSwift
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import JobsToast
-import SnapKit
 import UIKit
 import UserNotifications
+import SnapKit               // 自动布局约束
+import GKNavigationBarSwift  // 自定义导航栏与页面转场
+import JobsToast             // 短时提示
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMSettingsVC: IMBaseVC,
@@ -38,7 +38,8 @@ final class IMSettingsVC: IMBaseVC,
         }
     }
 
-    private enum PrivacyPreference: String, CaseIterable {
+    private enum PrivacyPreference: String,
+                                    CaseIterable {
         case usernameSearchAllowed, joinGroup
 
         func read() async throws -> Bool {
@@ -64,8 +65,7 @@ final class IMSettingsVC: IMBaseVC,
         }
     }
 
-    static let themePreferenceDidChange = Notification.Name("JobsIM.themePreferenceDidChange")
-    private static let themes = ["system", "light", "dark"]
+    static let themePreferenceDidChange = IMThemePreference.didChange
     private let onConnectionChanged: (() -> Void)?
     private let scope: Scope
     private var collapsedGroups: Set<String> = []
@@ -91,12 +91,10 @@ final class IMSettingsVC: IMBaseVC,
             .byUserInteractionEnabled(false)
             .byAccessibilityIdentifier("settings.notificationNotice")
     }
-    private lazy var notificationNoticeText = IMUI.label("", style: .subheadline, color: JobsCor.white)
+    private lazy var notificationNoticeText = IMUI.label("",
+                                                         style: .subheadline,
+                                                         color: JobsCor.white)
         .byNumberOfLines(0)
-    private var currentTheme: String {
-        let saved = UserDefaults.standard.string(forKey: "theme") ?? "system"
-        return Self.themes.contains(saved) ? saved : "system"
-    }
     private let icons = [
         "theme": "circle.lefthalf.filled", "language": "globe", "font": "textformat.size",
         "notifications": "bell", "notificationPreview": "eye", "devices": "laptopcomputer.and.iphone",
@@ -115,10 +113,14 @@ final class IMSettingsVC: IMBaseVC,
         .byEstimatedSectionHeaderHeight(0)
         .byAccessibilityIdentifier("settings.list")
 
-    init(scope: Scope = .general, onConnectionChanged: (() -> Void)? = nil) {
+    init(
+        scope: Scope = .general,
+        onConnectionChanged: (() -> Void)? = nil
+    ) {
         self.scope = scope
         self.onConnectionChanged = onConnectionChanged
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
     }
 
     required init?(coder: NSCoder) {
@@ -139,14 +141,18 @@ final class IMSettingsVC: IMBaseVC,
         notificationNoticeText.byAddTo(notificationNotice) { make in
             make.edges.equalToSuperview().inset(12)
         }
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(reloadLocalization),
-                                               name: IMStrings.languageDidChange,
-                                               object: nil)
-        NotificationCenter.default.addObserver(self,
-                                               selector: #selector(reloadRows),
-                                               name: IMSession.serverConfigurationDidChange,
-                                               object: nil)
+        onNotification(IMStrings.languageDidChange.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.reloadLocalization()
+        }
+        onNotification(IMSession.serverConfigurationDidChange.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.reloadRows()
+        }
+        onNotification(Self.themePreferenceDidChange.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.refreshTheme()
+        }
         reloadRows()
     }
 
@@ -168,7 +174,7 @@ final class IMSettingsVC: IMBaseVC,
         guard scope == .general, isMovingFromParent, let root = tabBarController as? IMRootVC else {
             return
         }
-        let refreshHome: () -> Void = { [weak root] in
+        let refreshHome: @MainActor @Sendable () -> Void = { [weak root] in
             if root?.representsCurrentSession == false {
                 IMSession.shared.changed?()
             }
@@ -188,12 +194,7 @@ final class IMSettingsVC: IMBaseVC,
         reloadRows()
     }
 
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        guard isViewLoaded,
-              traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) else {
-            return
-        }
+    private func refreshTheme() {
         table.byReloadData()
     }
 
@@ -201,24 +202,34 @@ final class IMSettingsVC: IMBaseVC,
         sections.count
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         let group = sections[section]
         return collapsedGroups.contains(group.title) ? 0 : group.rows.count
     }
 
-    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+    func tableView(
+        _ tableView: UITableView,
+        viewForHeaderInSection section: Int
+    ) -> UIView? {
         guard scope == .general else {
             return nil
         }
         let group = sections[section].title
-        let header = IMCollapsibleHeader.make(title: IMStrings.text(group), identifier: "settings.group." + group,
+        let header = IMCollapsibleHeader.make(title: IMStrings.text(group),
+                                              identifier: "settings.group." + group,
                                               expanded: !collapsedGroups.contains(group)) { [weak self] in
             self?.toggleGroup(group)
         }
         return header.button
     }
 
-    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+    func tableView(
+        _ tableView: UITableView,
+        heightForHeaderInSection section: Int
+    ) -> CGFloat {
         guard scope == .general else {
             return 12
         }
@@ -233,10 +244,14 @@ final class IMSettingsVC: IMBaseVC,
         if !collapsedGroups.insert(group).inserted {
             collapsedGroups.remove(group)
         }
-        table.reloadSections(IndexSet(integer: index), with: UIAccessibility.isReduceMotionEnabled ? .none : .automatic)
+        table.reloadSections(IndexSet(integer: index),
+                             with: UIAccessibility.isReduceMotionEnabled ? .none : .automatic)
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let key = sections[indexPath.section].rows[indexPath.row]
         let isLocation = key == "shareLocation"
         let isDeploymentServer = key == "settingsServerAddress" && !session.demo && session.token == nil
@@ -250,7 +265,7 @@ final class IMSettingsVC: IMBaseVC,
         } else if key == "connection" || key == "settingsServerAddress" {
             detail = session.demo ? "" : session.baseURL?.absoluteString ?? ""
         } else if key == "theme" {
-            detail = IMStrings.text(currentTheme)
+            detail = IMStrings.text(IMThemePreference.current.rawValue)
         } else if key == "language" {
             detail = IMStrings.languageName
         } else if key == "font" {
@@ -314,13 +329,18 @@ final class IMSettingsVC: IMBaseVC,
                 .byAccessoryView(makeLocationSwitch())
         }
         if let privacy {
-            cell.bySelectionStyle(.none).byAccessoryView(makePrivacySwitch(privacy))
+            cell.bySelectionStyle(.none)
+                .byAccessoryView(makePrivacySwitch(privacy))
         }
         return cell
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         let key = sections[indexPath.section].rows[indexPath.row]
         if key == "theme" {
             advanceTheme()
@@ -342,17 +362,22 @@ final class IMSettingsVC: IMBaseVC,
             changeNotifications()
         } else if key == "notificationPreview" {
             let enabled = !UserDefaults.standard.bool(forKey: notificationPreviewKey)
-            UserDefaults.standard.set(enabled, forKey: notificationPreviewKey)
+            UserDefaults.standard.set(enabled,
+                                      forKey: notificationPreviewKey)
             reloadRows()
-            showNotificationNotice(notificationStatus("notificationPreview", enabled: enabled))
+            showNotificationNotice(notificationStatus("notificationPreview",
+                                                      enabled: enabled))
         } else if key == "crashReports" {
         #if DEBUG
             if IMCrashDiagnostics.shared.reports().isEmpty {
-                JobsToast.show(text: IMStrings.text("crashReportsEmpty"), in: view.window,
-                               config: JobsToast.Config().byDuration(1.6).byBackgroundColor(IMUI.greenFill))
+                JobsToast.show(text: IMStrings.text("crashReportsEmpty"),
+                               in: view.window,
+                               config: JobsToast.Config().byDuration(1.6)
+                                   .byBackgroundColor(IMUI.greenFill))
                 return
             }
-            present(IMCrashDiagnosticsVC.makeSheet(), animated: true)
+            present(IMCrashDiagnosticsVC.makeSheet(),
+                    animated: true)
         #endif
         } else if key == "debugDataReset" {
             #if DEBUG
@@ -362,31 +387,36 @@ final class IMSettingsVC: IMBaseVC,
             byIMPush(IMReportVC())
         } else if key == "passwordChange" {
             guard !session.demo, let pair = session.currentCredentialPair else {
-                IMUI.alert(self, message: IMStrings.text("connectionNeeded"))
+                IMUI.alert(self,
+                           message: IMStrings.text("connectionNeeded"))
                 return
             }
             byIMPush(IMPasswordChangeVC(username: pair.username))
         } else if key == "accountDeletion" {
             guard !session.demo, let pair = session.currentCredentialPair else {
-                IMUI.alert(self, message: IMStrings.text("connectionNeeded"))
+                IMUI.alert(self,
+                           message: IMStrings.text("connectionNeeded"))
                 return
             }
             byIMPush(IMAccountDeletionVC(username: pair.username))
         } else if key == "dataExport" {
             guard !session.demo, session.currentCredentialPair != nil else {
-                IMUI.alert(self, message: IMStrings.text("connectionNeeded"))
+                IMUI.alert(self,
+                           message: IMStrings.text("connectionNeeded"))
                 return
             }
             byIMPush(IMDataExportVC())
         } else if key == "personalMigration" {
             guard !session.demo, session.currentCredentialPair != nil else {
-                IMUI.alert(self, message: IMStrings.text("connectionNeeded"))
+                IMUI.alert(self,
+                           message: IMStrings.text("connectionNeeded"))
                 return
             }
             byIMPush(IMMigrationVC())
         } else if key == "receiptTitle" {
             guard !session.demo, session.currentCredentialPair != nil else {
-                IMUI.alert(self, message: IMStrings.text("connectionNeeded"))
+                IMUI.alert(self,
+                           message: IMStrings.text("connectionNeeded"))
                 return
             }
             byIMPush(IMReceiptVC())
@@ -396,25 +426,30 @@ final class IMSettingsVC: IMBaseVC,
             let explanation = IMRecoveryMaterialsIntroVC { [weak self] in
                 self?.byIMPush(IMRecoveryMaterialsVC())
             }
-            present(explanation, animated: true)
+            present(explanation,
+                    animated: true)
         } else if key == "devices" {
             byIMPush(IMDevicesVC())
         } else {
-            IMUI.prompt(self, title: IMStrings.text(key), value: session.user["displayName"].text) {
+            IMUI.prompt(self,
+                        title: IMStrings.text(key),
+                        value: session.user["displayName"].text) {
                 [weak self] value in
                 self?.perform {
                     guard let self else {
                         return
                     }
                     let ns = self.session.namespace
-                    let user = try await self.session.action(
-                        "me", method: "PATCH", body: ["displayName": .string(value)])
+                    let user = try await self.session.action("me",
+                                                             method: "PATCH",
+                                                             body: ["displayName": .string(value)])
                     guard self.session.namespace == ns else { return }
                     self.session.user =
-                        self.session.demo ? self.session.user.setting("displayName", .string(value)) : user
+                        self.session.demo ? self.session.user.setting("displayName",
+                                                                      .string(value)) : user
                     if !self.session.demo {
-                        UserDefaults.standard.set(
-                            try JSONEncoder.make().encode(user), forKey: "user:" + self.session.profile)
+                        UserDefaults.standard.set(try JSONEncoder.make().encode(user),
+                                                  forKey: "user:" + self.session.profile)
                     }
                     self.table.reloadData()
                 }
@@ -422,7 +457,7 @@ final class IMSettingsVC: IMBaseVC,
         }
     }
 
-    @objc private func reloadRows() {
+    private func reloadRows() {
         if scope == .data {
             var rows = ["dataExport", "personalMigration", "backup"]
             if session.personalStatesEnabled,
@@ -497,7 +532,9 @@ final class IMSettingsVC: IMBaseVC,
             return
         }
         let message = address + "\n\n" + IMStrings.text("debugDataResetWarning")
-        let dialog = UIAlertController.make(title: IMStrings.text("debugDataReset"), message: message, style: .alert)
+        let dialog = UIAlertController.make(title: IMStrings.text("debugDataReset"),
+                                            message: message,
+                                            style: .alert)
             .byAddTextField { field in
                 field.byPlaceholder(IMStrings.text("debugDataResetAuthorizationCode"))
                     .bySecureTextEntry(true)
@@ -509,15 +546,18 @@ final class IMSettingsVC: IMBaseVC,
                     .byAutocapitalizationType(.none)
                     .byAutocorrectionType(.no)
             }
-        dialog.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
-        let confirm = UIAlertAction.make(IMStrings.text("debugDataReset"), style: .destructive) { [weak self, weak dialog] in
+        dialog.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                            style: .cancel) {})
+        let confirm = UIAlertAction.make(IMStrings.text("debugDataReset"),
+                                         style: .destructive) { [weak self, weak dialog] in
             guard let self, let fields = dialog?.textFields, fields.count == 2,
                 let code = fields[0].text, !code.isEmpty, let phrase = fields[1].text, phrase == "YES",
                 self.session.currentCredentialPair?.familyID == dataResetFamily else {
                 return
             }
             fields[0].byText("")
-            self.runDataReset(confirmation: phrase, code: code)
+            self.runDataReset(confirmation: phrase,
+                              code: code)
         }.byEnabled(false)
         for field in dialog.textFields ?? [] {
             field.byAddAction(for: .editingChanged) { [weak dialog, weak confirm] _ in
@@ -528,10 +568,14 @@ final class IMSettingsVC: IMBaseVC,
             }
         }
         dialog.addAction(confirm)
-        IMUI.presentDialog(dialog, on: self)
+        IMUI.presentDialog(dialog,
+                           on: self)
     }
 
-    private func runDataReset(confirmation: String, code: String) {
+    private func runDataReset(
+        confirmation: String,
+        code: String
+    ) {
         resettingData = true
         reloadRows()
         Task {
@@ -540,9 +584,12 @@ final class IMSettingsVC: IMBaseVC,
                 reloadRows()
             }
             do {
-                try await IMDebugDataResetService.execute(confirmation: confirmation, code: code, in: session)
+                try await IMDebugDataResetService.execute(confirmation: confirmation,
+                                                          code: code,
+                                                          in: session)
             } catch {
-                IMUI.alert(self, message: error.localizedDescription)
+                IMUI.alert(self,
+                           message: error.localizedDescription)
             }
         }
     }
@@ -557,7 +604,8 @@ final class IMSettingsVC: IMBaseVC,
                 .byAccessibilityLabel(IMStrings.text(preference.rawValue))
                 .byAccessibilityIdentifier("settings.switch." + preference.rawValue)
                 .byAddAction(for: .valueChanged) { [weak self] sender in
-                    self?.changePrivacy(preference, enabled: sender.isOn)
+                    self?.changePrivacy(preference,
+                                        enabled: sender.isOn)
                 }
         }
     }
@@ -583,7 +631,10 @@ final class IMSettingsVC: IMBaseVC,
         }
     }
 
-    private func changePrivacy(_ preference: PrivacyPreference, enabled: Bool) {
+    private func changePrivacy(
+        _ preference: PrivacyPreference,
+        enabled: Bool
+    ) {
         let family = session.currentCredentialPair?.familyID
         guard (session.demo && preference == .usernameSearchAllowed || family != nil),
               changingPrivacy.insert(preference).inserted else {
@@ -612,7 +663,8 @@ final class IMSettingsVC: IMBaseVC,
                       self.viewIfLoaded?.window != nil else {
                     return
                 }
-                IMUI.alert(self, message: error.localizedDescription)
+                IMUI.alert(self,
+                           message: error.localizedDescription)
             }
         }
     }
@@ -665,7 +717,8 @@ final class IMSettingsVC: IMBaseVC,
                     return
                 }
                 if !(error is CancellationError), self.viewIfLoaded?.window != nil {
-                    IMUI.alert(self, message: error.localizedDescription)
+                    IMUI.alert(self,
+                               message: error.localizedDescription)
                 }
             }
             self?.changingLocation = false
@@ -673,20 +726,14 @@ final class IMSettingsVC: IMBaseVC,
         }
     }
 
-    @objc private func reloadLocalization() {
+    private func reloadLocalization() {
         screenTitle = IMStrings.text(scope.titleKey)
         gk_navTitle = screenTitle
         reloadRows()
     }
 
     private func advanceTheme() {
-        let modes = Self.themes
-        let index = modes.firstIndex(of: currentTheme) ?? 0
-        let choice = modes[(index + 1) % modes.count]
-        UserDefaults.standard.set(choice, forKey: "theme")
-        table.byReloadData()
-        NotificationCenter.default.post(name: Self.themePreferenceDidChange, object: nil, userInfo: ["theme": choice])
-        session.changed?()
+        IMThemePreference.current.next.select()
     }
 
     private func openConnectionSettings() {
@@ -717,11 +764,13 @@ final class IMSettingsVC: IMBaseVC,
                     try await self.session.retryPersonalState("me/preferences")
                 }
             } else if let preset, let scale = IMFontSizeSheetVC.presets.first(where: { $0.key == preset })?.scale {
-                UserDefaults.standard.set(scale, forKey: "fontScale")
+                UserDefaults.standard.set(scale,
+                                          forKey: "fontScale")
             }
             self.reloadRows()
         }
-        present(sheet, animated: true)
+        present(sheet,
+                animated: true)
     }
 
     private var notificationPreviewKey: String {
@@ -739,7 +788,8 @@ final class IMSettingsVC: IMBaseVC,
                   status == .denied || status == .notDetermined else {
                 return
             }
-            UserDefaults.standard.set(false, forKey: "notifications:" + namespace.key)
+            UserDefaults.standard.set(false,
+                                      forKey: "notifications:" + namespace.key)
             self.reloadRows()
         }
     }
@@ -760,9 +810,11 @@ final class IMSettingsVC: IMBaseVC,
             }
             do {
                 if enabled, !self.session.demo {
-                    try await IMNotifications.shared.request(namespace: namespace, withoutPrompt: true)
+                    try await IMNotifications.shared.request(namespace: namespace,
+                                                             withoutPrompt: true)
                 } else {
-                    UserDefaults.standard.set(enabled, forKey: "notifications:" + namespace.key)
+                    UserDefaults.standard.set(enabled,
+                                              forKey: "notifications:" + namespace.key)
                     if !enabled {
                         IMNotifications.shared.clearAll(namespace: namespace)
                     }
@@ -771,7 +823,8 @@ final class IMSettingsVC: IMBaseVC,
                 guard self.session.namespace == namespace else {
                     return
                 }
-                self.showNotificationNotice(self.notificationStatus("notifications", enabled: false))
+                self.showNotificationNotice(self.notificationStatus("notifications",
+                                                                    enabled: false))
                 return
             }
             guard self.session.namespace == namespace else {
@@ -779,11 +832,15 @@ final class IMSettingsVC: IMBaseVC,
             }
             self.reloadRows()
             let actualValue = IMNotifications.shared.enabled(namespace: namespace)
-            self.showNotificationNotice(self.notificationStatus("notifications", enabled: actualValue))
+            self.showNotificationNotice(self.notificationStatus("notifications",
+                                                                enabled: actualValue))
         }
     }
 
-    private func notificationStatus(_ key: String, enabled: Bool) -> String {
+    private func notificationStatus(
+        _ key: String,
+        enabled: Bool
+    ) -> String {
         return IMStrings.text(key) + " · " + IMStrings.text(enabled ? "on" : "off")
     }
 
@@ -797,25 +854,33 @@ final class IMSettingsVC: IMBaseVC,
         notificationNoticeText.byText(message)
         notificationNotice.byHidden(false)
         view.byLayoutIfNeeded()
-        let offset = CGAffineTransform(translationX: 0, y: -(notificationNotice.bounds.height + 8))
+        let offset = CGAffineTransform(translationX: 0,
+                                       y: -(notificationNotice.bounds.height + 8))
         let animate = !UIAccessibility.isReduceMotionEnabled
         if animate {
-            notificationNotice.byTransform(offset).byAlpha(0)
-            UIView.jobsAnimateWithOptions(0.23, options: [.curveEaseOut, .beginFromCurrentState]) {
-                self.notificationNotice.byTransform(.identity).byAlpha(1)
+            notificationNotice.byTransform(offset)
+                .byAlpha(0)
+            UIView.jobsAnimateWithOptions(0.23,
+                                          options: [.curveEaseOut, .beginFromCurrentState]) {
+                self.notificationNotice.byTransform(.identity)
+                    .byAlpha(1)
             }
         } else {
-            notificationNotice.byTransform(.identity).byAlpha(1)
+            notificationNotice.byTransform(.identity)
+                .byAlpha(1)
         }
-        UIAccessibility.post(notification: .announcement, argument: message)
+        UIAccessibility.post(notification: .announcement,
+                             argument: message)
         notificationNoticeTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             guard let self, !Task.isCancelled, self.notificationNoticeID == noticeID else {
                 return
             }
             if animate {
-                UIView.jobsAnimateWithOptions(0.18, options: [.curveEaseIn, .beginFromCurrentState]) {
-                    self.notificationNotice.byTransform(offset).byAlpha(0)
+                UIView.jobsAnimateWithOptions(0.18,
+                                              options: [.curveEaseIn, .beginFromCurrentState]) {
+                    self.notificationNotice.byTransform(offset)
+                        .byAlpha(0)
                 } completion: { [weak self] _ in
                     guard let self, self.notificationNoticeID == noticeID else {
                         return
@@ -833,16 +898,19 @@ final class IMSettingsVC: IMBaseVC,
             guard let self else {
                 return
             }
-            let data = try IMHistoryExport.data(store: self.session.store, namespace: self.session.namespace)
+            let data = try IMHistoryExport.data(store: self.session.store,
+                                                namespace: self.session.namespace)
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(
                 "JobsIM-history-" + self.session.namespace.key + "-" + UUID().uuidString + ".json")
-            try data.write(to: file, options: [.atomic, .completeFileProtection])
+            try data.write(to: file,
+                           options: [.atomic, .completeFileProtection])
             let controller = UIActivityViewController.make([file])
             controller.completionWithItemsHandler = { _, _, _, _ in
                 try? FileManager.default.removeItem(at: file)
             }
             controller.popoverPresentationController?.sourceView = self.view
-            self.present(controller, animated: true)
+            self.present(controller,
+                         animated: true)
         }
     }
 }

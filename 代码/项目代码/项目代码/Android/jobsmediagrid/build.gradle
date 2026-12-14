@@ -1,0 +1,22 @@
+apply plugin: 'com.android.library'
+
+android {
+    namespace = 'com.jobs.mediagrid'
+    if (rootProject.ext.has('androidCompileSdkMajor')) {
+        compileSdk {
+            version = release(rootProject.ext.androidCompileSdkMajor) {
+                minorApiLevel = rootProject.ext.androidCompileSdkMinor
+            }
+        }
+        buildToolsVersion = rootProject.ext.androidBuildToolsVersion
+    } else {
+        compileSdk = 37
+    }
+    defaultConfig {
+        minSdk = 26
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

@@ -106,6 +106,7 @@ func run() error {
 	fmt.Println("JobsIM instance:", boot["name"], c.deployment)
 	args := flag.Args()
 	if len(args) == 0 || args[0] == "help" {
+		fmt.Println("Terminal chat after login: conversations, then chat CONVERSATION_ID")
 		fmt.Println("jobsim --server URL [--ca CA.pem] login|register|reauthenticate|recover|bootstrap|password-changes|password-change-reconcile ID|password-change-retry ID\nAfter login: account-delete, account-deletions, deletion-reconcile, deletion-retry, deletion-query, deletion-cancel, deletion-cancel-retry, password-change, password-changes, password-change-reconcile, password-change-retry, users, contacts, relationship, request, reopen, operations, resume, accept, reject, remove-contact, block, unblock, direct, group, members, add-member, remove-member, rename, transfer, group-policy, group-change, group-recover, group-operations, group-check, group-retry, group-invites, invite-code, create-invite, revoke-invite, join-group, group-applications, group-approve, group-reject, leave, conversations, history, sync, sync-status, sync-schema, local-history, cached, draft, drafts, font, view, read, cloud-draft, cloud-draft-set, cloud-draft-reply, cloud-draft-clear, cloud-draft-adopt, cloud-draft-recover, self-operations, resume-self, data-export, data-exports, data-export-status, data-export-reconcile, data-export-retry, data-export-cancel, data-export-download, migration-capabilities, migration-pair, migration-create, migration-import, migration-list, migration-status, migration-retry, migration-cancel, migration-history, migration-file, receipt-context, receipt-profiles, receipt-target, retention, retention-set, retention-operations, retention-retry, storage-status, storage-declare, receive-text, receive-message, receive-object, receive-object-file, receipt-file-status, receipts, reconcile-receipt, retry-receipt, message, send, forward, retry, reconcile, outbox, upload, download, download-forward, edit, retract, react, pin, favorite, search, favorites, more, open-result, mention, announcement, announce, clear-announcement, announcement-operations, resume-announcement, logout, quit")
 		return nil
 	}
@@ -459,6 +460,8 @@ func (c *client) command(cmd, args string) error {
 		body = map[string]any{"kind": "group", "title": strings.TrimSpace(title), "memberIds": ids, "requestId": id()}
 	case "conversations":
 		path = "/api/conversations"
+	case "chat":
+		return c.chat(args)
 	case "members":
 		if len(parts) < 1 || len(parts) > 2 {
 			return fmt.Errorf("members CONVERSATION_ID [CURSOR]")

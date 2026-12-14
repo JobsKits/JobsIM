@@ -6,6 +6,7 @@ on:
     paths:
       - '代码/项目代码/项目代码/**'
       - '代码/项目官网/**'
+      - 'JobsIMKits/**'
       - '测试/前端/**'
       - '测试/CLI/**'
       - '.github/workflows/jobsim-frontend.yml'
@@ -13,6 +14,7 @@ on:
     paths:
       - '代码/项目代码/项目代码/**'
       - '代码/项目官网/**'
+      - 'JobsIMKits/**'
       - '测试/前端/**'
       - '测试/CLI/**'
       - '.github/workflows/jobsim-frontend.yml'
@@ -48,6 +50,7 @@ jobs:
           test -s Dist/index.html
           test -s Dist/website/index.html
           test -s Dist/website/style.css
+          cmp Dist/JobsIMHostChat.js ../../../../JobsIMKits/Web/JobsIMHostChat.js
 
   cli:
     name: CLI build and SQLite tests
@@ -103,7 +106,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: '代码/项目代码/项目代码/Flutter/Packages/JobsIMHostChat'
+        working-directory: 'JobsIMKits/Flutter/JobsIMHostChat'
     steps:
       - uses: actions/checkout@v7
         with:

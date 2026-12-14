@@ -76,7 +76,20 @@
 "typeMessage" = "写一条消息…";
 "invalidURL" = "请输入不含密码的 HTTPS 地址";
 "invalidInstance" = "服务器未提供有效实例身份";
-"error" = "操作未完成";
+"error" = "请求失败，请重试";
+"savedAccountSwitchErrorTitle" = "无法切换账号";
+"groupCreationErrorTitle" = "未能确认建群";
+"savedAccountRefreshUnknown" = "未能确认该账号是否续期成功。连接恢复后，请通过「登录其他账号」重新登录这个账号。";
+"requestCertificateFailure" = "无法验证服务器证书。请在「服务器连接」检查地址和实例证书。";
+"requestUnreachable" = "无法连接服务器。请检查手机 Wi-Fi 和「服务器连接」中的地址。";
+"requestTimeout" = "服务器未在规定时间内回复。请检查连接后重试。";
+"requestInvalidResponse" = "无法读取服务器响应。请核对 App 与服务端版本。";
+"requestInterrupted" = "未收到服务器的完整回复。请检查连接后重试。";
+"groupFriendshipRequired" = "所选人员中有人已不是可邀请的好友。请刷新联系人并重新选择。";
+"groupSelectionInvalid" = "请至少选择两位可邀请的好友。";
+"announcementVersionChanged" = "公告已经更新，请刷新公告再保存。";
+"messageRejected" = "消息未获服务器接受";
+"messagePageLoadFailed" = "无法加载消息";
 "request" = "添加好友";
 "requests" = "好友申请";
 "contactRequestRecentlyAdded" = "最近添加";
@@ -115,7 +128,7 @@
 "acceptedContact" = "已接受";
 "reopenContact" = "允许此人发起新的好友申请";
 "cloudUnavailable" = "云端访问已受限，本机普通历史保留";
-"readOnly" = "当前会话只读，草稿和待核实消息保留";
+"readOnly" = "当前会话无法发送消息。";
 "open" = "待处理";
 "reviewed" = "已审核";
 "dismissed" = "已驳回";
@@ -136,6 +149,7 @@
 "recoveryWarning" = "账户恢复码用于重置登录密码并撤销会话。请妥善保存，仅显示这一次；不能用于恢复 MFA。";
 "sendAdmissionPaused" = "发送已暂停 · 请核对原结果";
 "reconcileOriginal" = "核对原结果";
+"retryOriginalMessage" = "重试原消息";
 
 "loadMore" = "加载更多";
 "loadingMessages" = "正在加载消息…";
@@ -493,7 +507,7 @@
 "profileSignaturePlaceholder" = "说点什么吧...";
 "avatarVideoLimit" = "请选择 1 分钟以内的头像视频。";
 
-"authBrandHint" = "Jobs荣誉出品";
+"authReturnToApp" = "返回应用";
 "authOTPChallenge" = "验证器代码";
 "authMFASetupRequired" = "请联系管理员完成双重验证配置。";
 "authMFANextCode" = "请等待验证码更新后输入新的代码。";
@@ -543,9 +557,19 @@
 "contactVerificationHint" = "填写验证留言（最多 500 字），或添加最多 9 项照片或视频。";
 "contactVerificationMedia" = "添加照片或视频";
 "contactVerificationPhotoLibrary" = "从手机相册选择";
+"contactVerificationCaptureKinds" = "照片或视频";
 "contactVerificationDragDelete" = "拖动到此处删除";
 "contactVerificationRemove" = "移除附件";
 "contactVerificationMediaLimit" = "请选择有效的照片（最多 20 MiB）或视频（最多 64 MiB）。";
+"contactRequestRateLimited" = "好友申请发送过于频繁，请稍后重试。";
+"contactRequestAlreadyPending" = "对方还有一条待处理的好友申请，请等待对方处理。";
+"contactRequestAlreadyFriends" = "你们已经是好友，可从联系人列表发起聊天。";
+"contactRequestConflict" = "申请内容与原请求不一致，请检查后重新发送。";
+"contactRequestNetwork" = "连接异常，请检查网络后重试。";
+"contactRequestRetry" = "好友申请未完成，请稍后重试。";
+"contactRequestOutcomePending" = "上一条申请的结果尚未确认。请先重试原申请。";
+"contactRequestRetryOriginal" = "重试原申请";
+"contactRequestNotAllowed" = "当前无法向对方发出好友申请。";
 "contactVerificationSent" = "发送成功";
 "contactVerificationUploading" = "正在上传附件";
 "contactVerificationPreview" = "查看验证附件";
@@ -707,6 +731,9 @@
 "recallConfirmVideo" = "是否撤回此段视频？";
 "recallConfirmFile" = "是否撤回此份文件？";
 "recallConfirmMessage" = "是否撤回此条消息？";
+"recalledByYou" = "你撤回了一条消息";
+"recalledMessage" = "一条消息已撤回";
+"reeditRecalledMessage" = "重新编辑";
 "recallTimeRemaining" = "撤回剩余时间 %@";
 "forwardIndividually" = "逐条转发";
 "forwardMerged" = "合并转发";
@@ -741,3 +768,11 @@
 "groupSearchClearMember" = "清除成员筛选";
 "groupSearchPreviousMonth" = "上个月";
 "groupSearchNextMonth" = "下个月";
+"messageTabDismissAll" = "全部已读";
+"avatarCancelQuestion" = "是否取消上传？";
+"avatarContinueUpload" = "继续上传";
+"avatarCancelUpload" = "取消上传";
+"chatVideoPause" = "暂停上传";
+"chatVideoResume" = "继续上传";
+"chatVideoInterrupted" = "视频上传已中断";
+"resendFromBubble" = "重新发送";

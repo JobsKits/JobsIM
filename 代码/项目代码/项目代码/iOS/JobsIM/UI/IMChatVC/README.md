@@ -10,6 +10,7 @@
 - [一、会话与对方设置](#jobs-toc-heading-1)
 - [二、消息操作与草稿](#jobs-toc-heading-2)
 - [三、举报与验证](#jobs-toc-heading-3)
+- [四、聊天组件源码](#chat-components)
 
 </details>
 <!-- jobs-toc:end -->
@@ -22,10 +23,18 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、消息操作与草稿 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-消息长按可收藏、置顶、举报和选择聊天记录；本人当前可撤回的媒体保留撤回入口，编辑另限本人非空文本。编辑使用 `recallForEditing`：先选择覆盖或保存当前草稿，撤回原消息已确认后才把原文填入输入框；失败不提前替换输入。保存草稿在聊天设置中恢复，当前输入非空时再次确认，恢复不自动删除历史。正式请求沿原消息 ID/版本执行，不用 PATCH 冒充撤回。
+确认发送位置后，时间线立即显示本人的气泡。发送失败时气泡右下角显示红色「重新发送」，同一原 ID 先查原结果。相册视频在传输中与传输完成后显示首帧。群聊可在输入 `@` 后选择当前成员。长按消息可收藏、置顶、举报和选择聊天记录。本人消息的撤回确认按钮采用红底，按钮内显示剩余时间，超时后置灰且不可点按。取消按钮使用透明背景。编辑仍限本人非空文本。编辑使用 `recallForEditing`：先选择覆盖或保存当前草稿，撤回原消息已确认后才把原文填入输入框；失败不提前替换输入。保存草稿在聊天设置中恢复，当前输入非空时再次确认，恢复不自动删除历史。正式请求沿原消息 ID/版本执行，不用 PATCH 冒充撤回。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、举报与验证 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 举报打开[独立材料页](../IMReportComposerVC/README.md)，由用户明确选择消息和图片/视频。当前冻结build-31通过118单元及UI20同候选4方法，真实Mac普通认证、小林昵称聊天／真实消息、隐藏Tab与单浮标退出已验；材料方法另覆盖实际预览渲染、关闭／移除与本地演示提交。build-22的UI16十方法保留原键盘收起、头像资料、关系设置、撤回保存／恢复草稿等范围，不与当前四项累加。完整媒体撤回／正式官方举报网络链与iPhone全部触控仍待专项，详见[中央证据](../../../../../../../项目相关报告/测试/前端/iOS/20261118-UI整改/README.md)，保留失败原件。
+
+## 四、<span id="chat-components">聊天组件源码</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+`View/` 下以组件名建目录。聊天输入使用 [IMChatComposerTextView](./View/IMChatComposerTextView/IMChatComposerTextView.swift)，录音由 [IMChatRecordingHold](./View/IMChatRecordingHold/IMChatRecordingHold.swift) 管理手势和录音生命周期。聊天与转发记录中的语音波形共用 `JobsVoicePlayback` 的 `JobsVoiceWaveformView`。[转发记录](./View/IMForwardHistoryVC/IMForwardHistoryVC.swift)
+
+进入聊天时创建并布局工具面板和按钮，将面板收在可视区下方。点加号使工具面板和输入栏同时抬起，消息列表随输入栏调整可视范围。在最新位置时保留末条消息的可见性，翻阅历史时保留阅读位置。导航栏下只有实际需要的播放、置顶、连接等提示占据空间。[聊天页面](./IMChatVC.swift) · [工具面板](./View/IMChatComposerPanels/IMChatComposerPanels.swift)
+
+从系统相册选择视频后，消息列表先显示首帧和圆环进度。点圆环可以暂停或继续，按服务器已确认的偏移接着传。退出 App 或网络重试耗尽后，待发项保留首帧和左下角中断标记。成功上传后按同一客户端消息 ID 提交。位置分享在取得系统授权后先确认链接，再按当前会话的发送授权提交。[相册视频上传](../../Services/IMChatVideoUploads/IMChatVideoUploads.swift) · [聊天页面](./IMChatVC.swift)
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

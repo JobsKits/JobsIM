@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jobsimkit_direct">單聊</string>
+    <string name="jobsimkit_group">聊天室</string>
+    <string name="jobsimkit_close">關閉</string>
+    <string name="jobsimkit_refresh">重新整理</string>
+    <string name="jobsimkit_loading">正在載入訊息…</string>
+    <string name="jobsimkit_history_failed">暫時無法載入訊息。點按重新整理以重試。</string>
+    <string name="jobsimkit_empty">尚無訊息。</string>
+    <string name="jobsimkit_message">訊息</string>
+    <string name="jobsimkit_send">傳送</string>
+    <string name="jobsimkit_sending">傳送中…</string>
+    <string name="jobsimkit_retry">重試原訊息</string>
+    <string name="jobsimkit_send_failed">傳送失敗</string>
+    <string name="jobsimkit_member">群組成員</string>
+    <string name="jobsimkit_too_long">訊息超出 16 KiB 限制。</string>
+</resources>

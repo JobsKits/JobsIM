@@ -6,8 +6,8 @@
 //
 
 import Foundation
-import JobsByUIKit
-import JobsIMCore
+import JobsIMCore   // 即时通讯基础模型与协议
+import JobsByUIKit  // UIKit 控件与配置封装
 
 @MainActor
 final class IMOwnProfilePresentation {
@@ -40,7 +40,8 @@ final class IMOwnProfilePresentation {
             return session.user
         }
         return Self.avatarFields.reduce(session.user) { user, field in
-            return user.setting(field, selection.avatar[field])
+            return user.setting(field,
+                                selection.avatar[field])
         }
     }
 
@@ -66,7 +67,9 @@ final class IMOwnProfilePresentation {
                 }
             }
             do {
-                let profile = try await session.action("me", method: "GET", synchronizationFamily: family)
+                let profile = try await session.action("me",
+                                                       method: "GET",
+                                                       synchronizationFamily: family)
                 guard !Task.isCancelled, session.namespace == namespace,
                       session.currentCredentialPair?.familyID == family, !session.demo else {
                     return
@@ -93,7 +96,8 @@ final class IMOwnProfilePresentation {
 
     func history() -> [IMJSON] {
         guard let family = cacheFamily(in: session.namespace),
-              let record = try? session.store.list(Self.historyCollection, namespace: session.namespace).first,
+              let record = try? session.store.list(Self.historyCollection,
+                                                   namespace: session.namespace).first,
               record["family"].text == family else {
             return []
         }
@@ -108,11 +112,15 @@ final class IMOwnProfilePresentation {
         let envelope = IMJSON.object([
             "id": .string("gallery"), "family": .string(family), "items": .array(records),
         ])
-        try? session.store.replace([envelope], collection: Self.historyCollection, namespace: namespace)
+        try? session.store.replace([envelope],
+                                   collection: Self.historyCollection,
+                                   namespace: namespace)
         var paths = records.flatMap(Self.avatarPaths)
         paths.append(contentsOf: Self.avatarPaths(session.user))
         paths.append(contentsOf: Self.avatarPaths(displayedUser))
-        IMAvatarLoader.pruneOwnFiles(namespace: namespace, family: family, keeping: Set(paths))
+        IMAvatarLoader.pruneOwnFiles(namespace: namespace,
+                                     family: family,
+                                     keeping: Set(paths))
     }
 
     func cacheFamily(in namespace: IMNamespace) -> String? {
@@ -123,7 +131,10 @@ final class IMOwnProfilePresentation {
         return pair.familyID
     }
 
-    func mayCache(_ path: String, in namespace: IMNamespace) -> Bool {
+    func mayCache(
+        _ path: String,
+        in namespace: IMNamespace
+    ) -> Bool {
         guard cacheFamily(in: namespace) != nil else {
             return false
         }
@@ -153,7 +164,10 @@ final class IMOwnProfilePresentation {
         return selection
     }
 
-    func endSubmission(_ completed: Selection, discard: Bool) {
+    func endSubmission(
+        _ completed: Selection,
+        discard: Bool
+    ) {
         if submitting == completed.operation {
             submitting = nil
         }

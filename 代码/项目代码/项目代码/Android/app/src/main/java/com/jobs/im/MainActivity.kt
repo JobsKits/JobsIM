@@ -5,16 +5,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -24,14 +31,23 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -40,8 +56,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -145,6 +163,11 @@ fun JobsIM(model: ChatModel = viewModel()) {
 private fun Home(model: ChatModel) {
     fun t(key: String) = Strings.text(model.language, key)
     var tab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(model.userId) { if (model.userId.isBlank()) tab = 0 }
+    val authenticationVisible = model.addingAccount || model.userId.isBlank() && tab != 2
+    val settingsList = rememberLazyListState()
+    var requestInbox by remember(model.storageNamespace) { mutableStateOf(false) }
+    var groupDirectoryOpen by remember(model.storageNamespace) { mutableStateOf(false) }
     var profileQR by remember(model.storageNamespace) { mutableStateOf(false) }
     var scanner by remember(model.storageNamespace) { mutableStateOf(false) }
     var connection by remember { mutableStateOf(false) }
@@ -159,9 +182,25 @@ private fun Home(model: ChatModel) {
     var editing by remember { mutableStateOf("") }
     var lookup by remember { mutableStateOf<String?>(null) }
     var mentions by remember { mutableStateOf(false) }
+    var shareLocation by remember(model.storageNamespace, model.selected?.id) { mutableStateOf(false) }
     var announcementSource by remember { mutableStateOf<MessageRow?>(null) }
     val messageList = rememberLazyListState()
     val selected = model.selected
+    var albumPickerOwner by remember { mutableStateOf<ChatAlbumOwner?>(null) }
+    var pickedAlbum by remember { mutableStateOf<Pair<android.net.Uri, ChatAlbumOwner>?>(null) }
+    val album = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val owner = albumPickerOwner
+        albumPickerOwner = null
+        if (uri != null && owner != null) pickedAlbum = uri to owner
+    }
+    LaunchedEffect(pickedAlbum, model.foreground) {
+        val selection = pickedAlbum
+        if (selection != null && model.foreground) {
+            pickedAlbum = null
+            model.selectAlbumVideo(selection.first, selection.second)
+        }
+    }
+    val canRetryChatConnection = !authenticationVisible && selected != null && model.chatConnectionFailed
     val listedChats = if (selected == null && tab == 0) model.listedConversations() else emptyList()
     val canEditChats = listedChats.isNotEmpty() && model.selfState.enabled
     var editingChats by remember(model.storageNamespace) { mutableStateOf(false) }
@@ -173,6 +212,15 @@ private fun Home(model: ChatModel) {
         }
     }
     val visibleMessages = model.messages.filter { query.isBlank() || it.text.contains(query, true) }
+    val albumVideos = model.chatAlbumVideos.filter { query.isBlank() || it.name.contains(query, true) }
+    val albumTail = albumVideos.lastOrNull()?.id
+    LaunchedEffect(model.storageNamespace, selected?.id, selected?.sendAdmission,
+        selected?.membershipGeneration, model.foreground, model.features["media"]) {
+        model.refreshChatAlbum()
+    }
+    LaunchedEffect(selected?.id, albumTail) {
+        if (albumTail != null) messageList.scrollToItem(visibleMessages.size + albumVideos.lastIndex)
+    }
     val displayedMessageKeys by remember(messageList) {
         derivedStateOf { messageList.layoutInfo.visibleItemsInfo.map { it.key }.toSet() }
     }
@@ -191,9 +239,41 @@ private fun Home(model: ChatModel) {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var emojiOpen by remember(model.storageNamespace, selected?.id) { mutableStateOf(false) }
+    var toolsOpen by remember(model.storageNamespace, selected?.id) { mutableStateOf(false) }
+    var videoCall by remember(model.storageNamespace, selected?.id) { mutableStateOf<VideoCallTarget?>(null) }
+    var shownIncoming by remember(model.storageNamespace) { mutableStateOf("") }
+    val callSupported = remember { videoWebViewSupported() }
+    val canCall = callSupported && selected?.let(model::videoCallEligible) == true
     val recentEmoji = rememberRecentEmoji(model)
     BackHandler(enabled = emojiOpen) { emojiOpen = false }
-    LaunchedEffect(model.foreground) { if (!model.foreground) emojiOpen = false }
+    BackHandler(enabled = toolsOpen) { toolsOpen = false }
+    LaunchedEffect(model.foreground) {
+        if (!model.foreground) {
+            emojiOpen = false
+            toolsOpen = false
+            videoCall = null
+        }
+    }
+    LaunchedEffect(model.storageNamespace, model.foreground, model.features["video_calls"], videoCall) {
+        if (callSupported && model.foreground && model.features["video_calls"] == true && videoCall == null) {
+            while (true) {
+                val incoming = try {
+                    model.incomingVideoCall()
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    null
+                }
+                if (incoming != null && incoming.first != shownIncoming) {
+                    shownIncoming = incoming.first
+                    emojiOpen = false
+                    toolsOpen = false
+                    videoCall = VideoCallTarget(incoming.second, incoming.first)
+                    break
+                }
+                delay(3000)
+            }
+        }
+    }
     LaunchedEffect(selected?.id, model.selfObservationRevision, model.selfState.enabled) {
         snapshotFlow { messageList.layoutInfo.visibleItemsInfo.map { it.key.toString() }.toSet() }
             .collectLatest { keys ->
@@ -210,8 +290,13 @@ private fun Home(model: ChatModel) {
             model.consumeFocus(target)
         }
     }
-    BackHandler(enabled = selected != null && !emojiOpen) { model.closeConversation() }
+    BackHandler(enabled = selected != null && !emojiOpen && !toolsOpen) { model.closeConversation() }
     BackHandler(enabled = canEditChats && editingChats) { editingChats = false }
+    BackHandler(enabled = model.addingAccount) { model.returnToAccount() }
+    val openConnection = {
+        if (authenticationVisible) model.clearAuthenticationFeedback()
+        connection = true
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -226,9 +311,12 @@ private fun Home(model: ChatModel) {
                 title = {
                     Column {
                         Text(
-                            selected?.title ?: when (tab) {
-                                1 -> MobileProfileText.text(model.language, "addFriend")
-                                2 -> t("settings")
+                            selected?.title ?: when {
+                                authenticationVisible -> t("login")
+                                tab == 1 && requestInbox -> t("requests")
+                                tab == 1 && groupDirectoryOpen -> t("group")
+                                tab == 1 -> t("contacts")
+                                tab == 2 -> t("settings")
                                 else -> "JobsIM"
                             },
                             style = MaterialTheme.typography.titleLarge,
@@ -251,6 +339,13 @@ private fun Home(model: ChatModel) {
                         IconButton(onClick = { model.closeConversation() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, t("back"))
                         }
+                    else if (tab == 1 && (requestInbox || groupDirectoryOpen))
+                        IconButton(onClick = {
+                            requestInbox = false
+                            groupDirectoryOpen = false
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, t("contacts"))
+                        }
                     else if (canEditChats)
                         TextButton(onClick = { editingChats = !editingChats }, enabled = !model.busy) {
                             Text(if (editingChats) MobileChatText.text(model.language, "done") else t("edit"))
@@ -261,7 +356,7 @@ private fun Home(model: ChatModel) {
                     if (friendScreen) {
                         ScanQRButton(model.language) { scanner = true }
                     } else {
-                        if (model.userId.isNotBlank()) {
+                        if (!authenticationVisible && model.userId.isNotBlank()) {
                             IconButton(onClick = { lookup = "search" }, enabled = !model.busy) {
                                 Icon(Icons.Default.Search, t("search"))
                             }
@@ -278,7 +373,7 @@ private fun Home(model: ChatModel) {
                                 Text(t("details"))
                             }
                         else
-                            TextButton(onClick = { connection = true }, enabled = !model.busy) {
+                            TextButton(onClick = openConnection, enabled = !model.busy) {
                                 Text(t("connect"))
                             }
                     }
@@ -286,53 +381,22 @@ private fun Home(model: ChatModel) {
             )
         },
         bottomBar = {
-            if (selected == null) Column {
+            if (selected == null && !model.addingAccount) Column {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
-                    listOf("chats", "contacts", "settings").forEachIndexed { index, key ->
-                        NavigationBarItem(
-                            colors =
-                                NavigationBarItemDefaults.colors(
-                                    selectedIconColor =
-                                        MaterialTheme.colorScheme.onSecondaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    unselectedIconColor =
-                                        MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor =
-                                        MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            selected = tab == index,
-                            onClick = { tab = index },
-                            icon = {
-                                Icon(
-                                    when (index) {
-                                        0 -> Icons.Default.Email
-                                        1 -> Icons.Default.AccountBox
-                                        else -> Icons.Default.Settings
-                                    },
-                                    null,
-                                )
-                            },
-                            label = {
-                                Text(
-                                    t(key),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                )
-                            },
-                        )
+                    MobileNavigationItems(model, tab) {
+                        tab = it
+                        requestInbox = false
+                        groupDirectoryOpen = false
                     }
                 }
             }
         },
         floatingActionButton = {
-            if (selected == null && tab == 0 && model.userId.isNotBlank())
+            if (!authenticationVisible && selected == null && tab == 0 && model.userId.isNotBlank())
                 FloatingActionButton(onClick = { newChat = true }) {
                     Icon(Icons.Default.Add, t("newChat"))
                 }
@@ -340,7 +404,21 @@ private fun Home(model: ChatModel) {
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize().imePadding()) {
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (model.offline)
+            if (canRetryChatConnection) {
+                Surface(
+                    onClick = { model.refresh() },
+                    enabled = !model.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ) {
+                    Text(
+                        t(if (model.busy) "chatReconnecting" else "chatConnectionRetry"),
+                        Modifier.heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            } else if (!authenticationVisible && model.offline) {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -351,23 +429,23 @@ private fun Home(model: ChatModel) {
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-            if (model.error.isNotEmpty())
+            }
+            if (!authenticationVisible && !canRetryChatConnection && model.error.isNotEmpty())
                 Text(
                     model.error,
                     Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
-            if (selected?.readOnly == true) Text(t("readOnly"), Modifier.padding(16.dp))
-            if (model.info.isNotEmpty())
+            if (!authenticationVisible && model.info.isNotEmpty())
                 Text(
                     model.info,
                     Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.bodySmall,
                 )
             when {
-                tab == 2 && selected == null -> Settings(model) { profileQR = true }
-                model.userId.isEmpty() -> Authentication(model, onConnect = { connection = true })
+                authenticationVisible -> Authentication(model, onConnect = openConnection)
+                tab == 2 && selected == null -> Settings(model, settingsList) { profileQR = true }
                 selected != null -> {
                     SelfStateActions(model, selected)
                     OutlinedTextField(
@@ -402,6 +480,9 @@ private fun Home(model: ChatModel) {
                                 },
                             )
                         }
+                        items(albumVideos, key = { "album/" + it.id }) { video ->
+                            ChatAlbumBubble(video, model.language) { model.toggleAlbumVideo(video) }
+                        }
                     }
                     if (model.reply != null)
                         Row(
@@ -420,70 +501,51 @@ private fun Home(model: ChatModel) {
                                 Icon(Icons.Default.Close, t("cancel"))
                             }
                         }
-                    if (
-                        selected.kind == "group" &&
-                            model.features["mentions"] == true
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextButton(
-                                onClick = { mentions = true },
-                                enabled = !model.busy && !selected.readOnly && model.draftReady,
-                            ) {
-                                Text(t("mentions"))
-                            }
-                            if (model.draftMentionAll || model.draftMentionIds.isNotEmpty())
-                                Text(
-                                    if (model.draftMentionAll) t("mentionAll")
-                                    else
-                                        t("selectedMentions") +
-                                            " · " +
-                                            model.draftMentionIds.joinToString {
-                                                model.profiles[it]?.name?.ifBlank {
-                                                    t("unavailable")
-                                                } ?: t("unavailable")
-                                            },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.weight(1f),
-                                )
-                        }
-                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    val attachmentContext = LocalContext.current
+                    val attachment = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        uri?.let { model.upload(attachmentContext, it) }
+                    }
+                    val canAttach = !model.busy && !selected.readOnly &&
+                        selected.sendAdmission.isNotBlank() && model.features["media"] == true
+                    val canShareLocation = !model.busy && !selected.readOnly && selected.sendAdmission.isNotBlank()
                     Row(
                         Modifier.fillMaxWidth()
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val context = LocalContext.current
-                        val attachment =
-                            rememberLauncherForActivityResult(
-                                ActivityResultContracts.OpenDocument()
-                            ) { uri ->
-                                uri?.let { model.upload(context, it) }
-                            }
-                        IconButton(
-                            onClick = {
-                                emojiOpen = false
-                                attachment.launch(arrayOf("*/*"))
-                            },
-                            enabled =
-                                !model.busy &&
-                                    !selected.readOnly &&
-                                    (selected.sendAdmission.isNotBlank()) &&
-                                    (model.features["media"] == true),
-                        ) {
-                            Icon(Icons.Default.Add, t("attachment"))
+                        VoiceRecordingComposer(model) {
+                            emojiOpen = false
+                            toolsOpen = false
                         }
-                        VoiceRecordingComposer(model) { emojiOpen = false }
                         OutlinedTextField(
                             input,
-                            { model.updateDraft(it) },
+                            { updated ->
+                                model.updateDraft(updated)
+                                if (selected.kind == "group" && model.features["mentions"] == true &&
+                                    !selected.readOnly && !model.busy && updated == input + "@" &&
+                                    (input.isEmpty() || input.last().isWhitespace())
+                                ) {
+                                    mentions = true
+                                }
+                            },
                             label = { Text(t("message")) },
+                            supportingText = if (selected.kind == "group" &&
+                                (model.draftMentionAll || model.draftMentionIds.isNotEmpty())
+                            ) {
+                                {
+                                    Text(if (model.draftMentionAll) t("mentionAll") else
+                                        model.draftMentionIds.joinToString { id ->
+                                            "@" + (model.profiles[id]?.name ?: t("unavailable"))
+                                        })
+                                }
+                            } else null,
                             modifier = Modifier.weight(1f).onFocusChanged {
-                                if (it.isFocused) emojiOpen = false
+                                if (it.isFocused) {
+                                    emojiOpen = false
+                                    toolsOpen = false
+                                }
                             },
                             enabled = model.draftReady && !selected.readOnly,
                             maxLines = 5,
@@ -491,6 +553,7 @@ private fun Home(model: ChatModel) {
                         IconButton(
                             onClick = {
                                 val open = !emojiOpen
+                                toolsOpen = false
                                 if (open) {
                                     keyboard?.hide()
                                     focusManager.clearFocus()
@@ -502,26 +565,82 @@ private fun Home(model: ChatModel) {
                             Text("☺", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.semantics { contentDescription = MobileChatText.text(model.language, "emoji") })
                         }
-                        IconButton(
-                            onClick = {
-                                emojiOpen = false
-                                model.send(input)
-                            },
-                            enabled =
-                                input.isNotBlank() &&
-                                    !model.busy &&
-                                    !selected.readOnly &&
-                                    (selected.sendAdmission.isNotBlank()),
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, t("send"))
+                        if (canSendChatText(input)) {
+                            IconButton(
+                                onClick = {
+                                    emojiOpen = false
+                                    toolsOpen = false
+                                    model.send(input)
+                                },
+                                enabled = model.draftReady && !model.busy && !selected.readOnly &&
+                                    selected.sendAdmission.isNotBlank(),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Send, t("send"))
+                            }
+                        } else {
+                            IconButton(
+                                onClick = {
+                                    emojiOpen = false
+                                    keyboard?.hide()
+                                    focusManager.clearFocus()
+                                    toolsOpen = !toolsOpen
+                                },
+                                enabled = canAttach || canCall || canShareLocation,
+                            ) {
+                                Icon(Icons.Default.Add, t("attachment"))
+                            }
                         }
                     }
                     if (emojiOpen) EmojiPanel(model.language, recentEmoji.values) { emoji ->
                         model.updateDraft(model.draft + emoji)
                         recentEmoji.add(emoji)
                     }
+                    val toolsExpansion by animateFloatAsState(
+                        targetValue = if (toolsOpen) 1f else 0f,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "chatToolsExpansion",
+                    )
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clipToBounds()
+                            .layout { measurable, constraints ->
+                                val panel = measurable.measure(constraints.copy(minHeight = 0))
+                                val visibleHeight = (panel.height * toolsExpansion).roundToInt()
+                                    .coerceIn(constraints.minHeight, constraints.maxHeight)
+                                layout(panel.width, visibleHeight) { panel.placeRelative(0, 0) }
+                            }
+                            .then(if (toolsOpen) Modifier else Modifier.clearAndSetSemantics { hideFromAccessibility() })
+                            .horizontalScroll(rememberScrollState(), enabled = toolsOpen)
+                            .padding(horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(onClick = {
+                            toolsOpen = false
+                            model.chatAlbumOwner()?.let { owner ->
+                                albumPickerOwner = owner
+                                album.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                            }
+                        }, enabled = toolsOpen && canAttach && model.canSelectAlbumVideo) {
+                            Text(MobileChatText.text(model.language, "albumVideo"))
+                        }
+                        TextButton(onClick = {
+                            toolsOpen = false
+                            shareLocation = true
+                        }, enabled = toolsOpen && canShareLocation) {
+                            Text(MobileChatText.text(model.language, "shareLocation"))
+                        }
+                        TextButton(onClick = {
+                            toolsOpen = false
+                            attachment.launch(arrayOf("*/*"))
+                        }, enabled = toolsOpen && canAttach) { Text(t("attachment")) }
+                        if (canCall) TextButton(onClick = {
+                            toolsOpen = false
+                            videoCall = VideoCallTarget(selected)
+                        }, enabled = toolsOpen) { Text(videoCallTitle(model.language)) }
+                    }
                 }
-                tab == 1 -> ContactsPanel(model) {
+                tab == 1 -> ContactsPanel(model, requestInbox, { requestInbox = it },
+                    groupDirectoryOpen, { groupDirectoryOpen = it }) {
                     scannedCode = null
                     person = it
                 }
@@ -558,12 +677,14 @@ private fun Home(model: ChatModel) {
                                 supportingContent = {
                                     Text(
                                         (if (c.kind == "group") t("group") else t("private")) +
-                                            model.unreadDescription(c.id) +
                                             (if (model.selfState.views[c.id]?.opt("manualUnread") == true) " · " + t("manualUnread") else ""),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 },
                                 leadingContent = { Avatar(c.title) },
+                                overlineContent = if (model.unreadCount(c.id) > 0) {
+                                    { Badge { Text(model.unreadCount(c.id).toString()) } }
+                                } else null,
                                 trailingContent = if (editingChats && canEditChats) {
                                     {
                                         val hidden = model.selfState.views[c.id]?.optBoolean("hidden") == true
@@ -583,6 +704,9 @@ private fun Home(model: ChatModel) {
                 }
             }
         }
+    }
+    videoCall?.takeIf { model.videoCallEligible(it.conversation) }?.let { target ->
+        VideoCallScreen(model, target) { videoCall = null }
     }
     chatToChange?.takeIf { canEditChats && editingChats }?.let { chat ->
         val hidden = model.selfState.views[chat.id]?.optBoolean("hidden") == true
@@ -616,7 +740,7 @@ private fun Home(model: ChatModel) {
     if (details && model.selected != null) GroupDialog(model) { details = false }
     if (migrationHistory) MigrationScreen(model) { migrationHistory = false }
     LaunchedEffect(model.selected?.id) { details = false }
-    if (connection) ConnectionDialog(model) { connection = false }
+    if (connection) ConnectionDialog(model, authenticationVisible) { connection = false }
     if (newChat) {
         var name by remember { mutableStateOf("") }
         var members by remember { mutableStateOf("") }
@@ -676,6 +800,7 @@ private fun Home(model: ChatModel) {
         }
     }
     if (mentions && selected?.kind == "group") MentionsDialog(model) { mentions = false }
+    if (shareLocation && selected != null) ChatLocationDialog(model, selected) { shareLocation = false }
     if (model.forwardSource != null) ForwardDialog(model)
     announcementSource?.let { source ->
         if (selected?.id == source.conversationId)
@@ -733,6 +858,46 @@ private fun Empty(model: ChatModel) {
 }
 
 @Composable
+private fun ChatAlbumBubble(video: ChatAlbumVideo, language: String, onToggle: () -> Unit) {
+    val frame by produceState<android.graphics.Bitmap?>(null, video.poster) {
+        value = withContext(Dispatchers.IO) {
+            android.graphics.BitmapFactory.decodeFile(video.poster.path)
+        }
+    }
+    val description = MobileChatText.text(language, when (video.phase) {
+        ChatAlbumPhase.Paused -> "continueUpload"
+        ChatAlbumPhase.Interrupted -> "uploadInterrupted"
+        else -> "pauseUpload"
+    })
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.widthIn(max = 300.dp).fillMaxWidth(0.78f).height(168.dp)
+            .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainer)) {
+            frame?.let {
+                Image(it.asImageBitmap(), video.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            if (video.phase == ChatAlbumPhase.Interrupted) {
+                Box(Modifier.align(Alignment.BottomStart).padding(8.dp).size(28.dp)
+                    .background(MaterialTheme.colorScheme.error, CircleShape)
+                    .semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+                    Text("!", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                }
+            } else {
+                Box(Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .clickable(enabled = video.phase != ChatAlbumPhase.Preparing,
+                        onClickLabel = description, onClick = onToggle), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(progress = { video.fraction },
+                        modifier = Modifier.fillMaxSize().padding(3.dp), color = Color.White,
+                        trackColor = Color.Gray, strokeWidth = 3.dp)
+                    Text("${(video.fraction * 100).toInt()}%", color = Color.White,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MessageBubble(
     row: MessageRow,
     model: ChatModel,
@@ -748,6 +913,24 @@ private fun MessageBubble(
     var confirmRecall by remember { mutableStateOf(false) }
     val outgoing = row.senderId == model.userId
     val canRecall = outgoing && !row.retracted && row.state == "received"
+    val poster by produceState<android.graphics.Bitmap?>(null, row, model.storageNamespace) {
+        value = try {
+            model.chatVideoPoster(row)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val voiceDuration by produceState<Long?>(null, row, model.storageNamespace) {
+        value = try {
+            model.chatVoiceDuration(row)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var exportedFile by remember { mutableStateOf<java.io.File?>(null) }
@@ -855,6 +1038,11 @@ private fun MessageBubble(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                poster?.let { bitmap ->
+                    Image(bitmap.asImageBitmap(), contentDescription = t("open"),
+                        modifier = Modifier.widthIn(max = 230.dp).heightIn(max = 160.dp),
+                        contentScale = ContentScale.Fit)
+                }
                 Text(
                     if (row.retracted) t("retracted")
                     else if (row.forwardUnavailable) t("forwardUnavailable")
@@ -864,6 +1052,12 @@ private fun MessageBubble(
                     modifier = Modifier.padding(top = 2.dp),
                     style = MaterialTheme.typography.bodyLarge,
                 )
+                voiceDuration?.takeUnless {
+                    row.retracted || row.contentUnavailable || row.forwardUnavailable
+                }?.let { milliseconds ->
+                    Text(durationClock(milliseconds), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (row.pinned || row.favorite || row.reaction.isNotEmpty())
                     Text(
                         listOfNotNull(
@@ -875,11 +1069,13 @@ private fun MessageBubble(
                         style = MaterialTheme.typography.labelSmall,
                     )
                 if (row.state == "pending")
-                    Column {
+                    Column(Modifier.align(Alignment.End)) {
                         TextButton(onClick = { model.retry(row) }, enabled = !model.busy) {
                             Text(
                                 if (row.type == "forward") t("forwardCheck")
-                                else t("pending") + " · " + t("retry")
+                                else MobileChatText.text(model.language, "resendMessage"),
+                                color = if (row.type == "forward") MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.error,
                             )
                         }
                         if (row.type == "forward" && row.id in model.missingForwardResults)
@@ -892,6 +1088,10 @@ private fun MessageBubble(
                     }
                 if (row.state == "frozen")
                     Text(t("cloudUnavailable"), style = MaterialTheme.typography.labelSmall)
+                if (row.type != "forward" && row.state in setOf("pending", "frozen"))
+                    TextButton(onClick = { model.reconcileMessage(row) }, enabled = !model.busy) {
+                        Text(t("forwardCheck"))
+                    }
                 MessageFooter(row, model.language, outgoing && row.state == "received" && !row.retracted,
                     peerRead, Modifier.align(Alignment.End).padding(top = 2.dp))
             }
@@ -1067,7 +1267,10 @@ private fun Authentication(model: ChatModel, onConnect: () -> Unit) {
             listOf("login", "register", "recover").forEach { key ->
                 FilterChip(
                     selected = mode == key,
-                    onClick = { mode = key },
+                    onClick = {
+                        mode = key
+                        model.clearAuthenticationFeedback()
+                    },
                     enabled = pending == null && !model.linkedAuthenticationRequired,
                     label = { Text(t(key)) },
                 )
@@ -1121,7 +1324,25 @@ private fun Authentication(model: ChatModel, onConnect: () -> Unit) {
                     (!model.linkedAuthenticationRequired || pending != null),
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
         ) {
-            Text(t(if (pending != null) "authRetryOriginal" else "continue"))
+            Text(t(if (pending != null) "authRetryOriginal" else if (model.addingAccount) mode else "continue"))
+        }
+        if (model.addingAccount && mode == "login") {
+            TextButton(
+                onClick = model::returnToAccount,
+                enabled = !model.busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(MobileProfileText.text(model.language, "returnToApp"))
+            }
+        }
+        if (model.authenticationMessage.isNotEmpty()) {
+            Text(model.authenticationMessage, color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall)
+        }
+        if (model.authenticationNotice.isNotEmpty()) {
+            Text(model.authenticationNotice, style = MaterialTheme.typography.bodySmall)
         }
         if (model.linkedAuthenticationRequired) {
             Text(t("authProofHelp"), style = MaterialTheme.typography.bodySmall)
@@ -1142,7 +1363,7 @@ private fun Authentication(model: ChatModel, onConnect: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Settings(model: ChatModel, openQR: () -> Unit) {
+private fun Settings(model: ChatModel, listState: LazyListState, openQR: () -> Unit) {
     fun t(key: String) = Strings.text(model.language, key)
     var password by remember { mutableStateOf("") }
     var exports by remember { mutableStateOf(false) }
@@ -1158,6 +1379,7 @@ private fun Settings(model: ChatModel, openQR: () -> Unit) {
     if (migration) MigrationScreen(model) { migration = false }
     if (receipts) ReceiptScreen(model) { receipts = false }
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1232,6 +1454,7 @@ private fun Settings(model: ChatModel, openQR: () -> Unit) {
             SelfStateActions(model)
         }
         item { AccountTools(model, openQR) }
+        if (model.userId.isNotBlank()) item { SavedAccountActions(model) }
         item { OutlinedButton(onClick = { receipts = true }, enabled = model.userId.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(ReceiptText.text(model.language, "title")) } }
         item { OutlinedButton(onClick = { migration = true }, enabled = model.userId.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(MigrationText.text(model.language, "title")) } }
         item { OutlinedButton(onClick={groupJoin=true},enabled=model.userId.isNotEmpty(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(GroupText.text(model.language,"join"))} }
@@ -1266,15 +1489,119 @@ private fun Settings(model: ChatModel, openQR: () -> Unit) {
         item {
             Text(model.url, style = MaterialTheme.typography.bodyMedium)
             Text(model.deployment, style = MaterialTheme.typography.labelSmall)
-            OutlinedButton(onClick = { model.logout() }, enabled = !model.busy) {
-                Text(t("logout"))
-            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConnectionDialog(model: ChatModel, onDismiss: () -> Unit) {
+private fun SavedAccountActions(model: ChatModel) {
+    fun t(key: String) = MobileProfileText.text(model.language, key)
+    var sheetOpen by remember(model.storageNamespace) { mutableStateOf(false) }
+    var logoutRequested by remember(model.storageNamespace) { mutableStateOf(false) }
+    var accountToRemove by remember(model.storageNamespace) { mutableStateOf<SavedAccount?>(null) }
+    val matchingActive = accountToRemove?.binding?.profile == model.profile
+    val logout = logoutRequested || matchingActive
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { sheetOpen = true }, enabled = !model.busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(t("switchAccount"))
+        }
+        OutlinedButton(onClick = { logoutRequested = true }, enabled = !model.busy,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(Strings.text(model.language, "logout"))
+        }
+    }
+    if (sheetOpen) {
+        ModalBottomSheet(onDismissRequest = { sheetOpen = false }) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                items(model.savedAccounts, key = { it.binding.profile }) { account ->
+                    val active = account.binding.profile == model.profile
+                    val displayName = if (active) model.me?.name ?: account.username else account.username
+                    val state = rememberSwipeToDismissBoxState()
+                    val removeLabel = Strings.text(model.language, "remove")
+                    LaunchedEffect(state.settledValue) {
+                        if (state.settledValue == SwipeToDismissBoxValue.EndToStart) {
+                            accountToRemove = account
+                            state.reset()
+                        }
+                    }
+                    SwipeToDismissBox(
+                        state = state,
+                        enableDismissFromStartToEnd = false,
+                        enableDismissFromEndToStart = !model.busy,
+                        backgroundContent = {
+                            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer)
+                                .padding(horizontal = 24.dp), contentAlignment = Alignment.CenterEnd) {
+                                Text(removeLabel, color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                        },
+                    ) {
+                        ListItem(
+                            headlineContent = { Text(displayName) },
+                            supportingContent = if (active) ({ Text(t("currentAccount")) }) else null,
+                            modifier = Modifier
+                                .clickable(enabled = !model.busy) {
+                                    sheetOpen = false
+                                    if (!active) model.switchSavedAccount(account)
+                                }
+                                .semantics {
+                                    if (!model.busy) customActions = listOf(CustomAccessibilityAction(removeLabel) {
+                                        accountToRemove = account
+                                        true
+                                    })
+                                },
+                        )
+                    }
+                }
+                item {
+                    ListItem(
+                        headlineContent = { Text(t("loginOtherAccount")) },
+                        modifier = Modifier.clickable(enabled = !model.busy) {
+                            sheetOpen = false
+                            model.beginAddAccount()
+                        },
+                    )
+                }
+            }
+        }
+    }
+    if (logoutRequested || accountToRemove != null) {
+        val cancel = {
+            logoutRequested = false
+            accountToRemove = null
+        }
+        val title = Strings.text(model.language, if (logout) "logout" else "remove")
+        AlertDialog(
+            onDismissRequest = cancel,
+            title = { Text(title) },
+            text = {
+                val detail = if (logout) t("confirmLogout")
+                    else t("confirmRemoveAccount").replace("%@", accountToRemove?.username.orEmpty())
+                Text(detail)
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val account = accountToRemove
+                        cancel()
+                        if (logout) {
+                            sheetOpen = false
+                            model.logout(removeSavedEntry = account != null)
+                        } else if (account != null) model.removeSavedAccount(account)
+                    },
+                    enabled = !model.busy,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError),
+                ) { Text(title) }
+            },
+            dismissButton = { TextButton(onClick = cancel) { Text(Strings.text(model.language, "cancel")) } },
+        )
+    }
+}
+
+@Composable
+private fun ConnectionDialog(model: ChatModel, fromAuthentication: Boolean, onDismiss: () -> Unit) {
     fun t(key: String) = Strings.text(model.language, key)
     val savedAddress = model.preferences.getString("url", null).orEmpty()
     val useBuildAddress = savedAddress.isBlank() && BuildConfig.JOBSIM_DEPLOYMENT_URL.isNotEmpty()
@@ -1294,6 +1621,7 @@ private fun ConnectionDialog(model: ChatModel, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var importingAddress by remember { mutableStateOf(false) }
     var addressImportError by remember { mutableStateOf(false) }
+    var certificateImportError by remember { mutableStateOf(false) }
     val addressPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && !model.busy && !importingAddress) {
             importingAddress = true
@@ -1318,6 +1646,7 @@ private fun ConnectionDialog(model: ChatModel, onDismiss: () -> Unit) {
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let {
+                certificateImportError = false
                 try {
                     ca =
                         context.contentResolver.openInputStream(it)?.use { stream ->
@@ -1325,7 +1654,7 @@ private fun ConnectionDialog(model: ChatModel, onDismiss: () -> Unit) {
                         }
                 } catch (_: Exception) {
                     ca = null
-                    model.error = t("failure")
+                    certificateImportError = true
                 }
                 trust = false
             }
@@ -1354,6 +1683,11 @@ private fun ConnectionDialog(model: ChatModel, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(t("connectionHelp"))
+                val connectionError = if (fromAuthentication) model.authenticationMessage else model.error
+                if (certificateImportError || connectionError.isNotEmpty()) {
+                    Text(if (certificateImportError) t("failure") else connectionError,
+                        color = MaterialTheme.colorScheme.error)
+                }
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1443,7 +1777,7 @@ private fun ConnectionDialog(model: ChatModel, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(
-                onClick = { model.connect(address, expected, ca, onDismiss) },
+                onClick = { model.connect(address, expected, ca, fromAuthentication, onDismiss) },
                 enabled = !model.busy && !importingAddress && address.trim().length > "http://".length &&
                     expected.isNotBlank() && (ca == null || trust),
             ) {

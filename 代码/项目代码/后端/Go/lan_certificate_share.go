@@ -37,22 +37,39 @@ func publicCAHandler(certificate []byte) http.Handler {
 	})
 }
 
-// StartLANCertificateSharing starts only after the deployment script publishes
-// its fresh LAN handoff. The ngrok upstream is a separate loopback listener.
-func (a *App) StartLANCertificateSharing(ctx context.Context) {
-	origin, err := url.Parse(a.Config.PublicURL)
-	if err != nil || a.Role != "gateway" || !filepath.IsAbs(a.Config.LANConnectionFile) {
-		return
-	}
-	ip, err := netip.ParseAddr(origin.Hostname())
-	if err != nil || !ip.Is4() || !ip.IsPrivate() || origin.Scheme != "https" {
+// StartLANCertificateSharing waits for the authenticated local receipt and, in
+// on-demand mode, a confirmation file from the deployment owner.
+func (a *App) StartLANCertificateSharing(ctx context.Context, onDemand bool) {
+	origin := a.lanConnectionOrigin()
+	if a.Role != "gateway" || origin == nil || origin.String() != a.Config.PublicURL {
 		return
 	}
 	go func() {
+		if onDemand && !waitForLANCertificateShareRequest(ctx, filepath.Dir(a.Config.LANConnectionFile)) {
+			return
+		}
 		if err := a.shareLANCertificate(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("ngrok CA sharing unavailable; local certificate delivery remains available", "reason", err.Error())
 		}
 	}()
+}
+
+func waitForLANCertificateShareRequest(ctx context.Context, session string) bool {
+	const approval = "share-ca-v1\n"
+	marker := filepath.Join(session, "phone-ca-ngrok-request")
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	for ctx.Err() == nil {
+		if string(readLANDownload(marker, int64(len(approval)))) == approval {
+			return ctx.Err() == nil
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-tick.C:
+		}
+	}
+	return false
 }
 
 func (a *App) shareLANCertificate(ctx context.Context) error {

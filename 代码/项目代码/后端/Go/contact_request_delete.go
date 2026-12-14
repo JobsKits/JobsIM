@@ -38,20 +38,14 @@ func (a *App) deleteIncomingContactRequest(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 	var state string
-	var generation int64
 	var deleted bool
-	err = tx.QueryRow(ctx, `SELECT state,generation,recipient_deleted_at IS NOT NULL
-		FROM directory.contact_requests WHERE id=$1 AND recipient_id=$2 FOR UPDATE`, id, recipient.ID).Scan(&state, &generation, &deleted)
+	err = tx.QueryRow(ctx, `SELECT state,recipient_deleted_at IS NOT NULL
+		FROM directory.contact_requests WHERE id=$1 AND recipient_id=$2 FOR UPDATE`, id, recipient.ID).Scan(&state, &deleted)
 	if err != nil {
 		return err
 	}
 	if !deleted {
 		if state == "pending" {
-			// Close only this incoming attempt. A reciprocal request keeps its own generation.
-			if _, err = tx.Exec(ctx, `UPDATE directory.contacts SET request_gate='open',request_generation=request_generation+1
-				WHERE owner_id=$1 AND peer_id=$2 AND request_generation=$3`, recipient.ID, requester, generation); err != nil {
-				return err
-			}
 			state = "rejected"
 		}
 		if _, err = tx.Exec(ctx, `UPDATE directory.contact_requests SET state=$3,recipient_deleted_at=clock_timestamp()

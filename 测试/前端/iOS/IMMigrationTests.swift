@@ -5,13 +5,12 @@
 //  Created by Jobs on 2026年11月17日，星期二。
 //
 
+import XCTest
 import CryptoKit
 import Foundation
-import JobsIMCore
-import JobsIMStorage
-import XCTest
-
-@testable import JobsIM
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
+import JobsIMStorage     // 即时通讯本地存储
 
 private func migrationFixtureBytes(_ value: IMJSON) throws -> Data {
     let encoder = JSONEncoder.make()

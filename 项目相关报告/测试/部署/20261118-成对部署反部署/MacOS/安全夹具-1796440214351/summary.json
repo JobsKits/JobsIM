@@ -1,0 +1,654 @@
+{
+  "status": "failed",
+  "passed": 102,
+  "failed": 2,
+  "inputStable": false,
+  "before": [
+    {
+      "path": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "sha256": "9d9642bf41c585b9f88c3ddcb82a8ce465c05c8a9a3fd4957be0952a9faa6c50"
+    },
+    {
+      "path": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "sha256": "f951bcf2ffde2f204e7ee743eeb9a5301881bb32aca94f0884a319427ac9d194"
+    }
+  ],
+  "after": [
+    {
+      "path": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "sha256": "df80ed29ef7c6482c420b7dc984176adee528339131b1a16e564653baf8509c9"
+    },
+    {
+      "path": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "sha256": "feaf24b0228ed36b01c94756ad23b2fe9bf45f1ac6d9427b5c68d9911a7634af"
+    }
+  ],
+  "results": [
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "原点与新建资源",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "旧设备号变化时按卷UUID接续且重复核验不改账本",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "卷UUID不同而inode相同仍拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "旧账本单项inode改变时拒绝迁移",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "旧设备号变化且实例部署身份不匹配时保留原点",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "旧反部署断点的设备号匹配时继续核验且保留原快照",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "旧反部署断点设备号漂移时保留原快照和资源",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "旧清理策略保护独立journal和密钥",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "未知顶层拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "嵌套链接拒绝且目标保留",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "目录对象替换拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "确认后正文变化拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "确认后新增子项拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "中断断点续删不重初始化",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "仅移除匹配本机reference",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "错误reference保留",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "显式隔离state不处理默认reference",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "yes不能旁路EOF清理确认",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "非空输入取消",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "空行确认保留实际选择",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "旧缺原点不得追认清理",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "归零备份失败不开始清除",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "新反部署选择跳过时保留业务数据并继续撤回",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "条件调用也必须传播broker清单失败",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "dump失败不生成完整备份",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "条件调用不能吞集群身份失败",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "实际磁盘4GiB门禁及超大预算拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "本地只能选择局域网调试且默认不准备穿透",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "前端收据匹配本机部署身份并可安全重复发布",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "正式上线从独立实例重新计算 broker 和备份路径",
+      "exitCode": 127,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "显式选择同一 Wi-Fi 真机调试启用局域网和 iPhone 重发菜单",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "iPhone 重发菜单调用实际会话分支且保持后端运行",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "sync-iphone 核对现有后端归属、Wi-Fi 监听、严格 TLS 和身份才补送",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "同一 Wi-Fi 真机接入说明写入纯文本日志",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "六位联调校验码包含前导零并支持完整 SHA-256 指纹",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "iPhone 自动交付只传本轮两份公开材料并在重装后补发",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "iPhone 旧交付只精确清理可证明材料及可选工具降级",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "原实例 CA 为选定 Wi-Fi IPv4 签发本轮证书并保留原 TLS 文件",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "公开确认EOF不触发穿透",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "仅本机跳过二维码编译和菜单且穿透退出复位扫码状态",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "重定向保留真实输出和退出码，日志只记阶段起止",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "Node 按实际版本复用并尊重显式路径",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "Web 路径迁移同时覆盖 Node、构建和宿主收据",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "三个 Web 入口和官网主图均返回 HTTPS 200 后才打印地址",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "官网须通过部署机默认信任才打开",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "下载遇到本地写错误或磁盘门禁不做网络重试",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "Cloudflare TCP 后备区域可用才能继续 HTTPS 检查",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "穿透准备失败保持局域网",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "穿透启动失败恢复严格局域网 Origin",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "穿透晚退进入恢复路径",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "交互终端原地刷新并保留正常及分段构建输出",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Deployment/【MacOS】部署JobsIM.command/【MacOS】部署JobsIM.command",
+      "name": "续传按完整长度实时单行更新，重定向不输出动态帧",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "原点与新建资源",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "旧设备号变化时按卷UUID接续且重复核验不改账本",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "卷UUID不同而inode相同仍拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "旧账本单项inode改变时拒绝迁移",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "旧设备号变化且实例部署身份不匹配时保留原点",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "旧反部署断点的设备号匹配时继续核验且保留原快照",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "旧反部署断点设备号漂移时保留原快照和资源",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "旧清理策略保护独立journal和密钥",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "未知顶层拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "嵌套链接拒绝且目标保留",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "目录对象替换拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "确认后正文变化拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "确认后新增子项拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "中断断点续删不重初始化",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "仅移除匹配本机reference",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "错误reference保留",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "显式隔离state不处理默认reference",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "yes不能旁路EOF清理确认",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "非空输入取消",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "空行确认保留实际选择",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "旧缺原点不得追认清理",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "归零备份失败不开始清除",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "新反部署选择跳过时保留业务数据并继续撤回",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "条件调用也必须传播broker清单失败",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "dump失败不生成完整备份",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "条件调用不能吞集群身份失败",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "实际磁盘4GiB门禁及超大预算拒绝",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "本地只能选择局域网调试且默认不准备穿透",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "前端收据匹配本机部署身份并可安全重复发布",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "正式上线从独立实例重新计算 broker 和备份路径",
+      "exitCode": 127,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "显式选择同一 Wi-Fi 真机调试启用局域网和 iPhone 重发菜单",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "iPhone 重发菜单调用实际会话分支且保持后端运行",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "sync-iphone 核对现有后端归属、Wi-Fi 监听、严格 TLS 和身份才补送",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "同一 Wi-Fi 真机接入说明写入纯文本日志",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "六位联调校验码包含前导零并支持完整 SHA-256 指纹",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "iPhone 自动交付只传本轮两份公开材料并在重装后补发",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "iPhone 旧交付只精确清理可证明材料及可选工具降级",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "原实例 CA 为选定 Wi-Fi IPv4 签发本轮证书并保留原 TLS 文件",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "公开确认EOF不触发穿透",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "仅本机跳过二维码编译和菜单且穿透退出复位扫码状态",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "重定向保留真实输出和退出码，日志只记阶段起止",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "Node 按实际版本复用并尊重显式路径",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "Web 路径迁移同时覆盖 Node、构建和宿主收据",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "三个 Web 入口和官网主图均返回 HTTPS 200 后才打印地址",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "官网须通过部署机默认信任才打开",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "下载遇到本地写错误或磁盘门禁不做网络重试",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "Cloudflare TCP 后备区域可用才能继续 HTTPS 检查",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "穿透准备失败保持局域网",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "穿透启动失败恢复严格局域网 Origin",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "穿透晚退进入恢复路径",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "交互终端原地刷新并保留正常及分段构建输出",
+      "exitCode": 0,
+      "error": null
+    },
+    {
+      "script": "部署/MacOS/Undeployment/【MacOS】反部署JobsIM.command/【MacOS】反部署JobsIM.command",
+      "name": "续传按完整长度实时单行更新，重定向不输出动态帧",
+      "exitCode": 0,
+      "error": null
+    }
+  ],
+  "privateFixture": "/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-反部署 空格.zO0RLs",
+  "liveInstanceTouched": false
+}

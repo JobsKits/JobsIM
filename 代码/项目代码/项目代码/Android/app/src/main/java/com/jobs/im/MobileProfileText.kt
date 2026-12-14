@@ -19,6 +19,23 @@ internal object MobileProfileText {
         "ja" to "友達を追加|自分の住所|ひとこと|何か書いてみましょう...|アプリの使用中に JobsIM の位置情報へのアクセスを許可してください。|現在地の市区町村を取得できません。|現在地を使う|自分のQRコード|連絡先に追加する|QRコードを読み取る|QRリンクをコピー|QRリンクをコピーしました|有効期限まで %@|現在QRコードを使用できません|無効または別のサーバーのQRコードです|写真ライブラリから選択|カメラ|既読通知|このチャットで読んだメッセージが相手に伝わります。有効にする前に読んだメッセージも含まれます。いつでも無効にできます。",
     ).mapValues { it.value.split('|') }
 
-    fun text(language: String, key: String): String =
-        texts.getOrDefault(language, texts.getValue("en"))[keys.indexOf(key)]
+    private val accountKeys = "switchAccount loginOtherAccount returnToApp currentAccount confirmLogout confirmRemoveAccount savedAccountUnavailable accountAlreadyActive".split(' ')
+    private val accountTexts = mapOf(
+        "zh-Hans" to "切换账号|登录其他账号|返回应用|当前账号|确定退出当前账号吗？|是否删除 %@？|此账号的会话不可用，请通过「登录其他账号」重新登录。|此账号已登录。",
+        "zh-Hant" to "切換帳號|登入其他帳號|返回應用程式|目前帳號|確定登出目前帳號嗎？|是否移除 %@？|此帳號的工作階段無法使用，請透過「登入其他帳號」重新登入。|此帳號已登入。",
+        "bo" to "རྩིས་ཁྲ་བརྗེ།|རྩིས་ཁྲ་གཞན་ལ་ནང་འཇུག|མཉེན་ཆས་སུ་ཕྱིར་ལོག|ད་ལྟའི་རྩིས་ཁྲ།|ད་ལྟའི་རྩིས་ཁྲ་ནས་ཕྱིར་ཐོན་ནམ།|%@ སུབ་བམ།|རྩིས་ཁྲ་འདི་སྤྱོད་མི་ཐུབ། བསྐྱར་དུ་ནང་འཇུག་བྱོས།|རྩིས་ཁྲ་འདི་ནང་དུ་འཛུལ་ཟིན།",
+        "en" to "Switch account|Sign in to another account|Back to app|Current account|Sign out of the current account?|Remove %@?|This session is unavailable. Sign in again using ‘Sign in to another account’.|You are already signed in to this account.",
+        "de" to "Konto wechseln|Bei einem anderen Konto anmelden|Zurück zur App|Aktuelles Konto|Vom aktuellen Konto abmelden?|%@ entfernen?|Diese Sitzung ist nicht verfügbar. Melden Sie sich über „Bei einem anderen Konto anmelden“ erneut an.|Sie sind bereits bei diesem Konto angemeldet.",
+        "fr" to "Changer de compte|Se connecter à un autre compte|Retour à l’application|Compte actuel|Se déconnecter du compte actuel ?|Retirer %@ ?|Cette session est indisponible. Reconnectez-vous via « Se connecter à un autre compte ».|Vous êtes déjà connecté à ce compte.",
+        "es" to "Cambiar de cuenta|Iniciar sesión con otra cuenta|Volver a la aplicación|Cuenta actual|¿Cerrar sesión en la cuenta actual?|¿Quitar a %@?|Esta sesión no está disponible. Usa «Iniciar sesión con otra cuenta» para volver a entrar.|Ya has iniciado sesión en esta cuenta.",
+        "ru" to "Сменить аккаунт|Войти в другой аккаунт|Вернуться в приложение|Текущий аккаунт|Выйти из текущего аккаунта?|Удалить %@?|Этот сеанс недоступен. Войдите заново через «Войти в другой аккаунт».|Вы уже вошли в этот аккаунт.",
+        "ko" to "계정 전환|다른 계정으로 로그인|앱으로 돌아가기|현재 계정|현재 계정에서 로그아웃할까요?|%@ 계정을 제거할까요?|이 세션을 사용할 수 없습니다. ‘다른 계정으로 로그인’에서 다시 로그인하세요.|이미 이 계정에 로그인했습니다.",
+        "ja" to "アカウントを切り替える|別のアカウントにログイン|アプリに戻る|現在のアカウント|現在のアカウントからログアウトしますか？|%@ を削除しますか？|このセッションは利用できません。「別のアカウントにログイン」から再度ログインしてください。|このアカウントには既にログインしています。",
+    ).mapValues { it.value.split('|') }
+
+    fun text(language: String, key: String): String {
+        val accountIndex = accountKeys.indexOf(key)
+        if (accountIndex >= 0) return accountTexts.getOrDefault(language, accountTexts.getValue("en"))[accountIndex]
+        return texts.getOrDefault(language, texts.getValue("en"))[keys.indexOf(key)]
+    }
 }

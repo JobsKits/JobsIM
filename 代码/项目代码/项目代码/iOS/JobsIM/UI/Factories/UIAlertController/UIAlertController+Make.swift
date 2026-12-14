@@ -6,13 +6,18 @@
 //
 
 import UIKit
-
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 extension UIAlertController {
 
-    static func make(title: String?, message: String?, style: UIAlertController.Style) -> UIAlertController {
-        UIAlertController(title: title, message: message, preferredStyle: style)
+    static func make(
+        title: String?,
+        message: String?,
+        style: UIAlertController.Style
+    ) -> UIAlertController {
+        UIAlertController(title: title,
+                          message: message,
+                          preferredStyle: style)
     }
 }

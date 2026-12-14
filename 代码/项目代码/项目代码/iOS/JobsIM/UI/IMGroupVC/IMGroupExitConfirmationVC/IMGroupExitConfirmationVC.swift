@@ -6,11 +6,10 @@
 //
 
 import UIKit
-
-import JobsByUIKit
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import SnapKit
+import SnapKit               // 自动布局约束
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMGroupExitConfirmationVC: UIViewController {
@@ -19,34 +18,46 @@ final class IMGroupExitConfirmationVC: UIViewController {
     private let confirmTitle: String
     private let action: () -> Void
     private lazy var panel = UIView.jobsMake { container in
-        container.byBackgroundColor(IMUI.panel).byCornerRadius(22)
+        container.byBackgroundColor(IMUI.panel)
+            .byCornerRadius(22)
     }
-    private lazy var heading = IMUI.label(operationTitle, style: .headline)
+    private lazy var heading = IMUI.label(operationTitle,
+                                          style: .headline)
         .byTextAlignment(.center)
         .byNumberOfLines(0)
-    private lazy var details = IMUI.label(prompt, style: .subheadline, color: IMUI.secondary)
+    private lazy var details = IMUI.label(prompt,
+                                          style: .subheadline,
+                                          color: IMUI.secondary)
         .byTextAlignment(.center)
         .byNumberOfLines(0)
     private lazy var cancel = IMUI.button(IMStrings.text("cancel")) { [weak self] in
         self?.dismiss(animated: true)
     }.byBackgroundColor(IMUI.selection)
         .byAccessibilityIdentifier("group.exit.cancel")
-    private lazy var confirm = IMUI.button(confirmTitle, primary: true) { [weak self] in
+    private lazy var confirm = IMUI.button(confirmTitle,
+                                           primary: true) { [weak self] in
         self?.confirmExit()
-    }.byBackgroundColor(UIColor.make(light: 0xB42332, dark: 0xAD2939))
-        .byTitleColor(JobsCor.white, for: .normal)
+    }.byBackgroundColor(IMUI.destructiveFill)
+        .byTitleColor(JobsCor.white,
+                      for: .normal)
         .byAccessibilityIdentifier("group.exit.confirm")
     private lazy var buttons = IMUI.stack(spacing: 8).byAxis(.horizontal)
         .byDistribution(.fillEqually)
         .byAddArrangedSubviews([confirm, cancel])
     private lazy var form = IMUI.stack(spacing: 12).byAddArrangedSubviews([heading, details, buttons])
 
-    init(title: String, prompt: String, confirmTitle: String, action: @escaping () -> Void) {
+    init(
+        title: String,
+        prompt: String,
+        confirmTitle: String,
+        action: @escaping () -> Void
+    ) {
         operationTitle = title
         self.prompt = prompt
         self.confirmTitle = confirmTitle
         self.action = action
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         byModalPresentationStyle(.overFullScreen)
     }
 
@@ -85,6 +96,7 @@ final class IMGroupExitConfirmationVC: UIViewController {
 
     private func confirmExit() {
         confirm.byEnabled(false)
-        dismiss(animated: true, completion: action)
+        dismiss(animated: true,
+                completion: action)
     }
 }

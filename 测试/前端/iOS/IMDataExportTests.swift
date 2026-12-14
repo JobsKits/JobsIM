@@ -5,13 +5,12 @@
 //  Created by Jobs on 2026年11月16日，星期一.
 //
 
-import Foundation
-import JobsIMCore
-import JobsIMStorage
-import JobsIMTransport
 import XCTest
-
-@testable import JobsIM
+import Foundation
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
+import JobsIMStorage     // 即时通讯本地存储
+import JobsIMTransport   // 即时通讯请求与实例信任
 
 @MainActor
 final class IMDataExportTests: XCTestCase {
@@ -100,7 +99,7 @@ final class IMDataExportTests: XCTestCase {
     func testUnknownCreationOnlyChecksOriginalUntilExplicitSameBodyRetry() async throws {
         let session = try session()
         var writes: [String] = []
-        var succeed = false
+        let succeed = IMTestValue(false)
         let exports = IMDataExportService(session: session, request: { [self] path, _, raw in
             if path == "bootstrap" {
                 return bootstrap()
@@ -110,7 +109,7 @@ final class IMDataExportTests: XCTestCase {
             }
             XCTAssertEqual(path, "me/data-exports")
             writes.append(try XCTUnwrap(raw))
-            if !succeed {
+            if !succeed.value {
                 throw IMAPIError(status: 0, code: "TRANSPORT_UNKNOWN", message: "injected response loss")
             }
             return view()
@@ -123,7 +122,7 @@ final class IMDataExportTests: XCTestCase {
         let checked = try await exports.check(original["id"].text)
         XCTAssertNil(checked)
         XCTAssertEqual(writes.count, 1)
-        succeed = true
+        succeed.value = true
         _ = try await exports.check(original["id"].text, retry: true)
         XCTAssertEqual(writes, [original["originalBody"].text, original["originalBody"].text])
         XCTAssertEqual(try exports.rows().first?["jobId"], .string(jobID))

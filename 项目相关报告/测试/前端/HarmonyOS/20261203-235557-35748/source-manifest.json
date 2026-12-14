@@ -1,0 +1,398 @@
+[
+  {
+    "file": ".gitignore",
+    "sourceSha256": "6884aa42c3fcb9d8febe3fcedaaa6ae501e7d40d12993dc91a0bbf25ed01ae9d",
+    "buildSha256": "6884aa42c3fcb9d8febe3fcedaaa6ae501e7d40d12993dc91a0bbf25ed01ae9d"
+  },
+  {
+    "file": "AppScope/app.json5",
+    "sourceSha256": "c667964aef3e391307a3353fc3e27f9e87419bfe35bbf98d240213f76a4e0374",
+    "buildSha256": "c667964aef3e391307a3353fc3e27f9e87419bfe35bbf98d240213f76a4e0374"
+  },
+  {
+    "file": "AppScope/resources/base/element/string.json",
+    "sourceSha256": "279e0e2ef166614c3f1194b7145d4c089e8474d76ca2eac6e147d9ce256d2dbf",
+    "buildSha256": "279e0e2ef166614c3f1194b7145d4c089e8474d76ca2eac6e147d9ce256d2dbf"
+  },
+  {
+    "file": "AppScope/resources/base/media/app_icon.png",
+    "sourceSha256": "d45233db7e776369c531e64df51cf762e3a291300c6169914a933a96b68074eb",
+    "buildSha256": "d45233db7e776369c531e64df51cf762e3a291300c6169914a933a96b68074eb"
+  },
+  {
+    "file": "DESIGN.md",
+    "sourceSha256": "1740b8582cf987a0cf9a44f2c22333a6608f8417a8106fec5e1d86e7af3bab9c",
+    "buildSha256": "1740b8582cf987a0cf9a44f2c22333a6608f8417a8106fec5e1d86e7af3bab9c"
+  },
+  {
+    "file": "PRODUCT.md",
+    "sourceSha256": "e0c3958bc0e4fdf9b427b1c76b18bb44234510a214e8d48cd815dc4245c4dc79",
+    "buildSha256": "e0c3958bc0e4fdf9b427b1c76b18bb44234510a214e8d48cd815dc4245c4dc79"
+  },
+  {
+    "file": "README.md",
+    "sourceSha256": "5d1ebb1df52b1bb3015fa62182a1a718c656f9ae089cb90e6a80e228e812bdf3",
+    "buildSha256": "5d1ebb1df52b1bb3015fa62182a1a718c656f9ae089cb90e6a80e228e812bdf3"
+  },
+  {
+    "file": "build-profile.json5",
+    "sourceSha256": "010b2307aad2255373dd8b844ad07fce7897e5761fb61041130bdcc102266e18",
+    "buildSha256": "010b2307aad2255373dd8b844ad07fce7897e5761fb61041130bdcc102266e18"
+  },
+  {
+    "file": "entry/build-profile.json5",
+    "sourceSha256": "6d7a700b77bc3ae334ee654a8ed561388480a19375f8e62bb33839acf1b160eb",
+    "buildSha256": "6d7a700b77bc3ae334ee654a8ed561388480a19375f8e62bb33839acf1b160eb"
+  },
+  {
+    "file": "entry/hvigorfile.ts",
+    "sourceSha256": "daaea8111be166b1b9f7ae2db02dbc445b49f8e1a2a0efe36379a232a9ece03c",
+    "buildSha256": "daaea8111be166b1b9f7ae2db02dbc445b49f8e1a2a0efe36379a232a9ece03c"
+  },
+  {
+    "file": "entry/oh-package.json5",
+    "sourceSha256": "f6e290480c4a763f46f737853f7703000026e27a0a914a398e13101175349963",
+    "buildSha256": "f6e290480c4a763f46f737853f7703000026e27a0a914a398e13101175349963"
+  },
+  {
+    "file": "entry/src/main/ets/Data/Api.ets",
+    "sourceSha256": "bc1ad5493640e927141490497b35304934dbd80cb295c99ee3b13e7eb4752e96",
+    "buildSha256": "bc1ad5493640e927141490497b35304934dbd80cb295c99ee3b13e7eb4752e96"
+  },
+  {
+    "file": "entry/src/main/ets/Data/AuthCoordinator.ets",
+    "sourceSha256": "68c4ac6dd84dfcd5dc5befff7fb604e837dddb77141e75c6c41ebf171056b2ec",
+    "buildSha256": "68c4ac6dd84dfcd5dc5befff7fb604e837dddb77141e75c6c41ebf171056b2ec"
+  },
+  {
+    "file": "entry/src/main/ets/Data/Deletion.ets",
+    "sourceSha256": "c7ba167d85538f6c95f64330f49ed6e63a599849aa365367f1bd9a10674bae14",
+    "buildSha256": "c7ba167d85538f6c95f64330f49ed6e63a599849aa365367f1bd9a10674bae14"
+  },
+  {
+    "file": "entry/src/main/ets/Data/DeletionFiles.ets",
+    "sourceSha256": "573c9da4575cf02daa5378a0d0303ad4606923fa765932309efdd9186545b1e4",
+    "buildSha256": "573c9da4575cf02daa5378a0d0303ad4606923fa765932309efdd9186545b1e4"
+  },
+  {
+    "file": "entry/src/main/ets/Data/DeletionStore.ets",
+    "sourceSha256": "f52fb58e1b78c7a67bacee2deb3fe68634102f2b2af9c112c648543a89c1c8e4",
+    "buildSha256": "f52fb58e1b78c7a67bacee2deb3fe68634102f2b2af9c112c648543a89c1c8e4"
+  },
+  {
+    "file": "entry/src/main/ets/Data/DeletionText.ets",
+    "sourceSha256": "fd818201add827b0cd774e47a098a01f6893f5e448048f79feb7bd7ff516aaa2",
+    "buildSha256": "fd818201add827b0cd774e47a098a01f6893f5e448048f79feb7bd7ff516aaa2"
+  },
+  {
+    "file": "entry/src/main/ets/Data/DeploymentAddress.ets",
+    "sourceSha256": "644889a5f90558ae2be1cd3908a3434855b887d91e9afff5f044d519a94c4cdc",
+    "buildSha256": "644889a5f90558ae2be1cd3908a3434855b887d91e9afff5f044d519a94c4cdc"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ExportFiles.ets",
+    "sourceSha256": "271604c881a0865e14acfc891d0542977cf8804ff51da3aeda7e63d76c557cb0",
+    "buildSha256": "271604c881a0865e14acfc891d0542977cf8804ff51da3aeda7e63d76c557cb0"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ExportProtocol.ets",
+    "sourceSha256": "15d34dd49d5c53f867a992901fa95e4c97913389c40ae158be2c2d9cb8a7f321",
+    "buildSha256": "15d34dd49d5c53f867a992901fa95e4c97913389c40ae158be2c2d9cb8a7f321"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ExportService.ets",
+    "sourceSha256": "97cd2298eaacb7bd7904eb9c875463ad800b0d8aad208eec048a972eb918fa9e",
+    "buildSha256": "97cd2298eaacb7bd7904eb9c875463ad800b0d8aad208eec048a972eb918fa9e"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ExportStore.ets",
+    "sourceSha256": "c1b259a3d0609bead61d79195dcbce4b02de8c31d137967fbd51e46534a9adab",
+    "buildSha256": "c1b259a3d0609bead61d79195dcbce4b02de8c31d137967fbd51e46534a9adab"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ExportText.ets",
+    "sourceSha256": "1a4a76bdb7043c35d6185430092734f731e14ae08662564ae3df9a8e3b20e3ed",
+    "buildSha256": "1a4a76bdb7043c35d6185430092734f731e14ae08662564ae3df9a8e3b20e3ed"
+  },
+  {
+    "file": "entry/src/main/ets/Data/GroupStore.ets",
+    "sourceSha256": "2559ada4628fe306794ffc7e036b671c2a2a1b8b9d54a6ec1208ae8f97e1d07d",
+    "buildSha256": "2559ada4628fe306794ffc7e036b671c2a2a1b8b9d54a6ec1208ae8f97e1d07d"
+  },
+  {
+    "file": "entry/src/main/ets/Data/GroupText.ets",
+    "sourceSha256": "f9a8f0166bc54e7c3b173cd17aeaba0bff780eea562addb63462f25ad8c60206",
+    "buildSha256": "f9a8f0166bc54e7c3b173cd17aeaba0bff780eea562addb63462f25ad8c60206"
+  },
+  {
+    "file": "entry/src/main/ets/Data/GroupTools.ets",
+    "sourceSha256": "91460e1baf2e65bb87cfb6bcb164cff1b1c9d1357f4f768dabc22e12ef2a94f5",
+    "buildSha256": "91460e1baf2e65bb87cfb6bcb164cff1b1c9d1357f4f768dabc22e12ef2a94f5"
+  },
+  {
+    "file": "entry/src/main/ets/Data/LiveSync.ets",
+    "sourceSha256": "c531f3816e48e90fae4c5c1dc1e1893c967d91c9d7108948d507e7fc8938f02a",
+    "buildSha256": "c531f3816e48e90fae4c5c1dc1e1893c967d91c9d7108948d507e7fc8938f02a"
+  },
+  {
+    "file": "entry/src/main/ets/Data/MigrationNative.ets",
+    "sourceSha256": "30c5fa9b26be7c9b28ef0f3e0d350220774883b3c77ad143aa385172db93d9f9",
+    "buildSha256": "30c5fa9b26be7c9b28ef0f3e0d350220774883b3c77ad143aa385172db93d9f9"
+  },
+  {
+    "file": "entry/src/main/ets/Data/MigrationProtocol.ets",
+    "sourceSha256": "ab99d04444fe4bbe60d056a89520711d40d734696a2fa7767efa9c5a17a8eb41",
+    "buildSha256": "ab99d04444fe4bbe60d056a89520711d40d734696a2fa7767efa9c5a17a8eb41"
+  },
+  {
+    "file": "entry/src/main/ets/Data/MigrationService.ets",
+    "sourceSha256": "c286ad2f4f513d9ca0e6ff89abcef4579b7a7ec29359ef489d9c11b1b5a6a50c",
+    "buildSha256": "c286ad2f4f513d9ca0e6ff89abcef4579b7a7ec29359ef489d9c11b1b5a6a50c"
+  },
+  {
+    "file": "entry/src/main/ets/Data/MigrationStore.ets",
+    "sourceSha256": "fe30ef4c7739bd5135d92706e8279a558a18c43f32cc0bf12950d96aa9e9220c",
+    "buildSha256": "fe30ef4c7739bd5135d92706e8279a558a18c43f32cc0bf12950d96aa9e9220c"
+  },
+  {
+    "file": "entry/src/main/ets/Data/MigrationText.ets",
+    "sourceSha256": "9a0d8868087b0554fb8b078b8489e0043c97299e186cb19b2128eed15cf7c1cb",
+    "buildSha256": "9a0d8868087b0554fb8b078b8489e0043c97299e186cb19b2128eed15cf7c1cb"
+  },
+  {
+    "file": "entry/src/main/ets/Data/MobileText.ets",
+    "sourceSha256": "57c772233fa386476a64b24ef5a603675cecf3ec0a057734933564b8f7706e47",
+    "buildSha256": "57c772233fa386476a64b24ef5a603675cecf3ec0a057734933564b8f7706e47"
+  },
+  {
+    "file": "entry/src/main/ets/Data/Models.ets",
+    "sourceSha256": "d5cb955e0cfa478f32977119cc370517cfd86d9ed990d3f9b3b9dbdcb5916b59",
+    "buildSha256": "d5cb955e0cfa478f32977119cc370517cfd86d9ed990d3f9b3b9dbdcb5916b59"
+  },
+  {
+    "file": "entry/src/main/ets/Data/NativeServices.ets",
+    "sourceSha256": "378549e0133cd5edc2e8212e3fe94a01b2f2192b907b7e38c551806f4db9e52e",
+    "buildSha256": "378549e0133cd5edc2e8212e3fe94a01b2f2192b907b7e38c551806f4db9e52e"
+  },
+  {
+    "file": "entry/src/main/ets/Data/NativeStorageBudget.ets",
+    "sourceSha256": "01d02c0b41f7121bc0859c69f80550efae937ac94bcf93f1a278d4a8d1ee7847",
+    "buildSha256": "01d02c0b41f7121bc0859c69f80550efae937ac94bcf93f1a278d4a8d1ee7847"
+  },
+  {
+    "file": "entry/src/main/ets/Data/PasswordChange.ets",
+    "sourceSha256": "43ff756a83d25ade917e395557784b7fc95fbae82b8ab5f77a0b653c45153d65",
+    "buildSha256": "43ff756a83d25ade917e395557784b7fc95fbae82b8ab5f77a0b653c45153d65"
+  },
+  {
+    "file": "entry/src/main/ets/Data/PasswordStore.ets",
+    "sourceSha256": "1fc65181e311c8a02e1194d272039d41e92e054d24d6d316ba2fb93952876544",
+    "buildSha256": "1fc65181e311c8a02e1194d272039d41e92e054d24d6d316ba2fb93952876544"
+  },
+  {
+    "file": "entry/src/main/ets/Data/PasswordText.ets",
+    "sourceSha256": "3c68c3c53a74651965cd1c3e08ac78645bab4977ac52309e2b43d305c2d49ae9",
+    "buildSha256": "3c68c3c53a74651965cd1c3e08ac78645bab4977ac52309e2b43d305c2d49ae9"
+  },
+  {
+    "file": "entry/src/main/ets/Data/PresenceText.ets",
+    "sourceSha256": "e386a909da4916d564fca2bac0b4b7510dae64fb7385eb60d6b87da727235a9e",
+    "buildSha256": "e386a909da4916d564fca2bac0b4b7510dae64fb7385eb60d6b87da727235a9e"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ReceiptCleanup.ets",
+    "sourceSha256": "b6494934d492097642622faad3112ba92f1dbf48b1a35fc709385d595c409270",
+    "buildSha256": "b6494934d492097642622faad3112ba92f1dbf48b1a35fc709385d595c409270"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ReceiptCoordinator.ets",
+    "sourceSha256": "ce501a4a8def98f8c6d60b272ac4184d2c39a2c4f2fea610ca63064570e20e9f",
+    "buildSha256": "ce501a4a8def98f8c6d60b272ac4184d2c39a2c4f2fea610ca63064570e20e9f"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ReceiptNative.ets",
+    "sourceSha256": "90b6dc8537a9f8eb72b71039a186a4c50e481788d900a965e76e4785e6aa7e30",
+    "buildSha256": "90b6dc8537a9f8eb72b71039a186a4c50e481788d900a965e76e4785e6aa7e30"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ReceiptProtocol.ets",
+    "sourceSha256": "d759bb21325b3bfb6e8b5ad8f102c91db0758affb6deef58ee49d59414df0363",
+    "buildSha256": "d759bb21325b3bfb6e8b5ad8f102c91db0758affb6deef58ee49d59414df0363"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ReceiptService.ets",
+    "sourceSha256": "7bc079e25554546a83e611c2b2e4ad66beb8cfe268f576649fb7af2f41baabfe",
+    "buildSha256": "7bc079e25554546a83e611c2b2e4ad66beb8cfe268f576649fb7af2f41baabfe"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ReceiptStore.ets",
+    "sourceSha256": "6ac9bd00e8bd352745162782b02586c417dc2a57434e92db2c8e07be86129831",
+    "buildSha256": "6ac9bd00e8bd352745162782b02586c417dc2a57434e92db2c8e07be86129831"
+  },
+  {
+    "file": "entry/src/main/ets/Data/ReceiptText.ets",
+    "sourceSha256": "5b5dbb2ffe2e14b0891acca3922b2e542e00f4394b16890509dc561fc189030b",
+    "buildSha256": "5b5dbb2ffe2e14b0891acca3922b2e542e00f4394b16890509dc561fc189030b"
+  },
+  {
+    "file": "entry/src/main/ets/Data/SelfProtocol.ets",
+    "sourceSha256": "38f728a72481f11c1e329e7089060b55f15bf88651a927269355c3f5f4c630fd",
+    "buildSha256": "38f728a72481f11c1e329e7089060b55f15bf88651a927269355c3f5f4c630fd"
+  },
+  {
+    "file": "entry/src/main/ets/Data/SelfState.ets",
+    "sourceSha256": "233673f5b738311621db2185740ba469bf9f5a73be82bba39834252aad30df5e",
+    "buildSha256": "233673f5b738311621db2185740ba469bf9f5a73be82bba39834252aad30df5e"
+  },
+  {
+    "file": "entry/src/main/ets/Data/SelfText.ets",
+    "sourceSha256": "63554f0f9b55e928538daf285db5e7fdc7b2ccb29df5b6d0b70617979f2ff776",
+    "buildSha256": "63554f0f9b55e928538daf285db5e7fdc7b2ccb29df5b6d0b70617979f2ff776"
+  },
+  {
+    "file": "entry/src/main/ets/Data/Store.ets",
+    "sourceSha256": "0221fbe14ef375b6e6c06ca3632e21ab137db87113a053242eed43e732b2985a",
+    "buildSha256": "0221fbe14ef375b6e6c06ca3632e21ab137db87113a053242eed43e732b2985a"
+  },
+  {
+    "file": "entry/src/main/ets/Data/Strings.ets",
+    "sourceSha256": "9a0a17f484829b0af883a45d34ada2507a5fd303af7828e1f0e55b6e3572a32b",
+    "buildSha256": "9a0a17f484829b0af883a45d34ada2507a5fd303af7828e1f0e55b6e3572a32b"
+  },
+  {
+    "file": "entry/src/main/ets/Data/SyncEngine.ets",
+    "sourceSha256": "b707c56ef66c5dc8076c1a7718ad8e7480cf6385840864db0903189b8bc8855f",
+    "buildSha256": "b707c56ef66c5dc8076c1a7718ad8e7480cf6385840864db0903189b8bc8855f"
+  },
+  {
+    "file": "entry/src/main/ets/Data/SyncProtocol.ets",
+    "sourceSha256": "2c2cdbb89493b7c97810c95addcfe8d38942b16ca30c6846a17dcb6e5eaa42ee",
+    "buildSha256": "2c2cdbb89493b7c97810c95addcfe8d38942b16ca30c6846a17dcb6e5eaa42ee"
+  },
+  {
+    "file": "entry/src/main/ets/Data/SyncStore.ets",
+    "sourceSha256": "d4efdcb28cb4f1f0b26c300161f7b899c295cd394f60facabb5eda69308d7b9b",
+    "buildSha256": "d4efdcb28cb4f1f0b26c300161f7b899c295cd394f60facabb5eda69308d7b9b"
+  },
+  {
+    "file": "entry/src/main/ets/Data/SyncText.ets",
+    "sourceSha256": "cbdc1ff61579cffaf504bcd9a0f0720b91fb71660f336675169410a7cb8885e7",
+    "buildSha256": "cbdc1ff61579cffaf504bcd9a0f0720b91fb71660f336675169410a7cb8885e7"
+  },
+  {
+    "file": "entry/src/main/ets/Data/VoiceHold.ets",
+    "sourceSha256": "934b1881d48cbe9a12f50add1cc8852bf37069b23dcf9fd5073a0afb6697dc41",
+    "buildSha256": "934b1881d48cbe9a12f50add1cc8852bf37069b23dcf9fd5073a0afb6697dc41"
+  },
+  {
+    "file": "entry/src/main/ets/components/ChatPattern.ets",
+    "sourceSha256": "7c7c4a8cf336522c99329935b737a19084986772036507856f64d1b50df1f1fe",
+    "buildSha256": "7c7c4a8cf336522c99329935b737a19084986772036507856f64d1b50df1f1fe"
+  },
+  {
+    "file": "entry/src/main/ets/components/VideoCall.ets",
+    "sourceSha256": "c38e2439cc91ac71ce6b9db6b51eb0158da5684e3b34263cb7df5a4251e9928c",
+    "buildSha256": "c38e2439cc91ac71ce6b9db6b51eb0158da5684e3b34263cb7df5a4251e9928c"
+  },
+  {
+    "file": "entry/src/main/ets/entryability/EntryAbility.ets",
+    "sourceSha256": "9e1266f4455e211de75909d6d7f47f7812b9676e2365bab9cbfbd76bfa26afb8",
+    "buildSha256": "9e1266f4455e211de75909d6d7f47f7812b9676e2365bab9cbfbd76bfa26afb8"
+  },
+  {
+    "file": "entry/src/main/ets/pages/Index.ets",
+    "sourceSha256": "ef356b3c8e31113198d9b46d743b35348ddf247da568f1a69ef579a47e4d1ee4",
+    "buildSha256": "ef356b3c8e31113198d9b46d743b35348ddf247da568f1a69ef579a47e4d1ee4"
+  },
+  {
+    "file": "entry/src/main/module.json5",
+    "sourceSha256": "5f97e463fc7a77aeb3a6fe3d4dc31edb1d44ad67809b5e905bd6f3b12be65d8b",
+    "buildSha256": "5f97e463fc7a77aeb3a6fe3d4dc31edb1d44ad67809b5e905bd6f3b12be65d8b"
+  },
+  {
+    "file": "entry/src/main/resources/base/element/color.json",
+    "sourceSha256": "31185ec80ad155267ed90e1a3b669eeb7e4fa02fc7a119a07329e45faff36fd3",
+    "buildSha256": "31185ec80ad155267ed90e1a3b669eeb7e4fa02fc7a119a07329e45faff36fd3"
+  },
+  {
+    "file": "entry/src/main/resources/base/element/string.json",
+    "sourceSha256": "ff706bca185d381f5f6256bebdcccc5fd8ad740159819d5737311334cd127697",
+    "buildSha256": "ff706bca185d381f5f6256bebdcccc5fd8ad740159819d5737311334cd127697"
+  },
+  {
+    "file": "entry/src/main/resources/base/media/app_icon.png",
+    "sourceSha256": "d45233db7e776369c531e64df51cf762e3a291300c6169914a933a96b68074eb",
+    "buildSha256": "d45233db7e776369c531e64df51cf762e3a291300c6169914a933a96b68074eb"
+  },
+  {
+    "file": "entry/src/main/resources/base/profile/main_pages.json",
+    "sourceSha256": "621d1c271cf89755a64364b8e70c65745d9049ebaf18efa3eba95a2ae0b4558d",
+    "buildSha256": "621d1c271cf89755a64364b8e70c65745d9049ebaf18efa3eba95a2ae0b4558d"
+  },
+  {
+    "file": "entry/src/main/resources/zh_CN/element/string.json",
+    "sourceSha256": "d0a59bdd75fa9886b3b906463085df4c4a653379f601a0f5373e32659d32dd40",
+    "buildSha256": "d0a59bdd75fa9886b3b906463085df4c4a653379f601a0f5373e32659d32dd40"
+  },
+  {
+    "file": "entry/src/main/resources/zh_TW/element/string.json",
+    "sourceSha256": "8a279fed8c70c6e1b9293bd5b12b716c226742b966543ec024177d3eef8138e8",
+    "buildSha256": "8a279fed8c70c6e1b9293bd5b12b716c226742b966543ec024177d3eef8138e8"
+  },
+  {
+    "file": "entry/src/ohosTest/ets/test/List.test.ets",
+    "sourceSha256": "9fa36a9aae1d82d01c194dee66817393f74b1ebf0b3b7c84b0be839d0f2d6990",
+    "buildSha256": "d010b08ffea13b8b21528c9d7de2e815e574d627a32a2b9e123bd6cc747648b7"
+  },
+  {
+    "file": "entry/src/ohosTest/ets/testability/TestAbility.ets",
+    "sourceSha256": "80290bf630eda782dffa05c050eba7718642a892347909b998be3b91c0708f46",
+    "buildSha256": "80290bf630eda782dffa05c050eba7718642a892347909b998be3b91c0708f46"
+  },
+  {
+    "file": "entry/src/ohosTest/ets/testrunner/OpenHarmonyTestRunner.ets",
+    "sourceSha256": "77a44f6c92751bff55704c8e8724f9fd5ca7db46915ea43ba0887fc02b35e448",
+    "buildSha256": "77a44f6c92751bff55704c8e8724f9fd5ca7db46915ea43ba0887fc02b35e448"
+  },
+  {
+    "file": "entry/src/ohosTest/module.json5",
+    "sourceSha256": "6df20b32a1471194a0e65e74c3b4fb18ce1ffacc2a8faab69d3b365faae5eef5",
+    "buildSha256": "6df20b32a1471194a0e65e74c3b4fb18ce1ffacc2a8faab69d3b365faae5eef5"
+  },
+  {
+    "file": "hvigor/hvigor-config.json5",
+    "sourceSha256": "0e9dea3c02aaced82ec33b426f7b6dc99843cade173deded8f531a650c9b900f",
+    "buildSha256": "0e9dea3c02aaced82ec33b426f7b6dc99843cade173deded8f531a650c9b900f"
+  },
+  {
+    "file": "hvigorfile.ts",
+    "sourceSha256": "2378c5e0c5246005ada73a67e8c9834fa08adb9ffd6fb6c219051456753bed5a",
+    "buildSha256": "2378c5e0c5246005ada73a67e8c9834fa08adb9ffd6fb6c219051456753bed5a"
+  },
+  {
+    "file": "oh-package.json5",
+    "sourceSha256": "386462ef10c6944a8c049c65fa7afde46bf572fcf25a3df25f165b6d17c349a5",
+    "buildSha256": "15e52885953508f16c8ca0d179266a1fb15dc38ff73e998d0b87cbd724658c21",
+    "transform": "Bind test-only dependency to mirror SDK Hypium1.0.0"
+  },
+  {
+    "file": "代码地图/README.md",
+    "sourceSha256": "1b92dc8875a9a2bd255b5d817ddeb5d08dfc20550f272781e77ea71459c6e86a",
+    "buildSha256": "1b92dc8875a9a2bd255b5d817ddeb5d08dfc20550f272781e77ea71459c6e86a"
+  },
+  {
+    "file": "工具链/README.md",
+    "sourceSha256": "1e8a2cc5cdd63d712c1298787c8b6e60bfdc9702dbe7503a4964d0d358602817",
+    "buildSha256": "1e8a2cc5cdd63d712c1298787c8b6e60bfdc9702dbe7503a4964d0d358602817"
+  },
+  {
+    "file": "工具链/【MacOS】准备工具链.command/README.md",
+    "sourceSha256": "8eee87cc5c792f5b8940438d879ae095b57f19ac88a9da123e417843a11078f0",
+    "buildSha256": "8eee87cc5c792f5b8940438d879ae095b57f19ac88a9da123e417843a11078f0"
+  },
+  {
+    "file": "工具链/【MacOS】准备工具链.command/【MacOS】准备工具链.command",
+    "sourceSha256": "44b5a6cabe0539f050a1d193b413eb682978fb95a7d5e589f48a1232486d1eb4",
+    "buildSha256": "44b5a6cabe0539f050a1d193b413eb682978fb95a7d5e589f48a1232486d1eb4"
+  }
+]

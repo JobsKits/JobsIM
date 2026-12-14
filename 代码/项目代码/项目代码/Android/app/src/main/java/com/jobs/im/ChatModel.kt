@@ -3,18 +3,28 @@ package com.jobs.im
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.math.BigInteger
+import java.time.Instant
 import java.util.UUID
+import kotlin.random.Random
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal data class SavedAccount(
+    val binding: SessionBinding,
+    val userId: String,
+    val username: String,
+    val visible: Boolean = true,
+)
 
 class ChatModel(app: Application, private val makeApi: (String, String, ByteArray?) -> Api) :
     AndroidViewModel(app) {
@@ -33,10 +43,20 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     var username by mutableStateOf("")
     var me by mutableStateOf<Person?>(null)
     var offline by mutableStateOf(false)
+    private var connectionFailure by mutableStateOf(false)
+    val chatConnectionFailed get() = offline && connectionFailure
     var busy by mutableStateOf(false)
     var error by mutableStateOf("")
     var errorCode by mutableStateOf("")
     var info by mutableStateOf("")
+    var authenticationMessage by mutableStateOf("")
+        private set
+    var authenticationNotice by mutableStateOf("")
+        private set
+    private var addAccountProfile by mutableStateOf<String?>(null)
+    val addingAccount get() = addAccountProfile != null && userId.isNotBlank() && token.isNotBlank()
+    private var accountRecords by mutableStateOf(loadSavedAccounts())
+    internal val savedAccounts get() = accountRecords.filter { it.visible && it.binding == sessionBinding().copy(profile = it.binding.profile) }
     var selected by mutableStateOf<Conversation?>(null)
     var reply by mutableStateOf<MessageRow?>(null)
     var draft by mutableStateOf("")
@@ -49,7 +69,13 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     var draftMentionAll by mutableStateOf(false)
         private set
 
-    var avatarPending by mutableStateOf(false)
+    private var pendingAvatar by mutableStateOf<LocalOperation?>(null)
+    val avatarPending get() = pendingAvatar != null
+    internal val pendingAvatarForCancellation get() = pendingAvatar?.takeUnless { JSONObject(it.payload).optBoolean("cancelRequested") }?.requestId
+    internal var avatarUpload by mutableStateOf<Job?>(null)
+        private set
+    private var explicitlyCancelledAvatar: Job? = null
+
     var pendingReport by mutableStateOf<LocalOperation?>(null)
     var alertsEnabled by mutableStateOf(preferences.getBoolean("alerts", false))
 
@@ -65,14 +91,39 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             android.util.Base64.decode(it, android.util.Base64.DEFAULT)
         }
     val conversations = mutableStateListOf<Conversation>()
+    private var contactGroupDirectory by mutableStateOf<List<Conversation>?>(null)
+    private var contactGroupRead = 0L
+    val contactGroups: List<Conversation>
+        get() = contactGroupDirectory ?: conversations.filter { it.kind == "group" }
     val people = mutableStateListOf<Person>()
     val contacts = mutableStateListOf<Person>()
+    private var contactStars by mutableStateOf<Pair<String, Set<String>>?>(null)
+    private fun contactStarsKey(scope: String) = "contactStars:" + Isolation.digest(scope)
+
+    internal val starredContacts: List<Person>
+        get() {
+            val scope = namespace
+            val stored = contactStars?.takeIf { it.first == scope }?.second
+                ?: preferences.getStringSet(contactStarsKey(scope), emptySet()).orEmpty()
+            return contacts.filter { it.id in stored && it.id != userId }
+        }
+
+    internal fun setContactStar(id: String, value: Boolean, expectedScope: String) {
+        val scope = namespace
+        if (scope != expectedScope || userId.isBlank() || id == userId || contacts.none { it.id == id }) return
+        val old = preferences.getStringSet(contactStarsKey(scope), emptySet()).orEmpty()
+        val updated = if (value) old + id else old - id
+        preferences.edit().putStringSet(contactStarsKey(scope), updated).apply()
+        contactStars = scope to updated
+    }
     val contactPresence = mutableStateMapOf<String, Boolean>()
     private val presenceUpdates = Mutex()
     private var presencePoll: Job? = null
     private var presenceOwner = ""
     private var presenceTargets = emptyList<String>()
     val requests = mutableStateListOf<ContactRequest>()
+    val pendingRequesterCount: Int
+        get() = requests.map { it.requesterId }.distinct().size
     val members = mutableStateListOf<Person>()
     var membersNext by mutableStateOf(""); private set
     val devices = mutableStateListOf<DeviceSession>()
@@ -107,6 +158,15 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     private var nativeDevice = ""
     private var nativeSource = ""
     private var generation = 0
+    private val chatAlbumUploads = ChatAlbumUploadQueue(
+        app, viewModelScope, ::mayUploadChatAlbum, ::api, ::enqueueChatAlbum,
+        { owner, id -> liveDb.messages().one(owner.owner.namespace, id) },
+        { error = Strings.text(language, "failure") },
+    )
+    internal val chatAlbumVideos get() = chatAlbumOwner()?.let(chatAlbumUploads::visible).orEmpty()
+    internal val canSelectAlbumVideo get() = chatAlbumOwner() != null
+
+    private val chatVoiceDurations = ChatVoiceDurations()
     private val voiceUploadQueue = VoiceUploadQueue(app)
     private var voiceUploadWork: Job? = null
     val voiceUploadEntries = mutableStateListOf<VoiceUploadEntry>()
@@ -114,7 +174,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         private set
     private fun sessionBinding() = SessionBinding(profile, url, deployment, restoreEpoch)
     private fun ownerTag(): String = "$generation|$profile|$url|$deployment|$restoreEpoch|${passwordChanges.blocked(sessions.session?.familyId.orEmpty())}|${ownDeletions.blocked(sessions.session?.familyId.orEmpty())}"
-    private val sessions: SessionCoordinator = SessionCoordinator(
+    private var sessions: SessionCoordinator = newSessionCoordinator()
+    private fun newSessionCoordinator() = SessionCoordinator(
         vault, sessionMarkers, { liveDb.messages() },
         { binding, credential -> makeApi(binding.origin, credential, caBytes?.copyOf()) },
         { ownerTag() },
@@ -187,6 +248,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     }
     private var polling = false
     private var foregroundPoll: Job? = null
+    private var liveSync: LiveSync? = null
     private val foregroundPull = Mutex()
     private var notifySince = System.currentTimeMillis()
     private var peopleQuery = ""
@@ -237,12 +299,62 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
 
     val storageNamespace get() = namespace
 
+    private fun videoConversation(id: String): Boolean =
+        (selected?.takeIf { it.id == id } ?: conversations.firstOrNull { it.id == id })?.let {
+            it.kind == "direct" && !it.readOnly && it.sendAdmission.isNotBlank()
+        } == true
+
+    internal fun videoCallEligible(conversation: Conversation): Boolean =
+        foreground && syncReady && features["video_calls"] == true &&
+            syncIdentity()?.let { !passwordChanges.blocked(it.family) && !ownDeletions.blocked(it.family) } == true &&
+            videoConversation(conversation.id)
+
+    internal suspend fun incomingVideoCall(): Pair<String, Conversation>? {
+        val stamp = generation
+        if (!foreground || !syncReady || features["video_calls"] != true || syncIdentity() == null) return null
+        val call = api().request("/calls/active").optJSONObject("call") ?: return null
+        requireCurrent(stamp)
+        if (call.optString("direction") != "incoming" || call.optString("state") != "ringing") return null
+        val id = SyncWire.id(call.opt("id"))
+        val conversation = (conversations + listOfNotNull(selected)).firstOrNull {
+            it.id == call.optString("conversationId") && videoCallEligible(it)
+        } ?: return null
+        return id to conversation
+    }
+
+    internal fun videoCallTransport(conversation: Conversation): VideoCallTransport {
+        require(videoCallEligible(conversation))
+        val stamp = generation
+        val tag = ownerTag()
+        val transport = api()
+        fun current() = generation == stamp && ownerTag() == tag && syncReady && features["video_calls"] == true &&
+            videoConversation(conversation.id)
+        return VideoCallTransport(url, caBytes?.copyOf(), conversation.id, language, { foreground && current() },
+            request = { path, method, body ->
+                check(foreground && current())
+                transport.request(path, method, body).also { check(foreground && current()) }
+            },
+            end = { callId, action ->
+                if (current()) viewModelScope.launch {
+                    runCatching { transport.request("/calls/$callId/$action", "POST", JSONObject()) }
+                }
+            }
+        )
+    }
+
     private fun api(): Api {
-        check(!passwordChanges.blocked(sessions.session?.familyId.orEmpty()) && !ownDeletions.blocked(sessions.session?.familyId.orEmpty())) { "ACCOUNT_SECURITY_RESULT_UNKNOWN" }
         val stamp = generation
         val ns = namespace
+        return SyncGuardApi(url, sessionTransport(), { generation == stamp && namespace == ns }) {
+            syncStore.projectionGuard(ns) ?: if (requiresDurableSync())
+                LocalProjectionGuard("SYNC_UNREGISTERED", false) else null
+        }
+    }
+
+    private fun sessionTransport(): Api {
+        check(!passwordChanges.blocked(sessions.session?.familyId.orEmpty()) && !ownDeletions.blocked(sessions.session?.familyId.orEmpty())) { "ACCOUNT_SECURITY_RESULT_UNKNOWN" }
         val native = sessions.session
-        val transport = if (native != null) {
+        return if (native != null) {
             val trustedCa = caBytes?.copyOf()
             val authenticated = SessionApi(native.binding, sessions,
                 { credential -> makeApi(native.binding.origin, credential, trustedCa) },
@@ -252,10 +364,6 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         } else {
             val raw = makeApi(url, token, caBytes)
             if (token.isNotBlank()) LegacyReadOnlyApi(url, raw, caBytes) else raw
-        }
-        return SyncGuardApi(url, transport, { generation == stamp && namespace == ns }) {
-            syncStore.projectionGuard(ns) ?: if (requiresDurableSync())
-                LocalProjectionGuard("SYNC_UNREGISTERED", false) else null
         }
     }
 
@@ -269,6 +377,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         features["authoritative_sync"] == true || syncIdentity()?.let { syncEngine.responsibility(it) } == true
 
     private fun restrictCloud() {
+        chatVoiceDurations.clear()
+        chatAlbumUploads.display(null)
         resetPresence()
         selfState.reset()
         syncReady = false
@@ -281,6 +391,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         reply = null
         messages.clear()
         conversations.clear()
+        contactGroupDirectory = null
+        contactGroupRead++
         members.clear()
         contacts.clear()
         people.clear()
@@ -293,10 +405,82 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         notifications.clear()
     }
 
-    private fun loadAuthenticationState() {
-        pendingAuthentication = sessionMarkers.intent(profile)
-        verificationRequired = sessionMarkers.unknownFamily(profile).isNotBlank()
+    private fun loadAuthenticationState(target: String = addAccountProfile ?: profile) {
+        pendingAuthentication = sessionMarkers.intent(target)
+        verificationRequired = sessionMarkers.unknownFamily(target).isNotBlank()
         linkedAuthenticationRequired = verificationRequired || pendingAuthentication != null
+    }
+
+    private fun loadSavedAccounts(): List<SavedAccount> {
+        val entries = runCatching { JSONArray(preferences.getString("savedAccounts", "[]")) }
+            .getOrElse { return emptyList() }
+        return (0 until entries.length()).mapNotNull { index ->
+            val entry = entries.optJSONObject(index) ?: return@mapNotNull null
+            runCatching {
+                SavedAccount(
+                    SessionBinding(entry.getString("profile"), entry.getString("origin"),
+                        entry.getString("deployment"), entry.getString("epoch")),
+                    entry.getString("userId"), entry.getString("username"), entry.optBoolean("visible", true),
+                )
+            }.getOrNull()
+        }
+    }
+
+    private fun saveAccounts(records: List<SavedAccount>) {
+        val entries = records.map { entry ->
+            JSONObject().put("profile", entry.binding.profile).put("origin", entry.binding.origin)
+                .put("deployment", entry.binding.deployment).put("epoch", entry.binding.epoch)
+                .put("userId", entry.userId).put("username", entry.username).put("visible", entry.visible)
+        }
+        preferences.edit().putString("profile", profile).putString("savedAccounts", JSONArray(entries).toString()).apply()
+        accountRecords = records
+    }
+
+    private fun rememberAccount() {
+        if (userId.isBlank() || username.isBlank()) return
+        val account = SavedAccount(sessionBinding(), userId, username)
+        val records = listOf(account) + accountRecords.filterNot {
+            it.binding == account.binding || it.userId == userId &&
+                it.binding == account.binding.copy(profile = it.binding.profile)
+        }
+        if (records != accountRecords) saveAccounts(records)
+    }
+
+    private fun addAccountKey() = "addAccountProfile.$profile"
+
+    internal fun beginAddAccount() {
+        if (busy || userId.isBlank() || token.isBlank()) return
+        addAccountProfile = preferences.getString(addAccountKey(), null) ?: UUID.randomUUID().toString()
+        clearAuthenticationFeedback()
+        loadAuthenticationState()
+    }
+
+    internal fun returnToAccount() {
+        if (busy || !addingAccount) return
+        addAccountProfile = null
+        clearAuthenticationFeedback()
+        loadAuthenticationState()
+    }
+
+    internal fun clearAuthenticationFeedback() {
+        authenticationMessage = ""
+        authenticationNotice = ""
+    }
+
+    private fun showAuthenticationFailure(error: Exception) {
+        if (error is CancellationException) return
+        loadAuthenticationState()
+        val reason = (error as? ApiFailure)?.code ?: error.message.orEmpty()
+        errorCode = if (error is SessionVerificationRequired) error.reason else reason
+        val label = when {
+            error is SessionVerificationRequired -> "verifySession"
+            reason.startsWith("MFA_") -> "otpRequired"
+            reason == "INVALID_USERNAME" || reason == "INVALID_CREDENTIALS" -> "authFailed"
+            reason == "CURRENT_ACCOUNT" -> "accountAlreadyActive"
+            else -> "failure"
+        }
+        authenticationMessage = if (label == "accountAlreadyActive") MobileProfileText.text(language, label)
+            else Strings.text(language, label)
     }
 
 
@@ -306,6 +490,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
 
     private fun showFailure(e: Exception) {
         if (e is CancellationException) return
+        connectionFailure = e is java.net.SocketException || e is java.net.SocketTimeoutException ||
+            e is java.net.UnknownHostException || e is javax.net.ssl.SSLException
         if (e is SessionVerificationRequired) {
             clearIdentity()
             loadAuthenticationState()
@@ -332,9 +518,15 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                     ) -> "cloudUnavailable"
                 e is ApiFailure && e.status == 403 -> "cloudUnavailable"
                 e is ApiFailure && e.status == 413 -> "attachmentLimit"
+                errorCode == "CONTACT_DRAFT_PENDING" -> "contactQueuedDraft"
                 else -> "failure"
             }
-        error = Strings.text(language, label)
+        error = when (errorCode) {
+            "AVATAR_VIDEO_LIMIT" -> MobileChatText.text(language, "avatarVideoLimit")
+            "AVATAR_FORMAT", "INVALID_AVATAR_VIDEO" -> MobileChatText.text(language, "avatarFormat")
+            "ATTACHMENT_LIMIT", "AVATAR_UPLOAD_LIMIT" -> Strings.text(language, "attachmentLimit")
+            else -> Strings.text(language, label)
+        }
         if (e is ApiFailure && e.status == 401 && token.isNotBlank() && sessions.session == null) {
             val binding = sessionBinding()
             val original = token
@@ -343,7 +535,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         }
     }
 
-    private fun job(block: suspend () -> Unit): Job {
+    private fun job(onFailure: (Exception) -> Unit = ::showFailure, block: suspend () -> Unit): Job {
         if (busy) return viewModelScope.launch {}
         busy = true
         error = ""
@@ -351,8 +543,9 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             try {
                 block()
                 offline = false
+                connectionFailure = false
             } catch (e: Exception) {
-                showFailure(e)
+                onFailure(e)
             } finally {
                 busy = false
             }
@@ -361,6 +554,11 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
 
     init {
         viewModelScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val cache = getApplication<Application>().cacheDir
+                cache.listFiles { _, name -> name.startsWith("contact-verification-") }?.forEach(File::delete)
+                File(cache, "Attachments").listFiles { _, name -> name.startsWith("contact-draft-") }?.forEach(File::delete)
+            }
             runCatching { drainGlobalCleanup() }.onFailure { if (it is Exception) showFailure(it) }
             loadAuthenticationState()
             if (deployment.isNotBlank())
@@ -372,25 +570,91 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     private fun startForegroundPolling(immediately: Boolean = true) {
         if (!foreground || foregroundPoll?.isActive == true) return
         foregroundPoll = viewModelScope.launch {
-            if (!immediately) delay(5000)
-            while (isActive) {
-                pollForegroundSession()
-                delay(5000)
+            var nextPoll = SystemClock.elapsedRealtime() + if (immediately) 0 else 3000
+            var retryAt = 0L
+            var failedUpgrades = 0
+            var socketOwner: NativeSession? = null
+            try {
+                while (isActive) {
+                    val now = SystemClock.elapsedRealtime()
+                    val owner = sessions.session?.takeIf {
+                        syncReady && features["authoritative_sync"] == true &&
+                            it.binding == sessionBinding() && it.userId == userId &&
+                            !passwordChanges.blocked(it.familyId) && !ownDeletions.blocked(it.familyId)
+                    }
+                    if (socketOwner !== owner) {
+                        stopLiveSync()
+                        socketOwner = owner
+                        retryAt = 0
+                        failedUpgrades = 0
+                    }
+                    if (liveSync?.ended == true) {
+                        stopLiveSync()
+                        nextPoll = minOf(nextPoll, now)
+                        val cap = minOf(30_000L, 1000L shl failedUpgrades.coerceAtMost(5))
+                        retryAt = now + Random.nextLong(500L, cap + 1)
+                        failedUpgrades++
+                    }
+                    if (owner != null && liveSync == null && now >= retryAt) {
+                        liveSync = runCatching {
+                            val socket = LiveSync(owner.binding.origin, caBytes?.copyOf())
+                            try {
+                                socket.open(owner.token)
+                                socket
+                            } catch (error: Exception) {
+                                socket.close()
+                                throw error
+                            }
+                        }.getOrNull()
+                        if (liveSync == null) retryAt = now + 30_000
+                    }
+                    if (now >= nextPoll) {
+                        val ran = pollForegroundSession()
+                        val interval = when {
+                            !ran && busy -> 500L
+                            liveSync?.connected == true -> 30_000L
+                            else -> 3000L
+                        }
+                        nextPoll = SystemClock.elapsedRealtime() + interval
+                    }
+                    val wait = (nextPoll - SystemClock.elapsedRealtime()).coerceIn(1L, 1000L)
+                    val live = liveSync
+                    if (live == null) {
+                        delay(wait)
+                    } else if (live.awaitWake(wait) && live === liveSync && sessions.session === owner) {
+                        failedUpgrades = 0
+                        nextPoll = 0
+                    }
+                }
+            } finally {
+                if (foregroundPoll === coroutineContext[Job]) stopLiveSync()
             }
         }
+    }
+
+    private fun stopLiveSync() {
+        liveSync?.close()
+        liveSync = null
     }
 
     private suspend fun pollForegroundSession() = foregroundPull.withLock {
         val family = sessions.session?.familyId.orEmpty()
         if (!foreground || busy || polling || migrationsVisible || token.isBlank() ||
             passwordChanges.blocked(family) || ownDeletions.blocked(family)
-        ) return@withLock
+        ) return@withLock false
 
         polling = true
         val stamp = generation
         try {
             reload()
-            if (stamp == generation && foreground) offline = false
+            if (stamp == generation && foreground) {
+                if (connectionFailure) {
+                    error = ""
+                    errorCode = ""
+                }
+                offline = false
+                connectionFailure = false
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -398,9 +662,14 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         } finally {
             polling = false
         }
+        true
     }
 
     private fun clearIdentity(forgetSession: Boolean = true) {
+        chatVoiceDurations.clear()
+        chatAlbumUploads.display(null)
+        stopLiveSync()
+        avatarUpload?.cancel()
         resetPresence()
         receiptAutomatic.stop();receiptAutoEnabled=false;receiptAutoIdentity=null
         voiceUploadWork?.cancel()
@@ -434,6 +703,12 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         peopleQuery = ""
         notifySince = System.currentTimeMillis()
         generation++
+        contactGroupDirectory = null
+        contactGroupRead++
+        addAccountProfile = null
+        clearAuthenticationFeedback()
+        info = ""
+        recoveryCodes = emptyList()
         token = ""
         userId = ""
         username = ""
@@ -456,7 +731,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         profiles.clear()
         relationships.clear()
         features.clear()
-        avatarPending = false
+        pendingAvatar = null
         pendingReport = null
     }
 
@@ -478,6 +753,26 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         val view = selfState.views[it.id]
         (showArchived || view?.opt("archived") != true) && (showHidden || view?.opt("hidden") != true)
     }.sortedWith(compareBy<Conversation> { selfState.views[it.id]?.takeUnless { v -> v.isNull("pinnedRank") }?.optInt("pinnedRank") ?: Int.MAX_VALUE }.thenBy { it.title })
+
+    internal fun unreadCount(conversation: String): Int {
+        val read = selfState.reads[conversation]
+        return if (selfState.enabled && read?.opt("countStatus") == "exact_current_source")
+            read.optString("unreadCount").toLongOrNull()?.coerceIn(0, Int.MAX_VALUE.toLong())?.toInt() ?: 0
+        else unread[conversation] ?: 0
+    }
+
+    internal fun messageTabCounts(): Map<String, Int> = conversations.asSequence()
+        .filter { it.kind != "self" && !it.readOnly && selfState.views[it.id]?.opt("hidden") != true }
+        .associate { it.id to unreadCount(it.id) }
+
+    internal fun tabUnreadAfterDismissal() = liveDb.messages().tabUnreadAfterDismissal(namespace, userId)
+
+    internal fun dismissMessageTabUnread() {
+        val ns = namespace
+        val user = userId
+        val counts = messageTabCounts().filterValues { it > 0 }
+        viewModelScope.launch { liveDb.messages().dismissMessageTabUnread(ns, counts, user) }
+    }
 
     fun unreadDescription(conversation: String): String {
         val read = selfState.reads[conversation]
@@ -566,7 +861,9 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         }
     }.getOrDefault(emptyList())
 
-    fun connect(address: String, expected: String, ca: ByteArray?, confirmed: () -> Unit) = job {
+    fun connect(address: String, expected: String, ca: ByteArray?, fromAuthentication: Boolean = false,
+        confirmed: () -> Unit) = job(onFailure = if (fromAuthentication) ::showAuthenticationFailure else ::showFailure) {
+        if (fromAuthentication) clearAuthenticationFeedback()
         val base = DeploymentAddressImport.connectionDraft(address)
         val result = Api(base, ca = ca).request("/bootstrap")
         val identity = result.getString("deploymentId")
@@ -596,12 +893,16 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             )
             .apply()
         loadAuthenticationState()
-        info = Strings.text(language, "verified")
+        if (fromAuthentication) authenticationNotice = Strings.text(language, "verified")
+        else info = Strings.text(language, "verified")
         confirmed()
     }
 
-    private fun publishSession(session: NativeSession) {
+    private fun publishSession(session: NativeSession, coordinator: SessionCoordinator = sessions) {
+        if (coordinator !== sessions) sessions.forgetMemory()
         clearIdentity(forgetSession = false)
+        sessions = coordinator
+        profile = session.binding.profile
         nativeDevice = session.deviceId
         nativeSource = session.sourceContextId
         token = session.token
@@ -610,6 +911,33 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         verificationRequired = false
         pendingAuthentication = null
         linkedAuthenticationRequired = false
+        rememberAccount()
+    }
+
+    private fun publishLegacy(binding: SessionBinding, credential: String, user: JSONObject) {
+        clearIdentity()
+        profile = binding.profile
+        token = credential
+        userId = user.getString("id")
+        username = user.getString("username")
+        loadAuthenticationState()
+        rememberAccount()
+    }
+
+    private fun validateNativeContext(context: JSONObject, active: NativeSession) {
+        require(context.getString("restoreEpoch") == active.binding.epoch &&
+            context.getString("familyId") == active.familyId &&
+            context.getString("deviceId") == active.deviceId &&
+            context.getString("sourceContextId") == active.sourceContextId &&
+            context.getString("refreshGeneration") == active.refreshGeneration &&
+            context.getJSONObject("user").getString("id") == active.userId)
+    }
+
+    private fun applySecurityRows(passwordRows: List<OwnPasswordIntent>, deletionRows: List<OwnDeletionIntent>) {
+        passwordChanges.rows.clear()
+        passwordChanges.rows.addAll(passwordRows)
+        ownDeletions.rows.clear()
+        ownDeletions.rows.addAll(deletionRows)
     }
 
     private suspend fun restoreSession() {
@@ -655,12 +983,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             requireCurrent(stamp)
             val active = sessions.capture()?.let { sessions.requireCurrent(it) }
                 ?: error("SESSION_NOT_ACTIVE")
-            require(context.getString("restoreEpoch") == active.binding.epoch &&
-                context.getString("familyId") == active.familyId &&
-                context.getString("deviceId") == active.deviceId &&
-                context.getString("sourceContextId") == active.sourceContextId &&
-                context.getString("refreshGeneration") == active.refreshGeneration &&
-                context.getJSONObject("user").getString("id") == active.userId)
+            validateNativeContext(context, active)
             publishSession(active)
         } else {
             val saved = vault.loadLegacy(profile) ?: return
@@ -668,11 +991,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             val context = transport.request("/auth/context")
             requireCurrent(stamp)
             require(context.getString("restoreEpoch") == restoreEpoch)
-            val user = context.getJSONObject("user")
-            clearIdentity()
-            token = saved
-            userId = user.getString("id")
-            username = user.getString("username")
+            publishLegacy(binding, saved, context.getJSONObject("user"))
         }
         me = person(api().request("/me"))
         reload()
@@ -681,37 +1000,58 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     fun authenticate(
         mode: String, name: String, password: String, code: String = "", otp: String = "",
         replaceUnknown: Boolean = false,
-    ) = job {
+    ) = job(onFailure = ::showAuthenticationFailure) {
+        clearAuthenticationFeedback()
         require(deployment.isNotBlank()) { "VERIFY_SERVER_FIRST" }
         require(name.matches(Regex("[A-Za-z0-9_]{3,32}"))) { "INVALID_USERNAME" }
+        val source = addAccountProfile?.let { addAccountKey() }
+        if (source != null && mode != "recover") {
+            require(!username.equals(name, ignoreCase = true)) { "CURRENT_ACCOUNT" }
+        }
         verifyEpoch()
         val stamp = generation
-        val binding = sessionBinding()
         val tag = ownerTag()
+        val target = addAccountProfile?.let { staged ->
+            if (mode != "recover" && !linkedAuthenticationRequired) {
+                accountRecords.firstOrNull { account ->
+                    account.binding == sessionBinding().copy(profile = account.binding.profile) &&
+                        account.username.equals(name, ignoreCase = true)
+                }?.binding?.profile ?: staged
+            } else staged
+        } ?: profile
+        val binding = sessionBinding().copy(profile = target)
+        val coordinator = if (target == profile) sessions else newSessionCoordinator()
         val native = features["auth_refresh"] == true
-        if (!native) require(sessionMarkers.intent(profile) == null &&
-            sessionMarkers.unknownFamily(profile).isBlank() && vault.loadSession(binding) == null) {
+        if (!native) require(sessionMarkers.intent(target) == null &&
+            sessionMarkers.unknownFamily(target).isBlank() && vault.loadSession(binding) == null) {
             "AUTH_REFRESH_UNSUPPORTED"
         }
         val anonymous = makeApi(url, "", caBytes?.copyOf())
         if (mode == "recover") {
-            require(sessionMarkers.intent(profile) == null) { "AUTH_INTENT_PENDING" }
+            require(sessionMarkers.intent(target) == null) { "AUTH_INTENT_PENDING" }
             anonymous.request("/auth/recover", "POST", JSONObject().put("username", name)
                 .put("password", password).put("code", code)
                 .put("requestId", UUID.randomUUID().toString()).put("deviceName", "JobsIM Android"))
             requireCurrent(stamp)
-            info = Strings.text(language, "login")
+            authenticationNotice = Strings.text(language, "login")
             return@job
         }
         require(mode in listOf("login", "register", "reauthenticate"))
+        val targetPasswordRows = if (target == profile) null else passwordChanges.savedRows(target, url, deployment)
+        val targetDeletionRows = if (target == profile) null else ownDeletions.savedRows(target, url, deployment)
+        requireCurrent(stamp)
+        if (source != null) {
+            addAccountProfile = target
+            preferences.edit().putString(source, target).apply()
+        }
         var intent: InitialAuthIntent? = null
         if (native) {
-            val original = sessionMarkers.intent(profile)
-            val family = sessionMarkers.unknownFamily(profile)
+            val original = sessionMarkers.intent(target)
+            val family = sessionMarkers.unknownFamily(target)
             intent = when {
                 replaceUnknown -> {
                     require(original != null || family.isNotBlank()) { "AUTH_PREVIOUS_REQUIRED" }
-                    val chain = sessionMarkers.unresolvedRequestIds(profile)
+                    val chain = sessionMarkers.unresolvedRequestIds(target)
                     require(chain.size <= 1 || features["auth_retirement_chain"] == true) {
                         "AUTHENTICATION_CHAIN_VERIFICATION_REQUIRED"
                     }
@@ -727,10 +1067,10 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 family.isNotBlank() -> error("AUTH_VERIFICATION_REQUIRED")
                 else -> InitialAuthIntent(UUID.randomUUID().toString(), mode, name)
             }
-            sessions.prepareInitial(binding, intent, tag)
+            coordinator.prepareInitial(binding, intent, tag)
             loadAuthenticationState()
         } else {
-            val digest = Isolation.digest(mode + "\u0000" + name + "\u0000" + password + "\u0000" + otp)
+            val digest = Isolation.digest(target + "\u0000" + mode + "\u0000" + name + "\u0000" + password + "\u0000" + otp)
             if (authDigest != digest) { authDigest = digest; authRequestId = UUID.randomUUID().toString() }
         }
         val purpose = intent?.purpose ?: mode
@@ -747,30 +1087,34 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             anonymous.request("/auth/$purpose", "POST", payload)
         } catch (failure: ApiFailure) {
             requireCurrent(stamp)
-            if (native && failure.code == "DELIVERY_EXPIRED") sessionMarkers.expired(profile)
+            if (native && failure.code == "DELIVERY_EXPIRED") sessionMarkers.expired(target)
             loadAuthenticationState()
             throw failure
         }
         requireCurrent(stamp)
         if (native) {
             val delivered = NativeSession.delivery(result, binding)
-            val committed = sessions.commitInitial(delivered, requestId, tag)
-            publishSession(committed)
+            val committed = coordinator.commitInitial(delivered, requestId, tag)
+            publishSession(committed, coordinator)
         } else {
             require(result.optString("restoreEpoch", restoreEpoch) == restoreEpoch)
             val saved = result.getString("token")
-            sessions.commitLegacy(binding, saved, tag)
+            coordinator.commitLegacy(binding, saved, tag)
             requireCurrent(stamp)
-            val user = result.getJSONObject("user")
-            clearIdentity()
-            token = saved
-            userId = user.getString("id")
-            username = user.getString("username")
+            publishLegacy(binding, saved, result.getJSONObject("user"))
         }
+        if (targetPasswordRows != null && targetDeletionRows != null) {
+            applySecurityRows(targetPasswordRows, targetDeletionRows)
+        }
+        if (source != null) preferences.edit().remove(source).apply()
         authDigest = ""
         authRequestId = ""
-        me = person(api().request("/me"))
-        reload()
+        try {
+            me = person(api().request("/me"))
+            reload()
+        } catch (error: Exception) {
+            showFailure(error)
+        }
     }
 
 
@@ -847,8 +1191,9 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         val oldSelection = selected
         if (oldSelection != null) {
             val listed = next.find { it.id == oldSelection.id }
-            if (listed != null) selected = listed
-            else {
+            if (listed != null) {
+                completeComposerMetadata(listed, transport, stamp)
+            } else {
                 try {
                     val current =
                         conversation(
@@ -873,7 +1218,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         val avatar = liveDb.messages().operation(ns, "avatar")
         val report = liveDb.messages().operation(ns, "report")
         requireCurrent(stamp)
-        avatarPending = avatar != null
+        pendingAvatar = avatar
         pendingReport = report
         refreshContacts(transport, stamp)
         profiles.clear()
@@ -1005,9 +1350,9 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         drainGlobalCleanup()
         if (!current()) throw CancellationException("SYNC_CONTEXT_CHANGED")
         val chosen = next.firstOrNull { it.id == oldSelection }
-        if (oldSelection != null && chosen == null) closeConversation()
-        if (chosen != null) {
-            selected = chosen
+        if (oldSelection != null && selected?.id == oldSelection && chosen == null) closeConversation()
+        if (chosen != null && selected?.id == oldSelection) {
+            completeComposerMetadata(chosen, api(), stamp)
             refreshForwardProjections(chosen, stamp)
             refreshVisible(chosen, ns, stamp)
         }
@@ -1019,7 +1364,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         val avatarOperation = liveDb.messages().operation(ns, "avatar")
         val reportOperation = liveDb.messages().operation(ns, "report")
         if (!current()) throw CancellationException("SYNC_CONTEXT_CHANGED")
-        avatarPending = avatarOperation != null
+        pendingAvatar = avatarOperation
         pendingReport = reportOperation
     }
 
@@ -1031,27 +1376,26 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         contacts.clear()
         contacts.addAll((0 until users.length()).map { person(users.getJSONObject(it)) })
         requests.clear()
-        for (i in 0 until inbox.length()) {
-            val r = inbox.getJSONObject(i)
-            if (r.optString("state") == "pending" && r.optString("recipientId") == userId) {
-                val who = r.optJSONObject("requester")
-                requests.add(
-                    ContactRequest(
-                        r.getString("id"),
-                        r.getString("requesterId"),
-                        who?.optString("displayName")?.ifBlank { who.optString("username") }
-                            ?: Strings.text(language, "unavailable"),
-                        who?.optString("username").orEmpty(),
-                    )
-                )
-            }
-        }
+        requests.addAll(pendingContactRequests(inbox).map { (_, request) -> request })
         if (peopleQuery.isBlank()) {
             people.clear()
             people.addAll(contacts)
         }
         startPresencePolling()
     }
+
+    private fun pendingContactRequests(inbox: JSONArray): List<Pair<JSONObject, ContactRequest>> =
+        (0 until inbox.length()).mapNotNull { index ->
+            val record = inbox.optJSONObject(index) ?: return@mapNotNull null
+            if (record.optString("state") != "pending" || record.optString("recipientId") != userId) {
+                return@mapNotNull null
+            }
+            val who = record.optJSONObject("requester")
+            val username = who?.optString("username").orEmpty()
+            val name = who?.optString("displayName").orEmpty().ifBlank { username }
+                .ifBlank { Strings.text(language, "unavailable") }
+            record to ContactRequest(record.getString("id"), record.getString("requesterId"), name, username)
+        }
 
     private suspend fun syncConversation(conversation: Conversation, transport: Api, stamp: Int) =
         synchronization.withLock {
@@ -1113,6 +1457,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     }
 
     fun closeConversation() {
+        chatAlbumUploads.display(null)
         voiceUploadWork?.cancel()
         clearForwardApprovals()
         announcement.reset()
@@ -1131,11 +1476,13 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         if (foreground == value) return
         foreground = value
         if (!value) {
+            chatAlbumUploads.interrupt()
             val owner = presenceIdentity()
             resetPresence()
             if (owner != null) viewModelScope.launch { updatePresence(owner, false) }
             foregroundPoll?.cancel()
             foregroundPoll = null
+            stopLiveSync()
             receiptAutomatic.stop()
             voiceUploadWork?.cancel()
         }
@@ -1474,6 +1821,20 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         }
     }
 
+    private suspend fun completeComposerMetadata(summary: Conversation, transport: Api, stamp: Int) {
+        if (selected?.id != summary.id) return
+        selected = summary
+        if (summary.readOnly || summary.sendAdmission.isNotBlank() || features["send_admission"] != true) return
+        // A list projection can omit the grant. Only the current conversation endpoint may supply it.
+        val detail = conversation(transport.request("/conversations/" + summary.id), summary.title)
+        requireCurrent(stamp)
+        if (detail.id == summary.id && selected == summary) {
+            selected = detail
+            val index = conversations.indexOfFirst { it.id == detail.id }
+            if (index >= 0) conversations[index] = detail
+        }
+    }
+
     private suspend fun loadMessages(conversation: Conversation, loadDraft: Boolean = false) {
         val ns = namespace
         val stamp = generation
@@ -1492,6 +1853,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         }
         if (requiresDurableSync() && !syncReady) throw SyncFailure("SYNC_NOT_READY")
         val transport = api()
+        if (loadDraft) completeComposerMetadata(conversation, transport, stamp)
         val peers =
             transport.request("/conversations/${conversation.id}/members").optJSONArray("items")
                 ?: JSONArray()
@@ -1548,17 +1910,37 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         updateDraft(draft)
     }
 
-    fun send(text: String, type: String = "text", attachment: String = ""): Job {
-        val revision = draftRevision
-        val mentionIds = draftMentionIds.toList()
-        val mentionAll = draftMentionAll
+    fun send(
+        text: String,
+        type: String = "text",
+        attachment: String = "",
+        usesDraft: Boolean = true,
+        expectedConversationId: String? = null,
+    ): Job {
+        val revision = if (usesDraft) draftRevision else -1
+        val mentionIds = if (usesDraft) draftMentionIds.toList() else emptyList()
+        val mentionAll = usesDraft && draftMentionAll
         return job {
             val stamp = generation
             val conversation = selected ?: return@job
+            if (expectedConversationId != null && conversation.id != expectedConversationId) return@job
             require(!conversation.readOnly) { "READ_ONLY" }
             require(conversation.sendAdmission.isNotBlank()) { "SEND_ADMISSION_CHANGED" }
-            require(text.isNotBlank() || attachment.isNotBlank())
-            verifyEpoch()
+            require(canSendChatText(text) || attachment.isNotBlank())
+            val now = Instant.now()
+            val session = sessions.session
+            require(session == null || !passwordChanges.blocked(session.familyId) &&
+                !ownDeletions.blocked(session.familyId)) { "SEND_ADMISSION_CHANGED" }
+            val cachedAdmission = session != null && syncIdentity() != null && syncReady &&
+                session.binding == sessionBinding() &&
+                now.isBefore(Instant.parse(session.idleExpiresAt)) &&
+                now.isBefore(Instant.parse(session.absoluteExpiresAt)) &&
+                !passwordChanges.blocked(session.familyId) && !ownDeletions.blocked(session.familyId) &&
+                features["send_admission"] == true && syncStore.projectionGuard(namespace)?.ready == true
+            if (!cachedAdmission) verifyEpoch()
+            requireCurrent(stamp)
+            require(selected == conversation && features["send_admission"] == true) { "SEND_ADMISSION_CHANGED" }
+            require(features["authoritative_sync"] != true || cachedAdmission) { "SYNC_NOT_READY" }
             require(
                 !mentionAll ||
                     (features["role_admission"] == true && conversation.roleGeneration.isNotBlank())
@@ -1578,7 +1960,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                     type,
                     text,
                     attachment,
-                    reply?.id ?: "",
+                    if (usesDraft) reply?.id.orEmpty() else "",
                     "pending",
                     restoreEpoch = restoreEpoch,
                     membershipGeneration = conversation.membershipGeneration,
@@ -1588,20 +1970,20 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 )
             liveDb.messages().enqueue(row, revision)
             requireCurrent(stamp)
-            if (draftRevision == revision) {
+            if (usesDraft && draftRevision == revision) {
                 draft = ""
                 draftMentionIds = emptyList()
                 draftMentionAll = false
             }
-            reply = null
+            if (usesDraft) reply = null
             refreshVisible(conversation, ns, stamp)
-            submit(row)
+            submit(row, checkOriginal = false)
         }
     }
 
-    private suspend fun submit(row: MessageRow, explicitForwardCreate: Boolean = false) {
+    private suspend fun submit(row: MessageRow, checkOriginal: Boolean = true) {
         if (row.type == "forward") {
-            submitForward(row, explicitForwardCreate)
+            submitForward(row, explicitCreate = false)
             return
         }
         require(Isolation.mayTransmit(row, namespace, false, restoreEpoch))
@@ -1612,22 +1994,22 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         require(persisted == row && persisted.state == "pending") { "OUTBOX_FROZEN_OR_CHANGED" }
         verifyEpoch()
         requireCurrent(stamp)
-        require(features["send_admission"] == true) { "SEND_ADMISSION_UNSUPPORTED" }
         if (row.type == "audio") stableVoiceUploadOwner()?.let {
             voiceUploadQueue.assertMessageWritable(it, row.conversationId, row.clientMsgId)
         }
         requireCurrent(stamp)
         val result =
             try {
-                api()
-                    .request(
-                        "/conversations/${row.conversationId}/" +
-                            if (row.mentionAll && features["role_admission"] != true)
-                                "message-results"
-                            else "messages",
-                        "POST",
-                        originalMessageBody(row),
-                    )
+                val unavailable = features["send_admission"] != true ||
+                    (row.mentionAll && features["role_admission"] != true)
+                val existing = if (checkOriginal || unavailable) lookupOriginal(row) else null
+                requireCurrent(stamp)
+                require(liveDb.messages().one(ns, row.id) == row) { "OUTBOX_FROZEN_OR_CHANGED" }
+                requireCurrent(stamp)
+                existing ?: run {
+                    if (unavailable) throw ApiFailure(409, "SEND_ADMISSION_CHANGED")
+                    api().request("/conversations/${row.conversationId}/messages", "POST", originalMessageBody(row))
+                }
             } catch (e: ApiFailure) {
                 requireCurrent(stamp)
                 val hasMentions = row.mentionAll || JSONArray(row.mentionedUserIds).length() > 0
@@ -1642,9 +2024,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                                 "FEATURE_DISABLED",
                             )
                 if (
-                    e.code in listOf("SEND_ADMISSION_CHANGED", "QUALIFICATION_CHANGED") ||
-                        mentionRejected ||
-                        (row.mentionAll && features["role_admission"] != true && e.status == 404)
+                    e.code in listOf("SEND_ADMISSION_CHANGED", "QUALIFICATION_CHANGED", "NOT_A_MEMBER", "HISTORY_NOT_ALLOWED") ||
+                        mentionRejected
                 ) {
                     liveDb.messages().freeze(ns, row.id)
                     selected?.let { refreshVisible(it, ns, stamp) }
@@ -1652,6 +2033,36 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 throw e
             }
         requireCurrent(stamp)
+        installOriginalResult(row, result, stamp)
+    }
+
+    private suspend fun lookupOriginal(row: MessageRow): JSONObject? =
+        try {
+            api().request("/conversations/${row.conversationId}/message-results", "POST", originalMessageBody(row))
+        } catch (error: ApiFailure) {
+            if (error.status != 404 || error.code != "MESSAGE_RESULT_NOT_FOUND") throw error
+            null
+        }
+
+    fun reconcileMessage(row: MessageRow) = job {
+        val stamp = generation
+        require(row.type != "forward" && row.namespace == namespace && row.restoreEpoch == restoreEpoch &&
+            row.senderId == userId && row.state in setOf("pending", "frozen"))
+        verifyEpoch()
+        requireCurrent(stamp)
+        require(liveDb.messages().one(namespace, row.id) == row) { "OUTBOX_FROZEN_OR_CHANGED" }
+        requireCurrent(stamp)
+        val result = lookupOriginal(row)
+        requireCurrent(stamp)
+        if (result == null) info = Strings.text(language, if (row.state == "pending") "forwardUnknown" else "cloudUnavailable")
+        else {
+            installOriginalResult(row, result, stamp)
+            info = Strings.text(language, "saved")
+        }
+    }
+
+    private suspend fun installOriginalResult(row: MessageRow, result: JSONObject, stamp: Int) {
+        val ns = namespace
         val committed = result.optJSONObject("message") ?: result
         SyncProtocol.requireCommittedMessage(committed, row.clientMsgId, row.conversationId, userId)
         val accepted = message(committed, ns, restoreEpoch)
@@ -1948,33 +2359,207 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         people.addAll((0 until array.length()).map { person(array.getJSONObject(it)) })
     }
 
-    fun addContact(id: String, profileCode: String? = null) = job {
+    fun addContact(
+        id: String,
+        profileCode: String? = null,
+        verificationText: String = "",
+        media: List<com.jobs.mediagrid.JobsMediaItem> = emptyList(),
+        retryQueued: Boolean = false,
+        onSent: () -> Unit = {},
+    ) = job(onFailure = ::showContactSubmissionFailure) {
+        val stamp = generation
         val ns = namespace
+        val text = verificationText.trim()
+        check(text.codePointCount(0, text.length) <= 500 && '\u0000' !in text)
+        check(media.size <= com.jobs.mediagrid.JobsMediaGrid.LIMIT)
         val purpose = "contact-" + id
-        val op =
-            liveDb.messages().operation(ns, purpose)
-                ?: LocalOperation(
-                        ns + "|" + purpose,
-                        ns,
-                        purpose,
-                        UUID.randomUUID().toString(),
-                        JSONObject().put("userId", id).toString(),
-                        restoreEpoch = restoreEpoch,
-                    )
-                    .also { liveDb.messages().putOperation(it) }
-        api()
-            .request(
+        val queued = liveDb.messages().operation(ns, purpose)?.takeIf { it.restoreEpoch == restoreEpoch }
+        if (retryQueued && queued == null) return@job
+        check(retryQueued || queued == null) { "CONTACT_DRAFT_PENDING" }
+        val op = queued ?: run {
+            val payload = JSONObject().put("userId", id)
+            if (profileCode != null) payload.put("profileCode", profileCode)
+            if (text.isNotBlank()) payload.put("verificationText", text)
+            if (media.isNotEmpty()) {
+                val attachments = JSONArray()
+                for (item in media) {
+                    attachments.put(uploadContactVerification(item, stamp))
+                }
+                payload.put("verificationAttachmentIds", attachments)
+            }
+            requireCurrent(stamp)
+            LocalOperation(
+                ns + "|" + purpose,
+                ns,
+                purpose,
+                UUID.randomUUID().toString(),
+                payload.toString(),
+                restoreEpoch = restoreEpoch,
+            ).also { liveDb.messages().putOperation(it) }
+        }
+        requireCurrent(stamp)
+        try {
+            val receipt = api().request(
                 "/contacts/requests",
                 "POST",
                 JSONObject(op.payload).put("requestId", op.requestId).apply {
-                    profileCode?.let { put("profileCode", it) }
+                    remove("_localDraft")
                 },
             )
+            requireCurrent(stamp)
+            if (receipt.optString("state") == "accepted") {
+                throw ApiFailure(409, "CONTACT_ALREADY_FRIEND")
+            }
+            check(receipt.optString("state") == "pending" &&
+                runCatching { UUID.fromString(receipt.optString("id")) }.isSuccess) {
+                "CONTACT_REQUEST_RESPONSE_INVALID"
+            }
+        } catch (failure: ApiFailure) {
+            requireCurrent(stamp)
+            if (failure.status in setOf(400, 403, 404, 409, 410)) {
+                liveDb.messages().clearOperation(ns, purpose, op.requestId)
+            }
+            throw failure
+        }
+        requireCurrent(stamp)
         liveDb.messages().clearOperation(ns, purpose, op.requestId)
         info = Strings.text(language, "requestSent")
+        onSent()
     }
 
-    fun resolveRequest(id: String, accept: Boolean) = job {
+    internal suspend fun hasQueuedContactRequest(user: String): Boolean {
+        val ns = namespace
+        val epoch = restoreEpoch
+        val queued = liveDb.messages().operation(ns, "contact-" + user)
+        return ns == namespace && epoch == restoreEpoch && queued?.restoreEpoch == epoch
+    }
+
+    private fun showContactSubmissionFailure(failure: Exception) {
+        showFailure(failure)
+        if (failure is CancellationException || failure is SessionVerificationRequired) return
+        val label = when (errorCode) {
+            "CONTACT_REQUEST_PENDING" -> "contactRecipientPending"
+            "CONTACT_ALREADY_FRIEND" -> "contactAlreadyFriends"
+            "CONTACT_RATE_LIMITED", "RATE_LIMITED" -> "contactRateLimit"
+            "IDEMPOTENCY_CONFLICT", "CONTACT_VERIFICATION_ALREADY_USED", "REQUEST_STALE" -> "contactRequestConflict"
+            else -> if (failure is java.io.IOException) "contactRequestNetwork" else return
+        }
+        error = Strings.text(language, label)
+    }
+
+    private suspend fun uploadContactVerification(item: com.jobs.mediagrid.JobsMediaItem, stamp: Int): String {
+        val source = checkNotNull(item.source)
+        val owner = checkNotNull(sessions.session)
+        val context = getApplication<Application>()
+        val (name, mime, bytes) = readAsset(context, source, (if (item.video) 64 else 20) * 1024 * 1024)
+        val objectId = try {
+            requireCurrent(stamp)
+            check(sessions.session?.familyId == owner.familyId)
+            check(if (item.video) mime.startsWith("video/") else mime.startsWith("image/"))
+            val sha = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            val response = api().upload(name, mime, bytes, "/media/contact-verification", mapOf(
+                "requestId" to item.id, "userId" to owner.userId, "deviceId" to owner.deviceId,
+                "familyId" to owner.familyId, "restoreEpoch" to restoreEpoch, "name" to name,
+                "size" to bytes.size.toString(), "sha256" to sha,
+            ))
+            requireCurrent(stamp)
+            check(sessions.session?.familyId == owner.familyId)
+            check(response.optString("protocol") == "stable-upload-v1" &&
+                response.optString("uploadState") == "committed" && response.optString("requestId") == item.id &&
+                response.optString("size") == bytes.size.toString() && response.optString("sha256").equals(sha, ignoreCase = true))
+            UUID.fromString(response.getString("id")).toString()
+        } finally {
+            bytes.fill(0)
+        }
+        if (item.video) publishContactPoster(context, source, objectId, stamp)
+        return objectId
+    }
+
+    private suspend fun publishContactPoster(context: Context, uri: Uri, objectId: String, stamp: Int) {
+        val jpeg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, uri)
+                val width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
+                    ?: return@withContext null
+                val height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
+                    ?: return@withContext null
+                val ratio = minOf(1f, 360f / maxOf(width, height))
+                val bitmap = if (android.os.Build.VERSION.SDK_INT >= 27) retriever.getScaledFrameAtTime(
+                    0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                    (width * ratio).toInt().coerceAtLeast(1), (height * ratio).toInt().coerceAtLeast(1),
+                ) else null
+                bitmap ?: return@withContext null
+                try {
+                    val output = java.io.ByteArrayOutputStream()
+                    if (!bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 77, output) ||
+                        output.size() > 128 * 1024) null
+                    else android.util.Base64.encodeToString(output.toByteArray(), android.util.Base64.NO_WRAP)
+                } finally {
+                    bitmap.recycle()
+                }
+            } catch (_: RuntimeException) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
+        } ?: return
+        requireCurrent(stamp)
+        try {
+            api().request("/media/contact-verification/$objectId/poster", "PUT", JSONObject().put("jpeg", jpeg))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The attachment remains valid when the optional poster is unavailable.
+        }
+        requireCurrent(stamp)
+    }
+
+    internal suspend fun incomingContactInbox(): List<ContactInboxEntry> {
+        val stamp = generation
+        val ns = namespace
+        val result = sessionTransport().request("/contacts").optJSONArray("requests") ?: JSONArray()
+        requireCurrent(stamp)
+        if (namespace != ns) throw CancellationException("CONTEXT_CHANGED")
+        val incoming = pendingContactRequests(result)
+        requests.clear()
+        requests.addAll(incoming.map { it.second })
+        return incoming.map { (record, request) ->
+            ContactInboxEntry(request, contactVerification(record))
+        }
+    }
+
+    internal suspend fun contactVerificationFile(requestId: String, attachment: ContactAttachment, thumbnail: Boolean): File? {
+        val stamp = generation
+        check(UUID.fromString(attachment.id).toString() == attachment.id)
+        if (requests.none { it.id == requestId }) return null
+        val poster = thumbnail && attachment.video
+        val path = "/media/contact-verification/" + attachment.id + if (poster) "/poster" else ""
+        val limit = if (poster) 128 * 1024 else (if (attachment.video) 64 else 20) * 1024 * 1024
+        val bytes = api().download(path, limit).first
+        var destination: File? = null
+        try {
+            requireCurrent(stamp)
+            if (requests.none { it.id == requestId }) return null
+            val cache = getApplication<Application>().cacheDir
+            val suffix = if (poster) ".jpg" else android.webkit.MimeTypeMap.getSingleton()
+                .getExtensionFromMimeType(attachment.contentType)?.let { ".$it" } ?: ".media"
+            return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                File.createTempFile("contact-verification-", suffix, cache).also {
+                    destination = it
+                    it.writeBytes(bytes)
+                }
+            }.also { requireCurrent(stamp) }
+        } catch (error: Throwable) {
+            destination?.delete()
+            throw error
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    fun resolveRequest(id: String, accept: Boolean, onResolved: () -> Unit = {}) = job {
         val stamp = generation
         api()
             .request(
@@ -1983,7 +2568,12 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 JSONObject(),
             )
         requireCurrent(stamp)
-        refreshContacts()
+        requests.removeAll { it.id == id }
+        try {
+            refreshContacts()
+        } finally {
+            if (generation == stamp) onResolved()
+        }
     }
 
     fun relationship(id: String, action: String) = job {
@@ -2039,6 +2629,41 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         refreshRelationship(id, generation)
     }
 
+    fun refreshContactGroups() = viewModelScope.launch {
+        val stamp = generation
+        val ns = namespace
+        val read = ++contactGroupRead
+        if (userId.isBlank()) return@launch
+        try {
+            val current = mutableListOf<Conversation>()
+            val transport = api()
+            var cursor = ""
+            do {
+                val page = transport.request("/conversations/groups?limit=100&after=$cursor")
+                requireCurrent(stamp)
+                if (namespace != ns || read != contactGroupRead) return@launch
+                val items = page.getJSONArray("items")
+                for (index in 0 until items.length()) {
+                    val value = items.getJSONObject(index)
+                    require(value.optString("kind") == "group")
+                    SyncWire.id(value.getString("id"))
+                    current.add(conversation(value, Strings.text(language, "group")))
+                }
+                val next = page.getString("nextCursor")
+                if (next.isNotEmpty()) {
+                    SyncWire.id(next)
+                    require(next > cursor)
+                }
+                cursor = next
+            } while (cursor.isNotEmpty())
+            contactGroupDirectory = current
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep the current authorized projection when the separate directory read is unavailable.
+        }
+    }
+
     fun create(title: String, members: List<String>, group: Boolean) = job {
         val stamp = generation
         val result =
@@ -2054,15 +2679,22 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                     )
         requireCurrent(stamp)
         val id = result.getString("id")
-        val conversation =
-            Conversation(
-                id,
-                result.optString("title", title),
-                if (group) "group" else "direct",
-                result.optString("ownerId"),
-            )
-        reload()
-        selectConversation(conversations.find { it.id == id } ?: conversation)
+        val confirmed = conversation(result, title)
+        if (!group) {
+            reload()
+            selectConversation(conversations.find { it.id == id } ?: confirmed)
+            loadMessages(selected!!, loadDraft = true)
+            return@job
+        }
+        require(confirmed.kind == "group" && confirmed.ownerId == userId && confirmed.sendAdmission.isNotBlank())
+        try {
+            reload()
+        } finally {
+            requireCurrent(stamp)
+            contactGroupRead++
+            contactGroupDirectory = listOf(confirmed) + contactGroups.filterNot { it.id == id }
+            selectConversation(conversations.find { it.id == id } ?: confirmed)
+        }
         loadMessages(selected!!, loadDraft = true)
     }
 
@@ -2196,6 +2828,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 check(mayResumeVoiceUpload(intent)) { "VOICE_QUEUE_ORIGINAL_CHAT_REQUIRED" }
                 voiceUploadQueue.assertNetworkAllowed(intent.requestId, intent.source.owner)
             }
+            chatVoiceDurations.remember(outbound, intent.durationMillis)
             outbound
         },
         accept = { intent, accepted ->
@@ -2260,6 +2893,65 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         }
         voiceUploadWork = work
         return work
+    }
+
+    internal fun chatAlbumOwner(): ChatAlbumOwner? {
+        val conversation = selected ?: return null
+        val owner = stableVoiceUploadOwner() ?: return null
+        val context = ChatAlbumOwner(owner, conversation)
+        return context.takeIf(::mayUploadChatAlbum)
+    }
+
+    private fun mayUploadChatAlbum(owner: ChatAlbumOwner): Boolean {
+        val active = selected ?: return false
+        return foreground && stableVoiceUploadOwner() == owner.owner &&
+            active.id == owner.conversation.id && !active.readOnly &&
+            active.sendAdmission.isNotBlank() && active.sendAdmission == owner.conversation.sendAdmission &&
+            active.membershipGeneration == owner.conversation.membershipGeneration &&
+            features["media"] == true && features["send_admission"] == true &&
+            !passwordChanges.blocked(owner.owner.family) && !ownDeletions.blocked(owner.owner.family)
+    }
+
+    internal fun refreshChatAlbum() {
+        chatAlbumUploads.display(chatAlbumOwner())
+    }
+
+    internal fun selectAlbumVideo(uri: Uri, owner: ChatAlbumOwner) {
+        if (mayUploadChatAlbum(owner)) chatAlbumUploads.add(owner, uri)
+    }
+
+    internal fun toggleAlbumVideo(video: ChatAlbumVideo) = chatAlbumUploads.toggle(video)
+
+    private suspend fun enqueueChatAlbum(video: ChatAlbumVideo, owner: ChatAlbumOwner, attachment: String) {
+        val stamp = generation
+        val ns = owner.owner.namespace
+        val conversation = owner.conversation
+        check(mayUploadChatAlbum(owner))
+        val row = MessageRow(
+            "$ns|${video.id}", ns, conversation.id, video.id, video.id, owner.owner.user,
+            "video", video.name, attachment, "", "pending",
+            restoreEpoch = owner.owner.epoch,
+            membershipGeneration = conversation.membershipGeneration,
+            sendAdmission = conversation.sendAdmission,
+        )
+        liveDb.withTransaction {
+            check(mayUploadChatAlbum(owner))
+            val old = liveDb.messages().one(ns, row.id)
+            check(old == null || old.clientMsgId == row.clientMsgId &&
+                old.attachmentId == row.attachmentId && old.conversationId == row.conversationId)
+            if (old == null) liveDb.messages().enqueue(row)
+            check(mayUploadChatAlbum(owner))
+        }
+        refreshVisible(conversation, ns, stamp)
+        viewModelScope.launch {
+            try {
+                submit(row)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                showFailure(failure)
+            }
+        }
     }
 
     fun upload(context: Context, uri: Uri) = job {
@@ -2369,30 +3061,117 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 require(current.attachmentId.isNotBlank())
                 "/media/" + current.attachmentId
             }
-        val (bytes, mime) =
+        val dir = File(getApplication<Application>().cacheDir, "Attachments/" + Isolation.digest(ns)).apply { mkdirs() }
+        val file = File(dir, Isolation.digest(row.id) + ".bin")
+        val mime =
             try {
-                api().download(path)
+                if (current.type == "video") {
+                    api().downloadChatMedia(path, file, ChatMediaKind.Video)
+                } else {
+                    val (bytes, mime) = api().download(path)
+                    requireCurrent(stamp)
+                    file.outputStream().use { it.write(bytes) }
+                    mime
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 requireCurrent(stamp)
                 if (row.forwarded) clearDerivedForwards(listOf(current), stamp)
                 throw e
             }
-        requireCurrent(stamp)
-        val dir =
-            File(
-                    getApplication<Application>().cacheDir,
-                    "Attachments/" + Isolation.digest(namespace),
-                )
-                .apply { mkdirs() }
-        val file = File(dir, Isolation.digest(row.id) + ".bin")
-        file.outputStream().use { it.write(bytes) }
         val stored = liveDb.messages().one(ns, row.id)
         if (generation != stamp || namespace != ns || syncStore.projectionGuard(ns) != storageGuard || stored?.retracted == true) {
             file.delete()
             throw CancellationException("SYNC_LOCAL_RESTRICTION_CHANGED")
         }
         ready(file, mime)
+    }
+
+    internal suspend fun chatVoiceDuration(row: MessageRow): Long? {
+        val ns = namespace
+        val stamp = generation
+        if (row.namespace != ns || row.type !in setOf("audio", "voice") || row.forwarded ||
+            row.retracted || row.forwardUnavailable || row.contentUnavailable ||
+            selected?.id != row.conversationId || !runCatching { SyncWire.id(row.attachmentId) }.isSuccess
+        ) return null
+        val guard = syncStore.projectionGuard(ns)
+        if (guard?.ready == false) return null
+        suspend fun current(): Boolean {
+            val stored = liveDb.messages().one(ns, row.id) ?: return false
+            return namespace == ns && generation == stamp && selected?.id == row.conversationId &&
+                syncStore.projectionGuard(ns) == guard && stored.conversationId == row.conversationId &&
+                stored.attachmentId == row.attachmentId && !stored.retracted && !stored.contentUnavailable &&
+                !stored.forwardUnavailable && !stored.forwarded
+        }
+        if (!current()) return null
+        val duration = chatVoiceDurations.cached(row) ?: findRecordedVoiceDuration(row) ?:
+            if (row.state == "received") {
+                chatVoiceDurations.fromAttachment(api(), row, getApplication<Application>().cacheDir, ::current)
+            } else null
+        if (duration == null || !current()) return null
+        chatVoiceDurations.remember(row, duration)
+        return duration
+    }
+
+    private suspend fun findRecordedVoiceDuration(row: MessageRow): Long? {
+        val owner = stableVoiceUploadOwner() ?: return null
+        if (row.senderId != owner.user || !row.text.startsWith("voice-") || !row.text.endsWith(".m4a"))
+            return null
+        val id = row.text.removePrefix("voice-").removeSuffix(".m4a")
+        val intent = try {
+            voiceUploadQueue.get(SyncWire.id(id))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
+        return intent.durationMillis.takeIf {
+            !intent.frozen && intent.source.owner == owner && intent.clientMsgId == row.clientMsgId &&
+                intent.source.conversation == row.conversationId && intent.objectId == row.attachmentId
+        }
+    }
+
+    internal suspend fun chatVideoPoster(row: MessageRow): android.graphics.Bitmap? {
+        val ns = namespace
+        val stamp = generation
+        if (row.namespace != ns || row.type != "video" || row.forwarded || row.retracted ||
+            row.forwardUnavailable || row.contentUnavailable ||
+            !runCatching { SyncWire.id(row.attachmentId) }.isSuccess
+        ) return null
+        val guard = syncStore.projectionGuard(ns)
+        val path = "/media/" + row.attachmentId
+        val transport = api()
+        val local = chatAlbumOwner()?.takeIf {
+            row.conversationId == it.conversation.id && row.senderId == it.owner.user &&
+                runCatching { SyncWire.id(row.clientMsgId) }.isSuccess
+        }?.let { chatAlbumUploads.localPoster(it, row.clientMsgId) }
+        val poster = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            local?.takeIf { it.isFile }?.let {
+                android.graphics.BitmapFactory.decodeFile(it.path)?.let { bitmap -> return@withContext bitmap }
+            }
+            if (row.state != "received") return@withContext null
+            try {
+                val (bytes, mime) = transport.download("$path/poster", 512 * 1024)
+                if (mime.substringBefore(';') == "image/jpeg") {
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } else null
+            } catch (error: ApiFailure) {
+                if (error.status != 404) throw error
+                // Videos sent by earlier clients do not have an uploaded poster.
+                val file = File.createTempFile("chat-video-frame-", ".video", getApplication<Application>().cacheDir)
+                try {
+                    transport.downloadChatMedia(path, file, ChatMediaKind.Video)
+                    videoFirstFrame(file)
+                } finally {
+                    file.delete()
+                }
+            }
+        }
+        val stored = liveDb.messages().one(ns, row.id)
+        if (namespace != ns || generation != stamp || syncStore.projectionGuard(ns) != guard ||
+            guard?.ready == false || stored?.attachmentId != row.attachmentId || stored.retracted || stored.contentUnavailable
+        ) return null
+        return poster
     }
 
     suspend fun image(path: String): ByteArray? {
@@ -2446,77 +3225,165 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         show(person(result))
     }
 
+    internal fun cancelAvatarUpload(expected: Job) {
+        if (avatarUpload !== expected || !expected.isActive) return
+        explicitlyCancelledAvatar = expected
+        expected.cancel()
+    }
+
     fun publishAvatar(context: Context, uri: Uri? = null) = job {
         require(features["avatars"] == true)
+        val flight = currentCoroutineContext().job
         val ns = namespace
         val stamp = generation
-        var op = liveDb.messages().operation(ns, "avatar")
-        if (op == null) {
-            require(uri != null)
-            val (name, mime, bytes) = readAsset(context, uri, 2 * 1024 * 1024)
-            require(mime == "image/jpeg" || mime == "image/png") { "AVATAR_FORMAT" }
+        var source: File? = null
+        var requestId: String? = null
+        var recorded = false
+        var submitted = false
+        val transport = api()
+        try {
+            var op = liveDb.messages().operation(ns, "avatar")
             requireCurrent(stamp)
-            val requestId = UUID.randomUUID().toString()
-            val dir =
-                File(
-                        getApplication<Application>().noBackupFilesDir,
-                        "AvatarSources/" + Isolation.digest(ns),
-                    )
-                    .apply { mkdirs() }
-            val file = File(dir, requestId)
-            java.io.FileOutputStream(file).use {
-                it.write(bytes)
-                it.fd.sync()
+            if (op != null && JSONObject(op.payload).optBoolean("cancelRequested")) {
+                reconcileAvatarCancellation(op, transport, stamp)
+                return@job
             }
-            val payload =
-                JSONObject()
-                    .put("name", name)
+            submitted = op != null
+            avatarUpload = flight
+            if (op == null) {
+                requireNotNull(uri)
+                val id = UUID.randomUUID().toString()
+                val dir = File(context.noBackupFilesDir, "AvatarSources/" + Isolation.digest(ns))
+                val file = File(dir, id)
+                requestId = id
+                source = file
+                val mime = stageAvatarSource(context, uri, file)
+                requireCurrent(stamp)
+                val payload = JSONObject()
+                    .put("name", "avatar." + mime.substringAfter('/'))
                     .put("mime", mime)
                     .put("expectedVersion", me?.profileVersion ?: "1")
-            op =
-                LocalOperation(
-                    ns + "|avatar",
-                    ns,
-                    "avatar",
-                    requestId,
-                    payload.toString(),
-                    file.absolutePath,
-                    restoreEpoch,
-                )
-            liveDb.messages().putOperation(op)
-            avatarPending = true
-        }
-        require(op.restoreEpoch == restoreEpoch)
-        val payload = JSONObject(op.payload)
-        val source = File(op.filePath)
-        val result =
-            api()
-                .upload(
-                    payload.getString("name"),
-                    payload.getString("mime"),
-                    source.readBytes(),
-                    "/me/avatar",
-                    mapOf(
-                        "requestId" to op.requestId,
-                        "expectedVersion" to payload.getString("expectedVersion"),
-                    ),
-                )
-        requireCurrent(stamp)
-        if (result.optString("status") in listOf("applied", "cancelled", "superseded")) {
-            val user = api().request("/me")
+                op = LocalOperation("$ns|avatar", ns, "avatar", id, payload.toString(),
+                    file.absolutePath, restoreEpoch)
+                liveDb.messages().putOperation(op)
+            }
+            recorded = true
             requireCurrent(stamp)
-            me = person(user)
-            liveDb.messages().clearOperation(ns, "avatar", op.requestId)
-            avatarPending = false
-            source.delete()
-            info = Strings.text(language, "saved")
-        } else info = Strings.text(language, "pending")
+            pendingAvatar = op
+            require(op.restoreEpoch == restoreEpoch)
+            requestId = op.requestId
+            val file = File(op.filePath)
+            source = file
+            val payload = JSONObject(op.payload)
+            val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+            val result = try {
+                submitted = true
+                transport.upload(payload.getString("name"), payload.getString("mime"), bytes, "/me/avatar",
+                    mapOf("requestId" to op.requestId, "expectedVersion" to payload.getString("expectedVersion")))
+            } finally {
+                bytes.fill(0)
+            }
+            requireCurrent(stamp)
+            if (result.optString("status") in listOf("applied", "cancelled", "superseded")) {
+                val user = api().request("/me")
+                requireCurrent(stamp)
+                me = person(user)
+                liveDb.messages().clearOperation(ns, "avatar", op.requestId)
+                pendingAvatar = null
+                file.delete()
+                info = Strings.text(language, "saved")
+            } else info = Strings.text(language, "pending")
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            throw failure
+        } finally {
+            try {
+                if (flight === explicitlyCancelledAvatar) {
+                    val id = requestId
+                    withContext(NonCancellable) {
+                        val store = liveDb.messages()
+                        val original = if (id == null) null else store.operation(ns, "avatar")?.takeIf { it.requestId == id }
+                        if (submitted && original != null) {
+                            val cancellation = JSONObject(original.payload).put("cancelRequested", true).toString()
+                            store.markAvatarCancellation(ns, original.requestId, cancellation)
+                            source?.delete()
+                            if (stamp == generation) {
+                                pendingAvatar = original.copy(payload = cancellation)
+                                reconcileAvatarCancellation(original, transport, stamp)
+                            }
+                        } else {
+                            if (id != null) store.clearOperation(ns, "avatar", id)
+                            source?.delete()
+                            if (stamp == generation) pendingAvatar = null
+                        }
+                    }
+                } else if (!recorded && requestId != null) {
+                    // A Room insert may have committed just before coroutine cancellation.
+                    withContext(NonCancellable) {
+                        if (liveDb.messages().operation(ns, "avatar")?.requestId != requestId) source?.delete()
+                    }
+                }
+            } finally {
+                if (explicitlyCancelledAvatar === flight) explicitlyCancelledAvatar = null
+                if (avatarUpload === flight) avatarUpload = null
+            }
+        }
+    }
+
+    internal fun cancelPendingAvatar(id: String) = job {
+        val ns = namespace
+        val stamp = generation
+        val original = liveDb.messages().operation(ns, "avatar") ?: return@job
+        requireCurrent(stamp)
+        if (original.requestId != id || original.restoreEpoch != restoreEpoch) return@job
+        val cancellation = JSONObject(original.payload).put("cancelRequested", true).toString()
+        liveDb.messages().markAvatarCancellation(ns, id, cancellation)
+        requireCurrent(stamp)
+        pendingAvatar = original.copy(payload = cancellation)
+        reconcileAvatarCancellation(original, api(), stamp)
+    }
+
+    private suspend fun reconcileAvatarCancellation(op: LocalOperation, transport: Api, stamp: Int) {
+        requireCurrent(stamp)
+        require(namespace == op.namespace && restoreEpoch == op.restoreEpoch)
+        if (op.filePath.isNotBlank()) File(op.filePath).delete()
+        val path = "/me/avatar/operations/" + op.requestId
+        val result = try {
+            transport.request(path, "DELETE")
+        } catch (failure: ApiFailure) {
+            if (failure.status !in listOf(404, 405)) throw failure
+            try {
+                transport.request(path)
+            } catch (absent: ApiFailure) {
+                if (absent.status != 404) throw absent
+                null
+            }
+        }
+        requireCurrent(stamp)
+        if (result != null) {
+            require(result.optString("operationId") == op.requestId)
+            if (result.optString("status") !in listOf("cancelled", "superseded", "applied")) {
+                info = Strings.text(language, "pending")
+                return
+            }
+            result.optJSONObject("user")?.let {
+                val currentUser = person(it)
+                if (currentUser.id == userId) me = currentUser
+            }
+        }
+        liveDb.messages().clearOperation(op.namespace, "avatar", op.requestId)
+        requireCurrent(stamp)
+        pendingAvatar = null
     }
 
     fun inspectAvatar() = job {
         val ns = namespace
         val stamp = generation
         val op = liveDb.messages().operation(ns, "avatar") ?: return@job
+        if (JSONObject(op.payload).optBoolean("cancelRequested")) {
+            reconcileAvatarCancellation(op, api(), stamp)
+            return@job
+        }
         val result = api().request("/me/avatar/operations/" + op.requestId)
         requireCurrent(stamp)
         if (result.optString("status") in listOf("applied", "cancelled", "superseded")) {
@@ -2524,7 +3391,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             requireCurrent(stamp)
             me = person(user)
             liveDb.messages().clearOperation(ns, "avatar", op.requestId)
-            avatarPending = false
+            pendingAvatar = null
             File(op.filePath).delete()
         }
     }
@@ -2623,12 +3490,79 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         } else devices.removeAll { it.id == id }
     }
 
-    fun logout() = job {
+    internal fun removeSavedAccount(account: SavedAccount) {
+        if (busy || account.binding == sessionBinding() || account !in savedAccounts) return
+        saveAccounts(accountRecords.map { if (it == account) it.copy(visible = false) else it })
+    }
+
+    internal fun switchSavedAccount(account: SavedAccount) = job(onFailure = { failure ->
+        if (failure !is CancellationException) {
+            errorCode = (failure as? ApiFailure)?.code ?: failure.message.orEmpty()
+            error = if (failure is SessionVerificationRequired || failure is ApiFailure && failure.status == 401 ||
+                errorCode == "SAVED_ACCOUNT_UNAVAILABLE" || errorCode == "SESSION_BINDING_CHANGED") {
+                MobileProfileText.text(language, "savedAccountUnavailable")
+            } else Strings.text(language, "failure")
+        }
+    }) {
+        if (account.binding == sessionBinding() || account !in savedAccounts || userId.isBlank())
+            return@job
         val stamp = generation
+        val binding = account.binding
+        verifyEpoch()
+        requireCurrent(stamp)
+        val tag = ownerTag()
+        val trustedCa = caBytes?.copyOf()
+        val targetPasswordRows = passwordChanges.savedRows(binding.profile, binding.origin, binding.deployment)
+        val targetDeletionRows = ownDeletions.savedRows(binding.profile, binding.origin, binding.deployment)
+        requireCurrent(stamp)
+        if (features["auth_refresh"] == true) {
+            val coordinator = newSessionCoordinator()
+            try {
+                val candidate = coordinator.restore(binding, tag) ?: error("SAVED_ACCOUNT_UNAVAILABLE")
+                require(candidate.userId == account.userId &&
+                    targetPasswordRows.none { it.family == candidate.familyId && OwnPasswordRules.blocked(it) } &&
+                    targetDeletionRows.none { it.meta.family == candidate.familyId && OwnDeletionRules.blocked(it) }
+                ) { "SAVED_ACCOUNT_UNAVAILABLE" }
+                val transport = SessionApi(binding, coordinator,
+                    { credential -> makeApi(binding.origin, credential, trustedCa) }, { throw it }, trustedCa)
+                val context = transport.request("/auth/context")
+                requireCurrent(stamp)
+                val active = coordinator.capture()?.let(coordinator::requireCurrent) ?: error("SAVED_ACCOUNT_UNAVAILABLE")
+                validateNativeContext(context, active)
+                publishSession(active, coordinator)
+            } finally {
+                if (sessions !== coordinator) coordinator.forgetMemory()
+            }
+        } else {
+            val credential = withContext(Dispatchers.IO) { vault.loadLegacy(binding.profile) }
+                ?: error("SAVED_ACCOUNT_UNAVAILABLE")
+            val context = makeApi(binding.origin, credential, trustedCa).request("/auth/context")
+            requireCurrent(stamp)
+            val user = context.getJSONObject("user")
+            require(context.getString("restoreEpoch") == binding.epoch && user.getString("id") == account.userId) {
+                "SAVED_ACCOUNT_UNAVAILABLE"
+            }
+            publishLegacy(binding, credential, user)
+        }
+        applySecurityRows(targetPasswordRows, targetDeletionRows)
+        try {
+            me = person(api().request("/me"))
+            reload()
+        } catch (failure: Exception) {
+            showFailure(failure)
+        }
+    }
+
+    fun logout(removeSavedEntry: Boolean = false) = job {
+        val stamp = generation
+        val binding = sessionBinding()
         val current = sessions.session
         if (token.isNotBlank()) api().request("/auth/logout", "POST", JSONObject())
         requireCurrent(stamp)
-        if (current != null) sessions.clearKnown(current) else sessions.clearLegacy(sessionBinding(), token)
+        if (current != null) sessions.clearKnown(current) else sessions.clearLegacy(binding, token)
+        if (removeSavedEntry) saveAccounts(accountRecords.map {
+            if (it.binding == binding) it.copy(visible = false) else it
+        })
         clearIdentity()
         loadAuthenticationState()
     }

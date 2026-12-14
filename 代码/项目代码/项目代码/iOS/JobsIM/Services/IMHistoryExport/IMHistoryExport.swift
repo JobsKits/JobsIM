@@ -6,20 +6,25 @@
 //
 
 import Foundation
-import JobsIMCore
-import JobsIMStorage
+import JobsIMCore     // 即时通讯基础模型与协议
+import JobsIMStorage  // 即时通讯本地存储
 
 @MainActor
 enum IMHistoryExport {
-    static func data(store: IMLocalStore, namespace: IMNamespace) throws -> Data {
-        let conversations = try store.list("conversations", namespace: namespace)
+    static func data(
+        store: IMLocalStore,
+        namespace: IMNamespace
+    ) throws -> Data {
+        let conversations = try store.list("conversations",
+                                           namespace: namespace)
         var exported: [IMJSON] = []
         let allowed: Set<String> = [
             "id", "conversationId", "senderId", "type", "text", "createdAt", "updatedAt", "version",
             "deleted", "contentUnavailable", "replyToId", "attachmentId",
         ]
         for conversation in conversations {
-            let messages = try store.list("messages:" + conversation["id"].text, namespace: namespace)
+            let messages = try store.list("messages:" + conversation["id"].text,
+                                          namespace: namespace)
                 .filter { !["queued", "rejected", "frozen"].contains($0["status"].text) }
                 .map { message -> IMJSON in
                     guard case .object(let fields) = message else {

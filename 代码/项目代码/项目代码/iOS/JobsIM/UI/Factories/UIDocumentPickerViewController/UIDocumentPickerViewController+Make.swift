@@ -24,10 +24,14 @@ extension UIDocumentPickerViewController {
         return picker
     }
 
-    static func makeExporting(_ file: URL, delegate: UIDocumentPickerDelegate)
+    static func makeExporting(
+        _ file: URL,
+        delegate: UIDocumentPickerDelegate
+    )
         -> UIDocumentPickerViewController
     {
-        let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+        let picker = UIDocumentPickerViewController(forExporting: [file],
+                                                    asCopy: true)
         picker.delegate = delegate
         return picker
     }
@@ -45,6 +49,7 @@ extension UIDocumentPickerViewController {
     }
 
     private static func makeOpening(_ types: [UTType]) -> UIDocumentPickerViewController {
-        return UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        return UIDocumentPickerViewController(forOpeningContentTypes: types,
+                                              asCopy: true)
     }
 }

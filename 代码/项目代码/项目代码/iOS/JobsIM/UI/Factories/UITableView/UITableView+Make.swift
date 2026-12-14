@@ -6,13 +6,13 @@
 //
 
 import UIKit
-
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
+import JobsSwiftDSL          // 链式配置扩展
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 extension UITableView {
 
     static func make(style: UITableView.Style = .plain) -> UITableView {
-        UITableView(frame: .zero, style: style)
+        UITableView(frame: .zero,
+                    style: style)
     }
 }

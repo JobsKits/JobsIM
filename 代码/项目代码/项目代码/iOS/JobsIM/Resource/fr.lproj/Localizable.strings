@@ -115,7 +115,7 @@
 "acceptedContact" = "Accepté";
 "reopenContact" = "Autoriser ses nouvelles demandes";
 "cloudUnavailable" = "Accès distant restreint · historique local conservé";
-"readOnly" = "Conversation en lecture seule. Brouillons et messages en attente conservés.";
+"readOnly" = "Vous ne pouvez pas envoyer de messages dans cette conversation.";
 "open" = "Ouvert";
 "reviewed" = "Examiné";
 "dismissed" = "Classé sans suite";
@@ -136,6 +136,7 @@
 "recoveryWarning" = "Les codes du compte réinitialisent le mot de passe et révoquent les sessions. Conservez-les : affichage unique. Ils ne récupèrent pas le MFA.";
 "sendAdmissionPaused" = "Envoi suspendu · vérifier le résultat initial";
 "reconcileOriginal" = "Vérifier le résultat initial";
+"retryOriginalMessage" = "Réessayer le message initial";
 
 "loadMore" = "Charger plus";
 "loadingMessages" = "Chargement des messages…";
@@ -493,7 +494,7 @@
 "profileSignaturePlaceholder" = "Dites quelque chose…";
 "avatarVideoLimit" = "Choisissez une vidéo de profil d’une minute maximum.";
 
-"authBrandHint" = "Fièrement créé par Jobs";
+"authReturnToApp" = "Retour à l’application";
 "authOTPChallenge" = "Code de l’authentificateur";
 "authMFASetupRequired" = "Contactez votre administrateur pour terminer la configuration de la double authentification.";
 "authMFANextCode" = "Attendez le prochain code de l’authentificateur, puis saisissez-le.";
@@ -543,9 +544,19 @@
 "contactVerificationHint" = "Écrivez un message (500 caractères maximum) ou ajoutez jusqu’à 9 photos ou vidéos.";
 "contactVerificationMedia" = "Ajouter une photo ou une vidéo";
 "contactVerificationPhotoLibrary" = "Choisir dans la photothèque";
+"contactVerificationCaptureKinds" = "Photo ou vidéo";
 "contactVerificationDragDelete" = "Glissez ici pour supprimer";
 "contactVerificationRemove" = "Retirer la pièce jointe";
 "contactVerificationMediaLimit" = "Sélectionnez une photo de 20 Mio ou une vidéo de 64 Mio maximum.";
+"contactRequestRateLimited" = "Trop de demandes d’amis. Réessayez dans un instant.";
+"contactRequestAlreadyPending" = "Une demande est déjà en attente. Attendez la réponse du destinataire.";
+"contactRequestAlreadyFriends" = "Vous êtes déjà amis. Ouvrez Contacts pour discuter.";
+"contactRequestConflict" = "La demande diffère de la demande initiale. Vérifiez-la puis renvoyez-la.";
+"contactRequestNetwork" = "Vérifiez votre connexion réseau et réessayez.";
+"contactRequestRetry" = "La demande d’ami n’a pas abouti. Réessayez dans un instant.";
+"contactRequestOutcomePending" = "Le résultat de la demande précédente reste à confirmer. Réessayez d’abord la demande d’origine.";
+"contactRequestRetryOriginal" = "Réessayer la demande d’origine";
+"contactRequestNotAllowed" = "Vous ne pouvez pas envoyer de demande à cette personne pour le moment.";
 "contactVerificationSent" = "Demande de contact envoyée";
 "contactVerificationUploading" = "Envoi des pièces jointes";
 "contactVerificationPreview" = "Voir la pièce jointe de vérification";
@@ -707,6 +718,9 @@
 "recallConfirmVideo" = "Retirer cette vidéo ?";
 "recallConfirmFile" = "Retirer ce fichier ?";
 "recallConfirmMessage" = "Retirer ce message ?";
+"recalledByYou" = "Vous avez retiré un message";
+"recalledMessage" = "Un message a été retiré";
+"reeditRecalledMessage" = "Modifier";
 "recallTimeRemaining" = "Temps restant %@";
 "forwardIndividually" = "Transférer séparément";
 "forwardMerged" = "Transférer ensemble";
@@ -741,3 +755,11 @@
 "groupSearchClearMember" = "Effacer le filtre";
 "groupSearchPreviousMonth" = "Mois précédent";
 "groupSearchNextMonth" = "Mois suivant";
+"messageTabDismissAll" = "Tout marquer comme lu";
+"avatarCancelQuestion" = "Annuler cet envoi ?";
+"avatarContinueUpload" = "Continuer l’envoi";
+"avatarCancelUpload" = "Annuler l’envoi";
+"chatVideoPause" = "Mettre l’envoi en pause";
+"chatVideoResume" = "Reprendre l’envoi";
+"chatVideoInterrupted" = "Envoi de la vidéo interrompu";
+"resendFromBubble" = "Renvoyer";

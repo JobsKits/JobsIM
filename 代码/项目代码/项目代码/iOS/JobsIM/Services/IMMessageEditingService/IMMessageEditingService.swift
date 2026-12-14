@@ -6,8 +6,8 @@
 //
 
 import Foundation
-import JobsIMCore
-import JobsIMTransport
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsIMTransport  // 即时通讯请求与实例信任
 
 enum IMDraftReplacementPolicy: Equatable {
     case overwrite
@@ -17,7 +17,10 @@ enum IMDraftReplacementPolicy: Equatable {
 enum IMMessageRecallWindow {
     static let duration: TimeInterval = 5 * 60
 
-    static func remainingSeconds(for message: IMJSON, at now: Date = Date()) -> Int? {
+    static func remainingSeconds(
+        for message: IMJSON,
+        at now: Date = Date()
+    ) -> Int? {
         guard let sentAt = IMSyncProtocol.date(message["createdAt"].text) else {
             return nil
         }
@@ -25,16 +28,22 @@ enum IMMessageRecallWindow {
         guard remaining > 0 else {
             return nil
         }
-        return Int(ceil(min(remaining, duration)))
+        return Int(ceil(min(remaining,
+                            duration)))
     }
 
     static func expiredError() -> IMAPIError {
-        return IMAPIError(status: 409, code: "RECALL_WINDOW_EXPIRED", message: IMStrings.text("recallWindowExpired"))
+        return IMAPIError(status: 409,
+                          code: "RECALL_WINDOW_EXPIRED",
+                          message: IMStrings.text("recallWindowExpired"))
     }
 }
 
 extension IMSession {
-    func recallMessage(_ message: IMJSON, conversationID: String) async throws {
+    func recallMessage(
+        _ message: IMJSON,
+        conversationID: String
+    ) async throws {
         let ns = namespace
         let id = message["id"].text
         guard !id.isEmpty, message["senderId"] == user["id"],
@@ -47,10 +56,17 @@ extension IMSession {
             guard IMMessageRecallWindow.remainingSeconds(for: message) != nil else {
                 throw IMMessageRecallWindow.expiredError()
             }
-            let removed = message.setting("deleted", .bool(true)).setting("text", .string(""))
-                .setting("conversationId", .string(conversationID))
-            try store.save([removed], collection: "messages:" + conversationID, namespace: ns)
-            try store.remove(id, collection: "saved", namespace: ns)
+            let removed = message.setting("deleted",
+                                          .bool(true)).setting("text",
+                                                               .string(""))
+                .setting("conversationId",
+                         .string(conversationID))
+            try store.save([removed],
+                           collection: "messages:" + conversationID,
+                           namespace: ns)
+            try store.remove(id,
+                             collection: "saved",
+                             namespace: ns)
             return
         }
         guard UUID(uuidString: id) != nil, UUID(uuidString: conversationID) != nil,
@@ -59,11 +75,14 @@ extension IMSession {
             throw SessionError.invalidInstance
         }
         let collection = "message-retraction-outbox"
-        let previous = try store.list(collection, namespace: ns).first {
+        let previous = try store.list(collection,
+                                      namespace: ns).first {
             $0["id"].text == id
         }
         if let previous, previous["expectedVersion"] != message["version"] {
-            throw IMAPIError(status: 409, code: "VERSION_CONFLICT", message: IMStrings.text("messageChanged"))
+            throw IMAPIError(status: 409,
+                             code: "VERSION_CONFLICT",
+                             message: IMStrings.text("messageChanged"))
         }
         let intent =
             previous
@@ -71,17 +90,21 @@ extension IMSession {
                 "id": .string(id), "conversationId": .string(conversationID), "senderId": user["id"],
                 "requestId": .string(UUID().uuidString), "expectedVersion": message["version"],
             ])
-        try store.save([intent], collection: collection, namespace: ns)
+        try store.save([intent],
+                       collection: collection,
+                       namespace: ns)
         let result: IMJSON
         do {
-            result = try await action(
-                "messages/" + id, method: "DELETE",
-                body: [
-                    "requestId": intent["requestId"], "expectedVersion": intent["expectedVersion"],
-                ])
+            result = try await action("messages/" + id,
+                                      method: "DELETE",
+                                      body: [
+                                          "requestId": intent["requestId"], "expectedVersion": intent["expectedVersion"],
+                                      ])
         } catch let rejection as IMAPIError where rejection.status == 409 && rejection.code == "RECALL_WINDOW_EXPIRED" {
             if namespace == ns {
-                try? store.remove(id, collection: collection, namespace: ns)
+                try? store.remove(id,
+                                  collection: collection,
+                                  namespace: ns)
             }
             throw IMMessageRecallWindow.expiredError()
         }
@@ -91,44 +114,38 @@ extension IMSession {
         else {
             throw SessionError.invalidInstance
         }
-        try store.remove(id, collection: collection, namespace: ns)
+        try store.remove(id,
+                         collection: collection,
+                         namespace: ns)
         await synchronizeAuthoritatively()
         guard namespace == ns else {
             throw SessionError.noInstance
         }
     }
 
-    func recallForEditing(
-        _ message: IMJSON, conversationID: String,
-        currentDraft: String, policy: IMDraftReplacementPolicy
-    ) async throws -> String {
-        let ns = namespace
-        guard message["type"].text == "text", !message["text"].text.isEmpty else {
-            throw SessionError.invalidInstance
+    func preserveEditingDraft(
+        _ draft: String,
+        conversationID: String,
+        sourceMessageID: String
+    ) throws {
+        guard !draft.isEmpty else {
+            return
         }
-        let original = message["text"].text
-        let draftID = UUID().uuidString
-        let preserveDraft = policy == .saveCurrent && !currentDraft.isEmpty
-        if preserveDraft {
-            try store.save(
-                [
-                    .object([
-                        "id": .string(draftID), "text": .string(currentDraft),
-                        "conversationId": .string(conversationID), "sourceMessageId": message["id"],
-                        "savedAt": .string(ISO8601DateFormatter.make().string(from: Date())),
-                    ])
-                ], collection: "saved-editing-drafts", namespace: ns)
-        }
-        // 只保存原有输入；被撤回消息不落一份绕过全局擦除的副本。
-        try await recallMessage(message, conversationID: conversationID)
-        guard namespace == ns else {
-            throw SessionError.noInstance
-        }
-        return original
+        // Only a previous composer draft is saved here. The withdrawn text remains in memory until chosen.
+        try store.save([
+            .object([
+                "id": .string(UUID().uuidString), "text": .string(draft),
+                "conversationId": .string(conversationID), "sourceMessageId": .string(sourceMessageID),
+                "savedAt": .string(ISO8601DateFormatter.make().string(from: Date())),
+            ])
+        ],
+                       collection: "saved-editing-drafts",
+                       namespace: namespace)
     }
 
     func savedEditingDrafts(conversationID: String) -> [IMJSON] {
-        return ((try? store.list("saved-editing-drafts", namespace: namespace)) ?? [])
+        return ((try? store.list("saved-editing-drafts",
+                                 namespace: namespace)) ?? [])
             .filter {
                 $0["conversationId"].text == conversationID
             }
@@ -137,9 +154,13 @@ extension IMSession {
             }
     }
 
-    func restoreEditingDraft(id: String, conversationID: String) throws -> String {
+    func restoreEditingDraft(
+        id: String,
+        conversationID: String
+    ) throws -> String {
         guard
-            let draft = try store.list("saved-editing-drafts", namespace: namespace).first(where: {
+            let draft = try store.list("saved-editing-drafts",
+                                       namespace: namespace).first(where: {
                 $0["id"].text == id && $0["conversationId"].text == conversationID
             })
         else {

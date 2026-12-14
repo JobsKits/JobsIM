@@ -113,9 +113,14 @@ func (a *App) withAdmissionFence(pattern string, fn func(http.ResponseWriter, *h
 	shared := a.Role == "message" && pattern == "POST /api/conversations/{id}/messages"
 	shared = shared || a.Role == "media" && strings.Contains(pattern, "/api/") && reportMediaPath(strings.SplitN(pattern, " ", 2)[1])
 	shared = shared || a.Role == "gateway" && pattern == "gateway:shared-projection"
+	if a.Role == "control" {
+		_, path, _ := strings.Cut(pattern, " ")
+		shared = shared || websiteContactAPI(path) || websiteAdminContactAPI(path)
+	}
 	shared = shared || a.Role == "sync" && strings.Contains(pattern, "/api/sync/") && pattern != "GET "+syncLivePath
 	shared = shared || a.Role == "media" && (pattern == "GET /api/media/{id}" || pattern == "GET /api/avatars/{id}" || pattern == "POST /internal/receipts/object")
 	shared = shared || a.Role == "media" && (pattern == "POST /api/media" || pattern == "POST /api/media/upload-results" || pattern == "GET /api/media/capabilities")
+	shared = shared || a.Role == "media" && (strings.Contains(pattern, " "+chatVideoUploadPath) || pattern == "GET "+chatVideoReadPath)
 	shared = shared || a.Role == "media" && (pattern == "POST "+contactVerificationUploadPath || pattern == "GET "+contactVerificationUploadPath+"/{id}")
 	shared = shared || a.Role == "sync" && strings.Contains(pattern, "/api/conversations/{id}/")
 	shared = shared || a.Role == "directory" && strings.Contains(pattern, "/api/me/preferences")
@@ -127,7 +132,7 @@ func (a *App) withAdmissionFence(pattern string, fn func(http.ResponseWriter, *h
 	shared = shared || a.Role == "message" && pattern == "POST /api/conversations/{id}/message-results"
 	shared = shared || a.Role == "conversation" && (pattern == "GET /api/conversations/{id}/announcement" || pattern == "GET /api/conversations/{id}/announcement/operations/{requestId}")
 	activity := a.Role == "conversation" && (pattern == "GET /api/conversations/{id}/activity" || pattern == "PUT /api/conversations/{id}/activity")
-	shared = shared || activity
+	shared = shared || activity || a.Role == "conversation" && strings.Contains(pattern, " "+rtcCallsPath)
 	if a.Role == "message" {
 		for _, readProjection := range []string{
 			contactCardDetailsPath, forwardBundleDetailsPath, forwardBundleAttachmentPath,

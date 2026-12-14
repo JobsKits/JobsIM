@@ -1,0 +1,564 @@
+{
+  "runs": [
+    {
+      "variant": "baseline",
+      "startedUnix": 1796312556,
+      "accounts": 20,
+      "writers": 8,
+      "reconnect_clients": 11,
+      "hot_messages": 300,
+      "offline_messages": 20,
+      "attachments": 32,
+      "attachment_bytes_each": 1048576,
+      "media_workers": 4,
+      "hot_throughput_per_second": 71.75,
+      "broker_outage_seconds": 0.44,
+      "sampled_backlog_max": 52,
+      "sampled_backlog_max_age_ms": 3124.91,
+      "owner_backlog_drained_after_restart_seconds": 2.81,
+      "sampled_pg_message_sync_max_concurrent_lock_waiters": 2,
+      "backlog_samples": 80,
+      "nats_consumer_samples": 75,
+      "nats_consumer_waiting_peak": 6,
+      "nats_consumer_unacked_peak": 0,
+      "initial_wss_503": 0,
+      "transient_retries": {},
+      "wss_hints": 21,
+      "postgres_completed_lock_waits_over_1ms": {
+        "conversation_sequence": {
+          "n": 122,
+          "p50_ms": 9.74,
+          "p95_ms": 18.62,
+          "p99_ms": 18.91,
+          "max_ms": 18.92
+        },
+        "owner_sync_clock": {
+          "n": 0
+        },
+        "owner_import": {
+          "n": 23,
+          "p50_ms": 9.15,
+          "p95_ms": 63.95,
+          "p99_ms": 71.1,
+          "max_ms": 71.1
+        },
+        "publication_checkpoint": {
+          "n": 0
+        },
+        "sync_stream_sequence": {
+          "n": 25,
+          "p50_ms": 3.24,
+          "p95_ms": 16.36,
+          "p99_ms": 16.41,
+          "max_ms": 16.41
+        },
+        "other": {
+          "n": 2,
+          "p50_ms": 2.14,
+          "p95_ms": 5.01,
+          "p99_ms": 5.01,
+          "max_ms": 5.01
+        }
+      },
+      "latency": {
+        "wss_handshake": {
+          "n": 12,
+          "p50_ms": 14.25,
+          "p95_ms": 24.94,
+          "p99_ms": 24.94,
+          "max_ms": 24.94
+        },
+        "idle_sync_page": {
+          "n": 1,
+          "p50_ms": 39.33,
+          "p95_ms": 39.33,
+          "p99_ms": 39.33,
+          "max_ms": 39.33
+        },
+        "message_send": {
+          "n": 352,
+          "p50_ms": 12.68,
+          "p95_ms": 190.71,
+          "p99_ms": 3719.69,
+          "max_ms": 4068.58
+        },
+        "live_sync_page": {
+          "n": 29,
+          "p50_ms": 5.34,
+          "p95_ms": 1784.0,
+          "p99_ms": 2219.89,
+          "max_ms": 2219.89
+        },
+        "media_upload": {
+          "n": 32,
+          "p50_ms": 26.41,
+          "p95_ms": 89.82,
+          "p99_ms": 93.47,
+          "max_ms": 93.47
+        },
+        "media_download": {
+          "n": 32,
+          "p50_ms": 4.39,
+          "p95_ms": 1847.88,
+          "p99_ms": 2524.22,
+          "max_ms": 2524.22
+        },
+        "reconnect_sync_page": {
+          "n": 83,
+          "p50_ms": 120.58,
+          "p95_ms": 1335.99,
+          "p99_ms": 1995.32,
+          "max_ms": 1995.32
+        },
+        "reconnect_complete": {
+          "n": 11,
+          "p50_ms": 1957.44,
+          "p95_ms": 2653.02,
+          "p99_ms": 2653.02,
+          "max_ms": 2653.02
+        },
+        "reconnect_wss_restored": {
+          "n": 11,
+          "p50_ms": 1957.45,
+          "p95_ms": 2653.02,
+          "p99_ms": 2653.02,
+          "max_ms": 2653.02
+        },
+        "hot_send_start_to_visible": {
+          "n": 300,
+          "p50_ms": 1603.77,
+          "p95_ms": 2834.89,
+          "p99_ms": 4232.55,
+          "max_ms": 4375.38
+        },
+        "media_message_send_start_to_visible": {
+          "n": 32,
+          "p50_ms": 181.95,
+          "p95_ms": 441.04,
+          "p99_ms": 510.01,
+          "max_ms": 510.01
+        }
+      }
+    },
+    {
+      "variant": "updated",
+      "startedUnix": 1796312572,
+      "accounts": 20,
+      "writers": 8,
+      "reconnect_clients": 11,
+      "hot_messages": 300,
+      "offline_messages": 20,
+      "attachments": 32,
+      "attachment_bytes_each": 1048576,
+      "media_workers": 4,
+      "hot_throughput_per_second": 66.93,
+      "broker_outage_seconds": 0.32,
+      "sampled_backlog_max": 54,
+      "sampled_backlog_max_age_ms": 3116.16,
+      "owner_backlog_drained_after_restart_seconds": 2.8,
+      "sampled_pg_message_sync_max_concurrent_lock_waiters": 6,
+      "backlog_samples": 80,
+      "nats_consumer_samples": 76,
+      "nats_consumer_waiting_peak": 22,
+      "nats_consumer_unacked_peak": 10,
+      "initial_wss_503": 0,
+      "transient_retries": {},
+      "wss_hints": 18,
+      "postgres_completed_lock_waits_over_1ms": {
+        "conversation_sequence": {
+          "n": 87,
+          "p50_ms": 10.77,
+          "p95_ms": 16.78,
+          "p99_ms": 18.03,
+          "max_ms": 18.03
+        },
+        "owner_sync_clock": {
+          "n": 0
+        },
+        "owner_import": {
+          "n": 35,
+          "p50_ms": 4.54,
+          "p95_ms": 77.74,
+          "p99_ms": 80.18,
+          "max_ms": 80.18
+        },
+        "publication_checkpoint": {
+          "n": 0
+        },
+        "sync_stream_sequence": {
+          "n": 25,
+          "p50_ms": 2.62,
+          "p95_ms": 14.8,
+          "p99_ms": 22.71,
+          "max_ms": 22.71
+        },
+        "other": {
+          "n": 3,
+          "p50_ms": 4.08,
+          "p95_ms": 4.43,
+          "p99_ms": 4.43,
+          "max_ms": 4.43
+        }
+      },
+      "latency": {
+        "wss_handshake": {
+          "n": 12,
+          "p50_ms": 10.86,
+          "p95_ms": 17.15,
+          "p99_ms": 17.15,
+          "max_ms": 17.15
+        },
+        "idle_sync_page": {
+          "n": 1,
+          "p50_ms": 7.15,
+          "p95_ms": 7.15,
+          "p99_ms": 7.15,
+          "max_ms": 7.15
+        },
+        "message_send": {
+          "n": 352,
+          "p50_ms": 13.05,
+          "p95_ms": 134.06,
+          "p99_ms": 3939.56,
+          "max_ms": 4200.92
+        },
+        "live_sync_page": {
+          "n": 25,
+          "p50_ms": 19.64,
+          "p95_ms": 134.13,
+          "p99_ms": 2017.84,
+          "max_ms": 2017.84
+        },
+        "media_upload": {
+          "n": 32,
+          "p50_ms": 29.03,
+          "p95_ms": 90.81,
+          "p99_ms": 92.05,
+          "max_ms": 92.05
+        },
+        "media_download": {
+          "n": 32,
+          "p50_ms": 4.62,
+          "p95_ms": 1882.52,
+          "p99_ms": 1948.94,
+          "max_ms": 1948.94
+        },
+        "reconnect_sync_page": {
+          "n": 81,
+          "p50_ms": 124.59,
+          "p95_ms": 446.33,
+          "p99_ms": 1617.46,
+          "max_ms": 1617.46
+        },
+        "reconnect_complete": {
+          "n": 11,
+          "p50_ms": 1094.57,
+          "p95_ms": 2345.94,
+          "p99_ms": 2345.94,
+          "max_ms": 2345.94
+        },
+        "reconnect_wss_restored": {
+          "n": 11,
+          "p50_ms": 1094.57,
+          "p95_ms": 2345.94,
+          "p99_ms": 2345.94,
+          "max_ms": 2345.94
+        },
+        "hot_send_start_to_visible": {
+          "n": 300,
+          "p50_ms": 838.77,
+          "p95_ms": 2441.64,
+          "p99_ms": 4156.62,
+          "max_ms": 4290.61
+        },
+        "media_message_send_start_to_visible": {
+          "n": 32,
+          "p50_ms": 175.86,
+          "p95_ms": 340.19,
+          "p99_ms": 340.6,
+          "max_ms": 340.6
+        }
+      }
+    },
+    {
+      "variant": "baseline",
+      "startedUnix": 1796312587,
+      "accounts": 20,
+      "writers": 8,
+      "reconnect_clients": 11,
+      "hot_messages": 300,
+      "offline_messages": 20,
+      "attachments": 32,
+      "attachment_bytes_each": 1048576,
+      "media_workers": 4,
+      "hot_throughput_per_second": 52.6,
+      "broker_outage_seconds": 0.29,
+      "sampled_backlog_max": 52,
+      "sampled_backlog_max_age_ms": 3132.0,
+      "owner_backlog_drained_after_restart_seconds": 2.95,
+      "sampled_pg_message_sync_max_concurrent_lock_waiters": 6,
+      "backlog_samples": 92,
+      "nats_consumer_samples": 89,
+      "nats_consumer_waiting_peak": 5,
+      "nats_consumer_unacked_peak": 8,
+      "initial_wss_503": 0,
+      "transient_retries": {},
+      "wss_hints": 25,
+      "postgres_completed_lock_waits_over_1ms": {
+        "conversation_sequence": {
+          "n": 94,
+          "p50_ms": 9.1,
+          "p95_ms": 19.93,
+          "p99_ms": 19.95,
+          "max_ms": 19.95
+        },
+        "owner_sync_clock": {
+          "n": 0
+        },
+        "owner_import": {
+          "n": 21,
+          "p50_ms": 4.22,
+          "p95_ms": 56.01,
+          "p99_ms": 59.85,
+          "max_ms": 59.85
+        },
+        "publication_checkpoint": {
+          "n": 0
+        },
+        "sync_stream_sequence": {
+          "n": 26,
+          "p50_ms": 2.94,
+          "p95_ms": 7.38,
+          "p99_ms": 9.48,
+          "max_ms": 9.48
+        },
+        "other": {
+          "n": 3,
+          "p50_ms": 1.59,
+          "p95_ms": 3.55,
+          "p99_ms": 3.55,
+          "max_ms": 3.55
+        }
+      },
+      "latency": {
+        "wss_handshake": {
+          "n": 12,
+          "p50_ms": 11.18,
+          "p95_ms": 22.79,
+          "p99_ms": 22.79,
+          "max_ms": 22.79
+        },
+        "idle_sync_page": {
+          "n": 1,
+          "p50_ms": 9.53,
+          "p95_ms": 9.53,
+          "p99_ms": 9.53,
+          "max_ms": 9.53
+        },
+        "message_send": {
+          "n": 352,
+          "p50_ms": 16.82,
+          "p95_ms": 119.05,
+          "p99_ms": 5309.33,
+          "max_ms": 5553.88
+        },
+        "live_sync_page": {
+          "n": 29,
+          "p50_ms": 21.96,
+          "p95_ms": 262.06,
+          "p99_ms": 1477.3,
+          "max_ms": 1477.3
+        },
+        "media_upload": {
+          "n": 32,
+          "p50_ms": 24.48,
+          "p95_ms": 77.78,
+          "p99_ms": 78.05,
+          "max_ms": 78.05
+        },
+        "media_download": {
+          "n": 32,
+          "p50_ms": 4.54,
+          "p95_ms": 1441.11,
+          "p99_ms": 2362.88,
+          "max_ms": 2362.88
+        },
+        "reconnect_sync_page": {
+          "n": 84,
+          "p50_ms": 100.4,
+          "p95_ms": 1295.5,
+          "p99_ms": 2114.91,
+          "max_ms": 2114.91
+        },
+        "reconnect_complete": {
+          "n": 11,
+          "p50_ms": 1680.95,
+          "p95_ms": 2617.53,
+          "p99_ms": 2617.53,
+          "max_ms": 2617.53
+        },
+        "reconnect_wss_restored": {
+          "n": 11,
+          "p50_ms": 1680.95,
+          "p95_ms": 2617.53,
+          "p99_ms": 2617.53,
+          "max_ms": 2617.53
+        },
+        "hot_send_start_to_visible": {
+          "n": 300,
+          "p50_ms": 527.26,
+          "p95_ms": 1829.24,
+          "p99_ms": 5379.89,
+          "max_ms": 5598.7
+        },
+        "media_message_send_start_to_visible": {
+          "n": 32,
+          "p50_ms": 149.66,
+          "p95_ms": 255.46,
+          "p99_ms": 268.38,
+          "max_ms": 268.38
+        }
+      }
+    },
+    {
+      "variant": "updated",
+      "startedUnix": 1796312603,
+      "accounts": 20,
+      "writers": 8,
+      "reconnect_clients": 11,
+      "hot_messages": 300,
+      "offline_messages": 20,
+      "attachments": 32,
+      "attachment_bytes_each": 1048576,
+      "media_workers": 4,
+      "hot_throughput_per_second": 76.94,
+      "broker_outage_seconds": 0.27,
+      "sampled_backlog_max": 52,
+      "sampled_backlog_max_age_ms": 3177.78,
+      "owner_backlog_drained_after_restart_seconds": 3.02,
+      "sampled_pg_message_sync_max_concurrent_lock_waiters": 6,
+      "backlog_samples": 85,
+      "nats_consumer_samples": 82,
+      "nats_consumer_waiting_peak": 6,
+      "nats_consumer_unacked_peak": 4,
+      "initial_wss_503": 0,
+      "transient_retries": {},
+      "wss_hints": 16,
+      "postgres_completed_lock_waits_over_1ms": {
+        "conversation_sequence": {
+          "n": 92,
+          "p50_ms": 9.18,
+          "p95_ms": 15.9,
+          "p99_ms": 16.8,
+          "max_ms": 16.8
+        },
+        "owner_sync_clock": {
+          "n": 0
+        },
+        "owner_import": {
+          "n": 43,
+          "p50_ms": 9.2,
+          "p95_ms": 60.11,
+          "p99_ms": 63.89,
+          "max_ms": 63.89
+        },
+        "publication_checkpoint": {
+          "n": 0
+        },
+        "sync_stream_sequence": {
+          "n": 17,
+          "p50_ms": 2.43,
+          "p95_ms": 7.43,
+          "p99_ms": 7.43,
+          "max_ms": 7.43
+        },
+        "other": {
+          "n": 3,
+          "p50_ms": 4.99,
+          "p95_ms": 5.3,
+          "p99_ms": 5.3,
+          "max_ms": 5.3
+        }
+      },
+      "latency": {
+        "wss_handshake": {
+          "n": 12,
+          "p50_ms": 13.36,
+          "p95_ms": 18.45,
+          "p99_ms": 18.45,
+          "max_ms": 18.45
+        },
+        "idle_sync_page": {
+          "n": 1,
+          "p50_ms": 5.57,
+          "p95_ms": 5.57,
+          "p99_ms": 5.57,
+          "max_ms": 5.57
+        },
+        "message_send": {
+          "n": 352,
+          "p50_ms": 12.05,
+          "p95_ms": 101.42,
+          "p99_ms": 3664.35,
+          "max_ms": 3770.88
+        },
+        "live_sync_page": {
+          "n": 17,
+          "p50_ms": 35.46,
+          "p95_ms": 2981.52,
+          "p99_ms": 2981.52,
+          "max_ms": 2981.52
+        },
+        "media_upload": {
+          "n": 32,
+          "p50_ms": 21.37,
+          "p95_ms": 72.96,
+          "p99_ms": 78.92,
+          "max_ms": 78.92
+        },
+        "media_download": {
+          "n": 32,
+          "p50_ms": 2.64,
+          "p95_ms": 2986.31,
+          "p99_ms": 3339.88,
+          "max_ms": 3339.88
+        },
+        "reconnect_sync_page": {
+          "n": 87,
+          "p50_ms": 54.4,
+          "p95_ms": 1944.47,
+          "p99_ms": 3090.72,
+          "max_ms": 3090.72
+        },
+        "reconnect_complete": {
+          "n": 11,
+          "p50_ms": 2406.29,
+          "p95_ms": 3775.43,
+          "p99_ms": 3775.43,
+          "max_ms": 3775.43
+        },
+        "reconnect_wss_restored": {
+          "n": 11,
+          "p50_ms": 2406.29,
+          "p95_ms": 3775.43,
+          "p99_ms": 3775.43,
+          "max_ms": 3775.43
+        },
+        "hot_send_start_to_visible": {
+          "n": 300,
+          "p50_ms": 212.08,
+          "p95_ms": 562.02,
+          "p99_ms": 4465.33,
+          "max_ms": 4534.27
+        },
+        "media_message_send_start_to_visible": {
+          "n": 32,
+          "p50_ms": 2489.65,
+          "p95_ms": 3123.03,
+          "p99_ms": 3214.23,
+          "max_ms": 3214.23
+        }
+      }
+    }
+  ]
+}

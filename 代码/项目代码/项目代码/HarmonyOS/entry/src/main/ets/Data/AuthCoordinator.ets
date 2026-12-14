@@ -10,6 +10,7 @@ export class AuthCoordinator {
   private pair?: CredentialPair;
   private user?: User;
   private visible: boolean = false;
+  private staged: boolean = false;
   private closing: boolean = false;
   private static mutationTail: Promise<void> = Promise.resolve();
   private refreshTask?: Promise<string>;
@@ -25,6 +26,60 @@ export class AuthCoordinator {
     return (this.ports.current() ? '' : 'inactive|') + this.scope() + '|' + String(this.revision) + '|' + (this.pair ? AuthRules.namespace(this.pair) + '|' + this.pair.familyId : 'signed-out') + (this.pair?.familyId === this.passwordFamily ? '|password-paused' : '') + (this.pair?.familyId === this.deletionFamily ? '|deletion-paused' : '');
   }
   currentFamily(): string { return this.pair?.familyId ?? ''; }
+  canReturn(family: string): boolean {
+    const pair = this.pair;
+    return this.ports.current() && this.visible && !!pair && pair.familyId === family && !this.closing &&
+      AuthRules.time(pair.idleExpiresAt) > Date.now() && AuthRules.time(pair.absoluteExpiresAt) > Date.now();
+  }
+  async savedAccounts(): Promise<User[]> {
+    const raws = await this.ports.savedBindings?.(this.scope()) ?? [];
+    const users: User[] = [];
+    for (const raw of raws) {
+      if (!raw) { continue; }
+      const binding = JSON.parse(raw) as AuthBinding;
+      if (binding.state === 'active' && binding.user.id !== this.user?.id) { users.push(binding.user); }
+    }
+    if (this.user && this.visible) { users.unshift(this.user); }
+    return users;
+  }
+  async removeSavedAccount(username: string): Promise<void> {
+    await this.locked(async () => {
+      if (!this.ports.current() || this.pair?.username === username) { throw new Error('SESSION_SCOPE_CHANGED'); }
+      const raw = await this.ports.read(this.scope(), 'binding:' + username);
+      if (!raw) { return; }
+      const binding = JSON.parse(raw) as AuthBinding;
+      binding.state = 'removed';
+      await this.ports.write(this.scope(), [this.entry('binding:' + username, JSON.stringify(binding))]);
+      await this.ports.remove(binding.pointer.alias);
+    });
+  }
+  async switchAccount(username: string): Promise<void> {
+    if (this.pair?.username === username) { return; }
+    await this.verify();
+    const source = this.stamp();
+    const candidate = new AuthCoordinator(this.connection, this.ports);
+    candidate.staged = true;
+    await candidate.restore(undefined, username);
+    const pair = candidate.pair;
+    const user = candidate.user;
+    if (!pair || !user || !candidate.visible) { throw new Error('AUTH_REAUTH_REQUIRED'); }
+    if (this.refreshTask) { await this.refreshTask; }
+    await this.locked(async () => {
+      if (!this.ports.current() || this.stamp() !== source || this.closing) { throw new Error('SESSION_SCOPE_CHANGED'); }
+      const saved = await this.ports.read(this.scope(), 'binding:' + username);
+      const bindingOnDisk = saved ? JSON.parse(saved) as AuthBinding : undefined;
+      if (!bindingOnDisk || bindingOnDisk.state !== 'active' || !AuthRules.matches(pair, bindingOnDisk)) {
+        throw new Error('AUTH_REAUTH_REQUIRED');
+      }
+      const binding = AuthRules.binding(pair, user);
+      await this.ports.write(this.scope(), [this.entry('active', JSON.stringify(binding)), this.entry('active-initial', '')]);
+      this.pair = pair;
+      this.user = user;
+      this.visible = true;
+      this.revision++;
+      this.ports.publish(pair, user);
+    });
+  }
   passwordOwner(): CredentialPair | undefined { return this.ports.current() ? this.pair : undefined; }
   passwordPause(family: string, paused: boolean): void { if (this.pair?.familyId === family) { this.passwordFamily = paused ? family : ''; } }
   deletionPause(family: string, paused: boolean): void { if (this.pair?.familyId === family) { this.deletionFamily = paused ? family : ''; } }
@@ -58,7 +113,7 @@ export class AuthCoordinator {
         if (this.pair) { await this.ports.freeze(AuthRules.namespace(this.pair), 'restore_epoch_changed'); }
         await this.ports.write(this.scope(), [this.entry('restore-blocked', 'true')]);
         this.pair = undefined; this.user = undefined; this.visible = false; this.revision++;
-        this.ports.publish(undefined, undefined);
+        if (!this.staged) { this.ports.publish(undefined, undefined); }
       });
       throw new Error('RESTORE_EPOCH_CHANGED');
     }
@@ -69,7 +124,7 @@ export class AuthCoordinator {
     await this.locked(async () => {
       if (!this.ports.current() || stamp !== this.stamp() || (token.length > 0 && this.pair?.token !== token)) { return; }
       this.pair = undefined; this.user = undefined; this.visible = false; this.revision++;
-      this.ports.publish(undefined, undefined);
+      if (!this.staged) { this.ports.publish(undefined, undefined); }
     });
   }
   async before(stamp: string): Promise<string> {
@@ -121,9 +176,13 @@ export class AuthCoordinator {
     await this.ports.save(binding.pointer.alias, AuthRules.encode(pair));
     if (record) { record.state = 'installing'; await this.ports.write(this.scope(), [this.entry('request:' + record.requestId, JSON.stringify(record))]); }
     if (refresh) { refresh.state = 'installing'; await this.ports.write(this.scope(), [this.entry('refresh:' + refresh.familyId, JSON.stringify(refresh))]); }
-    const entries: AuthStateEntry[] = [this.entry('active', JSON.stringify(binding)), this.entry('binding:' + pair.username, JSON.stringify(binding))];
+    const entries: AuthStateEntry[] = [];
+    if (!this.staged) { entries.push(this.entry('active', JSON.stringify(binding))); }
+    if (this.closing && !record) { binding.state = 'removed'; }
+    entries.push(this.entry('binding:' + pair.username, JSON.stringify(binding)));
     if (record) {
       record.state = 'completed'; entries.push(this.entry('request:' + record.requestId, JSON.stringify(record)));
+      entries.push(this.entry('active-initial', record.requestId));
       if (record.previousFamilyId) {
         entries.push(this.entry('logout:' + record.previousFamilyId, ''));
         const oldRefresh = await this.ports.read(this.scope(), 'refresh:' + record.previousFamilyId);
@@ -134,12 +193,12 @@ export class AuthCoordinator {
     await this.ports.commit(this.scope(), oldNamespaces, AuthRules.namespace(pair), entries);
     this.pair = pair; this.user = user; this.visible = expose;
     if (record) { this.revision++; }
-    if (expose) { this.ports.publish(pair, user); }
+    if (expose && !this.staged) { this.ports.publish(pair, user); }
     if (record && previous && previous.pointer.alias !== binding.pointer.alias) {
       try { await this.ports.remove(previous.pointer.alias); } catch (_error) { /* Previous pointer is no longer current; never roll back the secured new pair. */ }
     }
   }
-  async restore(legacy?: SessionPointer): Promise<void> {
+  async restore(legacy?: SessionPointer, savedUsername: string = ''): Promise<void> {
     await this.verify();
     if (await this.ports.read(this.scope(), 'restore-blocked')) { throw new Error('RESTORE_EPOCH_CHANGED'); }
     if (legacy && !legacy.sourceContextId && legacy.profile === this.connection.profile && legacy.deployment === this.connection.deployment) {
@@ -149,7 +208,7 @@ export class AuthCoordinator {
       await this.ports.freeze(Isolation.namespace(legacy.profile, legacy.deployment, legacy.account, false, legacy.epoch, legacy.device), 'authentication_protocol_changed');
       // A legacy AT is never read as a refresh credential.
     }
-    const initialId = await this.ports.read(this.scope(), 'active-initial');
+    const initialId = savedUsername ? '' : await this.ports.read(this.scope(), 'active-initial');
     const initial = initialId ? await this.getRecord(initialId) : undefined;
     let binding: AuthBinding | undefined;
     if (initial && !['completed', 'failed', 'recovered'].includes(initial.state)) {
@@ -161,13 +220,14 @@ export class AuthCoordinator {
       await this.locked(async () => this.bind(candidate, initial.result?.user as User, initial, undefined, false));
       binding = initial.result;
     } else {
-      const value = await this.ports.read(this.scope(), 'active');
+      const value = await this.ports.read(this.scope(), savedUsername ? 'binding:' + savedUsername : 'active');
       binding = value ? JSON.parse(value) as AuthBinding : undefined;
       if (!binding || binding.state !== 'active') { return; }
       const secret = await this.ports.load(binding.pointer.alias);
       if (!secret) { return; }
       const pair = AuthRules.decode(secret);
-      if (pair.profile !== this.connection.profile || pair.deployment !== this.connection.deployment || pair.epoch !== this.connection.epoch) { throw new Error('AUTH_REAUTH_REQUIRED'); }
+      if (pair.profile !== this.connection.profile || pair.deployment !== this.connection.deployment || pair.epoch !== this.connection.epoch ||
+        (savedUsername && pair.username !== savedUsername)) { throw new Error('AUTH_REAUTH_REQUIRED'); }
       const valueRefresh = await this.ports.read(this.scope(), 'refresh:' + pair.familyId);
       if (valueRefresh && (JSON.parse(valueRefresh) as RefreshRecord).state !== 'completed') {
         const refresh = JSON.parse(valueRefresh) as RefreshRecord;
@@ -195,7 +255,8 @@ export class AuthCoordinator {
     }
     if (!this.ports.current() || contextStamp !== this.stamp()) { throw new Error('SESSION_SCOPE_CHANGED'); }
     if (!this.pair || context.user.id !== this.pair.userId || context.deviceId !== this.pair.deviceId || context.restoreEpoch !== this.pair.epoch) { await this.block(contextStamp); throw new Error('AUTH_SCOPE_MISMATCH'); }
-    this.user = context.user; this.visible = true; this.ports.publish(this.pair, this.user);
+    this.user = context.user; this.visible = true;
+    if (!this.staged) { this.ports.publish(this.pair, this.user); }
   }
   async refresh(token: string, stamp: string): Promise<string> {
     if (!this.ports.current() || stamp !== this.stamp() || !this.pair) { throw new Error('SESSION_SCOPE_CHANGED'); }
@@ -253,6 +314,7 @@ export class AuthCoordinator {
     const bootstrap = await this.verify();
     const startStamp = this.stamp();
     const scope = this.scope();
+    const keepSource = this.visible && !!this.pair && this.pair.username !== username;
     const old = await this.pending(username);
     let record: AuthRecord;
     if (old && !explicitNew) {
@@ -283,13 +345,16 @@ export class AuthCoordinator {
     const effectiveOtp = record.otpRequired ? otp : '';
     if (proof && (proof.password !== password || proof.otp !== effectiveOtp)) { throw new Error('ORIGINAL_AUTHENTICATION_PROOF_CHANGED'); }
     if (!proof) { this.proofs.push({ requestId: record.requestId, password: password, otp: effectiveOtp }); }
-    await this.ports.write(scope, [this.entry('active-initial', record.requestId)]);
+    if (!keepSource) { await this.ports.write(scope, [this.entry('active-initial', record.requestId)]); }
     try {
       if (!this.ports.current() || startStamp !== this.stamp()) { throw new Error('SESSION_SCOPE_CHANGED'); }
       const result = await this.ports.send('/auth/' + record.purpose, AuthRules.initialBody(record, password, effectiveOtp));
       const pair = AuthRules.pair(result, this.connection, record.requestId);
+      if (keepSource && this.refreshTask) { await this.refreshTask; }
       await this.locked(async () => {
-        if (!this.ports.current() || scope !== this.scope() || await this.ports.read(scope, 'active-initial') !== record.requestId || await this.ports.read(scope, 'pending:' + record.username) !== record.requestId) { throw new Error('SESSION_SCOPE_CHANGED'); }
+        if (!this.ports.current() || scope !== this.scope() ||
+          (keepSource ? startStamp !== this.stamp() : await this.ports.read(scope, 'active-initial') !== record.requestId) ||
+          await this.ports.read(scope, 'pending:' + record.username) !== record.requestId) { throw new Error('SESSION_SCOPE_CHANGED'); }
         await this.bind(pair, result.user, record, undefined, true);
       });
       this.proofs = this.proofs.filter((value: MemoryProof) => value.requestId !== record.requestId);
@@ -297,7 +362,7 @@ export class AuthCoordinator {
       const known = error instanceof ApiFailure && ['INVALID_CREDENTIALS', 'MFA_REQUIRED', 'MFA_INVALID', 'INVALID_USERNAME', 'INVALID_PASSWORD', 'USERNAME_TAKEN', 'RESERVED_USERNAME', 'USERNAME_RESERVED'].includes(error.code) && !old;
       record.state = error instanceof ApiFailure && error.code === 'DELIVERY_EXPIRED' ? 'delivery_expired' : known ? 'failed' : 'unknown';
       try { await this.ports.write(scope, [this.entry('request:' + record.requestId, JSON.stringify(record))]); } catch (_storage) {}
-      if (!known) { await this.block(startStamp); }
+      if (!known && !keepSource) { await this.block(startStamp); }
       if (known) { this.proofs = this.proofs.filter((value: MemoryProof) => value.requestId !== record.requestId); }
       throw error as Error;
     }
@@ -323,7 +388,14 @@ export class AuthCoordinator {
     const scope = this.scope(); const stamp = this.stamp();
     await this.locked(async () => {
       if (stamp !== this.stamp()) { throw new Error('SESSION_SCOPE_CHANGED'); }
-      await this.ports.write(scope, [this.entry('logout:' + pair.familyId, pair.familyId)]); this.closing = true;
+      const entries = [this.entry('logout:' + pair.familyId, pair.familyId)];
+      if (this.user) {
+        const binding = AuthRules.binding(pair, this.user);
+        binding.state = 'removed';
+        entries.push(this.entry('binding:' + pair.username, JSON.stringify(binding)));
+      }
+      await this.ports.write(scope, entries);
+      this.closing = true;
     });
     let succeeded = false;
     try {

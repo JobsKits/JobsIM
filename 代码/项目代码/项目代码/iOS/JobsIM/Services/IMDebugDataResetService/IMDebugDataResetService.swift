@@ -6,8 +6,8 @@
 //
 
 import Foundation
-import JobsIMCore
-import JobsIMTransport
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsIMTransport  // 即时通讯请求与实例信任
 
 #if DEBUG
 @MainActor
@@ -29,7 +29,10 @@ enum IMDebugDataResetService {
         let family: String
         let token: String
 
-        func belongs(to pair: IMCredentialPair, api: IMAPIClient) -> Bool {
+        func belongs(
+            to pair: IMCredentialPair,
+            api: IMAPIClient
+        ) -> Bool {
             return self.api === api && namespace == pair.namespace && family == pair.familyID
         }
     }
@@ -42,16 +45,22 @@ enum IMDebugDataResetService {
         guard let pair = session.currentCredentialPair, !session.demo else {
             return false
         }
-        if let api = session.api, attempts[pair.deploymentID]?.belongs(to: pair, api: api) == true {
+        if let api = session.api, attempts[pair.deploymentID]?.belongs(to: pair,
+                                                                       api: api) == true {
             return true
         }
         let result = try? await session.authorized(synchronizationFamily: pair.familyID) { api, token in
-            try await api.request(path, token: token)
+            try await api.request(path,
+                                  token: token)
         }
         return result?["available"] == .bool(true)
     }
 
-    static func execute(confirmation: String, code: String, in session: IMSession) async throws {
+    static func execute(
+        confirmation: String,
+        code: String,
+        in session: IMSession
+    ) async throws {
         guard confirmation == "YES", !code.isEmpty else {
             throw failure("debugDataResetInputRequired")
         }
@@ -64,16 +73,23 @@ enum IMDebugDataResetService {
         session.profileMutationInProgress = true
         defer { session.profileMutationInProgress = false }
         let attempt: Attempt
-        if let pending = attempts[pair.deploymentID], pending.belongs(to: pair, api: api) {
+        if let pending = attempts[pair.deploymentID], pending.belongs(to: pair,
+                                                                      api: api) {
             attempt = pending
         } else {
             let descriptor = try await session.verifyRestoreEpoch(synchronizationFamily: pair.familyID)
-            try await session.authentication.preflight(descriptor, synchronizationFamily: pair.familyID)
-            guard session.ownsSynchronization(namespace: pair.namespace, family: pair.familyID),
+            try await session.authentication.preflight(descriptor,
+                                                       synchronizationFamily: pair.familyID)
+            guard session.ownsSynchronization(namespace: pair.namespace,
+                                              family: pair.familyID),
                 let token = session.token else {
                 throw IMSession.SessionError.noInstance
             }
-            attempt = Attempt(requestID: UUID(), api: api, namespace: pair.namespace, family: pair.familyID, token: token)
+            attempt = Attempt(requestID: UUID(),
+                              api: api,
+                              namespace: pair.namespace,
+                              family: pair.familyID,
+                              token: token)
             attempts[pair.deploymentID] = attempt
         }
         session.authentication.loggingOut = true
@@ -89,7 +105,8 @@ enum IMDebugDataResetService {
         ]
         let value: IMJSON
         do {
-            value = try await api.resetDebugData(body: body, token: attempt.token)
+            value = try await api.resetDebugData(body: body,
+                                                 token: attempt.token)
         } catch let error as IMAPIError where error.status == 403 {
             throw failure("debugDataResetCodeRejected")
         } catch let error as IMAPIError where (400..<500).contains(error.status) {
@@ -97,7 +114,8 @@ enum IMDebugDataResetService {
             throw error
         } catch {
             // Only the original request ID and bearer may recover a lost success response.
-            guard let receipt = try? await api.resetDebugData(body: body, token: attempt.token) else {
+            guard let receipt = try? await api.resetDebugData(body: body,
+                                                              token: attempt.token) else {
                 throw failure("debugDataResetUnconfirmed")
             }
             value = receipt
@@ -109,13 +127,19 @@ enum IMDebugDataResetService {
             String(after) == nextEpoch else {
             throw failure("debugDataResetUnconfirmed")
         }
-        let cleanup = Cleanup(deployment: pair.deploymentID, profile: pair.profile, user: pair.userID,
-                              namespaceKey: pair.namespace.key, previousEpoch: pair.restoreEpoch, nextEpoch: nextEpoch)
-        UserDefaults.standard.set(try JSONEncoder.make().encode(cleanup), forKey: cleanupKey(cleanup.deployment))
+        let cleanup = Cleanup(deployment: pair.deploymentID,
+                              profile: pair.profile,
+                              user: pair.userID,
+                              namespaceKey: pair.namespace.key,
+                              previousEpoch: pair.restoreEpoch,
+                              nextEpoch: nextEpoch)
+        UserDefaults.standard.set(try JSONEncoder.make().encode(cleanup),
+                                  forKey: cleanupKey(cleanup.deployment))
         attempts.removeValue(forKey: pair.deploymentID)
         recovering.insert(cleanup.deployment)
         defer { recovering.remove(cleanup.deployment) }
-        try await finish(cleanup, in: session)
+        try await finish(cleanup,
+                         in: session)
     }
 
     static func hasPendingCleanup(for deployment: String) -> Bool {
@@ -126,27 +150,34 @@ enum IMDebugDataResetService {
         let deployment = session.deployment
         guard !recovering.contains(deployment),
             let bytes = UserDefaults.standard.data(forKey: cleanupKey(deployment)),
-            let cleanup = try? JSONDecoder.make().decode(Cleanup.self, from: bytes), cleanup.deployment == deployment else {
+            let cleanup = try? JSONDecoder.make().decode(Cleanup.self,
+                                                         from: bytes), cleanup.deployment == deployment else {
             return
         }
         recovering.insert(deployment)
         Task {
             defer { recovering.remove(deployment) }
-            try? await finish(cleanup, in: session)
+            try? await finish(cleanup,
+                              in: session)
         }
     }
 
-    private static func finish(_ cleanup: Cleanup, in session: IMSession) async throws {
+    private static func finish(
+        _ cleanup: Cleanup,
+        in session: IMSession
+    ) async throws {
         do {
             let store = session.store
             var accounts = try store.debugResetAccounts(deployment: cleanup.deployment)
-            accounts[cleanup.profile, default: []].insert(cleanup.user)
+            accounts[cleanup.profile,
+                     default: []].insert(cleanup.user)
             let defaults = UserDefaults.standard
             var epochs: Set<String> = [cleanup.previousEpoch]
             var keys = Set<String>()
             var files: [IMJSON] = []
             for (profile, users) in accounts {
-                defaults.set(true, forKey: "accountSelectionRequired:" + profile)
+                defaults.set(true,
+                             forKey: "accountSelectionRequired:" + profile)
                 defaults.removeObject(forKey: "user:" + profile)
                 try IMRememberedLoginStore.shared.forget(for: profile)
                 if let epoch = defaults.string(forKey: "epoch:" + profile) {
@@ -154,10 +185,15 @@ enum IMDebugDataResetService {
                 }
                 for user in users {
                     let fallback = user == cleanup.user && profile == cleanup.profile ? cleanup.namespaceKey : ""
-                    keys.formUnion(try store.beginAccountDeletionCleanup(profile: profile, deployment: cleanup.deployment,
-                                                                        user: user, originalNamespace: fallback))
-                    files += try store.accountDeletionFiles(profile: profile, deployment: cleanup.deployment, user: user)
-                    try IMKeychain.write(nil, key: profile + ":" + user)
+                    keys.formUnion(try store.beginAccountDeletionCleanup(profile: profile,
+                                                                         deployment: cleanup.deployment,
+                                                                         user: user,
+                                                                         originalNamespace: fallback))
+                    files += try store.accountDeletionFiles(profile: profile,
+                                                            deployment: cleanup.deployment,
+                                                            user: user)
+                    try IMKeychain.write(nil,
+                                         key: profile + ":" + user)
                     defaults.removeObject(forKey: "loggedOut:" + profile + ":" + user)
                     defaults.removeObject(forKey: "archivedEpoch:" + profile + ":" + user)
                 }
@@ -172,27 +208,35 @@ enum IMDebugDataResetService {
                 session.token = nil
                 session.credentialPair = nil
             }
-            try await IMAccountDeletionFiles.clear(namespaceKeys: Array(keys), files: files)
+            try await IMAccountDeletionFiles.clear(namespaceKeys: Array(keys),
+                                                   files: files)
             try await IMProfileQRCodeCache.shared.clearForDebugReset(deployment: cleanup.deployment)
             let profiles = Set(accounts.keys)
             let retiredEpochs = epochs
             let retiredAccounts = accounts
             try await Task.detached(priority: .utility) {
-                try store.finishDebugResetMetadata(deployment: cleanup.deployment, profiles: profiles, epochs: retiredEpochs)
+                try store.finishDebugResetMetadata(deployment: cleanup.deployment,
+                                                   profiles: profiles,
+                                                   epochs: retiredEpochs)
                 for (profile, users) in retiredAccounts {
                     for user in users {
-                        try store.finishAccountDeletionCleanup(profile: profile, deployment: cleanup.deployment, user: user)
+                        try store.finishAccountDeletionCleanup(profile: profile,
+                                                               deployment: cleanup.deployment,
+                                                               user: user)
                     }
                 }
             }.value
             defaults.removeObject(forKey: cleanupKey(cleanup.deployment))
         } catch {
             // The server has already revoked every session. Keep the receipt for local cleanup on next launch.
-            session.completeDebugDataReset(deployment: cleanup.deployment, epoch: cleanup.nextEpoch,
+            session.completeDebugDataReset(deployment: cleanup.deployment,
+                                           epoch: cleanup.nextEpoch,
                                            localError: IMStrings.text("debugDataResetCleanupPending"))
             throw failure("debugDataResetCleanupPending")
         }
-        session.completeDebugDataReset(deployment: cleanup.deployment, epoch: cleanup.nextEpoch, localError: nil)
+        session.completeDebugDataReset(deployment: cleanup.deployment,
+                                       epoch: cleanup.nextEpoch,
+                                       localError: nil)
     }
 
     private static func cleanupKey(_ deployment: String) -> String {
@@ -200,7 +244,9 @@ enum IMDebugDataResetService {
     }
 
     private static func failure(_ key: String) -> IMAPIError {
-        return IMAPIError(status: 0, code: key, message: IMStrings.text(key))
+        return IMAPIError(status: 0,
+                          code: key,
+                          message: IMStrings.text(key))
     }
 }
 #endif

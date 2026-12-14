@@ -15,3 +15,5 @@
 .attachment-send-panel .empty { min-height: 110px; padding: 16px; }
 .attachment-send-original { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .attachment-send-original button { min-height: 36px; max-width: 100%; white-space: normal; text-align: start; }
+
+.audio-hold-button { touch-action: none; user-select: none; }

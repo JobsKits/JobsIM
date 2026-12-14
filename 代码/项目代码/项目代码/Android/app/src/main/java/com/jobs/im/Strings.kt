@@ -42,7 +42,57 @@ object Strings {
             )
             .mapValues { it.value.split('|') }
 
+    private val contactMedia = mapOf(
+        "contactVerificationText" to Triple("好友申请留言", "好友申請留言", "Friend request message"),
+        "contactAddMedia" to Triple("添加图片或视频", "新增圖片或影片", "Add photo or video"),
+        "contactAlbum" to Triple("相册", "相簿", "Photo library"),
+        "contactCamera" to Triple("相机", "相機", "Camera"),
+        "contactPhoto" to Triple("照片", "照片", "Photo"),
+        "contactVideo" to Triple("视频", "影片", "Video"),
+        "contactDragDelete" to Triple("拖动到此处进行删除", "拖曳至此處移除", "Drag here to remove"),
+    )
+
+    private val contactRequestKeys = "contactQueuedDraft|contactRetryQueued|contactRecipientPending|contactAlreadyFriends|contactRateLimit|contactRequestConflict|contactRequestNetwork".split('|')
+    private val contactRequests = mapOf(
+        "zh-Hans" to "上一条申请的结果尚未确认。请先重试原申请。|重试原申请|对方还有一条待处理的好友申请。请等待对方处理。|双方已经是好友。|申请过于频繁。请稍后再试。|申请内容与原请求冲突。请核对后重新提交。|无法确认好友申请结果。请检查网络连接。",
+        "zh-Hant" to "上一筆申請的結果尚未確認。請先重試原申請。|重試原申請|對方還有一筆待處理的好友申請。請等候對方處理。|雙方已經是好友。|申請過於頻繁。請稍後再試。|申請內容與原請求衝突。請核對後重新送出。|無法確認好友申請結果。請檢查網路連線。",
+        "bo" to "སྔོན་མའི་རེ་ཞུའི་འབྲས་བུ་ད་དུང་གཏན་འཁེལ་མེད། སྔོན་མའི་རེ་ཞུ་བསྐྱར་ཚོད་ལྟ་བྱོས།|སྔོན་མའི་རེ་ཞུ་བསྐྱར་ཚོད་ལྟ་བྱོས།|གྲོགས་པོའི་རེ་ཞུ་ཞིག་སྒུག་བཞིན་ཡོད།|ཁྱེད་རང་ཚོ་གྲོགས་པོ་ཡིན།|རེ་ཞུ་མང་པོ་བཏང་འདུག ཕྱིས་སུ་ཚོད་ལྟ་བྱོས།|རེ་ཞུའི་ནང་དོན་མི་མཐུན། བཤེར་ནས་བསྐྱར་དུ་གཏོང་།|རེ་ཞུའི་འབྲས་བུ་གཏན་འཁེལ་བྱེད་མ་ཐུབ། དྲ་སྦྲེལ་བཤེར་རོགས།",
+        "en" to "The previous request’s outcome is unconfirmed. Retry the original request first.|Retry original request|A friend request is already waiting for the recipient to respond.|You are already friends.|Too many friend requests. Try again shortly.|The request differs from the original. Review it and submit again.|The friend request outcome could not be confirmed. Check your connection.",
+        "de" to "Das Ergebnis der vorherigen Anfrage ist unbestätigt. Wiederholen Sie zuerst die ursprüngliche Anfrage.|Ursprüngliche Anfrage wiederholen|Eine Freundschaftsanfrage wartet bereits auf die Antwort des Empfängers.|Sie sind bereits befreundet.|Zu viele Freundschaftsanfragen. Versuchen Sie es später erneut.|Die Anfrage weicht vom Original ab. Prüfen Sie sie und senden Sie sie erneut.|Das Ergebnis konnte nicht bestätigt werden. Prüfen Sie Ihre Verbindung.",
+        "fr" to "Le résultat de la demande précédente reste à confirmer. Réessayez d’abord la demande d’origine.|Réessayer la demande d’origine|Une demande d’ami attend déjà la réponse du destinataire.|Vous êtes déjà amis.|Trop de demandes d’ami. Réessayez dans un instant.|La demande diffère de l’originale. Vérifiez-la et renvoyez-la.|Impossible de confirmer le résultat. Vérifiez votre connexion.",
+        "es" to "El resultado de la solicitud anterior está sin confirmar. Reintenta primero la solicitud original.|Reintentar solicitud original|Ya hay una solicitud de amistad esperando respuesta.|Ya sois amigos.|Demasiadas solicitudes de amistad. Inténtalo en unos instantes.|La solicitud difiere de la original. Revísala y vuelve a enviarla.|No se pudo confirmar el resultado. Comprueba la conexión.",
+        "ru" to "Результат предыдущей заявки ещё не подтверждён. Сначала повторите исходную заявку.|Повторить исходную заявку|Получатель ещё не ответил на предыдущую заявку в друзья.|Вы уже друзья.|Слишком много заявок. Повторите попытку позже.|Заявка отличается от исходной. Проверьте её и отправьте снова.|Не удалось подтвердить результат. Проверьте подключение.",
+        "ko" to "이전 요청의 결과가 아직 확인되지 않았습니다. 먼저 원래 요청을 다시 시도하세요.|원래 요청 다시 시도|이미 상대방의 응답을 기다리는 친구 요청이 있습니다.|이미 친구입니다.|친구 요청이 너무 많습니다. 잠시 후 다시 시도하세요.|요청 내용이 원래 요청과 다릅니다. 확인 후 다시 제출하세요.|결과를 확인하지 못했습니다. 네트워크 연결을 확인하세요.",
+        "ja" to "前回の申請結果が未確認です。先に元の申請を再試行してください。|元の申請を再試行|相手の返答を待っている友達申請があります。|すでに友達です。|友達申請が多すぎます。しばらくしてから再試行してください。|元の申請と内容が異なります。確認して再送信してください。|結果を確認できませんでした。接続を確認してください。",
+    ).mapValues { it.value.split('|') }
+
+    private val chatConnection = mapOf(
+        "zh-Hans" to ("连接失败，点我重试" to "正在重新连接…"),
+        "zh-Hant" to ("連線失敗，點我重試" to "正在重新連線…"),
+        "bo" to ("དྲ་སྦྲེལ་མ་ཐུབ། མནན་ནས་བསྐྱར་ཚོད་ལྟ་བྱོས།" to "བསྐྱར་དུ་སྦྲེལ་བཞིན…"),
+        "en" to ("Connection failed. Tap to retry." to "Reconnecting…"),
+        "ja" to ("接続できませんでした。タップして再試行" to "再接続中…"),
+        "fr" to ("Connexion échouée. Touchez pour réessayer." to "Reconnexion…"),
+        "es" to ("Falló la conexión. Toca para reintentar." to "Volviendo a conectar…"),
+        "de" to ("Verbindung fehlgeschlagen. Zum Wiederholen tippen." to "Verbindung wird wiederhergestellt…"),
+        "ru" to ("Не удалось подключиться. Нажмите, чтобы повторить." to "Повторное подключение…"),
+        "ko" to ("연결하지 못했습니다. 눌러서 다시 시도하세요." to "다시 연결하는 중…"),
+    )
+
     fun text(language: String, key: String): String {
+        if (key == "chatConnectionRetry" || key == "chatReconnecting") {
+            val copy = chatConnection.getOrDefault(language, chatConnection.getValue("en"))
+            return if (key == "chatConnectionRetry") copy.first else copy.second
+        }
+        val contactIndex = contactRequestKeys.indexOf(key)
+        if (contactIndex >= 0) return contactRequests.getOrDefault(language, contactRequests.getValue("en"))[contactIndex]
+        contactMedia[key]?.let {
+            return when (language) {
+                "zh-Hans" -> it.first
+                "zh-Hant" -> it.second
+                else -> it.third
+            }
+        }
         PersonalExportStrings.text(language, key)?.let { return it }
         SelfStateStrings.text(language, key)?.let { return it }
         SessionStrings.text(language, key)?.let { return it }
@@ -60,6 +110,8 @@ object Strings {
 
     fun complete(): Boolean =
         languages.keys.all { translations[it]?.size == keys.size } &&
+            languages.keys.all { contactRequests[it]?.size == contactRequestKeys.size } &&
+            languages.keys.all { it in chatConnection } &&
             ExtraStrings.complete() &&
             FeatureStrings.complete() && SessionStrings.complete() && SelfStateStrings.complete() && PersonalExportStrings.complete()
 }

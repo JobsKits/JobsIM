@@ -8,8 +8,12 @@
 import UIKit
 
 extension UIContextMenuConfiguration {
-    static func make(identifier: (any NSCopying)? = nil,
-                     actions: @escaping UIContextMenuActionProvider) -> UIContextMenuConfiguration {
-        return UIContextMenuConfiguration(identifier: identifier, previewProvider: nil, actionProvider: actions)
+    static func make(
+        identifier: (any NSCopying)? = nil,
+        actions: @escaping UIContextMenuActionProvider
+    ) -> UIContextMenuConfiguration {
+        return UIContextMenuConfiguration(identifier: identifier,
+                                          previewProvider: nil,
+                                          actionProvider: actions)
     }
 }

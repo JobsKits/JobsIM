@@ -6,10 +6,11 @@
 //
 
 import Foundation
-import JobsIMCore
-import JobsIMTransport
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsIMTransport  // 即时通讯请求与实例信任
 
-enum IMProfileContactKind: String, CaseIterable {
+enum IMProfileContactKind: String,
+                           CaseIterable {
     case email
     case phone
 
@@ -59,14 +60,20 @@ struct IMProfileContactDetails {
         return values[kind.collectionKey]?.list.map(\.text) ?? []
     }
 
-    mutating func append(_ value: String, to kind: IMProfileContactKind) {
+    mutating func append(
+        _ value: String,
+        to kind: IMProfileContactKind
+    ) {
         let previous = listed(kind)
         if !previous.contains(value) {
             values[kind.collectionKey] = .array((previous + [value]).map(IMJSON.string))
         }
     }
 
-    mutating func remove(_ value: String, from kind: IMProfileContactKind) {
+    mutating func remove(
+        _ value: String,
+        from kind: IMProfileContactKind
+    ) {
         values[kind.collectionKey] = .array(listed(kind).filter { $0 != value }.map(IMJSON.string))
     }
 
@@ -92,7 +99,8 @@ final class IMProfileContactDetailsService {
     func cached() -> IMProfileContactDetails {
         guard isCurrent,
               session.demo || session.currentCredentialPair?.permitsCachedHistory(at: Date()) == true,
-              let row = try? session.store.list(Self.cache, namespace: namespace).first,
+              let row = try? session.store.list(Self.cache,
+                                                namespace: namespace).first,
               row["family"].text == (family ?? ""), let values = try? IMProfileContactDetails(row) else {
             return IMProfileContactDetails()
         }
@@ -108,35 +116,46 @@ final class IMProfileContactDetailsService {
         return result
     }
 
-    func add(_ value: String, kind: IMProfileContactKind) async throws -> IMProfileContactDetails {
+    func add(
+        _ value: String,
+        kind: IMProfileContactKind
+    ) async throws -> IMProfileContactDetails {
         if session.demo {
             var next = cached()
             let prior = next.listed(kind)
             guard prior.contains(value) || prior.count < 20 else {
-                throw IMAPIError(status: 409, code: "PROFILE_CONTACT_DETAILS_LIMIT",
+                throw IMAPIError(status: 409,
+                                 code: "PROFILE_CONTACT_DETAILS_LIMIT",
                                  message: IMStrings.text("profileContactLimit"))
             }
-            next.append(value, to: kind)
+            next.append(value,
+                        to: kind)
             try remember(next)
             return next
         }
-        let result = try IMProfileContactDetails(await request(method: "PUT", body: [
-            "kind": .string(kind.rawValue), "value": .string(value), "operation": .string("add"),
-        ]))
+        let result = try IMProfileContactDetails(await request(method: "PUT",
+                                                               body: [
+                                                                   "kind": .string(kind.rawValue), "value": .string(value), "operation": .string("add"),
+                                                               ]))
         try? remember(result)
         return result
     }
 
-    func remove(_ value: String, kind: IMProfileContactKind) async throws -> IMProfileContactDetails {
+    func remove(
+        _ value: String,
+        kind: IMProfileContactKind
+    ) async throws -> IMProfileContactDetails {
         if session.demo {
             var next = cached()
-            next.remove(value, from: kind)
+            next.remove(value,
+                        from: kind)
             try remember(next)
             return next
         }
-        let result = try IMProfileContactDetails(await request(method: "PUT", body: [
-            "kind": .string(kind.rawValue), "value": .string(value), "operation": .string("remove"),
-        ]))
+        let result = try IMProfileContactDetails(await request(method: "PUT",
+                                                               body: [
+                                                                   "kind": .string(kind.rawValue), "value": .string(value), "operation": .string("remove"),
+                                                               ]))
         try? remember(result)
         return result
     }
@@ -148,14 +167,22 @@ final class IMProfileContactDetailsService {
         let record = result.body.merging([
             "id": .string("own"), "family": .string(family ?? ""),
         ]) { _, value in value }
-        try session.store.replace([.object(record)], collection: Self.cache, namespace: namespace)
+        try session.store.replace([.object(record)],
+                                  collection: Self.cache,
+                                  namespace: namespace)
     }
 
-    private func request(method: String, body: [String: IMJSON] = [:]) async throws -> IMJSON {
+    private func request(
+        method: String,
+        body: [String: IMJSON] = [:]
+    ) async throws -> IMJSON {
         guard isCurrent else {
             throw CancellationError()
         }
-        let response = try await session.action(Self.path, method: method, body: body, synchronizationFamily: family)
+        let response = try await session.action(Self.path,
+                                                method: method,
+                                                body: body,
+                                                synchronizationFamily: family)
         guard !Task.isCancelled, isCurrent else {
             throw CancellationError()
         }

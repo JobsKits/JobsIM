@@ -38,7 +38,7 @@ AND pending_operation_id=$2 AND credential_generation=$3 AND security_version=$4
 			return err
 		}
 		replacement, err := a.unseal(value.Ciphertext, a.passwordChangeAAD(value))
-		if err != nil || len(replacement) > 1024 || !strings.HasPrefix(replacement, "$argon2id$v=19$m=65536,t=3,p=1$") {
+		if err != nil || len(replacement) > 1024 || !strings.HasPrefix(strings.TrimPrefix(replacement, deploymentAdminPasswordHashPrefix), "$argon2id$v=19$m=65536,t=3,p=1$") {
 			return fail(503, "PASSWORD_CHANGE_PROTECTION_PENDING", "The protected replacement credential cannot be recovered")
 		}
 		tx, err := a.DB.Begin(ctx)

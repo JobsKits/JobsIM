@@ -9,6 +9,7 @@ import (
 	"encoding/base32"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"io"
@@ -52,6 +53,30 @@ func totpCode(secret []byte, step int64) string {
 	value := binary.BigEndian.Uint32(sum[offset:offset+4]) & 0x7fffffff
 	return fmt.Sprintf("%06d", value%1000000)
 }
+
+func (a *App) verifyAdministratorTOTP(ctx context.Context, user, code string) error {
+	if !a.Config.adminTOTPRequired() {
+		return nil
+	}
+	return a.consumeMFA(ctx, user, code)
+}
+
+func (a *App) adminStepUpDigest(payload []byte) []byte {
+	if !a.Config.adminTOTPRequired() {
+		return keyedDigest(a.Config.Key, "admin-operation-debug", payload)
+	}
+	return keyedDigest(a.Config.Key, "admin-operation", payload)
+}
+
+// EnforceDeploymentAdminMode retires password-only admin sessions before the online identity service accepts requests.
+func (a *App) EnforceDeploymentAdminMode(ctx context.Context) error {
+	if a.Role != "identity" || !a.Config.adminTOTPRequired() {
+		return nil
+	}
+	_, err := a.DB.Exec(ctx, `UPDATE auth.sessions SET revoked_at=now() WHERE debug_admin_auth AND revoked_at IS NULL`)
+	return err
+}
+
 func (a *App) consumeMFA(ctx context.Context, user, code string) error {
 	if len(code) != 6 {
 		return fail(403, "MFA_REQUIRED", "A current six-digit administrator authenticator code is required")
@@ -118,7 +143,7 @@ func (a *App) checkStepUpTx(ctx context.Context, tx pgx.Tx, q stepUpCheck, curre
 	if e != nil {
 		return e
 	}
-	digest := keyedDigest(a.Config.Key, "admin-operation", canonical)
+	digest := a.adminStepUpDigest(canonical)
 	var actor, device, action, target, request string
 	var original []byte
 	var generation, epoch int64
@@ -170,7 +195,7 @@ func (a *App) mfaRoutes(h func(string, func(http.ResponseWriter, *http.Request) 
 		if e != nil {
 			return e
 		}
-		digest := keyedDigest(a.Config.Key, "admin-operation", canonical)
+		digest := a.adminStepUpDigest(canonical)
 		var original []byte
 		var oldID string
 		var expires time.Time
@@ -185,7 +210,7 @@ func (a *App) mfaRoutes(h func(string, func(http.ResponseWriter, *http.Request) 
 		if e != pgx.ErrNoRows {
 			return e
 		}
-		if e = a.consumeMFA(r.Context(), u.ID, q.OTP); e != nil {
+		if e = a.verifyAdministratorTOTP(r.Context(), u.ID, q.OTP); e != nil {
 			return e
 		}
 		var security int64
@@ -291,6 +316,10 @@ func BootstrapAdministrator(ctx context.Context, c Config, username, password, s
 	if e != nil || info.Mode().Perm()&0077 != 0 {
 		return fmt.Errorf("TOTP enrollment file must be private mode 600")
 	}
+	return bootstrapAdministratorWithSecret(ctx, c, name, password, text, operation, false)
+}
+
+func bootstrapAdministratorWithSecret(ctx context.Context, c Config, name, password string, text []byte, operation string, deploymentManaged bool) error {
 	secret, e := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.TrimSpace(string(text)))
 	if e != nil || len(secret) < 20 {
 		return fmt.Errorf("invalid TOTP enrollment material")
@@ -300,7 +329,6 @@ func BootstrapAdministrator(ctx context.Context, c Config, username, password, s
 		return e
 	}
 	defer app.Close()
-	digest := keyedDigest(c.Key, "bootstrap-admin", []byte(name+"\x00"+password+"\x00"+string(text)))
 	tx, e := app.DB.Begin(ctx)
 	if e != nil {
 		return e
@@ -309,59 +337,94 @@ func BootstrapAdministrator(ctx context.Context, c Config, username, password, s
 	if _, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('jobsim-admin-bootstrap'))`); e != nil {
 		return e
 	}
-	var priorActor, priorState string
-	var priorDigest []byte
-	e = tx.QueryRow(ctx, `SELECT actor_id::text,state,request_digest FROM auth.admin_operations WHERE request_id=$1 AND action='bootstrap' FOR UPDATE`, operation).Scan(&priorActor, &priorState, &priorDigest)
-	if e == nil {
-		if !hmac.Equal(priorDigest, digest) {
-			return fmt.Errorf("bootstrap operation content differs from its original request")
-		}
-		if e = tx.Commit(ctx); e != nil {
-			return e
-		}
-		if priorState == "completed" {
-			return nil
-		}
-		if e = app.completeRegistration(ctx, priorActor, name, "bootstrap:"+operation); e != nil {
-			return e
-		}
-		_, e = app.DB.Exec(ctx, `UPDATE auth.admin_operations SET state='completed',result='{"status":"initialized"}' WHERE request_id=$1 AND actor_id=$2 AND action='bootstrap'`, operation, priorActor)
+	deploymentPassword := deploymentManaged && deploymentAdminPasswordPattern.MatchString(password)
+	user, completed, e := app.prepareAdministratorBootstrap(ctx, tx, name, password, string(text), operation, "", deploymentPassword)
+	if e != nil {
 		return e
 	}
-	if e != pgx.ErrNoRows {
+	if e = tx.Commit(ctx); e != nil || completed {
 		return e
+	}
+	e = app.finishAdministratorBootstrap(ctx, user, name, operation, "bootstrap:"+operation)
+	var conflict *apiError
+	if !deploymentManaged || !errors.As(e, &conflict) || conflict.Code != "JOURNAL_CONFLICT" {
+		return e
+	}
+	request, e := app.resetDeploymentAdminRegistrationRequest(ctx, user, name, operation)
+	if e != nil {
+		return e
+	}
+	return app.finishAdministratorBootstrap(ctx, user, name, operation, request)
+}
+
+// Caller holds the administrator-bootstrap transaction lock.
+func (a *App) prepareAdministratorBootstrap(ctx context.Context, tx pgx.Tx, name, password, secret, operation, verifiedEmail string, deploymentPassword bool) (string, bool, error) {
+	proof := name + "\x00" + password + "\x00" + secret
+	if verifiedEmail != "" {
+		proof += "\x00" + verifiedEmail
+	}
+	digest := keyedDigest(a.Config.Key, "bootstrap-admin", []byte(proof))
+	var priorActor, priorState string
+	var priorDigest []byte
+	e := tx.QueryRow(ctx, `SELECT actor_id::text,state,request_digest FROM auth.admin_operations WHERE request_id=$1 AND action='bootstrap' FOR UPDATE`, operation).Scan(&priorActor, &priorState, &priorDigest)
+	if e == nil {
+		if !hmac.Equal(priorDigest, digest) {
+			return "", false, fail(409, "ADMIN_SETUP_CONFLICT", "Bootstrap operation content differs from its original request")
+		}
+		return priorActor, priorState == "completed", nil
+	}
+	if e != pgx.ErrNoRows {
+		return "", false, e
 	}
 	var adminCount int
 	if e = tx.QueryRow(ctx, `SELECT count(*) FROM auth.users WHERE admin`).Scan(&adminCount); e != nil {
-		return e
+		return "", false, e
 	}
 	if adminCount != 0 {
-		return fmt.Errorf("administrator already initialized; existing identities are never promoted or overwritten")
+		return "", false, fail(409, "ADMIN_SETUP_CONFIGURED", "Administrator already initialized")
+	}
+	var reserved bool
+	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM auth.identity_reservations WHERE username=$1)`, name).Scan(&reserved); e != nil {
+		return "", false, e
+	}
+	if reserved {
+		return "", false, fail(409, "USERNAME_TAKEN", "Bootstrap username already reserved")
 	}
 	user, factor := newID(), newID()
-	sealed, e := app.seal(strings.TrimSpace(string(text)), "mfa:"+factor+":"+user)
+	sealed, e := a.seal(strings.TrimSpace(secret), "mfa:"+factor+":"+user)
 	if e != nil {
-		return e
+		return "", false, e
 	}
-	_, e = tx.Exec(ctx, `INSERT INTO auth.users(id,username,display_name,password_hash,admin,state) VALUES($1,$2,$2,$3,true,'pending')`, user, name, hashPassword(password))
+	passwordHash := hashPassword(password)
+	if deploymentPassword {
+		passwordHash = deploymentAdminPasswordHashPrefix + passwordHash
+	}
+	_, e = tx.Exec(ctx, `INSERT INTO auth.users(id,username,display_name,password_hash,admin,state) VALUES($1,$2,$2,$3,true,'pending')`, user, name, passwordHash)
 	if e != nil {
-		return fmt.Errorf("bootstrap username already reserved")
+		return "", false, fail(409, "USERNAME_TAKEN", "Bootstrap username already reserved")
 	}
 	_, e = tx.Exec(ctx, `INSERT INTO auth.mfa_factors(id,user_id,secret_ciphertext,last_accepted_step) VALUES($1,$2,$3,-1)`, factor, user, sealed)
 	if e != nil {
-		return e
+		return "", false, e
+	}
+	if verifiedEmail != "" {
+		conflict, bindErr := a.installContactBinding(ctx, tx, user, "email", verifiedEmail, a.contactBindingDigest("email", verifiedEmail))
+		if bindErr != nil {
+			return "", false, bindErr
+		}
+		if conflict {
+			return "", false, fail(409, "CONTACT_BINDING_UNAVAILABLE", "This email cannot be added")
+		}
 	}
 	_, e = tx.Exec(ctx, `INSERT INTO auth.admin_operations(request_id,actor_id,target_id,action,request_digest,state,result) VALUES($1,$2,$2,'bootstrap',$3,'prepared','{}')`, operation, user, digest)
-	if e != nil {
+	return user, false, e
+}
+
+func (a *App) finishAdministratorBootstrap(ctx context.Context, user, name, operation, registrationRequest string) error {
+	if e := a.completeRegistration(ctx, user, name, registrationRequest); e != nil {
 		return e
 	}
-	if e = tx.Commit(ctx); e != nil {
-		return e
-	}
-	if e = app.completeRegistration(ctx, user, name, "bootstrap:"+operation); e != nil {
-		return e
-	}
-	_, e = app.DB.Exec(ctx, `UPDATE auth.admin_operations SET state='completed',result='{"status":"initialized"}' WHERE request_id=$1`, operation)
+	_, e := a.DB.Exec(ctx, `UPDATE auth.admin_operations SET state='completed',result='{"status":"initialized"}' WHERE request_id=$1 AND actor_id=$2 AND action='bootstrap'`, operation, user)
 	return e
 }
 

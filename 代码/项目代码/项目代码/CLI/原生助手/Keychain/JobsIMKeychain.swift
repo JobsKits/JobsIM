@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import LocalAuthentication
 import Security
 
 @main
@@ -56,6 +57,8 @@ private enum JobsIMKeychain {
     }
 
     private static func process(_ request: Request) {
+        let context = LAContext()
+        context.interactionNotAllowed = true
         // A separate, device-bound item is the atomic credential replacement unit.
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -63,7 +66,7 @@ private enum JobsIMKeychain {
             kSecAttrAccount as String: request.account,
             kSecAttrSynchronizable as String: false,
             kSecUseDataProtectionKeychain as String: true,
-            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail,
+            kSecUseAuthenticationContext as String: context,
         ]
         switch request.operation {
         case "read":
@@ -107,7 +110,7 @@ private enum JobsIMKeychain {
                 var insert = query.merging(attributes) { _, newValue in
                     return newValue
                 }
-                insert.removeValue(forKey: kSecUseAuthenticationUI as String)
+                insert.removeValue(forKey: kSecUseAuthenticationContext as String)
                 let status = SecItemAdd(insert as CFDictionary, nil)
                 emit(Response(status: status == errSecSuccess ? "ok" : "unavailable", data: nil))
             } else {

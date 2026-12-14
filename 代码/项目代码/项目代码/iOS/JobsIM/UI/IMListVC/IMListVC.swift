@@ -5,20 +5,23 @@
 //  Created by Jobs on 2026年11月14日，星期六.
 //
 
-import ESPullToRefresh
-import JXSegmentedView
-import JobsByUIKit
-import JobsIMCore
-import JobsIMTransport
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-import JobsSwiftSearcher
-import SnapKit
 import UIKit
+import SnapKit               // 自动布局约束
+import ESPullToRefresh       // 下拉刷新与加载更多
+import JXSegmentedView       // 分页分段控件
+import JobsIMCore            // 即时通讯基础模型与协议
+import JobsByUIKit           // UIKit 控件与配置封装
+import JobsSwiftDSL          // 链式配置扩展
+import JobsIMTransport       // 即时通讯请求与实例信任
+import JobsSwiftSearcher     // 列表查找与搜索
+import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
-class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate,
-    @preconcurrency JXSegmentedViewDelegate {
+class IMListVC: IMBaseVC,
+                UITableViewDataSource,
+                UITableViewDelegate,
+                UIGestureRecognizerDelegate,
+                @preconcurrency JXSegmentedViewDelegate {
 
     enum Kind {
         case conversations, saved
@@ -62,7 +65,8 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
     private weak var batchDeletionAlert: UIAlertController?
     var hasBatchSelection: Bool { !selectedConversations.isEmpty }
     var hasEditableConversations: Bool {
-        inbox && items.indices.contains { conversationRow(at: IndexPath(row: $0, section: 0)) != nil }
+        inbox && items.indices.contains { conversationRow(at: IndexPath(row: $0,
+                                                                        section: 0)) != nil }
     }
     private var pageGeneration = 0
     private var pageLoading = false
@@ -71,12 +75,16 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
     private var queryTask: Task<Void, Never>?
     private let messageLists = IMMessageListService()
     private var showingMessageResults: Bool { kind == .saved || isMessageSearch }
-    private lazy var pageStatus = IMUI.label("", style: .caption1, color: IMUI.secondary)
+    private lazy var pageStatus = IMUI.label("",
+                                             style: .caption1,
+                                             color: IMUI.secondary)
     private lazy var pageFooter = IMUI.stack(spacing: 6)
     private lazy var moreButton = IMUI.button(IMStrings.text("loadMore")) { [weak self] in
         self?.requestNextPage()
     }.byTitleFont(IMUI.font(.body))
     private lazy var table = UITableView.make()
+        .byRegisterCellOnID(CellCls: IMConversationCell.self,
+                            ID: cellReuseIdentifier)
         .byDelegate(self)
         .byDataSource(self)
         .byRowHeight(UITableView.automaticDimension)
@@ -84,18 +92,20 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         .bySeparatorStyle(.none)
         .byBackgroundColor(isMessagesTab ? IMUI.conversationCanvas : IMUI.background)
     private lazy var searchEntry = IMUI.searchEntry(identifier: "messages.searchEntry") { [weak self] in
-        self?.byIMPush(IMListVC(kind: .conversations, isMessageSearch: true))
+        self?.byIMPush(IMListVC(kind: .conversations,
+                                isMessageSearch: true))
     }
-    private lazy var messageSearcher = IMUI.searcher(
-        placeholder: IMStrings.text("search"), identifier: "messages.search",
-        onChange: { [weak self] _ in self?.changeSearchQuery() },
-        onSubmit: { [weak self] _ in self?.submitSearchQuery() })
+    private lazy var messageSearcher = IMUI.searcher(placeholder: IMStrings.text("search"),
+                                                     identifier: "messages.search",
+                                                     onChange: { [weak self] _ in self?.changeSearchQuery() },
+                                                     onSubmit: { [weak self] _ in self?.submitSearchQuery() })
     private lazy var dismissSearchTap = UITapGestureRecognizer.byConfig { [weak self] (gesture: UITapGestureRecognizer) in
         guard let self, !self.messageSearcher.bounds.contains(gesture.location(in: self.messageSearcher)) else {
             return
         }
         self.messageSearcher.dismissKeyboard()
-    }.byCancelsTouchesInView(false)
+    }
+        .byCancelsTouchesInView(false)
     private lazy var filterData: JXSegmentedTitleDataSource = {
         let source = IMConversationFilterDataSource()
         source.titles = ["all", "unread", "groups"].map(IMStrings.text)
@@ -128,20 +138,27 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
     }()
     private lazy var categoryPan = UIPanGestureRecognizer.byConfig { [weak self] (pan: UIPanGestureRecognizer) in
         self?.finishCategorySwipe(pan)
-    }.byDelegate(self).byCancelsTouchesInView(false)
+    }
+        .byDelegate(self)
+        .byCancelsTouchesInView(false)
     private lazy var filterRow = UIView.jobsMake { _ in }
     private var measuredFilterWidth: CGFloat = 0
     private var unreadBadgeLeading: Constraint?
     private lazy var unreadBadge = IMUnreadCountBadge()
         .byAccessibilityIdentifier("messages.unreadCount")
 
-    init(kind: Kind, conversationScope: ConversationScope = .inbox, isMessageSearch: Bool = false,
-         pickSaved: ((IMJSON) -> Void)? = nil) {
+    init(
+        kind: Kind,
+        conversationScope: ConversationScope = .inbox,
+        isMessageSearch: Bool = false,
+        pickSaved: ((IMJSON) -> Void)? = nil
+    ) {
         self.kind = kind
         self.conversationScope = conversationScope
         self.isMessageSearch = isMessageSearch
         self.pickSaved = pickSaved
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         if isMessageSearch {
             hidesBottomBarWhenPushed = true
         }
@@ -168,8 +185,11 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         super.viewDidLoad()
         assemble()
         if isMessagesTab, !showingMessageResults {
-            onSelector(IMPresence.didPublish.rawValue, object: IMPresence.shared,
-                       selector: #selector(refreshPresenceOnPublication))
+            onNotification(IMPresence.didPublish.rawValue,
+                           object: IMPresence.shared,
+                           queue: .main) { [weak self] _ in
+                self?.refreshPresenceOnPublication()
+            }
         }
     }
 
@@ -251,11 +271,15 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
 
     override var canBecomeFirstResponder: Bool { isBatchEditing }
 
-    override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+    override func motionEnded(
+        _ motion: UIEvent.EventSubtype,
+        with event: UIEvent?
+    ) {
         if motion == .motionShake, isBatchEditing {
             setBatchEditing(false)
         } else {
-            super.motionEnded(motion, with: event)
+            super.motionEnded(motion,
+                              with: event)
         }
     }
 
@@ -265,25 +289,31 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         return true
     }
 
-    func setBatchEditing(_ editing: Bool, animated: Bool = true) {
+    func setBatchEditing(
+        _ editing: Bool,
+        animated: Bool = true
+    ) {
         guard inbox, isBatchEditing != editing, !editing || hasEditableConversations else { return }
         view.byEndEditing(true)
         if rowSwipeOpen {
-            table.setEditing(false, animated: false)
+            table.setEditing(false,
+                             animated: false)
             rowSwipeOpen = false
         }
         if !editing {
             batchDeletionAlert?.dismiss(animated: animated)
             batchDeletionAlert = nil
             for selected in table.indexPathsForSelectedRows ?? [] {
-                table.deselectRow(at: selected, animated: false)
+                table.deselectRow(at: selected,
+                                  animated: false)
             }
             resignFirstResponder()
         }
         isBatchEditing = editing
         batchNamespace = editing ? session.namespace : nil
         selectedConversations.removeAll()
-        table.setEditing(editing, animated: animated && !UIAccessibility.isReduceMotionEnabled)
+        table.setEditing(editing,
+                         animated: animated && !UIAccessibility.isReduceMotionEnabled)
         if editing {
             becomeFirstResponder()
         }
@@ -295,7 +325,9 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
     func confirmBatchConversationDeletion() {
         guard isBatchEditing, let batchNamespace else { return }
         let ids = items.map { $0["id"].text }.filter { selectedConversations.contains($0) }
-        confirmConversationDeletion(ids, in: batchNamespace, batch: true)
+        confirmConversationDeletion(ids,
+                                    in: batchNamespace,
+                                    batch: true)
     }
 
     func refreshIdentity() {
@@ -358,10 +390,8 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
                 make.height.equalTo(0)
             }
         }
-        pageFooter
-            .byAddArrangedSubviews([pageStatus, moreButton])
-            .byAddTo(content) {
-                [unowned self] make in
+        pageFooter.byAddArrangedSubviews([pageStatus, moreButton])
+            .byAddTo(content) { make in
                 make.leading.trailing.equalToSuperview().inset(24)
                 make.bottom.equalToSuperview().inset(8)
             }
@@ -377,9 +407,8 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
             make.bottom.equalTo(pageFooter.snp.top).offset(-6)
         }
         table.byKeyboardDismissMode(.onDrag)
-        table.register(IMConversationCell.self, forCellReuseIdentifier: cellReuseIdentifier)
         if isMessageSearch {
-            table.jobs_emptyAutoDisabled = true
+            table.byEmptyAutoDisabled(true)
             view.jobs_addGestureRetView(dismissSearchTap)
         }
         IMUI.installPullRefresh(on: table) { [weak self] in
@@ -418,7 +447,10 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         }
     }
 
-    func segmentedView(_ segmentedView: JXSegmentedView, didSelectedItemAt index: Int) {
+    func segmentedView(
+        _ segmentedView: JXSegmentedView,
+        didSelectedItemAt index: Int
+    ) {
         selectFilter(index)
     }
 
@@ -432,7 +464,8 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         }
         if rowSwipeOpen {
             if !isBatchEditing {
-                table.setEditing(false, animated: false)
+                table.setEditing(false,
+                                 animated: false)
             }
             rowSwipeOpen = false
         }
@@ -454,7 +487,8 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         }
         let point = categoryPan.location(in: table)
         let translation = categoryPan.translation(in: table)
-        let start = CGPoint(x: point.x - translation.x, y: point.y - translation.y)
+        let start = CGPoint(x: point.x - translation.x,
+                            y: point.y - translation.y)
         if step == 1, let indexPath = table.indexPathForRow(at: start), conversationRow(at: indexPath) != nil {
             // The leading strip pages the list. A swipe over the rest of a conversation keeps its native actions.
             let leading = table.effectiveUserInterfaceLayoutDirection == .rightToLeft
@@ -464,8 +498,10 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         return true
     }
 
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
         return gestureRecognizer === categoryPan && otherGestureRecognizer === table.panGestureRecognizer
     }
 
@@ -492,13 +528,17 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         var filtered = allItems
         let namespace = session.namespace
         if isBatchEditing, batchNamespace != namespace {
-            setBatchEditing(false, animated: false)
+            setBatchEditing(false,
+                            animated: false)
         }
         let cutoffs = IMChatHistoryCutoff.forAccount(namespace)
         if kind == .conversations && showingMessageResults {
-            let byConversation = Dictionary(grouping: filtered, by: { $0["conversationId"].text })
+            let byConversation = Dictionary(grouping: filtered,
+                                            by: { $0["conversationId"].text })
             let visibleIDs = Set(byConversation.flatMap { conversation, results in
-                IMChatHistoryCutoff.removeDeleted(results, conversation: conversation, namespace: namespace)
+                IMChatHistoryCutoff.removeDeleted(results,
+                                                  conversation: conversation,
+                                                  namespace: namespace)
                     .map { $0["id"].text }
             })
             filtered = filtered.filter { value in
@@ -506,47 +546,62 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
                     return false
                 }
                 return cutoffs[value["conversationId"].text].map {
-                    IMChatHistoryCutoff.includes(value, after: $0)
+                    IMChatHistoryCutoff.includes(value,
+                                                 after: $0)
                 } ?? true
             }
         }
         if isMessagesTab && !showingMessageResults {
-            let drafts = (try? session.store.list("drafts", namespace: namespace)) ?? []
+            let drafts = (try? session.store.list("drafts",
+                                                  namespace: namespace)) ?? []
             draftPreviews = Dictionary(drafts.map {
                 ($0["id"].text, $0["text"].text.trimmingCharacters(in: .whitespacesAndNewlines))
-            }, uniquingKeysWith: { first, _ in first })
+            },
+                                       uniquingKeysWith: { first, _ in first })
             let localStates = IMConversationListState.states(in: namespace)
             let conversations = allItems.compactMap { value -> IMJSON? in
                 let id = value["id"].text
                 let state = localStates[id] ?? .null
                 let personal = session.personalStatesEnabled ? value["personalView"] : state["fallbackView"]
-                let unread = IMConversationListState.countAfterExplicitRead(value, state: state, in: namespace)
-                var projected = value.setting("personalView", personal).setting("unreadCount", unread)
+                let unread = IMConversationListState.countAfterExplicitRead(value,
+                                                                            state: state,
+                                                                            in: namespace)
+                var projected = value.setting("personalView",
+                                              personal).setting("unreadCount",
+                                                                unread)
                 if value["kind"].text == "group", IMConversationCell.unreadCount(projected) > 0 {
-                    let unreadRows = (try? session.store.list("unread:" + id, namespace: namespace)) ?? []
+                    let unreadRows = (try? session.store.list("unread:" + id,
+                                                              namespace: namespace)) ?? []
                     let unreadIDs = Set(unreadRows.map { $0["id"].text })
                     let marker = state["readMarker"]
                     let mentioned = !unreadIDs.isEmpty
-                        && IMConversationListState.acceptedMessages(id, in: namespace).contains { message in
+                        && IMConversationListState.acceptedMessages(id,
+                                                                    in: namespace).contains { message in
                             message["mentionedMe"] == .bool(true)
                                 && message["senderId"].text != namespace.account
                                 && unreadIDs.contains(message["id"].text)
-                                && (marker == .null || IMChatHistoryCutoff.includes(message, after: marker))
+                                && (marker == .null || IMChatHistoryCutoff.includes(message,
+                                                                                    after: marker))
                         }
-                    projected = projected.setting("hasUnreadMention", .bool(mentioned))
+                    projected = projected.setting("hasUnreadMention",
+                                                  .bool(mentioned))
                 }
                 guard let cutoff = cutoffs[id] else {
                     return projected
                 }
                 let last = session.cachedMessages(id).last {
-                    IMChatHistoryCutoff.includes($0, after: cutoff) && $0["deleted"] != .bool(true)
+                    IMChatHistoryCutoff.includes($0,
+                                                 after: cutoff) && $0["deleted"] != .bool(true)
                 }
                 if state["deletedFromList"] == .bool(true), last == nil {
                     return nil
                 }
-                return projected.setting("lastMessage", last?["text"] ?? .string(""))
-                    .setting("lastMessageType", last?["type"] ?? .null)
-                    .setting("lastMessageContactCard", last?["contactCard"] ?? .null)
+                return projected.setting("lastMessage",
+                                         last?["text"] ?? .string(""))
+                    .setting("lastMessageType",
+                             last?["type"] ?? .null)
+                    .setting("lastMessageContactCard",
+                             last?["contactCard"] ?? .null)
             }
             let scopeFilter: Int
             switch conversationScope {
@@ -560,9 +615,11 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
             case .hidden:
                 scopeFilter = 4
             }
-            filtered = IMPersonalStateService.displayedConversations(conversations, filter: scopeFilter)
+            filtered = IMPersonalStateService.displayedConversations(conversations,
+                                                                     filter: scopeFilter)
             if conversationScope == .inbox {
-                let count = IMPersonalStateService.displayedConversations(conversations, filter: 1).count
+                let count = IMPersonalStateService.displayedConversations(conversations,
+                                                                          filter: 1).count
                 unreadBadge.show(count: count)
             }
             if conversationScope == .inbox, filter == 0 {
@@ -581,7 +638,8 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
                         "title": .string(IMStrings.text("conversationListHiddenFolder")),
                     ]))
                 }
-                filtered.insert(contentsOf: folders, at: 0)
+                filtered.insert(contentsOf: folders,
+                                at: 0)
             }
             if conversationScope == .inbox {
                 conversationActivityChanged?()
@@ -597,16 +655,25 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
             }
             let matches = eligible.compactMap { conversation -> IMJSON? in
                 let username = conversation["peer"]["username"].text
-                let title = conversation.firstText("title", "displayName", "username")
+                let title = conversation.firstText("title",
+                                                   "displayName",
+                                                   "username")
                 let handle = username.isEmpty ? "" : "@" + username
-                guard IMUI.match(query, in: title) != nil || IMUI.match(query, in: handle) != nil else {
+                guard IMUI.match(query,
+                                 in: title) != nil || IMUI.match(query,
+                                                                 in: handle) != nil else {
                     return nil
                 }
-                return conversation.setting("lastMessage", .string(handle))
-                    .setting("lastMessageType", .null)
-                    .setting("lastMessageContactCard", .null)
-                    .setting("hasUnreadMention", .null)
-                    .setting("conversationSearchMatch", .bool(true))
+                return conversation.setting("lastMessage",
+                                            .string(handle))
+                    .setting("lastMessageType",
+                             .null)
+                    .setting("lastMessageContactCard",
+                             .null)
+                    .setting("hasUnreadMention",
+                             .null)
+                    .setting("conversationSearchMatch",
+                             .bool(true))
             }
             let hidden = Set(snapshot.map { $0["id"].text })
                 .subtracting(eligible.map { $0["id"].text })
@@ -619,7 +686,8 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
             // Revalidate visible avatars without restarting their playback on every sync tick.
             for indexPath in table.indexPathsForVisibleRows ?? [] where items.indices.contains(indexPath.row) {
                 if let cell = table.cellForRow(at: indexPath) as? IMConversationCell {
-                    configureRow(cell, with: items[indexPath.row])
+                    configureRow(cell,
+                                 with: items[indexPath.row])
                 }
             }
             return
@@ -654,12 +722,16 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
     }
 
     private func friendPeers(in conversations: [IMJSON]) -> [String: String] {
-        let contacts = (try? session.store.list("contacts", namespace: presenceNamespace)) ?? []
-        let relationships = (try? session.store.list("relationships", namespace: presenceNamespace)) ?? []
+        let contacts = (try? session.store.list("contacts",
+                                                namespace: presenceNamespace)) ?? []
+        let relationships = (try? session.store.list("relationships",
+                                                     namespace: presenceNamespace)) ?? []
         let blockedIDs = Set(relationships.filter { $0["blockedByMe"] == .bool(true) }.map {
-            $0.firstText("peerId", "id").lowercased()
+            $0.firstText("peerId",
+                         "id").lowercased()
         })
-        let friendIDs = Set(contacts.map { $0.firstText("peerId", "id").lowercased() })
+        let friendIDs = Set(contacts.map { $0.firstText("peerId",
+                                                        "id").lowercased() })
             .subtracting(blockedIDs)
         let ownID = presenceNamespace.account.lowercased()
         var peers: [String: String] = [:]
@@ -676,7 +748,7 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         return peers
     }
 
-    @objc private func refreshPresenceOnPublication() {
+    private func refreshPresenceOnPublication() {
         restartPresencePolling()
     }
 
@@ -728,7 +800,10 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
     private func restoreBatchSelection() {
         selectedConversations.formIntersection(items.map { $0["id"].text })
         for (row, item) in items.enumerated() where selectedConversations.contains(item["id"].text) {
-            table.selectRow(at: IndexPath(row: row, section: 0), animated: false, scrollPosition: .none)
+            table.selectRow(at: IndexPath(row: row,
+                                          section: 0),
+                            animated: false,
+                            scrollPosition: .none)
         }
         batchSelectionDidChange()
     }
@@ -775,7 +850,8 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
             applyFilter()
             return
         }
-        let conversations = (try? session.store.list("conversations", namespace: session.namespace)) ?? []
+        let conversations = (try? session.store.list("conversations",
+                                                     namespace: session.namespace)) ?? []
         let allowed = Set(
             conversations.map {
                 $0["id"].text
@@ -813,8 +889,9 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         pageLoading = false
         allItems = []
         pageHasMore = false
-        table.jobs_emptyAutoDisabled = query.isEmpty
+        table.byEmptyAutoDisabled(query.isEmpty)
         pageStatus.byText("")
+        pageStatus.accessibilityHint = nil
         applyFilter()
         updatePageFooter()
         guard !query.isEmpty else {
@@ -854,6 +931,7 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         let requestedQuery = query
         pageLoading = true
         pageStatus.byText(IMStrings.text("loadingMessages"))
+        pageStatus.accessibilityHint = nil
         updatePageFooter()
         defer {
             if generation == pageGeneration {
@@ -862,8 +940,9 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
             }
         }
         do {
-            let page = try await messageLists.page(
-                favorites: kind == .saved, query: requestedQuery, cursor: pageCursor)
+            let page = try await messageLists.page(favorites: kind == .saved,
+                                                   query: requestedQuery,
+                                                   cursor: pageCursor)
             guard generation == pageGeneration, namespace == session.namespace,
                 kind == .saved || query == requestedQuery
             else {
@@ -907,7 +986,9 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
                 }
                 applyFilter()
             }
-            pageStatus.byText(IMStrings.text("error") + " · " + IMStrings.text("reload"))
+            pageStatus.byText(IMStrings.text("messagePageLoadFailed",
+                                             fallback: "Could not load messages") + " · " + IMStrings.text("reload"))
+            pageStatus.accessibilityHint = IMUI.failureMessage(error)
         }
     }
 
@@ -925,58 +1006,87 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         if let footer = table.footer, footer.isHidden == hasNextPage {
             footer.byHidden(!hasNextPage)
         }
-        moreButton
-            .byTitle(IMStrings.text(pageLoading ? "loadingMessages" : "loadMore"))
+        moreButton.byTitle(IMStrings.text(pageLoading ? "loadingMessages" : "loadMore"))
             .byEnabled(!pageLoading)
             .byHidden(!showingMessageResults || !pageHasMore && !pageLoading)
         pageStatus.byHidden(pageStatus.text?.isEmpty != false)
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         items.count
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let cell =
-            tableView.dequeueReusableCell(withIdentifier: cellReuseIdentifier, for: indexPath)
+            tableView.dequeueReusableCell(withIdentifier: cellReuseIdentifier,
+                                          for: indexPath)
             as! IMConversationCell
         var value = items[indexPath.row]
         if showingMessageResults, value["conversationSearchMatch"] != .bool(true) {
-            let metadata = (try? session.store.list("conversations", namespace: session.namespace))?.first {
+            let metadata = (try? session.store.list("conversations",
+                                                    namespace: session.namespace))?.first {
                 $0["id"] == value["conversationId"]
             }
-            value = value.setting(
-                "title", .string(metadata?.firstText("title", "displayName") ?? IMStrings.text("messages"))
-            )
-            .setting("lastMessage", .string(IMUI.searchExcerpt(value["text"].text, query: query)))
-            .setting("lastMessageType", value["type"])
-            .setting("lastMessageContactCard", value["contactCard"])
+            value = value.setting("title",
+                                  .string(metadata?.firstText("title",
+                                                              "displayName") ?? IMStrings.text("messages")))
+            .setting("lastMessage",
+                     .string(IMUI.searchExcerpt(value["text"].text,
+                                                query: query)))
+            .setting("lastMessageType",
+                     value["type"])
+            .setting("lastMessageContactCard",
+                     value["contactCard"])
         }
-        configureRow(cell, with: value)
+        configureRow(cell,
+                     with: value)
         return cell
     }
 
-    private func configureRow(_ cell: IMConversationCell, with value: IMJSON) {
+    private func configureRow(
+        _ cell: IMConversationCell,
+        with value: IMJSON
+    ) {
         let isOwnConversation = isMessagesTab && !showingMessageResults && value["kind"].text == "self"
         let ownProfile = isOwnConversation ? session.displayedUser : nil
-        let title = ownProfile?.firstText("displayName", "username") ?? ""
-        let displayed = title.isEmpty ? value : value.setting("title", .string(title))
+        let title = ownProfile?.firstText("displayName",
+                                          "username") ?? ""
+        let displayed = title.isEmpty ? value : value.setting("title",
+                                                              .string(title))
         let draft = isMessagesTab && !showingMessageResults ? draftPreviews[value["id"].text] ?? "" : ""
         let showsContactInitial = hasPresenceSession && presencePeers[value["id"].text] != nil
-        cell.configure(displayed, avatarProfile: ownProfile, draft: draft, matching: query,
+        cell.configure(displayed,
+                       avatarProfile: ownProfile,
+                       draft: draft,
+                       matching: query,
                        showsContactInitial: showsContactInitial)
         cell.setContactPresence(presenceStatus(for: value))
     }
 
-    func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
+    func tableView(
+        _ tableView: UITableView,
+        canEditRowAt indexPath: IndexPath
+    ) -> Bool {
         return conversationRow(at: indexPath) != nil
     }
 
-    func tableView(_ tableView: UITableView, willSelectRowAt indexPath: IndexPath) -> IndexPath? {
+    func tableView(
+        _ tableView: UITableView,
+        willSelectRowAt indexPath: IndexPath
+    ) -> IndexPath? {
         return !isBatchEditing || conversationRow(at: indexPath) != nil ? indexPath : nil
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
         if isBatchEditing {
             if let row = conversationRow(at: indexPath) {
                 selectedConversations.insert(row["id"].text)
@@ -984,13 +1094,15 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
             }
             return
         }
-        tableView.deselectRow(at: indexPath, animated: true)
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         view.byEndEditing(true)
         let item = items[indexPath.row]
         let id = item["id"].text
         if IMConversationCell.isFolder(id) {
             let scope: ConversationScope = id == IMConversationCell.archiveRowID ? .archive : .hidden
-            let page = IMListVC(kind: .conversations, conversationScope: scope)
+            let page = IMListVC(kind: .conversations,
+                                conversationScope: scope)
             page.hidesBottomBarWhenPushed = true
             byIMPush(page)
         } else if item["conversationSearchMatch"] == .bool(true) {
@@ -1034,28 +1146,37 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
                 self.allItems = self.allItems.map {
                     guard $0["id"] == item["id"] else { return $0 }
                     guard !item["demoMessageID"].text.isEmpty else { return source.message }
-                    return source.message.setting("id", item["id"])
-                        .setting("demoMessageID", item["demoMessageID"])
+                    return source.message.setting("id",
+                                                  item["id"])
+                        .setting("demoMessageID",
+                                 item["demoMessageID"])
                 }
                 self.applyFilter()
-                self.byIMPush(IMChatVC(conversation: source.conversation, focusMessageID: source.message["id"].text))
+                self.byIMPush(IMChatVC(conversation: source.conversation,
+                                       focusMessageID: source.message["id"].text))
             }
         } else if conversationScope == .hidden {
-            confirmRestoreConversation(id, in: session.namespace)
+            confirmRestoreConversation(id,
+                                       in: session.namespace)
         } else {
             byIMPush(IMChatVC(conversation: item))
         }
     }
 
-    func tableView(_ tableView: UITableView, didDeselectRowAt indexPath: IndexPath) {
+    func tableView(
+        _ tableView: UITableView,
+        didDeselectRowAt indexPath: IndexPath
+    ) {
         guard isBatchEditing, let row = conversationRow(at: indexPath) else { return }
         selectedConversations.remove(row["id"].text)
         batchSelectionDidChange()
     }
 
-    func tableView(_ tableView: UITableView,
-                   contextMenuConfigurationForRowAt indexPath: IndexPath,
-                   point: CGPoint) -> UIContextMenuConfiguration? {
+    func tableView(
+        _ tableView: UITableView,
+        contextMenuConfigurationForRowAt indexPath: IndexPath,
+        point: CGPoint
+    ) -> UIContextMenuConfiguration? {
         guard !isBatchEditing, let conversation = conversationRow(at: indexPath) else {
             return nil
         }
@@ -1068,29 +1189,39 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
             if self?.conversationScope == .hidden {
                 let restore = UIAction.make(title: IMStrings.text("conversationListRestoreDisplayed"),
                                             image: "eye".sysImg) { [weak self] _ in
-                    self?.restoreConversation(id, in: namespace)
+                    self?.restoreConversation(id,
+                                              in: namespace)
                 }
                 return UIMenu.make(children: [restore])
             }
             let actions = [
                 UIAction.make(title: IMStrings.text(unread ? "conversationListMarkRead" : "conversationListMarkUnread"),
                               image: (unread ? "envelope.open" : "envelope.badge").sysImg) { [weak self] _ in
-                    self?.changeConversationRead(conversation, in: namespace, markedRead: unread)
+                    self?.changeConversationRead(conversation,
+                                                 in: namespace,
+                                                 markedRead: unread)
                 },
                 UIAction.make(title: IMStrings.text(pinned ? "unpinChat" : "pinChat"),
                               image: (pinned ? "pin.slash" : "pin").sysImg) { [weak self] _ in
-                    self?.changeConversationView(id, in: namespace, changes: ["pinnedRank": pinned ? .null : .number(0)])
+                    self?.changeConversationView(id,
+                                                 in: namespace,
+                                                 changes: ["pinnedRank": pinned ? .null : .number(0)])
                 },
-                UIAction.make(title: IMStrings.text("deleteAction"), image: "trash".sysImg,
+                UIAction.make(title: IMStrings.text("deleteAction"),
+                              image: "trash".sysImg,
                               attributes: .destructive) { [weak self] _ in
-                    self?.confirmConversationDeletion(id, in: namespace)
+                    self?.confirmConversationDeletion(id,
+                                                      in: namespace)
                 },
             ]
             return UIMenu.make(children: actions)
         }
     }
 
-    func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath)
+    func tableView(
+        _ tableView: UITableView,
+        trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
+    )
         -> UISwipeActionsConfiguration? {
         guard !isBatchEditing, let conversation = conversationRow(at: indexPath) else {
             return nil
@@ -1098,39 +1229,49 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         let id = conversation["id"].text
         let namespace = session.namespace
         if conversationScope == .hidden {
-            let restore = UIContextualAction.makeConversationAction(
-                title: IMStrings.text("conversationListRestoreDisplayed"), image: "eye".sysImg, color: IMUI.greenFill
-            ) { [weak self] in
-                self?.restoreConversation(id, in: namespace)
+            let restore = UIContextualAction.makeConversationAction(title: IMStrings.text("conversationListRestoreDisplayed"),
+                                                                    image: "eye".sysImg,
+                                                                    color: IMUI.greenFill) { [weak self] in
+                self?.restoreConversation(id,
+                                          in: namespace)
             }
             return UISwipeActionsConfiguration.makeContactActions([restore])
         }
         let unread = IMConversationCell.unreadCount(conversation) > 0
-        let readAction = UIContextualAction.makeConversationAction(
-            title: IMStrings.text(unread ? "conversationListMarkRead" : "conversationListMarkUnread"),
-            image: (unread ? "envelope.open" : "envelope.badge").sysImg, color: IMUI.greenFill
-        ) { [weak self] in
-            self?.changeConversationRead(conversation, in: namespace, markedRead: unread)
+        let readAction = UIContextualAction.makeConversationAction(title: IMStrings.text(unread ? "conversationListMarkRead" : "conversationListMarkUnread"),
+                                                                   image: (unread ? "envelope.open" : "envelope.badge").sysImg,
+                                                                   color: IMUI.greenFill) { [weak self] in
+            self?.changeConversationRead(conversation,
+                                         in: namespace,
+                                         markedRead: unread)
         }
-        let hide = UIContextualAction.makeConversationAction(
-            title: IMStrings.text("conversationListHide"), image: "eye.slash".sysImg, color: JobsCor.systemGray
-        ) { [weak self] in
-            self?.confirmHideConversation(id, in: namespace)
+        let hide = UIContextualAction.makeConversationAction(title: IMStrings.text("conversationListHide"),
+                                                             image: "eye.slash".sysImg,
+                                                             color: JobsCor.systemGray) { [weak self] in
+            self?.confirmHideConversation(id,
+                                          in: namespace)
         }
-        let delete = UIContextualAction.makeConversationAction(
-            title: IMStrings.text("deleteAction"), image: "trash".sysImg,
-            color: JobsCor.systemRed, destructive: true
-        ) { [weak self] in
-            self?.confirmConversationDeletion(id, in: namespace)
+        let delete = UIContextualAction.makeConversationAction(title: IMStrings.text("deleteAction"),
+                                                               image: "trash".sysImg,
+                                                               color: JobsCor.systemRed,
+                                                               destructive: true) { [weak self] in
+            self?.confirmConversationDeletion(id,
+                                              in: namespace)
         }
         return UISwipeActionsConfiguration.makeContactActions([delete, hide, readAction])
     }
 
-    func tableView(_ tableView: UITableView, willBeginEditingRowAt indexPath: IndexPath) {
+    func tableView(
+        _ tableView: UITableView,
+        willBeginEditingRowAt indexPath: IndexPath
+    ) {
         rowSwipeOpen = true
     }
 
-    func tableView(_ tableView: UITableView, didEndEditingRowAt indexPath: IndexPath?) {
+    func tableView(
+        _ tableView: UITableView,
+        didEndEditingRowAt indexPath: IndexPath?
+    ) {
         rowSwipeOpen = false
     }
 
@@ -1143,65 +1284,113 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         return !id.isEmpty && !IMConversationCell.isFolder(id) ? item : nil
     }
 
-    private func confirmHideConversation(_ id: String, in namespace: IMNamespace) {
+    private func confirmHideConversation(
+        _ id: String,
+        in namespace: IMNamespace
+    ) {
         guard session.namespace == namespace else {
             return
         }
         let title = IMStrings.text("conversationListHide")
-        let alert = UIAlertController.make(title: title, message: IMStrings.text("conversationListHideConfirmation"),
+        let alert = UIAlertController.make(title: title,
+                                           message: IMStrings.text("conversationListHideConfirmation"),
                                            style: .alert)
-        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
-        alert.addAction(UIAlertAction.make(title, style: .default) { [weak self] in
-            self?.changeConversationView(id, in: namespace, changes: ["hidden": .bool(true)])
+        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                           style: .cancel) {})
+        alert.addAction(UIAlertAction.make(title,
+                                           style: .default) { [weak self] in
+            self?.changeConversationView(id,
+                                         in: namespace,
+                                         changes: ["hidden": .bool(true)])
         })
-        IMUI.presentDialog(alert, on: self)
+        IMUI.presentDialog(alert,
+                           on: self)
     }
 
-    private func confirmRestoreConversation(_ id: String, in namespace: IMNamespace) {
+    private func confirmRestoreConversation(
+        _ id: String,
+        in namespace: IMNamespace
+    ) {
         let title = IMStrings.text("conversationListRestoreDisplayed")
-        let alert = UIAlertController.make(title: title, message: nil, style: .alert)
-        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
-        alert.addAction(UIAlertAction.make(title, style: .default) { [weak self] in
-            self?.restoreConversation(id, in: namespace)
+        let alert = UIAlertController.make(title: title,
+                                           message: nil,
+                                           style: .alert)
+        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                           style: .cancel) {})
+        alert.addAction(UIAlertAction.make(title,
+                                           style: .default) { [weak self] in
+            self?.restoreConversation(id,
+                                      in: namespace)
         })
-        IMUI.presentDialog(alert, on: self)
+        IMUI.presentDialog(alert,
+                           on: self)
     }
 
-    private func restoreConversation(_ id: String, in namespace: IMNamespace) {
-        changeConversationView(id, in: namespace, changes: ["hidden": .bool(false)])
+    private func restoreConversation(
+        _ id: String,
+        in namespace: IMNamespace
+    ) {
+        changeConversationView(id,
+                               in: namespace,
+                               changes: ["hidden": .bool(false)])
     }
 
-    private func confirmConversationDeletion(_ id: String, in namespace: IMNamespace) {
-        confirmConversationDeletion([id], in: namespace, batch: false)
+    private func confirmConversationDeletion(
+        _ id: String,
+        in namespace: IMNamespace
+    ) {
+        confirmConversationDeletion([id],
+                                    in: namespace,
+                                    batch: false)
     }
 
-    private func confirmConversationDeletion(_ ids: [String], in namespace: IMNamespace, batch: Bool) {
+    private func confirmConversationDeletion(
+        _ ids: [String],
+        in namespace: IMNamespace,
+        batch: Bool
+    ) {
         guard session.namespace == namespace, !ids.isEmpty else {
             return
         }
-        let alert = UIAlertController.make(
-            title: IMStrings.text("deleteAction"), message: IMStrings.text("conversationListDeleteHelp"), style: .alert)
-        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"), style: .cancel) {})
-        alert.addAction(UIAlertAction.make(IMStrings.text("deleteAction"), style: .destructive) { [weak self] in
+        let alert = UIAlertController.make(title: IMStrings.text("deleteAction"),
+                                           message: IMStrings.text("conversationListDeleteHelp"),
+                                           style: .alert)
+        alert.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                           style: .cancel) {})
+        alert.addAction(UIAlertAction.make(IMStrings.text("deleteAction"),
+                                           style: .destructive) { [weak self] in
             guard let self, self.session.namespace == namespace, !batch || self.isBatchEditing else {
                 return
             }
             self.batchDeletionAlert = nil
-            self.deleteConversations(ids, in: namespace, batch: batch)
+            self.deleteConversations(ids,
+                                     in: namespace,
+                                     batch: batch)
         })
         if batch {
             batchDeletionAlert = alert
         }
-        IMUI.presentDialog(alert, on: self)
+        IMUI.presentDialog(alert,
+                           on: self)
     }
 
-    private func deleteConversations(_ ids: [String], in namespace: IMNamespace, batch: Bool) {
+    private func deleteConversations(
+        _ ids: [String],
+        in namespace: IMNamespace,
+        batch: Bool
+    ) {
         var failure: Error?
         for id in ids {
             do {
-                try IMChatHistoryCutoff.clear(session.cachedMessages(id), conversation: id, namespace: namespace)
-                try IMConversationListState.save(["deletedFromList": .bool(true)], conversation: id, in: namespace)
-                try session.store.remove(id, collection: "drafts", namespace: namespace)
+                try IMChatHistoryCutoff.clear(session.cachedMessages(id),
+                                              conversation: id,
+                                              namespace: namespace)
+                try IMConversationListState.save(["deletedFromList": .bool(true)],
+                                                 conversation: id,
+                                                 in: namespace)
+                try session.store.remove(id,
+                                         collection: "drafts",
+                                         namespace: namespace)
                 selectedConversations.remove(id)
             } catch {
                 failure = failure ?? error
@@ -1212,36 +1401,49 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         }
         applyFilter()
         if let failure {
-            IMUI.alert(self, message: failure.localizedDescription)
+            IMUI.alert(self,
+                       message: failure.localizedDescription)
         }
     }
 
-    private func changeConversationRead(_ conversation: IMJSON, in namespace: IMNamespace, markedRead: Bool) {
+    private func changeConversationRead(
+        _ conversation: IMJSON,
+        in namespace: IMNamespace,
+        markedRead: Bool
+    ) {
         let id = conversation["id"].text
         perform { [weak self] in
             guard let self, self.session.namespace == namespace else {
                 return
             }
             if !markedRead || conversation["personalView"]["manualUnread"] == .bool(true) {
-                try await self.writeConversationView(id, in: namespace, changes: ["manualUnread": .bool(!markedRead)])
+                try await self.writeConversationView(id,
+                                                     in: namespace,
+                                                     changes: ["manualUnread": .bool(!markedRead)])
             }
             if markedRead {
                 let source = self.allItems.first { $0["id"].text == id } ?? conversation
-                try IMConversationListState.save(IMConversationListState.readChanges(for: source, in: namespace),
-                                                 conversation: id, in: namespace)
+                try IMConversationListState.save(IMConversationListState.readChanges(for: source,
+                                                                                     in: namespace),
+                                                 conversation: id,
+                                                 in: namespace)
             }
             await self.reload()
         }
     }
 
-    private func changeConversationView(_ conversation: String,
-                                        in namespace: IMNamespace,
-                                        changes: [String: IMJSON]) {
+    private func changeConversationView(
+        _ conversation: String,
+        in namespace: IMNamespace,
+        changes: [String: IMJSON]
+    ) {
         perform { [weak self] in
             guard let self, self.session.namespace == namespace else {
                 return
             }
-            try await self.writeConversationView(conversation, in: namespace, changes: changes)
+            try await self.writeConversationView(conversation,
+                                                 in: namespace,
+                                                 changes: changes)
             await self.reload()
             if self.conversationScope == .hidden, changes["hidden"] == .bool(false), self.items.isEmpty,
                self.navigationController?.topViewController === self {
@@ -1250,17 +1452,25 @@ class IMListVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate, UIGestureR
         }
     }
 
-    private func writeConversationView(_ conversation: String, in namespace: IMNamespace,
-                                       changes: [String: IMJSON]) async throws {
+    private func writeConversationView(
+        _ conversation: String,
+        in namespace: IMNamespace,
+        changes: [String: IMJSON]
+    ) async throws {
         if session.personalStatesEnabled {
             let service = IMPersonalStateService()
-            let current = try await service.read("view", conversation: conversation)
-            _ = try await service.changeView(changes, conversation: conversation, expected: current)
+            let current = try await service.read("view",
+                                                 conversation: conversation)
+            _ = try await service.changeView(changes,
+                                             conversation: conversation,
+                                             expected: current)
             await session.synchronizeAuthoritatively()
         } else {
             var fallback = IMConversationListState.states(in: namespace)[conversation]?["fallbackView"].fields ?? [:]
             fallback.merge(changes) { _, latest in latest }
-            try IMConversationListState.save(["fallbackView": .object(fallback)], conversation: conversation, in: namespace)
+            try IMConversationListState.save(["fallbackView": .object(fallback)],
+                                             conversation: conversation,
+                                             in: namespace)
         }
     }
 

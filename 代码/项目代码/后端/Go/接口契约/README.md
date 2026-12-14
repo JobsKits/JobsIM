@@ -22,10 +22,12 @@
 
 ## 二、身份与会话
 
-- `GET /api/bootstrap` → `{deploymentId,name,features,protocolVersion,restoreEpoch,registrationPasswordMinimum}`。`restoreEpoch` 为十进制字符串。`registrationPasswordMinimum` 是该实例的注册下限，生产及公网实例为数字 15，显式开启的受控本地测试或演示实例可返回数字 4。iOS 验真实例后采用此值，旧实例或缺有效值时按 15。
+- `GET /api/bootstrap` → `{deploymentId,name,features,protocolVersion,restoreEpoch,registrationPasswordMinimum}`。`restoreEpoch` 为十进制字符串。`registrationPasswordMinimum` 是该实例的注册下限，正式生产实例为数字 15，调试实例及显式开启的受控本地测试可返回数字 4。临时 Tunnel 沿用同一调试实例策略。iOS 验真实例后采用此值，旧实例或缺有效值时按 15。
 - bootstrap和capabilities的只读`features.send_admission=true`表示服务端执行严格原准入快照校验，管理员不能关闭。旧服务没有该标志时，客户端停止新发送及旧缺快照队列的POST对账，避免旧服务首次创建旧意图。
-- `POST /api/auth/register|login`，JSON `{username,password,requestId,deviceName,otp?}` → 下述AuthResult。管理员登录必须当前TOTP。客户端持稳定requestId；相同ID异参409。用户名使用 3～32 个 ASCII 字母、数字或下划线，注册、登录、恢复及更名按原大小写匹配和保存。系统保留名忽略大小写检查。完全相同的用户名重复注册时返回 409 和 `USERNAME_TAKEN`。注册密码先 NFC。下限由服务端的 `registrationPasswordMinimum` 决定，最多 128 个码点、512 个 UTF-8 字节，使用 Argon2id 存储。密码登录采用同一实例下限，再核对已保存的凭据。
+- `POST /api/auth/register|login`，JSON `{username,password,requestId,deviceName,otp?}` → 下述AuthResult。正式管理员登录需要当前 TOTP，调试管理员可用密码登录。客户端持稳定requestId；相同ID异参409。用户名使用 3～32 个 ASCII 字母、数字或下划线，注册、登录、恢复及更名按原大小写匹配和保存。系统保留名忽略大小写检查。完全相同的用户名重复注册时返回 409 和 `USERNAME_TAKEN`。注册密码先 NFC。下限由服务端的 `registrationPasswordMinimum` 决定，最多 128 个码点、512 个 UTF-8 字节，使用 Argon2id 存储。密码登录采用同一实例下限，再核对已保存的凭据。
   - 原生客户端在 `POST /api/auth/login` 带 `X-JobsIM-Auth-Feedback: fields-v1` 时，401 `USERNAME_NOT_FOUND` 表示未找到完全匹配的用户名，401 `INCORRECT_PASSWORD` 表示可登录账户的密码校验或验证失败。此模式先按现有限速核对用户名，短密码等不合规输入也使用对应字段错误。该请求头只控制反馈，成功的原请求重放仍按同一请求体核验。旧客户端、Web 和重新验证身份沿用既有错误。状态受限账户继续按通用 401 `INVALID_CREDENTIALS` 拒绝登录。触发 IP 或用户名限速时返回 429 `RATE_LIMITED`。
+- 调试后台的同源 `POST /api/admin/deployment-credentials` 接收 `{token}` 兑换一次性凭证。部署机直连当前已验证的本机局域网或回环 HTTPS 可提交 `{}`。网关验证来源并请身份服务核对当前受管管理员后，返回 `{username,password}`，响应禁用缓存。固定调试值只在具备同机直连证明的调试 Web 登录与重新验证中有效，其他访问入口使用实例凭据。
+- 正式实例的第一位管理员仅可由持有本机短时初始化凭证的部署者创建。Web 同源 `POST /api/auth/administrator-setup/status` 核对初始化凭证，`POST /api/auth/administrator-setup/email` 发送邮箱验证码并返回 `challengeId`，再以 `POST /api/auth/administrator-setup` 提交账号、密码及确认、同一邮箱和验证码以及当前 TOTP。完成后返回 204，Web 走普通认证与会话确认流程登录。
 - 原生和CLI使用`Authorization: Bearer <token>`。Web发送`X-JobsIM-Client:web`并使用`credentials:include`；返回HttpOnly Cookie，JSON不含bearer。
 - 未登录register/login/recover不先取CSRF；Web要求同源Origin、application/json及X-JobsIM-Client:web，不开放跨源CORS。当前未实现匿名前置挑战，不把它写成已交付。
 - 登录SetCookie后 `GET /api/auth/csrf` → `{csrfToken}`；Web所有写请求发送`X-CSRF-Token`，并检查同源Origin；跨源不自动开放。之后`POST /api/auth/confirm {}`带CSRF，确认前Cookie不能访问聊天。
@@ -38,6 +40,8 @@
 ### 2.1、<span id="session-refresh-implementation">访问／刷新家族与未知结果</span>
 
 只读内建`features.auth_refresh=true`标识本协议。AuthResult为`{token?,refreshToken?,user,deviceId,restoreEpoch,familyId,refreshGeneration,accessExpiresAt,idleExpiresAt,absoluteExpiresAt,sourceContextId}`；原生token就是访问凭据，默认15分钟，refresh闲置30天、首次认证绝对90天，期限为UTC RFC3339字符串，generation为精确十进制字符串。旋转保持session／family／device，闲置与access均不超过原绝对截止。新认证另建家族；普通刷新不改变账号securityVersion或已发转发引用的账号资格。当前只实现personal来源，服务端冻结其source_generation，未接入II宿主来源／grant。
+
+显式调试部署的 Web 管理员使用浏览器会话 Cookie，免于通用访问、闲置和绝对期限导致的自动退出。续期凭据留在 BFF。主动退出、清除浏览器 Cookie、服务端撤权、安全或恢复代际变化、切换正式模式仍会结束会话。普通用户、原生客户端和正式模式沿用通用期限。
 
 - 原生／CLI `POST /api/auth/refresh` `{refreshToken,requestId,familyId,refreshGeneration}`，不依赖旧AT有效；成功返回完整新AuthResult。RT随机摘要只用于定位；事务固定先锁user再锁session，原历史标used、新代active、当前摘要／代际／期限同事务推进，每session唯一active。旧access在旋转后也不再是当前摘要，客户端只能在原账户／family的同一协调操作内切换凭据。
 - 每个原refresh只消费一次，**没有重交付窗口**。已消费旧摘要再现401 `REFRESH_REUSE_DETECTED`，原子撤其family及当前AT；其他独立family不误注销。未知token401 `REFRESH_INVALID`；闲置／绝对到期401 `REFRESH_EXPIRED`；撤权、安全／恢复／来源代际失效401 `REFRESH_REAUTH_REQUIRED`。只有业务401 `ACCESS_EXPIRED`可以触发一次协调刷新；其他401不盲目续登。503／传输失败／无法解析／新凭据对安全存储失败保留unknown，禁止自动重用旧RT。
@@ -113,9 +117,28 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 
 第一次接入采用专用账号及现有 JobsIM 登录与媒体鉴权。JobsIM 源资料、聊天和媒体仍由独立实例管理。宿主负责订单与会话绑定、付款和核验动作。相同两人可能共享同一 JobsIM 私聊，宿主按自己的订单域持久化业务授权与证据关系。图片的原上传绑定原会话家族，网关重启或账号撤权后原上传资格可能失效，用户先从会话核对原消息结果。公开 SDK 和通用宿主换票仍按 II-06 既有需求评审。 [宿主组件](../../../前端/Web/README.md#web-host-chat)
 
+### 2.6、<span id="website-contact-implementation">官网独立咨询</span>
+
+访客仅通过同源 HTTPS 官网访问咨询。网关核对写入来源、向 Control 角色提供服务端鉴别信息。Control 归属的 PostgreSQL 表保存实例及恢复代际绑定、访客会话摘要、加密咨询文字及分块加密附件。来源凭据为 `Secure`、`HttpOnly`、`SameSite=Strict` 的实例专用 Cookie。访客路径仅从 Cookie 确定会话，管理员路径复用现有管理员登录及浏览器 CSRF 认证。
+
+| 接口 | 请求与结果 |
+| --- | --- |
+| `POST /api/website-contact` | 同源官网提交空 JSON 对象，返回 `{id}`，恢复浏览器当前会话或新建会话 |
+| `GET /api/website-contact/history` | 当前访客的咨询记录 `{items}`。访客自己发送的消息附带 `clientId` 以核对原发送，消息可带 `attachments: [{id,name,size}]` |
+| `POST /api/website-contact/messages` | 写入 `{clientId,text,attachments?}`，附件为已完成上传的文件 ID 数组。已提交原请求返回同一消息 `{id}` |
+| `GET /api/admin/website-contact` | 管理员独立接收队列。返回 `{items,nextCursor?}`，下一页使用 `before` |
+| `GET /api/admin/website-contact/{id}/history` | 管理员读取相应访客的咨询记录 |
+| `POST /api/admin/website-contact/{id}/reply` | 已认证管理员提交 `{clientId,text,attachments?}` 回复 |
+| `PUT /api/website-contact/attachments/{file}/chunks/{index}?name=…&size=…` | 按从 0 开始的序号上传 `application/octet-stream` 文件块，固定 1 MiB，尾块按实际长度发送。同一序号可原样重试，返回 `{id,uploadedBytes}` |
+| `GET /api/website-contact/attachments/{file}` | 下载属于当前会话且已绑定到消息的附件，强制作为文件下载 |
+| `DELETE /api/website-contact/attachments/{file}` | 丢弃本方尚未提交的附件。后台在 `/api/admin/website-contact/{id}/attachments` 提供等价接口，沿用管理员登录及写权限 |
+
+一条消息最多 2000 个字符、9 个文件。附件提交和消息写入处于同一事务，相同请求 ID 对应不同内容时返回冲突。每个网关验证的来源累计最多使用 1 GB（1,000,000,000 字节），同时计入已发、暂存及待过期清理的文件。访客文件以首次成功上传的数据块来源计入额度，后续块复用该预留。后台文件计入会话创建时的来源。超额返回 `413 WEBSITE_CONTACT_ATTACHMENT_QUOTA`。IP 依据网关直连地址的 IPv4 或 IPv6 /64，不信任来访者提交的转发头；无可信访客来源的代理连接按可见对端共享额度。每次成功发消息将会话有效期推进 7 天，两方均适用。过期后立即拒绝读取和下载，后台任务删除会话并级联清理消息和附件。未提交的附件闲置 1 小时后清理。恢复代际变化会撤下之前的访客会话。普通账户、好友和群聊不使用这组接口。[官网咨询需求](../../../../../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits)
+
 ## 三、会话与消息
 
 - `GET /api/conversations` → `{items:[Conversation]}`。
+- `GET /api/conversations/groups?limit=100&after=<群会话 ID>` → `{items:[Conversation],nextCursor}`。只返回本人当前已加入且未解散的群，按稳定会话 ID 分页，末页的 `nextCursor` 为空字符串。联系人群目录在消息同步重建时可独立读取，消息正文继续由原会话权限判断。
 - `GET /api/conversations/{id}` → Conversation；本人当前有效成员读取，支持定位列表前100条以外的合法来源，不凭旧搜索结果恢复资格。
 - `POST /api/conversations` `{kind,title,memberIds,requestId?}` → Conversation。
 - `GET /api/conversations/{id}/members` → `{items:[User+{role,membershipGeneration,roleGeneration}]}`；墓碑成员仅返回稳定身份占位／state，不能回填正常展示资料。
@@ -192,7 +215,20 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 - `PUT|DELETE /api/blocks/{userId}`：拉黑保留双方friend／联系人列表，任一方block均拒绝双向direct新消息和媒体绑定；共同群成员／获权历史继续按既有ACL，不补投旧未提交队列。已有好友可打开或创建direct进入设置，阻断期间sendAdmission为空。block/unblock都退休旧通信代际；解除后当前仍为friend且另一方未阻断，才重新取得新sendAdmission。删除后解除block不恢复好友。原成功消息核对／合法历史与新投递分别处理。
 - `POST /api/contacts/{peerId}/reopen` `{requestId}`保留旧客户端兼容返回，不能恢复好友或旧申请。当前新申请不以reopen为前置门，UI不再显示“允许此人新好友申请”；relationship的inboundGate／inboundReopened仅兼容旧策略元数据，不授予通信／恢复关系。
 - <span id="stable-media-upload">稳定媒体上传</span>：`POST /api/media` 保留 multipart `file`，可选稳定原请求；`GET /api/media/capabilities` 返回 `stable-upload-v1` 能力与大小边界，`POST /api/media/upload-results` 只查原责任，404不建单、prepared不发布文件。同原身份／原metadata／真实bytes SHA的明确重试固定objectId，旧无nonce调用继续兼容但不具幂等保证；`GET /api/media/{id}`仍经当前权威授权，不公开对象目录。唯一完整DTO、错误与两端恢复语义见[稳定上传合同](../../../../../测试/后端/接口/media_upload/README.md)，实际范围见[稳定上传验证](../../../../../项目相关报告/测试/后端/20261117-稳定媒体上传/README.md)。
-- `GET /api/capabilities` → `{features:{...},versions:{...}}`；管理员`PUT /api/capabilities/{name}` `{enabled,expectedVersion,requestId,stepUpId}`，仅开放已实现且可变的能力，不能开启after_receipt/E2EE等未交付项。
+
+<span id="chat-album-video-upload">聊天相册视频分片上传</span>
+
+| 路由 | 请求与结果 |
+| --- | --- |
+| `POST /api/media/video-uploads` | 由当前可发言的会话成员提交 `{requestId,conversationId,name,size}`。以原请求编号创建或读取原任务。总字节数使用十进制字符串。 |
+| `GET /api/media/video-uploads/{requestId}` | 查询当前已确认偏移。上传全程绑定同一账号、设备、认证会话、恢复代次和原会话。 |
+| `PUT /api/media/video-uploads/{requestId}?offset=<decimal>` | 发送最多 2 MiB 的 `application/octet-stream`。从已确认的偏移继续，重复提交的片段须与原字节相同。 |
+| `POST /api/media/video-uploads/{requestId}/poster` | 提交与原视频对应的 JPEG，每边最多 480px，最多 512 KiB。 |
+| `POST /api/media/video-uploads/{requestId}/finish` | 服务端收全并校验真实视频轨后发布私有附件。已完成原请求再次查询或完成时返回同一附件 ID。客户端使用原客户端消息 ID 提交普通视频消息。 |
+| `GET /api/media/{id}/poster` | 发送者或具备原件读取权限的收件人获取 JPEG。原件失权或过期时，同样失去首帧读取权限。历史视频没有专用首帧时返回 404。 |
+
+开始、查询、续传、上传首帧和完成操作返回 `{requestId,state,received,size,name}`，状态为 `prepared` 或 `committed`。字节位置为十进制字符串。完成后另含 `id` 和 `contentType`。请求同时携带 Bearer 和当前 `X-JobsIM-Auth-Family`。单片边界用于传输，总视频体积与时长按原件和可用磁盘处理。普通附件、举报材料、头像和好友申请仍使用各自上传入口。
+- `GET /api/capabilities` → `{features:{...},versions:{...}}`。管理员 `PUT /api/capabilities/{name}` 接收 `{enabled,expectedVersion,requestId,stepUpId}`，成功返回已提交的 `{name,enabled,version,requestId}`。响应中断可沿用完整原请求取得原操作结果，版本冲突时重新读取当前状态。仅开放已实现且可变的能力，不能开启 after_receipt／E2EE 等未交付项。
 - `GET /api/health` → `{status,service}`；管理员`GET /api/admin/status`报告真实依赖、所选保护档与未验收项。备份为受控运维命令，不返回数据库连接串或秘密。
 
 ## 五、独立角色
@@ -215,6 +251,7 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 ## 七、头像与举报治理
 
 - `POST /api/me/avatar`，multipart `file`＋`requestId`＋`expectedVersion=profileVersion`。静态图和 GIF 的文件上限为 2 MiB。JPEG／PNG 解码后去除元数据并中心裁剪，生成 512 和 128 像素 JPEG。多帧 GIF 按原图像预算验证并重编码。静音 MP4 的 `file` 以 `JIMV1` 开头，后接 4 字节大端海报长度、有效图片海报、单视频轨 MP4。服务端检查时长、画面尺寸和轨道，拒绝音轨，将海报转为 128 像素 JPEG。iOS 视频可选择不超过 60 秒的原片，上传沿用通用媒体服务容量（文件 64 MiB、请求 65 MiB）。响应为 `{user,operationId,status,current,result}`，状态为 `applied`、`prepared`、`cancelled` 或 `superseded`。
+- `DELETE /api/me/avatar/operations/{requestId}` 取消本账号的这一次头像上传，返回与查询原操作相同的结构。先到的取消请求会记录原单，随后到达的同 ID 上传也返回 `cancelled`。正在准备的原单转为 `cancelled`，已发布或已被取代的原单保留结果。再次取消可安全重试。
 - `GET /api/me/avatar/operations/{requestId}`查询原完成事实，后续头像覆盖或删除后仍保持原 result 且 `current=false`。`GET /api/avatars/{id}` 的当前头像沿用本人、好友、共同有效会话及双向拉黑规则。历史头像仅限本人，必须有仍有效的已发布历史引用。头像与聊天附件用途独立。
 - 含音轨的 iOS 视频使用 `JIMV2`。固定前缀后依次记录 4 字节大端海报长度、4 字节大端静音视频长度、海报、静音 MP4 和本人有声 MP4。沿用原上传容量及幂等操作。普通头像请求继续读取静音根件。只有通过根件当前访问规则且与媒体所有者一致的本人可用 `GET /api/avatars/{id}?playback=1` 取得有声版本。旧静音记录回退到原根件。删除原头像历史后，播放派生件的读取权限随原根件收回。
 - `GET /api/me/avatar/history` → `{items:[{id,avatarURL,avatarThumbnailURL,createdAt,current,contentType}]}`。从本人确认完成的头像设置和当前资料读取记录，对照媒体文件，按当前头像优先及设置时间倒序返回。原始媒体文件缺失的旧条目不列出，缩略图缺失时可读原件。`contentType` 区分静态图、GIF 与静音 MP4。
@@ -305,7 +342,7 @@ schema1实际覆盖本人公开账号／设备元数据／本人profile、本人
 
 各owner只写本schema的sync_clock／sync_object_versions／sync_permission_versions／sync_outbox；sync角色只写自身schema。Outbox和NATS消息仅有来源／对象引用／版本／最小动作，无明文、E2EE密文正文或附件字节。固定scope的JetStream使用文件存储、单副本、7天／256MiB，消费器单durable；这不是强保护RPO0。
 
-发布端收到有效PubAck才推进本域sync_publication，不删Outbox；未知沿原origin重投。sync消费事务严格校schema／scope／owner／epoch／位点／原ref，origins唯一落盘后才Ack。HTTP owner回放与NATS共用同一个原事实校验：重复必须完全相等，同origin异ref／同位点异origin503 `SYNC_ORIGIN_CONFLICT`；顺序缺口503 `SYNC_OWNER_INCOMPLETE`，事务回滚且不推进导入水位。总线断开仍保留PG责任，由HTTP补偿接续；恢复总线后重复不新分配用户游标。配置／subject冲突失败关闭，不覆盖其他stream，公网TLS不能关闭证书验证。
+发布端按所属服务的事件位点读取有上限的批次，在发布及等待 JetStream 确认前释放数据库连接。仅在恢复代际与原发布位点均匹配时，通过短语句提交有效 PubAck 的连续前缀；未知结果沿原 origin 重投并保留 Outbox。sync消费事务严格校schema／scope／owner／epoch／位点／原ref，origins唯一落盘后才Ack。HTTP owner回放与NATS共用同一个原事实校验：重复必须完全相等，同origin异ref／同位点异origin503 `SYNC_ORIGIN_CONFLICT`；顺序缺口503 `SYNC_OWNER_INCOMPLETE`，事务回滚且不推进导入水位。总线断开仍保留PG责任，由HTTP补偿接续；恢复总线后重复不新分配用户游标。配置／subject冲突失败关闭，不覆盖其他stream，公网TLS不能关闭证书验证。
 
 公共sync JSON同样持同机共享准入围栏直到响应完成；来源内容／权限排他动作等待排空。当前仍是同主机规范化StateDir，不宣称跨主机分布原子性或已完成端侧耐久资格。恢复后的新stream／epoch强制重新注册／取快照；旧总线消息不能在新epoch授予旧资格。
 

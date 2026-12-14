@@ -6,8 +6,8 @@
 //
 
 import Foundation
-import JobsIMCore
-import JobsIMTransport
+import JobsIMCore       // 即时通讯基础模型与协议
+import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 struct IMProfileDiscoveryService {
@@ -29,12 +29,15 @@ struct IMProfileDiscoveryService {
             let collection = "demo-username-discovery"
             if let allowed {
                 try session.store.save([.object(["id": .string("own"), "allowed": .bool(allowed)])],
-                                       collection: collection, namespace: namespace)
+                                       collection: collection,
+                                       namespace: namespace)
                 return allowed
             }
-            return try session.store.list(collection, namespace: namespace).first?["allowed"] != .bool(false)
+            return try session.store.list(collection,
+                                          namespace: namespace).first?["allowed"] != .bool(false)
         }
-        let value = try await session.action("me/profile-discovery", method: allowed == nil ? "GET" : "PUT",
+        let value = try await session.action("me/profile-discovery",
+                                             method: allowed == nil ? "GET" : "PUT",
                                              body: allowed.map { ["allowed": .bool($0)] } ?? [:])
         try requireCurrent()
         guard case .bool(let result) = value["allowed"] else {
@@ -77,7 +80,9 @@ struct IMProfileDiscoveryService {
             return []
         }
         let source = text as NSString
-        let matches = regex.matches(in: text, range: NSRange(location: 0, length: source.length))
+        let matches = regex.matches(in: text,
+                                    range: NSRange(location: 0,
+                                                   length: source.length))
         var seen = Set<String>()
         return matches.prefix(20).compactMap {
             let name = source.substring(with: $0.range(at: 1))

@@ -6,16 +6,15 @@
 //
 
 import UIKit
-
-@preconcurrency import JobsByUIKit
-import JobsSwiftBaseDefines
-import JobsSwiftDSL
-
-import GKNavigationBarSwift
+import GKNavigationBarSwift         // 自定义导航栏与页面转场
+@preconcurrency import JobsByUIKit  // UIKit 控件与配置封装
+import JobsSwiftDSL                 // 链式配置扩展
+import JobsSwiftBaseDefines         // 基础常量与系统工具
 
 @main
 @MainActor
-final class AppDelegate: UIResponder, UIApplicationDelegate {
+final class AppDelegate: UIResponder,
+                         UIApplicationDelegate {
 
     var window: UIWindow?
     private var serverCheck: Task<Void, Never>?
@@ -24,15 +23,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        IMThemePreference.configureSharedComponents()
         #if DEBUG
             IMCrashDiagnostics.shared.start()
         #endif
-        GKNavigationBarConfigure
-            .bySetupDefault()
+        GKNavigationBarConfigure.bySetupDefault()
             .byAwake()
             .byBackground(IMUI.background)
             .byTitleCor(IMUI.foreground)
-            .byTitleFont(JobsFont.systemFont(ofSize: 18, weight: .semibold))
+            .byTitleFont(JobsFont.systemFont(ofSize: 18,
+                                             weight: .semibold))
         JobsEmptyAuto.Config.defaultProvider = {
             IMUI.defaultListEmptyButton()
         }
@@ -45,14 +45,17 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
                     ?? UserDefaults.standard.dictionary(forKey: "ui-fixture:" + arguments[index + 1])
             {
                 for (key, value) in snapshot {
-                    UserDefaults.standard.set(value, forKey: key)
+                    UserDefaults.standard.set(value,
+                                              forKey: key)
                 }
             }
             if let index = arguments.firstIndex(of: "--language"), arguments.indices.contains(index + 1) {
-                UserDefaults.standard.set(arguments[index + 1], forKey: "language")
+                UserDefaults.standard.set(arguments[index + 1],
+                                          forKey: "language")
             }
             if let index = arguments.firstIndex(of: "--theme"), arguments.indices.contains(index + 1) {
-                UserDefaults.standard.set(arguments[index + 1], forKey: "theme")
+                UserDefaults.standard.set(arguments[index + 1],
+                                          forKey: "theme")
             }
         #endif
         IMNotifications.shared.configure()
@@ -76,7 +79,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             else {
                 return nil
             }
-            return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            return FileManager.default.urls(for: .documentDirectory,
+                                            in: .userDomainMask)[0]
                 .appendingPathComponent("NativeSelfStateEvidence")
                 .appendingPathComponent(run.uuidString.lowercased() + "-ui.plist")
         }
@@ -85,7 +89,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             // 跨测试进程用原子文件交接公开档案，凭据仍只从原Keychain与GRDB恢复。
             guard let url = nativeUITestFixtureURL(identifier),
                 let bytes = try? Data(contentsOf: url), bytes.count <= 256 * 1024,
-                let record = try? PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any],
+                let record = try? PropertyListSerialization.propertyList(from: bytes,
+                                                                         format: nil) as? [String: Any],
                 record["identifier"] as? String == identifier,
                 record["schemaVersion"] as? Int == 1,
                 let profile = record["profile"] as? String, profile.hasPrefix("s2-ios-"),
@@ -119,12 +124,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
             return
         }
         window.byEndEditing(true)
-        let mode = UserDefaults.standard.string(forKey: "theme") ?? "system"
-        window.overrideUserInterfaceStyle = mode == "light" ? .light : mode == "dark" ? .dark : .unspecified
-        let appearance = mode == "dark" ? UIUserInterfaceStyle.dark
-            : mode == "light" ? .light
-            : window.windowScene?.traitCollection.userInterfaceStyle ?? window.traitCollection.userInterfaceStyle
-        JobsThemeCenter.shared.setStyle(appearance == .dark ? .dark : .light)
         let session = IMSession.shared
         session.ownProfilePresentation.loadAfterAuthentication()
         IMProfileQRCodeCache.shared.sessionDidChange()

@@ -5,27 +5,37 @@
 //  Created by Jobs on 2026年11月18日，星期三.
 //
 
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import SnapKit
 import UIKit
+import SnapKit       // 自动布局约束
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
-final class IMReportMessageSelectionVC: IMBaseVC, UITableViewDataSource, UITableViewDelegate {
+final class IMReportMessageSelectionVC: IMBaseVC,
+                                        UITableViewDataSource,
+                                        UITableViewDelegate {
     private let conversationID: String
     private let boundNamespace = IMSession.shared.namespace
     private var selected: Set<String>
     private let completed: ([String]) -> Void
     private var messages: [IMJSON] = []
-    private lazy var table = UITableView.make().byDataSource(self).byDelegate(self)
-        .byBackgroundColor(IMUI.background).byRowHeight(UITableView.automaticDimension).byEstimatedRowHeight(
+    private lazy var table = UITableView.make().byDataSource(self)
+        .byDelegate(self)
+        .byBackgroundColor(IMUI.background)
+        .byRowHeight(UITableView.automaticDimension)
+        .byEstimatedRowHeight(
             64)
-    init(conversationID: String, selectedIDs: [String], completed: @escaping ([String]) -> Void) {
+    init(
+        conversationID: String,
+        selectedIDs: [String],
+        completed: @escaping ([String]) -> Void
+    ) {
         self.conversationID = conversationID
         self.selected = Set(selectedIDs.prefix(50))
         self.completed = completed
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         hidesBottomBarWhenPushed = true
     }
     required init?(coder: NSCoder) {
@@ -73,21 +83,35 @@ final class IMReportMessageSelectionVC: IMBaseVC, UITableViewDataSource, UITable
             self.table.byReloadEmptyViewAuto()
         }
     }
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         messages.count
     }
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
         let item = messages[indexPath.row]
         let unavailable = item["deleted"] == .bool(true) || item["contentUnavailable"] == .bool(true)
-        let cell = UITableViewCell.make(style: .subtitle, reuseIdentifier: nil)
-            .byText(unavailable ? IMStrings.text("contentUnavailable") : item.firstText("text", "type", "id"))
-            .bySecondaryText(item["createdAt"].text).byIMThemeAccessoryType(
+        let cell = UITableViewCell.make(style: .subtitle,
+                                        reuseIdentifier: nil)
+            .byText(unavailable ? IMStrings.text("contentUnavailable") : item.firstText("text",
+                                                                                        "type",
+                                                                                        "id"))
+            .bySecondaryText(item["createdAt"].text)
+            .byIMThemeAccessoryType(
                 selected.contains(item["id"].text) ? .checkmark : .none)
         IMUI.cellTheme(cell)
         return cell
     }
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         guard session.namespace == boundNamespace else {
             return
         }
@@ -97,8 +121,10 @@ final class IMReportMessageSelectionVC: IMBaseVC, UITableViewDataSource, UITable
         } else if selected.count < 50 {
             selected.insert(id)
         } else {
-            IMUI.alert(self, message: IMStrings.text("reportSelectionLimit"))
+            IMUI.alert(self,
+                       message: IMStrings.text("reportSelectionLimit"))
         }
-        tableView.reloadRows(at: [indexPath], with: .none)
+        tableView.reloadRows(at: [indexPath],
+                             with: .none)
     }
 }

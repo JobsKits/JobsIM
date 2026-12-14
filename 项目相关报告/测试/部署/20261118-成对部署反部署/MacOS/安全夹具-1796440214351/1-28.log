@@ -1,0 +1,9 @@
+部署方式：本地调试（同一 Wi-Fi）
+JobsIM HTTPS 网关：https://192.168.50.77:9443
+前端构建收据：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-反部署 空格.zO0RLs/1-28/实例/frontend-build.json
+调试公开 CA：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-反部署 空格.zO0RLs/1-28/实例/TLS/ca.crt
+部署方式：正式上线
+JobsIM HTTPS 网关：https://example.invalid:443
+前端构建收据：/private/var/folders/r6/sb0vlrj92qg__pr4zcc4nznm0000gn/T/JobsIM-反部署 空格.zO0RLs/1-28/实例/frontend-build.json
+部署方式：正式上线
+HTTPS 实例身份与部署收据不符。

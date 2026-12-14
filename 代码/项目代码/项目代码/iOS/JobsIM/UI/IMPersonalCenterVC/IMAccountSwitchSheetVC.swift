@@ -6,15 +6,16 @@
 //
 
 import UIKit
-
-import JobsByUIKit
-import JobsIMCore
-import JobsSwiftDSL
-import SnapKit
+import SnapKit       // 自动布局约束
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
-final class IMAccountSwitchSheetVC: UIViewController, UITableViewDataSource, UITableViewDelegate,
-                                          UIGestureRecognizerDelegate {
+final class IMAccountSwitchSheetVC: UIViewController,
+                                    UITableViewDataSource,
+                                    UITableViewDelegate,
+                                    UIGestureRecognizerDelegate {
 
     private static let rowHeight: CGFloat = 64
     private static let inset: CGFloat = 8
@@ -23,14 +24,17 @@ final class IMAccountSwitchSheetVC: UIViewController, UITableViewDataSource, UIT
     private let namespace = IMSession.shared.namespace
     private let family = IMSession.shared.currentCredentialPair?.familyID
     private let choose: (String?) -> Void
+    private let confirmCurrentLogout: (UIViewController) -> Void
     private var remainingScrollAtPanStart: CGFloat = 0
     private var removalDrag: (account: IMJSON, cell: UITableViewCell)?
     private lazy var dismissPan = UIPanGestureRecognizer.byConfig { [weak self] (gesture: UIPanGestureRecognizer) in
         self?.handleDismissPan(gesture)
     }
+        .byDelegate(self)
     private lazy var removalPan = UIPanGestureRecognizer.byConfig { [weak self] (gesture: UIPanGestureRecognizer) in
         self?.handleRemovalPan(gesture)
     }
+        .byDelegate(self)
     private var rowContentHeight: CGFloat {
         return CGFloat(accounts.count + 1) * Self.rowHeight
     }
@@ -42,19 +46,31 @@ final class IMAccountSwitchSheetVC: UIViewController, UITableViewDataSource, UIT
         .byScrollEnabled(false)
         .byBackgroundColor(IMUI.panel)
         .byAccessibilityIdentifier("accountSwitch.accounts")
+        .jobs_addGestureRetView(dismissPan)
+        .jobs_addGestureRetView(removalPan)
 
-    init(accounts: [IMJSON], currentUserID: String, choose: @escaping (String?) -> Void) {
+    init(
+        accounts: [IMJSON],
+        currentUserID: String,
+        confirmCurrentLogout: @escaping (UIViewController) -> Void,
+        choose: @escaping (String?) -> Void
+    ) {
         self.accounts = accounts
         self.currentUserID = currentUserID
+        self.confirmCurrentLogout = confirmCurrentLogout
         self.choose = choose
-        super.init(nibName: nil, bundle: nil)
+        super.init(nibName: nil,
+                   bundle: nil)
         byModalPresentationStyle(.pageSheet)
         sheetPresentationController?.detents = [.custom { [weak self] context in
             let window = self?.presentingViewController?.viewIfLoaded?.window
             let screenHeight = window?.bounds.height ?? context.maximumDetentValue
             let bottomInset = window?.safeAreaInsets.bottom ?? 0
             let contentHeight = (self?.rowContentHeight ?? 0) + Self.inset * 2
-            return min(contentHeight, context.maximumDetentValue, max(1, screenHeight / 2 - bottomInset))
+            return min(contentHeight,
+                       context.maximumDetentValue,
+                       max(1,
+                           screenHeight / 2 - bottomInset))
         }]
         sheetPresentationController?.prefersScrollingExpandsWhenScrolledToEdge = false
         sheetPresentationController?.prefersEdgeAttachedInCompactHeight = true
@@ -70,10 +86,6 @@ final class IMAccountSwitchSheetVC: UIViewController, UITableViewDataSource, UIT
         table.byAddTo(view) { [unowned self] make in
             make.edges.equalTo(self.view.safeAreaLayoutGuide).inset(Self.inset)
         }
-        dismissPan.delegate = self
-        table.addGestureRecognizer(dismissPan)
-        removalPan.delegate = self
-        table.jobs_addGestureRetView(removalPan)
         table.panGestureRecognizer.require(toFail: removalPan)
     }
 
@@ -91,7 +103,8 @@ final class IMAccountSwitchSheetVC: UIViewController, UITableViewDataSource, UIT
             let velocity = removalPan.velocity(in: table)
             let location = removalPan.location(in: table)
             let translation = removalPan.translation(in: table)
-            let start = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
+            let start = CGPoint(x: location.x - translation.x,
+                                y: location.y - translation.y)
             guard abs(velocity.x) > abs(velocity.y),
                   presentedViewController == nil, !isBeingDismissed,
                   let row = table.indexPathForRow(at: start), accounts.indices.contains(row.row),
@@ -106,8 +119,10 @@ final class IMAccountSwitchSheetVC: UIViewController, UITableViewDataSource, UIT
         return velocity.y > abs(velocity.x)
     }
 
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
         return gestureRecognizer === dismissPan && otherGestureRecognizer === table.panGestureRecognizer
     }
 
@@ -137,17 +152,23 @@ final class IMAccountSwitchSheetVC: UIViewController, UITableViewDataSource, UIT
         guard let drag = removalDrag else {
             return
         }
-        let distance = min(drag.cell.bounds.width, max(0, -gesture.translation(in: table).x))
+        let distance = min(drag.cell.bounds.width,
+                           max(0,
+                               -gesture.translation(in: table).x))
         switch gesture.state {
         /// 整行随手指向左移动。
         case .began, .changed:
-            drag.cell.byTransform(CGAffineTransform(translationX: -distance, y: 0))
+            drag.cell.byTransform(CGAffineTransform(translationX: -distance,
+                                                    y: 0))
         /// 松手达到阈值才打开确认。
         case .ended:
             resetRemovalDrag(drag.cell)
-            let threshold = min(96, max(64, drag.cell.bounds.width * 0.24))
+            let threshold = min(96,
+                                max(64,
+                                    drag.cell.bounds.width * 0.24))
             if distance >= threshold {
-                _ = confirmRemoval(drag.account, cell: drag.cell)
+                _ = confirmRemoval(drag.account,
+                                   cell: drag.cell)
             }
         /// 手势被打断时直接复位。
         case .cancelled, .failed:
@@ -161,69 +182,97 @@ final class IMAccountSwitchSheetVC: UIViewController, UITableViewDataSource, UIT
     private func resetRemovalDrag(_ cell: UITableViewCell) {
         removalDrag = nil
         let duration = UIAccessibility.isReduceMotionEnabled ? 0.0 : 0.18
-        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+        UIView.animate(withDuration: duration,
+                       delay: 0,
+                       options: [.beginFromCurrentState, .allowUserInteraction]) {
             cell.byTransform(.identity)
         }
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+    func tableView(
+        _ tableView: UITableView,
+        numberOfRowsInSection section: Int
+    ) -> Int {
         return accounts.count + 1
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = IMUI.cellTheme(UITableViewCell.make(style: .default, reuseIdentifier: nil))
+    func tableView(
+        _ tableView: UITableView,
+        cellForRowAt indexPath: IndexPath
+    ) -> UITableViewCell {
+        let cell = IMUI.cellTheme(UITableViewCell.make(style: .default,
+                                                       reuseIdentifier: nil))
         guard indexPath.row < accounts.count else {
-            return cell
-                .byText(IMStrings.text("addAccount"))
+            return cell.byText(IMStrings.text("addAccount"))
                 .byAccessibilityIdentifier("accountSwitch.add")
         }
         let account = accounts[indexPath.row]
         let userID = account["userId"].text
-        let name = account.firstText("username", "displayName")
+        let name = account.firstText("username",
+                                     "displayName")
         let image = Data(base64Encoded: account["localAccountAvatar"].text).flatMap {
             UIImage.make(data: $0)
         }
+        let actionTitle = userID == currentUserID ? "logout" : "deleteAction"
+        let removeAction = UIAccessibilityCustomAction(name: IMStrings.text(actionTitle)) { [weak self, weak cell] _ in
+            return self?.confirmRemoval(account,
+                                        cell: cell) ?? false
+        }
         cell.byText(name)
-            .byImage(UIImage.makeTabAvatar(image ?? UIImage.make(named: "Logo"), pointSize: 44))
+            .byImage(UIImage.makeTabAvatar(image ?? UIImage.make(named: "Logo"),
+                                           pointSize: 44))
             .byIMThemeAccessoryType(.none)
             .byAccessibilityIdentifier("accountSwitch." + userID)
-        cell.accessibilityCustomActions = [
-            UIAccessibilityCustomAction(name: IMStrings.text("deleteAction")) { [weak self, weak cell] _ in
-                return self?.confirmRemoval(account, cell: cell) ?? false
-            },
-        ]
+            .byAccessibilityCustomActions([removeAction])
         if userID == currentUserID {
-            loadVisibleAvatar(for: account, into: cell)
+            loadVisibleAvatar(for: account,
+                              into: cell)
         }
         return cell
     }
 
-    private func loadVisibleAvatar(for account: IMJSON, into cell: UITableViewCell) {
-        let path = account.firstText("avatarThumbnailURL", "avatarURL")
+    private func loadVisibleAvatar(
+        for account: IMJSON,
+        into cell: UITableViewCell
+    ) {
+        let path = account.firstText("avatarThumbnailURL",
+                                     "avatarURL")
         guard !path.isEmpty else {
             return
         }
         let owner = namespace
         Task { [weak cell] in
-            guard let image = await IMAvatarLoader.image(path, namespace: owner, maxPixelSize: 144),
+            guard let image = await IMAvatarLoader.image(path,
+                                                         namespace: owner,
+                                                         maxPixelSize: 144),
                 IMSession.shared.namespace == owner, let cell
             else {
                 return
             }
-            cell.byImage(UIImage.makeTabAvatar(image, pointSize: 44))
+            cell.byImage(UIImage.makeTabAvatar(image,
+                                               pointSize: 44))
         }
     }
 
-    private func confirmRemoval(_ account: IMJSON, cell: UITableViewCell?) -> Bool {
+    private func confirmRemoval(
+        _ account: IMJSON,
+        cell: UITableViewCell?
+    ) -> Bool {
         let session = IMSession.shared
         guard !session.demo, session.namespace == namespace, session.currentCredentialPair?.familyID == family,
               presentedViewController == nil,
               !isBeingDismissed, viewIfLoaded?.window != nil else {
             return false
         }
-        let name = account.firstText("username", "displayName")
+        if account["userId"].text == currentUserID {
+            confirmCurrentLogout(self)
+            return true
+        }
+        let name = account.firstText("username",
+                                     "displayName")
         let avatar = (cell?.contentConfiguration as? UIListContentConfiguration)?.image
-        let dialog = IMRemoveSavedAccountConfirmationVC(accountName: name, avatar: avatar) { [weak self] in
+        let dialog = IMRemoveSavedAccountConfirmationVC(accountName: name,
+                                                        avatar: avatar) { [weak self] in
             guard let self, session.namespace == self.namespace,
                   session.currentCredentialPair?.familyID == self.family else {
                 return
@@ -236,15 +285,21 @@ final class IMAccountSwitchSheetVC: UIViewController, UITableViewDataSource, UIT
                     self.sheetPresentationController?.invalidateDetents()
                 }
             } catch {
-                IMUI.alert(self, message: error.localizedDescription)
+                IMUI.alert(self,
+                           message: error.localizedDescription)
             }
         }
-        present(dialog, animated: true)
+        present(dialog,
+                animated: true)
         return true
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
+    func tableView(
+        _ tableView: UITableView,
+        didSelectRowAt indexPath: IndexPath
+    ) {
+        tableView.deselectRow(at: indexPath,
+                              animated: true)
         if indexPath.row < accounts.count {
             let account = accounts[indexPath.row]
             if account["userId"].text == currentUserID {

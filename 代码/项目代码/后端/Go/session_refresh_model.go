@@ -14,6 +14,32 @@ const accessLifetime = 15 * time.Minute
 const refreshIdleLifetime = 30 * 24 * time.Hour
 const refreshAbsoluteLifetime = 90 * 24 * time.Hour
 
+// Debug web administrators keep a browser-session cookie. The stored deadline
+// represents no time-based expiry while preserving RFC3339 metadata and revocation.
+var debugWebSessionDeadline = time.Date(9999, time.December, 31, 23, 59, 59, 0, time.UTC)
+
+func sessionAbsoluteDeadline(now time.Time, debugAdmin, web bool) time.Time {
+	if debugAdmin && web {
+		return debugWebSessionDeadline
+	}
+	return now.Add(refreshAbsoluteLifetime)
+}
+
+func sessionDeadlines(now, absolute time.Time) (access, idle time.Time) {
+	if absolute.Equal(debugWebSessionDeadline) {
+		return absolute, absolute
+	}
+	idle = now.Add(refreshIdleLifetime)
+	if absolute.Before(idle) {
+		idle = absolute
+	}
+	access = now.Add(accessLifetime)
+	if idle.Before(access) {
+		access = idle
+	}
+	return access, idle
+}
+
 func authenticationRetirementOperation(user, request string) string {
 	return "auth-retire:" + user + ":" + hex.EncodeToString(tokenDigest(request))
 }
@@ -45,6 +71,7 @@ ALTER TABLE auth.sessions ADD COLUMN IF NOT EXISTS absolute_expires_at timestamp
 ALTER TABLE auth.sessions ADD COLUMN IF NOT EXISTS source_context_id text NOT NULL DEFAULT 'personal';
 ALTER TABLE auth.sessions ADD COLUMN IF NOT EXISTS source_generation bigint NOT NULL DEFAULT 1;
 ALTER TABLE auth.sessions ADD COLUMN IF NOT EXISTS auth_kind text NOT NULL DEFAULT 'legacy';
+ALTER TABLE auth.sessions ADD COLUMN IF NOT EXISTS debug_admin_auth boolean NOT NULL DEFAULT false;
 ALTER TABLE auth.local_auth_requests ADD COLUMN IF NOT EXISTS session_id uuid REFERENCES auth.sessions(id);
 ALTER TABLE auth.local_auth_requests ADD COLUMN IF NOT EXISTS family_id uuid;
 UPDATE auth.local_auth_requests a SET session_id=s.id,family_id=s.family_id FROM auth.sessions s WHERE a.session_id IS NULL AND a.user_id=s.user_id AND a.device_id=s.device_id AND (SELECT count(*) FROM auth.sessions x WHERE x.user_id=a.user_id AND x.device_id=a.device_id)=1;
@@ -102,7 +129,10 @@ func (a *App) issueSession(ctx context.Context, tx pgx.Tx, u User, deviceName st
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	id, family, device := newID(), newID(), newID()
 	access, refresh := randomToken(32), randomToken(48)
-	meta := sessionMetadata{family, "1", now.Add(accessLifetime), now.Add(refreshIdleLifetime), now.Add(refreshAbsoluteLifetime), "personal"}
+	debugAdmin := u.Admin && !a.Config.adminTOTPRequired()
+	absolute := sessionAbsoluteDeadline(now, debugAdmin, web)
+	accessExpiry, idle := sessionDeadlines(now, absolute)
+	meta := sessionMetadata{family, "1", accessExpiry, idle, absolute, "personal"}
 	var source int64
 	if e := tx.QueryRow(ctx, `SELECT personal_source_generation FROM auth.instance WHERE singleton`).Scan(&source); e != nil {
 		return delivery, e
@@ -111,7 +141,7 @@ func (a *App) issueSession(ctx context.Context, tx pgx.Tx, u User, deviceName st
 	if web {
 		kind = "web"
 	}
-	_, e := tx.Exec(ctx, `INSERT INTO auth.sessions(id,user_id,device_id,device_name,token_digest,generation,expires_at,web_pending,restore_epoch,security_version,family_id,refresh_digest,refresh_generation,access_expires_at,idle_expires_at,absolute_expires_at,source_context_id,source_generation,auth_kind,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,1,$13,$7,$14,'personal',$15,$16,$17)`, id, u.ID, device, deviceName, tokenDigest(access), generation, meta.IdleExpiresAt, web, epoch, security, family, tokenDigest(refresh), meta.AccessExpiresAt, meta.AbsoluteExpiresAt, source, kind, now)
+	_, e := tx.Exec(ctx, `INSERT INTO auth.sessions(id,user_id,device_id,device_name,token_digest,generation,expires_at,web_pending,restore_epoch,security_version,family_id,refresh_digest,refresh_generation,access_expires_at,idle_expires_at,absolute_expires_at,source_context_id,source_generation,auth_kind,created_at,debug_admin_auth) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,1,$13,$7,$14,'personal',$15,$16,$17,$18)`, id, u.ID, device, deviceName, tokenDigest(access), generation, meta.IdleExpiresAt, web, epoch, security, family, tokenDigest(refresh), meta.AccessExpiresAt, meta.AbsoluteExpiresAt, source, kind, now, debugAdmin)
 	if e != nil {
 		return delivery, e
 	}
@@ -160,11 +190,16 @@ func (a *App) setSessionCookie(w http.ResponseWriter, value string, expires time
 	if a.Config.InsecureLoopback {
 		name = "jobsim_dev_session"
 	}
-	seconds := int(time.Until(expires).Seconds())
-	if seconds < 1 {
-		seconds = 1
+	cookie := &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, Secure: !a.Config.InsecureLoopback, SameSite: http.SameSiteLaxMode}
+	if !expires.Equal(debugWebSessionDeadline) {
+		seconds := int(time.Until(expires).Seconds())
+		if seconds < 1 {
+			seconds = 1
+		}
+		cookie.MaxAge = seconds
+		cookie.Expires = expires
 	}
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", HttpOnly: true, Secure: !a.Config.InsecureLoopback, SameSite: http.SameSiteLaxMode, MaxAge: seconds, Expires: expires})
+	http.SetCookie(w, cookie)
 }
 
 func (a *App) sessionMetadataForDevice(ctx context.Context, user, device string) (sessionMetadata, error) {

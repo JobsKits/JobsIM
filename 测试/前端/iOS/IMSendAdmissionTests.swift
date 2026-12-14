@@ -5,15 +5,15 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
-import Foundation
-import JobsIMCore
-import JobsIMStorage
-import JobsIMTransport
-import SQLite3
 import UIKit
 import XCTest
-
-@testable import JobsIM
+import SQLite3
+import Foundation
+import AVFoundation
+@testable import JobsIM  // JobsIM 应用测试入口
+import JobsIMCore        // 即时通讯基础模型与协议
+import JobsIMStorage     // 即时通讯本地存储
+import JobsIMTransport   // 即时通讯请求与实例信任
 
 @MainActor
 final class IMSendAdmissionTests: XCTestCase {
@@ -230,6 +230,207 @@ final class IMSendAdmissionTests: XCTestCase {
         let list = try await api.request("conversations", token: account["token"].text)
         return try XCTUnwrap(list["items"].list.first { $0["id"].text == id })
     }
+    private func directSendFixture() async throws -> (api: IMAPIClient, session: IMSession, conversation: IMJSON, peer: IMJSON) {
+        let api = try await strictClient()
+        let descriptor = try await api.request("bootstrap")
+        let requestID = UUID().uuidString
+        let sender = try await IMIntegrationFixture.register(api,
+                                                              requestID: requestID)
+        let peer = try await IMIntegrationFixture.register(api)
+        try await friends(sender,
+                          peer,
+                          api: api)
+        let conversation = try await api.request("conversations",
+                                                 method: "POST",
+                                                 body: [
+                                                     "kind": .string("direct"),
+                                                     "memberIds": .array([peer["user"]["id"]]),
+                                                 ],
+                                                 token: sender["token"].text)
+        let session = IMSession(store: try IMLocalStore(path: ":memory:"))
+        session.profile = UUID().uuidString
+        session.deployment = descriptor["deploymentId"].text
+        session.restoreEpoch = descriptor["restoreEpoch"].text
+        session.api = api
+        session.user = sender["user"]
+        let pair = try IMCredentialPair(response: sender,
+                                        profile: session.profile,
+                                        deploymentID: session.deployment,
+                                        requestID: requestID)
+        session.credentialPair = pair
+        session.token = pair.accessToken
+        try session.store.save([conversation.setting("sendAdmission", .null)],
+                               collection: "conversations",
+                               namespace: session.namespace)
+
+        return (api, session, conversation, peer)
+    }
+
+    func testConfirmedLocationRecoversAdmissionWithoutSendingAfterPermissionLoss() async throws {
+        let (api, session, conversation, peer) = try await directSendFixture()
+        let id = conversation["id"].text
+        let ns = session.namespace
+        let link = "https://maps.apple.com/place?coordinate=37.331,-122.031"
+        XCTAssertEqual(IMLocationService.sharedMapLink(in: link)?.absoluteString, link)
+        XCTAssertThrowsError(try session.admissionSnapshot(id)) { error in
+            XCTAssertEqual((error as? IMAPIError)?.code, "SEND_ADMISSION_UNAVAILABLE")
+        }
+
+        var canSend = true
+        do {
+            try await IMChatVC.submitComposerShare(link,
+                                                   conversation: id,
+                                                   session: session,
+                                                   canSend: {
+                                                       let allowed = canSend
+                                                       canSend = false
+                                                       return allowed
+                                                   })
+            XCTFail("A location was submitted after losing permission to send")
+        } catch is CancellationError {
+            XCTAssertFalse(canSend)
+        }
+        XCTAssertTrue(try session.store.allOutbox(namespace: ns).isEmpty)
+        XCTAssertTrue(try session.store.list("messages:" + id,
+                                             namespace: ns).isEmpty)
+        XCTAssertEqual(try session.admissionSnapshot(id), conversation["sendAdmission"].text)
+        try session.store.save([conversation.setting("sendAdmission", .null)],
+                               collection: "conversations",
+                               namespace: ns)
+
+        try await IMChatVC.submitComposerShare(link,
+                                               conversation: id,
+                                               session: session,
+                                               canSend: { true })
+        let accepted = try XCTUnwrap(session.store.list("messages:" + id,
+                                                       namespace: ns).first)
+        let clientID = accepted["clientMsgId"].text
+        XCTAssertFalse(clientID.isEmpty)
+        XCTAssertEqual(accepted["text"].text, link)
+        XCTAssertEqual(accepted["type"].text, "text")
+        XCTAssertTrue(try session.store.allOutbox(namespace: ns).isEmpty)
+
+        let history = try await api.request("conversations/" + id + "/messages?after=0",
+                                            token: peer["token"].text)
+        let delivered = history["items"].list
+        XCTAssertEqual(delivered.count, 1)
+        XCTAssertEqual(delivered.first?["clientMsgId"].text, clientID)
+        XCTAssertEqual(delivered.first?["text"].text, link)
+    }
+
+    func testLocationProjectsDuringAFailedSendAndRetriesTheOriginal() async throws {
+        let (api, session, conversation, peer) = try await directSendFixture()
+        let conversationID = conversation["id"].text
+        let id = UUID().uuidString
+        let link = "https://maps.apple.com/place?coordinate=37.331,-122.031"
+        _ = try await session.resolveSendAdmission(conversationID)
+        let unavailable = try XCTUnwrap(URL(string: "https://127.0.0.1:1/api/"))
+        session.api = IMAPIClient(baseURL: unavailable)
+        func current() -> [IMJSON] {
+            return session.currentComposerMessages(conversationID,
+                                                   submitted: [id])
+        }
+        do {
+            try await IMChatVC.submitComposerShare(link,
+                                                   conversation: conversationID,
+                                                   session: session,
+                                                   clientID: id,
+                                                   canSend: { true },
+                                                   didEnqueue: {
+                                                       XCTAssertTrue(session.isSendingOriginal(id))
+                                                       XCTAssertEqual(current().first?["text"].text, link)
+                                                       XCTAssertEqual(current().first?["status"].text, "queued")
+                                                   })
+            XCTFail("The simulated network failure should keep the original pending")
+        } catch {
+            XCTAssertFalse(session.isSendingOriginal(id))
+        }
+        XCTAssertEqual(current().count, 1)
+        XCTAssertEqual(current().first?["status"].text, "queued")
+        XCTAssertTrue(session.currentComposerMessages(conversationID,
+                                                      submitted: ["different-client-id"]).isEmpty)
+        session.api = api
+        try await session.retryOriginalMessage(id)
+        let confirmed = try XCTUnwrap(current().first)
+        XCTAssertEqual(confirmed["clientMsgId"].text, id)
+        XCTAssertNotEqual(confirmed["id"].text, id)
+        XCTAssertEqual(confirmed["text"].text, link)
+        XCTAssertEqual(IMChatVC.mergeComposerMessages([confirmed],
+                                                      outgoing: current()).count, 1)
+        let history = try await api.request("conversations/" + conversationID + "/messages?after=0",
+                                            token: peer["token"].text)
+        XCTAssertEqual(history["items"].list.map { $0["clientMsgId"].text }, [id])
+    }
+
+    func testRecordedAudioResolvesMissingAdmissionAndReconcilesOriginal() async throws {
+        let (api, session, conversation, peer) = try await directSendFixture()
+        let ns = session.namespace
+        let id = conversation["id"].text
+        let pair = try XCTUnwrap(session.currentCredentialPair)
+        XCTAssertThrowsError(try session.admissionSnapshot(id)) { error in
+            XCTAssertEqual((error as? IMAPIError)?.code, "SEND_ADMISSION_UNAVAILABLE")
+        }
+
+        let admission = try await session.resolveSendAdmission(id)
+        XCTAssertFalse(admission.isEmpty)
+        XCTAssertEqual(admission, conversation["sendAdmission"].text)
+        try await session.requireSendAdmissionProtocol(synchronizationFamily: pair.familyID)
+
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+        defer { try? FileManager.default.removeItem(at: file) }
+        do {
+            let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 22_050,
+                                                     channels: 1))
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format,
+                                                       frameCapacity: 11_025))
+            buffer.frameLength = buffer.frameCapacity
+            let samples = try XCTUnwrap(buffer.floatChannelData?[0])
+            for frame in 0..<Int(buffer.frameLength) {
+                samples[frame] = 0
+            }
+            let audio = try AVAudioFile(forWriting: file,
+                                        settings: [
+                                            AVFormatIDKey: kAudioFormatMPEG4AAC,
+                                            AVSampleRateKey: format.sampleRate,
+                                            AVNumberOfChannelsKey: format.channelCount,
+                                        ])
+            try audio.write(from: buffer)
+        }
+        let media = try await session.authorized(synchronizationFamily: pair.familyID) { api, token in
+            return try await api.upload(file,
+                                        mimeType: "audio/mp4",
+                                        token: token)
+        }
+        let clientID = UUID().uuidString
+        var original: IMJSON?
+        try await session.send(file.lastPathComponent,
+                               conversation: id,
+                               type: "audio",
+                               attachment: media["id"].text,
+                               admission: admission,
+                               clientID: clientID,
+                               didEnqueue: {
+                                   original = try? session.store.originalOutbox(clientID: clientID,
+                                                                                namespace: ns)
+                               })
+        XCTAssertEqual(original?["status"].text, "queued")
+        XCTAssertEqual(original?["sendAdmission"].text, admission)
+        XCTAssertEqual(original?["attachmentId"], media["id"])
+        XCTAssertNil(try session.store.originalOutbox(clientID: clientID,
+                                                      namespace: ns))
+        let accepted = try XCTUnwrap(session.store.list("messages:" + id,
+                                                       namespace: ns).first)
+        XCTAssertEqual(accepted["clientMsgId"].text, clientID)
+        XCTAssertEqual(accepted["type"].text, "audio")
+        XCTAssertEqual(accepted["attachmentId"], media["id"])
+        let history = try await api.request("conversations/" + id + "/messages?after=0",
+                                            token: peer["token"].text)
+        let received = try XCTUnwrap(history["items"].list.first { $0["clientMsgId"].text == clientID })
+        XCTAssertEqual(received["id"], accepted["id"])
+        XCTAssertEqual(received["attachmentId"], media["id"])
+        XCTAssertEqual(received["type"].text, "audio")
+    }
+
     func testRealGroupRejoinFreezesUnobservedOriginalIntent() async throws {
         let api = try await strictClient()
         let owner = try await IMIntegrationFixture.register(api)
