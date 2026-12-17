@@ -206,6 +206,10 @@ final class IMSendAdmissionTests: XCTestCase {
         let labels = texts(cell)
         XCTAssertTrue(labels.contains { $0.contains(IMStrings.text("sendAdmissionPaused")) })
         XCTAssertFalse(labels.contains { $0.contains(IMStrings.text("accepted")) })
+        cell.configure(original("confirmed-bubble").setting("status", .string("acceptedPendingSync")),
+                       own: true)
+        XCTAssertTrue(texts(cell).contains { $0.contains(IMStrings.text("accepted")) })
+        XCTAssertFalse(texts(cell).contains { $0.contains("✓") })
     }
 
     private func strictClient() async throws -> IMAPIClient {

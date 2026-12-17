@@ -18,6 +18,7 @@
 		2CCB9C2ABBE36D7562956799 /* SelfStatePublic.json in Resources */ = {isa = PBXBuildFile; fileRef = C81B56E07B9F83F30B160CB9 /* SelfStatePublic.json */; };
 		2E77AA6FCF84343209E4D669 /* IMReceiptStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E328C198779F8AC95590C86 /* IMReceiptStorageTests.swift */; };
 		3184420EF24F416A6B8BA53D /* Avatar.data in Resources */ = {isa = PBXBuildFile; fileRef = 66E31261B88BCA66028F727D /* Avatar.data */; };
+		361E18BDE5D6668BF492F09C /* IMMobileDBProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BAAF7219AC5BF04A71553C5 /* IMMobileDBProbeTests.swift */; };
 		40435964BB03C975F24EC8C3 /* IMUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00FBE26402CFC0E95A8F904A /* IMUITests.swift */; };
 		695482462BD6545A7A98E4F6 /* IMAuthCredentialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEEF2DB97342F0BEFDB3CF03 /* IMAuthCredentialTests.swift */; };
 		69F379AF93C14EF4C2FC4373 /* IMSelfStateUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4869199312CEBF371FF4C581 /* IMSelfStateUITests.swift */; };
@@ -75,6 +76,7 @@
 		4E328C198779F8AC95590C86 /* IMReceiptStorageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IMReceiptStorageTests.swift; sourceTree = "<group>"; };
 		532FF1D1CDD1F86E2C91D29A /* IMSessionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IMSessionTests.swift; sourceTree = "<group>"; };
 		53E25E4A2D664535D5CBFE62 /* Pods_JobsIM.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_JobsIM.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		5BAAF7219AC5BF04A71553C5 /* IMMobileDBProbeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IMMobileDBProbeTests.swift; sourceTree = "<group>"; };
 		66E31261B88BCA66028F727D /* Avatar.data */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = Avatar.data; path = Fixtures/Avatar.data; sourceTree = "<group>"; };
 		6840B5040703665C1B5C803C /* AuthRefreshPublic.json */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json; name = AuthRefreshPublic.json; path = Fixtures/AuthRefreshPublic.json; sourceTree = "<group>"; };
 		6F432F84EF10870C53E588A8 /* IMRememberedLoginTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IMRememberedLoginTests.swift; sourceTree = "<group>"; };
@@ -107,7 +109,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		927E8B48E2AAE84DF2464E9D /* Exceptions for "JobsIM" folder in "JobsIM" target */ = {
+		927E8B48E2AAE84DF2464E9D /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Resource/Info.plist,
@@ -122,18 +124,7 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		3FB4A8B0216F067801050990 /* JobsIM */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				927E8B48E2AAE84DF2464E9D /* Exceptions for "JobsIM" folder in "JobsIM" target */,
-			);
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
-			path = JobsIM;
-			sourceTree = "<group>";
-		};
+		3FB4A8B0216F067801050990 /* JobsIM */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (927E8B48E2AAE84DF2464E9D /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = JobsIM; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -197,6 +188,7 @@
 				B61F154A7FB4C96796408CE5 /* IMMigrationTests.swift */,
 				D99457091227A3FA87002687 /* IMSelfStateIntegrationTests.swift */,
 				6F432F84EF10870C53E588A8 /* IMRememberedLoginTests.swift */,
+				5BAAF7219AC5BF04A71553C5 /* IMMobileDBProbeTests.swift */,
 			);
 			name = Tests;
 			path = "../../../../测试/前端/iOS";
@@ -468,8 +460,12 @@
 			);
 			inputFileListPaths = (
 			);
+			inputPaths = (
+			);
 			name = "[CP] Copy Pods Resources";
 			outputFileListPaths = (
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -515,6 +511,7 @@
 				194B3CE195946CAB633EDC19 /* IMMigrationTests.swift in Sources */,
 				A2E9104D804A4B72D94CDCA3 /* IMSelfStateIntegrationTests.swift in Sources */,
 				D329DB97251BA0C47BA5B5A9 /* IMRememberedLoginTests.swift in Sources */,
+				361E18BDE5D6668BF492F09C /* IMMobileDBProbeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

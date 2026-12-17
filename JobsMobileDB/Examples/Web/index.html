@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>JobsMobileDB</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./Style.css">
+  <script type="module" src="./Main.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <svg width="32" height="36" viewBox="0 0 32 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4">
+        <ellipse cx="16" cy="8" rx="13" ry="5.5"/>
+        <path d="M3 8v19c0 7.4 26 7.4 26 0V8M3 17c0 7.4 26 7.4 26 0"/>
+      </svg>
+      <h1>JobsMobileDB</h1><span id="version"></span>
+    </header>
+    <form>
+      <label for="text" data-text="title"></label>
+      <div class="edit">
+        <input id="text" maxlength="120" autocomplete="off" required>
+        <button id="write" data-text="write"></button>
+      </div>
+    </form>
+    <section>
+      <div class="summary">
+        <h2 data-text="latest"></h2>
+        <span><b id="count">–</b> <span data-text="rows"></span></span>
+      </div>
+      <p id="value"></p>
+      <div class="actions">
+        <button id="read" data-text="read"></button>
+        <button id="replay" data-text="replay"></button>
+      </div>
+      <output id="status" aria-live="polite"></output>
+    </section>
+    <details>
+      <summary data-text="code"></summary>
+      <pre><code></code></pre>
+    </details>
+    <footer><span data-text="limit"></span><span id="engine"></span></footer>
+  </main>
+</body>
+</html>

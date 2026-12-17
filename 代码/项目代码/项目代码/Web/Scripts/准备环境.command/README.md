@@ -14,6 +14,6 @@
 
 ## 二、代码地图 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-`main` → `init_paths` 从脚本位置确定工程 → `check_tools` 检查用户现有工具 → `prepare` 复制锁文件、安装缓存依赖并创建受控链接。`JOBSIM_WEB_CACHE` 可指定缓存目录。
+`main` → `init_paths` 从脚本位置确定工程 → `check_tools` 检查用户现有工具 → `prepare` 复制锁文件、安装缓存依赖并将本地 [JobsMobileDB](../../../../../../JobsMobileDB/Packages/Web/package.json) 的缓存链接指回本仓源码，再创建工程依赖链接。`JOBSIM_WEB_CACHE` 可指定缓存目录。
 
 <a id="🔚" href="#前言">回到首页</a>

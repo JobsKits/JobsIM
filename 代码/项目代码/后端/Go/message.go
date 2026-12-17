@@ -253,6 +253,15 @@ func (a *App) sendMessage(w http.ResponseWriter, r *http.Request) error {
 	if e = decode(r, &q); e != nil {
 		return e
 	}
+	if isRTCMessageID(q.ClientMsgID) {
+		return fail(400, "INVALID_MESSAGE_ID", "This message ID is reserved for calls")
+	}
+	return a.sendMessagePayload(w, r, u, q)
+}
+
+// Call invitations use the same admission, retention, idempotency and sync transaction as chat.
+func (a *App) sendMessagePayload(w http.ResponseWriter, r *http.Request, u User, q sendPayload) error {
+	var e error
 	if len(q.ClientMsgID) < 8 || len(q.ClientMsgID) > 128 {
 		return fail(400, "INVALID_MESSAGE_ID", "A stable clientMsgId is required")
 	}
@@ -465,7 +474,7 @@ func (a *App) editMessage(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	if m.SenderID != u.ID || m.Deleted || m.Type != "text" || m.Forwarded || m.ContactCard {
+	if m.SenderID != u.ID || m.Deleted || m.Type != "text" || m.Forwarded || m.ContactCard || isRTCMessageID(m.ClientMsgID) {
 		return fail(403, "EDIT_FORBIDDEN", "Only your active text messages can be edited")
 	}
 	if e = a.requireConversationWrite(r.Context(), u.ID, m.ConversationID); e != nil {
@@ -485,11 +494,23 @@ func (a *App) editMessage(w http.ResponseWriter, r *http.Request) error {
 	if q.ExpectedVersion != m.Version {
 		return fail(409, "VERSION_CONFLICT", "Reload the current message")
 	}
+	operation := a.messageMutationOperation(u.ID, m.ID, "edit", q)
+	if e = a.commitTextEdit(r, u, m, operation, q.Text); e != nil {
+		return e
+	}
+	m, e = a.loadMessage(r.Context(), m.ID, u.ID)
+	if e != nil {
+		return e
+	}
+	respond(w, 200, m)
+	return nil
+}
+
+func (a *App) commitTextEdit(r *http.Request, u User, m Message, operation, text string) error {
 	retentionEdit, e := a.prepareRetentionEdit(r.Context(), m)
 	if e != nil {
 		return e
 	}
-	operation := a.messageMutationOperation(u.ID, m.ID, "edit", q)
 	version, e := strconv.ParseInt(m.Version, 10, 64)
 	if e != nil {
 		return e
@@ -502,7 +523,7 @@ func (a *App) editMessage(w http.ResponseWriter, r *http.Request) error {
 		return e
 	}
 	e = a.mutateMessage(r, u, m, operation, func(tx pgx.Tx, seq int64) error {
-		tag, e := tx.Exec(r.Context(), `UPDATE message.messages SET text=$2,content_unavailable=false,content_version=content_version+1 WHERE id=$1 AND version=$3 AND NOT deleted AND export_pending_operation_id=$4`, m.ID, q.Text, q.ExpectedVersion, operation)
+		tag, e := tx.Exec(r.Context(), `UPDATE message.messages SET text=$2,content_unavailable=false,content_version=content_version+1 WHERE id=$1 AND version=$3 AND NOT deleted AND export_pending_operation_id=$4`, m.ID, text, m.Version, operation)
 		if e != nil {
 			return e
 		}
@@ -514,15 +535,7 @@ func (a *App) editMessage(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	if e = a.protect(r.Context(), operation, "result", "message.content_floor", payload); e != nil {
-		return e
-	}
-	m, e = a.loadMessage(r.Context(), m.ID, u.ID)
-	if e != nil {
-		return e
-	}
-	respond(w, 200, m)
-	return nil
+	return a.protect(r.Context(), operation, "result", "message.content_floor", payload)
 }
 func (a *App) deleteMessage(w http.ResponseWriter, r *http.Request) error {
 	u, e := a.current(r)

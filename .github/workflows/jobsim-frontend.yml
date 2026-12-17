@@ -7,6 +7,7 @@ on:
       - '代码/项目代码/项目代码/**'
       - '代码/项目官网/**'
       - 'JobsIMKits/**'
+      - 'JobsMobileDB/**'
       - '测试/前端/**'
       - '测试/CLI/**'
       - '.github/workflows/jobsim-frontend.yml'
@@ -15,6 +16,7 @@ on:
       - '代码/项目代码/项目代码/**'
       - '代码/项目官网/**'
       - 'JobsIMKits/**'
+      - 'JobsMobileDB/**'
       - '测试/前端/**'
       - '测试/CLI/**'
       - '.github/workflows/jobsim-frontend.yml'
@@ -51,6 +53,17 @@ jobs:
           test -s Dist/website/index.html
           test -s Dist/website/style.css
           cmp Dist/JobsIMHostChat.js ../../../../JobsIMKits/Web/JobsIMHostChat.js
+          node ../../../../JobsMobileDB/Tools/Sync.mjs --local
+          npm run build:mobile-db
+          test -s Build/MobileDB/MobileDBProbe.js
+          cmp Build/MobileDB/JobsMobileDB/Mobile.wasm ../../../../JobsMobileDB/Packages/Web/Assets/Mobile.wasm
+          cd ../../../../JobsMobileDB/Examples/Web
+          npm ci
+          npm run build
+          test -s Dist/JobsMobileDB/Worker.mjs
+          export CHROME_BIN="$(command -v google-chrome)"
+          node --test Tests/Browser.test.mjs
+          JOBSIM_PLAYWRIGHT_MODULE="$PWD/node_modules/playwright-core" node --test ../../../测试/前端/Web/mobile-db.cjs
 
   cli:
     name: CLI build and SQLite tests
@@ -94,11 +107,14 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
+          packages: 'platform-tools platforms;android-37.0 platforms;android-37.2 build-tools;37.0.0'
       - name: Build debug APK and run unit tests
         env:
           JOBS_IM_ALLOW_UNCONFIGURED_BUILD: '1'
         run: bash ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+      - name: Build standalone JobsMobileDB example
+        working-directory: JobsMobileDB/Examples/Android
+        run: bash ./gradlew --no-daemon :app:assembleDebug
 
   flutter:
     name: Flutter host chat analysis
@@ -119,6 +135,12 @@ jobs:
         run: |
           flutter pub get
           flutter analyze --no-fatal-infos
+      - name: Test standalone JobsMobileDB example
+        working-directory: JobsMobileDB/Examples/Flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-fatal-infos
+          flutter test
 
   harmony:
     name: HarmonyOS unsigned HAP
@@ -143,6 +165,20 @@ jobs:
           export JOBS_IM_HARMONY_CACHE="$RUNNER_TEMP/jobsim-harmony-tools"
           export JOBS_IM_HARMONY_REPORT_DIR="$RUNNER_TEMP/jobsim-harmony-result"
           zsh '测试/前端/HarmonyOS/运行测试.command/运行测试.command' build
+      - name: Build standalone JobsMobileDB HAP with the prepared tools
+        working-directory: JobsMobileDB/Examples/HarmonyOS
+        run: |
+          cache="$RUNNER_TEMP/jobsim-harmony-tools"
+          clt="$cache/ArkTS-6.1.1.280/command-line-tools"
+          export DEVECO_SDK_HOME="$clt/sdk"
+          export DEVECO_NODE_HOME="$clt/tool/node"
+          export PATH="$DEVECO_NODE_HOME/bin:$PATH"
+          export NODE_PATH="$cache/LocalModules/node_modules"
+          export npm_config_offline=true
+          "$clt/ohpm/bin/ohpm" install --all --strict_ssl true --registry https://libsdl.org/harmonyos-devtools/ --retry_times 0 --fetch_timeout 10000 --cache "$cache/OhpmCache"
+          node "$clt/hvigor/hvigor/bin/hvigor.js" --mode module -p product=default -p module=entry@default assembleHap --no-daemon --no-parallel --optimization-strategy memory --offline
+          hap=entry/build/default/outputs/default/entry-default-unsigned.hap
+          unzip -tq "$hap" ets/modules.abc libs/arm64-v8a/libjmdb_demo.so libs/x86_64/libjmdb_demo.so
 
   ios-source:
     name: iOS Swift and project syntax
@@ -166,3 +202,19 @@ jobs:
           for script in '代码/项目代码/项目代码/iOS/Scripts/'*.rb; do
             ruby -c "$script"
           done
+      - name: Set up Ruby for the example
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: Install the locked JobsMobileDB pod
+        working-directory: JobsMobileDB/Examples/iOS
+        run: |
+          gem install cocoapods --version 1.17.0 --no-document
+          pod install --deployment --no-repo-update
+      - name: Build standalone JobsMobileDB app and UI tests
+        working-directory: JobsMobileDB/Examples/iOS
+        run: |
+          xcodebuild -workspace JobsMobileDBExample.xcworkspace -scheme JobsMobileDBExample \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/jmdb-example-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            CODE_SIGNING_ALLOWED=NO build-for-testing

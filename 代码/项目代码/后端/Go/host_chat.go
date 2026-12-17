@@ -26,17 +26,24 @@ type HostChatConfig struct {
 	Bearer   string                      `json:"bearer"`
 	Accounts map[string]*hostChatAccount `json:"accounts"`
 	debug    *hostChatDebugAccounts
+	voice    rtcBook
+	teachers sync.Map
+	pairMu   sync.Mutex
 }
 
 type hostChatAccount struct {
-	UserID   string `json:"user_id"`
-	Username string `json:"username"`
-	Password string `json:"password"`
-	mu       sync.Mutex
-	session  authResult
+	teacherID string
+	initial   bool
+	UserID    string `json:"user_id"`
+	Username  string `json:"username"`
+	Password  string `json:"password"`
+	mu        sync.Mutex
+	session   authResult
 }
 
 type hostChatRequest struct {
+	Username       string `json:"username,omitempty"`
+	Password       string `json:"password,omitempty"`
 	Action         string `json:"action"`
 	ActorID        string `json:"actor_id"`
 	PeerID         string `json:"peer_id"`
@@ -47,6 +54,11 @@ type hostChatRequest struct {
 	ContentType    string `json:"content_type,omitempty"`
 	Filename       string `json:"filename,omitempty"`
 	Data           []byte `json:"data_base64,omitempty"`
+	VoiceScope     string `json:"voice_scope,omitempty"`
+	AssignedPair   bool   `json:"assigned_pair,omitempty"`
+	VoiceSeconds   int    `json:"voice_seconds,omitempty"`
+	CallID         string `json:"call_id,omitempty"`
+	SDP            string `json:"sdp,omitempty"`
 }
 
 type hostChatMessage struct {
@@ -116,18 +128,36 @@ func (a *App) hostChat(w http.ResponseWriter, r *http.Request) error {
 	if decoder.Decode(&q) != nil || decoder.Decode(new(any)) != io.EOF {
 		return fail(400, "HOST_CHAT_REQUEST_INVALID", "A single bounded JSON request is required")
 	}
-	if q.Action == "health" && q.ActorID == "" && q.PeerID == "" && q.ConversationID == "" && q.MessageID == "" && q.ClientID == "" && q.Text == "" && q.ContentType == "" && q.Filename == "" && len(q.Data) == 0 {
+	if q.Action == "register_teacher" || q.Action == "verify_teacher" {
+		return a.hostTeacherOperation(w, r, q)
+	}
+	if q.Username != "" || q.Password != "" {
+		return fail(400, "HOST_CHAT_REQUEST_INVALID", "Unexpected credentials")
+	}
+	if q.Action == "health" && q.ActorID == "" && q.PeerID == "" && q.ConversationID == "" && q.MessageID == "" && q.ClientID == "" && q.Text == "" && q.ContentType == "" && q.Filename == "" && len(q.Data) == 0 && !q.AssignedPair && q.VoiceScope == "" && q.VoiceSeconds == 0 && q.CallID == "" && q.SDP == "" {
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
 	switch q.Action {
-	case "open", "messages", "send_text", "send_image", "image", "verify":
+	case "open", "lookup", "messages", "send_text", "send_image", "image", "verify",
+		"voice_poll", "voice_offer", "voice_accept", "voice_answer", "voice_end":
 	default:
 		return fail(400, "HOST_CHAT_ACTION_INVALID", "Unsupported host chat action")
 	}
 	account, peer := config.Accounts[q.ActorID], config.Accounts[q.PeerID]
-	if config.debug != nil && (account == nil || peer == nil) {
+	var teacherErr error
+	if account == nil && validObjectID(q.ActorID) {
+		if account, teacherErr = a.findHostTeacher(r.Context(), q.ActorID, false); teacherErr != nil {
+			return teacherErr
+		}
+	}
+	if peer == nil && validObjectID(q.PeerID) {
+		if peer, teacherErr = a.findHostTeacher(r.Context(), q.PeerID, q.Action == "lookup"); teacherErr != nil {
+			return teacherErr
+		}
+	}
+	if config.debug != nil {
 		var err error
 		account, peer, err = a.resolveHostChatDebugAccounts(r.Context(), q, account, peer)
 		if err != nil {
@@ -136,6 +166,18 @@ func (a *App) hostChat(w http.ResponseWriter, r *http.Request) error {
 	}
 	if account == nil || peer == nil || account == peer {
 		return fail(403, "HOST_CHAT_ACCOUNT_UNAVAILABLE", "Assigned participants require distinct configured accounts")
+	}
+	if q.Action == "lookup" {
+		if peer.teacherID != "" {
+			respond(w, 200, map[string]string{"peer_username": peer.Username, "peer_user_id": peer.UserID, "initial_password_required": strconv.FormatBool(peer.initial)})
+			return nil
+		}
+		if _, err := a.hostChatSession(r.Context(), peer); err != nil {
+			return err
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		respond(w, 200, map[string]string{"peer_username": peer.Username, "peer_user_id": peer.UserID})
+		return nil
 	}
 	if q.Action != "open" && !validObjectID(q.ConversationID) {
 		return fail(404, "HOST_CHAT_CONVERSATION_UNAVAILABLE", "Bound direct conversation required")
@@ -153,6 +195,14 @@ func (a *App) hostChat(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if q.Action == "open" && q.ConversationID == "" {
+		if account.teacherID != "" || peer.teacherID != "" {
+			if q.ActorID != "admin" && q.PeerID != "admin" && !q.AssignedPair {
+				return fail(403, "HOST_CHAT_FORBIDDEN", "An assigned host pair is required")
+			}
+			if err := a.pairHostTeacher(ctx, account, peer); err != nil {
+				return err
+			}
+		}
 		var conv Conversation
 		body := map[string]any{"kind": "direct", "memberIds": []string{peer.UserID}}
 		err = a.hostChatJSON(ctx, "conversation", "POST", "/api/conversations", session.Token, body, &conv)
@@ -173,7 +223,9 @@ func (a *App) hostChat(w http.ResponseWriter, r *http.Request) error {
 
 	switch q.Action {
 	case "open":
-		respond(w, 200, map[string]string{"conversation_id": q.ConversationID})
+		respond(w, 200, map[string]string{"conversation_id": q.ConversationID, "peer_username": peer.Username, "peer_user_id": peer.UserID})
+	case "voice_poll", "voice_offer", "voice_accept", "voice_answer", "voice_end":
+		return a.hostVoice(w, q, session, peer.UserID, meta, peerMeta)
 	case "messages":
 		var history struct {
 			Items []Message `json:"items"`
@@ -188,9 +240,13 @@ func (a *App) hostChat(w http.ResponseWriter, r *http.Request) error {
 				continue
 			}
 			if msg.Type == "text" || msg.Type == "image" && msg.AttachmentID != "" {
+				sender := peer
+				if msg.SenderID == account.UserID {
+					sender = account
+				}
 				items = append(items, hostChatMessage{
 					ID: msg.ID, Own: msg.SenderID == account.UserID, Text: msg.Text,
-					Image: msg.Type == "image", CreatedAt: msg.CreatedAt, SenderName: peer.Username,
+					Image: msg.Type == "image", CreatedAt: msg.CreatedAt, SenderName: sender.Username,
 				})
 			}
 		}
@@ -208,6 +264,16 @@ func (a *App) hostChatSession(ctx context.Context, account *hostChatAccount) (au
 	defer account.mu.Unlock()
 
 	session := account.session
+	if account.teacherID != "" && session.Token == "" {
+		var reply hostTeacherResult
+		if err := a.rpc(ctx, "identity", "/internal/host-teacher", hostTeacherCommand{Action: "session", HostID: account.teacherID}, &reply); err != nil {
+			return authResult{}, err
+		}
+		if reply.Session == nil || reply.Session.User.ID != account.UserID || reply.Session.Token == "" {
+			return authResult{}, fail(403, "HOST_CHAT_ACCOUNT_UNAVAILABLE", "Invalid host teacher session")
+		}
+		session = *reply.Session
+	}
 	if session.Token != "" && time.Until(session.AccessExpiresAt) <= 30*time.Second {
 		var refreshed authResult
 		refresh := refreshRequest{
@@ -255,11 +321,15 @@ func (a *App) hostChatSend(w http.ResponseWriter, r *http.Request, q hostChatReq
 		RestoreEpoch: session.RestoreEpoch, SendAdmission: admission,
 	}
 	if q.Action == "send_image" {
+		// 先拒绝无效附文，避免上传后才被消息服务拒绝。
+		if len(payload.Text) > 16384 || strings.HasPrefix(payload.Text, contactCardPrefix) {
+			return fail(400, "HOST_CHAT_CAPTION_INVALID", "Invalid image caption")
+		}
 		object, err := a.hostChatUpload(r.Context(), q, session, clientID)
 		if err != nil {
 			return err
 		}
-		payload.Type, payload.Text, payload.AttachmentID = "image", "", object
+		payload.Type, payload.AttachmentID = "image", object
 	}
 	var message Message
 	err := a.hostChatJSON(r.Context(), "message", "POST", "/api/conversations/"+q.ConversationID+"/messages", session.Token, payload, &message)

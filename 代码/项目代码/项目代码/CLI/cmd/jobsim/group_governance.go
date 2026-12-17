@@ -129,7 +129,7 @@ func (c *client) groupTransmit(row groupCLIIntent, retry bool, runtime map[strin
 			if c.reader == nil {
 				return fmt.Errorf("fresh administrator authenticator code required")
 			}
-			otp, readErr := secretInput(c.reader, "Fresh administrator authenticator code: ")
+			otp, readErr := secretInput(c.reader, tr("管理员验证器的最新动态码：", "Fresh administrator authenticator code: "))
 			if readErr != nil {
 				erase(otp)
 				return readErr

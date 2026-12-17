@@ -107,6 +107,7 @@ import {
   KeyRound,
   Image as ImageIcon,
   Mic,
+  Phone,
   Video,
 } from "lucide-react";
 import {
@@ -247,6 +248,9 @@ const pref = <T,>(key: string, fallback: T): T => {
     return fallback;
   }
 };
+function isCallRecord(message: Message) {
+  return message.type === "text" && /^jobsim-call:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(message.clientMsgId ?? "");
+}
 function notificationBody(message: Message, previews: boolean, fallback: string): string {
   if (!previews || message.type !== "text" || message.forwarded || message.forwardUnavailable) return fallback;
   return message.text.trim().slice(0, 160) || fallback;
@@ -572,6 +576,7 @@ export default function App() {
   const [attachmentRevision, setAttachmentRevision] = useState(0);
   const [composerPanelOwner, setComposerPanelOwner] = useState("");
   const [requiresOTP, setRequiresOTP] = useState(false);
+  const [initialTeacher, setInitialTeacher] = useState("");
   const [avatarPending, setAvatarPending] = useState<AvatarIntent | null>(null);
   const [reply, setReply] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
@@ -692,6 +697,7 @@ export default function App() {
     identity: session ? [session.user.id, session.deviceId, session.familyId, session.restoreEpoch].join("|") : "",
     selected,
     enabled: !administrationEntry && !!session && features.video_calls === true && online,
+    audioEnabled: features.audio_calls === true,
     active: videoCallForeground,
     request: requestRTC,
   });
@@ -916,6 +922,7 @@ export default function App() {
     authRequest.current = "";
     clearInitialProofs();
     setRequiresOTP(false);
+    setInitialTeacher("");
     setPeopleQueried(false);
     if (!modal || modal === "profile") return;
     const previous = document.activeElement as HTMLElement | null;
@@ -2465,6 +2472,7 @@ export default function App() {
       return;
     }
     if (action === "edit-start") {
+      if (isCallRecord(m)) return;
       localDraftRevision.current++;
       setEditing(m);
       updateDraft(m.text);
@@ -2900,6 +2908,13 @@ export default function App() {
   };
   const submitAuthForm = async (data: FormData, flow: string) => {
     if (accountAction.current) return;
+    const initialNewPassword = flow === "signIn" && initialTeacher ? String(data.get("initialNewPassword") ?? "") : "";
+    if (flow === "signIn" && initialTeacher &&
+        (data.get("username") !== initialTeacher || initialNewPassword !== data.get("initialConfirmation") ||
+         initialNewPassword === data.get("password") || Array.from(initialNewPassword.normalize()).length < 15)) {
+      setAuthNotice(passwordChangeLabel(locale, "initialInvalid"));
+      return;
+    }
     if (administrationEntry && flow === "signIn" && features.admin_totp_required === false && !window.isSecureContext) {
       setAuthNotice(debugAdminPrefillHelp[locale] ?? debugAdminPrefillHelp.en);
       return;
@@ -2956,7 +2971,8 @@ export default function App() {
         recoverRejectedDebugAdminFamily = administrationEntry && flow === "signIn" &&
           live.features?.admin_totp_required === false && live.features?.auth_retirement_chain === true;
       }
-      const proofFor = (intent: InitialAuth) => JSON.stringify({ username: intent.username, password, otp, deviceName: intent.deviceName });
+      const proofFor = (intent: InitialAuth) => JSON.stringify({ username: intent.username, password, otp, deviceName: intent.deviceName,
+        ...(initialNewPassword ? { initialNewPassword } : {}) });
       if (authProtocol()) {
         const previous = pendingInitial(username);
         let freshProof = false;
@@ -2977,6 +2993,7 @@ export default function App() {
         json("POST", {
           username: intent?.username ?? username,
           password,
+          ...(initialNewPassword ? { initialNewPassword } : {}),
           deviceName: intent?.deviceName ?? navigator.platform + " Web",
           requestId: intent?.requestId ?? requestId,
           ...(intent?.previousFamilyId ? { previousFamilyId: intent.previousFamilyId } : {}),
@@ -3022,7 +3039,12 @@ export default function App() {
       return true;
     } catch (e) {
       if (submittedModal !== modalGeneration.current) return;
-      if (
+      if (e instanceof ApiError && e.code === "INITIAL_PASSWORD_REQUIRED" && flow === "signIn") {
+        setInitialTeacher(username);
+        setAuthNotice(passwordChangeLabel(locale, "initial"));
+      } else if (e instanceof ApiError && e.code === "INITIAL_PASSWORD_INVALID") {
+        setAuthNotice(passwordChangeLabel(locale, "initialInvalid"));
+      } else if (
         e instanceof ApiError &&
         ["MFA_REQUIRED", "MFA_INVALID", "MFA_REPLAY"].includes(e.code)
       ) {
@@ -3615,7 +3637,8 @@ export default function App() {
     />
   );
   const authFormOpen = ["signIn", "register", "recovery"].includes(modal);
-  const visibleNotice = authFormOpen ? authNotice : notice;
+  const changingInitialPassword = modal === "signIn" && !!initialTeacher;
+  const visibleNotice = changingInitialPassword ? "" : authFormOpen ? authNotice : notice;
   const toggleNotifications = async () => {
     if (changingNotifications) return;
     const owner = changing.current;
@@ -4239,6 +4262,7 @@ export default function App() {
                                 !m.forwarded &&
                                 m.type !== "file" &&
                                 m.type !== "image" &&
+                                !isCallRecord(m) &&
                                 (m.contentVersion ?? m.version) !== "1" && (
                                   <small className="edited-mark">
                                     {t("edit")}
@@ -4328,7 +4352,7 @@ export default function App() {
                                   [t(m.pinned ? "unpin" : "pin"), "pin", Pin],
                                   [t("forward"), "forward", CornerUpRight],
                                   [t("react"), "reaction", Smile],
-                                  ...(own && !m.forwarded
+                                  ...(own && !m.forwarded && !isCallRecord(m)
                                     ? [[t("edit"), "edit-start", Edit3]]
                                     : []),
                                   ...(own
@@ -4440,10 +4464,17 @@ export default function App() {
                   <MapPin size={20} />
                 </IconButton>
                 {conversation.kind === "direct" && features.video_calls === true && (
-                  <IconButton label={videoCallLabel(locale)} disabled={!canSend || videoCall.view.status !== "idle"}
-                    onClick={() => { setComposerPanelOwner(""); void videoCall.start(conversation.id, directPeer); }}>
-                    <Video size={20} />
-                  </IconButton>
+                  <>
+                    <IconButton label={videoCallLabel(locale)} disabled={!canSend || videoCall.view.status !== "idle"}
+                      onClick={() => { setComposerPanelOwner(""); void videoCall.start(conversation.id, directPeer); }}>
+                      <Video size={20} />
+                    </IconButton>
+                    {features.audio_calls === true &&
+                      <IconButton label={videoCallLabel(locale, "title", "audio")} disabled={!canSend || videoCall.view.status !== "idle"}
+                        onClick={() => { setComposerPanelOwner(""); void videoCall.start(conversation.id, directPeer, "audio"); }}>
+                        <Phone size={20} />
+                      </IconButton>}
+                  </>
                 )}
                 <span className="composer-context">
                   {t(conversation.kind === "group" ? "group" : "direct")}
@@ -4785,8 +4816,8 @@ export default function App() {
             </> : authFormOpen ? (
               <>
                 <img src="/Logo.svg" width="44" height="44" alt="JobsIM" />
-                <h2 id="modal-title">{t(modal)}</h2>
-                <p>{administrationEntry && modal === "signIn" && features.admin_totp_required === false
+                <h2 id="modal-title">{changingInitialPassword ? passwordChangeLabel(locale, "submit") : t(modal)}</h2>
+                <p role="status">{changingInitialPassword ? (authNotice || passwordChangeLabel(locale, "initial")) : administrationEntry && modal === "signIn" && features.admin_totp_required === false
                   ? debugAdminPrefillHelp[locale] ?? debugAdminPrefillHelp.en
                   : t("loginHint")}</p>
                 <form
@@ -4803,6 +4834,7 @@ export default function App() {
                     <input
                       required
                       name="username"
+                      readOnly={modal === "signIn" && !!initialTeacher}
                       autoComplete="username"
                       defaultValue={addingAccount ? "" : (administrationEntry && modal === "signIn" && adminUsername)
                         || (pendingInitial()?.username ?? authSnapshot().auth?.username ?? "")}
@@ -4860,6 +4892,16 @@ export default function App() {
                   {administrationEntry && modal === "signIn" && features.admin_totp_required !== false && readProductionAdminReminder(deployment) && (
                     <details><summary>{locale.startsWith("zh-") ? "查看此浏览器保存的助记提示" : "Show this browser’s password reminder"}</summary><p>{readProductionAdminReminder(deployment)}</p></details>
                   )}
+                  {modal === "signIn" && initialTeacher && <>
+                    <label>
+                      {passwordChangeLabel(locale, "new")}
+                      <input required autoFocus type="password" name="initialNewPassword" autoComplete="new-password" minLength={15} maxLength={128} />
+                    </label>
+                    <label>
+                      {passwordChangeLabel(locale, "confirm")}
+                      <input required type="password" name="initialConfirmation" autoComplete="new-password" minLength={15} maxLength={128} />
+                    </label>
+                  </>}
                   {requiresOTP && features.admin_totp_required !== false && (
                     <label>
                       {t("otp")}
@@ -4876,7 +4918,7 @@ export default function App() {
                   )}
                   {modal === "register" && <small>{registrationPasswordMinimum === 4 ? t("passwordHint").replace("15", "4") : t("passwordHint")}</small>}
                   <button className="primary" disabled={busy}>
-                    {t(busy ? "working" : modal)}
+                    {!busy && initialTeacher && modal === "signIn" ? passwordChangeLabel(locale, "submit") : t(busy ? "working" : modal)}
                   </button>
                   {modal === "signIn" && addingAccount && session && (
                     <button className="secondary auth-return" type="button" onClick={closeModal} disabled={accountActionBusy}>

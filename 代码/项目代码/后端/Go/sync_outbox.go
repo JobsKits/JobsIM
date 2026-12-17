@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS %[1]s.sync_clock(
  revision bigint NOT NULL DEFAULT 0 CHECK(revision>=0)
 );
 INSERT INTO %[1]s.sync_clock(singleton,revision) VALUES(true,0) ON CONFLICT DO NOTHING;
+ALTER TABLE %[1]s.sync_clock ADD COLUMN IF NOT EXISTS reset_revision bigint NOT NULL DEFAULT 0 CHECK(reset_revision BETWEEN 0 AND revision);
 CREATE TABLE IF NOT EXISTS %[1]s.sync_object_versions(
  kind text NOT NULL CHECK(kind IN(%[3]s)),
  object_id uuid NOT NULL,

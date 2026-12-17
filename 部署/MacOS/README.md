@@ -27,10 +27,12 @@
 此入口在普通用户下原生构建[**Go**](https://go.dev/)与WebDist，创建两个物理独立的 [**PostgreSQL**](https://www.postgresql.org/) 19 集群：业务集群内按 identity、directory、conversation、message、media、control、sync 分七库七用户；journal 位于第二集群。网关同源提供 HTTPS 与 WebDist。当前是可运行开发切片，不能作为生产容量、完整管理后台、强保护或 RPO0 验收。
 
 - [双击部署（快捷入口）](./【MacOS】双击部署（快捷入口）.command)：自述确认后经fzf选择本地调试或正式上线；关闭运行终端将结束本轮服务和两集群。
-- [双击反部署（快捷入口）](./【MacOS】双击反部署（快捷入口）.command)先选择仅停止保留或进入清理。确认撤回范围后，按回车归零或输入字符跳过。
-- [数据库数据归零](./【MacOS】数据库数据归零.command)用于本机受管调试实例，使用 `fzf` 方向键选模式与目录，默认先备份到系统桌面。[操作与数据范围](../README.md#database-reset)
+- [双击反部署（快捷入口）](./【MacOS】双击反部署（快捷入口）.command)先选择仅停止保留或进入清理。确认撤回范围后，按回车进入归零菜单或输入字符跳过。
+- [数据库数据归零](./【MacOS】数据库数据归零.command)用于本机受管调试实例，使用 [**fzf**](https://formulae.brew.sh/formula/fzf) 方向键选模式与目录，默认先备份到系统桌面。[操作与数据范围](../README.md#database-reset)
 - [部署源码](./【MacOS】部署.command/【MacOS】部署.command)与[反部署源码](./【MacOS】反部署.command/【MacOS】反部署.command)各自内嵌生命周期，不依赖外置状态函数库；动作包括 `check / plan / status / run / sync-iphone / undeploy / backup / stop`。
 - [代码地图](./代码地图/README.md)、[测试与实际记录](../../测试/部署/MacOS/README.md)、[后端契约](../../代码/项目代码/后端/Go/接口契约/README.md)。
+
+**请先退出本实例的 CLI**，归零会一并删除当前用户默认目录中本实例所有账号的 CLI [**SQLite**](https://sqlite.org/) 数据（含未发送消息）。业务库备份不含这些数据，选择保留或取消归零时不会删除。
 
 ```sh
 ./【MacOS】部署.command/【MacOS】部署.command --check
@@ -81,19 +83,28 @@ flowchart TD
   I --> K["运行菜单"]
   K -->|返回部署结果| V["查看已打印的结果，服务继续运行"]
   V -->|回车| K
+  K -->|CLI| W{"能打开独立终端？"}
+  W -->|是| L["在新窗口编译、核对实例并登录"]
+  W -->|否| N["提示处理办法，保留部署结果"]
+  L --> E["退出客户端，服务继续运行"]
 ```
 
 ## 二、<span id="environment">环境与外置资源</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 基础工具包括nc、[**Go**](https://go.dev/)（兼容下限取本轮构建所需模块的 `go.mod` 声明）、[**PostgreSQL**](https://www.postgresql.org/) 配套 bin、[**Node.js**](https://nodejs.org/)／npm、支持CMS AES256-GCM的[**OpenSSL**](https://openssl.org/)、curl与lsof。正常部署查询官方元数据，核对Go、[**fzf**](https://github.com/junegunn/fzf)、Node、[**NATS**](https://nats.io/)及数据库稳定目标，明确选择临时穿透后另核[**cloudflared**](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)；版本和所需功能都通过才复用。选择器缺失可按[引导锁](../deploy-tools.lock.tsv)校验准备，最终采用仍重新查目标。业务依赖先用外置清单副本报告更新。交互终端列出后端可更新版本后，直接回车尝试更新，输入任意字符后回车跳过。回车先验证外置候选。更新阶段在交互终端原地显示目标模块 ZIP 的缓存数量、当前写入的字节数及已用时间。Go 尚未写入 ZIP 时显示正在等待下载或校验。候选版本核对和后端模块测试通过后，永久写入源码 `go.mod` 和 `go.sum`，使用更新后的源码锁构建。检查超时、更新或回归失败、输入结束以及非交互或 `--yes` 模式继续按源码锁构建。二维码模块只报告更新。没有可验证原生数据库包时要求合格候选，不自动跨主版本迁移既有集群。
 
-工具从用户机器工具区、显式路径与 PATH 发现，健康共享工具继续复用。官方 Go 归档通过 SHA-256、版本、原生架构与编译器检查后，原子安装到 `~/Library/Application Support/JobsIM/Toolchains/Go/`。部署与反部署在新会话校验并复用该目录中的同版 Go。归档和下载诊断保存在终端显示的本轮目录。可指定 `JOBS_IM_GO`、`JOBS_IM_PG_BIN`、`JOBS_IM_OPENSSL`、`JOBS_IM_FZF_BIN`、`JOBS_IM_CLOUDFLARED_BIN`；显式候选不合格则保留报错，不静默换用。Web依赖须已准备，缺失时构建失败并回收本轮进程，不自动 `npm install`。
+<span id="tool-cache">**工具缓存与复用**</span>。正常部署会查询官方稳定版本，先检查显式路径、系统工具和用户工具目录。已有版本达标、功能可用时直接运行。核验行中的「实际」与「官方目标」相同且位置指向已有程序时，无需再次下载。
+
+- [**NATS**](https://nats.io/)、[**Node.js**](https://nodejs.org) 与配套的 [**npm**](https://www.npmjs.com/)、[**fzf**](https://formulae.brew.sh/formula/fzf) 及按需启用的 [**cloudflared**](https://github.com/cloudflare/cloudflared) 共用[缓存逻辑](../公共组件/依赖版本/tool-cache-macos.sh)。首次准备时按工具、版本和架构保存到 `~/Library/Application Support/JobsIM/Toolchains/Tools/`。新会话从这里核对安装收据、程序摘要、版本和运行能力。归零或反部署保留共享工具。
+- 缺少可用程序或版本落后时，先按官方 SHA-256 核对已有安装包。旧会话留有匹配包时直接使用，保留原文件。没有合格包才下载。安装损坏时用缓存包另建健康副本，同版本并发请求共用安装结果。日志与临时进度文件仍按部署会话隔离。
+- [**Go**](https://go.dev/) 继续使用[专用缓存](../公共组件/依赖版本/go-cache-macos.sh)，官方归档通过 SHA-256、版本、原生架构与编译器检查后，安装到 `~/Library/Application Support/JobsIM/Toolchains/Go/`。
+- 需要固定本机路径时可指定 `JOBS_IM_GO`、`JOBS_IM_NODE`、`JOBS_IM_NATS_BIN`、`JOBS_IM_PG_BIN`、`JOBS_IM_OPENSSL`、`JOBS_IM_FZF_BIN`、`JOBS_IM_CLOUDFLARED_BIN`。显式指定的 NATS 或 Node.js 版本不达标时，按提示更新指定路径或取消指定。前端依赖仍需提前准备，部署入口不自动执行 `npm install`。
 
 新实例使用 PostgreSQL 19.x，可复用已安装的 Postgres.app 或 Homebrew `postgresql@19` 的 bin，亦可用 `JOBS_IM_PG_BIN` 指定。现有双 PostgreSQL 18 集群继续使用配套的 18.x 工具。存量实例的两库迁移独立于部署和归零，归零保留数据库结构与物理集群。[Postgres.app 下载](https://postgresapp.com/downloads.html) · [Homebrew PostgreSQL 19](https://formulae.brew.sh/formula/postgresql@19)
 
 `JOBS_IM_NODE` 可指定 Node 可执行文件。未指定时，按当前 PATH、JobsIM 的受管工具目录和 Homebrew 的稳定 `opt/node` 入口发现候选，实际执行 Node 和 npm 探针。选中符合官方目标的候选后，仅将其目录加入本轮部署和子进程的 PATH。所有自动候选均不合格时，才获取并校验本轮官方归档。下载保留目标卷 4 GiB 空间，传输失败后重新核对。空间不足或下载目标写入失败时直接结束重试，诊断路径见本轮输出。
 
-部署脚本用 `-buildvcs=false` 编译依赖解析器和后端，并在可扫码的范围编译离线二维码工具。这些构建省略 [**Git**](https://git-scm.com/) 版本信息，避免采集工作区状态时触发仓库的 Markdown 目录过滤器。依赖检查与各编译阶段显示名称和已用时间。支持原地刷新的交互终端约每秒更新同一行，子命令输出后继续计时。阶段成功或失败时显示实际用时和结果。按 `Ctrl+C` 清除进度行并沿用原中断流程。重定向与纯文本终端仍显示正常业务输出和阶段起止。`deploy.log` 的计时记录保留阶段开始、结束及实际结果，子命令输出沿用各自的诊断路径。
+部署脚本用 `-buildvcs=false` 编译依赖解析器和后端，并在可扫码的范围编译离线二维码工具。这些构建省略 [**Git**](https://git-scm.com/) 版本信息，避免采集工作区状态时触发仓库的 Markdown 目录过滤器。依赖检查与各编译阶段显示名称和已用时间。支持原地刷新的交互终端在同一行逐秒更新耗时，行尾显示旋转标记，子命令输出后继续计时。阶段成功或失败时显示实际用时和结果。按 `Ctrl+C` 清除进度行并沿用原中断流程。重定向与纯文本终端仍显示正常业务输出和阶段起止。`deploy.log` 的计时记录保留阶段开始、结束及实际结果，子命令输出沿用各自的诊断路径。
 
 默认 state 是用户 Application Support 下由实际项目路径哈希区分的独立实例目录，不进入源码。`Application/` 存部署身份、应用秘密和媒体；`MainDatabase/`、`JournalDatabase/` 存物理数据库；`TLS/` 存实例 CA 与服务端密钥；`Secrets/` 存操作员／域数据库密码；`Processes/`、`owner`、`receipt.txt` 为归属与进程收据；`Logs/` 为本实例日志。文件使用私密 umask，实例目录700。不得把这些文件提交到 Git 或回显。
 
@@ -121,9 +132,11 @@ MacOS 实例原点收据 `.Deployment/origin` 核对当前用户、实例路径�
 
 终端日志只显示一份「━━━━━━━━━━ 部署结果 ━━━━━━━━━━」。同一位置集中列出设备、系统、网络与时区、模式与穿透、网页、构建、证书和连接资料。项目官网、后端管理、用户端依次显示一次标题和完整 HTTPS 网址。支持彩色的终端用单行粗体红字突出标题。调试模式的彩色交互终端在三个已校验的网址下分别显示黑白二维码。默认局域网或穿透回退时使用同网 HTTPS 地址，穿透成功时使用临时公网 HTTPS 地址。按实际行列选择整方格或紧凑码。较矮而够宽时仍输出整方格，窗口放大后可在终端滚动记录中查看完整码。可扫码的运行同时提供一个本地网页二维码路径。部署机的交互调试会话在后台卡片内醒目显示已复核的「管理员账户」和「管理员密码」，包含成功穿透及回退。正式上线和重定向输出隐藏两项。部署日志与二维码文件只保留公开入口。正式首次创建显示终端验证器二维码及手动绑定密钥，按回车通过默认浏览器打开项目官网和后台，再进入运行菜单。「其他」支持按左方向键返回，包含保留资料的停止操作、穿透诊断、iPhone／Android／鸿蒙资料补送。运行菜单直接提供「打开网页二维码」。
 
+在运行菜单用 ↑／↓ 选择<span id="cli-window">「CLI 命令行用户端」</span>，按回车打开独立的[**终端**](https://support.apple.com/zh-cn/guide/terminal/welcome/mac)窗口。首次打开时在新窗口编译，本轮再次打开会复用已编译的客户端。客户端沿用本轮已验证的地址和适用的公开 CA。核对实例后，在 `jobsim>` 输入 `help`，通过[中文菜单](../../代码/项目代码/项目代码/CLI/README.md#cli-help)选择登录、注册或忘记密码。输入 `help` 可再次打开 [**fzf**](https://formulae.brew.sh/formula/fzf) 菜单，用 ↑／↓ 选择，回车确认，← 或 Esc 返回。若选择器不可用，按编号操作。登录后可管理好友、修改个人资料，或输入 `conversations` [查看会话](../../代码/项目代码/项目代码/CLI/README.md#terminal-chat)。用 `quit` 退出客户端，原窗口的部署结果和运行菜单仍可查看，服务继续运行。若系统无法自动开窗，请按提示在另一个终端窗口运行本轮的一次性启动文件。若创建文件失败，请检查本轮目录的权限和可用空间。
+
 「本地调试」使用当前 Wi-Fi 的私有 IPv4，手机及模拟器复制终端打印的实际 HTTPS 地址与端口，或用菜单打开用户网页。回环用于内部服务。实体 iPhone 见[同一 Wi-Fi 真机调试](#wifi-device-debug)。
 
-「本地调试访问方式」默认选择「局域网 IP（同网真机，默认）」。需要临时公网访问时，选择「局域网 IP ＋ 临时 HTTPS 域名（Cloudflare Tunnel）」。两项均先严格验证局域网 HTTPS、构建 Web 并生成同网连接资料。选择 Tunnel 后，脚本再单独请求公开确认，查询 `cloudflared` 官方稳定版，校验安装或尝试更新。更新未完成时可复用通过回源能力复检的本机候选。隧道以本实例 CA 和实际 Wi-Fi IP 校验 HTTPS 回源。取得真实网址后，同一实例的 Go 网关改用公网浏览器地址，独立 PG、NATS、实例身份和局域网连接资料继续保留。cloudflared 注册连接后，脚本在 60 秒内重试公网探测中的临时 DNS、连接或边缘网关错误。支持原地刷新的终端每秒显示「已等待 N 秒 / 60 秒」，探测结束后终端和日志显示本次用时。临时穿透任一步骤等待超时且进程仍在运行时，交互终端用 `fzf` 选择继续等待当前进程、重新建立穿透或回退到局域网。进程退出后只提供重建和回退，并在域名申请被限流时显示 HTTP 429。重建先停止本轮旧隧道，Esc 回退。未取得可用公网地址时保留同网服务，局域网官网和后台按回车或从菜单打开。公网 API、实例身份及页面验真通过后，按回车打开 Tunnel 官网和后台。浏览器可使用公信证书。穿透失败或结束时恢复已验真的局域网入口。运行菜单可选择「查看穿透诊断」，或选择「开启临时穿透（需另行确认公开）」重试。诊断含网络预检、cloudflared 日志及公网探测记录。公网连接描述使用系统信任，回源 CA 指纹记录在 `originCaSha256`。正式上线使用明确的域名、带端口的 HTTPS 地址、匹配的私钥与公信链，由部署方配置解析、反向代理和公网可达性。
+「本地调试访问方式」默认选择「局域网 IP（同网真机，默认）」。需要临时公网访问时，选择「局域网 IP ＋ 临时 HTTPS 域名（Cloudflare Tunnel）」。两项均先严格验证局域网 HTTPS、构建 Web 并生成同网连接资料。选择 Tunnel 后，脚本再单独请求公开确认，查询 `cloudflared` 官方稳定版，校验安装或尝试更新。更新未完成时可复用通过回源能力复检的本机候选。隧道以本实例 CA 和实际 Wi-Fi IP 校验 HTTPS 回源。取得真实网址后，同一实例的 Go 网关改用公网浏览器地址，独立 PG、NATS、实例身份和局域网连接资料继续保留。cloudflared 注册连接后，脚本在 60 秒内重试公网探测中的临时 DNS、连接或边缘网关错误。支持原地刷新的终端在同一行显示「已等待 N 秒 / 60 秒」和旋转标记，探测结束后终端和日志显示本次用时。临时穿透任一步骤等待超时且进程仍在运行时，交互终端用 `fzf` 选择继续等待当前进程、重新建立穿透或回退到局域网。进程退出后只提供重建和回退，并在域名申请被限流时显示 HTTP 429。重建先停止本轮旧隧道，Esc 回退。未取得可用公网地址时保留同网服务，局域网官网和后台按回车或从菜单打开。公网 API、实例身份及页面验真通过后，按回车打开 Tunnel 官网和后台。浏览器可使用公信证书。穿透失败或结束时恢复已验真的局域网入口。运行菜单可选择「查看穿透诊断」，或选择「开启临时穿透（需另行确认公开）」重试。诊断含网络预检、cloudflared 日志及公网探测记录。公网连接描述使用系统信任，回源 CA 指纹记录在 `originCaSha256`。正式上线使用明确的域名、带端口的 HTTPS 地址、匹配的私钥与公信链，由部署方配置解析、反向代理和公网可达性。
 
 按终端打印的本轮 `frontend-build.json` 设置 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 再构建前端，同网 Debug 打包可使用打印出的公开 `ca.crt`。已装客户端可直接导入同网连接描述 `phone-connection.json` 和公开 CA。启用 Tunnel 后，`connection.json` 和网页菜单跟随验真的公网地址。iPhone 同网联调继续使用首次结果中的 `phone-connection.json` 和公开 CA，公网结果提示参照前面的同网资料。仅局域网运行时可在运行菜单选择「临时分享公开 CA（ngrok）」，用已安装的 ngrok 及本轮认证单独确认后分享证书，最长 10 分钟，证书指纹以可信部署终端为准。
 

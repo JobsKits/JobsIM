@@ -1,0 +1,109 @@
+{
+  "date": "2026-12-15",
+  "environment": "local",
+  "remoteActions": null,
+  "xcode": "Xcode 27.2, Build version 27B52",
+  "simulator": {
+    "architecture": "arm64",
+    "modelName": "iPhone 17 Pro",
+    "osBuildNumber": "24B8117",
+    "osVersion": "27.2",
+    "platform": "iOS Simulator"
+  },
+  "package": "JobsMobileDB",
+  "packageManager": "CocoaPods",
+  "toolVersion": "1.17.0",
+  "localPath": "JobsByPods/JobsMobileDB@Pods",
+  "module": "JobsMobileDBKit",
+  "version": "0.1.0-dev",
+  "sha256": {
+    "JobsMobileDB.podspec": "6cee2c8a13b3f5a71cf31f811a1c9caaaeba0c47200774e86437e625744b7928",
+    "JobsMobileDB.xcframework/ios-arm64_x86_64-simulator/libJobsMobileDB.a": "d5ee51283722da74db3bf0d805ab80efe84b4a10ead8960102e292b932b85b2c",
+    "JobsMobileDB.xcframework/ios-arm64/libJobsMobileDB.a": "120bd548d81f8e2a30254b27bd22011dca4bdde540c44736ee99203e3c7521cd"
+  },
+  "host": "JobsSwiftBaseConfigDemo",
+  "configuration": "Debug",
+  "podInstall": "pod install --deployment --no-repo-update",
+  "stabilityTargetsAudited": 77,
+  "JobsMobileDB-Unit-Stability": {
+    "failedTests": 0,
+    "passedTests": 2,
+    "result": "Passed",
+    "skippedTests": 0,
+    "totalTestCount": 2
+  },
+  "JobsSwiftBaseConfigDemoTests": {
+    "failedTests": 0,
+    "passedTests": 49,
+    "result": "Passed",
+    "skippedTests": 2,
+    "totalTestCount": 51
+  },
+  "binary": "JobsSwiftBaseConfigDemo.debug.dylib",
+  "binarySHA256": "a3a2a498ce25839df95d651fa7bd8d47e3308f0b48252bd4e250b7c87f24e227",
+  "linkedSymbols": [
+    "_jmdb_call",
+    "_jmdb_demo_run",
+    "_jmdb_demo_release",
+    "_OBJC_CLASS_$_JMDBConnection"
+  ],
+  "locales": [
+    "bo",
+    "de",
+    "en",
+    "es",
+    "fr",
+    "ja",
+    "ko",
+    "ru",
+    "zh-Hans",
+    "zh-Hant"
+  ],
+  "testHarness": "临时 XCUITest 启动本次构建的宿主，通过已注册路由直达页面。",
+  "launchArguments": [
+    "--jobs-coverage-route",
+    "JobsMobileDBDemoVC",
+    "-AppleLanguages",
+    "(zh-Hans)",
+    "-AppleLocale",
+    "zh_CN"
+  ],
+  "test": "Test Case '-[JMDBHostTests.JMDBHostTests testOfflineReplay]' passed (28.770 seconds).",
+  "columns": [
+    "消息总数",
+    "待发",
+    "已发送"
+  ],
+  "counts": {
+    "start": [
+      0,
+      0,
+      0
+    ],
+    "seed": [
+      1000,
+      0,
+      0
+    ],
+    "send": [
+      1001,
+      1,
+      0
+    ],
+    "cold": [
+      1001,
+      1,
+      0
+    ],
+    "reopen": [
+      1001,
+      1,
+      0
+    ],
+    "ack": [
+      1001,
+      0,
+      1
+    ]
+  }
+}

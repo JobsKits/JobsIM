@@ -192,7 +192,7 @@ def main():
     def login(label, username, password, mode="register"):
         data = args.data_root / label
         command = [
-            str(args.binary.resolve()), "--server", base, "--ca", info["caPath"],
+            str(args.binary.resolve()), "--lang", "en", "--server", base, "--ca", info["caPath"],
             "--data-dir", str(data), mode,
         ]
         console = Console(command, args.data_root)

@@ -6,10 +6,70 @@
 //
 
 import Foundation
+import UIKit
 import JobsIMCore       // 即时通讯基础模型与协议
 import JobsByUIKit      // UIKit 控件与配置封装
 import JobsIMStorage    // 即时通讯本地存储
 import JobsIMTransport  // 即时通讯请求与实例信任
+
+// 保留服务器的纯文本以兼容旧客户端，只在展示时转换已知的通话记录。
+struct IMCallMessage {
+    let video: Bool
+    let detail: String
+
+    var preview: String {
+        let title = IMStrings.text(video ? "composerVideoCall" : "composerAudioCall")
+        return "[" + title + "] " + detail
+    }
+
+    init?(_ item: IMJSON) {
+        let id = item["clientMsgId"].text
+        let prefix = "jobsim-call:"
+        guard item["type"].text == "text",
+              id.hasPrefix(prefix),
+              let uuid = UUID(uuidString: String(id.dropFirst(prefix.count))),
+              id == prefix + uuid.uuidString.lowercased(),
+              item["deleted"] != .bool(true),
+              item["contentUnavailable"] != .bool(true),
+              item["forwarded"] != .bool(true) else {
+            return nil
+        }
+        let fields = item["text"].text.split(separator: " ")
+        guard (2...3).contains(fields.count),
+              fields[0] == "[语音通话]" || fields[0] == "[视频通话]" else {
+            return nil
+        }
+        video = fields[0] == "[视频通话]"
+        let key: String
+        switch fields[1] {
+        case "已发起":
+            key = "callPlaced"
+        case "已取消":
+            key = "callCancelled"
+        case "已拒绝":
+            key = "callDeclined"
+        case "未接听":
+            key = "callUnanswered"
+        case "通话中断":
+            key = "callInterrupted"
+        case "通话时长" where fields.count == 3:
+            key = "callDuration"
+        default:
+            return nil
+        }
+        if fields.count == 3 {
+            let duration = String(fields[2])
+            guard (key == "callDuration" || key == "callInterrupted"),
+                  duration.range(of: #"^(?:[0-9]{2}:)?[0-5][0-9]:[0-5][0-9]$"#,
+                                 options: .regularExpression) != nil else {
+                return nil
+            }
+            detail = IMStrings.text(key) + " " + duration
+        } else {
+            detail = IMStrings.text(key)
+        }
+    }
+}
 
 @MainActor
 final class IMSession {
@@ -263,13 +323,27 @@ final class IMSession {
     #else
     var demo: Bool { false }
     #endif
-    var token: String?
+    weak var syncCoordinator: IMSyncCoordinator?
+    var token: String? {
+        didSet {
+            if token != oldValue, currentCredentialPair != nil {
+                syncCoordinator?.credentialDidChange()
+            }
+        }
+    }
     var credentialPair: IMCredentialPair?
     lazy var authentication = IMAuthCoordinator(session: self)
     var lastError: String?
     var changed: (() -> Void)?
     var historyStatus: [String: Int] = [:]
-    var activeConversation: String?
+    var activeConversation: String? {
+        didSet {
+            if activeConversation != oldValue {
+                composerConfirmations.removeAll()
+            }
+        }
+    }
+    private var composerConfirmations: [String: (namespace: IMNamespace, family: String, message: IMJSON)] = [:]
     private var authoritative: IMAuthoritativeSync?
     private var authoritativeFamily: String?
     private var contactProfileReadSequence: UInt64 = 0
@@ -328,10 +402,27 @@ final class IMSession {
     }
 
     func cachedMessages(_ conversation: String) -> [IMJSON] {
+        return cachedMessages(conversation,
+                              groupMembership: nil)
+    }
+
+    func cachedMessages(
+        _ conversation: String,
+        groupMembership: IMJSON?
+    ) -> [IMJSON] {
         let ns = namespace
         guard permitsCachedHistory(in: ns),
             demo || (try? store.list("conversations",
-                                     namespace: ns))?.contains(where: { $0["id"].text == conversation }) == true
+                                     namespace: ns))?.contains(where: { item in
+                guard item["id"].text == conversation else {
+                    return false
+                }
+                guard let groupMembership else {
+                    return true
+                }
+                return item["kind"].text == "group" && item["state"].text != "dissolved"
+                    && !groupMembership.text.isEmpty && item["membershipGeneration"] == groupMembership
+            }) == true
         else {
             return []
         }
@@ -347,13 +438,50 @@ final class IMSession {
         guard !submitted.isEmpty, demo || currentCredentialPair?.permitsCachedHistory(at: Date()) == true else {
             return []
         }
+        let restriction: String
+        do {
+            restriction = try store.syncStateIfPresent(namespace: ns)?["restriction"].text ?? ""
+        } catch {
+            return []
+        }
+        let awaitingSync = !restriction.isEmpty
+        if awaitingSync {
+            guard activeConversation == conversation,
+                  Self.canShowLocalIntent(during: restriction) else {
+                return []
+            }
+        } else if !demo {
+            guard (try? store.list("conversations",
+                                   namespace: ns))?.contains(where: { $0["id"].text == conversation }) == true else {
+                return []
+            }
+        }
         // 只补回本页刚提交的本人消息，其他历史仍由权威同步投影提供。
-        let rows = (try? store.list("messages:" + conversation,
-                                    namespace: ns)) ?? []
-        return rows.filter {
+        guard let rows = try? store.list("messages:" + conversation,
+                                         namespace: ns) else {
+            return []
+        }
+        let local = rows.filter {
             submitted.contains($0["clientMsgId"].text) && $0["senderId"].text == ns.account
                 && $0["conversationId"].text == conversation
+                && (!awaitingSync || ["queued", "frozen"].contains($0["status"].text))
         }
+        guard awaitingSync, !composerConfirmations.isEmpty, let family = currentCredentialPair?.familyID,
+              let deleted = try? store.syncGlobalIDs(namespace: ns) else {
+            return local
+        }
+        return local + submitted.compactMap { id in
+            guard let receipt = composerConfirmations[id], receipt.namespace == ns, receipt.family == family,
+                  receipt.message["conversationId"].text == conversation,
+                  !deleted.contains(receipt.message["id"].text) else {
+                return nil
+            }
+            return receipt.message
+        }
+    }
+
+    private static func canShowLocalIntent(during restriction: String) -> Bool {
+        return restriction == "SYNC_OWNER_INCOMPLETE" || restriction == "SYNC_BASELINE_REQUIRED"
     }
 
     func isSendingOriginal(_ clientID: String) -> Bool {
@@ -393,6 +521,10 @@ final class IMSession {
                                                                                      family: family) == true
                                                 },
                                                 didRestrict: { [weak self] in
+                                                    let reason = try? self?.store.syncStateIfPresent(namespace: ns)?["restriction"].text
+                                                    if !Self.canShowLocalIntent(during: reason ?? "") {
+                                                        self?.composerConfirmations.removeAll()
+                                                    }
                                                     self?.discardForwardViews()
                                                     self?.discardGroupDirectory()
                                                     if let holders = try? self?.store.syncNamespaces(namespace: ns) {
@@ -461,6 +593,9 @@ final class IMSession {
                 IMNotifications.shared.clearAll(namespaceKeys: holders)
             }
             lastError = nil
+            composerConfirmations.removeAll()
+            syncCoordinator?.didSynchronize(namespace: ns,
+                                             family: family)
             notifySync()
             if ownProfilePresentation.currentSelection != nil {
                 Task { [weak self] in
@@ -492,6 +627,7 @@ final class IMSession {
     }
 
     func stopAuthoritativeSync() {
+        composerConfirmations.removeAll()
         authoritative?.cancel()
         authoritative = nil
         authoritativeFamily = nil
@@ -1026,6 +1162,8 @@ final class IMSession {
         #endif
         if resetsProfile {
             changed?()
+        } else {
+            syncCoordinator?.start()
         }
     }
 
@@ -1499,8 +1637,9 @@ final class IMSession {
                                                            "username")))
             }
             if let last {
+                let preview = IMCallMessage(last).map { IMJSON.string($0.preview) } ?? last["text"]
                 item = item.setting("lastMessage",
-                                    last["deleted"] == .bool(true) ? .string("") : last["text"])
+                                    last["deleted"] == .bool(true) ? .string("") : preview)
                     .setting("lastMessageType",
                              last["deleted"] == .bool(true) ? .null : last["type"])
                     .setting("lastMessageContactCard",
@@ -1976,6 +2115,7 @@ final class IMSession {
             || path.hasPrefix("conversations/") && ["/read", "/read-results", "/view", "/view-results", "/draft", "/draft-results"].contains(where: { path.hasSuffix($0) })
         return try await authorized(requiredFeature: selfStatePath ? "sync_self_state" : nil,
                                     additionalFeature: path.hasSuffix("/draft") || path.hasSuffix("/draft-results") ? "cloud_drafts" : nil,
+                                    needsUnlockedRefresh: path.hasPrefix("calls/"),
                                     synchronizationFamily: synchronizationFamily) { api, token in
             return try await api.request(path,
                                          method: method,
@@ -2016,6 +2156,7 @@ final class IMSession {
     func authorized<T>(
         requiredFeature: String? = nil,
         additionalFeature: String? = nil,
+        needsUnlockedRefresh: Bool = false,
         synchronizationFamily: String? = nil,
         _ operation: @MainActor (IMAPIClient, String) async throws -> T
     ) async throws -> T {
@@ -2056,6 +2197,10 @@ final class IMSession {
             guard synchronizationFamily == nil || ownsOperation() else { throw SessionError.noInstance }
             if let failure = error as? IMAPIError, failure.status == 401 {
                 if failure.code == "ACCESS_EXPIRED", descriptor["features"]["auth_refresh"] == .bool(true) {
+                    // 锁屏中不能把轮换后的凭据写回仅解锁可读的钥匙串，避免后台心跳使账号失效。
+                    guard !needsUnlockedRefresh || UIApplication.shared.isProtectedDataAvailable else {
+                        throw failure
+                    }
                     let next = try await authentication.refresh(rejectedToken: requestToken)
                     guard ownsOperation() else { throw SessionError.noInstance }
                     do { return try await invoke(next) } catch {
@@ -2267,16 +2412,10 @@ final class IMSession {
             let result = try await action("conversations/" + conversation + "/message-results",
                                           body: Self.wireFields(original.fields),
                                           synchronizationFamily: family)
-            guard namespace == ns, currentCredentialPair?.familyID == family,
-                result["conversationId"].text == conversation,
-                result["senderId"] == user["id"]
-            else {
-                throw SessionError.invalidInstance
-            }
-            try store.acknowledgeOriginal(original,
-                                          message: result,
-                                          namespace: ns)
-            notifySync()
+            try acceptOriginalResult(result,
+                                     original: original,
+                                     namespace: ns,
+                                     family: family)
             return result
         } catch {
             if namespace == ns, currentCredentialPair?.familyID == family, Self.permanentSendFailure(error) {
@@ -2287,6 +2426,35 @@ final class IMSession {
             }
             throw error
         }
+    }
+
+    func acceptOriginalResult(
+        _ result: IMJSON,
+        original: IMJSON,
+        namespace expected: IMNamespace,
+        family: String?
+    ) throws {
+        let conversation = original["conversationId"].text
+        let clientID = original["clientMsgId"].text
+        guard namespace == expected, currentCredentialPair?.familyID == family,
+              result["conversationId"].text == conversation, result["senderId"] == user["id"],
+              result["clientMsgId"].text == clientID else {
+            throw SessionError.invalidInstance
+        }
+        try store.acknowledgeOriginal(original,
+                                      message: result,
+                                      namespace: expected)
+        // 快照尚未就绪时只在当前聊天页展示本人原单的查单回执，不回读受限历史。
+        if let family, activeConversation == conversation, result["type"] == .string("text"),
+           !IMForwardService.isForward(result), result["deleted"] != .bool(true),
+           result["contentUnavailable"] != .bool(true),
+           let state = try? store.syncStateIfPresent(namespace: expected),
+           Self.canShowLocalIntent(during: state["restriction"].text) {
+            let confirmed = result.setting("status",
+                                           .string("acceptedPendingSync"))
+            composerConfirmations[clientID] = (expected, family, confirmed)
+        }
+        notifySync()
     }
 
     func retryOriginalMessage(_ clientID: String) async throws {

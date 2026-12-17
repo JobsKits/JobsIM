@@ -674,6 +674,13 @@
 "composerPhotos" = "པར་གཞིས།";
 "composerCamera" = "པར་རྒྱག";
 "composerVideoCall" = "བརྙན་འབོད།";
+"composerAudioCall" = "སྐད་འབོད།";
+"callPlaced" = "ཁ་པར་བཏང་ཟིན།";
+"callCancelled" = "ཕྱིར་འཐེན་བྱས་ཟིན།";
+"callDeclined" = "དང་ལེན་མ་བྱས།";
+"callUnanswered" = "ཁ་པར་མ་བླངས།";
+"callInterrupted" = "ཁ་པར་ཆད་སོང་།";
+"callDuration" = "ཁ་པར་གྱི་དུས་ཡུན།";
 "composerLocation" = "གནས་ས།";
 "composerTransfer" = "དངུལ་སྒྱུར།";
 "composerContactCard" = "འབྲེལ་བའི་བྱང་བུ།";

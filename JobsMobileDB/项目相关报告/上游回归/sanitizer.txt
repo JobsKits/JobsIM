@@ -1,0 +1,7 @@
+WAL pinned=0/5 released=5/5
+DB-01 busy_ms=285 visible=1 after_retry=2
+DB-04 independent_snapshot=2 trigger_after_restore=3 fts_hits=1
+DB-02 injected=SQLITE_FULL commit=unknown reopened=1 after_retry=2
+DB-03 host=2026-04-09 12:25:13 8fa8248e303219400c646a885e36dfc52eae33d83f4412e3f369b2be5373aapl
+      bundled="2026-04-09 11:41:38 4525003a53a7fc63ca75c59b22c79608659ca12f0131f52c18637f829977f20b"
+DB-05 encryption_unavailable original_unchanged=1 no_target=1

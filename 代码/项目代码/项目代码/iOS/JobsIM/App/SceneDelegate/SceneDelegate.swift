@@ -73,10 +73,9 @@ final class SceneDelegate: UIResponder,
                 }
             }
         #endif
-        IMPresence.shared.setActive(true)
+        IMSyncCoordinator.shared.setActive(true)
         IMSession.shared.ownProfilePresentation.loadAfterAuthentication()
         IMProfileQRCodeCache.shared.setActive(true)
-        IMSyncCoordinator.shared.start()
         if launchSplash?.parent == nil {
             (UIApplication.shared.delegate as? AppDelegate)?.checkServerConfiguration()
         }
@@ -86,9 +85,8 @@ final class SceneDelegate: UIResponder,
             debugDeploymentWatch?.cancel()
             debugDeploymentWatch = nil
         #endif
-        IMPresence.shared.setActive(false)
+        IMSyncCoordinator.shared.setActive(false)
         IMProfileQRCodeCache.shared.setActive(false)
-        IMSyncCoordinator.shared.pause()
     }
 
     func scene(

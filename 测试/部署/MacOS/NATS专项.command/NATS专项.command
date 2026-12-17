@@ -51,7 +51,16 @@ finish_fixture() {
     if nats_process_matches; then stop_nats || result=2; fi
     if [[ -n "${SLEEP_PID:-}" ]] && kill -0 "$SLEEP_PID" 2>/dev/null; then kill -TERM "$SLEEP_PID"; wait "$SLEEP_PID" 2>/dev/null || true; fi
     printf 'exit=%s\nprivateState=%s\nNATSPort=%s\nroles=%s\n' "$result" "$STATE" "${NATS_PORT:-not-created}" "${SERVICES[*]:-not-created}" > "$REPORT/结果.txt"
-    print "专项退出码=$result；报告=$REPORT；仅本轮私有测试数据保留。"
+    jobs_visible_result="$result"
+    if [ -t 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-dumb}" != dumb ] &&
+       [ "${PLAIN_OUTPUT:-0}" != 1 ] && [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ] &&
+       ! env | LC_ALL=C /usr/bin/grep -iqE '^(SOURCETREE|SOURCE_TREE)'; then
+      case "$jobs_visible_result" in
+        0) jobs_visible_result="$(printf '\033[1;32m0\033[0m')" ;;
+        *) jobs_visible_result="$(printf '\033[1;31m%s\033[0m' "$jobs_visible_result")" ;;
+      esac
+    fi
+    print "专项退出码=${jobs_visible_result}；报告=$REPORT；仅本轮私有测试数据保留。"
     exit "$result"
 }
 # 验证真实认证拒绝、重启保留和原密钥/配置不被替换。

@@ -1,0 +1,33 @@
+
+> jobs-mobile-db-example@0.1.0-dev test
+> npm run build && node --test Tests/*.test.mjs
+
+
+> jobs-mobile-db-example@0.1.0-dev build
+> vite build
+
+vite v8.4.0 building client environment for production...
+transforming...
+✓ 9 modules transformed.
+rendering chunks...
+computing gzip size...
+Dist/index.html                              1.57 kB │ gzip:   0.74 kB
+Dist/JobsMobileDB/Worker.mjs                 3.17 kB
+Dist/JobsMobileDB/ThirdPartyNotices.txt      7.46 kB │ gzip:   1.82 kB
+Dist/JobsMobileDB/LICENSE                   11.35 kB
+Dist/JobsMobileDB/Mobile.mjs                27.10 kB
+Dist/JobsMobileDB/Mobile.wasm            1,595.14 kB │ gzip: 641.96 kB
+Dist/assets/index-Bd4FQy6L.css               2.12 kB │ gzip:   0.97 kB
+Dist/assets/index-BXc7hgiR.js                8.82 kB │ gzip:   4.72 kB
+
+✓ built in 183ms
+159.0.8154.59 SQLite 3.53.0 · OPFS 1 row after replay
+✔ open, commit, cold read and replay a write (2397.987917ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3222.259041

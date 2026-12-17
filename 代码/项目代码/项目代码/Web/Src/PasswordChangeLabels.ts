@@ -24,4 +24,30 @@ const loadHints: Record<string, string> = {
   ko: "본인 사용자 이름을 입력하고 원래 요청을 새로고침하세요.", bo: "རང་གི་སྤྱོད་མིའི་མིང་བཅུག་ནས་ཐོག་མའི་རེ་ཞུ་བསྐྱར་འགེལ་བྱོས།",
 };
 for (const locale of Object.keys(passwordChangeLabels)) passwordChangeLabels[locale].loadHint = loadHints[locale];
+const initialHints: Record<string, string> = {
+  "zh-CN": "首次登录须更换初始密码。请设置 15～128 个字符的新密码。",
+  "zh-TW": "首次登入須更換初始密碼。請設定 15～128 個字元的新密碼。",
+  en: "Change your initial password before signing in. Use 15–128 characters.",
+  ja: "初回ログインには、初期パスワードを15～128文字の新しいものに変更してください。",
+  fr: "Modifiez votre mot de passe initial avant la connexion. Utilisez 15 à 128 caractères.",
+  es: "Cambia la contraseña inicial antes de iniciar sesión. Usa de 15 a 128 caracteres.",
+  de: "Ändere das Startpasswort vor der Anmeldung. Verwende 15 bis 128 Zeichen.",
+  ru: "Перед входом смените начальный пароль. Используйте от 15 до 128 символов.",
+  ko: "첫 로그인 전에 초기 비밀번호를 15~128자로 변경하세요.",
+  bo: "ཐོག་མར་འཛུལ་སྐབས་གསང་ཚིག་བརྗེ་དགོས། ཡིག་འབྲུ་ 15 ནས་ 128 བར་སྤྱོད་རོགས།",
+};
+for (const locale of Object.keys(passwordChangeLabels)) passwordChangeLabels[locale].initial = initialHints[locale];
+const initialErrors: Record<string, string> = {
+  "zh-CN": "请两次输入相同的新密码，长度为 15～128 个字符，避免使用初始密码或常见弱密码。",
+  "zh-TW": "請兩次輸入相同的新密碼，長度為 15～128 個字元，避免使用初始密碼或常見弱密碼。",
+  en: "Enter the same new password twice. Use 15–128 characters and avoid your initial password or common passwords.",
+  ja: "初期パスワードやよく使われるものを避け、15～128文字の新しいパスワードを2回入力してください。",
+  fr: "Saisissez deux fois le même mot de passe de 15 à 128 caractères. Évitez le mot de passe initial et les mots de passe courants.",
+  es: "Escribe dos veces la misma contraseña de 15 a 128 caracteres. Evita la inicial y las contraseñas comunes.",
+  de: "Gib das neue Passwort mit 15 bis 128 Zeichen zweimal ein. Vermeide das Startpasswort und häufig verwendete Passwörter.",
+  ru: "Введите дважды одинаковый новый пароль из 15–128 символов. Избегайте начального и распространённых паролей.",
+  ko: "15~128자의 새 비밀번호를 두 번 입력하세요. 초기 비밀번호나 흔한 비밀번호는 피하세요.",
+  bo: "གསང་ཚིག་གསར་པ་ཡིག་འབྲུ་ 15 ནས་ 128 བར་གཅིག་མཚུངས་ཐེངས་གཉིས་བཅུག་རོགས།",
+};
+for (const locale of Object.keys(passwordChangeLabels)) passwordChangeLabels[locale].initialInvalid = initialErrors[locale];
 export const passwordChangeLabel = (locale: string, key: string) => passwordChangeLabels[locale]?.[key] ?? passwordChangeLabels.en[key] ?? key;

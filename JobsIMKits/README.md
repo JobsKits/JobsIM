@@ -1,5 +1,7 @@
 # JobsIMKits
 
+![Type Chat SDK](https://img.shields.io/badge/type-Chat%20SDK-475569)
+
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 <!-- jobs-toc:start -->
@@ -10,6 +12,8 @@
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
 - [一、目录结构](#structure)
 - [二、Web 挂载](#web)
+  - [2.1、宿主控制的一对一语音](#host-voice)
+  - [2.2、宿主代注册与首次登录](#host-teacher)
 - [三、Flutter 挂载](#flutter)
 - [四、原生宿主接入](#native)
   - [4.1、宿主传输](#native-transport)
@@ -52,6 +56,8 @@ JobsIMKits/
 
 宿主将 `Web/` 放进自己的可信同源静态目录。单聊从 `DirectChat.js` 导入，聊天室从 `ChatRoom.js` 导入。也可通过经典脚本加载 `JobsIMHostChat.js`，访问 `JobsIMDirectChat` 或 `JobsIMChatRoom`。两个入口分别要求目标声明 `kind: "direct"` 或 `kind: "group"`，目标类型由宿主的业务后端根据真实会话确认。
 
+`mount` 的浮钮默认仅显示蓝底白色耳麦。鼠标悬停或键盘聚焦时展开本地化文字，触屏点按即可进入。宿主可用同步的 `beforeOpen()` 触发自己的登录入口，返回 `false` 时停止打开面板和解析会话。宿主切换语言时，调用返回对象的 `setLabel(文字)` 更新按钮，保留拖动位置与当前会话。自行绘制入口的宿主可导入 [`createSupportIcon`](./Web/JobsIMHostChat.js)，把返回的图标放在按钮文字前。纯图标按钮需由宿主提供本地化的 `aria-label`。[官网](../代码/项目官网/website.js)使用同一图标打开单聊面板。
+
 ```javascript
 import { mount } from "./Web/DirectChat.js";
 import { mountPanel as mountRoom } from "./Web/ChatRoom.js";
@@ -70,11 +76,33 @@ function disposeChats() {
 }
 ```
 
-`resolveTarget({signal})` 由宿主实现，返回 `kind`、`conversationId`、`title`、`listMessages`、`sendText`、`sendImage` 和 `loadImage`。聊天室的每条消息可带 `senderName` 用于区分成员。宿主后端在读写时校验当前身份、业务访问范围和群成员资格，稳定的 `clientId` 随原发送意图传递。宿主切到独立页时可选 `openingMode: "new-page"`，通过 `onNavigate` 交给自己的路由。
+`resolveTarget({signal})` 由宿主实现，返回 `kind`、`conversationId`、`title`、`listMessages`、`sendText`、`sendImage` 和 `loadImage`。聊天室的每条消息可带 `senderName` 用于区分成员。目标还可用 `senderLabel(message)` 将业务身份映射为用户可见名称。宿主后端在读写时校验当前身份、业务访问范围和群成员资格，稳定的 `clientId` 随原发送意图传递。宿主切到独立页时可选 `openingMode: "new-page"`，通过 `onNavigate` 交给自己的路由。
+
+选择图片后，`sendImage({file, text, clientId, signal})` 同时接收图片与说明。宿主将两者作为一条消息提交，历史记录在同一 `id` 返回 `image: true` 和 `text`。图片接近可见区域时，组件自动调用 `loadImage({messageId, signal})` 获取授权预览，失败可重试。
 
 发送文本或选定的附件时，面板立即显示本人气泡。发送失败可在气泡内点「重新发送」，由同一个 `clientId` 提交同一份文本和附件。宿主发送接口返回 `{ id }`，消息历史以同一 `id` 合并回执。宿主也可在本人的历史消息附上原 `clientId`，用于回执丢失时直接对账。等待中的意图只在当前面板内保存。宿主切换身份或会话时应销毁面板，再用已授权的目标挂载。
 
 官网[联系我们](../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits)复用 Web 单聊面板。启用 `fileAttachments` 时，宿主提供 `sendFiles` 和授权下载地址，每次重发保留原附件编号及分片进度。面板也支持纯文本的 `textOnly`，可由宿主设定 `maxLength`、`labels` 与 `embedded`。访客会话的访问权限由官网服务端保存，组件不接收 JobsIM 登录凭据。当前官网接口会为访客自己发送的历史消息附上 `clientId`，可在写入回执丢失后直接对账。旧部署仍可沿原 `clientId` 重试，通过幂等回执返回的消息 ID 合并。
+
+### 2.1、<span id="host-voice">宿主控制的一对一语音</span>
+
+Web 单聊默认关闭语音。双方打开同一授权会话后，宿主在 `resolveTarget` 返回对象中加入下列属性。示例的 `chat` 是宿主请求方法，由宿主附带当前会话和业务对象标识。聊天室忽略这项配置。语音不可用时，原有文字留言与图片仍能独立使用。
+
+```javascript
+voiceCall: {
+  signal({action, signal, ...fields}) {
+    return chat(action, fields, {signal});
+  }
+}
+```
+
+宿主服务每次根据登录身份、业务状态和授权范围确认双方及允许的总时长，按[网关约定](../代码/项目代码/后端/Go/接口契约/README.md#host-chat-implementation)调用 `/api/host-chat` 并透传语音响应。撤回权限应同时拒绝之后的语音请求，切换目标时调用 `dispose()`。服务凭据、授权标识及额度留在后端。
+
+双方在前台的安全来源中使用支持 [**WebRTC**](https://www.w3.org/TR/webrtc/) 的浏览器。点「语音通话」或「接听」后再申请麦克风，默认使用网关下发的 ICE 服务，也可用 `voiceCall.iceServers` 指定。跨网络通话按实际网络部署 STUN 或 TURN。接听方提交应答后开始连续倒计时，重拨沿用剩余时间。最后 5 秒播放三声提示音，受系统音量和浏览器音频策略影响。计时结束、撤权响应、挂断或卸载时释放媒体。服务端校验信令和时限，浏览器组件负责断开点对点连接，双方自行修改客户端绕过断开逻辑的场景需要另行部署可控媒体中继。
+
+### 2.2、<span id="host-teacher">宿主代注册与首次登录</span>
+
+受信宿主后台可为老师申请独立的 JobsIM 用户名和初始密码。仅首次创建的响应携带密码，宿主应当场完成私密交付，不写日志、浏览器存储或订单。老师用初始密码在 JobsIM 网页端登录并设置新密码后，才能登录宿主、接收会话和参与教学。初始密码遗失且尚未完成改密时，请由客服重新申请新账号。注册、状态查询和验密均由双方后端按[账号契约](../代码/项目代码/后端/Go/接口契约/README.md#host-teacher)交互。
 
 ## 三、<span id="flutter">Flutter 挂载</span>
 

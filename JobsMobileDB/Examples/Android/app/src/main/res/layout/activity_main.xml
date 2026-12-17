@@ -1,0 +1,36 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+        <TextView style="@style/Note" android:text="@string/app_name"
+            android:textColor="@color/accent" android:textStyle="bold" />
+        <TextView style="@style/Note" android:text="@string/title"
+            android:textColor="@color/primary" android:textStyle="bold" android:textSize="32sp"/>
+        <TextView style="@style/Note" android:text="@string/overview" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginVertical="22dp"
+            android:background="@drawable/panel"
+            android:orientation="vertical"
+            android:padding="20dp">
+            <TextView android:id="@+id/counts" style="@style/Note"
+                android:layout_marginTop="0dp" android:textColor="@color/primary"
+                android:textSize="23sp" android:textStyle="bold" />
+            <TextView android:id="@+id/total" style="@style/Note"/>
+            <TextView android:id="@+id/status" style="@style/Note"
+                android:accessibilityLiveRegion="polite" android:textColor="@color/accent"/>
+        </LinearLayout>
+        <Button android:id="@+id/send" style="@style/Action" android:text="@string/send" />
+        <Button android:id="@+id/reopen" style="@style/Action" android:text="@string/reopen" />
+        <Button android:id="@+id/ack" style="@style/Action" android:text="@string/ack" />
+        <Button android:id="@+id/reset" style="@style/Action" android:text="@string/reset"
+            android:background="?android:attr/selectableItemBackground" android:textColor="@color/accent" />
+        <TextView style="@style/Note" android:text="@string/footnote" />
+    </LinearLayout>
+</ScrollView>

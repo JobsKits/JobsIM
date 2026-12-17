@@ -1,0 +1,34 @@
+[
+  {
+    "operation": "send",
+    "result": [
+      "1 pending · 0 sent",
+      "1001 messages · SQLite 3.53.0",
+      "Verified · Send one offline"
+    ]
+  },
+  {
+    "operation": "cold",
+    "result": [
+      "1 pending · 0 sent",
+      "1001 messages · SQLite 3.53.0",
+      "Verified · Read local state"
+    ]
+  },
+  {
+    "operation": "reopen",
+    "result": [
+      "1 pending · 0 sent",
+      "1001 messages · SQLite 3.53.0",
+      "Verified · Reopen database"
+    ]
+  },
+  {
+    "operation": "ack",
+    "result": [
+      "0 pending · 1 sent",
+      "1001 messages · SQLite 3.53.0",
+      "Verified · Confirm twice"
+    ]
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#111C1D"
+    },
+    {
+      "name": "panel",
+      "value": "#173C36"
+    },
+    {
+      "name": "accent",
+      "value": "#86E0C8"
+    },
+    {
+      "name": "primary",
+      "value": "#F1F9F8"
+    },
+    {
+      "name": "secondary",
+      "value": "#B1C9CA"
+    },
+    {
+      "name": "on_accent",
+      "value": "#173C36"
+    }
+  ]
+}

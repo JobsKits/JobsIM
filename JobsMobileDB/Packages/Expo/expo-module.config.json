@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["JobsMobileDBModule"] },
+  "android": { "modules": ["com.jobs.mobiledb.JobsMobileDBModule"] }
+}

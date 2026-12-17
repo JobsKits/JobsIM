@@ -30,7 +30,7 @@
 | --- | --- |
 | `Main`／`Select-RunMode`／`Select-DatabaseRoute` | 介绍确认、fzf模式、实例命名空间、自动双PG／高级外部路线 |
 | `Select-LocalAccess`／`Get-WifiPrivateIPv4` | 确认活动 Wi-Fi 私有 IPv4，默认局域网，另选临时域名后保留独立公网确认 |
-| `Start-DeploymentProgress`／`Update-DeploymentProgress`／`Complete-DeploymentProgress` | 记录本轮累计耗时，用支持的 PowerShell 控制台刷新当前阶段的单行进度。子命令输出及部署结果前收住活动进度，退出和日志沿用原路径 |
+| `Start-DeploymentProgress`／`Update-DeploymentProgress`／`Complete-DeploymentProgress` | 记录本轮累计耗时，用支持的 PowerShell 控制台原位更新当前阶段的时钟与行尾旋转标记。`Write-DownloadProgress` 在同一行刷新下载数据。子命令输出及部署结果前收住活动进度，退出和日志沿用原路径 |
 | `Find-Tools`／`Resolve-LatestTool` | [公共resolver](../../公共组件/依赖版本/README.md)、当前官方目标与实际健康／原生架构检查，机器版本缓存 |
 | `Update-BackendModuleLocks`／`Assert-BackendModuleUpdateComplete` | 检查只读模块副本，部署者直接回车授权更新。公共 resolver 通过下载和回归后写入源码锁。发现未结束的发布记录时停止构建 |
 | `Initialize-ManagedPg`／`Start-ManagedPg`／`Stop-ManagedPg` | 本实例物理双PG、非超级角色、随机秘密及精确PID／路径／SHA；SQL密码仅stdin |
@@ -40,6 +40,8 @@
 | `Start-BackendProcess`／`Start-QuickTunnel`／`Wait-InstanceSession` | 独立组／Job，严格校验源站 CA，取得公网 URL 后绑定 BFF 同源，监控进程存活与网页菜单 |
 | `Get-DeploymentAdmin`／`Get-ProductionAdminSetup`／`Open-WebEntry` | 调试账号和密码写入私有部署日志，可信 HTTPS 入口可预填。生产管理员从本机运维命令领取首次设置入口及验证器绑定资料 |
 | `Write-FinalDeploymentResults`／`Invoke-OtherDeploymentMenu`／`Send-MobileDeploymentFiles` | 一次性部署信息、首次回车打开浏览器及运行菜单。子菜单补发同一实例的公开连接资料 |
+| `Open-InstanceCLI`／`Start-InstanceCliWindow` | 从[运行菜单](../README.md#cli-window)启动独立 `cmd.exe` 窗口，沿用本轮工具、地址和信任配置。通过 `--fzf` 复用本轮选定的 [**fzf**](https://formulae.brew.sh/formula/fzf)。编译与 `interactive` 中文菜单只在新窗口运行，原控制台保留结果和运行菜单 |
+| [共用归零脚本](../../公共组件/数据库数据归零/reset.ps1) | `Reset-BusinessDatabases` 先调用 `Invoke-LocalCliReset check` 预检，业务库清理和消息队列隔离后调用 `Invoke-LocalCliReset apply` 清理本实例的 CLI [**SQLite**](https://sqlite.org/)。清理失败时[保留断点](../../README.md#database-reset) |
 | `Wait-QuickTunnelRegistration`／`Wait-QuickPublicOrigin` | 等待连接注册，限时重试暂时性的公网探测失败，比对本轮部署身份 |
 | `Publish-CurrentConnection`／`Write-AccessSummaryCards`／`Write-AccessQR` | 默认局域网、穿透回退或临时公网的实例及页面均通过健康校验后，支持颜色且尺寸足够的控制台在当前三个地址下逐条显示黑白二维码。终端码通过 Unicode 控制台输出，脱离 PowerShell 日志流。重新绑定清除已验地址，运行菜单重试成功时显示更新后的入口 |
 | `Get-LanHandoffFile`／`Test-LanHandoffDownloads`／`Request-NgrokCaShare` | 公网切换时保留同网连接描述和下载路径。运行菜单独立确认后，向当前局域网服务提交仅分享公开 CA 的请求 |

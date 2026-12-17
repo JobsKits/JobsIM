@@ -241,7 +241,8 @@ func (a *App) rpc(ctx context.Context, role, path string, body any, out any) err
 		return fail(503, "DEPENDENCY_UNAVAILABLE", role+" service unavailable")
 	}
 	defer res.Body.Close()
-	if path == "/internal/member" || path == "/internal/relationship" || path == "/internal/admission/recover" || path == "/internal/read-scopes" || path == "/internal/read-boundaries" || path == "/internal/read-summary" || path == "/internal/announcement-source" || path == "/internal/mentions/snapshot" || strings.HasPrefix(path, "/internal/forwards/") || strings.HasPrefix(path, "/internal/sync/") || strings.HasPrefix(path, "/internal/drafts/") || strings.HasPrefix(path, "/internal/receipts/") || strings.HasPrefix(path, "/internal/retention/") || strings.HasPrefix(path, "/internal/groups/") || strings.HasPrefix(path, "/internal/deletion/") || strings.HasPrefix(path, "/internal/migrations/") || strings.HasPrefix(path, "/internal/personal-exports/") {
+	if strings.HasPrefix(path, "/internal/rtc/") ||
+		path == "/internal/member" || path == "/internal/relationship" || path == "/internal/admission/recover" || path == "/internal/read-scopes" || path == "/internal/read-boundaries" || path == "/internal/read-summary" || path == "/internal/announcement-source" || path == "/internal/mentions/snapshot" || strings.HasPrefix(path, "/internal/forwards/") || strings.HasPrefix(path, "/internal/sync/") || strings.HasPrefix(path, "/internal/drafts/") || strings.HasPrefix(path, "/internal/receipts/") || strings.HasPrefix(path, "/internal/retention/") || strings.HasPrefix(path, "/internal/groups/") || strings.HasPrefix(path, "/internal/deletion/") || strings.HasPrefix(path, "/internal/migrations/") || strings.HasPrefix(path, "/internal/personal-exports/") {
 		if !hmac.Equal([]byte(res.Header.Get("X-JobsIM-Admission-Fence")), []byte(a.admissionFenceIdentity())) {
 			return fail(503, "ADMISSION_FENCE_MISMATCH", "Roles must share the same canonical local instance directory")
 		}
@@ -369,9 +370,11 @@ func (a *App) Handler() http.Handler {
 	case "conversation":
 		a.conversationRoutes(handle, internal)
 		a.rtcRoutes(handle)
+		handle("POST "+rtcResultsPath, internal(a.rtcResults))
 		a.searchScopeRoutes(handle, internal)
 	case "message":
 		a.messageRoutes(handle, internal)
+		handle("POST "+rtcMessagePath, internal(a.receiveRTCMessage))
 		a.searchRoutes(handle, internal)
 		a.readPointMessageRoutes(handle, internal)
 		a.readSummaryMessageRoutes(handle, internal)

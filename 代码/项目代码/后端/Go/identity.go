@@ -16,6 +16,7 @@ import (
 )
 
 type registerRequest struct {
+	InitialNewPassword string   `json:"initialNewPassword,omitempty"`
 	Username           string   `json:"username"`
 	Password           string   `json:"password"`
 	RequestID          string   `json:"requestId"`
@@ -87,6 +88,7 @@ func (a *App) identityRoutes(h func(string, func(http.ResponseWriter, *http.Requ
 	a.passwordChangeRoutes(h)
 	h("POST /api/auth/register", a.register)
 	h("POST /api/auth/login", a.login)
+	h("POST /internal/host-teacher", internal(a.hostTeacherIdentity))
 	h("POST /internal/authorize", internal(a.authorize))
 	h("POST /internal/users", internal(a.internalUsers))
 	h("GET /api/me", func(w http.ResponseWriter, r *http.Request) error {
@@ -468,12 +470,31 @@ credential_generation FROM auth.users WHERE username=$1`, name).Scan(&u.ID, &u.U
 	var security, lockedGeneration int64
 	var lockedHash, state, recovery, deletion string
 	var lockedAdmin bool
+	var initialPassword bool
 	var pending *string
-	if e = tx.QueryRow(r.Context(), `SELECT security_version,credential_generation,password_hash,state,recovery_state,deletion_state,pending_operation_id,admin FROM auth.users WHERE id=$1 FOR UPDATE`, u.ID).Scan(&security, &lockedGeneration, &lockedHash, &state, &recovery, &deletion, &pending, &lockedAdmin); e != nil {
+	if e = tx.QueryRow(r.Context(), `SELECT security_version,credential_generation,password_hash,state,recovery_state,deletion_state,pending_operation_id,admin,host_teacher_initial FROM auth.users WHERE id=$1 FOR UPDATE`, u.ID).Scan(&security, &lockedGeneration, &lockedHash, &state, &recovery, &deletion, &pending, &lockedAdmin, &initialPassword); e != nil {
 		return e
 	}
 	if lockedGeneration != generation || lockedHash != hash || lockedAdmin != u.Admin || pending != nil || recovery != "normal" || deletion != "none" || (!register && state != "active") {
 		return fail(401, "INVALID_CREDENTIALS", "Credentials changed during authentication")
+	}
+	if initialPassword {
+		if q.InitialNewPassword == "" {
+			return initialPasswordRequired()
+		}
+		next, err := normalizePassword(q.InitialNewPassword)
+		if err != nil || next == password {
+			return fail(400, "INITIAL_PASSWORD_INVALID", "Choose a different strong password")
+		}
+		// Issuance and the initial rotation must succeed in the same transaction.
+		if e = tx.QueryRow(r.Context(), `UPDATE auth.users SET password_hash=$2,host_teacher_initial=false,
+credential_generation=credential_generation+1,security_version=security_version+1,row_version=row_version+1
+WHERE id=$1 AND host_teacher_initial AND NOT admin RETURNING credential_generation,security_version`,
+			u.ID, hashPassword(next)).Scan(&generation, &security); e != nil {
+			return e
+		}
+	} else if q.InitialNewPassword != "" {
+		return fail(409, "INITIAL_PASSWORD_NOT_REQUIRED", "Sign in with the current password")
 	}
 	var retired bool
 	if e = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM auth.authentication_retirements WHERE user_id=$1 AND request_id=$2)`, u.ID, q.RequestID).Scan(&retired); e != nil {

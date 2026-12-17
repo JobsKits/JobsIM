@@ -2,7 +2,9 @@
 
 <img src="../../../代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
-[**JobsBaseConfig**](https://github.com/JobsKits/JobsBaseConfig) 同时承担技术实验、回归验证和对外演示。先接入每个原生平台的一个代表工程，再复用相同测试数据和断言扩展到其余宿主。下表按 2026-12-13 本机 12 个工程归组，均为计划。
+[**JobsBaseConfig**](https://github.com/JobsKits/JobsBaseConfig) 同时承担技术实验、回归验证和对外演示。先接入每个原生平台的一个代表工程，再复用相同测试数据和断言扩展到其余宿主。2026-12-15 核对父仓 `.gitmodules` 的 12 个子仓，另列独立工作区 `JobsOCBaseConfigDemo@ByPods`。13 个首页均已登记 [JobsMobileDB 0.1.0-dev](../../../JobsMobileDB/Demo/README.md)。11 个工程已从首页完成实际读写。鸿蒙保留编译和目录校验证据，运行验证待补。
+
+**同步范围**　[独立产品示例](../../../JobsMobileDB/Examples/README.md)演示从安装到第一次读写。此表只统计综合靶场。[版本检查](../../../JobsMobileDB/Tools/README.md)还核对 JobsIM 各端声明。OC 老工程在主目标直接编译。两个 <u>[**Swift**](https://www.swift.org/)</u> 靶场通过 [**CocoaPods**](https://cocoapods.org/) 加载 `JobsByPods/JobsMobileDB@Pods`。其他工程使用本地包或自动链接模块。
 
 **Demo 入口**　各子仓将通用移动数据库 Demo 并入首页「数据库」Section，点击条目直接打开演示页。已有分组沿用原入口和排序，缺少该分组的工程按本端约定补齐。示例源码和说明随该分组归档，共享核心只维护一份。
 
@@ -19,24 +21,27 @@
 
 <strong id="subrepo-checks">逐仓验收表</strong>
 
-按 2026-12-13 的子仓清单登记，开工和接入 JobsIM 前复核 `.gitmodules`。逐仓从首页「数据库」Section 打开 Demo，核对入口唯一、页面可用、返回正常。每个子仓都要实际调用同一候选版本的共享核心，独立完成功能验证和压测。浏览器宿主单列环境与成绩，仅演示协议不能算通过。
+按 2026-12-13 的子仓清单登记，开工和接入 JobsIM 前复核 `.gitmodules` 和 [**Objective-C**](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/Introduction/Introduction.html) 新旧工程结对清单。两个分支分别在主工程和本地模块链接同一份静态库。逐仓从首页「数据库」Section 打开 Demo，核对入口唯一、页面可用、返回正常。每个子仓都要实际调用同一候选版本的共享核心，独立完成功能验证和压测。浏览器宿主单列环境与成绩，仅演示协议不能算通过。
 
-| JobsBaseConfig 子仓 | 「数据库」分组入口 | 功能验证 | 压测 | 版本与报告 |
+| 验收工程 | 「数据库」入口 | 本地构建与功能 | 万条观察值（ms，按证据列顺序） | 0.1.0-dev 证据 |
 | --- | --- | --- | --- | --- |
-| `JobsBaseConfig@JobsAndroidJavaBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsAndroidKotlinBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsFlutterBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsHarmonyOSArkTSBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsHarmonyOSCangjieBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsJavaScriptBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsOCBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsRNBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsSwiftBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsSwiftUIBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsUniAppBaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
-| `JobsBaseConfig@JobsVue3BaseConfigDemo` | 未接入 | 未验证 | 未压测 |  |
+| `JobsBaseConfig@JobsAndroidJavaBaseConfigDemo` | 已登记 | API 36 模拟器全流程 | 5,809.35 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/AndroidJava-verification.json) |
+| `JobsBaseConfig@JobsAndroidKotlinBaseConfigDemo` | 已登记 | API 36 模拟器全流程 | 1,368.69 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/AndroidKotlin-verification.json) |
+| `JobsBaseConfig@JobsFlutterBaseConfigDemo` | [包接入复测](../../../JobsMobileDB/项目相关报告/靶场验证/Flutter-Package.json) | [**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/) 模拟器及浏览器通过。接入后重验三端构建和[网页交互](../../../JobsMobileDB/项目相关报告/靶场验证/Flutter-PackageBrowser.json)，919 项通过、2 项跳过 | 52.85／24.78／2,715.6 | [首轮构建](../../../JobsMobileDB/项目相关报告/靶场验证/Flutter-Build.json) · [苹果端](../../../JobsMobileDB/项目相关报告/靶场验证/Flutter-iOS.tsv) · [安卓端](../../../JobsMobileDB/项目相关报告/靶场验证/Flutter-Android.tsv) · [网页](../../../JobsMobileDB/项目相关报告/靶场验证/Flutter-Web.json) |
+| `JobsBaseConfig@JobsHarmonyOSArkTSBaseConfigDemo` | 已登记 | HAP 编译、双架构检查通过，未运行 | 待测 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/HarmonyOSArkTS-verification.json) |
+| `JobsBaseConfig@JobsHarmonyOSCangjieBaseConfigDemo` | 已登记 | 目录检查、原生双架构链接通过，缺专用 SDK 与插件，未编出 HAP | 待测 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/HarmonyOSCangjie-verification.json) |
+| `JobsBaseConfig@JobsJavaScriptBaseConfigDemo` | 已登记 | 浏览器全流程，重开核对 200 页 | 3,248.5 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/JavaScript-Chrome.json) |
+| `JobsBaseConfig@JobsOCBaseConfigDemo` | 已登记 | [**iOS**](https://developer.apple.com/ios/) 模拟器全流程 | 44.07 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/OC-实测记录.tsv) |
+| `JobsOCBaseConfigDemo@ByPods`（独立工作区） | 已登记 | [**CocoaPods**](https://cocoapods.org/) 本地模块，[**iOS**](https://developer.apple.com/ios/) 模拟器全流程，主应用单测 24 项通过 | 57.25 | [实测](../../../JobsMobileDB/项目相关报告/靶场验证/OC-ByPods-实测记录.tsv) · [构建](../../../JobsMobileDB/项目相关报告/靶场验证/OC-ByPods-验证记录.json) |
+| `JobsBaseConfig@JobsRNBaseConfigDemo` | [已构建](../../../JobsMobileDB/项目相关报告/靶场验证/RN-Build.json) | [**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/) 模拟器全流程 | 56.0／76.7 | [苹果端](../../../JobsMobileDB/项目相关报告/靶场验证/RN-iOS.tsv) · [安卓端](../../../JobsMobileDB/项目相关报告/靶场验证/RN-Android.tsv) |
+| `JobsBaseConfig@JobsSwiftBaseConfigDemo` | [本地组件复测](../../../JobsMobileDB/项目相关报告/靶场验证/Swift-CocoaPods.json) | [**iOS**](https://developer.apple.com/ios/) 模拟器全流程，本地组件 2 项通过，复测冷启、重开和确认，宿主单测 49 过、2 跳过 | 62.17 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/Swift-实测记录.tsv) |
+| `JobsBaseConfig@JobsSwiftUIBaseConfigDemo` | [本地组件复测](../../../JobsMobileDB/项目相关报告/靶场验证/SwiftUI-CocoaPods.json) | [**iOS**](https://developer.apple.com/ios/) 模拟器全流程，两种构建配置各 2 项组件测试通过，复测冷启、重开和确认 | 51.06／72.40 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/SwiftUI-实测记录.tsv) |
+| `JobsBaseConfig@JobsUniAppBaseConfigDemo` | 已登记 | H5 浏览器全流程，其他端仅提示运行条件 | 1,446.9 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/UniApp-Chrome.json) |
+| `JobsBaseConfig@JobsVue3BaseConfigDemo` | 已登记 | 浏览器全流程，重开核对 200 页 | 2,881.7 | [记录](../../../JobsMobileDB/项目相关报告/靶场验证/Vue3-Chrome.json) |
 
-有未完成、未支持、失败或缺少证据的子仓时，先在 JobsBaseConfig 补齐适配、修复和复测，暂不接入 JobsIM。
+原生端记录来自 [**iOS**](https://developer.apple.com/ios/) 27.2 和 [**Android**](https://developer.android.com/) API 36 模拟器。浏览器用 [**Chrome**](https://www.google.com/chrome/) 159。两个安卓原生工程的万条记录为高负载下的本轮观测值。<u>[**Swift**](https://www.swift.org/)</u> 靶场 与 [**pub**](https://dart.dev/tools/pub/packages) 工程保留首轮完整操作的万条耗时。万条测试包含的操作随宿主而异，具体边界见[负载说明](../04-压测与同行对比/README.md)。[本地工作流语法记录](../../../JobsMobileDB/项目相关报告/靶场验证/actionlint.txt)覆盖父仓与 12 个子仓的 18 份配置，另检查独立工作区 `byPods` 的两份配置。尚无这些改动的远端运行结果。
+
+有未完成、未支持、失败或缺少证据的子仓时，先在 JobsBaseConfig 补齐适配、修复和复测，暂停真实聊天数据切换。隔离验证继续使用同版包。
 
 **交付条件**　每个工程登记入口、依赖版本、设备、预期、实际结果和原始记录，区分已编译、模拟器通过、真机通过及未支持。分别更新所在工程的 README 和资产盘点。各子仓压测结论统一进入[压测文档](../04-压测与同行对比/README.md)。
 

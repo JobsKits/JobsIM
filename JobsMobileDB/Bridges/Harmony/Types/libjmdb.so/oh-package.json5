@@ -1,0 +1,6 @@
+{
+  "name": "libjmdb.so",
+  "version": "0.1.0-dev",
+  "description": "JobsMobileDB ABI 1",
+  "types": "./index.d.ts"
+}

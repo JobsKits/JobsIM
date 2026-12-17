@@ -110,7 +110,7 @@ func (a *App) verifyAdmissionFence(ctx context.Context) error {
 	return nil
 }
 func (a *App) withAdmissionFence(pattern string, fn func(http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request) error {
-	shared := a.Role == "message" && pattern == "POST /api/conversations/{id}/messages"
+	shared := a.Role == "message" && (pattern == "POST /api/conversations/{id}/messages" || pattern == "POST "+rtcMessagePath)
 	shared = shared || a.Role == "media" && strings.Contains(pattern, "/api/") && reportMediaPath(strings.SplitN(pattern, " ", 2)[1])
 	shared = shared || a.Role == "gateway" && pattern == "gateway:shared-projection"
 	if a.Role == "control" {

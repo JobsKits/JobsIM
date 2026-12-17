@@ -18,7 +18,10 @@ import { MigrationRules } from '../../../../../../代码/项目代码/项目代�
 import { MigrationText } from '../../../../../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/MigrationText';
 import { ReceiptRules } from '../../../../../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/ReceiptProtocol';
 import { ReceiptText } from '../../../../../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/ReceiptText';
+import jobsMobileDBTest from './JobsMobileDB.test';
+
 export default function testsuite(): void {
+  jobsMobileDBTest();
   describe('JobsIMIsolation', () => {
     it('nativeMigrationEmptyOriginalHashIsARealObjectDigest', 0, async () => {
       const codec=MigrationNative.codec();expect(await codec.hash(new Uint8Array(0))).assertEqual('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');

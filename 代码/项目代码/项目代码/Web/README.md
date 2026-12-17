@@ -1,12 +1,16 @@
 # <span id="前言">JobsIM Web</span>
 
-![JobsIM](./Public/Logo.svg)
+![Platform Web](https://img.shields.io/badge/platform-Web-2563eb)
+
+![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 [toc]
 
 ---
 
 ## 一、工程范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+<img src="./Public/Logo.svg" width="72" alt="JobsIM">
 
 标准浏览器客户端，使用 React、TypeScript 和 CSS；移动客户端另用各平台原生工程，不把网页封装为移动 App。产品范围见[现行需求](../../../../需求/README.md)，入口关系见[代码地图](./代码地图/README.md)。
 
@@ -34,18 +38,30 @@
 
 ### 1.1、<span id="web-host-chat">宿主聊天组件</span>
 
+老师使用宿主后台代注册的用户名和初始密码在 JobsIM 用户端登录。首次验证后，登录框会锁定用户名，要求两次输入新密码。选择「修改密码」后才建立会话。新密码需 15～128 个字符，与初始密码不同。关闭登录框后可重新开始，尚未完成改密时无法通过宿主验密。账号由宿主绑定，昵称仍可单独编辑。[代注册契约](../../后端/Go/接口契约/README.md#host-teacher)
+
 JobsIM 独立 Web 构建将 [JobsIMKits 源码](../../../../JobsIMKits/Web/JobsIMHostChat.js)发布为 `/JobsIMHostChat.js`。宿主可把组件包拷入自己的工程，通过可信同源入口加载脚本。组件将浮动按钮和聊天面板置于 Shadow DOM，使用宿主提供的传输函数。宿主 CSP 需要允许该脚本、组件内联样式和私有图片预览使用的 `blob:`。默认文案为简体中文。 [组件包说明](../../../../JobsIMKits/README.md)
 
-`JobsIMHostChat.mount(root, {label, openingMode, resolveTarget, onNavigate, onImageSent, renderActions})` 返回 `open()`、`close()`、`dispose()`。省略 `openingMode` 时按 `same-page` 在当前页面右下角打开小窗，浮钮可拖动。指定 `new-page` 后，组件把目标交给 `onNavigate(target)`，由宿主导航。新页可用 `JobsIMHostChat.mountPanel(root, options)` 挂载完整面板，返回 `dispose()`。
+`JobsIMHostChat.mount(root, {label, openingMode, beforeOpen, resolveTarget, onNavigate, onImageSent, renderActions})` 返回 `open()`、`close()`、`dispose()`。省略 `openingMode` 时按 `same-page` 在当前页面右下角打开小窗，浮钮可拖动。宿主可通过同步的 `beforeOpen()` 返回 `false`，先引导用户登录。指定 `new-page` 后，组件把目标交给 `onNavigate(target)`，由宿主导航。新页可用 `JobsIMHostChat.mountPanel(root, options)` 挂载完整面板，返回 `dispose()`。
 
-`resolveTarget({signal})` 提供 `conversationId`、可选 `title` 和四个异步传输函数。`listMessages({signal})` 返回按时间排序的 `{id, own, senderName?, text?, image?, createdAt?}` 数组。`sendText({text, clientId, signal})` 和 `sendImage({file, clientId, signal})` 返回已提交的 `{id}`，重试沿用原 `clientId`。`loadImage({messageId, signal})` 返回获权的图片 `Blob`。宿主应在认证、权限或上下文变化时结束原组件，传输函数按 `signal` 取消请求并对已知的认证或权限失败保留 HTTP 状态。
+`resolveTarget({signal})` 提供 `conversationId`、可选 `title` 和四个异步传输函数。`listMessages({signal})` 返回按时间排序的 `{id, own, senderName?, text?, image?, createdAt?}` 数组。`sendText({text, clientId, signal})` 和 `sendImage({file, text, clientId, signal})` 返回已提交的 `{id}`，重试沿用原 `clientId`。图片和说明同时提交，历史中同一条记录含 `image: true` 和 `text`。图片接近可见区域时组件自动调用 `loadImage({messageId, signal})` 获取授权图片 `Blob`。宿主应在认证、权限或上下文变化时结束原组件，传输函数按 `signal` 取消请求并对已知的认证或权限失败保留 HTTP 状态。
 
 `onImageSent({conversationId, messageId})` 在真实发送响应后触发。宿主可用 `renderActions(container, {conversationId})` 挂载业务区并返回清理函数。业务区通过命名插槽呈现，用宿主样式渲染。关闭、卸载和切换上下文时结束旧业务区及载入任务，释放图片 URL。聊天及图片回执由 JobsIM 负责，业务动作通过宿主服务处理。 [接口与配置](../../后端/Go/接口契约/README.md#host-chat-implementation)
 
 
-私聊输入区的视频按钮打开 [**WebRTC**](https://www.w3.org/TR/webrtc/) 通话面板。来电在 Web 前台显示，接听前仅展示邀请信息。双方可开关摄像头和麦克风，页面结束通话时释放设备。视频通话使用当前实例的 HTTPS 信令。 [单机 ICE／TURN 配置](../../后端/Go/README.md#run)
+私聊输入区的「视频通话」和「语音通话」按钮打开 [**WebRTC**](https://www.w3.org/TR/webrtc/) 通话面板。来电在 Web 前台显示，接听前仅展示邀请信息。语音只申请麦克风且可静音，视频另可开关摄像头，页面结束通话时释放设备。两种通话均使用当前实例的 HTTPS 信令。 [单机 ICE／TURN 配置](../../后端/Go/README.md#run)
 
-原生聊天使用实例构建中的 `/rtc-call/?conversationId=<id>&locale=<语言>`，来电页面可加 `incoming=1`。该页面把通话信令交给 `window.JobsIMCallBridge.request(path, method, body?)`，关闭时调用 `close()`。iOS 以当前可信实例加载。Android 和 HarmonyOS 通过固定的原生组件域呈现页面及所需静态资源，客户端沿已登记的 CA 发起 HTTPS 获取。原生端持有认证会话，桥接只向获权通话页面开放当次会话范围内的操作。 [双端联调入口](../../../../测试/前端/Web/video-call.cjs/README.md)
+原生聊天使用实例构建中的 `/rtc-call/?conversationId=<id>&locale=<语言>`，已声明 `audio: true` 的桥接可用 `mode=audio` 打开语音，省略模式时按视频处理。来电页面可加 `incoming=1`。新版 iOS 桥接声明 `fullscreen: true` 后启用全屏界面。去电自动拨号，来电需明确接听，结束时通知原生关闭。旧桥接、浏览器和 CLI 保留原有操作。该页面把通话信令交给 `window.JobsIMCallBridge.request(path, method, body?)`，关闭时调用 `close()`。iOS 以当前可信实例加载。Android 和 HarmonyOS 通过固定的原生组件域呈现页面及所需静态资源，客户端沿已登记的 CA 发起 HTTPS 获取。原生端持有认证会话，桥接只向获权通话页面开放当次会话范围内的操作。 [双端联调入口](../../../../测试/前端/Web/video-call.cjs/README.md)
+
+iOS 原生全屏通话用独立播放器播放远端音频。两个画面都只挂视频轨道，[小窗拖动与换位](./Src/CallVideoGestures.tsx)不重新采集或重建连接。声明 `backgroundAudio: true` 的 iOS 桥通过 `callState(status)` 接收状态变更。已接通的语音进入后台后由原生发送心跳，返回时网页重新核对状态并恢复播放。
+
+已接通通话遇到对端进程退出时，网页观察 ICE 与连接状态。持续断连 4.5 秒后发送挂断并结束页面，期间恢复则取消计时。此宽限期从浏览器首次报告断连时开始。已进入后台的原生语音由 iOS 继续管理。聊天中同一次通话只有一条记录，结束后更新结果，隐藏普通文字的编辑操作和标记。
+
+仅 iOS 模拟器声明 `simulatorCapture: true`，由[采集桥](./Src/SimulatorCapture.ts)向 Mac 请求实时输入。收到首批 24 kHz 单声道音频和视频所需的首张画面后才发起或接听。断流、权限失败或页面关闭时停止采集，不回退到模拟设备。真机和普通浏览器仍由系统提供媒体轨道。
+
+### 1.2、隔离数据库验证
+
+[**npm**](https://www.npmjs.com/) 从[本地包](../../../../JobsMobileDB/Packages/Web/README.md)解析依赖。执行 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1 npm run build:mobile-db` 后运行[回归](../../../../测试/前端/Web/mobile-db.cjs)。该模式仅向 `Build/MobileDB` 输出[验证入口](./Src/MobileDBProbe.ts)，普通构建不包含该入口和数据库文件。验证只写入独立的 `jobsim-probe.db`，显式关闭再读。原聊天存储不变。
 
 ## 二、准备与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

@@ -2,9 +2,11 @@
 
 <img src="../../../代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
-**接入前提**　核对 [JobsBaseConfig 逐仓验收表](../03-JobsBaseConfig演示与验证/README.md#subrepo-checks)和[压测报告](../04-压测与同行对比/README.md)。只有全部子仓完成接入、功能验证和压测并通过，才在 JobsIM 引入该候选版本。出现失败或版本不符时，回到 JobsBaseConfig 复测。
+**当前状态**　已按平台接入用于[隔离验证的本地包](../../../JobsMobileDB/项目相关报告/独立示例/README.md)。现有聊天库继续负责业务数据。共享库的[测试副本恢复](../../../JobsMobileDB/项目相关报告/上游回归/README.md)不计入三端聊天数据迁移演练。
 
-**接入后**　按平台、旧库版本和账号独立验证[迁移与回退流程](../00-总体架构设计/README.md#migration)。保留旧版读取能力，避免直接改写唯一一份聊天记录。
+**迁移前提**　核对 [JobsBaseConfig 逐仓验收表](../03-JobsBaseConfig演示与验证/README.md#subrepo-checks)和[压测报告](../04-压测与同行对比/README.md)。只有全部子仓完成接入、功能验证和压测并通过，才在 JobsIM 评估该版本的业务切换。出现失败或版本不符时，回到 JobsBaseConfig 复测。
+
+**切换前**　按平台、旧库版本和账号独立验证[迁移与回退流程](../00-总体架构设计/README.md#migration)。保留旧版读取能力，避免直接改写唯一一份聊天记录。
 
 | 阶段 | 应做的事 | 继续条件 |
 | --- | --- | --- |

@@ -1,3 +1,4 @@
+import { jobsMobileDB } from '@jobs/mobile-db/vite';
 import { defineConfig, type Plugin } from "vite";
 import { X509Certificate } from "node:crypto";
 import { createRequire } from "node:module";
@@ -88,7 +89,7 @@ function localHTTPS() {
   return { cert, key: fs.readFileSync(keyFile) };
 }
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, mode }) => {
   const receipt = command === "build" ? readFrontendBuildReceipt() : null;
   const tls = command === "serve" ? localHTTPS() : undefined;
   const target = process.env.JOBSIM_API ?? "https://127.0.0.1:8443";
@@ -98,7 +99,12 @@ export default defineConfig(({ command }) => {
   const instance = process.env.JOBS_IM_DEPLOY_STATE;
   const upstreamCA = process.env.JOBSIM_CA_FILE || (instance && path.join(instance, "TLS", "ca.crt"));
   return {
-    plugins: [websiteAssets(), ...(receipt ? [{
+    plugins: [websiteAssets(), ...(mode === "mobile-db" ? [jobsMobileDB(), {
+      name: "jobsim-local-db-probe",
+      buildStart() {
+        this.emitFile({ type: "chunk", id: path.resolve("Src/MobileDBProbe.ts"), fileName: "MobileDBProbe.js", preserveSignature: "strict" });
+      },
+    } as Plugin] : []), ...(receipt ? [{
       name: "jobsim-frontend-build-receipt",
       generateBundle() {
         this.emitFile({ type: "asset", fileName: "frontend-build.json", source: JSON.stringify(receipt) + "\n" });

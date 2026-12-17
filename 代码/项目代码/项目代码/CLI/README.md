@@ -1,6 +1,8 @@
 # JobsIM Go CLI
 
-![JobsIM](../Web/Public/Logo.svg)
+![Language Go](https://img.shields.io/badge/language-Go-0f766e) ![Type CLI](https://img.shields.io/badge/type-CLI-475569)
+
+![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 [toc]
 
@@ -8,7 +10,9 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-本CLI调用同一[后端契约](../../后端/Go/接口契约/README.md)。使用[**Go**](https://go.dev/)1.27.4，终端密码输入不回显，不把密码放命令行参数或普通配置。当前新增访问／刷新协调与三系统安全库源码，验证状态见下文；旧历史报告不外推至此增量。
+<img src="../Web/Public/Logo.svg" width="72" alt="JobsIM">
+
+命令行客户端使用 [**Go**](https://go.dev/) 编写，连接同一套[后端接口](../../后端/Go/接口契约/README.md)。账号、好友、个人资料、单聊和群聊均可在终端操作。密码和恢复凭据按提示输入，终端不回显。
 
 ## 一、<span id="use">使用</span> <a href="#前言"><b>🔼</b></a> <a href="#🔚"><b>🔽</b></a>
 
@@ -16,18 +20,49 @@
 export JOBS_IM_FRONTEND_BUILD_RECEIPT="/部署终端打印的路径/frontend-build.json"
 python3 Scripts/Build.py/Build.py --go <已核验Go> --output <新外置发行目录> --sign-identity <已有授权签名身份> --application-id <实际获权标识>
 jobsim bootstrap
-jobsim --server https://实例入口 --ca /该实例受控CA.pem login
+jobsim --server https://实例入口 --ca /该实例受控CA.pem interactive
 ```
 
 按部署收据打包后，CLI 可直接使用本轮的 HTTPS 地址。连接先完成 TLS 校验，再核对 bootstrap 中的部署 ID。局域网调试包可通过 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE` 带入本轮公开 CA。手工指定 `--server` 时，私有 CA 通过 `--ca` 指定。隔离开发可按[构建入口说明](./Scripts/Build.py/README.md)显式打包，启动时提供 `--server`。
 
-本地调试和正式连接均使用 HTTPS。公信 HTTPS 使用系统信任，指定 `--ca` 时仅当前客户端信任该 CA，仍验证主机名与有效期。`register`为本地注册入口，成功进入交互会话。输入用户名、密码后可用`users`、`contacts`、`request 用户ID`、`accept 申请ID`、`direct 用户ID`、`group 群名 | 成员ID`、`conversations`、`history 会话ID 游标`、`send 会话ID 文本`、`edit 消息ID 预期版本 文本`、`react 消息ID 表情`、`retract 消息ID`、`pin 消息ID`、`favorite 消息ID`、`search 关键词`、`upload 文件路径`、`logout`和`quit`。
+本地调试和正式连接均使用 HTTPS。公信证书使用系统信任。指定 `--ca` 时仅当前客户端信任该 CA，仍验证主机名与有效期。
 
-### 1.1、<span id="terminal-chat">终端聊天</span>
+### 1.1、<span id="cli-help">中文帮助菜单</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-MacOS 终端运行 `./jobsim --server https://实例地址:端口 login`，WindowsOS CMD 运行 `jobsim.exe --server https://实例地址:端口 login`。私有实例按上文加 `--ca` 参数。
+在[部署运行菜单](../../../../部署/README.md)选择命令行用户端。新窗口显示实例信息和 `jobsim>`，输入 `help` 或 `帮助` 打开 [**fzf**](https://formulae.brew.sh/formula/fzf)。输入关键词筛选，用 ↑／↓ 选中，回车执行，Esc 或 ← 取消本次选择。没有可用的选择器时，按编号选择或直接回车取消。也能直接输入下表中的命令。
 
-在 `jobsim>` 使用 `conversations` 查会话 ID，再输入 `chat 会话ID`。进入 `chat>` 后，每行纯文本回车发送，`/sync` 补收，`/outbox` 查看本人待发，`/reconcile 原消息ID` 查单，`/retry 原消息ID` 重试，`/back` 返回。发送以斜杠开头的文本时用 `//` 开头。终端入口复用当前会话和本地待发队列。
+| 要做的事 | 操作与结果 |
+| --- | --- |
+| 注册或登录 | 输入 `注册` 或 `register`，填写用户名并设置密码。缺少凭据助手时可在菜单选「注册（账号保留，仅本次登录）」。输入密码并回车确认，密码不回显，留空取消。看到「注册成功」即可使用此账号。以后输入 `登录` 或 `login`。 |
+| 忘记密码 | 有个人恢复码选 `recover`，有管理员签发的重置凭据选 `reset-password`。两种凭据不能混用。输入用户名、对应凭据和新密码，成功后重新登录。两者都没有时需联系实例管理员。 |
+| 准备恢复码 | 登录后输入 `recovery-codes` 并验证当前密码。新码只显示一次，旧码失效，请妥善保存。 |
+| 添加好友 | 输入 `add-friend`，按用户名搜索并选中对方，回车发送申请。例子为 `add-friend @alice`，按完整用户名查找。 |
+| 查看和处理申请 | `requests` 查看收发记录，`accept-friend` 或 `reject-friend` 选择待处理的来信，`friends` 查看好友列表。 |
+| 个人资料 | `profile` 查看本人资料。`edit-profile` 选择昵称、个性签名、生日或地址，输入新值后回车保存。留空取消，`/clear` 清除可选项。 |
+| 语音通话、视频通话 | `audio-call` 或 `video-call` 选择已有单聊，可在命令后直接填写会话 ID。`answer-call` 查看当前来电，在浏览器中检测设备后选择接听或拒绝。 |
+| 切换账号或退出 | 在部署入口输入 `logout` 回到账号菜单。`quit` 退出客户端，原部署窗口继续管理服务。 |
+
+<span id="cli-local-state"></span>**服务端归零与本地记录**
+
+[调试实例归零](../../../../部署/README.md#database-reset)会清除业务账号、会话和消息，同时删除本机该实例所有账号的 `authentication.sqlite`、`client.sqlite` 和配套的 `-wal`、`-shm`、`-journal` 文件。只尝试过登录、尚未注册成功的账号也在范围内。先退出 CLI 并处理好草稿和待发消息，业务库备份不含这些本地数据。
+
+CLI 在默认目录按连接建立归属记录，换地址后仍可核对同一部署。旧版本没有归属记录时，脚本根据部署连接文件、证书或消息库的身份信息识别。仅有旧认证库、原地址已失效且无法证明归属时保留原文件。其他实例和系统凭据库不受影响。单独测试可在 `interactive` 前传入 `--data-dir` 和一个单独的私有目录，该目录由调用者管理。
+
+**旧版出现「上次登录结果待核对」时**，如仅有一条尚未绑定会话的登录记录，可直接用同一用户名注册。客户端为注册分配新编号，保留原登录记录。取消或服务器明确拒绝新注册时，原记录不变。若注册过程中断、结果未知，重新选择注册并输入原注册密码，客户端会用原注册编号核对。已有会话和多次未确认的登录仍须按提示验证身份。
+
+独立运行时可指定 `--fzf` 程序路径，默认从 `PATH` 查找。需要英文提示时，在动作之前加 `--lang en`。直接传入 `login`、`register` 等动作仍按单次调用处理，便于脚本判断失败。登录后输入 `commands` 查看命令清单，已有命令保留机器可读输出。
+
+### 1.2、<span id="terminal-chat">终端聊天</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+登录后输入 `help`，选择「进入会话」可按名称查找单聊和群聊。`direct` 选择一位好友发起单聊。`group` 依次选择至少两位好友，完成选择后输入群名建群。`members` 选择群聊查看成员。相关操作受当前实例功能和账号权限约束。
+
+在 `jobsim>` 也能输入 `conversations` 查会话 ID，再输入 `chat 会话ID`。进入 `chat>` 时先同步一次，此后每行回车发送，输入 `/sync` 手动补收新消息。`help` 打开聊天菜单，`/outbox` 查看本人待发，`/reconcile 原消息ID` 查单，`/retry 原消息ID` 重试，`/back` 返回。要发送字面文本 `help`，请输入 `/say help`。用 `//` 发送以斜杠开头的文本。
+
+<span id="cli-calls"></span>**单聊通话与设备检测**
+
+- 进入单聊后，输入 `/audio-call` 或 `/video-call` 发起通话。`/answer-call` 只查看当前单聊来电。CLI 不在后台监听来电，接听一方需要在振铃期间主动查看。
+- 请使用本机桌面终端和支持 [**WebRTC**](https://www.w3.org/TR/webrtc/) 的浏览器。命令打开临时检测页，点击「检测设备」并允许麦克风访问。两种通话均检查音频输入和输出，仅视频需要摄像头。浏览器无法确认可用音频输出时也会停止。检测通过后释放测试音轨，再到通话页确认拨号或接听。未通过时不会发起或接听通话。
+- [通话入口](./cmd/jobsim/calls.go)只临时监听本机回环地址的随机端口。[浏览器桥接](./cmd/jobsim/call_bridge.go)使用一次性票据、同源和会话范围校验，沿用终端到实例的 HTTPS 校验。浏览器收到通话信令，登录凭据留在 CLI。关闭通话页、挂断或按 Ctrl+C 返回终端。浏览器异常断开后会超时收回入口。
 
 ## 二、<span id="governance">联系人与群管理</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -127,7 +162,7 @@ MacOS 终端运行 `./jobsim --server https://实例地址:端口 login`，Windo
 
 ## 六、<span id="refresh">刷新与系统安全凭据</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-默认使用[系统凭据适配](./原生助手/Keychain/README.md)：macOS随包自有Swift Keychain助手；Windows Generic Credential Manager／本机持久；Linux系统Secret Service的secret-tool。AT／RT及精确family／generation／UTC期限作为单项安全记录原子替换，普通SQLite只存非秘密初始意图、完整退休链、family和unknown／待撤销责任。Go仍CGO关闭；既有x/sys现为直接使用，未引入新第三方包装库。缺助手、错误签名／摘要、锁定或系统拒绝不写明文文件、环境变量或参数；交互终端可明确输入yes选择本进程临时模式，无人值守失败。
+默认使用[系统凭据适配](./原生助手/Keychain/README.md)。[**MacOS**](https://www.apple.com/macos/) 使用随包的 <u>[**Swift**](https://www.swift.org/)</u> 钥匙串助手，[**Windows**](https://www.microsoft.com/windows/) 使用系统凭据管理器，[**Linux**](https://www.kernel.org/) 通过 `secret-tool` 访问系统凭据服务。访问和刷新凭据作为一条安全记录原子替换。本地 [**SQLite**](https://sqlite.org/) 只保存非秘密请求信息、待核对状态和会话撤销记录。缺少系统凭据支持时，部署交互菜单在输入密码前说明仅本次登录，退出后需要重新登录。选择相应操作并提交非空密码即确认，留空取消。单独指定 `register` 或 `login` 动作仍保留原来的确认步骤，无人值守调用不能自动进入临时模式。
 
 同家族只协调一次刷新，先耐久unknown再发原RT，安全库替换及非秘密交接完成后才释放请求；仅明确ACCESS_EXPIRED可触发一次，upload／download也用同一协调器。未知／解析失败／安全库写失败保持停止，不复用旧RT、不借初始300秒交付；晚到响应不能进入另一family。初始请求ID在HTTP前保存，默认沿原意图续；需要当前密码／新OTP时显式启动`reauthenticate`，新意图冻结完整旧→新previousRequestIds且实时检查auth_retirement_chain。未知注册不能因本地超时推断账号已建，须原register ID或服务器明确DELIVERY_EXPIRED后受控恢复。
 

@@ -85,7 +85,7 @@ func PrepareHostChatDebug(ctx context.Context, c Config, address, caFile string)
 		}
 	}
 	for _, customer := range []string{"customer", "customer2"} {
-		err := client.debugHostPair(ctx, config.Accounts[customer].session, config.Accounts["admin"].session, plan.Accounts[customer].ContactID)
+		err := client.ensureHostPair(ctx, config.Accounts[customer].session, config.Accounts["admin"].session, plan.Accounts[customer].ContactID)
 		if err != nil {
 			return nil, fmt.Errorf("host chat debug contact setup failed for %s: %w", customer, err)
 		}
@@ -99,39 +99,57 @@ func PrepareHostChatDebug(ctx context.Context, c Config, address, caFile string)
 
 func (a *App) resolveHostChatDebugAccounts(ctx context.Context, q hostChatRequest, actor, peer *hostChatAccount) (*hostChatAccount, *hostChatAccount, error) {
 	config := a.Config.HostChat
-	coordinator := config.Accounts["admin"]
-	if coordinator == nil {
-		return actor, peer, nil
+	if q.Action == "open" && q.ActorID != "admin" && q.PeerID != "admin" && !q.AssignedPair {
+		return nil, nil, nil
 	}
-	var customerID string
-	coordinatorOpens := actor == coordinator && peer == nil
-	switch {
-	case coordinatorOpens:
-		customerID = q.PeerID
-	case actor == nil && peer == coordinator:
-		customerID = q.ActorID
-	default:
-		return actor, peer, nil
+	valid := func(id string) bool {
+		return config.Accounts[id] != nil || id == "customer3" || validObjectID(id)
 	}
-	if !validObjectID(customerID) {
-		return actor, peer, nil
+	if !valid(q.ActorID) || !valid(q.PeerID) || q.ActorID == q.PeerID {
+		return nil, nil, nil
 	}
 	debug := config.debug
 	debug.mu.Lock()
 	defer debug.mu.Unlock()
-	customer := debug.accounts[customerID]
-	if customer == nil && q.Action == "open" && q.ConversationID == "" {
-		var err error
-		customer, err = a.provisionHostChatDebugAccount(ctx, customerID)
-		if err != nil {
-			return nil, nil, err
+	resolve := func(id string, account *hostChatAccount) (*hostChatAccount, error) {
+		if account != nil {
+			return account, nil
 		}
-		debug.accounts[customerID] = customer
+		if existing := debug.accounts[id]; existing != nil || q.ConversationID != "" || (q.Action != "open" && q.Action != "lookup") {
+			return existing, nil
+		}
+		created, err := a.provisionHostChatDebugAccount(ctx, id)
+		if err == nil {
+			debug.accounts[id] = created
+		}
+		return created, err
 	}
-	if coordinatorOpens {
-		return actor, customer, nil
+	actor, err := resolve(q.ActorID, actor)
+	if err != nil || actor == nil {
+		return nil, nil, err
 	}
-	return customer, peer, nil
+	peer, err = resolve(q.PeerID, peer)
+	if err != nil || peer == nil || q.Action != "open" || q.ConversationID != "" || q.ActorID == "admin" || q.PeerID == "admin" || actor.teacherID != "" || peer.teacherID != "" {
+		return actor, peer, err
+	}
+	// Either participant may open first. Only a trusted debug open creates a contact.
+	first, second := actor, peer
+	if first.UserID > second.UserID {
+		first, second = second, first
+	}
+	left, err := a.hostChatSession(ctx, first)
+	if err != nil {
+		return nil, nil, err
+	}
+	right, err := a.hostChatSession(ctx, second)
+	if err != nil {
+		return nil, nil, err
+	}
+	requestID := stableID([]byte(config.Bearer), "host-chat-debug-pair:"+first.UserID+":"+second.UserID)
+	if err := a.ensureHostPair(ctx, left, right, requestID); err != nil {
+		return nil, nil, fail(503, "HOST_CHAT_CONTACT_UNAVAILABLE", "Dedicated debug contact is unavailable")
+	}
+	return actor, peer, nil
 }
 
 func (a *App) provisionHostChatDebugAccount(ctx context.Context, customerID string) (*hostChatAccount, error) {
@@ -153,7 +171,7 @@ func (a *App) provisionHostChatDebugAccount(ctx context.Context, customerID stri
 	if err != nil {
 		return nil, err
 	}
-	if err := a.debugHostPair(ctx, session, coordinator, plan.ContactID); err != nil {
+	if err := a.ensureHostPair(ctx, session, coordinator, plan.ContactID); err != nil {
 		return nil, fail(503, "HOST_CHAT_CONTACT_UNAVAILABLE", "Dedicated debug contact is unavailable")
 	}
 	return &hostChatAccount{
@@ -244,7 +262,7 @@ func (a *App) debugHostSession(ctx context.Context, account hostChatDebugAccount
 	return session, nil
 }
 
-func (a *App) debugHostPair(ctx context.Context, customer, coordinator authResult, requestID string) error {
+func (a *App) ensureHostPair(ctx context.Context, customer, coordinator authResult, requestID string) error {
 	var contacts struct {
 		Items []User `json:"items"`
 	}

@@ -1,3 +1,3 @@
 import "./JobsIMHostChat.js";
 
-export const { mount, mountPanel } = globalThis.JobsIMChatRoom;
+export const { mount, mountPanel, createSupportIcon } = globalThis.JobsIMChatRoom;

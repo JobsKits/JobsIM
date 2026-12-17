@@ -352,8 +352,13 @@ final class IMConversationCell: UITableViewCell {
         } else {
             badge.show(text: item["unreadCount"].text)
         }
-        meta.byText(
-            item["updatedAt"].text.count >= 16 ? String(item["updatedAt"].text.dropFirst(11).prefix(5)) : "")
+        if case .string(let createdAt) = item["groupPreviewTime"] {
+            meta.byTextAlignment(.right)
+                .byText(IMMessageCell.messageTimestamp(createdAt))
+        } else {
+            meta.byTextAlignment(.natural)
+                .byText(item["updatedAt"].text.count >= 16 ? String(item["updatedAt"].text.dropFirst(11).prefix(5)) : "")
+        }
         let pinLabel = isPinned ? IMStrings.text("pinnedConversation") : ""
         let unreadLabel = usesMessageLayout && !badge.isHidden ? badge.accessibilityLabel ?? "" : ""
         accessibilityLabel = [title, summary.text ?? "", meta.text ?? "", pinLabel, unreadLabel]

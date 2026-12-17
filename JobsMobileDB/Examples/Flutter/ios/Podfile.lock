@@ -1,0 +1,22 @@
+PODS:
+  - Flutter (1.0.0)
+  - jobs_mobile_db (0.1.0-dev):
+    - Flutter
+
+DEPENDENCIES:
+  - Flutter (from `Flutter`)
+  - jobs_mobile_db (from `.symlinks/plugins/jobs_mobile_db/ios`)
+
+EXTERNAL SOURCES:
+  Flutter:
+    :path: Flutter
+  jobs_mobile_db:
+    :path: ".symlinks/plugins/jobs_mobile_db/ios"
+
+SPEC CHECKSUMS:
+  Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
+  jobs_mobile_db: a829996fabd71e4cecb92d729b80f7200e9d085e
+
+PODFILE CHECKSUM: 3ba3a73b1b12adcf321a227a745625fe0888cc82
+
+COCOAPODS: 1.17.0

@@ -674,6 +674,13 @@
 "composerPhotos" = "사진 보관함";
 "composerCamera" = "촬영";
 "composerVideoCall" = "영상 통화";
+"composerAudioCall" = "음성 통화";
+"callPlaced" = "발신";
+"callCancelled" = "취소됨";
+"callDeclined" = "거절됨";
+"callUnanswered" = "응답 없음";
+"callInterrupted" = "통화 끊김";
+"callDuration" = "통화 시간";
 "composerLocation" = "위치";
 "composerTransfer" = "송금";
 "composerContactCard" = "연락처 카드";

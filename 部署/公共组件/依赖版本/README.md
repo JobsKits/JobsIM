@@ -22,6 +22,8 @@
 
 MacOS 和 Linux 入口使用 [工具版本表渲染器](./tool-table.sh)。路径列最多 32 个显示格，较长路径以完整目录为单位省略，超长文件名单独显示省略号，完整路径另列在表格下方。交互菜单的 `fzf` 仍由版本解析器核验，工具版本表省略该行。
 
+[**MacOS**](https://www.apple.com/macos/) 成对入口将解析结果交给[工具缓存](./tool-cache-macos.sh)和 [**Go** 专用缓存](./go-cache-macos.sh)。前者用官方安装包摘要核对本机归档，按版本和架构加锁，复查已安装的程序后再决定是否下载。完整安装目录和校验文件一起发布。详见[复用条件](../../MacOS/README.md#tool-cache)和[隔离测试](../../../测试/部署/MacOS/反部署安全.mjs/README.md)。
+
 ## 一、<span id="version-cli">构建与调用</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 在本目录使用已准备的 Go 构建到本轮独占临时目录，调用方须传入目标系统与架构，不根据解析器自身的运行架构代猜：

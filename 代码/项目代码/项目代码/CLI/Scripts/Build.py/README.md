@@ -8,6 +8,8 @@
 
 从脚本实际位置定位CLI，Go主程序固定`CGO_ENABLED=0`及锁定依赖。显式`--output`保存产物，不初始化数据库、不启动服务、不修改系统信任。macOS另用系统Swift编译[自有助手](../../原生助手/Keychain/README.md)，签名后生成单项SHA256SUMS；Win／Linux只构建当前平台接口，跨平台编译不等于目标系统凭据验证。
 
+构建沿用已指定的 `GOPROXY`。默认配置下，仅中国大陆出口会探测 `goproxy.cn`，选中时可回退到 [**Go 官方代理**](https://proxy.golang.org/) 和模块上游。境外或地区未知时仅使用官方代理和上游。
+
 ```text
 JOBS_IM_FRONTEND_BUILD_RECEIPT="/部署终端打印的路径/frontend-build.json" \
 python3 Build.py --go <已核验Go> --output <外置发行目录> --sign-identity <已有授权身份> --application-id <实际获权应用标识>

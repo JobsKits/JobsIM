@@ -1,0 +1,9 @@
+{
+  "name": "jobs_mobile_db",
+  "version": "0.1.0-dev",
+  "description": "JobsMobileDB native storage and offline queue example",
+  "main": "Index.ets",
+  "dependencies": {
+    "libjmdb_demo.so": "file:./src/main/cpp/types/libjmdb_demo"
+  }
+}

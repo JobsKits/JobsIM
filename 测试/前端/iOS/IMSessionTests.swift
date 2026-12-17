@@ -197,6 +197,48 @@ final class IMSessionTests: XCTestCase {
         XCTAssertTrue(badge.isHidden)
     }
 
+    func testCallBubblesPreserveDirectionOutcomeAndReuse() throws {
+        let id = "jobsim-call:" + UUID().uuidString.lowercased()
+        let item = IMJSON.object(["type": .string("text"),
+                                  "clientMsgId": .string(id),
+                                  "text": .string("[视频通话] 通话时长 01:03")])
+        let voice = item.setting("text",
+                                 .string("[语音通话] 已拒绝"))
+        let cell = IMMessageCell(style: .default,
+                                 reuseIdentifier: nil)
+        func labels(_ view: UIView) -> [UILabel] {
+            return view.subviews.compactMap { $0 as? UILabel } + view.subviews.flatMap(labels)
+        }
+        func bubble(_ key: String) throws -> NSAttributedString {
+            let value = IMStrings.text(key)
+            return try XCTUnwrap(labels(cell).compactMap { $0.attributedText }.first { $0.string.contains(value) })
+        }
+        let message = try XCTUnwrap(IMCallMessage(item))
+        XCTAssertTrue(message.video)
+        XCTAssertTrue(message.preview.contains(IMStrings.text("composerVideoCall")))
+        XCTAssertTrue(message.preview.hasSuffix("01:03"))
+        cell.configure(item,
+                       own: true)
+        let outgoing = try bubble("callDuration")
+        XCTAssertTrue(outgoing.string.hasSuffix("\u{FFFC}"))
+        cell.prepareForReuse()
+        cell.configure(voice,
+                       own: false)
+        let incoming = try bubble("callDeclined")
+        XCTAssertTrue(incoming.string.hasPrefix("\u{FFFC}"))
+        XCTAssertFalse(try XCTUnwrap(IMCallMessage(voice)).video)
+        let plain = item.setting("clientMsgId",
+                                 .string(UUID().uuidString))
+        XCTAssertNil(IMCallMessage(plain))
+        XCTAssertNil(IMCallMessage(item.setting("deleted",
+                                                .bool(true))))
+        XCTAssertNil(IMCallMessage(item.setting("contentUnavailable",
+                                                .bool(true))))
+        cell.configure(plain,
+                       own: false)
+        XCTAssertTrue(labels(cell).contains { $0.attributedText?.string == plain["text"].text })
+    }
+
     func testChatMediaBubbleKeepsControlsAndPlainFileName() {
         func views(_ view: UIView) -> [UIView] {
             return view.isHidden ? [] : [view] + view.subviews.flatMap(views)

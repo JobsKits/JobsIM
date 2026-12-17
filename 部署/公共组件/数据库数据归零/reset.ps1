@@ -65,6 +65,8 @@ function Read-DatabaseResetChoice([switch]$AllowBack) {
     }
     Write-Host "实例：$State"
     Write-Host '清除账号、会话、消息及其他业务表数据，调试服务将停止。'
+    Write-Host '同时清除当前用户默认目录中本实例的 CLI 本地 SQLite，包括登录记录和未发送的数据。请先退出 CLI。'
+    Write-Host 'PostgreSQL 备份不包含 CLI 本地数据，归零后无法从该备份恢复。'
     Write-Host '保留数据库结构、部署标识、配置、恢复日志、应用文件、既有备份和恢复密钥。旧 JetStream 将隔离保存。'
     $chooseDirectory = $false
     while ($true) {
@@ -149,7 +151,43 @@ function Invoke-BusinessDatabaseReset([string]$Role, [string]$Deployment, [int]$
         $environment.Clear()
     }
 }
-
+# 只在当前用户有 CLI 目录时复用已安装的原生 Go，由 CLI 核对归属和占用。
+function Invoke-LocalCliReset([ValidateSet('check','apply')][string]$Phase, [string]$Deployment) {
+    if (![IO.Path]::IsPathFullyQualified($env:APPDATA)) { throw '无法确认当前用户的 APPDATA 目录。' }
+    $cliRoot = Join-Path $env:APPDATA 'JobsIM/CLI'
+    Assert-PlainPath $cliRoot
+    if (!(Test-Path -LiteralPath $cliRoot)) {
+        Write-Host '本机没有默认 CLI 数据目录。'
+        return
+    }
+    if (!(Test-Path -LiteralPath $cliRoot -PathType Container)) { throw 'CLI 数据目录类型异常。' }
+    $script:ToolArch = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
+        'X64' { 'amd64' }
+        'Arm64' { 'arm64' }
+        default { throw '未支持本机原生架构。' }
+    }
+    $goPath = Find-InstalledHostChatTool 'go' $env:JOBS_IM_GO
+    $module = Join-Path $Repo '代码/项目代码/项目代码/CLI'
+    $environment = @{
+        GOWORK = 'off'
+        GOTOOLCHAIN = 'local'
+        GOPROXY = 'off'
+        GONOPROXY = 'none'
+        GOENV = 'off'
+        GOFLAGS = ''
+        GOOS = 'windows'
+        GOARCH = $script:ToolArch
+    }
+    try {
+        $result = Invoke-Tool $goPath @(
+            '-C', $module, 'run', '-buildvcs=false', '-mod=readonly', './cmd/jobsim-reset',
+            '--phase', $Phase, '--state', $State, '--deployment', $Deployment
+        ) $environment -CaptureUtf8
+        if ($result) { Write-Host $result.Trim() }
+    } catch {
+        throw ('请关闭本实例的 CLI，检查本地数据归属和 Go 离线依赖后重试。' + $_.Exception.Message)
+    }
+}
 # 记录实际归零步骤的起止与耗时，保留原操作的返回值和失败。
 function Invoke-DatabaseResetStage([string]$Name, [scriptblock]$Operation) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -200,6 +238,7 @@ function Reset-BusinessDatabases([switch]$AllowBack) {
         if ([IO.File]::ReadAllText($pending) -cne $instance.deployment) { throw '归零断点归属不明，请核对原实例。' }
         Write-Host '继续上次尚未全部完成的数据库归零。'
     }
+    Invoke-DatabaseResetStage '预检本机 CLI SQLite' { Invoke-LocalCliReset check $instance.deployment }
     try {
         Invoke-DatabaseResetStage '启动 PostgreSQL 以核验业务库' { Start-ManagedPg }
         for ($index = 0; $index -lt $rolesToClear.Count; $index++) {
@@ -248,6 +287,10 @@ function Reset-BusinessDatabases([switch]$AllowBack) {
             } catch {
                 throw '业务域已清理，但旧 JetStream 未隔离。正常启动已暂停，可重新运行本入口。'
             }
+        }
+        Invoke-DatabaseResetStage '清理本机 CLI SQLite' {
+            try { Invoke-LocalCliReset apply $instance.deployment }
+            catch { throw ('业务域已清理，但 CLI 本地数据归零未完成。已保留断点，请重新运行「数据库数据归零」。' + $_.Exception.Message) }
         }
     } finally {
         Invoke-DatabaseResetStage '停止归零用 PostgreSQL' { Stop-ManagedPg }

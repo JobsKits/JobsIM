@@ -674,6 +674,13 @@
 "composerPhotos" = "Photo Library";
 "composerCamera" = "Camera";
 "composerVideoCall" = "Video call";
+"composerAudioCall" = "Voice call";
+"callPlaced" = "Call placed";
+"callCancelled" = "Cancelled";
+"callDeclined" = "Declined";
+"callUnanswered" = "No answer";
+"callInterrupted" = "Call interrupted";
+"callDuration" = "Duration";
 "composerLocation" = "Location";
 "composerTransfer" = "Transfer";
 "composerContactCard" = "Contact card";

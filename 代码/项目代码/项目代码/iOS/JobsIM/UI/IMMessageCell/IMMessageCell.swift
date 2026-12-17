@@ -40,6 +40,7 @@ final class IMMessageCell: UITableViewCell,
     private var timestamp = ""
     private var statusDetail = ""
     private var bodyText = ""
+    private var callMessage: IMCallMessage?
     private var displayedReceipt = ""
     private var displayedCard: IMContactCard?
     private var dayVisible = false
@@ -486,6 +487,7 @@ final class IMMessageCell: UITableViewCell,
         voiceDurationHint = nil
         renderedVoicePlaying = nil
         bodyText = ""
+        callMessage = nil
         timestamp = ""
         statusDetail = ""
         displayedReceipt = ""
@@ -612,18 +614,26 @@ final class IMMessageCell: UITableViewCell,
                                          sender: sender)
         configureContactCard(card,
                              own: own)
-        bodyText = text
-        bodyAccessibility.accessibilityIdentifier = bundle ? "chat.forwardBundle" : nil
+        callMessage = IMCallMessage(item)
+        bodyText = callMessage?.detail ?? text
+        bodyAccessibility.accessibilityIdentifier = callMessage != nil ? "chat.callMessage" : (bundle ? "chat.forwardBundle" : nil)
         body.byHidden(voice || card != nil || (text.isEmpty && mediaAttachment != nil))
         bubble.byBackgroundColor(own ? IMUI.greenFill : IMUI.incomingMessageFill)
         let status = item["status"].text
-        let translated =
-            status == "frozen"
-            ? IMStrings.text("sendAdmissionPaused")
-            : status == "queued" && !canRetry
-                ? IMStrings.text("unknown")
-                : status == "rejected" ? IMStrings.text("messageRejected",
-                                                        fallback: "Message rejected") : ""
+        let translated: String
+        switch status {
+        case "frozen":
+            translated = IMStrings.text("sendAdmissionPaused")
+        case "queued" where !canRetry:
+            translated = IMStrings.text("unknown")
+        case "acceptedPendingSync":
+            translated = IMStrings.text("accepted")
+        case "rejected":
+            translated = IMStrings.text("messageRejected",
+                                        fallback: "Message rejected")
+        default:
+            translated = ""
+        }
         let reactions = item["reactions"].list.map {
             $0.firstText("emoji")
         }.joined(separator: " ")
@@ -944,6 +954,27 @@ final class IMMessageCell: UITableViewCell,
         let needsSpacing = text.last?.isWhitespace == false && footer.length > 0
         let content = NSMutableAttributedString(string: text + (needsSpacing ? "\u{00A0}\u{00A0}" : ""),
                                                 attributes: [.font: font, .foregroundColor: color])
+        if let callMessage,
+           let image = UIImage(systemName: callMessage.video ? "video" : "phone",
+                               withConfiguration: UIImage.SymbolConfiguration(font: font)) {
+            let glyph = NSTextAttachment()
+            glyph.image = image.withTintColor(color,
+                                              renderingMode: .alwaysOriginal)
+            let icon = NSAttributedString(attachment: glyph)
+            let space = NSAttributedString(string: "\u{00A0}",
+                                           attributes: [.font: font])
+            if own {
+                content.insert(space,
+                               at: text.utf16.count)
+                content.insert(icon,
+                               at: text.utf16.count + 1)
+            } else {
+                content.insert(space,
+                               at: 0)
+                content.insert(icon,
+                               at: 0)
+            }
+        }
         content.append(footer)
         return content
     }
@@ -1013,7 +1044,7 @@ final class IMMessageCell: UITableViewCell,
                                                      style: .body,
                                                      color: foreground,
                                                      footer: footer))
-            bodyAccessibility.accessibilityLabel = bodyText
+            bodyAccessibility.accessibilityLabel = callMessage?.preview ?? bodyText
             metadataAccessibility.accessibilityLabel = spoken
             var elements = [UIAccessibilityElement]()
             if !bodyText.isEmpty { elements.append(bodyAccessibility) }

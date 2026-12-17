@@ -66,8 +66,12 @@ func (a *App) changeOwnUsername(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var current string
-	if err = tx.QueryRow(r.Context(), `SELECT username FROM auth.users WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='none' AND pending_operation_id IS NULL FOR UPDATE`, u.ID).Scan(&current); err != nil {
+	var hostTeacher bool
+	if err = tx.QueryRow(r.Context(), `SELECT username,host_teacher_id IS NOT NULL FROM auth.users WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='none' AND pending_operation_id IS NULL FOR UPDATE`, u.ID).Scan(&current, &hostTeacher); err != nil {
 		return fail(409, "USERNAME_CONTEXT_CHANGED", "Original active account is unavailable")
+	}
+	if hostTeacher && current != q.Username {
+		return fail(403, "HOST_TEACHER_USERNAME_BOUND", "Host-managed username is bound to the teacher account")
 	}
 	// A concurrent exact retry must read its original result before checking the old expectation.
 	err = tx.QueryRow(r.Context(), `SELECT request_digest FROM auth.username_operations WHERE user_id=$1 AND request_id=$2`, u.ID, q.RequestID).Scan(&prior)

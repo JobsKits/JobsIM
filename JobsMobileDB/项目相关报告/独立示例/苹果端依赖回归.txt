@@ -1,0 +1,9 @@
+PASS reject a regenerated Package.swift
+PASS reject a second package product
+PASS reject a commented dependency
+PASS reject duplicated dependencies
+PASS reject a missing test spec
+PASS reject a stale lockfile
+PASS detect a modified host copy
+PASS reject a template lookup in JobsIM
+PASS 0.1.0-dev 142 package files, examples, JobsIM

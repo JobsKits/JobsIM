@@ -28,7 +28,13 @@ async function checkContent(page) {
   ]) assert.equal(await page.locator(selector).count(), count, selector);
   assert.equal(compact(await page.locator(".database-list").textContent()), compact(source(".database-list").text()));
   assert.equal(await page.locator(".hero-entries").isVisible(), false);
-  await page.locator("[data-website-contact]").click();
+  const contact = page.locator("[data-website-contact]");
+  const icon = contact.locator("svg[data-jobsim-support]");
+  assert.equal(await icon.getAttribute("aria-hidden"), "true");
+  assert.equal(await icon.locator("circle").getAttribute("fill"), "#407FE2");
+  assert.equal(await icon.locator("rect").count(), 3);
+  assert.ok((await icon.boundingBox()).width >= 44);
+  await contact.click();
   await page.locator(".website-contact-notice").waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".website-contact-dialog").waitFor({ state: "hidden" });

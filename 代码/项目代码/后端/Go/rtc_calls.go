@@ -5,6 +5,7 @@
 package jobsim
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"net/http"
@@ -31,6 +32,9 @@ type rtcBook struct {
 }
 
 type rtcCall struct {
+	publishing   chan struct{}
+	connectedAt  time.Time
+	outcome      string
 	ID           string
 	Conversation string
 	Caller       string
@@ -40,6 +44,7 @@ type rtcCall struct {
 	Epoch        string
 	CallerGrant  string
 	CalleeGrant  string
+	Mode         string
 	State        string
 	Offer        string
 	Answer       string
@@ -58,6 +63,7 @@ type rtcCallView struct {
 	CallerID       string `json:"callerId"`
 	CalleeID       string `json:"calleeId"`
 	Direction      string `json:"direction"`
+	Mode           string `json:"mode"`
 	State          string `json:"state"`
 	Offer          string `json:"offer,omitempty"`
 	Answer         string `json:"answer,omitempty"`
@@ -72,6 +78,7 @@ func (call rtcCall) isActive() bool {
 }
 
 func (call *rtcCall) end(state string, now time.Time) {
+	call.outcome = call.messageOutcome(state, now)
 	call.State = state
 	call.Offer = ""
 	call.Answer = ""
@@ -80,7 +87,7 @@ func (call *rtcCall) end(state string, now time.Time) {
 
 func (book *rtcBook) collect(now time.Time, epoch string) {
 	for id, call := range book.calls {
-		if call.Epoch != epoch || !call.RemoveAfter.IsZero() && !now.Before(call.RemoveAfter) {
+		if epoch != "" && call.Epoch != epoch || !call.RemoveAfter.IsZero() && !now.Before(call.RemoveAfter) {
 			delete(book.calls, id)
 			continue
 		}
@@ -109,7 +116,7 @@ func (call rtcCall) view(user User) rtcCallView {
 	direction := call.side(user)
 	view := rtcCallView{
 		ID: call.ID, ConversationID: call.Conversation, CallerID: call.Caller,
-		CalleeID: call.Callee, Direction: direction, State: call.State,
+		CalleeID: call.Callee, Direction: direction, Mode: call.Mode, State: call.State,
 	}
 	// ICE addresses become visible only to the device that explicitly accepted the call.
 	if direction == "incoming" && call.State == "accepted" {
@@ -121,8 +128,11 @@ func (call rtcCall) view(user User) rtcCallView {
 	return view
 }
 
-func validRTCSDP(value string) bool {
-	if len(value) > rtcSDPLimit || strings.IndexByte(value, 0) >= 0 {
+func validRTCSDP(mode, value string) bool {
+	if mode == "audio" {
+		return validHostVoiceSDP(value)
+	}
+	if mode != "video" || len(value) > rtcSDPLimit || strings.IndexByte(value, 0) >= 0 {
 		return false
 	}
 	return (strings.HasPrefix(value, "v=0\r\n") || strings.HasPrefix(value, "v=0\n")) &&
@@ -167,13 +177,17 @@ func (a *App) rtcInvite(w http.ResponseWriter, r *http.Request) error {
 	var q struct {
 		ID             string `json:"id"`
 		ConversationID string `json:"conversationId"`
+		Mode           string `json:"mode"`
 		Offer          string `json:"offer"`
 	}
 	if e = decode(r, &q); e != nil {
 		return e
 	}
-	if !validObjectID(q.ID) || q.ID != strings.ToLower(q.ID) ||
-		!validObjectID(q.ConversationID) || q.ConversationID != strings.ToLower(q.ConversationID) || !validRTCSDP(q.Offer) {
+	if q.Mode == "" {
+		q.Mode = "video"
+	}
+	if !isRTCMessageID(rtcMessagePrefix+q.ID) ||
+		!validObjectID(q.ConversationID) || q.ConversationID != strings.ToLower(q.ConversationID) || !validRTCSDP(q.Mode, q.Offer) {
 		return fail(400, "VIDEO_CALL_INVALID", "Invalid call identity or WebRTC media offer")
 	}
 	peer, callerGrant, e := a.rtcMember(r, u.ID, q.ConversationID)
@@ -188,7 +202,7 @@ func (a *App) rtcInvite(w http.ResponseWriter, r *http.Request) error {
 		return fail(403, "VIDEO_CALL_FORBIDDEN", "Current call permissions could not be verified")
 	}
 	offerDigest := sha256.Sum256([]byte(q.Offer))
-	call, status, e := a.rtcCalls.invite(q.ID, q.ConversationID, u, peer, callerGrant, calleeGrant, q.Offer, offerDigest)
+	call, status, e := a.rtcCalls.invite(r.Context(), q.ID, q.ConversationID, u, peer, callerGrant, calleeGrant, q.Mode, q.Offer, offerDigest, a.publishRTCMessage)
 	if e != nil {
 		return e
 	}
@@ -196,13 +210,50 @@ func (a *App) rtcInvite(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (book *rtcBook) invite(id, conversation string, u User, peer, callerGrant, calleeGrant, offer string, offerDigest [32]byte) (rtcCall, int, error) {
-	now := time.Now()
-	book.mu.Lock()
-	defer book.mu.Unlock()
-	book.collect(now, u.RestoreEpoch)
+// Reserve both participants before publishing. Waiters share the committed invitation
+// without exposing a ringing call or holding the whole book across a message RPC.
+func (book *rtcBook) invite(ctx context.Context, id, conversation string, u User, peer, callerGrant, calleeGrant, mode, offer string, offerDigest [32]byte, publish func(context.Context, rtcCall) error) (rtcCall, int, error) {
+	for {
+		book.mu.Lock()
+		now := time.Now()
+		book.collect(now, u.RestoreEpoch)
+		call, status, err := book.inviteLocked(id, conversation, u, peer, callerGrant, calleeGrant, mode, offer, offerDigest, now)
+		if err != nil || status != http.StatusCreated && call.publishing == nil {
+			book.mu.Unlock()
+			return call, status, err
+		}
+		if call.publishing != nil {
+			book.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return rtcCall{}, 0, ctx.Err()
+			case <-call.publishing:
+				continue
+			}
+		}
+		call.publishing = make(chan struct{})
+		book.calls[id] = call
+		book.mu.Unlock()
+		err = publish(ctx, call)
+		book.mu.Lock()
+		defer book.mu.Unlock()
+		close(call.publishing)
+		if book.calls[id].publishing != call.publishing {
+			return rtcCall{}, 0, fail(409, "VIDEO_CALL_STATE_CHANGED", "Call no longer current")
+		}
+		if err != nil {
+			delete(book.calls, id)
+			return rtcCall{}, 0, err
+		}
+		call.publishing = nil
+		book.calls[id] = call
+		return call, status, nil
+	}
+}
+
+func (book *rtcBook) inviteLocked(id, conversation string, u User, peer, callerGrant, calleeGrant, mode, offer string, offerDigest [32]byte, now time.Time) (rtcCall, int, error) {
 	if prior, exists := book.calls[id]; exists {
-		if prior.side(u) != "outgoing" || prior.Conversation != conversation || prior.OfferDigest != offerDigest {
+		if prior.side(u) != "outgoing" || prior.Conversation != conversation || prior.Mode != mode || prior.OfferDigest != offerDigest {
 			return rtcCall{}, 0, fail(409, "VIDEO_CALL_ID_CONFLICT", "The call request does not match the original")
 		}
 		if prior.CallerGrant != callerGrant || prior.CalleeGrant != calleeGrant {
@@ -224,7 +275,7 @@ func (book *rtcBook) invite(id, conversation string, u User, peer, callerGrant, 
 	call := rtcCall{
 		ID: id, Conversation: conversation, Caller: u.ID, Callee: peer,
 		CallerDevice: u.DeviceID, Epoch: u.RestoreEpoch, CallerGrant: callerGrant,
-		CalleeGrant: calleeGrant, State: "ringing", Offer: offer, OfferDigest: offerDigest,
+		CalleeGrant: calleeGrant, Mode: mode, State: "ringing", Offer: offer, OfferDigest: offerDigest,
 		CreatedAt: now, Deadline: now.Add(rtcRingDuration),
 	}
 	if book.calls == nil {
@@ -246,6 +297,10 @@ func (a *App) rtcAccess(w http.ResponseWriter, r *http.Request, operation string
 	call := book.calls[r.PathValue("id")]
 	if operation == "active" {
 		for _, existing := range book.calls {
+			// Older clients treat every invitation as permission to start a video call.
+			if existing.Mode == "audio" && r.URL.Query().Get("audio") != "1" {
+				continue
+			}
 			if existing.side(u) != "" && existing.isActive() {
 				call = existing
 				break
@@ -253,7 +308,7 @@ func (a *App) rtcAccess(w http.ResponseWriter, r *http.Request, operation string
 		}
 	}
 	book.mu.Unlock()
-	if call.ID == "" || call.side(u) == "" {
+	if call.ID == "" || call.publishing != nil || call.side(u) == "" {
 		if operation == "active" {
 			respond(w, 200, map[string]*rtcCallView{"call": nil})
 			return nil
@@ -287,7 +342,7 @@ func (a *App) rtcAccess(w http.ResponseWriter, r *http.Request, operation string
 		if e := decode(r, &q); e != nil {
 			return e
 		}
-		if !validRTCSDP(q.Answer) {
+		if !validRTCSDP(call.Mode, q.Answer) {
 			return fail(400, "VIDEO_CALL_INVALID", "Invalid WebRTC media answer")
 		}
 		answer = q.Answer
@@ -315,6 +370,7 @@ func (book *rtcBook) revoke(verified rtcCall) {
 	call := book.calls[verified.ID]
 	if call.CreatedAt == verified.CreatedAt && call.isActive() {
 		call.end("ended", time.Now())
+		call.outcome = rtcInterrupted
 		book.calls[call.ID] = call
 	}
 }
@@ -365,6 +421,7 @@ func (call *rtcCall) apply(operation, direction, device, answer string, now time
 			call.Offer = ""
 			call.Answer = answer
 			call.AnswerDigest = digest
+			call.connectedAt = now
 			call.State = "connected"
 			call.Deadline = now.Add(rtcMaximumDuration)
 			call.CallerSeen, call.CalleeSeen = now, now

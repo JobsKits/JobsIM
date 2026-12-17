@@ -638,7 +638,7 @@ jobsim_display_text() {
         urlActive = urlActive token
       }
     }
-    # 用可见字符位置映射原 SGR，URL 内已有样式也会重新覆为绿下划线。
+    # 按可见字符映射 SGR，下载出口链接用蓝下划线，其余链接用绿下划线。
     function urlRender(value, output, visible, rest, key, at, size, token, idx, offset, url, inURL) {
       value = urlClean(value, color)
       if (!color) return value
@@ -655,18 +655,31 @@ jobsim_display_text() {
       visible = visible rest; rest = visible; offset = 0
       while (match(rest, urlPattern)) {
         at = RSTART; size = RLENGTH; url = urlTrim(substr(rest, at, size))
-        urlStarts[offset + at] = 1; urlEnds[offset + at + length(url) - 1] = 1
+        urlStarts[offset + at] = (substr(visible, 1, offset + at - 1) ~ /下载出口 [^[:space:]]+ · $/ ? "[34;4m" : "[32;4m")
+        urlEnds[offset + at + length(url) - 1] = 1
         offset += at + length(url) - 1; rest = substr(visible, offset + 1)
+      }
+      for (key in exitStarts) delete exitStarts[key]
+      for (key in exitEnds) delete exitEnds[key]
+      rest = visible; offset = 0
+      while (match(rest, /(退出码|退出状态码|[Ee]xit [Cc]ode|命令返回)[[:space:]:=：为]*-?[0-9]+/)) {
+        at = RSTART; size = RLENGTH; token = substr(rest, at, size)
+        match(token, /-?[0-9]+$/); token = substr(token, RSTART)
+        offset += at + size - 1
+        exitStarts[offset - length(token) + 1] = (token + 0 == 0 ? "[1;32m" : "[1;31m")
+        exitEnds[offset] = 1; rest = substr(visible, offset + 1)
       }
       output = ""; inURL = 0
       for (idx = 1; idx <= length(visible) + 1; idx++) {
         if (idx in urlStyles) {
           token = urlStyles[idx]; output = output token; urlTrack(token)
-          if (inURL) output = output esc "[32;4m"
+          if (inURL) output = output esc inURL
         }
         if (idx > length(visible)) break
-        if (idx in urlStarts) { output = output esc "[32;4m"; inURL = 1 }
+        if (idx in urlStarts) { inURL = urlStarts[idx]; output = output esc inURL }
+        if (!inURL && idx in exitStarts) output = output esc exitStarts[idx]
         output = output substr(visible, idx, 1)
+        if (!inURL && idx in exitEnds) output = output esc "[0m" urlActive
         if (idx in urlEnds) { output = output esc "[0m" urlActive; inURL = 0 }
       }
       return output
@@ -697,33 +710,63 @@ deploy_notice() {
 }
 # 只在可用的交互终端原地刷新。后台只显示计时并转发阶段输出。
 deploy_interactive_output() {
-    [[ -t 1 && -t 2 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" &&
+    # 小数秒超时从 Bash 4 开始支持。
+    (( BASH_VERSINFO[0] >= 4 )) && [[ -t 0 && -t 1 && -t 2 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" &&
         "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] &&
         ! env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'
 }
+# 计时与下载共用转圈和清行逻辑，下载管道的标准输出只留给错误检测。
 render_deploy_stage() {
-    local started="$1" owner="$2" last_tick="$1" line pending="" read_result rendered=0
+    local started="$1" owner="$2" archive="${3:-}" total="${4:-}" frame=0 elapsed bytes
+    local line pending="" read_result rendered=0 progress="" detail="" width="" previous="${5:-}" snapshot
+    local -a turns=('|' '/' '-' '\')
+    trap 'width=""' WINCH
     trap - EXIT ERR
-    trap '[[ "$rendered" == 0 ]] || printf "\r\033[K"; exit 0' HUP INT TERM
+    trap '[[ "$rendered" == 0 ]] || printf "\r\033[K" >&2; exit 0' HUP INT TERM
     while kill -0 "$owner" 2>/dev/null; do
         line=""
-        if IFS= read -r -t 1 line; then
-            if (( rendered )); then printf '\r\033[K'; rendered=0; fi
-            printf '%s%s\n' "$pending" "$line"
+        if IFS= read -r -t 0.2 line; then
+            line="$pending$line"
             pending=""
+            if [[ "${STAGE_LABEL:-}" == '永久更新后端依赖' &&
+                  "$line" =~ ^后端依赖｜归档已缓存\ ([0-9]+/[0-9]+)，下载中\ ([0-9]+)\ 字节，已用\ [0-9]+\ 秒$ ]]; then
+                progress="已缓存 ${BASH_REMATCH[1]}，下载中 ${BASH_REMATCH[2]} 字节，"
+            else
+                if (( rendered )); then printf '\r\033[K' >&2; rendered=0; fi
+                printf '%s\n' "$line"
+                if [[ -n "$archive" ]]; then printf '%s\n' "$line" >&2; fi
+                progress=""
+                continue
+            fi
         else
             read_result=$?
             pending+="$line"
             (( read_result > 128 )) || break
         fi
-        if (( SECONDS > last_tick )); then
-            last_tick=$SECONDS
-            printf '\r\033[K已用 %d 秒' "$((last_tick-started))"
-            rendered=1
+        if [[ -z "$width" ]]; then
+            read -r _ width < <(stty size <&2 2>/dev/null) || width="${COLUMNS:-80}"
+            [[ "$width" =~ ^[1-9][0-9]{0,4}$ ]] || width=80
         fi
+        if [[ -n "$archive" ]]; then
+            # 工具下载会重新获取，不能把上轮残留的部分文件计入本次。
+            snapshot="$(stat -c '%s:%y' -- "$archive" 2>/dev/null)" || snapshot=""
+            bytes="${snapshot%%:*}"
+            if [[ "$snapshot" != "$previous" && "$bytes" =~ ^[0-9]{1,15}$ ]] && (( bytes <= total )); then
+                progress="下载 $((bytes*100/total))%，"
+            fi
+        fi
+        elapsed=$((SECONDS-started))
+        detail="${progress}已用 $elapsed 秒"
+        if (( 2 * ${#detail} + 2 >= width )); then detail="${elapsed}s"; fi
+        printf '\r\033[K%s %s' "$detail" "${turns[frame]}" >&2
+        frame=$(((frame+1)%4))
+        rendered=1
     done
-    if (( rendered )); then printf '\r\033[K'; fi
-    if [[ -n "$pending" ]]; then printf '%s\n' "$pending"; fi
+    if (( rendered )); then printf '\r\033[K' >&2; fi
+    if [[ -n "$pending" ]]; then
+        printf '%s\n' "$pending"
+        if [[ -n "$archive" ]]; then printf '%s\n' "$pending" >&2; fi
+    fi
 }
 # 构建保留前台进程和原退出码；输出经同一渲染器显示，避免覆盖日志行。
 run_deploy_stage() {
@@ -1013,7 +1056,6 @@ confirm_action() {
     print "实例：$STATE"
     print "HTTPS=${HTTPS_PORT}；业务 PostgreSQL=${MAIN_PORT}；独立日志 PostgreSQL=${JOURNAL_PORT}；内部角色=${ROLE_PORT}～$ROLE_LAST"
     print '只操作此收据匹配实例；不安装全局工具、不清理数据、不修改系统CA。备份会暂停本实例，完成后保持停止。'
-    [[ "$ACTION" != run ]] || terminal_notice
     if (( YES == 0 )); then
         [[ -t 0 ]] || { print -u2 '非交互执行须显式传--yes；check/plan不需确认。'; return 2; }
         local answer
@@ -1705,7 +1747,6 @@ run_instance() {
     fi
     start_parent_guardian; release_lock; stop_startup_guardian
     print_deployment_summary "$deployment" || return $?
-    terminal_notice
     if (( YES == 0 )) && [[ -t 0 && -t 1 ]]; then
         wait_to_open_deployed_pages || return $?
     fi
@@ -2269,6 +2310,106 @@ tool_healthy() {
         nats-server) "$2" --help 2>&1 | grep -F -- --config >/dev/null ;;
     esac
 }
+# 仅解析公网出口地区，不输出或保存 IP。
+jobs_download_region() {
+  local trace code=0
+  JOBS_ROUTE_REGION="${JOBS_DOWNLOAD_REGION:-}"
+  if [ -z "$JOBS_ROUTE_REGION" ]; then
+    trace="$(curl -q -fsS --proto '=https' --connect-timeout 2 --max-time 3 --max-filesize 4096 \
+      https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null)" || code=$?
+    [ "$code" -lt 128 ] || return "$code"
+    if [ "$code" -eq 0 ]; then
+      JOBS_ROUTE_REGION="$(printf '%s\n' "$trace" | LC_ALL=C awk '/^loc=/{n++; if ($0 ~ /^loc=[A-Z][A-Z]$/) c=substr($0,5)} END{if (n==1) print c}')"
+    fi
+  fi
+  case "$JOBS_ROUTE_REGION" in
+    CN|cn) JOBS_ROUTE_REGION=CN ;;
+    XX|T1|'') JOBS_ROUTE_REGION=unknown ;;
+    [A-Z][A-Z]|overseas|OVERSEAS) JOBS_ROUTE_REGION=overseas ;;
+    *) JOBS_ROUTE_REGION=unknown ;;
+  esac
+}
+jobs_download_route_notice() {
+  if [ -n "$2" ] && jobsim_display_color >&2; then
+    printf '下载出口 %s · \033[34;4m%s\033[0m\n' "$1" "$2" >&2
+  else
+    printf '下载出口 %s · %s\n' "$1" "${2:-未取得有效样本，沿用原配置}" >&2
+  fi
+}
+# 只查询公网出口地区。包索引做小流量传输探测，失败不重放安装命令。
+jobs_package_source() {
+  local official="$1" mirror="$2" probe="$3" region
+  local origin rate best=0 code
+  JOBS_PACKAGE_SOURCE=''
+  command -v curl >/dev/null 2>&1 || return 0
+  jobs_download_region || return $?
+  region="$JOBS_ROUTE_REGION"
+  case "$region" in CN) set -- "$mirror" "$official" ;; *) set -- "$official" ;; esac
+  for origin in "$@"; do
+    code=0
+    rate="$( { curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 2 --max-time 4 \
+      --max-filesize 1048576 --speed-limit 32768 --speed-time 3 \
+      --write-out '\n%{http_code} %{size_download} %{speed_download} %{time_starttransfer}\n' \
+      "$origin/$probe" 2>/dev/null || printf '\nFAILED %s\n' "$?"; } | LC_ALL=C awk '
+        /"name"[[:space:]]*:/ || /<a [^>]*href=.*(whl|tar\.gz)/ || /^v[0-9]+\.[0-9]+\.[0-9]+/ {valid=1}
+        END{if ($1=="FAILED") exit $2; if (valid && $1==200 && $2>0 && $3>0) print int(($2<16384 && $4<1) ? 65536 : $3)}')" || code=$?
+    [ "$code" -lt 128 ] || return "$code"
+    [ "$code" -eq 0 ] || continue
+    case "$rate" in ''|*[!0-9]*) continue ;; esac
+    if [ "$rate" -gt "$best" ]; then best="$rate"; JOBS_PACKAGE_SOURCE="$origin"; fi
+    if [ "$rate" -ge 32768 ]; then break; fi
+  done
+  jobs_download_route_notice "$region" "$JOBS_PACKAGE_SOURCE"
+}
+# 保留用户 GOENV、私有源、显式空值和离线配置，不改变校验数据库。
+jobs_go_source() {
+  local config proxy
+  [ -z "${GOPROXY+x}" ] || return 0
+  config="$(GOTOOLCHAIN=local "$1" env GOENV 2>/dev/null)" || return 0
+  if [ "$config" != off ] && [ -f "$config" ]; then
+    [ -r "$config" ] && ! grep -q '^GOPROXY=' "$config" || return 0
+  fi
+  proxy="$(GOTOOLCHAIN=local "$1" env GOPROXY 2>/dev/null)" || return 0
+  [ "$proxy" = 'https://proxy.golang.org,direct' ] || return 0
+  jobs_package_source https://proxy.golang.org https://goproxy.cn 'golang.org/x/text/@v/list' || return $?
+  case "$JOBS_PACKAGE_SOURCE" in
+    https://goproxy.cn) export GOPROXY='https://goproxy.cn|https://proxy.golang.org|direct' ;;
+    https://proxy.golang.org) export GOPROXY='https://proxy.golang.org|direct' ;;
+  esac
+}
+# 只为有官方 SHA256 锁的 Go / Node 归档切换传输源，校验仍由原流程执行。
+jobs_archive_source() {
+  local mirror
+  JOBS_ARCHIVE_URL="$1" JOBS_ARCHIVE_NEXT='' JOBS_ARCHIVE_SPEED=1024 JOBS_ARCHIVE_SECONDS=45
+  command -v curl >/dev/null 2>&1 || return 0
+  case "$1" in
+    https://go.dev/dl/go[0-9]*.tar.gz) mirror="https://mirrors.aliyun.com/golang/${1##*/}" ;;
+    https://nodejs.org/dist/v[0-9]*/node-v*.tar.*) mirror="https://npmmirror.com/mirrors/node/${1#https://nodejs.org/dist/}" ;;
+    *) return 0 ;;
+  esac
+  jobs_download_region || return $?
+  if [ "$JOBS_ROUTE_REGION" = CN ]; then
+    JOBS_ARCHIVE_URL="$mirror" JOBS_ARCHIVE_NEXT="$1"
+  else
+    case "$1" in
+      https://go.dev/dl/*) JOBS_ARCHIVE_NEXT="https://dl.google.com/go/${1##*/}" ;;
+      https://nodejs.org/dist/*) JOBS_ARCHIVE_NEXT="https://nodejs.org/download/release/${1#https://nodejs.org/dist/}" ;;
+    esac
+  fi
+  JOBS_ARCHIVE_SPEED=32768 JOBS_ARCHIVE_SECONDS=20
+  jobs_download_route_notice "$JOBS_ROUTE_REGION" "$JOBS_ARCHIVE_URL"
+}
+
+jobs_archive_fallback() {
+  [ -n "$JOBS_ARCHIVE_NEXT" ] || return 1
+  case "$1:${2:-}" in
+    5:*|6:*|7:*|16:*|18:*|28:*|33:*|35:*|52:*|55:*|56:*|92:*|22:403|22:404|22:408|22:429|22:5??|22:) ;;
+    *) return 1 ;;
+  esac
+  JOBS_ARCHIVE_URL="$JOBS_ARCHIVE_NEXT" JOBS_ARCHIVE_NEXT='' JOBS_ARCHIVE_SPEED=1024 JOBS_ARCHIVE_SECONDS=45
+  printf '下载过慢或不可用，切换到 %s，仍核对官方摘要。\n' "$JOBS_ARCHIVE_URL" >&2
+}
+
 install_tool_row() {
     local row="$1" single_attempt="${2:-0}" tool os arch version filename digest url kind target archive stage candidate count status bytes headers
     IFS=$'\t' read -r tool os arch version filename digest url kind <<< "$row"
@@ -2287,27 +2428,35 @@ install_tool_row() {
     mkdir -p "$TOOLS_ROOT/Downloads" "$TOOLS_ROOT/$tool" || return $?
     archive="$TOOLS_ROOT/Downloads/$digest-$filename"
     if [[ ! -f "$archive" || "$(sha256sum "$archive" | cut -d' ' -f1)" != "$digest" ]]; then
-        headers="$(curl --fail --silent --show-error --head --location --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 "$url")" || return $?
-        bytes="$(printf '%s\n' "$headers" | tr -d '\r' | awk 'tolower($1)~/^http\//{n=""}tolower($1)=="content-length:"{n=$2}END{print n}')"
-        [[ "$bytes" =~ ^[1-9][0-9]{0,14}$ ]] || { print -u2 '官方资产未提供可核对字节数，无法预留下载空间；保留现有工具。'; return 2; }
-        deploy_notice '0;34' "来源｜$tool ${version}｜$url → $archive"
-        local delay=1 transfer_error transfer_columns=80
-        local -a transfer_display=(--silent)
-        if [[ -t 0 && -t 2 && "${TERM:-dumb}" != dumb ]]; then
-            transfer_display=(--progress-bar)
-            # curl 的标准错误经过 tee，显式传入实际终端宽度。
-            read -r _ transfer_columns < <(stty size 2>/dev/null) || transfer_columns=80
-        fi
+        local delay=1
+        jobs_archive_source "$url" || return $?
+        url="$JOBS_ARCHIVE_URL"
         while :; do
+            headers="$(curl -q --proto-redir '=https' --fail --silent --show-error --head --location --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 "$url")" || {
+                status=$?
+                if jobs_archive_fallback "$status"; then url="$JOBS_ARCHIVE_URL"; continue; fi
+                return "$status"
+            }
+            bytes="$(printf '%s\n' "$headers" | tr -d '\r' | awk 'tolower($1)~/^http\//{n=""}tolower($1)=="content-length:"{n=$2}END{print n}')"
+            if [[ ! "$bytes" =~ ^[1-9][0-9]{0,14}$ ]] && jobs_archive_fallback 18; then url="$JOBS_ARCHIVE_URL"; continue; fi
+            [[ "$bytes" =~ ^[1-9][0-9]{0,14}$ ]] || { print -u2 '官方资产未提供可核对字节数，无法预留下载空间；保留现有工具。'; return 2; }
+            deploy_notice '0;34' "来源｜$tool ${version}｜$url → $archive"
+            local transfer_error previous
+            local -a transfer_display=(tee -a /dev/stderr)
             disk_budget_bytes "$TOOLS_ROOT/Downloads" "$bytes" || return $?
+            if deploy_interactive_output; then
+                previous="$(stat -c '%s:%y' -- "$archive.part" 2>/dev/null)" || previous=""
+                transfer_display=(render_deploy_stage "$SECONDS" "$$" "$archive.part" "$bytes" "$previous")
+            fi
             status=0
             transfer_error="$(
-                LC_ALL=C COLUMNS="$transfer_columns" curl --fail --location --proto '=https' --tlsv1.2 \
-                    --connect-timeout 10 --speed-limit 1024 --speed-time 45 --max-filesize "$bytes" \
-                    "${transfer_display[@]}" --show-error --output "$archive.part" "$url" 2>&1 | tee -a /dev/stderr
+                LC_ALL=C curl -q --proto-redir '=https' --fail --location --proto '=https' --tlsv1.2 \
+                    --connect-timeout 10 --speed-limit "$JOBS_ARCHIVE_SPEED" --speed-time "$JOBS_ARCHIVE_SECONDS" --max-filesize "$bytes" \
+                    --silent --show-error --output "$archive.part" "$url" 2>&1 | "${transfer_display[@]}"
                 exit "${PIPESTATUS[0]}"
             )" || status=$?
             if (( status == 0 )); then break; fi
+            if jobs_archive_fallback "$status"; then url="$JOBS_ARCHIVE_URL"; continue; fi
             (( ! single_attempt )) || return "$status"
             disk_budget_bytes "$TOOLS_ROOT/Downloads" 0 || return $?
             if (( status == 23 )) || grep -Eiq 'failure writing output|failed writing (body|received data)|no space left|disk quota exceeded' <<< "$transfer_error"; then
@@ -2568,8 +2717,10 @@ prepare_current_tools() {
     if [[ -x "$go" ]]; then initial_go="$(tool_version go "$go" || true)"; fi
     if ! tool_healthy go "$go"; then bootstrap_tool go || return $?; go="$TOOL_RESULT"; fi
     GO_TOOL="$go"
+    jobs_go_source "$GO_TOOL" || return $?
     SESSIONS="$STATE/Sessions"; mkdir -p "$SESSIONS"; record_resource Sessions
     RUN_DIR="$(mktemp -d "$SESSIONS/run-XXXXXX")"; LOG_FILE="$RUN_DIR/operation.log"; : > "$LOG_FILE"
+    terminal_notice
     GOROOT= GOWORK=off GOTOOLCHAIN=local run_deploy_stage '编译工具版本解析器' "$REPO/部署/公共组件/依赖版本" "$go" build -buildvcs=false -mod=readonly -o "$RUN_DIR/versions" . || return $?
     VERSION_TOOL="$RUN_DIR/versions"
     for tool in go fzf node nats-server postgres; do
@@ -3269,23 +3420,88 @@ wait_to_open_deployed_pages() {
         jobs_prompt_print '请输入空行（直接回车）继续：'
     done
 }
-# CLI 使用验真后的当前实例地址，局域网连接显式信任本实例 CA。
-open_deployed_cli() {
-    local cli="$RUN_DIR/jobsim-cli" source="$REPO/代码/项目代码/项目代码/CLI"
-    local -a parameters=(--server "$PUBLIC_URL")
-    [[ -f "$source/go.mod" && -f "$source/cmd/jobsim/main.go" ]] || {
-        deploy_notice '1;33' '当前工作树缺少 CLI 用户端源码。'
-        return 0
+# 独立终端只接手本轮地址、公开 CA 和构建工具，不加载部署清理钩子。
+run_deployed_cli_window() {
+    local owner="$1" original_tty="$2" RUN_DIR="$3" source="$4" go="$5" LOG_FILE=/dev/null
+    local cli="$RUN_DIR/jobsim-cli" candidate="$0.new" result=0 STAGE_TIMER_PID='' STAGE_FIFO_DIR=''
+    shift 5
+    umask 077
+    [[ -t 0 && -t 1 && -t 2 && ! /dev/stdin -ef "$original_tty" ]] || {
+        printf '%s\n' '请在另一个交互终端运行。' >&2
+        return 1
     }
-    if [[ ! -x "$cli" ]]; then
+    # 删除一次性入口即为接手回执。自动开窗慢于手动接手时也只允许一个窗口登录。
+    [[ "$0" == "$RUN_DIR"/cli-* && "$0" == "${BASH_SOURCE[0]}" ]] && rm -- "$0" || return 1
+    trap 'rm -f -- "$0.new"' EXIT
+    if ! kill -0 "$owner" 2>/dev/null; then
+        deploy_notice '1;33' '本轮部署已结束，请从当前部署的运行菜单重新打开。'
+        result=1
+    elif [[ ! -x "$cli" && ( ! -f "$source/go.mod" || ! -f "$source/cmd/jobsim/main.go" ) ]]; then
+        deploy_notice '1;33' '当前工作树缺少 CLI 用户端源码，请检查项目目录。'
+        result=1
+    elif [[ ! -x "$cli" ]]; then
+        # 两个窗口同时首次打开时各自编译，完成后才发布可执行文件。
         GOROOT= GOWORK=off GOTOOLCHAIN=local run_deploy_stage '编译 CLI 用户端' "$source" \
-            "$GO_TOOL" build -buildvcs=false -mod=readonly -o "$cli.new" ./cmd/jobsim || return $?
-        mv -- "$cli.new" "$cli" || return $?
+            "$go" build -buildvcs=false -mod=readonly -o "$candidate" ./cmd/jobsim &&
+            mv -- "$candidate" "$cli" || result=$?
     fi
+    if (( result == 0 )); then "$cli" "$@" interactive || result=$?; fi
+    if (( result )); then
+        jobs_prompt_print 'CLI 未完成。按回车关闭此窗口：'
+        IFS= read -r _ || true
+    fi
+    return "$result"
+}
+# 仅向一台桌面终端转交私有启动文件。启动器的输出和输入都与部署窗口隔离。
+open_deployed_cli() {
+    local source="$REPO/代码/项目代码/项目代码/CLI" entry original_tty attempt fzf_path
+    local -a parameters=(--server "$PUBLIC_URL") terminal=()
     if [[ "$DEPLOY_MODE" == local && "$LOCAL_ACCESS" != quick ]]; then
         parameters+=(--ca "$STATE/TLS/ca.crt")
     fi
-    if [[ -t 0 && -t 1 ]]; then "$cli" "${parameters[@]}" login; fi
+    if [[ -n "${FZF_BIN:-}" && -f "$FZF_BIN" && -x "$FZF_BIN" ]] && fzf_path="$(realpath -- "$FZF_BIN")"; then
+        parameters+=(--fzf "$fzf_path")
+    fi
+    if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" && -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ]]; then
+        if command -v gnome-terminal >/dev/null; then terminal=(gnome-terminal --window --)
+        elif command -v konsole >/dev/null; then terminal=(konsole --separate -e)
+        elif command -v xfce4-terminal >/dev/null; then terminal=(xfce4-terminal --disable-server --execute)
+        elif command -v x-terminal-emulator >/dev/null; then terminal=(x-terminal-emulator -e)
+        elif command -v xterm >/dev/null; then terminal=(xterm -e)
+        fi
+    fi
+    original_tty="$(tty)" || original_tty=''
+    entry="$(mktemp "$RUN_DIR/cli-XXXXXXXX" 2>/dev/null)" || {
+        deploy_notice '1;33' '无法创建 CLI 启动文件，请检查本轮目录权限和可用空间。'
+        return 1
+    }
+    (
+        export LC_ALL=C
+        declare -f jobs_prompt_print jobsim_display_color jobsim_display_text deploy_notice \
+            deploy_interactive_output render_deploy_stage run_deploy_stage stop_stage_timer \
+            finish_deploy_stage run_deployed_cli_window &&
+        printf '%q ' run_deployed_cli_window "$$" "$original_tty" "$RUN_DIR" "$source" "$GO_TOOL" "${parameters[@]}" &&
+        printf '\n'
+    ) 2>/dev/null > "$entry" || {
+        rm -f -- "$entry"
+        deploy_notice '1;33' '无法写入 CLI 启动文件，请检查本轮目录权限和可用空间。'
+        return 1
+    }
+    if (( ${#terminal[@]} )); then
+        (
+            trap - EXIT ERR INT TERM HUP
+            unset "${!JOBS_IM_@}"
+            exec "${terminal[@]}" /bin/bash "$entry"
+        ) </dev/null >/dev/null 2>&1 &
+        # 启动器可能在窗口创建之前退出，等启动文件被接手即可返回菜单。
+        for (( attempt=0; attempt<30; attempt++ )); do
+            sleep 0.1
+            [[ -e "$entry" ]] || return 0
+        done
+    fi
+    local LC_ALL=C
+    printf 'CLI 未自动打开。请以同一用户另开本机终端或 SSH 会话运行 /bin/bash %q\n' "$entry" >&2
+    return 1
 }
 # 只传已生成的公开联调资料，多个设备时交由操作者选择连接对象。
 resend_mobile_debug_files() {
@@ -3423,6 +3639,10 @@ browser_menu_loop() {
         mv -- "$RUN_DIR/menu-request.new" "$RUN_DIR/menu-request"
         [[ "$key" != stop ]] || return 0
         while [[ -e "$RUN_DIR/menu-request" ]]; do sleep 0.1; done
+        if [[ "$key" == cli && -f "$RUN_DIR/cli-paused" ]]; then
+            rm -- "$RUN_DIR/cli-paused"
+            paused=1
+        fi
         if [[ "$key" == admin-qr || "$key" == diagnose || "$key" == mobile ]]; then paused=1; fi
     done
 }
@@ -3447,7 +3667,7 @@ monitor_instance() {
                 open) open_im_web_entry / ;;
                 admin) open_im_web_entry /admin/ ;;
                 website) open_im_web_entry /website/ ;;
-                cli) open_deployed_cli || deploy_notice '1;33' 'CLI 用户端未完成启动，详见终端输出。' ;;
+                cli) open_deployed_cli || : > "$RUN_DIR/cli-paused" ;;
                 qr) open_access_qr_page ;;
                 admin-qr) redisplay_admin_authenticator_qr || deploy_notice '1;33' '首次管理员绑定二维码暂不可用。' ;;
                 quick)

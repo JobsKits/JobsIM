@@ -118,7 +118,7 @@ def main():
     def login(label, username, password):
         data = args.data_root / label
         console = TTY.Console(
-            [str(args.binary.resolve()), "--server", base, "--ca", info["caPath"],
+            [str(args.binary.resolve()), "--lang", "en", "--server", base, "--ca", info["caPath"],
              "--data-dir", str(data), "register"], args.data_root,
         )
         consoles.append({"console": console, "data": data, "label": label})

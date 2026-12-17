@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-15",
+  "route": "JobsMobileDBDemo",
+  "entry": "database",
+  "version": "0.1.0-dev",
+  "engine": "SQLite 3.53.0",
+  "platform": "cangjie",
+  "source": "entry/src/main/cangjie/mobile_database_lab.cj",
+  "scope": "local",
+  "githubRun": null,
+  "device": null,
+  "libraries": [
+    {
+      "path": "JobsByHarmonyPackages/JobsMobileDB/libs/arm64-v8a/libjmdb_demo.so",
+      "sha256": "b37ba256a5b677108e44a640ad872c090db9dc252e734fa68159f02d0ee51ed5"
+    },
+    {
+      "path": "JobsByHarmonyPackages/JobsMobileDB/libs/x86_64/libjmdb_demo.so",
+      "sha256": "4da9bb37b27626d32d504e46128fce4c89c9efcf4c40d15329c99180913f0370"
+    }
+  ],
+  "toolchain": "DevEco Studio, HarmonyOS SDK 26.0.0.105 API 26",
+  "commands": [
+    "ohpm install --all --strict_ssl true --retry_times 0 --fetch_timeout 10000",
+    "node Scripts/postinstall.mjs"
+  ],
+  "catalog": {
+    "routes": 171,
+    "passed": true
+  },
+  "nativeLink": {
+    "targets": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "symbols": [
+      "jmdb_demo_run",
+      "jmdb_demo_release"
+    ],
+    "passed": true,
+    "tool": "clang --target=<triple> -shared -fPIC -L JobsByHarmonyPackages/JobsMobileDB/libs/<abi> -ljmdb_demo -Wl,--no-undefined"
+  },
+  "build": {
+    "status": "blocked",
+    "reason": "Local DevEco Cangjie compiler and @ohos/cangjie-build-support unavailable. No external SDK installed."
+  },
+  "ui": null,
+  "jdk": null,
+  "isolatedBuildDirectory": false,
+  "module": "JobsByHarmonyPackages/JobsMobileDB"
+}

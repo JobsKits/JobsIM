@@ -1,0 +1,5 @@
+2026-12-15  iPhone 17 Simulator iOS 27.2 arm64 · Swift 6
+Previous evidence: 96111bdd7fb123f7e92598eb99a42814e0677241bc318fcb18c270cd4c2aa968  Bridges/iOS/JMDBConnection.m
+Rechecked source: 4b07709b24ffc578b0b557683b82eae3cf27261105a55732a1cfaa65dedd244e  Bridges/iOS/JMDBConnection.m
+-- Device slice linked only. Sign and run in an iOS test host to verify a physical device.
+PASS Swift → Objective-C → ABI 1, 101 rows, replay, rollback, engine 3.53.0 system 3.54.0

@@ -109,7 +109,67 @@ find_management_tools() { :; }
 undeploy_select() { UNDEPLOY_CHOICE=cleanup; DATA_POLICY=wipe; }
 undeploy_confirm() { :; }
 `;
+// 只替换 Go 和 SQL 命令。公共归零事务、断点文件及 JetStream 隔离走实际脚本。
+const cliResetFixture='source '+quote(path.join(root,'部署/公共组件/数据库数据归零/reset.sh'))+'\n'+String.raw`
+fresh
+export HOME="$WORK/case-$CASE/隔离 用户"
+export XDG_CONFIG_HOME="$HOME/配置 目录" JOBS_IM_GO="$HOME/模拟 go"
+export TRACE="$HOME/steps" TEST_STATE="$STATE" TEST_MODULE="$REPO/代码/项目代码/项目代码/CLI"
+mkdir -p "$HOME" "$TEST_MODULE" "$NATS_STORE"
+printf 'queued' > "$NATS_STORE/record"
+uname() { if [[ "$1" == -s ]]; then printf 'Linux\n'; else command uname "$@"; fi; }
+RESET_DEPLOYMENT=00000000-0000-4000-8000-000000000001
+RESET_BACKUP_ROOT=''
+PENDING="$STATE/Application/database-reset.pending"
+ROLES=(identity)
+jobsim_reset_execute_sql() {
+  if [[ "$2" == 1 ]]; then
+    [[ "$(cat "$PENDING")" == "$RESET_DEPLOYMENT" ]] || return 71
+    printf 'sql\n' >> "$TRACE"
+    : > "$STATE/MainDatabase/data"
+  fi
+}
+cat > "$JOBS_IM_GO" <<'MOCK_GO'
+#!/bin/bash
+set -eu
+[[ "$PWD" == "$TEST_MODULE" && "$GOPROXY" == off && "$GOTOOLCHAIN" == local ]]
+[[ "$1 $2 $3 $4 $5" == 'run -buildvcs=false -mod=readonly ./cmd/jobsim-reset --phase' ]]
+phase="$6"
+[[ "$#" == 10 && "$7" == --state && "$8" == "$TEST_STATE" && "$9" == --deployment ]]
+shift 9
+[[ "$1" == 00000000-0000-4000-8000-000000000001 ]]
+if [[ "$phase" == apply ]]; then
+  [[ "$(cat "$TEST_STATE/Application/database-reset.pending")" == "$1" ]]
+  [[ ! -e "$TEST_STATE/Application/JetStream/record" ]]
+fi
+printf '%s\n' "$phase" >> "$TRACE"
+[[ ! -e "$HOME/fail-$phase" ]]
+MOCK_GO
+chmod 700 "$JOBS_IM_GO"
+`;
 const cases=[
+['reset-cli-no-profile-no-go',cliResetFixture+String.raw`
+  jobsim_reset_apply
+  [[ "$(cat "$TRACE")" == sql && ! -e "$PENDING" ]]
+`],
+['reset-cli-preflight-failure-preserves-data',cliResetFixture+String.raw`
+  mkdir -p "$XDG_CONFIG_HOME/JobsIM/CLI"
+  : > "$HOME/fail-check"
+  if jobsim_reset_apply; then exit 72; fi
+  [[ "$(cat "$TRACE")" == check && ! -e "$PENDING" ]]
+  [[ "$(cat "$STATE/MainDatabase/data")" == business-bytes && "$(cat "$NATS_STORE/record")" == queued ]]
+`],
+['reset-cli-apply-failure-retains-marker-until-retry',cliResetFixture+String.raw`
+  mkdir -p "$XDG_CONFIG_HOME/JobsIM/CLI"
+  : > "$HOME/fail-apply"
+  if jobsim_reset_apply > "$HOME/failed.log" 2>&1; then exit 73; fi
+  if grep -Fq '业务数据库归零完成' "$HOME/failed.log"; then exit 74; fi
+  [[ "$(cat "$PENDING")" == "$RESET_DEPLOYMENT" && "$(cat "$TRACE")" == $'check\nsql\napply' ]]
+  rm -- "$HOME/fail-apply"
+  jobsim_reset_apply
+  [[ ! -e "$PENDING" && "$(cat "$TRACE")" == $'check\nsql\napply\ncheck\nsql\napply' ]]
+  [[ "$(cat "$STATE/JournalDatabase/data")" == journal-protected ]]
+`],
 ['transaction-lock-live-and-malformed-preserved',String.raw`
   fresh
   mkdir "$STATE/Lock"
@@ -520,7 +580,9 @@ FAKE
   (( SECONDS-fast_start < 5 ))
   run_deploy_stage '隔离构建' "$WORK" /bin/sh -c 'sleep 1; printf "out\n"; printf "err\n" >&2; exit 17' > "$WORK/stage.out" 2> "$WORK/stage.err" || code=$?
   [[ "$code" == 17 && -z "$STAGE_TIMER_PID$STAGE_FIFO_DIR" ]]
-  [[ "$(wc -l < "$LOG_FILE" | tr -d ' ')" == 4 ]]
+  terminal_notice
+  [[ "$(wc -l < "$LOG_FILE" | tr -d ' ')" == 5 ]]
+  [[ "$(grep -Fc '关闭此运行终端，服务将结束' "$LOG_FILE")" == 1 ]]
   grep -Fxq 'out' "$WORK/stage.out"
   grep -Fxq 'err' "$WORK/stage.err"
   grep -Fq '退出码 17' "$LOG_FILE"
@@ -612,6 +674,37 @@ VERSION_FIXTURE
   prepare_current_tools > "$WORK/tool-table-legacy.out"
   grep -Eq '^│ PostgreSQL +│ 18\.7 +│ 19\.0 +│ 18\.7 +│' "$WORK/tool-table-legacy.out"
   grep -Fq '本实例使用 PostgreSQL 18.x' "$WORK/tool-table-legacy.out"
+`],
+['transfer-inline-ticks-keep-diagnostics-and-ignore-old-bytes',String.raw`
+  # 模拟轮询超时，旧版 Bash 宿主也能核对真实渲染函数。
+  read() {
+    if [[ "$2" != -t ]]; then builtin read "$@"; return; fi
+    tick=$((tick+1))
+    if (( tick == 9 )); then return 1; fi
+    if [[ "$kind" == module && "$tick" == 1 ]]; then
+      line='后端依赖｜归档已缓存 2/3，下载中 15 字节，已用 0 秒'
+      return 0
+    fi
+    if (( tick == 6 )); then line='write '; fi
+    if (( tick == 7 )); then line='warning'; return 0; fi
+    return 142
+  }
+  stat() { if (( tick <= 2 )); then echo '50:old'; else echo '10:new'; fi; }
+  stty() { echo '24 100'; }
+  for kind in transfer module; do
+    tick=0
+    if [[ "$kind" == transfer ]]; then
+      render_deploy_stage "$SECONDS" "$$" partial 100 '50:old' > "$WORK/captured" 2> "$WORK/ticks"
+      grep -Fq '下载 10%' "$WORK/ticks"
+      ! grep -Fq '下载 50%' "$WORK/ticks"
+    else
+      STAGE_LABEL='永久更新后端依赖'
+      render_deploy_stage "$SECONDS" "$$" > "$WORK/captured" 2> "$WORK/ticks"
+      grep -Fq '已缓存 2/3，下载中 15 字节' "$WORK/ticks"
+    fi
+    [[ "$(cat "$WORK/captured")" == 'write warning' ]]
+    [[ "$(tr '\r' '\n' < "$WORK/ticks" | awk '/已用/{printf "%s", $NF}' | cut -c1-4)" == '|/-\' ]]
+  done
 `],
 ['archive-write-failure-does-not-retry',String.raw`
   TOOLS_ROOT="$WORK/write-$CASE"; MACHINE_ARCH=arm64
@@ -1063,6 +1156,103 @@ cases.push(['local-mode-monitor-does-not-demand-tunnel',accessFixture+String.raw
 LOCAL_ACCESS=local; tunnel_matches() { return 79; }; process_matches() { return 0; }
 printf stop > "$RUN_DIR/menu-request"; monitor_instance; [[ ! -s "$TRACE" ]]
 `]);
+const cliWindow = String.raw`
+  REPO="$WORK/CLI 中文 ' (项目) "'$(literal)'
+  STATE="$REPO/实例"
+  RUN_DIR="$STATE/运行-$CASE"
+  GO_TOOL="$REPO/模拟 go"
+  FZF_BIN="$REPO/菜单 fzf"
+  LOG_FILE="$RUN_DIR/operation.log"
+  source="$REPO/代码/项目代码/项目代码/CLI"
+  mkdir -p "$source/cmd/jobsim" "$RUN_DIR"
+  : > "$source/go.mod"
+  : > "$source/cmd/jobsim/main.go"
+  : > "$LOG_FILE"
+  DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_URL=https://192.168.50.7:9443
+  unset SSH_CONNECTION SSH_TTY WAYLAND_DISPLAY
+  export DISPLAY=:fixture PATH="$REPO:$PATH" TRACE="$RUN_DIR" JOBS_IM_DATABASE_URL=private-fixture
+  cat > "$GO_TOOL" <<'GO'
+#!/bin/bash
+[[ "$1" == build && "$4" == -o && "$6" == ./cmd/jobsim && "$GOWORK" == off && "$GOTOOLCHAIN" == local ]] || exit 31
+echo 'fixture compiler'
+if [[ "$SESSION" == broken ]]; then echo incomplete > "$5"; exit 47; fi
+printf '%s\n' "$5" >> "$TRACE/builds"
+# 两个构建都开始后才允许完成，避免依赖机器启动快慢。
+for (( attempt=0; attempt<80; attempt++ )); do
+    [[ "$(wc -l < "$TRACE/builds")" -ge 2 ]] && break
+    sleep 0.05
+done
+cat > "$5" <<'CLIENT'
+#!/bin/bash
+[[ -t 0 && -t 1 && -t 2 ]] || exit 32
+printf 'JobsIM 实例 fixture\n交互菜单 '
+printf '%s\n' "$@" > "$TRACE/$SESSION.args"
+CLIENT
+chmod 700 "$5"
+GO
+  cat > "$REPO/gnome-terminal" <<'WINDOW'
+#!/bin/bash
+[[ $# == 4 && "$1" == --window && "$2" == -- && "$3" == /bin/bash ]] || exit 33
+[[ ! -t 0 && ! -t 1 && ! -t 2 && -z "$JOBS_IM_DATABASE_URL" ]] || exit 34
+printf 'launcher\n'; printf 'launcher stderr\n' >&2
+echo "$4" >> "$TRACE/windows"
+[[ "$SESSION" != failed ]] || exit 35
+printf '\n' | python3 -c 'import os, pty, sys
+sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))' "$3" "$4" > "$TRACE/$SESSION.pty" 2>&1
+WINDOW
+  chmod 700 "$REPO/gnome-terminal" "$GO_TOOL"
+  cp "$GO_TOOL" "$FZF_BIN"
+`;
+for (const reason of ['headless', 'ssh', 'failed']) {
+  cases.push(['cli-window-' + reason, cliWindow + '\nexport SESSION=' + reason + String.raw`
+    case "$SESSION" in
+      headless) unset DISPLAY ;;
+      ssh) export SSH_CONNECTION=fixture ;;
+      failed) sleep() { /bin/sleep 0.01; } ;;
+    esac
+    if open_deployed_cli > "$RUN_DIR/output" 2>&1; then exit 36; fi
+    [[ ! -e "$RUN_DIR/builds" && ! -s "$LOG_FILE" ]]
+    if [[ "$SESSION" == failed ]]; then [[ -s "$RUN_DIR/windows" ]]; else [[ ! -e "$RUN_DIR/windows" ]]; fi
+    set -- "$RUN_DIR"/cli-*
+    [[ $# == 1 && -f "$1" && "$(stat -c %a -- "$1")" == 600 ]]
+    grep -Fq "$(export LC_ALL=C; printf '/bin/bash %q' "$1")" "$RUN_DIR/output"
+    if grep -Eq 'private-fixture|launcher|交互菜单|fixture compiler' "$RUN_DIR/output" "$1"; then exit 38; fi
+    if /bin/bash "$1" </dev/null > "$RUN_DIR/rejected" 2>&1; then exit 37; fi
+    [[ -f "$1" && ! -e "$RUN_DIR/builds" ]]
+  `]);
+}
+const cliTest = 'cli-window-independent-pty';
+if (spawnSync('python3', ['-c', 'import pty']).status === 0) {
+  cases.push([cliTest, cliWindow + String.raw`
+    export SESSION=broken
+    open_deployed_cli > "$RUN_DIR/parent" 2>&1
+    wait
+    grep -Fq '退出码 47' "$TRACE/broken.pty"
+    [[ ! -e "$TRACE/jobsim-cli" && ! -e "$TRACE/broken.args" ]]
+    export SESSION=lan
+    open_deployed_cli >> "$RUN_DIR/parent" 2>&1
+    export SESSION=quick
+    LOCAL_ACCESS=quick; PUBLIC_URL=https://example.trycloudflare.com
+    open_deployed_cli >> "$RUN_DIR/parent" 2>&1
+    wait
+    export SESSION=production
+    unset FZF_BIN
+    DEPLOY_MODE=server; LOCAL_ACCESS=lan; PUBLIC_URL=https://example.org
+    open_deployed_cli >> "$RUN_DIR/parent" 2>&1
+    wait
+    [[ ! -s "$RUN_DIR/parent" && ! -s "$LOG_FILE" ]]
+    [[ "$(sort -u "$TRACE/windows" | wc -l)" -eq 4 && "$(sort -u "$TRACE/builds" | wc -l)" -eq 2 ]]
+    while IFS= read -r file; do [[ ! -e "$file" && ! -e "$file.new" ]]; done < "$TRACE/windows"
+    grep -Fq 'fixture compiler' "$TRACE/lan.pty"
+    grep -Fq 'fixture compiler' "$TRACE/quick.pty"
+    for mode in lan quick production; do grep -Fq '交互菜单' "$TRACE/$mode.pty"; done
+    cmp "$TRACE/lan.args" <(printf '%s\n' --server https://192.168.50.7:9443 --ca "$STATE/TLS/ca.crt" --fzf "$REPO/菜单 fzf" interactive)
+    cmp "$TRACE/quick.args" <(printf '%s\n' --server https://example.trycloudflare.com --fzf "$REPO/菜单 fzf" interactive)
+    cmp "$TRACE/production.args" <(printf '%s\n' --server https://example.org interactive)
+  `]);
+} else if (!filter || filter.test(cliTest)) {
+  results.push({name:cliTest, skipped:true, reason:'交互验证需要 Python 3 和 pty'});
+}
 for(let i=0;i<cases.length;i++){const[name,body]=cases[i],file=path.join(work,'case-'+i+'.sh');fs.writeFileSync(file,'CASE='+i+'\n'+prelude+'\n'+body+'\n');run(name,[file])}
 const stageBash = process.env.JOBSIM_LINUX_BASH || '/bin/bash';
 const returnName = 'return-to-deployment-result-from-runtime-fzf';
@@ -1073,6 +1263,8 @@ if (!filter || filter.test(returnName)) {
 PUBLIC_URL=https://fixture.trycloudflare.com
 LOCAL_ACCESS=quick
 FZF_BIN="$(command -v fzf)"
+SSH_CONNECTION=fixture
+GO_TOOL=/usr/bin/false
 QR_DIR="$RUN_DIR/AccessQR"; mkdir "$QR_DIR"
 QR_PAGE="$QR_DIR/index.html"; : > "$QR_PAGE"
 process_matches() { :; }
@@ -1129,6 +1321,13 @@ try:
     until('按回车打开项目官网和后端管理')
     send('\r')
     until('Esc 返回部署结果')
+    send('CLI')
+    until('1/7')
+    send('\r')
+    until('另开本机终端或 SSH 会话运行 /bin/bash')
+    until('服务运行中。按回车重新打开运行菜单')
+    send('\r')
+    until('Esc 返回部署结果')
     send('打开网页二维码')
     until('1/7')
     send('\r')
@@ -1165,7 +1364,8 @@ finally:
 assert os.waitstatus_to_exitcode(status) == 0
 assert (pathlib.Path(work) / 'access-return-menu.trace').read_text() == '/website/\n/admin/\nopen-qr\n'
 assert transcript.count('━━━━━━━━━━ 部署结果 ━━━━━━━━━━'.encode()) == 1
-assert transcript.count('服务运行中。按回车重新打开运行菜单'.encode()) == 2
+assert '编译 CLI 用户端'.encode() not in transcript and b'Username:' not in transcript
+assert transcript.count('服务运行中。按回车重新打开运行菜单'.encode()) == 3
 `;
   const result = fzf.status === 0 && spawnSync('python3', ['-c', returnHarness, stageBash, returnFixture, work], {encoding:'utf8',timeout:18000});
   if (!result || result.error?.code === 'ENOENT') {
@@ -1352,9 +1552,10 @@ assert os.waitstatus_to_exitcode(status) == expected, output
 assert len(log.splitlines()) == 2 and b'\x1b' not in log and b'\r' not in log, log
 assert ('退出码 ' + str(expected)).encode() in log, log
 assert not list(directory.glob('.stage-output.*')), list(directory.iterdir())
-ticks = re.findall(rb'\r\x1b\[K' + '已用 '.encode() + rb'([0-9]+)', output)
+frames = re.findall(rb'\r\x1b\[K' + '已用 '.encode() + rb'([0-9]+)' + ' 秒 '.encode() + rb'([|/\\-])', output)
+ticks = [int(tick) for tick, _ in frames]
 if mode == 'interrupt':
-    assert interrupted and ticks == [b'1'], output
+    assert interrupted and frames and frames[0][1] == b'|', output
     child = int((directory / 'build.pid').read_text())
     try:
         os.kill(child, 0)
@@ -1369,7 +1570,8 @@ else:
     if mode != 'live':
         assert not ticks and b'\x1b' not in output, output
     else:
-        assert ticks[:2] == [b'1', b'2'], output
+        assert b''.join(turn for _, turn in frames[:4]) == b'|/-\\', output
+        assert ticks == sorted(ticks) and ticks[-1] > ticks[0], output
         assert '已用 1 秒\r\n'.encode() not in output, output
 print('PTY ' + mode + ': ' + repr(output))
 `;

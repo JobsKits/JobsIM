@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
 import { api, json } from "./api";
+import { captureSimulatorMedia, type CaptureRequest } from "./SimulatorCapture";
 import "./VideoCall.css";
 
 export type RTCRequest = <T>(path: string, method: "GET" | "POST", body?: unknown) => Promise<T>;
 
+type CallMode = "video" | "audio";
+
 type Call = {
   id: string;
+  mode?: CallMode;
   conversationId: string;
   callerId: string;
   calleeId: string;
@@ -20,6 +24,7 @@ type Status = "idle" | "preparing" | "incoming" | "outgoing" | "connecting" | "c
 
 type View = {
   status: Status;
+  mode?: CallMode;
   peer?: string;
   local?: MediaStream;
   remote?: MediaStream;
@@ -29,17 +34,21 @@ type View = {
 
 type Session = {
   id: string;
+  mode: CallMode;
   identity: string;
   peer?: string;
   call?: Call;
   connection?: RTCPeerConnection;
+  capture?: AbortController;
   local?: MediaStream;
   remote?: MediaStream;
   pending: boolean;
+  connected?: boolean;
   remoteDescriptionSet?: boolean;
   lastHeartbeat?: number;
   lastSignalAt?: number;
   interruption?: ReturnType<typeof setTimeout>;
+  inviteSent?: boolean;
   cancelSent?: boolean;
 };
 
@@ -47,6 +56,11 @@ type Port = {
   identity: string;
   selected: string;
   enabled: boolean;
+  audioEnabled: boolean;
+  nativeMode?: CallMode;
+  nativeIntent?: "incoming" | "outgoing";
+  backgroundAudio?: boolean;
+  simulatorCapture?: CaptureRequest;
   active: boolean;
   request: RTCRequest;
 };
@@ -67,16 +81,32 @@ const labels: Record<string, readonly string[]> = {
   ru: ["Видеозвонок", "Подготовка камеры и микрофона", "Входящий видеозвонок", "Вызов", "Подключение", "Идёт разговор", "Повторное подключение", "Видеозвонок недоступен", "Камера или микрофон недоступны", "Звонок завершён", "Ответить", "Отклонить", "Завершить", "Выключить микрофон", "Включить микрофон", "Выключить камеру", "Включить камеру", "Закрыть"],
 };
 
-export function videoCallLabel(locale: string, key: Key = "title") {
+const audioKeys: readonly Key[] = ["title", "preparing", "incoming", "unavailable", "mediaUnavailable"];
+const audioLabels: Record<string, readonly string[]> = {
+  "zh-CN": ["语音通话", "正在准备麦克风", "收到语音来电", "语音通话暂不可用", "无法访问麦克风"],
+  "zh-TW": ["語音通話", "正在準備麥克風", "收到語音來電", "語音通話暫時無法使用", "無法存取麥克風"],
+  bo: ["སྒྲ་འབོད།", "སྒྲ་ལེན་ཆས་གྲ་སྒྲིག", "སྒྲ་འབོད་འབྱོར་བ།", "སྒྲ་འབོད་བྱེད་མི་ཐུབ།", "སྒྲ་ལེན་ཆས་བེད་སྤྱོད་མི་ཐུབ།"],
+  en: ["Voice call", "Preparing microphone", "Incoming voice call", "Voice calling is unavailable", "Microphone unavailable"],
+  fr: ["Appel vocal", "Préparation du micro", "Appel vocal entrant", "Appel vocal indisponible", "Micro indisponible"],
+  de: ["Sprachanruf", "Mikrofon wird vorbereitet", "Eingehender Sprachanruf", "Sprachanruf nicht verfügbar", "Mikrofon nicht verfügbar"],
+  es: ["Llamada de voz", "Preparando el micrófono", "Llamada de voz entrante", "Llamada de voz no disponible", "Micrófono no disponible"],
+  ja: ["音声通話", "マイクを準備中", "音声通話の着信", "音声通話を利用できません", "マイクを利用できません"],
+  ko: ["음성 통화", "마이크 준비 중", "음성 통화 수신", "음성 통화를 사용할 수 없습니다", "마이크를 사용할 수 없습니다"],
+  ru: ["Голосовой звонок", "Подготовка микрофона", "Входящий голосовой звонок", "Голосовой звонок недоступен", "Микрофон недоступен"],
+};
+
+export function videoCallLabel(locale: string, key: Key = "title", mode: CallMode = "video") {
   const language = locale.replace(/^zh-Hans(?:-.*)?$/, "zh-CN").replace(/^zh-Hant(?:-.*)?$/, "zh-TW");
+  const audioIndex = mode === "audio" ? audioKeys.indexOf(key) : -1;
+  if (audioIndex >= 0) return (audioLabels[language] ?? audioLabels[language.split("-")[0]] ?? audioLabels.en)[audioIndex];
   return (labels[language] ?? labels[language.split("-")[0]] ?? labels.en)[keys.indexOf(key)];
 }
 
 export const requestRTC: RTCRequest = (path, method, body) => api(path, method === "GET" ? {} : json("POST", body ?? {}), 5500);
 
-export function videoCallSupported() {
+export function videoCallSupported(simulator = false) {
   return globalThis.isSecureContext && typeof globalThis.RTCPeerConnection === "function" &&
-    typeof globalThis.navigator?.mediaDevices?.getUserMedia === "function";
+    (simulator || typeof globalThis.navigator?.mediaDevices?.getUserMedia === "function");
 }
 
 export function useVideoCallForeground() {
@@ -87,6 +117,30 @@ export function useVideoCallForeground() {
     return () => document.removeEventListener("visibilitychange", update);
   }, []);
   return visible;
+}
+
+// Only the remote audio element may play sound. In particular the local camera
+// preview never receives a microphone track, even if WebKit resets its mute flag.
+export function useCallTrack(ref: RefObject<HTMLMediaElement | null>, track?: MediaStreamTrack, backgroundAudio = false) {
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !track) return;
+    if (track.kind === "video") element.defaultMuted = element.muted = true;
+    element.srcObject = new MediaStream([track]);
+    const resume = () => {
+      if ((backgroundAudio || document.visibilityState === "visible") && element.paused && track.readyState === "live") {
+        void element.play().catch(() => {});
+      }
+    };
+    document.addEventListener("visibilitychange", resume);
+    track.addEventListener("unmute", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      track.removeEventListener("unmute", resume);
+      element.pause();
+      element.srcObject = null;
+    };
+  }, [ref, track, backgroundAudio]);
 }
 
 function responseStatus(error: unknown) {
@@ -105,6 +159,8 @@ function responseStatus(error: unknown) {
         return 403;
       case "VIDEO_CALL_NOT_FOUND":
         return 404;
+      case "VIDEO_CALL_STATE_CHANGED":
+        return 409;
     }
   }
   return undefined;
@@ -147,22 +203,28 @@ export function useVideoCall(port: Port) {
     if (saved?.connection) {
       saved.connection.ontrack = null;
       saved.connection.onconnectionstatechange = null;
+      saved.connection.oniceconnectionstatechange = null;
       saved.connection.close();
     }
+    saved?.capture?.abort();
     saved?.local?.getTracks().forEach((track) => track.stop());
     // A cancelled outgoing request may still commit. start waits for its result
     // and sends a second close for that ID if the first close raced the invite.
-    if (saved && operation && saved.identity === currentPort.current.identity) {
+    setView({ status, mode: saved?.mode });
+    if (saved && (saved.call || saved.inviteSent) && operation && saved.identity === currentPort.current.identity) {
       saved.cancelSent = true;
+      // Until /accept succeeds the callee has no device bound to this call.
+      if (saved.pending && saved.call?.direction === "incoming" && saved.call.state === "ringing") operation = "reject";
       void currentPort.current.request("/calls/" + saved.id + "/" + operation, "POST").catch(() => {});
     }
-    setView({ status });
   }
 
   function show(active: Session, status: Status) {
     if (session.current !== active) return;
+    if (status === "connected") active.connected = true;
     setView({
       status,
+      mode: active.mode,
       peer: active.peer,
       local: active.local,
       remote: active.remote,
@@ -175,13 +237,56 @@ export function useVideoCall(port: Port) {
     if (session.current !== active) throw new DOMException("Video call closed", "AbortError");
   }
 
+  function nativeBackground(active: Session) {
+    return currentPort.current.backgroundAudio && active.mode === "audio" && active.connected &&
+      document.visibilityState === "hidden";
+  }
+
+  function watchInterruption(active: Session) {
+    const connection = active.connection;
+    if (!connection || session.current !== active) return;
+    const states: string[] = [connection.connectionState, connection.iceConnectionState];
+    if (states.includes("failed") || states.includes("closed")) {
+      finish(active.connected ? "ended" : "unavailable", "hangup");
+      return;
+    }
+    if (!states.includes("disconnected") || nativeBackground(active)) {
+      clearTimeout(active.interruption);
+      active.interruption = undefined;
+      if (connection.connectionState === "connected") show(active, "connected");
+      return;
+    }
+    // A force-quit peer cannot signal hangup. ICE and DTLS can report the same
+    // loss at different times. Start one grace period, without extending it.
+    if (active.interruption) return;
+    show(active, "interrupted");
+    active.interruption = setTimeout(() => {
+      active.interruption = undefined;
+      if (session.current !== active || nativeBackground(active)) return;
+      if (connection.connectionState === "disconnected" || connection.iceConnectionState === "disconnected") {
+        finish(active.connected ? "ended" : "unavailable", "hangup");
+      }
+    }, active.connected ? 4500 : 15000);
+  }
+
   async function prepare(active: Session, conversationId: string) {
     const { iceServers } = await currentPort.current.request<{ iceServers: RTCIceServer[] }>(
       "/calls/ice?conversationId=" + encodeURIComponent(conversationId), "GET");
     check(active);
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 540 } } });
+      const capture = currentPort.current.simulatorCapture;
+      if (capture) {
+        active.capture = new AbortController();
+        stream = await captureSimulatorMedia(capture, active.mode === "video", active.capture.signal, () => {
+          if (session.current === active) finish("mediaUnavailable", "hangup");
+        }, () => !!nativeBackground(active));
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 },
+          video: active.mode === "audio" ? false : { facingMode: "user", width: { ideal: 960 }, height: { ideal: 540 } },
+        });
+      }
     } catch {
       throw new MediaUnavailable();
     }
@@ -197,45 +302,31 @@ export function useVideoCall(port: Port) {
       });
     }
     connection.ontrack = (event) => {
-      const stream = event.streams[0] ?? active.remote ?? new MediaStream();
-      if (!event.streams[0] && !stream.getTracks().includes(event.track)) stream.addTrack(event.track);
-      active.remote = stream;
+      const other = active.remote?.getTracks().filter(track => track.kind !== event.track.kind) ?? [];
+      active.remote = new MediaStream([...other, event.track]);
       show(active, connection.connectionState === "connected" ? "connected" : "connecting");
     };
-    connection.onconnectionstatechange = () => {
-      if (session.current !== active) return;
-      if (connection.connectionState === "connected") {
-        if (active.interruption) clearTimeout(active.interruption);
-        active.interruption = undefined;
-        show(active, "connected");
-      } else if (connection.connectionState === "disconnected") {
-        show(active, "interrupted");
-        active.interruption ??= setTimeout(() => {
-          if (session.current === active) finish("unavailable", "hangup");
-        }, 15000);
-      } else if (connection.connectionState === "failed") {
-        finish("unavailable", "hangup");
-      }
-    };
+    connection.onconnectionstatechange = connection.oniceconnectionstatechange = () => watchInterruption(active);
     return connection;
   }
 
-  async function start(conversationId: string, peer?: string) {
+  async function start(conversationId: string, peer?: string, mode: CallMode = "video") {
     if (session.current || !currentPort.current.enabled || !currentPort.current.active) return;
-    if (!videoCallSupported()) {
-      setView({ status: "unavailable" });
+    if (!videoCallSupported(!!currentPort.current.simulatorCapture) || (mode === "audio" && !currentPort.current.audioEnabled)) {
+      setView({ status: "unavailable", mode });
       return;
     }
     const request = currentPort.current.request;
     const originalIdentity = currentPort.current.identity;
-    const active: Session = { id: crypto.randomUUID(), pending: true, peer, identity: originalIdentity };
+    const active: Session = { id: crypto.randomUUID(), mode, pending: true, peer, identity: originalIdentity };
     session.current = active;
     show(active, "preparing");
     try {
       const connection = await prepare(active, conversationId);
       const offer = await gather(connection, await connection.createOffer());
       check(active);
-      const body = { id: active.id, conversationId, offer };
+      const body = { id: active.id, conversationId, offer, ...(mode === "audio" && { mode }) };
+      active.inviteSent = true;
       try {
         active.call = await request<Call>("/calls", "POST", body);
       } catch (error) {
@@ -251,6 +342,7 @@ export function useVideoCall(port: Port) {
         }
         return;
       }
+      if ((active.call.mode ?? "video") !== mode) throw new Error("Unexpected call mode");
       active.lastSignalAt = Date.now();
       show(active, "outgoing");
     } catch (error) {
@@ -275,8 +367,8 @@ export function useVideoCall(port: Port) {
         }
         return;
       }
-      if (!accepted.offer) throw new Error("Missing WebRTC offer");
       active.call = accepted;
+      if ((accepted.mode ?? "video") !== active.mode || !accepted.offer) throw new Error("Invalid WebRTC offer");
       await connection.setRemoteDescription({ type: "offer", sdp: accepted.offer });
       const answer = await gather(connection, await connection.createAnswer());
       check(active);
@@ -291,30 +383,60 @@ export function useVideoCall(port: Port) {
   }
 
   useEffect(() => {
-    if (!port.enabled || !port.identity || !port.active || !videoCallSupported()) return;
+    if (!port.enabled || !port.identity || !port.active || !videoCallSupported(!!port.simulatorCapture)) return;
     let stopped = false;
+    let initiated = false;
+    let polling = false;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
+      if (stopped || polling) return;
       const before = session.current;
+      if (before && nativeBackground(before)) return;
+      polling = true;
+      // The caller may cancel while macOS still shows a device permission dialog.
+      const canPoll = () => !before?.pending || (!!port.simulatorCapture && !before.local && before.call?.direction === "incoming");
       try {
         const request = currentPort.current.request;
         if (!before) {
-          const { call } = await request<{ call: Call | null }>("/calls/active", "GET");
-          if (!stopped && !session.current && call?.direction === "incoming" && call.state === "ringing") {
-            const incoming: Session = { id: call.id, call, peer: call.callerId, pending: false,
-              identity: port.identity, lastSignalAt: Date.now() };
-            session.current = incoming;
-            show(incoming, "incoming");
+          if (port.nativeIntent && initiated) return;
+          initiated = true;
+          if (port.nativeIntent === "outgoing") {
+            await start(port.selected, undefined, port.nativeMode);
+            return;
           }
-        } else if (!before.pending) {
+          const path = port.audioEnabled ? "/calls/active?audio=1" : "/calls/active";
+          const { call } = await request<{ call: Call | null }>(path, "GET");
+          if (stopped || session.current) return;
+          const mode = call?.mode ?? "video";
+          if (call?.direction !== "incoming" || call.state !== "ringing" ||
+              (mode !== "video" && !(mode === "audio" && port.audioEnabled)) ||
+              (port.nativeMode && (mode !== port.nativeMode || call.conversationId !== port.selected))) {
+            if (port.nativeIntent) finish("ended");
+            return;
+          }
+          const incoming: Session = { id: call.id, mode, call, peer: call.callerId, pending: false,
+            identity: port.identity, lastSignalAt: Date.now() };
+          session.current = incoming;
+          show(incoming, "incoming");
+        } else if (canPoll()) {
           const call = await request<Call>("/calls/" + before.id, "GET");
-          if (stopped || session.current !== before || before.pending) return;
-          before.call = call;
-          before.lastSignalAt = Date.now();
+          if (stopped || session.current !== before || call.id !== before.id) return;
+          // A terminal reply must win even if the page was hidden during GET.
           if (call.state === "rejected" || call.state === "ended" || call.state === "expired") {
             finish("ended");
             return;
           }
+          if (!canPoll() || nativeBackground(before)) return;
+          if (before.pending && call.state !== "ringing") {
+            finish("ended");
+            return;
+          }
+          if ((call.mode ?? "video") !== before.mode) {
+            finish("unavailable", "hangup");
+            return;
+          }
+          before.call = call;
+          before.lastSignalAt = Date.now();
           if (call.state === "connected" && call.direction === "outgoing" && !before.remoteDescriptionSet) {
             if (!call.answer || !before.connection) throw new Error("Missing remote WebRTC answer");
             await before.connection.setRemoteDescription({ type: "answer", sdp: call.answer });
@@ -328,24 +450,41 @@ export function useVideoCall(port: Port) {
           }
         }
       } catch (error) {
-        if (stopped || !before || session.current !== before || before.pending) return;
+        if (!stopped && port.nativeIntent && !before && !session.current) finish("unavailable");
+        if (stopped || !before || session.current !== before) return;
         const status = responseStatus(error);
-        if (status === 401 || status === 403 || status === 404) {
+        if (status === 401 || status === 403 || status === 404 || status === 409) {
           finish("ended");
-        } else if (before.lastSignalAt && Date.now() - before.lastSignalAt > 20000) {
-          finish("unavailable", "hangup");
+        } else if (canPoll() && !nativeBackground(before) && before.lastSignalAt && Date.now() - before.lastSignalAt > 20000) {
+          finish(before.connected ? "ended" : "unavailable", "hangup");
         }
       } finally {
-        if (!stopped) timer = setTimeout(tick, session.current ? 1000 : 2200);
+        polling = false;
+        if (!stopped && (!port.nativeIntent || session.current)) timer = setTimeout(tick, session.current ? 1000 : 2200);
       }
     };
-    void tick();
+    // The iOS bridge owns the connected voice heartbeat while WKWebView timers are suspended.
+    const visibility = () => {
+      const active = session.current;
+      if (!active?.connected || active.mode !== "audio") return;
+      clearTimeout(timer);
+      watchInterruption(active);
+      if (nativeBackground(active)) return;
+      active.lastSignalAt = Date.now();
+      active.lastHeartbeat = undefined;
+      void tick();
+    };
+    if (port.backgroundAudio) document.addEventListener("visibilitychange", visibility);
+    // Defer the native call until mount settles. A native page owns exactly one invitation.
+    if (port.nativeIntent) timer = setTimeout(tick, 0);
+    else void tick();
     return () => {
       stopped = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibility);
       if (session.current) finish("idle", "hangup");
     };
-  }, [port.identity, port.enabled, port.active]);
+  }, [port.identity, port.enabled, port.active, port.audioEnabled, port.nativeMode, port.nativeIntent, port.backgroundAudio]);
 
   useEffect(() => {
     if (session.current) finish("idle", "hangup");
@@ -370,18 +509,18 @@ export function VideoCallDialog({ call, locale, peerName }: { call: VideoCallCon
   const dialog = useRef<HTMLDialogElement>(null);
   const local = useRef<HTMLVideoElement>(null);
   const remote = useRef<HTMLVideoElement>(null);
+  const audio = useRef<HTMLAudioElement>(null);
   const { view } = call;
-  const text = (key: Key) => videoCallLabel(locale, key);
+  const text = (key: Key) => videoCallLabel(locale, key, view.mode);
   const visible = view.status !== "idle";
   useEffect(() => {
     const element = dialog.current;
     if (visible && element && !element.open) element.showModal();
     return () => { if (element?.open) element.close(); };
   }, [visible]);
-  useEffect(() => {
-    if (local.current) local.current.srcObject = view.local ?? null;
-    if (remote.current) remote.current.srcObject = view.remote ?? null;
-  }, [view.local, view.remote]);
+  useCallTrack(local, view.local?.getVideoTracks()[0]);
+  useCallTrack(remote, view.remote?.getVideoTracks()[0]);
+  useCallTrack(audio, view.remote?.getAudioTracks()[0]);
   if (view.status === "idle") return null;
   const done = view.status === "ended" || view.status === "unavailable" || view.status === "mediaUnavailable";
   return (
@@ -395,8 +534,9 @@ export function VideoCallDialog({ call, locale, peerName }: { call: VideoCallCon
         <h2>{peerName || text("title")}</h2>
         <p role="status">{text(view.status)}</p>
       </header>
-      {view.local && <div className="video-call-media">
-        <video ref={remote} autoPlay playsInline className="video-call-remote" />
+      {view.local && <audio ref={audio} autoPlay />}
+      {view.local && view.mode !== "audio" && <div className="video-call-media">
+        <video ref={remote} autoPlay muted playsInline className="video-call-remote" />
         <video ref={local} autoPlay muted playsInline className="video-call-local" />
       </div>}
       <div className="video-call-actions">
@@ -409,9 +549,9 @@ export function VideoCallDialog({ call, locale, peerName }: { call: VideoCallCon
               <button type="button" aria-label={text(view.muted ? "unmute" : "mute")} onClick={() => call.toggle("audio")}>
                 {view.muted ? <MicOff size={20} /> : <Mic size={20} />}
               </button>
-              <button type="button" aria-label={text(view.cameraOff ? "cameraOn" : "cameraOff")} onClick={() => call.toggle("video")}>
+              {view.mode === "video" && <button type="button" aria-label={text(view.cameraOff ? "cameraOn" : "cameraOff")} onClick={() => call.toggle("video")}>
                 {view.cameraOff ? <VideoOff size={20} /> : <Video size={20} />}
-              </button>
+              </button>}
             </>}
             <button type="button" className="video-call-danger" onClick={call.hangup}><PhoneOff size={20} />{text("hangup")}</button>
           </>}

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-Hans" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>JobsMobileDB</title>
+  <link rel="stylesheet" href="site.css">
+  <script defer src="Dist/main.js"></script>
+  <script defer src="Dist/layers.js"></script>
+</head>
+<body id="top">
+  <header class="wrap">
+    <a class="wordmark" href="#top"><span class="mark" aria-hidden="true"></span>JobsMobileDB</a>
+    <nav>
+      <a href="#start" data-i="quick">快速接入</a>
+      <a href="#databases" data-i="versions">数据库与版本</a>
+      <a href="#results" data-i="results">压测对比</a>
+    </nav>
+    <div class="preferences">
+      <button type="button" id="theme" aria-controls="choices" aria-expanded="false" data-label="theme">◐</button>
+      <button type="button" id="language" aria-controls="choices" aria-expanded="false" data-label="language">文/A</button>
+      <div id="choices" hidden></div>
+    </div>
+  </header>
+  <main>
+    <section class="hero wrap" aria-labelledby="headline">
+      <div class="intro">
+        <p class="eyebrow"><span data-i="product">跨端移动数据库原型</span> · v0.1.0-dev</p>
+        <h1 id="headline"><span data-i="one">一次提交</span><br><em data-i="three">三份记录</em></h1>
+        <p data-i="summary">离线保存笔记时，把正文、待同步任务和回执写入同一个 SQLite 事务。重开后，用原操作 ID 核对结果。</p>
+        <a class="primary" href="#start"><span data-i="quick">快速接入</span><span aria-hidden="true">↘</span></a>
+      </div>
+      <figure>
+        <button type="button" class="model" data-label="model">
+          <span class="stack" aria-hidden="true"><i></i><i></i><i></i></span>
+          <canvas aria-hidden="true"></canvas>
+        </button>
+        <figcaption>
+          <button type="button" data-layer="0" aria-pressed="true" data-i="note">笔记</button>
+          <button type="button" data-layer="1" aria-pressed="false" data-i="job">待同步任务</button>
+          <button type="button" data-layer="2" aria-pressed="false" data-i="receipt">回执</button>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap line two" id="start">
+      <div>
+        <h2 data-i="quick">快速接入</h2>
+        <p data-i="steps">通过 C ABI 传入 UTF-8 请求。先打开测试库，再提交批次。每次调用都要检查结果并释放返回值，最后关闭库。</p>
+        <div class="sources">
+          <a href="Dist/Example.cpp.txt" class="link">Example.cpp ↗</a>
+          <a href="Dist/Support.hpp.txt" class="link">Support.hpp ↗</a>
+          <a href="Dist/jmdb.h.txt" class="link">jmdb.h ↗</a>
+        </div>
+      </div>
+      <div class="code">
+        <div><span>C++ &nbsp; / &nbsp; ABI 1</span><button type="button" id="copy" aria-live="polite" data-i="copy">复制</button></div>
+        <pre tabindex="0"><code><b>jmdb_result</b> r = <wbr><strong>jmdb_call</strong>(1, json, size);
+<span data-i="comment">// 检查并复制结果</span>
+<strong>jmdb_free</strong>(r);</code></pre>
+        <div class="ops">open → write → close → open → resolve → write → read → close</div>
+      </div>
+    </section>
+
+    <section class="wrap line" id="databases">
+      <h2 data-i="versions">数据库与版本</h2>
+      <p data-i="limits">原型使用明文测试库。请勿写入真实用户数据。</p>
+      <dl class="spec">
+        <div><dt data-i="core">共享核心</dt><dd>JobsMobileDB 0.1.0-dev</dd></div>
+        <div><dt data-i="engine">随包引擎</dt><dd>SQLite 3.53.0 · FULL</dd></div>
+        <div><dt data-i="format">库格式</dt><dd>1 · Example.cpp (user_version = 1)</dd></div>
+      </dl>
+      <table>
+        <thead><tr><th data-i="platform">平台</th><th data-i="bridge">桥接</th><th data-i="state">验证范围</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">MacOS</th><td>C ABI 1 · WAL</td><td data-i="local">本地原型</td></tr>
+          <tr><th scope="row">iOS</th><td>Swift / Objective-C · ABI 1 · WAL</td><td><span data-i="sim">arm64 模拟器通过</span><br><span data-i="pending">真机待验证</span></td></tr>
+          <tr><th scope="row">Android</th><td>JNI · ABI 1 · WAL</td><td><span data-i="sim">arm64 模拟器通过</span><br><span data-i="pending">真机待验证</span></td></tr>
+          <tr><th scope="row">HarmonyOS</th><td>N-API · ABI 1 · WAL</td><td><span data-i="compile">arm64 交叉编译通过</span><br><span data-i="pending">真机待验证</span></td></tr>
+          <tr><th scope="row">Web</th><td>WASM · Worker · OPFS · DELETE</td><td data-i="tabs">Chrome 159 跨标签页通过</td></tr>
+        </tbody>
+      </table>
+      <p class="compact" data-i="site">本站只保存主题和语言偏好，读取公开测评文件。无聊天库访问。</p>
+    </section>
+
+    <section class="wrap line" id="results">
+      <div class="heading">
+        <h2 data-i="results">压测对比</h2>
+        <button type="button" class="refresh" data-i="refresh">检查更新</button>
+      </div>
+      <p class="compact" id="notice" role="status" aria-live="polite"></p>
+      <div id="batch"></div>
+      <p class="compact" data-i="scope">首屏与补拉时入队耗时越低越好，持续写入吞吐量越高越好。只比较同一设备和配置下的结果。</p>
+    </section>
+  </main>
+  <aside class="jumps" hidden>
+    <a href="#top" data-label="top">↑</a>
+    <a href="#bottom" data-label="bottom">↓</a>
+  </aside>
+  <footer id="bottom" class="wrap line"><a class="wordmark" href="#top"><span class="mark" aria-hidden="true"></span>JobsMobileDB</a><a href="Dist/THREE-LICENSE.txt">Three.js · MIT ↗</a></footer>
+</body>
+</html>

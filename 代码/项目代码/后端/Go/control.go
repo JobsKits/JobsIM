@@ -13,6 +13,7 @@ func (a *App) features(ctx context.Context) (map[string]bool, error) {
 	items := map[string]bool{}
 	items["send_admission"] = true
 	items["video_calls"] = true
+	items["audio_calls"] = true
 	items["website_contact"] = true
 	items["role_admission"] = true
 	items["forwarding"] = true

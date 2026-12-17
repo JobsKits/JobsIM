@@ -1,5 +1,7 @@
 # JobsIM Go 后端
 
+![Language Go](https://img.shields.io/badge/language-Go-0f766e) ![Type Backend](https://img.shields.io/badge/type-Backend-475569)
+
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 [toc]
@@ -41,7 +43,9 @@ jobsimd --service=all --addr 127.0.0.1:8443 \
 `JOBS_IM_PUBLIC_URL`指定浏览器实际同源HTTPS入口，不能用API内部地址替代；Web静态产物只由gateway托管。`--web-dir`也可由`JOBS_IM_WEB_DIR`传入，支持SPA回退但不列目录、不开放隐藏文件／越界符号链接／未允许扩展；未知API保持JSON错误。网关本地调试须提供证书和私钥，内部角色继续监听回环 HTTP。受控本地 CA 须由客户端核对并单独信任。 [浏览器信任](../../../../部署/README.md#local-browser-trust)
 
 
-视频通话通过 `video_calls` 能力发布。当前有效好友私聊中的两端通过 HTTPS 交换信令，接听端首次明确同意后才收到 SDP。摄像头和麦克风由系统授权，媒体由 [**WebRTC**](https://www.w3.org/TR/webrtc/) 加密传输。呼叫状态在 conversation 角色内存中维护，重启时结束。初始振铃 45 秒，接听后建立通话限时 30 秒，双方连线后每 10 秒上报心跳，一端 40 秒未报告即结束，单次最长 2 小时。结束时删除 SDP，无聊天记录、录制或消息队列写入。
+私聊通过 `video_calls` 和 `audio_calls` 发布视频与语音能力。发起请求 `POST /api/calls` 的 `mode` 默认为 `video`。`audio` 限定单路音频，双方的 SDP 均须符合模式。支持语音的客户端用 `GET /api/calls/active?audio=1` 接收两种邀请，旧端只见视频邀请。当前有效好友私聊中的两端通过 HTTPS 交换信令，接听端首次明确同意后才收到 SDP。麦克风由系统授权，只有视频需要摄像头，媒体由 [**WebRTC**](https://www.w3.org/TR/webrtc/) 加密传输。呼叫状态在 conversation 角色内存中维护，重启时结束。初始振铃 45 秒，接听后建立通话限时 30 秒，双方连线后每 10 秒上报心跳，一端 40 秒未报告即结束，单次最长 2 小时。结束时删除 SDP，不录制音视频。
+
+普通私聊的[通话记录](./rtc_messages.go)由消息服务按发起人写入。邀请和聊天消息共用一次呼叫编号，保留 `jobsim-call:` 加小写 UUID 作为 `clientMsgId`。邀请重试复用原记录。接听应答后计时，结束时在原消息同步通话时长、取消、拒绝、未接听或中断。消息保留普通文本供旧端显示，客户端不能伪造保留编号或编辑结果。消息已撤回、已不可用或须删除时不补写。未完成记录在实例重启丢失信令后，经过振铃期限按中断收尾。
 
 默认 ICE 服务列表为空，可在两端网络允许时直接通话。跨 NAT 或限制较多的网络可在同一主机单独运行 TURN，并向 `jobsimd --service=all` 或 conversation 角色提供以下环境变量。JobsIM 通过 HTTPS 提供信令，TURN 使用自己的监听端口和 UDP 中继端口范围。
 
@@ -104,6 +108,8 @@ forwardUnavailable是本次投影占位，临时依赖故障也可200返回；�
 管理员通过受控`bootstrap-admin`初始化TOTP，登录及高危写分别验证，验证码时间步单次消费，step-up绑定目标／载荷／版本／设备／原操作／安全代际。封禁／墓碑先停止新准入并执行跨owner清理；恢复墓碑保留处罚，旧会话不复活。受控密码重置只发600秒单次凭证，不设共享密码、不代登录、不重置MFA。静态头像走独立profile prepared／媒体真实解码裁剪／CAS完成，原操作事实可查；最小举报目前只持用户选定目标与理由，不复制聊天正文作为治理后门。
 
 平台部署使用 `jobsimd --ensure-deployment-admin-file` 初始化首位管理员并核对当前密码和已绑定的 TOTP。首次创建时生成随机六字符密码。升级时，仅能核对原部署身份、旧密码和 TOTP 且仍处初始凭据代际的管理员可迁移。改密通过原独立日志、会话撤销和恢复围栏完成，提交后原子更新私有凭据文件。`--verify-deployment-admin-file` 只读核对现有凭据，用于重新显示绑定二维码以及配合 `--admin-prefill-origin` 发行五分钟单次预填凭证。网关仅在已配置 HTTPS 来源和部署主机匹配时通过 `POST /api/admin/deployment-credentials` 兑换，响应禁止缓存，登录继续验证 TOTP 并限制尝试频率。[部署端用法](../../../../部署/README.md#deployment-admin)
+
+[部署归零](../../../../部署/公共组件/数据库数据归零/reset.sql)和[调试归零](./debug_data_reset_storage.go)在清理事务中保存各域的 `reset_revision`，将 `sync_publication` 推进到同一位置。同步只跳过明确归零的前缀，保留区缺号仍返回 `SYNC_OWNER_INCOMPLETE` 并回滚本页。升级旧库默认边界为 0，不能仅凭剩余首行推断历史归零。
 
 业务数据库归零保留管理员私有回执与独立日志。遇到同一初始化操作的旧用户名保留记录时，部署命令以只读连接核对日志所属实例、原用户名及旧账号已从业务库移除。核对通过后，用当前待完成账号的标识续写独立日志并完成初始化。同一账号中断后沿原操作重试，旧审计和私有回执继续保留。
 

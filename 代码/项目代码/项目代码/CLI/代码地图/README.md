@@ -8,9 +8,13 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-只定位本CLI，不复制后端或其它端的源码。
+[中文账号与功能菜单](../cmd/jobsim/interactive.go)按登录状态分派操作，[终端选择器](../cmd/jobsim/terminal.go)负责 [**fzf**](https://formulae.brew.sh/formula/fzf)、编号回退和中文错误提示。[凭据输入](../cmd/jobsim/credentials.go)在显示密码提示前关闭回显，分别处理恢复码与重置凭据。缺少助手时菜单标明「仅本次登录」，提交密码确认，空行取消。[登录与注册](../cmd/jobsim/auth.go)区分未绑定会话的单条旧登录和待核对的注册。前者允许另起注册，后者保留原注册编号。
 
-新增[auth.go](../cmd/jobsim/auth.go)管理HTTP前初始意图／完整退休链、非秘密SQLite状态、单flight刷新、原family响应围栏及旧设备namespace冻结。`auth_vault_darwin/linux/windows.go`分别接[Swift Keychain助手](../原生助手/Keychain/README.md)、Secret Service和Credential Manager；`auth_lock_unix/windows.go`提供进程级持有的私有认证目录锁。随包构建见[Build.py](../Scripts/Build.py/README.md)，新增[认证故障测试](../../../../../测试/CLI/auth_test.go)与[真实HTTPS协调器](../../../../../测试/CLI/auth_https_test.go)由overlay按显式环境运行，系统安全库另取证。
+[连接归属](../internal/localprofile/profile.go)在默认目录的首次认证前登记连接，供[调试实例归零](../../../../../部署/README.md#database-reset)跨地址核对。[归零入口](../cmd/jobsim-reset/main.go)先[检查部署收据、账号锁和文件](../internal/localreset/reset.go)，再按实例移除 [**SQLite**](https://sqlite.org/) 主文件与附属文件。[旧库识别](../internal/localreset/legacy.go)按消息库中的身份信息区分部署。
+
+[好友与申请](../cmd/jobsim/social.go)复用[关系操作记录](../cmd/jobsim/governance.go)。[个人资料](../cmd/jobsim/social_profile.go)保存前复查版本，只提交所选字段。[会话选择与建群](../cmd/jobsim/chat_menu.go)进入同一[聊天循环](../cmd/jobsim/chat.go)。[操作示例](../README.md#cli-help) · [交互回归](../../../../../测试/CLI/README.md#cli-interactive)
+
+新增[auth.go](../cmd/jobsim/auth.go)管理HTTP前初始意图／完整退休链、非秘密SQLite状态、单flight刷新、原family响应围栏及旧设备namespace冻结。`auth_vault_darwin/linux/windows.go`分别接入 <u>[**Swift**](https://www.swift.org/)</u> [钥匙串助手](../原生助手/Keychain/README.md)、Secret Service和Credential Manager；`auth_lock_unix/windows.go`提供进程级持有的私有认证目录锁。随包构建见[Build.py](../Scripts/Build.py/README.md)，新增[认证故障测试](../../../../../测试/CLI/auth_test.go)与[真实HTTPS协调器](../../../../../测试/CLI/auth_https_test.go)由overlay按显式环境运行，系统安全库另取证。
 
 ## 一、<span id="entry">入口</span> <a href="#前言"><b>🔼</b></a> <a href="#🔚"><b>🔽</b></a>
 

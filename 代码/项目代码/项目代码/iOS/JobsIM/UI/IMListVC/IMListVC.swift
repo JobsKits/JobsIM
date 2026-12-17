@@ -782,8 +782,7 @@ class IMListVC: IMBaseVC,
               UIApplication.shared.applicationState == .active else {
             return
         }
-        // Keep an offline fallback only for peers previously returned by the authorized endpoint.
-        presenceStatuses = statuses ?? presenceStatuses.mapValues { _ in false }
+        presenceStatuses = statuses ?? [:]
         for path in table.indexPathsForVisibleRows ?? [] where items.indices.contains(path.row) {
             let cell = table.cellForRow(at: path) as? IMConversationCell
             cell?.setContactPresence(presenceStatus(for: items[path.row]))

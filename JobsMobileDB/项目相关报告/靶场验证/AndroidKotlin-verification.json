@@ -1,0 +1,93 @@
+{
+  "date": "2026-12-15",
+  "route": "JobsMobileDBDemo",
+  "entry": "database",
+  "version": "0.1.0-dev",
+  "engine": "SQLite 3.53.0",
+  "platform": "kotlin",
+  "source": "demos/src/main/java/com/jobs/androidkotlin/demos/Sections/database/MobileDatabaseLab.kt",
+  "scope": "local",
+  "githubRun": null,
+  "device": {
+    "emulator": "Jobs_Pixel_API_36",
+    "android": "16",
+    "abi": "arm64-v8a",
+    "locale": "en"
+  },
+  "libraries": [
+    {
+      "path": "jobsmobiledb/src/main/jniLibs/arm64-v8a/libjmdb_jni.so",
+      "sha256": "7b1f6019d3d2d0bbc6b0406f8fc818c00943f9aef7d36fea59066a5ecc335f4a"
+    },
+    {
+      "path": "jobsmobiledb/src/main/jniLibs/armeabi-v7a/libjmdb_jni.so",
+      "sha256": "ec0ae60a96b9b0ecb399a30aba17efc629f4e806c226e3628a8622f18af0f881"
+    },
+    {
+      "path": "jobsmobiledb/src/main/jniLibs/x86_64/libjmdb_jni.so",
+      "sha256": "19a7ae9480a0c837fd33ba4e4447f5b4c430f41e66297e4dfe2014426e90d7e9"
+    }
+  ],
+  "commands": [
+    "./gradlew --offline --no-daemon --max-workers=2 --console=plain :app:verifyDemoInputs :app:assembleDebug :app:lintDebug"
+  ],
+  "jdk": "25.0.3",
+  "gradle": "9.8.2",
+  "lint": {
+    "errors": 0,
+    "warnings": 4
+  },
+  "build": {
+    "sha256": "c9e02a018ca57b9e8093a7d5a7348e3b2e7fa6707058ebb270f74ff5f4f11ee5",
+    "package": "com.jobs.androidkotlin",
+    "minSdk": 26,
+    "targetSdk": 37,
+    "zipalign16KiB": true,
+    "status": "debug",
+    "archive": "OK",
+    "packagedLibraries": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86_64"
+    ],
+    "catalogMatches": true
+  },
+  "ui": {
+    "expected": {
+      "afterRestart": {
+        "count": 1001,
+        "pending": 1,
+        "sent": 0
+      },
+      "afterAck": {
+        "count": 1001,
+        "pending": 0,
+        "sent": 1
+      },
+      "otherAccountCount": 0,
+      "afterResetCount": 0
+    },
+    "passed": true,
+    "observations": "ui.jsonl",
+    "screenshot": "reopen.png"
+  },
+  "smoke": {
+    "rows": 10000,
+    "elapsedMs": 1368.69,
+    "samples": 1,
+    "ranking": false,
+    "environment": "Single run under host load in an emulator. Not a comparative benchmark."
+  },
+  "module": "jobsmobiledb",
+  "androidGradlePlugin": "9.5.3",
+  "sdk": "37.2",
+  "isolatedBuild": {
+    "command": "./gradlew :app:verifyDemoInputs :app:assembleDebug :app:lintDebug --no-daemon --console=plain --max-workers=2 --offline",
+    "dependencies": "local Gradle cache",
+    "archive": "OK",
+    "catalogMatches": true,
+    "zipalign16KiB": true,
+    "sha256": "0091c7c31edf17e5a8540ad1dc3b7de77f43858544af59ab8baad12c3bc14720",
+    "lint": "0 errors, 3 warnings"
+  }
+}

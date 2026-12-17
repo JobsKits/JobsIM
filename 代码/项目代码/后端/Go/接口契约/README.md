@@ -108,14 +108,34 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 | `action` | 附加字段 | 返回 |
 | --- | --- | --- |
 | `health` | 无。只校验当前服务端接入凭据 | 204 |
-| `open` | 可选 `conversation_id`。为空时打开或复用双方的一对一会话 | `{conversation_id}` |
+| `lookup` | 通过已映射的 `peer_id` 核对对方账号，无须创建会话 | `{peer_username,peer_user_id}`，代注册老师还返回字符串 `initial_password_required` |
+| `register_teacher` | 受信宿主管理员发起，`peer_id` 为老师的新宿主 UUID，`client_id` 为稳定注册请求 UUID | 账号、状态和仅首次返回的 `initial_password` |
+| `verify_teacher` | 宿主管理员服务端提供代注册老师的 `peer_id`、`username` 和 `password` | 返回账号、状态，无会话凭据 |
+| `open` | 可选 `conversation_id`。为空时打开或复用双方的一对一会话。隔离调试中非客服双方首次配对需由受信后端显式传 `assigned_pair: true` | `{conversation_id,peer_username,peer_user_id}` |
 | `messages` | `conversation_id` | `{items}`，由近期 100 条会话事件投影出可见文本与图片 |
 | `send_text` | `conversation_id`、稳定 UUID `client_id`、`text` | 已提交 `{id}` |
-| `send_image` | `conversation_id`、稳定 UUID `client_id`、`data_base64`，可选 `filename`、`content_type`。实际字节按 JobsIM 媒体规则识别 | 已提交 `{id}` |
+| `send_image` | `conversation_id`、稳定 UUID `client_id`、`data_base64`，可选 `filename`、`content_type`、`text`。附文去除首尾空白后最多 16 KiB。实际字节按 JobsIM 媒体规则识别 | 图片和附文共用一个 `{id}` |
 | `image` | `conversation_id`、`message_id` | 获权图片原始字节，不缓存 |
 | `verify` | `conversation_id`、`message_id` | 204 表示该操作者发出的图片属于对应会话，且媒体仍可读。归属或图片不符返回 404 |
+| `voice_poll` | 查询来电和状态，已应用 SDP 应答后附 `call_id` 作为心跳 | 语音状态、剩余毫秒，空闲及来电时可包含 `iceServers` |
+| `voice_offer` | `sdp` 仅允许一路音频 | 返回 `ringing` 与通话 `id`，同时占用双方 |
+| `voice_accept` | `call_id` | 接听设备独占来电并获得 `offer` |
+| `voice_answer` | `call_id`、仅音频的 `sdp` | 返回 `connected`，主叫轮询获得 `answer` |
+| `voice_end` | `call_id` | 拒绝来电或挂断 |
 
-第一次接入采用专用账号及现有 JobsIM 登录与媒体鉴权。JobsIM 源资料、聊天和媒体仍由独立实例管理。宿主负责订单与会话绑定、付款和核验动作。相同两人可能共享同一 JobsIM 私聊，宿主按自己的订单域持久化业务授权与证据关系。图片的原上传绑定原会话家族，网关重启或账号撤权后原上传资格可能失效，用户先从会话核对原消息结果。公开 SDK 和通用宿主换票仍按 II-06 既有需求评审。 [宿主组件](../../../前端/Web/README.md#web-host-chat)
+语音请求共同携带 `conversation_id` 和当前面板生成的稳定 UUID `client_id`。宿主后端在鉴权后为每个请求补入 `voice_scope`（同一业务授权不变，至多 128 字节）与 `voice_seconds`（整数 1 至 86400 秒）。拒绝透传浏览器给出的授权或时长。网关逐次核验双方发送资格。响应包含 `state`、`remaining_ms`，有通话时还包含 `id` 和 `direction`。剩余时间耗尽返回 `expired`，再次呼叫无法刷新该授权。默认不授予任何语音额度。
+
+单机网关在实例状态目录的 `HostVoice/` 下按会话与授权标识的摘要保存首次有效应答时间，重启或挂断不重置。新授权使用独立标识。SDP 只保存在当前进程的通话表内。45 秒无人应答、30 秒协商超时、40 秒缺少任一端心跳均回收信令，Web 组件会在信令失败或 10 秒收不到通话状态时主动释放麦克风。[Web 接入](../../../../../JobsIMKits/README.md#host-voice)
+
+图文消息只调用一次 `send_image`，重试时复用原 `client_id`、图片和附文。`messages` 的同一条记录中包含 `image: true` 和可选 `text`，可直接用该记录的 `id` 调用 `image` 加载图片。`own` 表示当前操作者是否为发送人，`senderName` 来自实际发送方的 JobsIM 专用账号。宿主应根据已授权的会话双方映射业务用户名和客服称谓，避免显示调试账号名。
+
+第一次接入采用专用账号及现有 JobsIM 登录与媒体鉴权。JobsIM 源资料、聊天和媒体仍由独立实例管理。宿主负责订单与会话绑定、付款和核验动作。相同两人可能共享同一 JobsIM 私聊，宿主按自己的订单域持久化业务授权与证据关系。图片的原上传绑定原会话家族，网关重启或账号撤权后原上传资格可能失效，用户先从会话核对原消息结果。公开 SDK 和通用宿主换票仍按 II-06 既有需求评审。 [宿主组件](../../../项目代码/Web/README.md#web-host-chat)
+
+<span id="host-teacher"></span>**代注册老师账号**　启用注册功能并在宿主配置中映射 `admin` 对应的协调员专用账号。宿主先校验后台管理员身份，再从后端携带 `actor_id=admin` 请求注册或验密。普通登录及已有手动映射继续使用原流程。代注册的账号按宿主 UUID 绑定，用户名为 `jt_` 加 24 个十六进制字符，绑定后不可改名。重试必须使用相同的宿主 UUID 和请求 UUID，改用冲突的值返回 409。数据库只保存密码哈希。首次注册成功以外的查询和重试均不返回密码。
+
+首次登录时，`/api/auth/login` 在核对初始密码后以 403 `INITIAL_PASSWORD_REQUIRED` 中止，不签发会话。JobsIM 网页要求老师输入两次 15～128 字符的新密码，带上 `initialNewPassword` 和原始登录证明。身份服务在同一事务内替换密码、更新认证代际并签发会话。账号已启用后，旧密码失效。未改密时禁止宿主登录和会话授权。`verify_teacher` 仅验证已绑定的代注册账号，用初始密码返回 403，错误密码返回 401，限频返回 429。成功时，宿主还应核对 `peer_user_id`、`peer_username` 和字符串 `initial_password_required` 为 `"false"`。
+
+首次发起聊天时，已激活的代注册老师可以与宿主协调员配对。师生聊天要求宿主先核对订单与分配关系，再在后端提供 `assigned_pair: true`。网关按绑定身份向内部服务申请会话，凭据仅供 JobsIM 服务内部使用。账号与初始密码不要写入日志。首个注册响应丢失或初始密码遗失时，须另建账号。
 
 ### 2.6、<span id="website-contact-implementation">官网独立咨询</span>
 

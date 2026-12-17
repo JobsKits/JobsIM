@@ -244,6 +244,9 @@ func (s *localStore) finishOperation(op governanceOperation, state string, resul
 	return err
 }
 func (c *client) governance(kind, peer string) error {
+	return c.startGovernance(kind, peer, c.printGovernance)
+}
+func (c *client) startGovernance(kind, peer string, report func(governanceOperation) error) error {
 	if c.store == nil {
 		return fmt.Errorf("durable local store unavailable; nothing sent")
 	}
@@ -251,9 +254,12 @@ func (c *client) governance(kind, peer string) error {
 	if err != nil {
 		return err
 	}
-	return c.resumeGovernance(op.ID)
+	return c.runGovernance(op.ID, report)
 }
 func (c *client) resumeGovernance(original string) error {
+	return c.runGovernance(original, c.printGovernance)
+}
+func (c *client) runGovernance(original string, report func(governanceOperation) error) error {
 	op, err := c.store.operation(original)
 	if err != nil {
 		return err
@@ -295,9 +301,12 @@ func (c *client) resumeGovernance(original string) error {
 		op.Result = result
 		op.State = "completed"
 	}
+	return report(op)
+}
+func (c *client) printGovernance(op governanceOperation) error {
 	var relationship any
 	status := "current"
-	if err = c.call("GET", "/api/contacts/"+url.PathEscape(op.PeerID)+"/relationship", nil, &relationship); err != nil {
+	if err := c.call("GET", "/api/contacts/"+url.PathEscape(op.PeerID)+"/relationship", nil, &relationship); err != nil {
 		status = "unavailable"
 	}
 	return printJSON(map[string]any{"operationId": op.ID, "state": op.State, "result": op.Result, "relationshipStatus": status, "relationship": relationship})

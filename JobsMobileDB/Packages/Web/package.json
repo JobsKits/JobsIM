@@ -1,0 +1,13 @@
+{
+  "name": "@jobs/mobile-db",
+  "version": "0.1.0-dev",
+  "type": "module",
+  "private": true,
+  "license": "Apache-2.0",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.mjs" },
+    "./vite": { "types": "./vite.d.ts", "default": "./vite.cjs" },
+    "./package.json": "./package.json"
+  },
+  "files": ["index.mjs", "index.d.ts", "vite.cjs", "vite.d.ts", "Assets"]
+}

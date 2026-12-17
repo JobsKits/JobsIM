@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-15",
+  "version": "0.1.0-dev",
+  "platform": "HarmonyOS",
+  "scope": "local",
+  "githubRun": null,
+  "device": null,
+  "ui": null,
+  "toolchain": "DevEco Studio, HarmonyOS SDK 26.0.0.105 API 26",
+  "jdk": "17.0.21.1",
+  "isolatedBuildDirectory": true,
+  "commands": [
+    "ohpm install --all",
+    "hvigorw --mode module -p product=default -p module=entry@default assembleHap --no-daemon --offline"
+  ],
+  "build": {
+    "status": "unsigned",
+    "sha256": "cc9a8e47d742691d9c79f26f5469fc2bd396f6892f05a284927e653b3f023301",
+    "archive": "OK",
+    "packagedLibraries": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "bundle": "com.jobs.mobiledb.example",
+    "abc": "PANDA",
+    "nativeCodeVerified": "Both executable .text sections match the package after stripping."
+  },
+  "workflowLocalBuild": {
+    "toolchain": "Command Line Tools 6.1.1.280, SDK 6.1.1.125 API 24",
+    "jdk": "17.0.21.1",
+    "sha256": "d6d27e09f9d635ea62da1ce2617c3ede64320823d5bb96c583371f18bf69fe84",
+    "bundle": "com.jobs.mobiledb.example",
+    "abc": "PANDA",
+    "status": "unsigned",
+    "nativeCodeVerified": "Both libraries identical to package. Local CLI has no llvm-strip.",
+    "postBuildSync": "passed"
+  },
+  "warnings": [
+    "Toolchain selects target API.",
+    "Builder warns on prerelease module version 0.1.0-dev.",
+    "Unsigned by design."
+  ]
+}

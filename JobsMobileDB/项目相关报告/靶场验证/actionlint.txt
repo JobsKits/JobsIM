@@ -1,0 +1,28 @@
+=== JobsBaseConfig ===
+OK
+=== JobsBaseConfig@JobsAndroidJavaBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsAndroidKotlinBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsFlutterBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsHarmonyOSArkTSBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsHarmonyOSCangjieBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsJavaScriptBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsOCBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsRNBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsSwiftBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsSwiftUIBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsUniAppBaseConfigDemo ===
+OK
+=== JobsBaseConfig@JobsVue3BaseConfigDemo ===
+OK
+=== JobsOCBaseConfigDemo@ByPods (byPods) ===
+OK

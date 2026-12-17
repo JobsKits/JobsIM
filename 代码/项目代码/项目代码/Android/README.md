@@ -1,8 +1,19 @@
-# <span id="前言">JobsIM Android 原生工程</span>
+# <span id="前言">JobsIM [**Android**](https://developer.android.com/) 原生工程</span>
+
+![Platform Android](https://img.shields.io/badge/platform-Android-2563eb)
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 [toc]
+
+**JobsMobileDB 隔离验证**　[工程配置](./settings.gradle.kts)通过 `:jobsmobiledb` 引入同仓[本地库](../../../../JobsMobileDB/Packages/Android/README.md)。[设备测试](../../../../测试/前端/Android/Instrumentation/JobsMobileDBIsolationTest.kt)通过 [**Kotlin**](https://kotlinlang.org/) 在随机缓存目录创建临时库，写入一条待发，关闭再打开，用相同操作标识确认两次，检查只保留一条已发送消息。结束时删除该测试目录。真实聊天数据仍由原有存储管理。本机 55 项单元测试和 `API 36` 模拟器上的这项隔离测试通过。
+
+已安装调试包和测试包时，可单独运行以下命令。
+
+```sh
+adb shell am instrument -w -e class com.jobs.im.JobsMobileDBIsolationTest \
+  com.jobs.im.test/androidx.test.runner.AndroidJUnitRunner
+```
 
 ## 好友申请附件
 

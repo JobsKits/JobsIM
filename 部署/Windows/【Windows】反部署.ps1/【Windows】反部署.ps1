@@ -195,7 +195,8 @@ function Start-DeploymentProgress {
         Phase = ''
         PhaseStart = [TimeSpan]::Zero
         Console = $console
-        LastSecond = 0L
+        LastTick = 0L
+        Frame = 0
         Anchor = ''
         BufferSize = $null
         WindowSize = $null
@@ -210,7 +211,8 @@ function Set-DeploymentPhase([string]$Phase) {
     if ($progress.Phase) { Write-DeploymentPhaseResult '完成' }
     $progress.Phase = $Phase
     $progress.PhaseStart = $progress.Clock.Elapsed
-    $progress.LastSecond = 0L
+    $progress.LastTick = 0L
+    $progress.Frame = 0
     Write-Host ('部署阶段｜{0}｜开始' -f $Phase)
 }
 # Format the total hours without wrapping after a day.
@@ -230,25 +232,27 @@ function Read-DeploymentProgressLine($Progress) {
     })
     if ($text.TrimEnd() -ceq $Progress.Anchor) { return ,$cells }
 }
-# Reserve one row above the log cursor, then update only its elapsed-time cells.
+# Reserve one row above the log cursor, then update only the clock and spinner cells.
 function Update-DeploymentProgress {
     $progress = $script:DeploymentProgress
     if (!$progress -or !$progress.Console) { return }
     $elapsed = $progress.Clock.Elapsed - $progress.PhaseStart
-    $second = [long][math]::Floor($elapsed.TotalSeconds)
-    if ($second -le $progress.LastSecond) { return }
-    $progress.LastSecond = $second
+    $tick = [long][math]::Floor($elapsed.TotalMilliseconds / 200)
+    if ($tick -le $progress.LastTick) { return }
+    $progress.LastTick = $tick
+    $spin = '|/-\'[$progress.Frame]
+    $progress.Frame = ($progress.Frame + 1) % 4
     $clock = (Format-DeploymentElapsed $elapsed).PadLeft(12)
     $prefix = "[$clock] "
     $description = "部署进行中｜$($progress.Phase)"
-    $line = $prefix + $description
+    $line = "$prefix$description $spin"
     $ui = $progress.Console
     try {
         if (!$progress.Anchor) {
             $cursor = $ui.CursorPosition
             $progress.BufferSize = $ui.BufferSize
             $progress.WindowSize = $ui.WindowSize
-            $progress.Columns = $prefix.Length + 2 * $description.Length
+            $progress.Columns = $ui.LengthInBufferCells($line)
             if ($cursor.X -ne 0) { return }
             if ($progress.Columns -ge $progress.WindowSize.Width -or $progress.WindowSize.Height -lt 2) {
                 $progress.Console = $null
@@ -270,7 +274,13 @@ function Update-DeploymentProgress {
             $cell.Character = $clock[$index]
             $digits[0,$index] = $cell
         }
+        $tail = [Management.Automation.Host.BufferCell[,]]::new(1,1)
+        $last = $progress.Columns-1
+        $cell = $existing[0,$last]
+        $cell.Character = $spin
+        $tail[0,0] = $cell
         $ui.SetBufferContents([Management.Automation.Host.Coordinates]::new(1,$progress.Row),$digits)
+        $ui.SetBufferContents([Management.Automation.Host.Coordinates]::new($last,$progress.Row),$tail)
         $progress.Anchor = $line
     } catch { $progress.Console = $null }
 }
@@ -314,19 +324,20 @@ function Wait-DeploymentProcess([Diagnostics.Process]$Process,[int]$Milliseconds
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {
         $remaining = [int][math]::Max(0, $Milliseconds - $deadline.ElapsedMilliseconds)
-        if ($Process.WaitForExit([math]::Min(1000, $remaining))) { return $true }
+        if ($Process.WaitForExit([math]::Min(200, $remaining))) { return $true }
         if ($deadline.ElapsedMilliseconds -ge $Milliseconds) { return $false }
         Update-DeploymentProgress
     } while ($true)
 }
 # Use the same progress row while waiting to retry a transient tool request.
-function Wait-DeploymentRetry([int]$Seconds) {
+function Wait-DeploymentRetry([int]$Seconds, [int]$Milliseconds=($Seconds*1000)) {
     if (!$script:DeploymentProgress -or !$script:DeploymentProgress.Console) {
-        Start-Sleep -Seconds $Seconds
+        Start-Sleep -Milliseconds $Milliseconds
         return
     }
-    for ($remaining = $Seconds; $remaining -gt 0; $remaining--) {
-        Start-Sleep -Seconds 1
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (($remaining = $Milliseconds - $clock.ElapsedMilliseconds) -gt 0) {
+        Start-Sleep -Milliseconds ([math]::Min(200L, $remaining))
         Update-DeploymentProgress
     }
 }
@@ -491,7 +502,7 @@ function Invoke-Tool([string]$Exe,[string[]]$Arguments,[hashtable]$Environment=@
     if($IsWindows -and ('JobsIMOwnedConsole' -as [type])){[JobsIMOwnedConsole]::Track($process)}
     $stdout=$process.StandardOutput.ReadToEndAsync(); $stderr=$process.StandardError.ReadToEndAsync()
     try {
-        while (!$process.WaitForExit(500)) {
+        while (!$process.WaitForExit(250)) {
             if ($Action -eq 'host-run' -and !$HostChatCleaningUp) { Assert-NoHostStop }
             Assert-DiskBudget $State 0
             if (Test-Path -LiteralPath $Backups) { Assert-DiskBudget $Backups 0 }
@@ -608,7 +619,6 @@ function Confirm-Action {
     Write-Host "JobsIM Windows · $Action`nstate=$State`nHTTPS=$HttpsPort；内部角色=$RolePort～$RoleLast"
     Write-Host '默认自动准备本实例的两个原生 PostgreSQL 集群。新实例使用 PostgreSQL 19，现有集群使用其对应版本的工具。外部 PostgreSQL 仅用于高级路线。'
     if (!$Yes -and [Console]::IsInputRedirected){throw '需要交互终端；非交互只读检查或明确-Yes（不绕过危险菜单）。'}
-    if ($Action -in @('run','host-run')) { Write-JobsEnterChoiceText '关闭此运行终端，服务将结束' }
     if(!$Yes){$answer=Read-JobsEnterChoiceHost '按回车确认，输入任意文字取消';if($null -eq $answer -or $answer -cne ''){throw '用户取消。'}}
 }
 function Protect-Directory([string]$Directory) {
@@ -704,9 +714,29 @@ public static class JobsIMOwnedConsole {
         return result.Append('\\',slashes*2).Append('"').ToString();
     }
     public static Process Start(string executable,string[] arguments,string directory,IDictionary overrides) {
+        const uint CREATE_NEW_PROCESS_GROUP=0x00000200;
+        var command=new StringBuilder(Quote(executable)); foreach(string value in arguments) command.Append(' ').Append(Quote(value));
+        return StartOwned(executable,command,directory,overrides,CREATE_NEW_PROCESS_GROUP);
+    }
+    public static string CliArguments(bool instanceCA, bool hasFzf) {
+        // 只展开一次带引号的环境变量，关闭 AutoRun 和延迟展开。每个 go run 独立管理可执行文件。
+        return " /d /v:off /s /c \"title JobsIM CLI & echo 正在启动 JobsIM CLI... & " +
+               "\"%JOBS_IM_CLI_GO%\" -C \"%JOBS_IM_CLI_SOURCE%\" run -mod=readonly -buildvcs=false ./cmd/jobsim" +
+               " --server \"%JOBS_IM_CLI_SERVER%\"" + (instanceCA ? " --ca \"%JOBS_IM_CLI_CA%\"" : "") +
+               (hasFzf ? " --fzf \"%JOBS_IM_CLI_FZF%\"" : "") +
+               " interactive || (pause & exit /b 1) & pause\"";
+    }
+    public static void StartCli(IDictionary overrides) {
+        const uint CREATE_NEW_CONSOLE=0x00000010;
+        string executable=System.IO.Path.Combine(Environment.SystemDirectory,"cmd.exe");
+        var command=new StringBuilder(Quote(executable)).Append(CliArguments(overrides.Contains("JOBS_IM_CLI_CA"), overrides.Contains("JOBS_IM_CLI_FZF")));
+        // 仅释放父进程内的客户端句柄。部署会话继续持有 Job，关掉 CMD 不会结束服务。
+        StartOwned(executable,command,Environment.SystemDirectory,overrides,CREATE_NEW_CONSOLE).Dispose();
+    }
+    // 按调用方选择的控制台模式启动，并在子进程运行前登记本轮归属。
+    static Process StartOwned(string executable,StringBuilder command,string directory,IDictionary overrides,uint consoleFlags) {
         EnsureJob();
         if(GetConsoleCP()==0) throw new InvalidOperationException("A real console is required for exact owned-group shutdown");
-        var command=new StringBuilder(Quote(executable)); foreach(string value in arguments) command.Append(' ').Append(Quote(value));
         var values=new SortedDictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         foreach(DictionaryEntry entry in Environment.GetEnvironmentVariables()) {
             string name=(string)entry.Key; if(!name.StartsWith("JOBS_IM_",StringComparison.OrdinalIgnoreCase) && !name.Equals("PGPASSWORD",StringComparison.OrdinalIgnoreCase) && !name.Equals("NGROK_AUTHTOKEN",StringComparison.OrdinalIgnoreCase)) values[name]=(string)entry.Value;
@@ -716,7 +746,7 @@ public static class JobsIMOwnedConsole {
         IntPtr environment=Marshal.StringToHGlobalUni(block.ToString()); ProcessInfo information;
         var startup=new StartupInfo(); startup.cb=Marshal.SizeOf(startup);
         try {
-            if(!CreateProcessW(executable,command,IntPtr.Zero,IntPtr.Zero,false,0x00000200|0x00000400|0x00000004,environment,directory,ref startup,out information)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if(!CreateProcessW(executable,command,IntPtr.Zero,IntPtr.Zero,false,consoleFlags|0x00000400|0x00000004,environment,directory,ref startup,out information)) throw new Win32Exception(Marshal.GetLastWin32Error());
             try {
                 if(!AssignProcessToJobObject(ownedJob,information.process) || ResumeThread(information.thread)==0xFFFFFFFF) {
                     int error=Marshal.GetLastWin32Error();TerminateProcess(information.process,2);throw new Win32Exception(error);
@@ -1025,9 +1055,6 @@ function Run-Instance {
     Write-FrontendBuildReceipt $bootstrap
     Invoke-Tool $OpenSSL @('x509','-in',"$State/TLS/ca.crt",'-noout','-fingerprint','-sha256') @{} "$State/ca.sha256"
     $fingerprint=(Get-Content -LiteralPath "$State/ca.sha256" -Raw).Trim().Split('=',2)[1]
-    $lifetimeNotice = '关闭此运行终端，服务将结束'
-    Write-JobsEnterChoiceText $lifetimeNotice
-    $lifetimeNotice | Add-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Encoding utf8
     if (!$script:DeferDeploymentResults) { Write-Host "deploymentId=$($bootstrap.deploymentId)；CA SHA256=$fingerprint" }
     $script:ExpectedDeploymentId=$bootstrap.deploymentId;$script:CaFingerprint=$fingerprint
     Publish-CurrentConnection -SkipQR -HostChat:($Action -eq 'host-run')
@@ -1549,7 +1576,17 @@ function Update-BackendModuleLocks {
     # Preserve the resolver's native Go download and test output in the console.
     $PSNativeCommandUseErrorActionPreference=$false
     $upgrade=@('--upgrade-module-report','--update-report',$reportFile)+$common
-    & $Resolver @upgrade
+    $row = New-DownloadProgress
+    try {
+        & $Resolver @upgrade | ForEach-Object {
+            if ($_ -cmatch '^后端依赖｜归档已缓存 \d+/\d+，下载中 \d+ 字节，已用 \d+ 秒$') {
+                Write-DownloadProgress $row $_
+            } else {
+                Clear-DownloadProgress $row
+                $_
+            }
+        }
+    } finally { Clear-DownloadProgress $row }
     Assert-BackendModuleUpdateComplete $module
     if ($LASTEXITCODE -eq 0) { return }
     foreach ($extension in @('mod','sum')) {
@@ -1587,37 +1624,140 @@ function Get-BootstrapAsset([string]$ToolName) {
     if($rows.Count -ne 1){throw '本机架构无唯一引导成品；请显式提供健康的原生Go/fzf。'}
     $row=$rows[0];return Convert-AssetRow (@($row.tool,$row.os,$row.arch,$row.version,$row.filename,$row.sha256,$row.url,$row.kind)-join "`t") $ToolName
 }
+# Keep the archive transfer on one terminal line, separate from persistent stage records.
+function New-DownloadProgress {
+    Clear-DeploymentProgress
+    return @{ Enabled=(Test-JobsEnterChoiceColor); Width=0; Frame=0; Clock=[Diagnostics.Stopwatch]::StartNew(); Next=0L }
+}
+function Clear-DownloadProgress($Row) {
+    if ($Row.Width) {
+        [Console]::Write("`r" + (' ' * $Row.Width) + "`r")
+        $Row.Width=0
+    }
+}
+function Write-DownloadProgress($Row,[string]$Text) {
+    if (!$Row.Enabled -or $Row.Clock.ElapsedMilliseconds -lt $Row.Next) { return }
+    $Row.Next=$Row.Clock.ElapsedMilliseconds+200
+    $line=$Text + ' ' + '|/-\'[$Row.Frame]
+    $Row.Frame=($Row.Frame+1)%4
+    $width=($line -replace '[^\x00-\x7f]','xx').Length
+    if ($width -ge [Console]::WindowWidth) {
+        $line="$([long][math]::Floor($Row.Clock.Elapsed.TotalSeconds))s " + $line[-1]
+        $width=$line.Length
+    }
+    if ($Row.Width -gt $width) { Clear-DownloadProgress $Row }
+    if ($width -lt [Console]::WindowWidth) {
+        [Console]::Write("`r" + $line)
+        $Row.Width=$width
+    }
+}
 # Render the web cmdlet's measured percentage on one console row, outside PowerShell's host progress pane.
-function Receive-OfficialArchive([uri]$Url,[string]$Archive) {
+# 仅保留出口地区，不输出公网 IP。沿用当前进程已有代理。
+function Get-JobsPublicRegion([string]$Curl) {
+    if ($env:JOBS_DOWNLOAD_REGION) {
+        $requested = $env:JOBS_DOWNLOAD_REGION.ToUpperInvariant()
+        if ($requested -in @('CN','OVERSEAS')) { return $requested }
+        return 'unknown'
+    }
+    if (!$Curl) { return 'unknown' }
+    try {
+        $lines = @(& $Curl -q -sf --proto '=https' --connect-timeout 2 --max-time 3 --max-filesize 4096 'https://www.cloudflare.com/cdn-cgi/trace' 2>$null | Where-Object { $_ -clike 'loc=*' })
+        if ($LASTEXITCODE -eq 0 -and $lines.Count -eq 1 -and $lines[0] -cmatch '^loc=([A-Z]{2})$' -and $Matches[1] -cne 'XX') { return $Matches[1] }
+    } catch [Management.Automation.PipelineStoppedException] { throw }
+      catch [OperationCanceledException] { throw }
+      catch {}
+    return 'unknown'
+}
+
+# 仅明确大陆可自动使用大陆镜像。镜像持续低速时按实际传输速率选路。
+function Get-JobsPublicOrder([string]$Region, [string]$Official, [string]$Mirror, [long]$DirectRate, [long]$MirrorRate) {
+    if ($Region -cne 'CN' -or $MirrorRate -le 0) { return $Official }
+    if ($MirrorRate -ge 131072 -or $MirrorRate -gt $DirectRate) { return $Mirror, $Official }
+    return $Official, $Mirror
+}
+
+# 上轮下载失败后，不能把旧出口选出的大陆地址带到新网络。
+function Test-JobsMainlandRetry {
+    if (![Environment]::SystemDirectory) { return $false }
+    $curl = Join-Path ([Environment]::SystemDirectory) 'curl.exe'
+    return [IO.File]::Exists($curl) -and (Get-JobsPublicRegion $curl) -ceq 'CN'
+}
+
+# 只认可目标文件开头 64 KiB 的 HTTPS 206 响应。拒绝登录页、HTML 拦截、忽略 Range 的大文件。
+function Measure-JobsArchiveRate([string]$Curl, [string]$Url) {
+    $file = [IO.Path]::GetTempFileName()
+    try {
+        $stats = & $Curl -q -sfL --proto '=https' --proto-redir '=https' --connect-timeout 2 --max-time 4 --range 0-65535 --max-filesize 65536 --output $file --write-out '%{http_code} %{speed_download}' $Url 2>$null
+        if ($LASTEXITCODE -ne 0 -or $stats -notmatch '^206 ([0-9]+)(?:\.[0-9]+)?$') { return 0 }
+        $rate = [long]$Matches[1]
+        $body = [IO.File]::ReadAllBytes($file)
+        if ($body.Length -ne 65536) { return 0 }
+        if ($Url.EndsWith('.exe')) {
+            if ($body[0] -ne 77 -or $body[1] -ne 90) { return 0 }
+        } elseif ([BitConverter]::ToUInt32($body,0) -ne 0x04034b50) { return 0 }
+        return $rate
+    } catch [Management.Automation.PipelineStoppedException] { throw }
+      catch [OperationCanceledException] { throw }
+      catch { return 0 }
+    finally { [IO.File]::Delete($file) }
+}
+
+# 只重排已锁定版本和摘要的公开归档。私有地址、非标准参数和其他发布站保持原样。
+function Get-JobsArchiveRoutes([string]$Url, [string]$Sha256) {
+    if ($Sha256 -notmatch '^[A-Fa-f0-9]{64}$') { return $Url }
+    if ($Url -cmatch '^https://go\.dev/dl/(go[0-9]+\.[0-9]+\.[0-9]+\.windows-(?:amd64|arm64)\.zip)$') {
+        $other = 'https://mirrors.aliyun.com/golang/' + $Matches[1]
+    } elseif ($Url -cmatch '^https://nodejs\.org/dist/(v[0-9]+\.[0-9]+\.[0-9]+/(?:win-(?:x64|arm64)/node\.exe|node-v[0-9]+\.[0-9]+\.[0-9]+-win-(?:x64|arm64)\.zip))$') {
+        $other = 'https://cdn.npmmirror.com/binaries/node/' + $Matches[1]
+    } else { return $Url }
+    if (![Environment]::SystemDirectory) { return $Url }
+    $curl = Join-Path ([Environment]::SystemDirectory) 'curl.exe'
+    if (![IO.File]::Exists($curl)) { return $Url }
+    $region = Get-JobsPublicRegion $curl
+    $directRate = Measure-JobsArchiveRate $curl $Url
+    if ($region -cne 'CN') { return $Url }
+    $mirrorRate = Measure-JobsArchiveRate $curl $other
+    if (!$mirrorRate) { return $Url }
+    return Get-JobsPublicOrder $region $Url $other $directRate $mirrorRate
+}
+
+function Receive-OfficialArchive([uri]$Url,[string]$Archive,[switch]$CanFallback,[switch]$VerifiedRoute) {
     $request = @{
         Uri = $Url
         OutFile = $Archive
-        MaximumRedirection = 0
-        ConnectionTimeoutSeconds = 90
+        MaximumRedirection = $(if ($VerifiedRoute) { 5 } else { 0 })
+        ConnectionTimeoutSeconds = 15
         OperationTimeoutSeconds = 45
         ErrorAction = 'Stop'
     }
-    if ($Host.Name -cne 'ConsoleHost' -or [Console]::IsInputRedirected -or
-        [Console]::IsOutputRedirected -or $env:TERM -ieq 'dumb') {
+    $row=New-DownloadProgress
+    if (!$row.Enabled -and !$CanFallback) {
         Invoke-WebRequest @request -ProgressAction SilentlyContinue
         return
     }
-    Clear-DeploymentProgress
     $download = [PowerShell]::Create()
     $pending = $null
-    $percentage = -1
+    $percentage = ' --%'
     try {
         $null = $download.AddCommand('Microsoft.PowerShell.Utility\Invoke-WebRequest').AddParameters($request)
-        [Console]::Write("`r依赖下载｜ --%")
+        Write-DownloadProgress $row "依赖下载｜$percentage"
         $pending = $download.BeginInvoke()
-        while (!$pending.AsyncWaitHandle.WaitOne(250)) {
-            $updates = $download.Streams.Progress.ReadAll()
-            if ($updates.Count -eq 0) { continue }
-            $sample = $updates[$updates.Count - 1].PercentComplete
-            if ($sample -ge 0 -and $sample -ne $percentage) {
-                $percentage = $sample
-                [Console]::Write(("`r依赖下载｜{0,3}%" -f $percentage))
+        $window = [Diagnostics.Stopwatch]::StartNew()
+        $previous = 0L
+        while (!$pending.AsyncWaitHandle.WaitOne(200)) {
+            if ($CanFallback -and $window.Elapsed.TotalSeconds -ge 20) {
+                $file = Get-Item -LiteralPath $Archive -ErrorAction SilentlyContinue
+                if (!$file -or ($file.Length - $previous) / $window.Elapsed.TotalSeconds -lt 131072) {
+                    throw [TimeoutException]::new('当前归档线路持续低速，停止后换源。')
+                }
+                $previous = $file.Length
+                $window.Restart()
             }
+            $updates = $download.Streams.Progress.ReadAll()
+            if ($updates.Count -gt 0 -and $updates[-1].PercentComplete -ge 0) {
+                $percentage = '{0,3}%' -f $updates[-1].PercentComplete
+            }
+            Write-DownloadProgress $row "依赖下载｜$percentage"
         }
         try { $null = $download.EndInvoke($pending) }
         catch {
@@ -1625,13 +1765,13 @@ function Receive-OfficialArchive([uri]$Url,[string]$Archive) {
             if ($download.InvocationStateInfo.Reason) { throw $download.InvocationStateInfo.Reason }
             throw
         }
-        if ($percentage -ne 100) { [Console]::Write("`r依赖下载｜100%") }
     } finally {
         try {
             if ($pending -and !$pending.IsCompleted) { $download.Stop() }
             $download.Dispose()
-        } finally { [Console]::WriteLine() }
+        } finally { Clear-DownloadProgress $row }
     }
+    [Console]::WriteLine('依赖下载｜100%')
 }
 # Download into a private versioned machine cache; no existing executable is overwritten.
 function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
@@ -1651,13 +1791,24 @@ function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
     $temporary=$cache+'.pending-'+[Guid]::NewGuid().ToString('N');Protect-Directory $temporary
     $archive=Join-Path $temporary $Asset.filename
     Write-DeploymentUrls ('官方工具：'+$Asset.tool+' '+$Asset.version+'；来源='+$Asset.url)
+    $routes = @(Get-JobsArchiveRoutes $Asset.url $Asset.sha256)
+    $attempt = 0
     $delay=1
     while($true){
-        try{Receive-OfficialArchive $Asset.url $archive;break}
+        try {
+            if ($attempt -gt 0 -and $routes.Count -gt 1 -and !(Test-JobsMainlandRetry)) { $routes = @($Asset.url) }
+            $source = $routes[$attempt % $routes.Count]
+            $canFallback = $attempt + 1 -lt $routes.Count
+            $verifiedRoute = $Asset.tool -in @('go','node')
+            if ($verifiedRoute) { Write-DeploymentUrls ('归档下载｜' + $source) }
+            Receive-OfficialArchive $source $archive -CanFallback:$canFallback -VerifiedRoute:$verifiedRoute
+            break
+        }
         catch{
             $exception=$_.Exception
             if($exception -isnot [Net.Http.HttpRequestException] -and $exception -isnot [TimeoutException]){throw}
-            if($SingleAttempt){throw '本次公网工具获取未完成，可返回本机菜单重试。'}
+            if($SingleAttempt -and !$canFallback){throw '本次公网工具获取未完成，可返回本机菜单重试。'}
+            $attempt++
             if(Test-Path -LiteralPath $archive){[IO.File]::Delete($archive)}
             Write-Host "网络获取未完成，${delay}秒后重试，Ctrl+C取消。";Wait-DeploymentRetry $delay;$delay=[Math]::Min(15,$delay*2)
         }
@@ -2097,7 +2248,7 @@ function Wait-QuickPublicOrigin([string]$Origin,[string]$ExpectedId) {
             }
             Update-DeploymentProgress
             $pause=[int][Math]::Min(2000,[Math]::Max(0,60000-$clock.Elapsed.TotalMilliseconds))
-            Start-Sleep -Milliseconds $pause
+            Wait-DeploymentRetry -Milliseconds $pause
         }
     }
     $bootstrap=Get-Content -LiteralPath (Join-Path $State 'Logs/public-bootstrap.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -2604,15 +2755,36 @@ function Write-FinalDeploymentResults {
         catch { Write-Warning '首次管理员资料暂不可用。请核对实例日志与邮件投递配置，再从运行菜单尝试。' }
     }
 }
+# 让系统命令提示符拥有独立控制台，部署窗口继续处理运行菜单。
+function Start-InstanceCliWindow([hashtable]$Environment) {
+    [JobsIMOwnedConsole]::StartCli($Environment)
+}
+# 仅把当前实例的公开连接参数和工具路径交给客户端。
 function Open-InstanceCLI {
-    $binary=Join-Path $State 'Bin/JobsIM-CLI.exe'
-    $source=Join-Path $Repo '代码/项目代码/项目代码/CLI'
-    $arguments=@('--server',$script:PublicURL)
-    if ($Mode -eq 'local' -and $AccessMode -ne 'quick') { $arguments+=@('--ca',(Join-Path $State 'TLS/ca.crt')) }
     try {
-        Invoke-Tool $Go @('build','-mod=readonly','-buildvcs=false','-o',$binary,'./cmd/jobsim') @{GOTOOLCHAIN='local';GOWORK='off'} '' $source
-        & $binary @arguments login
-    } catch { Write-Host 'CLI 启动失败，请检查当前 Go 工具和本轮实例。' }
+        Assert-DiskBudget $State 0 6>$null
+        if ([IO.Path]::GetExtension($Go) -ine '.exe') { throw 'CLI 需要原生 Go 工具。' }
+        $environment=@{
+            JOBS_IM_CLI_GO=[IO.Path]::GetFullPath($Go)
+            JOBS_IM_CLI_SOURCE=Join-Path $Repo '代码/项目代码/项目代码/CLI'
+            JOBS_IM_CLI_SERVER=$script:PublicURL
+            GOTOOLCHAIN='local'
+            GOWORK='off'
+        }
+        if ($Mode -eq 'local' -and $AccessMode -ne 'quick') {
+            $environment.JOBS_IM_CLI_CA=Join-Path $State 'TLS/ca.crt'
+        }
+        if ($script:FzfExecutable -and [IO.Path]::GetExtension($script:FzfExecutable) -ieq '.exe' -and
+            (Test-Path -LiteralPath $script:FzfExecutable -PathType Leaf)) {
+            $environment.JOBS_IM_CLI_FZF=(Get-Item -LiteralPath $script:FzfExecutable).FullName
+        }
+        foreach ($value in $environment.Values) {
+            if (!$value -or $value -match '["\x00\r\n]') { throw 'CLI 参数无效。' }
+        }
+        Start-InstanceCliWindow $environment
+    } catch {
+        Write-Host '无法打开 JobsIM CLI。请检查 Windows 桌面会话、cmd.exe、Go 和磁盘空间，再从运行菜单重试。'
+    }
 }
 function Send-MobileDeploymentFiles {
     $choice=Select-KeyboardChoice @('ios|iPhone','android|Android','harmony|鸿蒙') '选择手机平台，按左方向键返回上一层' -AllowBack
@@ -2887,8 +3059,7 @@ function Show-NgrokCaShare {
                 }
                 break
             }
-            Update-DeploymentProgress
-            Start-Sleep -Seconds 1
+            Wait-DeploymentRetry 1
         }
     }
     $line="ngrok 公开 CA 尚未就绪，可继续使用局域网或设备文件交付。如稍后验真，地址写入 $result"
@@ -3348,18 +3519,14 @@ function Assert-DiskBudget([string]$Path,[long]$Additional=0,[switch]$Report) {
 function Receive-ToolArchive([string]$URL,[string]$Destination) {
     $client=[Net.Http.HttpClient]::new();$client.Timeout=[TimeSpan]::FromSeconds(90)
     $response=$null;$input=$null;$output=$null
+    $row=New-DownloadProgress
     try{
         Write-DeploymentUrls "依赖下载｜$URL → $Destination"
         $timer=[Diagnostics.Stopwatch]::StartNew()
-        $nextNotice=5
         $headers=$client.GetAsync($URL,[Net.Http.HttpCompletionOption]::ResponseHeadersRead)
         while (!$headers.IsCompleted) {
             Start-Sleep -Milliseconds 200
-            $elapsed=[int][Math]::Floor($timer.Elapsed.TotalSeconds)
-            if ($elapsed -ge $nextNotice -and !$headers.IsCompleted) {
-                Write-Host "依赖下载｜正在等待服务器响应，已用 ${elapsed}s"
-                $nextNotice=$elapsed+5
-            }
+            Write-DownloadProgress $row "依赖下载｜正在等待服务器响应，已用 $([math]::Floor($timer.Elapsed.TotalSeconds))s"
         }
         $response=$headers.GetAwaiter().GetResult()
         [void]$response.EnsureSuccessStatusCode()
@@ -3376,11 +3543,7 @@ function Receive-ToolArchive([string]$URL,[string]$Destination) {
                 $read=$input.ReadAsync($buffer,0,$buffer.Length,$timeout.Token)
                 while (!$read.IsCompleted) {
                     Start-Sleep -Milliseconds 200
-                    $elapsed=[int][Math]::Floor($timer.Elapsed.TotalSeconds)
-                    if ($elapsed -ge $nextNotice -and !$read.IsCompleted) {
-                        Write-Host "依赖下载｜已用 ${elapsed}s，已写入 $written 字节"
-                        $nextNotice=$elapsed+5
-                    }
+                    Write-DownloadProgress $row "依赖下载｜已用 $([math]::Floor($timer.Elapsed.TotalSeconds))s，已写入 $written 字节"
                 }
                 $count=$read.GetAwaiter().GetResult()
             } catch [OperationCanceledException] {
@@ -3389,16 +3552,13 @@ function Receive-ToolArchive([string]$URL,[string]$Destination) {
             if($count -le 0){break}
             Assert-DiskBudget $Destination $count
             $output.Write($buffer,0,$count);$written+=$count
-            $elapsed=[int][Math]::Floor($timer.Elapsed.TotalSeconds)
-            if ($elapsed -ge $nextNotice) {
-                Write-Host "依赖下载｜已用 ${elapsed}s，已写入 $written 字节"
-                $nextNotice=$elapsed+5
-            }
+            Write-DownloadProgress $row "依赖下载｜已用 $([math]::Floor($timer.Elapsed.TotalSeconds))s，已写入 $written 字节"
         }
         $output.Flush($true)
         if($null -ne $length -and $length -ge 0 -and $written -ne $length){throw '下载实际字节数与Content-Length不符，未执行工具。'}
+        Clear-DownloadProgress $row
         Write-Host "依赖下载｜已接收 $written 字节，正在核对完整性。"
-    }finally{if($output){$output.Dispose()};if($input){$input.Dispose()};if($response){$response.Dispose()};$client.Dispose()}
+    }finally{Clear-DownloadProgress $row;if($output){$output.Dispose()};if($input){$input.Dispose()};if($response){$response.Dispose()};$client.Dispose()}
 }
 # Derive backup headroom from actual source and dump sizes, with room for tar/CMS/decrypt copies and metadata.
 function Assert-BackupBudget([string]$Stage,[string[]]$Files) {
@@ -3498,6 +3658,9 @@ function Main {
                 Save-HostChatOwnership
                 Write-CurrentHostProcess
             }
+            $lifetimeNotice = '关闭此运行终端，服务将结束'
+            Write-JobsEnterChoiceText $lifetimeNotice
+            $lifetimeNotice | Add-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Encoding utf8
             Start-DeploymentProgress
             if ($hostChat) { Find-HostChatTools } else { Find-Tools }
             if (!$hostChat) { Update-BackendModuleLocks }

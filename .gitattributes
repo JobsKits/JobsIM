@@ -7,6 +7,13 @@
 "/JobsIMKits/README.md" filter=jobs-markdown-toc
 "/JobsIMKits/iOS/ObjectiveC/README.md" filter=jobs-markdown-toc
 "/JobsIMKits/iOS/Swift/README.md" filter=jobs-markdown-toc
+"/JobsMobileDB/Examples/Android/README.md" filter=jobs-markdown-toc
+"/JobsMobileDB/Examples/Flutter/README.md" filter=jobs-markdown-toc
+"/JobsMobileDB/Examples/HarmonyOS/README.md" filter=jobs-markdown-toc
+"/JobsMobileDB/Examples/Web/README.md" filter=jobs-markdown-toc
+"/JobsMobileDB/Examples/iOS/README.md" filter=jobs-markdown-toc
+"/JobsMobileDB/README.md" filter=jobs-markdown-toc
+"/JobsMobileDB/Site/README.md" filter=jobs-markdown-toc
 "/README.md" filter=jobs-markdown-toc
 "/\344\273\243\347\240\201/README.md" filter=jobs-markdown-toc
 "/\344\273\243\347\240\201/\345\211\215\347\253\257/Android/README.md" filter=jobs-markdown-toc
@@ -266,3 +273,5 @@
 "/项目相关报告/测试/前端/iOS/20261118-资料与原生演示/Backend/README.md" filter=jobs-markdown-toc
 # jobs-markdown-toc:end
 "/JobsIMKits/Web/JobsIMHostChat.js" text eol=lf
+
+/JobsMobileDB/Examples/Android/gradlew.bat text eol=crlf

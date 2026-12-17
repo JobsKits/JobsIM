@@ -51,9 +51,9 @@ Chrome 的 TLS／WSS 专项已有硬断线后恢复、按原 ID 查单且界面�
 | 链路 | 当前选型与用途 |
 | --- | --- |
 | 客户端提交与补拉 | [**HTTPS**](https://www.rfc-editor.org/rfc/rfc9110.html#name-https-uri-scheme) API。聊天发送、结果查询和同步使用 HTTP 请求，应用结构化数据通常是 JSON。五端可复用同一套服务接口和访问控制，连接断开后按游标重试拉取。 |
-| 前台及时发现更新 | Web、iOS、Android 和 HarmonyOS 使用加密的 [**WebSocket**](https://www.rfc-editor.org/info/rfc6455/)（WSS）接收更新提示，再走 HTTPS 补拉。WSS 不通时回退到 HTTPS 轮询。CLI 由命令发起同步。 |
+| 前台及时发现更新 | Web、iOS、Android 和 HarmonyOS 使用加密的 [**WebSocket**](https://www.rfc-editor.org/info/rfc6455/)（WSS）接收更新提示，再走 HTTPS 补拉。WSS 不通时回退到 HTTPS 轮询。[命令行用户端](./代码/项目代码/项目代码/CLI/README.md#terminal-chat)支持单聊和群聊。进入会话时同步一次，之后输入 `/sync` 补收新消息。 |
 | 服务端内部事件传递 | [**NATS JetStream**](https://docs.nats.io/concepts/jetstream) 传递持久同步事件的引用。发布工作进程在数据库事务外等待确认，以连续确认的前缀推进发布位置。 |
-| 前台一对一视频通话 | HTTPS 提供身份、邀请、应答及挂断信令，[**WebRTC**](https://www.w3.org/TR/webrtc/) 传输实时音视频。按实例配置使用 STUN 探测或 TURN 中继。 |
+| 前台一对一通话 | HTTPS 提供身份、邀请、应答及挂断信令，[**WebRTC**](https://www.w3.org/TR/webrtc/) 传输实时音视频。iOS、Web 和 [CLI](./代码/项目代码/项目代码/CLI/README.md#cli-calls) 可以语音或视频通话，Android 和 HarmonyOS 可视频通话。语音只需音频设备，视频另需摄像头。CLI 用本机浏览器检测，检测不通过就不拨号、不接听。按实例配置使用 STUN 探测或 TURN 中继。 |
 
 长连接让前台更快发现消息。提交和断线补拉走既有 HTTPS 路径，便于浏览器、移动端和命令行复用，也便于自托管环境沿用自己的域名与证书配置。[实时提示实现](./代码/项目代码/后端/Go/sync_live.go) · [后端同步说明](./代码/项目代码/后端/Go/README.md) · [各端实时覆盖](./项目相关报告/资产盘点/README.md#foreground-live-sync)
 

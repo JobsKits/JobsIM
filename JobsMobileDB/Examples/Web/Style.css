@@ -1,0 +1,30 @@
+:root {color-scheme:light dark;--bg:#f4f6f5;--paper:white;--ink:#182623;--muted:#536862;--line:#ccd6d2;--accent:#006751;--button:#fff;--danger:#ad3029;font:16px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+@media(prefers-color-scheme:dark){:root{--bg:#101817;--paper:#192523;--ink:#edf7f4;--muted:#b6c8c3;--line:#415652;--accent:#7ce0c3;--button:#09241d;--danger:#ff9c96}}
+* {box-sizing:border-box}
+body,h1,h2,p {margin:0}
+main {max-width:620px;margin:clamp(2rem,11vh,7rem) auto;padding:0 22px 32px}
+header,.edit,.summary,.actions,footer {display:flex;gap:12px;align-items:center}
+header {margin-bottom:36px}
+svg,output,b {color:var(--accent)}
+h1 {font-size:clamp(1.35rem,5vw,1.8rem);letter-spacing:-.035em}
+h2,.summary,label,footer,#version {color:var(--muted);font-size:.89rem}
+#version {margin-left:auto}
+.edit {margin:8px 0 20px}
+input,button {background:var(--paper);color:inherit;border:1px solid var(--line);font:inherit;border-radius:10px;padding:11px 16px;min-height:48px}
+input {width:0;flex:auto}
+button,summary {cursor:pointer;font-weight:550}
+button:hover:enabled,summary:hover {color:var(--accent);border-color:var(--accent)}
+button:disabled {opacity:.52;cursor:default}
+#write {background:var(--accent);color:var(--button);border-color:var(--accent);min-width:88px}
+section {background:var(--paper);padding:22px;border-radius:16px;border:1px solid var(--line)}
+.summary,footer {justify-content:space-between;flex-wrap:wrap}
+#value {font-size:1.35rem;line-height:1.45;margin:16px 0 24px;overflow-wrap:anywhere}
+.actions {flex-wrap:wrap;gap:8px}
+.actions button {flex:1 1 112px;font-size:.92rem;padding:10px}
+output {display:block;margin-top:16px;font-size:.9rem;min-height:1.5em}
+.error {color:var(--danger)}
+details {margin:20px 0;border-bottom:1px solid var(--line)}
+summary {padding:10px 0 20px}
+pre {white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,monospace}
+footer {font-size:.8rem}
+@media(max-width:420px){section {padding:16px}main {padding-inline:16px}header {gap:8px;margin-bottom:24px}.edit{gap:8px}input{padding:10px}}

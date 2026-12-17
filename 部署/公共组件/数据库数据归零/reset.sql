@@ -19,6 +19,8 @@ DECLARE
     schemas text[];
     schema_name text;
     actual_deployment text;
+    owner_schema text;
+    reset_revision bigint;
     target_oids oid[];
     qualified_tables text;
 BEGIN
@@ -43,6 +45,16 @@ BEGIN
         IF actual_deployment <> expected_deployment THEN
             RAISE EXCEPTION '域 % 的部署身份不符', schema_name;
         END IF;
+        IF schema_name IN ('auth', 'directory', 'conversation', 'message', 'sync') THEN
+            owner_schema := schema_name;
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = owner_schema AND c.relkind = 'r'
+                  AND c.relname IN ('sync_clock', 'sync_outbox', 'sync_publication')
+                  AND pg_get_userbyid(c.relowner) = current_database()) <> 3 THEN
+                RAISE EXCEPTION '域 % 的同步表缺失或归属不符', owner_schema;
+            END IF;
+            EXECUTE format('SELECT revision FROM %I.sync_clock WHERE singleton', owner_schema) INTO STRICT reset_revision;
+        END IF;
     END LOOP;
 
     -- Preserve migration identity, configuration, and monotonic/recovery metadata.
@@ -52,7 +64,7 @@ BEGIN
     WHERE n.nspname = ANY(schemas)
       AND c.relkind IN ('r', 'p')
       AND c.relname NOT IN (
-          'instance', 'capabilities', 'sync_clock', 'owner_import',
+          'instance', 'capabilities', 'sync_clock', 'sync_publication', 'owner_import',
           'lifecycle_clock', 'retention_activation', 'identity_reservations',
           'account_erasure_floors', 'retention_floors', 'draft_floors'
       );
@@ -70,6 +82,15 @@ BEGIN
 
     IF current_setting('jobsim_reset.apply') = '1' THEN
         EXECUTE 'TRUNCATE TABLE ' || qualified_tables || ' RESTART IDENTITY RESTRICT';
+        IF owner_schema IS NOT NULL THEN
+            -- Reset can run before the new server has migrated a previous deployment.
+            EXECUTE format('ALTER TABLE %I.sync_clock ADD COLUMN IF NOT EXISTS reset_revision bigint
+                NOT NULL DEFAULT 0 CHECK (reset_revision BETWEEN 0 AND revision)', owner_schema);
+            EXECUTE format('UPDATE %I.sync_clock SET reset_revision = revision WHERE singleton RETURNING revision',
+                           owner_schema) INTO STRICT reset_revision;
+            EXECUTE format('INSERT INTO %I.sync_publication(singleton, revision) VALUES (true, $1)
+                ON CONFLICT (singleton) DO UPDATE SET revision = EXCLUDED.revision', owner_schema) USING reset_revision;
+        END IF;
     END IF;
 END;
 $reset$;

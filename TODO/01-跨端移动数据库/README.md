@@ -4,7 +4,7 @@
 
 **先读[总体架构设计](./00-总体架构设计/README.md)**　从离线保存一条笔记到重启核对，理解共享核心、平台桥接与应用的分工。本文保留建设原因和各项工作入口。
 
-**已选方向**　独立维护一套可供多个应用复用的移动端数据库。用 [**Rust**](https://www.rust-lang.org/) 或 [**C++**](https://isocpp.org/) 实现一份共享核心，由 [**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/) 和 [**HarmonyOS**](https://developer.huawei.com/consumer/cn/harmonyos/) 分别桥接。当前已形成架构草案，尚未实施，库名、仓库位置和最终语言尚未确定。
+**当前实现**　[JobsMobileDB](../../JobsMobileDB/README.md) 位于本仓独立目录，不依赖 JobsIM。对照 [**Rust**](https://www.rust-lang.org/) 与 [**C++**](https://isocpp.org/) [原生探针](../../JobsMobileDB/项目相关报告/原生平台/README.md)后选定 C++17 和随包引擎。三端桥接、浏览器实测和未验边界见[资产盘点](../../JobsMobileDB/项目相关报告/README.md)。
 
 **建设原因**
 
@@ -21,7 +21,9 @@
 | JobsIM | 定义账号隔离、排序、待发、去重、撤回和同步进度。现有三端存储先保留作对照和回退。 |
 | JobsBaseConfig | 作为实验、验证与演示场地，用可重放的样例检验库的行为，避免直接在真实聊天数据上试错。 |
 
-**实施顺序**　[01 找到瓶颈](./01-调研与现状基线/README.md) → [评审架构、接口和验收标准](./00-总体架构设计/README.md#review) → [02 验证原型、选型并实现核心](./02-共享核心与三端桥接/README.md) → [03 接入 JobsBaseConfig 全部子仓并验证](./03-JobsBaseConfig演示与验证/README.md) → [04 逐仓压测并核对结果](./04-压测与同行对比/README.md) → [05 全部通过后接入 JobsIM，验证迁移与回退](./05-JobsIM迁移与回退/README.md)。[06 库文档与官网](./06-库文档与官网/README.md) 随原型和测评同步推进。
+**交付范围**　[独立产品示例](../../JobsMobileDB/Examples/README.md)只展示最短接入路径。综合靶场负责多场景回归，JobsIM 负责隔离验证。[三处同步](../../JobsMobileDB/Tools/README.md)在同一轮执行。
+
+**实施顺序**　[01 找到瓶颈](./01-调研与现状基线/README.md) → [评审架构、接口和验收标准](./00-总体架构设计/README.md#review) → [02 验证原型、选型并实现核心](./02-共享核心与三端桥接/README.md) → [03 接入 JobsBaseConfig 全部子仓并验证](./03-JobsBaseConfig演示与验证/README.md) → [04 逐仓压测并核对结果](./04-压测与同行对比/README.md) → [05 JobsIM 隔离接入，验收后验证迁移与回退](./05-JobsIM迁移与回退/README.md)。[06 库文档与官网](./06-库文档与官网/README.md) 随原型和测评同步推进。
 
 **重连补拉期间发一条消息，本地入队成功后强退再打开，这条消息是否仍在且只出现一次？** 先验证数据正确，再比较耗时。技术取舍由研发依据实验记录给出结论。
 

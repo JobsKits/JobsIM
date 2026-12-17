@@ -45,6 +45,10 @@ flowchart TD
   I --> K["运行菜单"]
   K -->|返回部署结果| V["查看已打印的结果，服务继续运行"]
   V -->|回车| K
+  K -->|CLI| W{"能打开独立终端？"}
+  W -->|是| L["在新窗口编译、核对实例并登录"]
+  W -->|否| N["提示处理办法，保留部署结果"]
+  L --> E["退出客户端，服务继续运行"]
 ```
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
@@ -57,6 +61,8 @@ flowchart TD
 ```
 
 默认进入确认及 fzf 部署模式菜单，显式 `run` 可用 `--mode local` 或 `--mode server`。本地调试确认公开后，等待 Cloudflare 连接注册及公网验真，成功才显示临时域名。路径、工具与全部参数见[本平台说明](../README.md)。
+
+在运行菜单选择 CLI 并按回车，在[独立终端](../README.md#cli-window)中核对实例，选择登录、注册或忘记密码。输入 `help` 可重开中文菜单。无法自动开窗时按提示另开终端。退出客户端不停止本轮服务。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、安全与记录 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

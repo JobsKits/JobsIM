@@ -17,6 +17,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/term"
+
+	"jobsim/cli/internal/localprofile"
 )
 
 // Only public responsibility metadata is durable: no password pair, OTP or
@@ -323,7 +325,7 @@ func (c *client) performPasswordChange(db *sql.DB, o passwordChangeIntent, proof
 		return empty, syncRefuse("PASSWORD_CHANGE_ORIGINAL_FAMILY_REQUIRED")
 	}
 	if token != "" && len(proof.OTP) == 0 && c.reader != nil {
-		proof.OTP, err = secretInput(c.reader, "Authenticator code (optional; Enter if not required): ")
+		proof.OTP, err = secretInput(c.reader, tr("验证器动态码（选填，无需验证时直接回车）：", "Authenticator code (optional; Enter if not required): "))
 		if err != nil {
 			return empty, err
 		}
@@ -380,16 +382,16 @@ func (c *client) performPasswordChange(db *sql.DB, o passwordChangeIntent, proof
 func readPasswordChangeProof(reader *bufio.Reader) (passwordChangeProof, error) {
 	var proof passwordChangeProof
 	var err error
-	proof.Current, err = secretInput(reader, "Original current password: ")
+	proof.Current, err = secretInput(reader, tr("原请求中的旧密码：", "Original current password: "))
 	if err != nil {
 		return proof, err
 	}
-	proof.New, err = secretInput(reader, "Original new password: ")
+	proof.New, err = secretInput(reader, tr("原请求中的新密码：", "Original new password: "))
 	if err != nil {
 		proof.clear()
 		return proof, err
 	}
-	confirm, err := secretInput(reader, "Confirm original new password: ")
+	confirm, err := secretInput(reader, tr("再次输入原请求中的新密码：", "Confirm original new password: "))
 	defer erase(confirm)
 	if err != nil || !bytes.Equal(confirm, proof.New) || !utf8.Valid(proof.Current) || !utf8.Valid(proof.New) || len(proof.Current) == 0 || len(proof.Current) > 512 || len(proof.New) == 0 || len(proof.New) > 512 {
 		proof.clear()
@@ -504,7 +506,7 @@ func (c *client) passwordChangeCommand(cmd, args string) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	fmt.Println("Original password-change request:", o.ID, "; re-enter the exact original pair; passwords are never saved.")
+	fmt.Println(tr("原改密请求 ID：", "Original password-change request:"), o.ID, tr("请按原请求输入相同的新旧密码。客户端不会保存密码。", "; re-enter the exact original pair; passwords are never saved."))
 	proof, err := readPasswordChangeProof(c.reader)
 	if err != nil {
 		return true, err
@@ -525,7 +527,7 @@ func openPasswordChangeMetadata(root, profile, username string) (*sql.DB, func()
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, nil, syncRefuse("PASSWORD_CHANGE_UNSAFE_METADATA")
 	}
-	release, err := lockAuthDirectory(directory)
+	release, err := localprofile.LockAuthDirectory(directory)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -571,7 +573,7 @@ func (c *client) runPasswordChangeResume(dataDirectory, trust string, args []str
 	if len(args) != 2 && !(len(args) == 1 && args[0] == "password-changes") {
 		return fmt.Errorf("password-change-reconcile|password-change-retry ORIGINAL_REQUEST_ID; password-changes")
 	}
-	fmt.Print("Username: ")
+	fmt.Print(tr("用户名：", "Username: "))
 	username, err := reader.ReadString('\n')
 	if err != nil {
 		return err
@@ -587,7 +589,7 @@ func (c *client) runPasswordChangeResume(dataDirectory, trust string, args []str
 	if err != nil {
 		return err
 	}
-	profile := fingerprint(c.base + ":" + trust + ":" + c.deployment)
+	profile := localprofile.Key(c.base, trust, c.deployment)
 	db, close, err := openPasswordChangeMetadata(root, profile, username)
 	if err != nil {
 		return err
@@ -604,7 +606,7 @@ func (c *client) runPasswordChangeResume(dataDirectory, trust string, args []str
 	if err != nil {
 		return err
 	}
-	fmt.Println("Original password-change request:", o.ID, "; anonymous original-result lookup does not log in or replace a family.")
+	fmt.Println(tr("原改密请求 ID：", "Original password-change request:"), o.ID, tr("匿名查询原请求结果不会登录账号，也不会替换已有会话。", "; anonymous original-result lookup does not log in or replace a family."))
 	proof, err := readPasswordChangeProof(reader)
 	if err != nil {
 		return err

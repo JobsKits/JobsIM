@@ -1,0 +1,7 @@
+{
+  "module": {
+    "name": "jobs_mobile_db",
+    "type": "har",
+    "deviceTypes": ["phone", "tablet"]
+  }
+}

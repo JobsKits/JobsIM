@@ -99,7 +99,16 @@ main() {
     print 'JobsIM Android测试：check只检查；unit/build编译并运行逻辑测试；emulator/device会在所选设备安装测试App并运行Room隔离测试。Ctrl+C取消。'
     local result=0
     run_tests "$mode" 2>&1 | tee "$REPORT_DIR/运行日志.txt" || result=$?
-    print "退出码=$result；日志=$REPORT_DIR"
+    jobs_visible_result="$result"
+    if [ -t 1 ] && [ -z "${NO_COLOR+x}" ] && [ "${TERM:-dumb}" != dumb ] &&
+       [ "${PLAIN_OUTPUT:-0}" != 1 ] && [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ] &&
+       ! env | LC_ALL=C /usr/bin/grep -iqE '^(SOURCETREE|SOURCE_TREE)'; then
+      case "$jobs_visible_result" in
+        0) jobs_visible_result="$(printf '\033[1;32m0\033[0m')" ;;
+        *) jobs_visible_result="$(printf '\033[1;31m%s\033[0m' "$jobs_visible_result")" ;;
+      esac
+    fi
+    print "退出码=${jobs_visible_result}；日志=$REPORT_DIR"
     return "$result"
 }
 main "$@"

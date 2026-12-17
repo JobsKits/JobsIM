@@ -808,6 +808,8 @@ document.addEventListener("keydown", event => {
 });
 
 for (const button of document.querySelectorAll("[data-website-contact]")) {
+  const icon = globalThis.JobsIMDirectChat?.createSupportIcon?.();
+  if (icon) button.querySelector(".website-contact-icon").append(icon);
   button.addEventListener("click", () => {
     websiteContact ??= createWebsiteContact(button);
     websiteContact.dialog.hidden = false;

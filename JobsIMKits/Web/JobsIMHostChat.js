@@ -9,8 +9,31 @@
     button:disabled { cursor: wait; opacity: .64; }
     button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--im-accent); outline-offset: 3px; }
     .launcher, .panel { box-sizing: border-box; z-index: 2147483000; }
-    .launcher { position: fixed; inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto; max-width: calc(100vw - 24px); border: 0; border-radius: 999px; padding: 12px 17px; color: white; background: var(--im-accent); box-shadow: 0 5px 20px #11252040; touch-action: none; user-select: none; }
-    .panel { position: fixed; inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto; width: min(392px, calc(100vw - 24px)); height: min(584px, calc(100dvh - 24px)); max-height: calc(var(--im-viewport-height, 100dvh) - 24px); display: flex; flex-direction: column; overflow: hidden; background: var(--im-bg); border: 1px solid var(--im-line); border-radius: 18px; box-shadow: 0 18px 55px #11252038; }
+    .launcher {
+      position: fixed; inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto;
+      display: inline-flex; align-items: center; max-width: calc(100vw - 24px);
+      padding: 0; border: 0; border-radius: 999px; overflow: hidden; color: var(--im-ink);
+      background: var(--im-bg); font-weight: 600; box-shadow: 0 5px 20px #11252040;
+      touch-action: none; user-select: none;
+    }
+    .launcher svg { width: 48px; height: 48px; flex: none; }
+    .launcher span {
+      max-width: 0; opacity: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: max-width .26s ease-out, padding .26s ease-out, opacity .18s ease;
+    }
+    .launcher:focus-visible span { max-width: 22em; padding-inline: 10px 18px; opacity: 1; }
+    @media (hover: hover) {
+      .launcher:hover span { max-width: 22em; padding-inline: 10px 18px; opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) { .launcher span { transition: none; } }
+    .panel { position: fixed; inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto; width: min(480px, calc(100vw - 24px)); height: min(660px, calc(100dvh - 24px)); max-height: calc(var(--im-viewport-height, 100dvh) - 24px); display: flex; flex-direction: column; overflow: hidden; background: var(--im-bg); border: 1px solid var(--im-line); border-radius: 18px; box-shadow: 0 18px 55px #11252038; }
+    @media (max-width: 760px) {
+      .panel:not(.page) {
+        inset-inline: 8px; width: auto; height: calc(100dvh - 24px - env(safe-area-inset-top));
+        padding-bottom: env(safe-area-inset-bottom); border-radius: 16px;
+      }
+      .panel:not(.page) textarea { font-size: 16px; }
+    }
     .panel.page { position: static; width: 100%; height: min(800px, calc(100dvh - 32px)); max-height: none; box-shadow: none; }
     .panel.page[data-embedded] { height: min(550px, calc(var(--im-viewport-height, 100dvh) - 108px)); min-height: 150px; }
     [hidden] { display: none !important; }
@@ -23,14 +46,22 @@
     .file-picker { padding: 0; width: 40px; height: 40px; font-size: 20px; }
     section { min-height: 0; overflow: auto; }
     .actions { border-bottom: 1px solid var(--im-line); padding: 8px 12px; max-height: 40%; overflow: auto; }
+    .voice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--im-line); }
+    .voice span { flex: 1; overflow-wrap: anywhere; }
+    .voice strong { font-variant-numeric: tabular-nums; }
+    .voice button { min-height: 42px; }
+    .voice-stop { color: var(--jobsim-kit-danger, #a5242e); background: transparent; border: 1px solid currentColor; padding: 7px 12px; border-radius: 8px; }
     .history { flex: 1; padding: 12px; }
     .history p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .message { width: fit-content; max-width: 86%; border-radius: 12px; background: var(--jobsim-kit-message, #edf1ef); margin: 0 0 9px; padding: 7px 10px; }
     .own { margin-left: auto; background: var(--jobsim-kit-own, #dfeee7); }
-    .caption, .status { color: var(--jobsim-kit-muted, #4a6057); font-size: 12px; }
+    .caption, .status { overflow-wrap: anywhere; color: var(--jobsim-kit-muted, #4a6057); font-size: 12px; }
     .delivery { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 4px; }
     .delivery button { color: var(--jobsim-kit-danger, #a5242e); color: var(--jobsim-kit-danger, light-dark(#a5242e, #ffa1a7)); background: transparent; border: 0; padding: 5px 0 5px 5px; }
-    .message img { display: block; max-width: 100%; max-height: 210px; object-fit: contain; border-radius: 6px; }
+    .message img { display: block; max-width: min(100%, 220px); max-height: 200px; object-fit: contain; border-radius: 6px; }
+    .message .preview { margin-top: 5px; }
+    .message .preview:empty { width: 110px; min-height: 80px; border-radius: 6px; background: var(--im-line); }
+    .message .preview + p { margin-top: .45em; }
     .composer { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 9px 11px; border-top: 1px solid var(--im-line); }
     textarea { box-sizing: border-box; flex: 1; min-width: 0; resize: vertical; min-height: 40px; max-height: 96px; padding: 6px 9px; border: 1px solid #9aada4; border-radius: 8px; color: inherit; background: var(--im-bg); }
     .send { color: var(--jobsim-kit-send-foreground, white); background: var(--im-accent); border: 0; border-radius: 8px; padding: 9px 12px; }
@@ -74,6 +105,262 @@
     if (cls) node.className = cls;
     if (title !== undefined) node.textContent = title;
     return node;
+  }
+
+  const voiceLabels = {
+    "zh-CN": ["语音通话", "接听", "拒接", "挂断", "等待对方接听", "语音来电", "正在连接", "通话剩余", "通话已结束", "通话时长已用完", "语音暂不可用", "请允许使用麦克风", "播放声音"],
+    "zh-TW": ["語音通話", "接聽", "拒接", "掛斷", "等待對方接聽", "語音來電", "正在連線", "通話剩餘", "通話已結束", "通話時間已用完", "語音暫不可用", "請允許使用麥克風", "播放聲音"],
+    en: ["Voice call", "Answer", "Decline", "Hang up", "Ringing", "Voice call", "Connecting", "Time left", "Call ended", "Time is up", "Voice unavailable", "Allow microphone access", "Play audio"],
+    ja: ["音声通話", "応答", "拒否", "終了", "呼び出し中", "着信", "接続中", "残り時間", "通話終了", "時間切れ", "通話できません", "マイクを許可してください", "音声を再生"],
+    ko: ["음성 통화", "받기", "거절", "끊기", "응답 대기 중", "음성 전화", "연결 중", "남은 시간", "통화 종료", "시간 만료", "통화 불가", "마이크를 허용하세요", "소리 재생"],
+    fr: ["Appel audio", "Répondre", "Refuser", "Raccrocher", "Appel en cours", "Appel entrant", "Connexion", "Temps restant", "Appel terminé", "Temps écoulé", "Audio indisponible", "Autorisez le micro", "Lire le son"],
+    es: ["Llamar", "Contestar", "Rechazar", "Colgar", "Llamando", "Llamada entrante", "Conectando", "Tiempo restante", "Llamada finalizada", "Tiempo agotado", "Audio no disponible", "Permite el micrófono", "Reproducir audio"],
+    de: ["Anrufen", "Annehmen", "Ablehnen", "Auflegen", "Es klingelt", "Anruf", "Verbinden", "Restzeit", "Anruf beendet", "Zeit abgelaufen", "Audio nicht verfügbar", "Mikrofon freigeben", "Ton abspielen"],
+    ru: ["Позвонить", "Ответить", "Отклонить", "Завершить", "Вызов", "Входящий вызов", "Соединение", "Осталось", "Звонок завершён", "Время истекло", "Связь недоступна", "Разрешите микрофон", "Включить звук"],
+    bo: ["སྐད་ཆ་བཤད།", "ལེན།", "དང་ལེན་མི་བྱེད།", "བཅད།", "སྒུག་བཞིན་ཡོད།", "ཁ་པར་འབྱོར།", "སྦྲེལ་བཞིན་ཡོད།", "ལྷག་མ།", "མཇུག་བསྒྲིལ།", "དུས་ཚོད་རྫོགས།", "སྒྲ་སྤྱོད་མི་ཐུབ།", "སྐད་འཇུག་ཆོག་པ་གནང་རོགས།", "སྒྲ་གཏོང་།"],
+  };
+
+  // Only an authorized direct target supplies the transport. The host decides
+  // eligibility and the gateway returns the remaining time on every signal.
+  function mountVoice(header, options, copy) {
+    const row = element("div", "voice");
+    const status = element("span");
+    status.setAttribute("role", "status");
+    const timer = element("strong");
+    timer.setAttribute("role", "timer");
+    const start = element("button", "send voice-start");
+    const stop = element("button", "voice-stop");
+    const play = element("button", "attach");
+    const remote = element("audio");
+    for (const button of [start, stop, play]) button.type = "button";
+    play.hidden = true;
+    remote.autoplay = true;
+    row.append(status, timer, play, start, stop, remote);
+    header.after(row);
+
+    const client = newClientId();
+    const lifetime = new AbortController();
+    const supported = !!(navigator.mediaDevices?.getUserMedia && globalThis.RTCPeerConnection);
+    let phase = supported ? "checking" : "error";
+    let id = "", serial = 0, busy = false, polling = false;
+    let pc, stream, audio, ice, deadline = 0, warned = false, watchdog, expiry;
+    const active = () => !lifetime.signal.aborted;
+    const current = revision => active() && revision === serial;
+    function render() {
+      const lang = document.documentElement.lang;
+      const labels = voiceLabels[lang] ?? voiceLabels[lang.split("-")[0]] ?? voiceLabels["zh-CN"];
+      const key = {waiting:4, incoming:5, connecting:6, connected:7, ended:8, expired:9, error:10, microphone:11}[phase];
+      status.textContent = key == null ? "" : copy("voice" + key, labels[key]);
+      const answer = phase === "incoming";
+      start.textContent = answer ? copy("voiceAnswer", labels[1]) : copy("voiceCall", labels[0]);
+      start.hidden = !supported || !["ready", "ended", "incoming", "microphone"].includes(phase);
+      stop.hidden = !answer && !["waiting", "connecting", "connected"].includes(phase);
+      stop.textContent = answer ? copy("voiceDecline", labels[2]) : copy("voiceEnd", labels[3]);
+      play.textContent = copy("voicePlay", labels[12]);
+      row.hidden = phase === "checking";
+      if (phase !== "connected") timer.textContent = "";
+    }
+
+    function send(action, data = {}) {
+      return options.signal({ action: "voice_" + action, client_id: client, ...data, signal: lifetime.signal });
+    }
+
+    function finish(next, notify = false) {
+      serial++;
+      clearTimeout(watchdog);
+      clearTimeout(expiry);
+      if (pc) {
+        pc.ontrack = pc.onconnectionstatechange = null;
+        pc.close();
+      }
+      stream?.getTracks().forEach(track => track.stop());
+      remote.srcObject = null;
+      if (audio) void audio.close().catch(() => {});
+      audio = stream = pc = undefined;
+      play.hidden = true;
+      deadline = 0;
+      warned = busy = false;
+      if (notify && id) {
+        // Send the final signal independently of the disposed view.
+        void Promise.resolve().then(options.signal.bind(options, {
+          action: "voice_end", client_id: client, call_id: id
+        })).catch(() => {});
+      }
+      id = "";
+      phase = next;
+      render();
+    }
+
+    function tick() {
+      if (phase !== "connected") return;
+      const left = Math.ceil((deadline - performance.now()) / 1000);
+      if (left <= 0) return finish("expired", true);
+      const text = [Math.floor(left / 60), left % 60].map(n => String(n).padStart(2, "0")).join(":");
+      if (timer.textContent !== text) timer.textContent = text;
+      if (left <= 5 && !warned && audio?.state === "running") {
+        warned = true;
+        for (const offset of [0, 0.29, 0.58]) {
+          const tone = audio.createOscillator(), gain = audio.createGain();
+          const at = audio.currentTime + offset;
+          tone.frequency.value = 880;
+          gain.gain.setValueAtTime(0.08, at);
+          gain.gain.exponentialRampToValueAtTime(0.001, at + 0.2);
+          tone.connect(gain).connect(audio.destination);
+          tone.start(at);
+          tone.stop(at + 0.21);
+        }
+      }
+    }
+
+    function connected(reply, sentAt) {
+      if (!Number.isFinite(reply.remaining_ms) || reply.remaining_ms <= 0) return finish("expired", true);
+      // Never extend the call when a late heartbeat response arrives.
+      deadline = Math.min(deadline || Infinity, sentAt + reply.remaining_ms);
+      phase = "connected";
+      clearTimeout(expiry);
+      expiry = setTimeout(() => finish("expired", true), Math.max(0, deadline - performance.now()));
+      render();
+      tick();
+    }
+
+    async function playRemote() {
+      const source = remote.srcObject;
+      try {
+        await remote.play();
+        play.hidden = true;
+      } catch {
+        if (remote.srcObject === source) play.hidden = false;
+      }
+    }
+
+    async function localSDP(peer, description) {
+      await peer.setLocalDescription(description);
+      if (peer.iceGatheringState !== "complete") {
+        await new Promise(resolve => {
+          const done = () => {
+            clearTimeout(timeout);
+            peer.removeEventListener("icegatheringstatechange", check);
+            resolve();
+          };
+          const check = () => { if (peer.iceGatheringState === "complete") done(); };
+          const timeout = setTimeout(done, 5000);
+          peer.addEventListener("icegatheringstatechange", check);
+          check();
+        });
+      }
+      return peer.localDescription.sdp;
+    }
+
+    async function dial() {
+      if (!active() || busy || start.hidden) return;
+      const answer = phase === "incoming", revision = ++serial;
+      busy = true;
+      phase = "connecting";
+      render();
+      try {
+        if (globalThis.AudioContext) {
+          audio = new AudioContext();
+          void audio.resume().catch(() => {});
+        }
+        const mic = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        if (!current(revision)) return mic.getTracks().forEach(track => track.stop());
+        stream = mic;
+        const peer = pc = new RTCPeerConnection({ iceServers: options.iceServers ?? ice ?? [] });
+        mic.getAudioTracks().forEach(track => peer.addTrack(track, mic));
+        peer.ontrack = event => {
+          if (!current(revision) || event.track.kind !== "audio") return;
+          remote.srcObject = new MediaStream([event.track]);
+          void playRemote();
+        };
+        peer.onconnectionstatechange = () => {
+          if (current(revision) && peer.connectionState === "failed") finish("error", true);
+        };
+        if (answer) {
+          const accepted = await send("accept", {call_id: id});
+          if (!current(revision)) return;
+          if (accepted.state !== "accepted" || !accepted.offer) return finish("ended");
+          await peer.setRemoteDescription({type: "offer", sdp: accepted.offer});
+        }
+        const sdp = await localSDP(peer, answer ? await peer.createAnswer() : await peer.createOffer());
+        if (!current(revision)) return;
+        const sentAt = performance.now();
+        const reply = await send(answer ? "answer" : "offer", {sdp, ...(answer && {call_id: id})});
+        if (!current(revision)) {
+          if (!answer && reply.id) void send("end", {call_id: reply.id}).catch(() => {});
+          return;
+        }
+        if (reply.state === "expired") return finish("expired");
+        if (!reply.id || reply.state !== (answer ? "connected" : "ringing")) return finish("ended");
+        id = reply.id;
+        busy = false;
+        watchdog = setTimeout(() => finish("error", true), 10000);
+        if (answer) connected(reply, sentAt);
+        else {
+          phase = "waiting";
+          render();
+        }
+      } catch (e) {
+        if (current(revision)) finish(e?.name === "NotAllowedError" ? "microphone" : "error", true);
+      }
+    }
+
+    async function poll() {
+      if (!active() || polling || busy || phase === "expired") return;
+      const revision = serial, sentAt = performance.now();
+      polling = true;
+      try {
+        const reply = await send("poll", phase === "connected" ? {call_id: id} : {});
+        if (!current(revision)) return;
+        if (reply.state === "expired") return finish("expired");
+        if (reply.iceServers) ice = reply.iceServers;
+        if (id && reply.id !== id) return finish("ended");
+        if (reply.state === "idle") {
+          if (phase !== "ended" && phase !== "microphone") phase = "ready";
+        } else if (reply.state === "ringing" && reply.direction === "incoming") {
+          phase = "incoming";
+          id = reply.id;
+        } else if (!pc) {
+          return finish("ended", true);
+        } else if (reply.state === "connected") {
+          if (!pc.remoteDescription) {
+            if (!reply.answer) return finish("error", true);
+            await pc.setRemoteDescription({type: "answer", sdp: reply.answer});
+          }
+          if (!current(revision)) return;
+          connected(reply, sentAt);
+        }
+        if (pc) {
+          clearTimeout(watchdog);
+          watchdog = setTimeout(() => finish("error", true), 10000);
+        }
+        render();
+      } catch {
+        if (current(revision)) finish("error", true);
+      } finally {
+        polling = false;
+      }
+    }
+
+    const hangup = () => finish("ended", true);
+    const pollingTimer = supported ? setInterval(poll, 1500) : undefined;
+    const countdown = supported ? setInterval(tick, 200) : undefined;
+    window.addEventListener("pagehide", hangup);
+    start.addEventListener("click", dial);
+    stop.addEventListener("click", hangup);
+    play.addEventListener("click", playRemote);
+    render();
+    if (supported) void poll();
+    return {
+      render,
+      dispose() {
+        window.removeEventListener("pagehide", hangup);
+        clearInterval(pollingTimer);
+        clearInterval(countdown);
+        hangup();
+        lifetime.abort();
+        row.remove();
+      }
+    };
   }
 
   function surface(root) {
@@ -182,6 +469,7 @@
     const rendered = new Map();
     const outgoing = new Map();
     let target;
+    let voice;
     let polling;
     let reading = false;
     let sending;
@@ -190,8 +478,58 @@
     let selectedFiles = [];
     let labelRevision = 0;
 
+    // Fetch authorized previews near the visible conversation, even for a long history.
+    const images = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+      for (const {target: preview, isIntersecting} of entries) {
+        if (!isIntersecting) continue;
+        images.unobserve(preview);
+        preview.showImage();
+      }
+    }, {root: history, rootMargin: "280px"}) : null;
+
+    function appendImage(row, msg) {
+      const preview = element("div", "preview");
+      row.preview = preview;
+      row.node.append(preview);
+      const current = () => !signal.aborted && rendered.get(msg.id) === row;
+      const retryImage = () => {
+        if (!current()) return;
+        clearImage(row);
+        const retry = element("button", "attach", copy("retryImage", "图片加载失败，重试"));
+        retry.type = "button";
+        retry.addEventListener("click", preview.showImage);
+        preview.replaceChildren(retry);
+      };
+      preview.showImage = async () => {
+        if (!current()) return;
+        preview.replaceChildren();
+        try {
+          const blob = msg.local?.file ?? await target.loadImage({messageId: msg.id, signal});
+          if (!current()) return;
+          if (!(blob instanceof Blob) || !imageTypes.has(blob.type)) throw Error("Invalid image response");
+          const image = element("img");
+          image.alt = msg.local?.file?.name || copy("image", "聊天图片");
+          row.imageURL = URL.createObjectURL(blob);
+          image.src = row.imageURL;
+          await image.decode();
+          if (!current()) return;
+          const nearBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 72;
+          preview.append(image);
+          if (nearBottom) history.scrollTop = history.scrollHeight;
+        } catch {
+          retryImage();
+        }
+      };
+      if (images && !msg.local) images.observe(preview);
+      else void preview.showImage();
+    }
+
     function clearImage(row) {
-      if (row?.imageURL) URL.revokeObjectURL(row.imageURL);
+      if (row?.preview) images?.unobserve(row.preview);
+      if (row?.imageURL) {
+        URL.revokeObjectURL(row.imageURL);
+        row.imageURL = undefined;
+      }
     }
 
     function showMessages(messages) {
@@ -201,7 +539,9 @@
         if (!msg || typeof msg.id !== "string" || seen.has(msg.id)) continue;
         seen.add(msg.id);
         const attachments = fileAttachments && Array.isArray(msg.attachments) ? msg.attachments : [];
-        const fingerprint = JSON.stringify([msg.own, msg.text, msg.createdAt, msg.image, msg.senderName, attachments,
+        const sender = target?.senderLabel?.(msg) ||
+          (msg.own ? copy("me", "我") : msg.senderName || target?.title || copy("peer", "对方"));
+        const fingerprint = JSON.stringify([msg.own, msg.text, msg.createdAt, msg.image, sender, attachments,
           msg.local?.state, msg.local?.failure, msg.local && labelRevision]);
         let row = rendered.get(msg.id);
         if (row?.fingerprint !== fingerprint) {
@@ -212,36 +552,9 @@
           rendered.set(msg.id, row);
           const stamp = msg.createdAt ? new Date(msg.createdAt) : null;
           const time = stamp && Number.isFinite(stamp.getTime()) ? stamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
-          node.append(element("div", "caption", [msg.own ? copy("me", "我") : msg.senderName || target.title || copy("peer", "对方"), time].filter(Boolean).join(" · ")));
+          node.append(element("div", "caption", [sender, time].filter(Boolean).join(" · ")));
+          if (msg.local?.file || msg.image) appendImage(row, msg);
           if (msg.text) node.append(element("p", "", msg.text));
-          if (msg.local?.file) {
-            const image = element("img");
-            image.alt = msg.local.file.name;
-            row.imageURL = URL.createObjectURL(msg.local.file);
-            image.src = row.imageURL;
-            node.append(image);
-          } else if (msg.image) {
-            const load = element("button", "attach", "查看图片");
-            load.type = "button";
-            load.addEventListener("click", async () => {
-              load.disabled = true;
-              try {
-                const blob = await target.loadImage({ messageId: msg.id, signal });
-                if (signal.aborted || rendered.get(msg.id) !== row) return;
-                if (!(blob instanceof Blob) || !imageTypes.has(blob.type)) throw Error("Invalid image response");
-                const image = element("img");
-                image.alt = "聊天图片";
-                row.imageURL = URL.createObjectURL(blob);
-                image.src = row.imageURL;
-                load.replaceWith(image);
-              } catch {
-                if (!signal.aborted) load.textContent = "重新查看图片";
-              } finally {
-                load.disabled = false;
-              }
-            });
-            node.append(load);
-          }
           for (const attachment of attachments) {
             if (!attachment?.name) continue;
             if (msg.local) {
@@ -314,7 +627,7 @@
       const local = [...outgoing.values()].map(intent => ({
         id: "local-" + intent.clientId,
         own: true,
-        text: intent.file ? "" : intent.value,
+        text: intent.value,
         createdAt: intent.createdAt,
         attachments: intent.files.map(item => ({ name: item.file.name })),
         local: intent,
@@ -342,6 +655,8 @@
             showMessages([]);
             form.hidden = true;
             clearActions();
+            voice?.dispose();
+            voice = undefined;
             target = undefined;
             text.value = "";
             file = undefined;
@@ -369,12 +684,16 @@
         if (signal.aborted) return;
         if (!result?.conversationId) throw Error("Conversation unavailable");
         target = result;
+        if (target.kind === "direct" && typeof target.voiceCall?.signal === "function") {
+          voice = mountVoice(header, target.voiceCall, copy);
+        }
         title.textContent = target.title || copy("title", "沟通");
         if (options.renderActions) {
           host.append(actionsContent);
           actions.hidden = false;
           try {
             cleanupActions = options.renderActions(actionsContent, { conversationId: target.conversationId });
+            if (cleanupActions === null) clearActions();
           } catch {
             actionsContent.textContent = "业务操作暂时不可用。";
           }
@@ -495,7 +814,7 @@
         let result;
         if (files.length) {
           result = await source.sendFiles({ text: body, files, clientId, signal });
-        } else if (image) result = await source.sendImage({ file: image, clientId, signal });
+        } else if (image) result = await source.sendImage({ file: image, text: body, clientId, signal });
         else result = await source.sendText({ text: body, clientId, signal });
         if (!current()) return;
         if (typeof result?.id !== "string" || !result.id || result.clientId && result.clientId !== clientId) {
@@ -535,9 +854,8 @@
       if (file) {
         file = undefined;
         fileLabel.hidden = true;
-      } else {
-        text.value = "";
       }
+      text.value = "";
       selectedFiles = [];
       renderSelectedFiles();
       void sendOriginal(intent);
@@ -564,6 +882,7 @@
         const previousLabels = labelsOverride ?? options.labels ?? {};
         const noticeKey = Object.keys(previousLabels).find(key => previousLabels[key] === notice.textContent);
         labelsOverride = labels;
+        voice?.render();
         panel.setAttribute("aria-label", copy("title", "JobsIM 聊天"));
         title.textContent = target?.title || copy("title", "沟通");
         history.setAttribute("aria-label", copy("history", "聊天记录"));
@@ -586,6 +905,7 @@
         }
       },
       dispose() {
+        voice?.dispose();
         controller.abort();
         outgoing.clear();
         serverMessages = [];
@@ -593,6 +913,7 @@
         clearActions();
         window.visualViewport?.removeEventListener("resize", fitViewport);
         window.visualViewport?.removeEventListener("scroll", fitViewport);
+        images?.disconnect();
         for (const row of rendered.values()) clearImage(row);
         panel.remove();
       }
@@ -617,9 +938,35 @@
     };
   }
 
+  // Hosts with their own button can use the same artwork as the floating launcher.
+  function createSupportIcon() {
+    const shape = (name, attributes) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+      return node;
+    };
+    const icon = shape("svg", {
+      viewBox: "0 0 48 48", width: 48, height: 48, fill: "white",
+      "aria-hidden": "true", focusable: "false", "data-jobsim-support": "",
+    });
+    icon.append(
+      shape("circle", { cx: 24, cy: 24, r: 24, fill: "#407FE2" }),
+      shape("path", {
+        d: "M16 23v-2a8 8 0 0 1 16 0v2 M32 29v1a3.5 3.5 0 0 1-3.5 3.5H26",
+        fill: "none", stroke: "white", "stroke-width": 2.1, "stroke-linecap": "round",
+      }),
+      shape("rect", { x: 13, y: 22, width: 6, height: 8, rx: 2.3 }),
+      shape("rect", { x: 29, y: 22, width: 6, height: 8, rx: 2.3 }),
+      shape("rect", { x: 22, y: 32, width: 5, height: 2.8, rx: 1.4 }),
+    );
+    return icon;
+  }
+
   function mount(root, options) {
     const { host, shadow } = surface(root);
-    const trigger = element("button", "launcher", options.label || "联系中间人");
+    const trigger = element("button", "launcher");
+    const label = element("span", "", options.label || "联系客服");
+    trigger.append(createSupportIcon(), label);
     trigger.type = "button";
     trigger.setAttribute("aria-expanded", "false");
     shadow.append(trigger);
@@ -636,10 +983,13 @@
       panel = undefined;
       trigger.hidden = false;
       trigger.setAttribute("aria-expanded", "false");
-      if (!disposed) trigger.focus();
+      if (!disposed) {
+        resize();
+        trigger.focus();
+      }
     };
     const open = async () => {
-      if (disposed || panel || navigation) return;
+      if (disposed || panel || navigation || options.beforeOpen?.() === false) return;
       if (options.openingMode === "new-page") {
         if (typeof options.onNavigate !== "function") throw Error("JobsIM requires host navigation for new-page");
         navigation = new AbortController();
@@ -670,6 +1020,8 @@
     const resize = () => {
       if (position && !trigger.hidden) moveTo(position.x, position.y);
     };
+    const launcherSize = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+    launcherSize?.observe(trigger);
     window.addEventListener("resize", resize);
     trigger.addEventListener("pointerdown", (event) => {
       if (!event.isPrimary || event.button !== 0) return;
@@ -695,7 +1047,8 @@
       if (event.detail && ignorePointerClick) return;
       void open().catch(() => {
         if (disposed) return;
-        trigger.textContent = "打开失败，点此重试";
+        label.textContent = "打开失败，点此重试";
+        resize();
         trigger.focus();
       });
     });
@@ -703,10 +1056,17 @@
     return {
       open,
       close,
+      setLabels(labels) { panel?.setLabels(labels); },
+      setLabel(value) {
+        if (disposed) return;
+        label.textContent = value;
+        resize();
+      },
       dispose() {
         if (disposed) return;
         disposed = true;
         close();
+        launcherSize?.disconnect();
         window.removeEventListener("resize", resize);
         host.remove();
       }
@@ -724,6 +1084,7 @@
       },
     });
     return Object.freeze({
+      createSupportIcon,
       mount: (root, options) => mount(root, optionsFor(options)),
       mountPanel: (root, options) => mountPanel(root, optionsFor(options)),
     });
@@ -731,5 +1092,5 @@
 
   globalThis.JobsIMDirectChat = forConversation("direct", "单聊");
   globalThis.JobsIMChatRoom = forConversation("group", "聊天室");
-  globalThis.JobsIMHostChat ??= Object.freeze({ mount, mountPanel });
+  globalThis.JobsIMHostChat ??= Object.freeze({ mount, mountPanel, createSupportIcon });
 })();

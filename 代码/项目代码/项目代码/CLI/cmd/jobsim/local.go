@@ -142,7 +142,7 @@ func (c *client) queueAndSend(p pending) error {
 		return err
 	}
 	if err := c.transmit(p); err != nil {
-		fmt.Fprintln(os.Stderr, "Pending original ID:", p.ClientMsgID)
+		fmt.Fprintln(os.Stderr, tr("待确认的原消息 ID：", "Pending original ID:"), p.ClientMsgID)
 		return err
 	}
 	return nil
@@ -313,7 +313,7 @@ func (c *client) syncHistory(conversation, cursor string) error {
 		if localErr != nil {
 			return err
 		}
-		fmt.Fprintln(os.Stderr, "Offline; displaying only this account's local cache.")
+		fmt.Fprintln(os.Stderr, tr("当前离线，仅显示此账号的本地缓存。", "Offline; displaying only this account's local cache."))
 		if localErr = printJSON(map[string]any{"source": "local_cache", "items": cached, "restoreEpoch": c.epoch}); localErr != nil {
 			return localErr
 		}

@@ -1,6 +1,6 @@
 # <span id="前言">验证Linux成对入口</span>
 
-![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../../代码/项目代码/项目代码/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -25,7 +25,19 @@ node './验证入口.mjs'
 
 四个发行版分别按系统名定位部署和反部署脚本，例如 `【RockyLinux】部署.sh/【RockyLinux】部署.sh`。桌面入口夹具让不同系统和动作的替身包共存，核对只调用对应包、目标缺失时拒绝启动。归零夹具另外核对转交给部署脚本的 `reset-database` 和实例参数。
 
-构建计时用例验证同一行刷新、分段构建输出、失败退出码、Ctrl+C 清理、纯文本模式及重定向日志。伪终端用例使用 Python 3 和 Bash 4 或更新版本，可用 `JOBSIM_LINUX_BASH` 指定已有 Bash，缺少测试依赖时跳过伪终端用例。
+[数据库归零](../../../../部署/README.md#database-reset)用例用 [**Go**](https://go.dev/) 替身核对离线参数与实例标识。默认目录不存在时跳过 CLI [**SQLite**](https://sqlite.org/) 清理，预检失败时业务数据和消息队列保持原样，清理失败时保留断点并禁止报成功，重试完成后才移除断点。
+
+```bash
+JOBSIM_LINUX_CASE_FILTER='reset-cli-' node './验证入口.mjs'
+```
+
+[命令行用户端](../../../../代码/项目代码/项目代码/CLI/README.md)的独立窗口用例用终端模拟器和编译器替身，在伪终端里核对编译失败、并发开窗、缓存复用、三种部署地址与公开证书参数。核对 `interactive` 启动参数和 [**fzf**](https://formulae.brew.sh/formula/fzf) 路径，缺少工具时省略 `--fzf`。部署窗口和日志中均不能出现编译输出或交互菜单。无桌面、远程登录和启动器失败时检查手动启动命令，另用真实运行菜单验证返回部署结果和再次选择。各发行版桌面实际开窗另验。
+
+```bash
+JOBSIM_LINUX_CASE_FILTER='cli-window|return-to-deployment' node './验证入口.mjs'
+```
+
+构建计时用例验证同一行更新耗时、行尾四帧旋转、分段构建输出、失败退出码、Ctrl+C 清理、纯文本模式及重定向日志。归档用例模拟轮询超时，核对旧文件字节排除、下载和模块进度、分段告警及错误采集通道。伪终端用例使用 Python 3 和 Bash 4 或更新版本，可用 `JOBSIM_LINUX_BASH` 指定已有 Bash，缺少测试依赖时跳过伪终端用例。
 
 备份失败用真实上层 `if dispatch_action`／`if undeploy_instance` 条件调用，注入停服、PG准备、broker清单、dump／list、tar、CMS加密／解密和解密dump复验失败，断言不继续宣称备份或删除。八域dump使用明确替身，CMS由已有OpenSSL3真实完成；不把合成dump当真实PG有效导出。中断重试夹具显式执行真实退出清理的锁释放。
 

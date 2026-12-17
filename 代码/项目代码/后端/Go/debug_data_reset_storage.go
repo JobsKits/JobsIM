@@ -13,7 +13,6 @@ import (
 )
 
 // The preserve list mirrors the standalone reset's deployment and recovery scope.
-// Online reset also keeps the publication singleton, which stays live without migration.
 const debugResetTables = `
 SELECT n.nspname,c.relname,pg_get_userbyid(c.relowner)=current_user
 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -188,8 +187,27 @@ func (d *debugDataReset) prepareDomain(ctx context.Context, tx pgx.Tx, schemas [
 	if len(tables) == 0 {
 		return fmt.Errorf("debug reset business tables are not available")
 	}
-	_, err = tx.Exec(ctx, "TRUNCATE TABLE "+strings.Join(tables, ", ")+" RESTART IDENTITY RESTRICT")
-	return err
+	if _, err = tx.Exec(ctx, "TRUNCATE TABLE "+strings.Join(tables, ", ")+" RESTART IDENTITY RESTRICT"); err != nil {
+		return err
+	}
+	// The removed prefix and publication checkpoint must commit with the empty outbox.
+	for _, schema := range schemas {
+		if !syncNATSOwner(schema) {
+			continue
+		}
+		owner := pgx.Identifier{schema}.Sanitize()
+		tag, err := tx.Exec(ctx, `WITH boundary AS (
+			UPDATE `+owner+`.sync_clock SET reset_revision=revision WHERE singleton RETURNING revision
+		) INSERT INTO `+owner+`.sync_publication(singleton,revision) SELECT true,revision FROM boundary
+		  ON CONFLICT(singleton) DO UPDATE SET revision=EXCLUDED.revision`)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return fmt.Errorf("debug reset sync clock unavailable in %s", schema)
+		}
+	}
+	return nil
 }
 
 func validateDebugResetDirectory(root *os.Root, path string) error {

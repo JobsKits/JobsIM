@@ -370,6 +370,9 @@ final class IMContactsVC: IMBaseVC,
         presence = [:]
     }
     override func syncProjectionChanged() {
+        if mode == .groups, ownsContacts, isViewLoaded {
+            table.reloadData()
+        }
         refresh.projectionChanged()
         if mode == .contacts { inboxRefresh.projectionChanged() }
     }
@@ -427,7 +430,7 @@ final class IMContactsVC: IMBaseVC,
         guard !Task.isCancelled, view.window != nil, session.namespace == boundNamespace else {
             return
         }
-        presence = statuses ?? presence.mapValues { _ in false }
+        presence = statuses ?? [:]
         for path in table.indexPathsForVisibleRows ?? [] where rows(in: path.section).indices.contains(path.row) {
             if let cell = table.cellForRow(at: path) as? IMConversationCell {
                 updatePresence(for: item(at: path),
@@ -485,7 +488,7 @@ final class IMContactsVC: IMBaseVC,
         }
         table.reloadData()
         if mode != .contacts {
-            table.byReloadEmptyViewAuto()
+            table.byReloadEmptyViewAuto(animated: false)
         }
     }
     private func updateDestinationCounts(stars: Set<String>) {
@@ -737,8 +740,13 @@ final class IMContactsVC: IMBaseVC,
                                                             in: title) == nil
             && IMUI.match(query,
                           in: "@" + username) != nil
-        let display = needsUsername ? item.setting("lastMessage",
+        let display: IMJSON
+        if mode == .groups {
+            display = IMConversationListState.groupDirectoryRow(item)
+        } else {
+            display = needsUsername ? item.setting("lastMessage",
                                                    .string("@" + username)) : item
+        }
         cell.configure(display,
                        contactSignature: mode != .groups && !needsUsername,
                        matching: query,

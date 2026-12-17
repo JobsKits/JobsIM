@@ -1,0 +1,8 @@
+PASS fresh detached workspace
+PASS post-build HarmonyOS generated files ignored
+PASS managed package checksum refresh
+PASS consumer change detected
+PASS sync preserves host edit
+PASS update managed copies
+PASS updated workspace clean
+PASS unrebuilt engine blocked

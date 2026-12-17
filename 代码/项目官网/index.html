@@ -141,7 +141,7 @@
                 <li data-i18n="basicFind">消息搜索和 @ 提及</li>
                 <li data-i18n="basicSync">多端同步</li>
                 <li data-i18n="basicOperations">实例管理与备份恢复</li>
-                <li data-i18n="basicCalls">前台一对一 WebRTC 视频通话（从私聊底部工具面板进入）</li>
+                <li data-i18n="basicCalls">从私聊工具栏发起一对一 WebRTC 语音或视频通话</li>
               </ul>
             </div>
           </article>
@@ -207,7 +207,7 @@
           </div>
           <div class="protocol">
             <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"></path><rect x="2" y="6" width="14" height="12" rx="2"></rect></svg></span> <a class="term" href="https://developer.mozilla.org/zh-CN/docs/Web/API/WebRTC_API">WebRTC</a></dt>
-            <dd data-i18n="webrtcBody">视频通话的邀请、接听和挂断通过 JobsIM 的 HTTPS 信令传递。实时音视频通过 WebRTC 加密传输，双方优先直连，必要时可通过实例配置的 TURN 服务中继。</dd>
+            <dd data-i18n="webrtcBody">语音和视频通话的邀请、接听和挂断通过 JobsIM 的 HTTPS 信令传递。实时音视频通过 WebRTC 加密传输，双方优先直连，必要时可通过实例配置的 TURN 服务中继。</dd>
           </div>
         </dl>
       </div>
@@ -378,9 +378,9 @@
             <p data-i18n="faq3Body">聊天需要能确认消息是否已保存，并让离线设备补收。HTTPS 提供可查询、可补拉的接口，WebSocket 让在线端及时收到更新提示。SIP 常用于建立、修改和结束电话或多媒体会话。</p>
           </details>
           <details>
-            <summary data-i18n="faq4">一对一视频通话为什么选 WebRTC？</summary>
+            <summary data-i18n="faq4">一对一通话为什么选 WebRTC？</summary>
             <p data-i18n="faq4Body">WebRTC 面向低延迟实时通话。它能随可用带宽调整媒体传输，并通过 ICE 寻找可用网络路径。音视频默认加密，浏览器、手机上的 WebRTC 引擎也能按同一标准互通。</p>
-            <p><span data-i18n="faq4Extra">跨网通话的实际成功率与网络和实例的 TURN 配置有关。通话需要双方处于前台，并允许摄像头和麦克风。iOS、Android 和 HarmonyOS 已接入通话入口，当前已验证 Web 双向音视频，移动真机仍待验证。</span> <a href="https://www.w3.org/TR/webrtc/">W3C WebRTC 标准</a> · <a href="https://www.rfc-editor.org/rfc/rfc8835.html">IETF WebRTC 传输规范</a></p>
+            <p><span data-i18n="faq4Extra">双方都要让通话页面保持在前台。iOS、Web 和 CLI 支持语音和视频通话，Android 和 HarmonyOS 支持视频通话。语音只需麦克风权限，视频还需摄像头权限。从终端拨打或接听时，CLI 会打开本机浏览器，检查设备、音频输出和权限。检查未通过就不会开始通话。跨网连接取决于网络状况和实例的 TURN 配置。Web 已验证双向语音和视频，手机真机的音视频仍待验证。</span> <a href="https://www.w3.org/TR/webrtc/">W3C WebRTC 标准</a> · <a href="https://www.rfc-editor.org/rfc/rfc8835.html">IETF WebRTC 传输规范</a></p>
           </details>
           <details>
             <summary data-i18n="faq5">JobsIM 目前用 SIP 吗？什么时候适合选 SIP？</summary>
@@ -397,7 +397,7 @@
     <a href="#page-bottom" aria-label="到底部" data-i18n-aria="pageJumpBottom"><span aria-hidden="true">↓</span></a>
   </nav>
   <button class="website-contact-trigger" type="button" data-website-contact="" aria-label="联系我们" data-i18n-aria="websiteContact" aria-haspopup="dialog" aria-expanded="false">
-    <span class="website-contact-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path><path d="M14.05 2a9 9 0 0 1 8 7.94"></path><path d="M14.05 6A5 5 0 0 1 18 10"></path></svg></span>
+    <span class="website-contact-icon" aria-hidden="true"></span>
     <span class="website-contact-reveal" aria-hidden="true"><span class="website-contact-label" data-i18n="websiteContact">联系我们</span></span>
   </button>
 </body></html>

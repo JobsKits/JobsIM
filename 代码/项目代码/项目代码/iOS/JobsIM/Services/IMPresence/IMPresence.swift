@@ -14,11 +14,12 @@ import JobsIMTransport  // 即时通讯请求与实例信任
 @MainActor
 final class IMPresence {
 
-    static let shared = IMPresence()
+    static let shared = IMPresence(session: .shared)
     static let didPublish = Notification.Name("JobsIM.presenceDidPublish")
 
-    struct Binding {
+    struct Binding: Equatable {
         let scope: IMNamespace
+        let family: String?
         let api: IMAPIClient
         let token: String
 
@@ -29,74 +30,109 @@ final class IMPresence {
                 return nil
             }
             scope = session.namespace
+            family = session.currentCredentialPair?.familyID
             self.api = api
             self.token = token
         }
+
+        static func == (
+            lhs: Binding,
+            rhs: Binding
+        ) -> Bool {
+            return lhs.matchesSession(rhs) && lhs.api === rhs.api && lhs.token == rhs.token
+        }
+
+        func matchesSession(_ other: Binding?) -> Bool {
+            return scope == other?.scope && family == other?.family
+        }
     }
 
+    typealias Publisher = @MainActor (Bool, Binding) async throws -> Void
+    private let session: IMSession
+    private let publisher: Publisher?
     private var active = false
     private var heartbeat: Task<Void, Never>?
-    private var heartbeatScope: IMNamespace?
-    private var lastAdvertised: Binding?
+    private var heartbeatBinding: Binding?
     private var withdrawal: Task<Void, Never>?
+
+    init(
+        session: IMSession,
+        publisher: Publisher? = nil
+    ) {
+        self.session = session
+        self.publisher = publisher
+    }
 
     func setActive(_ value: Bool) {
         guard active != value else {
             return
         }
-        let previous = value ? nil : Binding(session: IMSession.shared)
+        let previous = value ? nil : Binding(session: session)
         active = value
         sessionChanged(releasing: previous)
     }
 
     func sessionChanged(releasing previous: Binding? = nil) {
-        let scope = active ? authenticatedScope : nil
-        guard scope != heartbeatScope else {
+        let current = active ? Binding(session: session) : nil
+        guard current != heartbeatBinding else {
             return
         }
         let oldHeartbeat = heartbeat
         oldHeartbeat?.cancel()
-        let oldBinding = previous.flatMap { $0.scope == heartbeatScope ? $0 : nil } ?? lastAdvertised
+        let oldBinding = previous.flatMap { $0.matchesSession(heartbeatBinding) ? $0 : nil } ?? heartbeatBinding
         let pending = withdrawal
         let release = Task {
             await pending?.value
             await oldHeartbeat?.value
-            if let oldBinding {
+            // 同一登录会话续期不会改变服务端租约的主键。
+            let resumed = active ? Binding(session: session) : nil
+            if let oldBinding, !oldBinding.matchesSession(resumed) {
                 _ = await publish(false,
                                   using: oldBinding)
             }
         }
         withdrawal = release
-        lastAdvertised = nil
         heartbeat = nil
-        heartbeatScope = scope
-        guard let scope else {
+        heartbeatBinding = current
+        guard let current else {
             return
         }
         heartbeat = Task {
             await release.value
             var announced = false
-            while !Task.isCancelled, active, let binding = Binding(session: IMSession.shared), binding.scope == scope {
-                lastAdvertised = binding
+            var retry = 2
+            while !Task.isCancelled, active, Binding(session: session) == current {
                 let published = await publish(true,
-                                              using: binding)
-                if published, !announced, !Task.isCancelled, active, authenticatedScope == scope {
-                    announced = true
+                                              using: current)
+                guard !Task.isCancelled, active, Binding(session: session) == current else {
+                    break
+                }
+                if published, !announced {
                     NSObject.post(Self.didPublish.rawValue,
                                   object: self)
                 }
+                announced = published
+                let delay = published ? 30 : retry
+                retry = published ? 2 : min(retry * 2,
+                                             30)
                 do {
-                    try await Task.sleep(for: .seconds(30))
+                    try await Task.sleep(for: .seconds(delay))
                 } catch {
                     return
                 }
+            }
+            if !Task.isCancelled, heartbeatBinding == current {
+                sessionChanged()
             }
         }
     }
 
     func statuses(for userIDs: [String]) async throws -> [String: Bool] {
-        guard active, let scope = authenticatedScope else {
+        guard active, let binding = Binding(session: session) else {
             return [:]
+        }
+        func ownsRead() -> Bool {
+            return active && session.api === binding.api && binding.matchesSession(Binding(session: session))
         }
         await withdrawal?.value
         var result: [String: Bool] = [:]
@@ -105,16 +141,15 @@ final class IMPresence {
                             to: uniqueIDs.count,
                             by: 100) {
             try Task.checkCancellation()
-            guard active, authenticatedScope == scope else {
+            guard ownsRead() else {
                 return [:]
             }
             let ids = uniqueIDs[start..<min(start + 100,
                                             uniqueIDs.count)]
-            let response = try await IMSession.shared.action("contacts/presence",
-                                                             body: [
-                                                                 "userIds": .array(ids.map(IMJSON.string)),
-                                                             ])
-            guard active, authenticatedScope == scope else {
+            let response = try await session.action("contacts/presence",
+                                                    body: ["userIds": .array(ids.map(IMJSON.string))],
+                                                    synchronizationFamily: binding.family)
+            guard ownsRead() else {
                 return [:]
             }
             for item in response["items"].list where ids.contains(item["userId"].text.lowercased()) {
@@ -134,19 +169,27 @@ final class IMPresence {
         return online ? IMUI.green : IMUI.offlineIndicator
     }
 
-    private var authenticatedScope: IMNamespace? {
-        return Binding(session: IMSession.shared)?.scope
-    }
-
     private func publish(
         _ online: Bool,
         using binding: Binding
     ) async -> Bool {
         do {
-            _ = try await binding.api.request("me/presence",
-                                              method: "PATCH",
-                                              body: ["online": .bool(online)],
-                                              token: binding.token)
+            if let publisher {
+                try await publisher(online,
+                                    binding)
+            } else if online {
+                // 前台心跳需要与收发消息共享访问令牌续期和账号校验。
+                _ = try await session.action("me/presence",
+                                             method: "PATCH",
+                                             body: ["online": .bool(true)],
+                                             synchronizationFamily: binding.family)
+            } else {
+                // 切换账号后只允许用原凭据撤下原租约。
+                _ = try await binding.api.request("me/presence",
+                                                  method: "PATCH",
+                                                  body: ["online": .bool(false)],
+                                                  token: binding.token)
+            }
             return true
         } catch {
             return false

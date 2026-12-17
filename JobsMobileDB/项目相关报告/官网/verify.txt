@@ -1,0 +1,23 @@
+
+> jobsmobiledb-site@0.1.0-dev test
+> npm run build && node --test Tests/*.test.mjs
+
+
+> jobsmobiledb-site@0.1.0-dev build
+> node build.mjs
+
+Chromium 159.0.8154.59
+✔ local HTTPS preview, live reports, preferences, WebGL and mobile (7488.3305ms)
+✔ a batch is immutable and late arrivals remain stale after a rollback (62.985834ms)
+✔ invalid reports leave the latest pointer untouched (22.013ms)
+✔ nearest-rank P95, median throughput, errors and insufficient samples (0.121667ms)
+✔ language fallback and complete labels (0.539125ms)
+✔ the published summary is checked against the samples and cannot rank a failed row (0.181208ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7725.759541

@@ -1,0 +1,11 @@
+159.0.8154.59 { version: '0.1.0-dev', count: 1, replay: true }
+159.0.8154.59 { version: '0.1.0-dev', count: 1, replay: true }
+✔ JobsIM Web keeps a single local outbox entry after replay and reload (2464.113708ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2917.163625

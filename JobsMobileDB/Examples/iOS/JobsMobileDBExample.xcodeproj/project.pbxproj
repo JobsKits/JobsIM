@@ -1,0 +1,531 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		16C00C796825EAE3ECDFAB59 /* ExampleApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF45A47653520F76D1E5621A /* ExampleApp.swift */; };
+		3916FEE39DA1373986533CD5 /* Pods_JobsMobileDBExample.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C2D11432910D30C2FD96FA51 /* Pods_JobsMobileDBExample.framework */; };
+		4193EA2A592EA56ECC611934 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 84E7F211AE9EC28905AEEA6D /* Foundation.framework */; };
+		9500549FE76B1DAA891D63B4 /* Outbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8639647EED399998DE5C5A86 /* Outbox.swift */; };
+		9F428DB53BF78DF098CA3D6A /* ExampleUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DAAD558B693775A8FF28B68 /* ExampleUITests.swift */; };
+		CAEF99F491B5EF11188DA96F /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 84E7F211AE9EC28905AEEA6D /* Foundation.framework */; };
+		D0D6DE001F2A2F730815244D /* ReceiptReader.m in Sources */ = {isa = PBXBuildFile; fileRef = 1E774D0D32E044BAFF981CED /* ReceiptReader.m */; };
+		E8BFBCE8676CF69E7FFC3238 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 41555F27EA00387717118697 /* Localizable.xcstrings */; };
+		FA43FE231226C87856781713 /* OutboxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA0165D8D9429D0279DD0DA0 /* OutboxView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		20B6CE9BD3A151BF1636F3A9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 39A5B81C6DB9FB790138A411 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1C7F0C49E87DCED62A8FB0C3;
+			remoteInfo = JobsMobileDBExample;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		1E774D0D32E044BAFF981CED /* ReceiptReader.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = ReceiptReader.m; sourceTree = "<group>"; };
+		3DAAD558B693775A8FF28B68 /* ExampleUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExampleUITests.swift; sourceTree = "<group>"; };
+		3DDC97929734D6C917B49878 /* Pods-JobsMobileDBExample.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-JobsMobileDBExample.debug.xcconfig"; path = "Target Support Files/Pods-JobsMobileDBExample/Pods-JobsMobileDBExample.debug.xcconfig"; sourceTree = "<group>"; };
+		41555F27EA00387717118697 /* Localizable.xcstrings */ = {isa = PBXFileReference; includeInIndex = 1; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		446FC45F0894281E5BFB39B2 /* JobsMobileDBExample.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JobsMobileDBExample.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7E16924ECA515B8E9D354C75 /* Pods-JobsMobileDBExample.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-JobsMobileDBExample.release.xcconfig"; path = "Target Support Files/Pods-JobsMobileDBExample/Pods-JobsMobileDBExample.release.xcconfig"; sourceTree = "<group>"; };
+		84E7F211AE9EC28905AEEA6D /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		8639647EED399998DE5C5A86 /* Outbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Outbox.swift; sourceTree = "<group>"; };
+		C2D11432910D30C2FD96FA51 /* Pods_JobsMobileDBExample.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_JobsMobileDBExample.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		C8D4055DE95FDE31BC842C77 /* ReceiptReader.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = ReceiptReader.h; sourceTree = "<group>"; };
+		D16DB968A47194DFBF5F69C9 /* JobsMobileDBExampleUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JobsMobileDBExampleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DF45A47653520F76D1E5621A /* ExampleApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ExampleApp.swift; sourceTree = "<group>"; };
+		EA0165D8D9429D0279DD0DA0 /* OutboxView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OutboxView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		2294A6ABFCFBDFCA0D567FCD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CAEF99F491B5EF11188DA96F /* Foundation.framework in Frameworks */,
+				3916FEE39DA1373986533CD5 /* Pods_JobsMobileDBExample.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A91D0594961F9E85DF43B86C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4193EA2A592EA56ECC611934 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0A61A253CFF324D21B27A1C2 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				84E7F211AE9EC28905AEEA6D /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		5F2BB824D5ECFF930188F57E /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				0A61A253CFF324D21B27A1C2 /* iOS */,
+				C2D11432910D30C2FD96FA51 /* Pods_JobsMobileDBExample.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		6A4F4FC93CBD07686702C974 /* Example */ = {
+			isa = PBXGroup;
+			children = (
+				DF45A47653520F76D1E5621A /* ExampleApp.swift */,
+				8639647EED399998DE5C5A86 /* Outbox.swift */,
+				EA0165D8D9429D0279DD0DA0 /* OutboxView.swift */,
+				8ACA211ACF824F39D63E8D9D /* ReceiptReader */,
+				41555F27EA00387717118697 /* Localizable.xcstrings */,
+			);
+			name = Example;
+			path = Example;
+			sourceTree = "<group>";
+		};
+		6D5D54EF626420B98076ABA2 = {
+			isa = PBXGroup;
+			children = (
+				90C59E9109EF34CFC3E9CFC7 /* Products */,
+				5F2BB824D5ECFF930188F57E /* Frameworks */,
+				6A4F4FC93CBD07686702C974 /* Example */,
+				EDA22E98FB0997506B3174FA /* ExampleUITests */,
+				9A6B972BDDF436CC80B6EE8A /* Pods */,
+			);
+			sourceTree = "<group>";
+		};
+		8ACA211ACF824F39D63E8D9D /* ReceiptReader */ = {
+			isa = PBXGroup;
+			children = (
+				C8D4055DE95FDE31BC842C77 /* ReceiptReader.h */,
+				1E774D0D32E044BAFF981CED /* ReceiptReader.m */,
+			);
+			name = ReceiptReader;
+			path = ReceiptReader;
+			sourceTree = "<group>";
+		};
+		90C59E9109EF34CFC3E9CFC7 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				446FC45F0894281E5BFB39B2 /* JobsMobileDBExample.app */,
+				D16DB968A47194DFBF5F69C9 /* JobsMobileDBExampleUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9A6B972BDDF436CC80B6EE8A /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				7E16924ECA515B8E9D354C75 /* Pods-JobsMobileDBExample.release.xcconfig */,
+				3DDC97929734D6C917B49878 /* Pods-JobsMobileDBExample.debug.xcconfig */,
+			);
+			name = Pods;
+			path = Pods;
+			sourceTree = "<group>";
+		};
+		EDA22E98FB0997506B3174FA /* ExampleUITests */ = {
+			isa = PBXGroup;
+			children = (
+				3DAAD558B693775A8FF28B68 /* ExampleUITests.swift */,
+			);
+			name = ExampleUITests;
+			path = ExampleUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1C7F0C49E87DCED62A8FB0C3 /* JobsMobileDBExample */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 02989B41B282E77DA7635872 /* Build configuration list for PBXNativeTarget "JobsMobileDBExample" */;
+			buildPhases = (
+				47D910DC3B284E0E5C5231E5 /* [CP] Check Pods Manifest.lock */,
+				F7C24B7CCBCE2110D1B4A40C /* Sources */,
+				2294A6ABFCFBDFCA0D567FCD /* Frameworks */,
+				E911F8DA771A39C03C0F3728 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = JobsMobileDBExample;
+			productName = JobsMobileDBExample;
+			productReference = 446FC45F0894281E5BFB39B2 /* JobsMobileDBExample.app */;
+			productType = "com.apple.product-type.application";
+		};
+		4C1EEDF109EA1FDF63789EF6 /* JobsMobileDBExampleUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E9C9D4520AD5223D57852368 /* Build configuration list for PBXNativeTarget "JobsMobileDBExampleUITests" */;
+			buildPhases = (
+				0B468E1ED84B6556CECBD568 /* Sources */,
+				A91D0594961F9E85DF43B86C /* Frameworks */,
+				F833F31C54B41EFE72A2C98E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				710368A3E7D183CC02EBD8ED /* PBXTargetDependency */,
+			);
+			name = JobsMobileDBExampleUITests;
+			productName = JobsMobileDBExampleUITests;
+			productReference = D16DB968A47194DFBF5F69C9 /* JobsMobileDBExampleUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		39A5B81C6DB9FB790138A411 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = C9F0006BED0E1E540B671BF1 /* Build configuration list for PBXProject "JobsMobileDBExample" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+				"zh-Hant",
+				bo,
+				fr,
+				es,
+				ja,
+				ru,
+				de,
+				ko,
+			);
+			mainGroup = 6D5D54EF626420B98076ABA2;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 100;
+			productRefGroup = 90C59E9109EF34CFC3E9CFC7 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				1C7F0C49E87DCED62A8FB0C3 /* JobsMobileDBExample */,
+				4C1EEDF109EA1FDF63789EF6 /* JobsMobileDBExampleUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E911F8DA771A39C03C0F3728 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E8BFBCE8676CF69E7FFC3238 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F833F31C54B41EFE72A2C98E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		47D910DC3B284E0E5C5231E5 /* [CP] Check Pods Manifest.lock */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
+				"${PODS_ROOT}/Manifest.lock",
+			);
+			name = "[CP] Check Pods Manifest.lock";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-JobsMobileDBExample-checkManifestLockResult.txt",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0B468E1ED84B6556CECBD568 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9F428DB53BF78DF098CA3D6A /* ExampleUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F7C24B7CCBCE2110D1B4A40C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				16C00C796825EAE3ECDFAB59 /* ExampleApp.swift in Sources */,
+				9500549FE76B1DAA891D63B4 /* Outbox.swift in Sources */,
+				FA43FE231226C87856781713 /* OutboxView.swift in Sources */,
+				D0D6DE001F2A2F730815244D /* ReceiptReader.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		710368A3E7D183CC02EBD8ED /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = JobsMobileDBExample;
+			target = 1C7F0C49E87DCED62A8FB0C3 /* JobsMobileDBExample */;
+			targetProxy = 20B6CE9BD3A151BF1636F3A9 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1887563ACF359DD77A922F07 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		612B6362721537C0C237399D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jobs.JobsMobileDBExampleUITests;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = JobsMobileDBExample;
+			};
+			name = Debug;
+		};
+		9FE6A076F0C57CEC583E5607 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7E16924ECA515B8E9D354C75 /* Pods-JobsMobileDBExample.release.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.jobs.JobsMobileDBExample;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = Example/ReceiptReader/ReceiptReader.h;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A162AE88E17F5DA6B88AF46E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jobs.JobsMobileDBExampleUITests;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = JobsMobileDBExample;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		D70FAAFB212E3161B86C8BB9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 3DDC97929734D6C917B49878 /* Pods-JobsMobileDBExample.debug.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.jobs.JobsMobileDBExample;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = Example/ReceiptReader/ReceiptReader.h;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F00AE8E2D0B14C3116937509 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		02989B41B282E77DA7635872 /* Build configuration list for PBXNativeTarget "JobsMobileDBExample" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9FE6A076F0C57CEC583E5607 /* Release */,
+				D70FAAFB212E3161B86C8BB9 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C9F0006BED0E1E540B671BF1 /* Build configuration list for PBXProject "JobsMobileDBExample" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F00AE8E2D0B14C3116937509 /* Debug */,
+				1887563ACF359DD77A922F07 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E9C9D4520AD5223D57852368 /* Build configuration list for PBXNativeTarget "JobsMobileDBExampleUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A162AE88E17F5DA6B88AF46E /* Release */,
+				612B6362721537C0C237399D /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 39A5B81C6DB9FB790138A411 /* Project object */;
+}

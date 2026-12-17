@@ -168,12 +168,12 @@ func (c *client) cliMigrationProof() (string, string, error) {
 	if c.reader == nil {
 		return "", "", fmt.Errorf("interactive password input required")
 	}
-	password, e := secretInput(c.reader, "Current password (RAM only): ")
+	password, e := secretInput(c.reader, tr("当前密码（仅保留在内存中）：", "Current password (RAM only): "))
 	if e != nil {
 		return "", "", e
 	}
 	defer erase(password)
-	otp, e := secretInput(c.reader, "Current administrator code (ordinary user: empty): ")
+	otp, e := secretInput(c.reader, tr("管理员当前动态码（普通用户直接回车）：", "Current administrator code (ordinary user: empty): "))
 	if e != nil {
 		return "", "", e
 	}
@@ -311,7 +311,7 @@ func (c *client) cliMigrationSource(o cliMigrationIntent, b dataExportBinding, c
 	if e := c.cliMigrationCapability(b, current); e != nil {
 		return nil, e
 	}
-	proofBytes, e := secretInput(c.reader, "Original target pairing proof (RAM only): ")
+	proofBytes, e := secretInput(c.reader, tr("原目标设备的配对凭证（仅保留在内存中）：", "Original target pairing proof (RAM only): "))
 	if e != nil {
 		return nil, e
 	}
@@ -572,7 +572,7 @@ func (c *client) migrationCommand(cmd, args string) (bool, error) {
 			if e != nil || cliMigrationDecode(raw, &o.Selection) != nil {
 				return true, syncRefuse("MIGRATION_SELECTION_INVALID")
 			}
-			proof, e := secretInput(c.reader, "Target pairing proof (RAM only; re-enter when sending): ")
+			proof, e := secretInput(c.reader, tr("目标设备的配对凭证（仅保留在内存中，发送时须重新输入）：", "Target pairing proof (RAM only; re-enter when sending): "))
 			if e != nil {
 				return true, e
 			}
@@ -589,7 +589,7 @@ func (c *client) migrationCommand(cmd, args string) (bool, error) {
 		if _, e = s.cliMigrationChange(b, current, o.ID, &o, nil); e != nil {
 			return true, e
 		}
-		fmt.Println("Original migration request:", o.ID)
+		fmt.Println(tr("原迁移请求 ID：", "Original migration request:"), o.ID)
 		var result any
 		if o.Kind == "pair" {
 			result, e = c.cliMigrationPairingIntent(o, b, current, true)

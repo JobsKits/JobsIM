@@ -30,7 +30,6 @@ jobs:
           xcode_version=$(xcodebuild -version)
           printf '%s\n' "$xcode_version"
           [[ "$xcode_version" == 'Xcode 27.'* ]]
-          mkdir -p Vendor
           ruby Scripts/PrepareDependencies.rb
       - name: Stage public certificates for the XCTest target
         env:
@@ -40,7 +39,8 @@ jobs:
             echo 'Set JOBSIM_IOS_TEST_FIXTURES to the directory of public iOS integration test certificates.' >&2
             exit 1
           fi
-          fixtures='../../../测试/前端/iOS/Fixtures'
+          fixtures='../../../../测试/前端/iOS/Fixtures'
+          mkdir -p "$fixtures"
           for name in IntegrationCA.pem IntegrationServer.pem; do
             openssl x509 -in "$JOBSIM_IOS_TEST_FIXTURES/$name" -out "$fixtures/$name"
           done

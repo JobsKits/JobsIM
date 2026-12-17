@@ -29,11 +29,15 @@
 
 `main → parse_arguments → dispatch_action`；部署经 `configure_deployment → prepare_current_tools → prepare_clusters / prepare_databases / prepare_tls → start_backend_for_url → write_frontend_build_receipt / write_connection → build_web → attempt_quick_access（可选）→ monitor_instance`。
 
-`run_deploy_stage` 在工具解析、依赖检查与 Go／Web 等构建中记录阶段起止。支持原地刷新的终端由 `render_deploy_stage` 串行显示业务输出和计时。`finish_deploy_stage` 回收该阶段的渲染进程及临时输出通道，保留实际退出码。
+`run_deploy_stage` 在工具解析、依赖检查与 Go／Web 等构建中记录阶段起止。支持原地刷新的终端由 `render_deploy_stage` 串行显示业务输出和计时，用同一行刷新归档进度与行尾旋转标记。`finish_deploy_stage` 回收该阶段的渲染进程及临时输出通道，保留实际退出码。
 
 `start_quick_tunnel` 取得临时域名并等待连接注册，`verify_public_origin` 限时重试暂时性的公网探测失败并核对本轮部署身份。
 
 `write_connection` 在严格局域网 HTTPS 就绪后交付连接资料。私网下载继续使用本轮 `phone-connection.json`，Tunnel 验真后另向标准运行回执写入公信入口。`request_ngrok_ca_share` 由运行菜单独立确认后写本轮请求。切换或退出公网由 `recover_local_access` 与进程监督收尾。
+
+`monitor_instance` 收到 [CLI 菜单](../README.md#cli-window)请求后调用 `open_deployed_cli`。它请求桌面打开独立终端，或提示在另一终端执行本轮一次性命令。`run_deployed_cli_window` 在新终端按需编译，以 `interactive` 启动中文菜单。沿用本轮地址和信任配置，通过 `--fzf` 复用已选定的 [**fzf**](https://formulae.brew.sh/formula/fzf)。
+
+[共用归零脚本](../../公共组件/数据库数据归零/reset.sh)中的 `jobsim_reset_apply` 先调用 `jobsim_reset_cli check` 预检，业务库清理和消息队列隔离后调用 `jobsim_reset_cli apply` 清理本实例的 CLI [**SQLite**](https://sqlite.org/)。清理失败时[保留断点](../../README.md#database-reset)。
 
 反部署经 `undeploy_select → undeploy_confirm → jobsim_reset_maybe → undeploy_snapshot → undeploy_delete_plan`。新计划只撤回已登记运行资源，保护 MainDatabase、Application、独立 journal 与匹配秘密。旧备份断点沿原校验续跑。`cleanup` 负责本次进程和锁的退出。各发行版与双入口仅平台常量和默认动作不同，交付脚本本身无生成器依赖。
 <a id="🔚" href="#前言">返回前言</a>

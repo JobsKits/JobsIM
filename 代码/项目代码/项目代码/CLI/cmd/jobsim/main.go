@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"jobsim/cli/internal/localprofile"
 )
 
 // These public values are populated only by receipt-backed packaging.
@@ -51,16 +53,26 @@ func id() string {
 	return hex.EncodeToString(b)
 }
 func main() {
-	if e := run(); e != nil {
-		fmt.Fprintln(os.Stderr, e)
+	if e := run(); e != nil && !errors.Is(e, errExitCLI) {
+		fmt.Fprintln(os.Stderr, errorText(e))
 		os.Exit(1)
 	}
 }
 func run() error {
-	dataDirectory := flag.String("data-dir", "", "Private local state root; defaults to the user configuration directory")
-	base := flag.String("server", builtServer, "JobsIM instance HTTPS URL")
-	ca := flag.String("ca", "", "Instance-specific trusted CA PEM")
+	dataDirectory := flag.String("data-dir", "", tr("本地私有数据目录，默认使用用户配置目录", "Private local state root; defaults to the user configuration directory"))
+	base := flag.String("server", builtServer, tr("JobsIM 实例 HTTPS 地址", "JobsIM instance HTTPS URL"))
+	ca := flag.String("ca", "", tr("实例专用的 CA 证书 PEM 文件", "Instance-specific trusted CA PEM"))
+	flag.StringVar(&language, "lang", "zh", "界面语言 zh / en")
+	flag.StringVar(&fzfPath, "fzf", "", "指定 fzf 可执行文件，默认从 PATH 查找")
 	flag.Parse()
+	if language != "zh" && language != "en" {
+		return errors.New("--lang 仅支持 zh 或 en")
+	}
+	args := flag.Args()
+	if (len(args) == 0 || args[0] == "help") && (*base == "" || !isConsole()) {
+		printReference()
+		return nil
+	}
 	usingReceipt := true
 	flag.Visit(func(value *flag.Flag) {
 		if value.Name == "server" {
@@ -68,20 +80,20 @@ func run() error {
 		}
 	})
 	if *base == "" {
-		return fmt.Errorf("server address required; pass --server with a JobsIM HTTPS URL")
+		return errors.New(tr("请用 --server 指定 JobsIM 实例的 HTTPS 地址", "server address required; pass --server with a JobsIM HTTPS URL"))
 	}
 	if usingReceipt && ((builtMode != "debug" && builtMode != "online") || !syncUUIDPattern.MatchString(builtDeployment)) {
-		return fmt.Errorf("invalid embedded deployment receipt")
+		return errors.New(tr("内置部署收据无效", "invalid embedded deployment receipt"))
 	}
 	u, e := url.Parse(*base)
 	if e != nil || u.Host == "" || u.Opaque != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return fmt.Errorf("invalid server URL")
+		return errors.New(tr("服务器地址无效", "invalid server URL"))
 	}
 	if usingReceipt && (u.Scheme != "https" || u.Port() == "" || u.Path != "" || u.ForceQuery) {
-		return fmt.Errorf("embedded server must be an HTTPS origin with an explicit port")
+		return errors.New(tr("内置服务地址必须使用 HTTPS 并指定端口", "embedded server must be an HTTPS origin with an explicit port"))
 	}
 	if u.Scheme != "https" {
-		return fmt.Errorf("JobsIM servers require HTTPS, including local debugging")
+		return errors.New(tr("JobsIM 包括本机调试在内均须使用 HTTPS", "JobsIM servers require HTTPS, including local debugging"))
 	}
 	roots, trust, e := connectionTrust(*ca, usingReceipt)
 	if e != nil {
@@ -94,75 +106,90 @@ func run() error {
 	}
 	c.deployment, _ = boot["deploymentId"].(string)
 	if usingReceipt && c.deployment != builtDeployment {
-		return fmt.Errorf("server identity does not match the embedded deployment receipt")
+		return errors.New(tr("服务器身份与内置部署收据不匹配", "server identity does not match the embedded deployment receipt"))
 	}
 	c.epoch, _ = boot["restoreEpoch"].(string)
 	if c.epoch == "" {
-		return fmt.Errorf("server restore epoch missing")
+		return errors.New(tr("服务器没有返回恢复代次", "server restore epoch missing"))
 	}
 	if c.deployment == "" {
-		return fmt.Errorf("instance identity absent")
+		return errors.New(tr("缺少实例标识", "instance identity absent"))
 	}
-	fmt.Println("JobsIM instance:", boot["name"], c.deployment)
-	args := flag.Args()
-	if len(args) == 0 || args[0] == "help" {
-		fmt.Println("Terminal chat after login: conversations, then chat CONVERSATION_ID")
-		fmt.Println("jobsim --server URL [--ca CA.pem] login|register|reauthenticate|recover|bootstrap|password-changes|password-change-reconcile ID|password-change-retry ID\nAfter login: account-delete, account-deletions, deletion-reconcile, deletion-retry, deletion-query, deletion-cancel, deletion-cancel-retry, password-change, password-changes, password-change-reconcile, password-change-retry, users, contacts, relationship, request, reopen, operations, resume, accept, reject, remove-contact, block, unblock, direct, group, members, add-member, remove-member, rename, transfer, group-policy, group-change, group-recover, group-operations, group-check, group-retry, group-invites, invite-code, create-invite, revoke-invite, join-group, group-applications, group-approve, group-reject, leave, conversations, history, sync, sync-status, sync-schema, local-history, cached, draft, drafts, font, view, read, cloud-draft, cloud-draft-set, cloud-draft-reply, cloud-draft-clear, cloud-draft-adopt, cloud-draft-recover, self-operations, resume-self, data-export, data-exports, data-export-status, data-export-reconcile, data-export-retry, data-export-cancel, data-export-download, migration-capabilities, migration-pair, migration-create, migration-import, migration-list, migration-status, migration-retry, migration-cancel, migration-history, migration-file, receipt-context, receipt-profiles, receipt-target, retention, retention-set, retention-operations, retention-retry, storage-status, storage-declare, receive-text, receive-message, receive-object, receive-object-file, receipt-file-status, receipts, reconcile-receipt, retry-receipt, message, send, forward, retry, reconcile, outbox, upload, download, download-forward, edit, retract, react, pin, favorite, search, favorites, more, open-result, mention, announcement, announce, clear-announcement, announcement-operations, resume-announcement, logout, quit")
-		return nil
+	fmt.Println(tr("JobsIM 实例", "JobsIM instance:"), terminalText(fmt.Sprint(boot["name"])), terminalText(c.deployment))
+	c.reader = consoleInput
+	if len(args) == 0 || oneOf(args[0], "interactive", "help") {
+		return c.accountLobby(*dataDirectory, trust, boot, len(args) > 0 && args[0] == "help")
 	}
 	if args[0] == "bootstrap" {
 		return printJSON(boot)
 	}
 	if oneOf(args[0], "account-deletions", "deletion-reconcile", "deletion-retry", "deletion-query", "deletion-cancel", "deletion-cancel-retry") {
-		return c.runOwnDeletionResume(*dataDirectory, trust, args, bufio.NewReader(os.Stdin))
+		return c.runOwnDeletionResume(*dataDirectory, trust, args, c.reader)
 	}
 	if oneOf(args[0], "password-change-reconcile", "password-change-retry", "password-changes") {
-		return c.runPasswordChangeResume(*dataDirectory, trust, args, bufio.NewReader(os.Stdin))
+		return c.runPasswordChangeResume(*dataDirectory, trust, args, c.reader)
 	}
-	if args[0] != "login" && args[0] != "register" && args[0] != "recover" && args[0] != "reauthenticate" {
-		return fmt.Errorf("start with login, register or reauthenticate; system credential protection is required by default")
-	}
-	reader := bufio.NewReader(os.Stdin)
-	c.reader = reader
-	if args[0] == "recover" {
+	return c.accountSession(args[0], *dataDirectory, trust, boot, false)
+}
+
+func (c *client) accountSession(action, dataDirectory, trust string, boot map[string]any, interactive bool) error {
+	switch action {
+	case "recover":
 		return c.recoverAccount()
+	case "reset-password":
+		return c.resetPassword()
+	case "login", "register", "reauthenticate":
+	default:
+		return errors.New(tr("请输入 help 查看账号操作", "Use help to list account actions"))
 	}
-	fmt.Print("Username: ")
-	username, e := reader.ReadString('\n')
+	reader := c.reader
+	prompt := tr("用户名：", "Username: ")
+	if chinese() && action == "register" {
+		prompt = "注册 · 用户名："
+	}
+	username, e := promptLine(reader, prompt)
 	if e != nil {
 		return e
+	}
+	if interactive && username == "" {
+		return nil
 	}
 	root, e := os.UserConfigDir()
-	if *dataDirectory != "" {
-		root, e = filepath.Abs(*dataDirectory)
+	if dataDirectory != "" {
+		root, e = filepath.Abs(dataDirectory)
 	}
 	if e != nil {
 		return e
 	}
-	profile := fingerprint(c.base + ":" + trust + ":" + c.deployment)
+	if dataDirectory == "" {
+		if e = localprofile.Register(root, c.base, trust, c.deployment); e != nil {
+			return errors.New(tr("无法登记本机实例，请检查 CLI 目录权限和连接信息", "could not register the local instance, check CLI directory permissions and connection details"))
+		}
+	}
+	profile := localprofile.Key(c.base, trust, c.deployment)
 	features, _ := boot["features"].(map[string]any)
 	refresh, _ := features["auth_refresh"].(bool)
 	chain, _ := features["auth_retirement_chain"].(bool)
-	c.auth, e = openAuthManager(c, root, profile, username, refresh, chain, reader)
+	c.auth, e = openAuthManager(c, root, profile, username, refresh, chain, reader, interactive)
 	if e != nil {
 		return e
 	}
 	defer c.auth.close()
 	restored := false
-	if args[0] == "login" {
+	if action == "login" {
 		restored, e = c.auth.restore()
 		if e != nil {
 			return e
 		}
 	}
 	if !restored {
-		if e = c.auth.authenticate(args[0], reader); e != nil {
+		if e = c.auth.authenticate(action, reader); e != nil {
 			return e
 		}
 	}
 	defer func() {
 		if e := c.auth.logout(); e != nil {
-			fmt.Fprintln(os.Stderr, e)
+			fmt.Fprintln(os.Stderr, errorText(e))
 		}
 	}()
 	installation, e := installationIdentity(filepath.Join(root, "JobsIM", "CLI", profile))
@@ -194,59 +221,39 @@ func run() error {
 	}
 	if authority || responsible {
 		if e = c.authoritativeSync(); e != nil {
-			fmt.Fprintln(os.Stderr, "Authoritative synchronization is restricted:", e)
+			fmt.Fprintln(os.Stderr, tr("权威同步受限", "Authoritative synchronization is restricted:"), errorText(e))
 		}
+	}
+	if action == "register" && interactive {
+		fmt.Println(tr("注册成功，账号已保存在服务器。", "Account created on the server."))
 	}
 	if c.auth.temporary {
-		fmt.Println("Authenticated. Explicit temporary session; credentials remain in this process and restarting requires verified authentication.")
+		fmt.Println(tr("已登录。凭据只在本进程有效，下次启动需要重新验证。", "Authenticated. Explicit temporary session; credentials remain in this process and restarting requires verified authentication."))
 	} else {
-		fmt.Println("Authenticated. System credentials protect refresh; quit revokes this session. Unknown results require verified reauthentication.")
+		fmt.Println(tr("已登录。系统凭据库保护刷新凭据，退出会撤销本次会话。结果未知时请重新验证。", "Authenticated. System credentials protect refresh; quit revokes this session. Unknown results require verified reauthentication."))
 	}
-	for {
-		fmt.Print("jobsim> ")
-		line, e := reader.ReadString('\n')
-		if errors.Is(e, io.EOF) {
-			return nil
-		}
-		if e != nil {
-			return e
-		}
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		cmd, rest, _ := strings.Cut(line, " ")
-		if cmd == "quit" || cmd == "exit" {
-			return nil
-		}
-		if e = c.command(cmd, rest); e != nil {
-			fmt.Fprintln(os.Stderr, e)
-		}
-		if c.token == "" {
-			return nil
-		}
-	}
+	return c.sessionLoop()
 }
 
 // connectionTrust selects TLS roots and records the same trust identity for every local account operation.
 func connectionTrust(caPath string, usingReceipt bool) (*x509.CertPool, string, error) {
 	if caPath == "" && usingReceipt && builtPublicCA != "" {
 		if builtMode != "debug" {
-			return nil, "", fmt.Errorf("embedded public CA requires a debug deployment receipt")
+			return nil, "", errors.New(tr("内置公开 CA 仅支持调试部署收据", "embedded public CA requires a debug deployment receipt"))
 		}
 		raw, err := base64.StdEncoding.DecodeString(builtPublicCA)
 		if err != nil || len(raw) > 65_536 {
-			return nil, "", fmt.Errorf("invalid embedded public CA")
+			return nil, "", errors.New(tr("内置公开 CA 无效", "invalid embedded public CA"))
 		}
 		rawPEM := bytes.TrimSpace(raw)
 		block, rest := pem.Decode(rawPEM)
 		if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 || len(bytes.TrimSpace(rest)) != 0 ||
 			!bytes.HasPrefix(rawPEM, []byte("-----BEGIN CERTIFICATE-----")) {
-			return nil, "", fmt.Errorf("invalid embedded public CA")
+			return nil, "", errors.New(tr("内置公开 CA 无效", "invalid embedded public CA"))
 		}
 		certificate, err := x509.ParseCertificate(block.Bytes)
 		if err != nil || !certificate.BasicConstraintsValid || !certificate.IsCA {
-			return nil, "", fmt.Errorf("invalid embedded public CA")
+			return nil, "", errors.New(tr("内置公开 CA 无效", "invalid embedded public CA"))
 		}
 		roots := x509.NewCertPool()
 		roots.AddCert(certificate)
@@ -264,7 +271,7 @@ func connectionTrust(caPath string, usingReceipt bool) (*x509.CertPool, string, 
 		return nil, "", err
 	}
 	if !roots.AppendCertsFromPEM(raw) {
-		return nil, "", fmt.Errorf("invalid CA file")
+		return nil, "", errors.New(tr("CA 文件无效", "invalid CA file"))
 	}
 	return roots, fingerprint(string(raw)), nil
 }
@@ -370,6 +377,20 @@ func projectUnavailable(value any) {
 	}
 }
 func (c *client) command(cmd, args string) error {
+	if oneOf(cmd, "audio-call", "video-call", "answer-call") {
+		return c.openCall(cmd, strings.TrimSpace(args))
+	}
+	if strings.TrimSpace(args) == "" {
+		switch cmd {
+		case "chat", "members":
+			return c.chooseConversation(cmd == "members")
+		case "direct", "group":
+			return c.startChat(cmd)
+		}
+	}
+	if handled, err := c.socialCommand(cmd, args); handled {
+		return err
+	}
 	if handled, err := c.migrationCommand(cmd, args); handled {
 		return err
 	}
@@ -661,7 +682,7 @@ func (c *client) command(cmd, args string) error {
 		method = "POST"
 		path = "/api/auth/logout"
 	default:
-		return fmt.Errorf("unknown command")
+		return errors.New(tr("命令无法识别，请输入 help 查看菜单", "unknown command"))
 	}
 	if e := c.call(method, path, body, &result); e != nil {
 		return e

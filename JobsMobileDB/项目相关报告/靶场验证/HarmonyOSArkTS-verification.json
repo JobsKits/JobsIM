@@ -1,0 +1,60 @@
+{
+  "date": "2026-12-15",
+  "route": "JobsMobileDBDemo",
+  "entry": "database",
+  "version": "0.1.0-dev",
+  "engine": "SQLite 3.53.0",
+  "platform": "arkts",
+  "source": "entry/src/main/ets/ui/Sections/database/MobileDatabaseLab.ets",
+  "scope": "local",
+  "githubRun": null,
+  "device": null,
+  "libraries": [
+    {
+      "path": "JobsByHarmonyPackages/JobsMobileDB/libs/arm64-v8a/libjmdb_demo.so",
+      "sha256": "b37ba256a5b677108e44a640ad872c090db9dc252e734fa68159f02d0ee51ed5"
+    },
+    {
+      "path": "JobsByHarmonyPackages/JobsMobileDB/libs/x86_64/libjmdb_demo.so",
+      "sha256": "4da9bb37b27626d32d504e46128fce4c89c9efcf4c40d15329c99180913f0370"
+    }
+  ],
+  "toolchain": "DevEco Studio, HarmonyOS SDK 26.0.0.105 API 26",
+  "commands": [
+    "node Scripts/postinstall.mjs",
+    "GITHUB_ACTIONS=true zsh Scripts/build.zsh"
+  ],
+  "catalog": {
+    "routes": 171,
+    "passed": true
+  },
+  "build": {
+    "status": "unsigned",
+    "sha256": "639f84382b51468f21d7f2443a1e6a250c61fa38d73ade3e8f0768aecc84c8e4",
+    "archive": "OK",
+    "packagedLibraries": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "bundle": "com.jobs.harmonyos",
+    "abc": "PANDA",
+    "catalogMatches": true
+  },
+  "ui": null,
+  "jdk": "25.0.2",
+  "isolatedBuildDirectory": false,
+  "module": "JobsByHarmonyPackages/JobsMobileDB",
+  "isolatedBuild": {
+    "command": "GITHUB_ACTIONS=true zsh Scripts/build.zsh",
+    "toolchain": "Command Line Tools 6.1.1.280, OpenHarmony SDK 6.1.1.125 API 24",
+    "jdk": "17.0.21.1",
+    "archive": "OK",
+    "catalogMatches": true,
+    "sha256": "0df9e60e2c298756037e9217302d4c16a91113bd5ee2dcf6353dff7c1f18d2f7",
+    "status": "unsigned",
+    "packagedLibraries": [
+      "arm64-v8a",
+      "x86_64"
+    ]
+  }
+}

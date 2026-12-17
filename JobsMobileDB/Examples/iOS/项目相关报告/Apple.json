@@ -1,0 +1,90 @@
+{
+  "date": "2026-12-15",
+  "environment": "local",
+  "remoteActions": null,
+  "xcode": "Xcode 27.2, Build version 27B52",
+  "simulator": {
+    "architecture": "arm64",
+    "modelName": "iPhone 17 Pro",
+    "osBuildNumber": "24B8117",
+    "osVersion": "27.2",
+    "platform": "iOS Simulator"
+  },
+  "package": "JobsMobileDB",
+  "packageManager": "CocoaPods",
+  "sha256": {
+    "Core/JMDBConnection.h": "41ba0fb12e85bba2d972152576c637d6b0fe08601490ca24929e93bc6db87ae1",
+    "Core/JMDBConnection.m": "4b07709b24ffc578b0b557683b82eae3cf27261105a55732a1cfaa65dedd244e",
+    "Core/JobsMobileDB.swift": "fb9fdfb5f606936fe90a2ea4d53342bbf11a6ef02419043cd4da315a0ad290eb",
+    "Core/jmdb.h": "b1f86111cb9c5a15090cea2b72ce69b5a1f422647ee76901075e6b74e41fa48a",
+    "Core/jmdb_demo.h": "07b1166297eab2bcc67026ecf7c6214d8145aeed7084d5a810d913f04fd193d4",
+    "JobsMobileDB.podspec": "6cee2c8a13b3f5a71cf31f811a1c9caaaeba0c47200774e86437e625744b7928",
+    "JobsMobileDB.xcframework/Info.plist": "3451e332a51f113e7a20bb783975cd4e497f9b6b1c3d728bf53bd73d28fd9bb2",
+    "JobsMobileDB.xcframework/ios-arm64/Headers/jmdb_demo.h": "07b1166297eab2bcc67026ecf7c6214d8145aeed7084d5a810d913f04fd193d4",
+    "JobsMobileDB.xcframework/ios-arm64/Headers/module.modulemap": "bf007ebc9773e4b68dcb49b4af73726c880e396d833900acca66ce43a184b18e",
+    "JobsMobileDB.xcframework/ios-arm64/libJobsMobileDB.a": "120bd548d81f8e2a30254b27bd22011dca4bdde540c44736ee99203e3c7521cd",
+    "JobsMobileDB.xcframework/ios-arm64_x86_64-simulator/Headers/jmdb_demo.h": "07b1166297eab2bcc67026ecf7c6214d8145aeed7084d5a810d913f04fd193d4",
+    "JobsMobileDB.xcframework/ios-arm64_x86_64-simulator/Headers/module.modulemap": "bf007ebc9773e4b68dcb49b4af73726c880e396d833900acca66ce43a184b18e",
+    "JobsMobileDB.xcframework/ios-arm64_x86_64-simulator/libJobsMobileDB.a": "d5ee51283722da74db3bf0d805ab80efe84b4a10ead8960102e292b932b85b2c",
+    "JobsPodspecKit.rb": "72d2b26bfc2742f84103fe09d95c93130357474d765811f1c781f130f2c8a831",
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "README.md": "ed9ab2bb1de6eb8eabccf77029ea78f4fd3fc0bb4ac89261458c8678a83a5c04",
+    "Tests/JobsMobileDBStabilityTests/JobsMobileDBStabilityTests.swift": "f715322241689f44820f50b15317dbec07e40795f742ace6af1c76befd4bc7c1",
+    "ThirdPartyNotices.txt": "a34905788ce2a653510b7b0d1ce2c140bb954f5218ee8bf697a7605ee06dd957"
+  },
+  "example": {
+    "workspaceContents": [
+      "Examples/iOS"
+    ],
+    "test": "Test Case '-[JobsMobileDBExampleUITests.ExampleUITests testOfflineRecovery]' passed (21.549 seconds).",
+    "steps": [
+      "离线写入",
+      "终止应用",
+      "重启核对编号与状态",
+      "显式重开",
+      "重复确认后编号不变并禁用确认"
+    ],
+    "deviceBuild": {
+      "configuration": "Release",
+      "signed": false,
+      "architecture": "arm64",
+      "sha256": "df2e412d0a013cdccba9e5dced8f6b9cebe979e7db8f12b03df65fa0d61f10b5",
+      "executed": false
+    },
+    "workspace": "JobsMobileDBExample.xcworkspace",
+    "podTests": [
+      "Test Case '-[JobsMobileDB_Unit_Stability.JobsMobileDBStabilityTests testInvalidDemoRequestReturnsError]' passed (0.010 seconds).",
+      "Test Case '-[JobsMobileDB_Unit_Stability.JobsMobileDBStabilityTests testReplayAfterReopen]' passed (0.063 seconds)."
+    ]
+  },
+  "jobsIM": {
+    "test": "Test Case '-[JobsIMTests.IMMobileDBProbeTests testOfflineWriteSurvivesReopenAndReplay]' passed (0.048 seconds).",
+    "configuration": "Debug",
+    "storage": "temporaryDirectory/<UUID>/probe.db",
+    "checks": [
+      "关闭重开后以同一操作标识重投",
+      "命中回执且仅有一条样例消息"
+    ],
+    "productionDatabase": false,
+    "simulatorBuild": [
+      "arm64",
+      "x86_64"
+    ],
+    "IMStorageTests": {
+      "passed": 11,
+      "failed": 0
+    },
+    "podTests": {
+      "Debug": 2,
+      "Release": 2
+    },
+    "workspace": "JobsIM.xcworkspace",
+    "podfileLockSHA256": "f2c8c54c2057aa101b5bafaa30b94775affdd27179597d682446220fcc904adc",
+    "debugDylibSHA256": "49f82aa897ff684f927e536d81f8e0b7be314984273effd90f680c7c0d6e5788"
+  },
+  "module": "JobsMobileDBKit",
+  "localPath": "JobsByPods/JobsMobileDB@Pods",
+  "version": "0.1.0-dev",
+  "cocoapods": "1.17.0",
+  "installation": "pod install --deployment --no-repo-update"
+}

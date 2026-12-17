@@ -14,7 +14,8 @@ import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMSyncCoordinator {
-    static let shared = IMSyncCoordinator()
+    static let shared = IMSyncCoordinator(session: .shared,
+                                          presence: .shared)
     static let connectionStatusDidChange = Notification.Name("JobsIM.connectionStatusDidChange")
 
     enum ConnectionStatus: Equatable {
@@ -41,6 +42,9 @@ final class IMSyncCoordinator {
         let api: ObjectIdentifier
     }
 
+    private let session: IMSession
+    private let presence: IMPresence
+    private var active = false
     private var binding: Binding?
     private var connection: Task<Void, Never>?
     private var fallback: Task<Void, Never>?
@@ -57,6 +61,15 @@ final class IMSyncCoordinator {
     private var isNetworkReachable: Bool?
     private(set) var connectionStatus: ConnectionStatus = .connecting
 
+    init(
+        session: IMSession,
+        presence: IMPresence
+    ) {
+        self.session = session
+        self.presence = presence
+        session.syncCoordinator = self
+    }
+
     var hasLiveConnection: Bool {
         guard opened, let binding, binding == currentBinding(), let socketStoreGeneration else {
             return false
@@ -64,20 +77,38 @@ final class IMSyncCoordinator {
         return storeGeneration(for: binding) == socketStoreGeneration
     }
 
-    func start() {
-        let session = IMSession.shared
-        guard UIApplication.shared.applicationState == .active else {
-            pause()
+    func setActive(_ value: Bool) {
+        // 场景回调可能早于 UIApplication.applicationState 的更新。
+        guard active != value else {
             return
         }
+        active = value
+        presence.setActive(value)
+        if value {
+            start()
+        } else {
+            pause()
+        }
+    }
+
+    func start() {
+        guard active else {
+            return
+        }
+        presence.sessionChanged()
         guard let current = currentBinding() else {
             stop()
+            if session.token != nil, !session.demo {
+                setConnectionStatus(.failed)
+            }
             return
         }
         guard binding != current else {
             return
         }
-        pause()
+        if binding != nil {
+            pause()
+        }
         binding = current
         monitorNetworkChanges()
         let lifecycle = generation
@@ -92,12 +123,8 @@ final class IMSyncCoordinator {
                     return
                 }
                 guard isCurrent(lifecycle) else {
-                    if generation == lifecycle {
-                        if UIApplication.shared.applicationState == .active {
-                            stop()
-                        } else {
-                            pause()
-                        }
+                    if generation == lifecycle, !Task.isCancelled {
+                        start()
                     }
                     return
                 }
@@ -116,6 +143,41 @@ final class IMSyncCoordinator {
                 }
             }
         }
+        listen(current,
+               lifecycle: lifecycle)
+    }
+
+    func credentialDidChange() {
+        guard active, let binding, binding == currentBinding() else {
+            return
+        }
+        // 同一凭据族续期只重建使用旧访问令牌的通道，保留正在续期的权威拉取。
+        presence.sessionChanged()
+        listen(binding,
+               lifecycle: generation)
+    }
+
+    func didSynchronize(
+        namespace: IMNamespace,
+        family: String
+    ) {
+        guard let binding, binding == currentBinding(),
+              binding.namespace == namespace, binding.family == family else {
+            return
+        }
+        // 聊天页也会独立拉取，成功安装当前投影即可结束连接等待。
+        consecutiveFailures = 0
+        setConnectionStatus(.connected)
+    }
+
+    private func listen(
+        _ current: Binding,
+        lifecycle: UUID
+    ) {
+        connection?.cancel()
+        attempt = nil
+        opened = false
+        socketStoreGeneration = nil
         connection = Task {
             var delay = 1.0
             while !Task.isCancelled, isCurrent(lifecycle) {
@@ -199,12 +261,12 @@ final class IMSyncCoordinator {
 
     func stop() {
         resetConnection()
-        IMSession.shared.stopAuthoritativeSync()
+        session.stopAuthoritativeSync()
     }
 
     func pause() {
         resetConnection()
-        IMSession.shared.pauseAuthoritativeSync()
+        session.pauseAuthoritativeSync()
     }
 
     func retryConnection() {
@@ -288,8 +350,7 @@ final class IMSyncCoordinator {
     }
 
     private func currentBinding() -> Binding? {
-        let session = IMSession.shared
-        guard UIApplication.shared.applicationState == .active,
+        guard active,
             let pair = session.currentCredentialPair, let api = session.api
         else {
             return nil
@@ -304,7 +365,7 @@ final class IMSyncCoordinator {
     }
 
     private func storeGeneration(for binding: Binding) -> String? {
-        guard let state = try? IMSession.shared.store.syncStateIfPresent(namespace: binding.namespace),
+        guard let state = try? session.store.syncStateIfPresent(namespace: binding.namespace),
             state["scopeId"].text == binding.namespace.deploymentID,
             state["principalId"].text == binding.namespace.account,
             state["sourceContextId"].text == binding.namespace.sourceContextID,
@@ -328,8 +389,8 @@ final class IMSyncCoordinator {
         pull = Task {
             while pending, isCurrent(lifecycle) {
                 pending = false
-                async let inbox = IMSession.shared.contactRequestsSnapshot()
-                let synchronized = await IMSession.shared.synchronizeAuthoritatively()
+                async let inbox = session.contactRequestsSnapshot()
+                let synchronized = await session.synchronizeAuthoritatively()
                 guard isCurrent(lifecycle) else {
                     return
                 }

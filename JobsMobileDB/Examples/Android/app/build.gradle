@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'com.jobs.mobiledb.example'
+    compileSdk {
+        version = release(rootProject.ext.androidCompileSdkMajor) {
+            minorApiLevel = rootProject.ext.androidCompileSdkMinor
+        }
+    }
+    buildToolsVersion = rootProject.ext.androidBuildToolsVersion
+
+    defaultConfig {
+        minSdk = 26
+        applicationId = 'com.jobs.mobiledb.example'
+        targetSdk = rootProject.ext.androidCompileSdkMajor
+        versionCode = 1
+        versionName = '1.0.0'
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':jobsmobiledb')
+}

@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-15",
+  "device": "Android emulator",
+  "restart": "force-stop and cold launch",
+  "history": [
+    {
+      "stage": "start",
+      "text": [
+        "JobsMobileDB",
+        "Plaintext demo",
+        "SQLite 3.53.0\nMessages\n0\nQueued\n0\nSent\n0",
+        "Read · Verified",
+        "Seed 1,000"
+      ]
+    },
+    {
+      "stage": "seed",
+      "text": [
+        "JobsMobileDB",
+        "Plaintext demo",
+        "SQLite 3.53.0\nMessages\n1000\nQueued\n0\nSent\n0",
+        "Seed 1,000 · Verified",
+        "Send offline"
+      ]
+    },
+    {
+      "stage": "send",
+      "text": [
+        "JobsMobileDB",
+        "Plaintext demo",
+        "SQLite 3.53.0\nMessages\n1001\nQueued\n1\nSent\n0",
+        "Send offline · Verified",
+        "Reopen"
+      ]
+    },
+    {
+      "stage": "restart",
+      "text": [
+        "JobsMobileDB",
+        "Plaintext demo",
+        "SQLite 3.53.0\nMessages\n1001\nQueued\n1\nSent\n0",
+        "Read · Verified",
+        "Reopen"
+      ]
+    },
+    {
+      "stage": "reopen",
+      "text": [
+        "JobsMobileDB",
+        "Plaintext demo",
+        "SQLite 3.53.0\nMessages\n1001\nQueued\n1\nSent\n0",
+        "Reopen · Verified",
+        "Confirm twice"
+      ]
+    },
+    {
+      "stage": "ack",
+      "text": [
+        "JobsMobileDB",
+        "Plaintext demo",
+        "SQLite 3.53.0\nMessages\n1001\nQueued\n0\nSent\n1",
+        "Confirm twice · Verified",
+        "Confirm twice"
+      ]
+    },
+    {
+      "stage": "ack2",
+      "text": [
+        "JobsMobileDB",
+        "Plaintext demo",
+        "SQLite 3.53.0\nMessages\n1001\nQueued\n0\nSent\n1",
+        "Confirm twice · Verified",
+        "Confirm twice"
+      ]
+    }
+  ]
+}

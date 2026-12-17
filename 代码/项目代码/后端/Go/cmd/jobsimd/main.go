@@ -285,6 +285,7 @@ func run() error {
 			app.StartSelfDraftWorkers(ctx)
 		}
 		if app.Role == "message" {
+			app.StartRTCMessageWorker(ctx)
 			app.StartForwardWorkers(ctx)
 			app.StartDraftReplyWorkers(ctx)
 		}

@@ -674,6 +674,13 @@
 "composerPhotos" = "写真ライブラリ";
 "composerCamera" = "撮影";
 "composerVideoCall" = "ビデオ通話";
+"composerAudioCall" = "音声通話";
+"callPlaced" = "発信しました";
+"callCancelled" = "キャンセル";
+"callDeclined" = "着信拒否";
+"callUnanswered" = "応答なし";
+"callInterrupted" = "通話が切れました";
+"callDuration" = "通話時間";
 "composerLocation" = "位置情報";
 "composerTransfer" = "送金";
 "composerContactCard" = "連絡先カード";

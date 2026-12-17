@@ -5,17 +5,792 @@
 //  Created by Jobs on 2026年11月15日，星期日.
 //
 
+import UIKit
 import XCTest
+import WebKit
+import AVFoundation
 import Security
 import CryptoKit
 import Foundation
 @testable import JobsIM           // JobsIM 应用测试入口
 import JobsIMCore                 // 即时通讯基础模型与协议
+import JobsByUIKit                // UIKit 控件与配置封装
 import JobsIMStorage              // 即时通讯本地存储
 @testable import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMLifecycleTests: XCTestCase {
+
+    #if DEBUG
+        func testCallModeKeepsAudioOffCameraAndDefaultsLegacyInvitesToVideo() {
+            XCTAssertEqual(IMVideoCallVC.Mode(signal: .object([:])), .video)
+            XCTAssertEqual(IMVideoCallVC.Mode(signal: .object(["mode": .string("audio")])), .audio)
+            XCTAssertNil(IMVideoCallVC.Mode(signal: .object(["mode": .string("other")])))
+            XCTAssertTrue(IMVideoCallVC.Mode.audio.allows(.microphone))
+            XCTAssertFalse(IMVideoCallVC.Mode.audio.allows(.camera))
+            XCTAssertFalse(IMVideoCallVC.Mode.audio.allows(.cameraAndMicrophone))
+            XCTAssertTrue(IMVideoCallVC.Mode.video.allows(.cameraAndMicrophone))
+        }
+
+        func testCallPermissionsUseSystemStateOncePerInput() async {
+            var permissions = [AVMediaType: AVAuthorizationStatus]()
+            var prompts = [AVMediaType]()
+            func query(_ type: WKMediaCaptureType) async -> Bool {
+                return await IMCallAudioSession.authorize(type,
+                                                          status: { permissions[$0] ?? .notDetermined },
+                                                          request: { device in
+                    prompts.append(device)
+                    permissions[device] = .authorized
+                    return true
+                })
+            }
+            let voice = await query(.microphone)
+            let repeated = await query(.microphone)
+            XCTAssertTrue(voice && repeated)
+            XCTAssertEqual(prompts, [.audio])
+            let firstVideo = await query(.cameraAndMicrophone)
+            let nextVideo = await query(.cameraAndMicrophone)
+            XCTAssertTrue(firstVideo && nextVideo)
+            permissions[.video] = .denied
+            let revoked = await query(.cameraAndMicrophone)
+            XCTAssertFalse(revoked)
+            let voiceAfterRevocation = await query(.microphone)
+            XCTAssertTrue(voiceAfterRevocation)
+            permissions[.audio] = .restricted
+            let restricted = await query(.microphone)
+            XCTAssertFalse(restricted)
+            XCTAssertEqual(prompts, [.audio, .video])
+        }
+
+        private func withIsolatedInstance(
+            _ run: @MainActor (IMSession, IMAPIClient) async throws -> Void
+        ) async throws {
+            let environment = ProcessInfo.processInfo.environment
+            guard environment["JOBS_IM_RTC_FIXTURE"] == "1",
+                  let configuration = IMDeploymentConfiguration.bundled(),
+                  configuration.mode == "debug",
+                  let url = URL(string: configuration.url),
+                  url.host == "127.0.0.1" else {
+                throw XCTSkip("A dedicated loopback RTC test build is required")
+            }
+            let session = IMSession.shared
+            XCTAssertNil(session.currentCredentialPair)
+            guard session.currentCredentialPair == nil else {
+                return
+            }
+            let file = try XCTUnwrap(Bundle.main.url(forResource: "信任证书",
+                                                      withExtension: "crt"))
+            let pem = try Data(contentsOf: file)
+            let certificate = try IMInstanceCertificate(address: configuration.url,
+                                                        certificate: pem,
+                                                        verifiedFingerprint: IMInstanceCertificate.sha256Fingerprint(of: pem))
+            let client = IMAPIClient(baseURL: IMSession.apiURL(url),
+                                     certificate: certificate)
+            let bootstrap = try await client.request("bootstrap")
+            guard UUID(uuidString: bootstrap["deploymentId"].text) == configuration.deploymentId else {
+                return XCTFail("The loopback test instance has changed")
+            }
+            let requestID = UUID().uuidString
+            let response = try await IMIntegrationFixture.register(client,
+                                                                     requestID: requestID)
+            let pair = try IMCredentialPair(response: response,
+                                            profile: UUID().uuidString,
+                                            deploymentID: bootstrap["deploymentId"].text,
+                                            requestID: requestID)
+            let original = (session.baseURL, session.api, session.profile, session.deployment,
+                            session.restoreEpoch, session.user, session.credentialPair, session.token)
+            let previous = IMTrustStore.shared.certificate(for: configuration.url)
+            defer {
+                (session.baseURL, session.api, session.profile, session.deployment,
+                 session.restoreEpoch, session.user, session.credentialPair, session.token) = original
+                if let previous {
+                    try? IMTrustStore.shared.save(previous)
+                } else {
+                    IMTrustStore.shared.remove(configuration.url)
+                }
+            }
+            try IMTrustStore.shared.save(certificate)
+            session.baseURL = url
+            session.api = client
+            session.profile = pair.profile
+            session.deployment = pair.deploymentID
+            session.restoreEpoch = pair.restoreEpoch
+            session.user = response["user"]
+            session.credentialPair = pair
+            session.token = pair.accessToken
+            try await run(session, client)
+        }
+
+        private func withIsolatedDirectChat(
+            _ run: @MainActor (IMSession, IMSession, IMJSON) async throws -> Void
+        ) async throws {
+            try await withIsolatedInstance { sender, client in
+                let requestID = UUID().uuidString
+                let response = try await IMIntegrationFixture.register(client,
+                                                                       requestID: requestID)
+                let peer = IMSession(store: try IMLocalStore(path: ":memory:"))
+                let pair = try IMCredentialPair(response: response,
+                                                profile: UUID().uuidString,
+                                                deploymentID: sender.deployment,
+                                                requestID: requestID)
+                peer.api = client
+                peer.profile = pair.profile
+                peer.deployment = pair.deploymentID
+                peer.restoreEpoch = pair.restoreEpoch
+                peer.user = response["user"]
+                peer.credentialPair = pair
+                peer.token = pair.accessToken
+                defer {
+                    IMSyncCoordinator.shared.stop()
+                    peer.stopAuthoritativeSync()
+                }
+                let invitation = try await sender.action("contacts/requests",
+                                                         body: ["userId": peer.user["id"], "requestId": .string(UUID().uuidString)])
+                _ = try await peer.action("contacts/requests/" + invitation["id"].text + "/accept")
+                let conversation = try await sender.directConversation(user: peer.user)
+                try await run(sender, peer, conversation)
+            }
+        }
+
+        #if targetEnvironment(simulator)
+            func testOptInMacDeviceInputLocally() async throws {
+                guard ProcessInfo.processInfo.environment["JOBS_IM_MAC_DEVICE_SELF_TEST"] == "1",
+                      IMDeploymentConfiguration.bundled()?.url.hasPrefix("https://127.0.0.1:") == true else {
+                    throw XCTSkip("Explicit consent and an isolated simulator are required")
+                }
+                let capture = IMSimulatorCapture()
+                defer {
+                    capture.stop()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 240) { [weak capture] in
+                    capture?.stop()
+                }
+                let status = try await capture.probeForTesting()
+                print("Mac input permissions", String(decoding: status, as: UTF8.self))
+                _ = try await capture.handle("start",
+                                             mode: .video)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak capture] in
+                    capture?.stop()
+                }
+                let begin = ContinuousClock.now
+                var frames = 0
+                var width = 0
+                var height = 0
+                var packets = 0
+                var quietest = Int.max
+                var loudest = 0
+                while begin.duration(to: .now) < .milliseconds(2800) {
+                    let packet = try await capture.handle("read",
+                                                          mode: .video)
+                    if let str = packet["audio"] as? String, let bytes = Data(base64Encoded: str) {
+                        let peak = bytes.withUnsafeBytes { raw in
+                            raw.bindMemory(to: Int16.self).reduce(0) { max($0, abs(Int($1))) }
+                        }
+                        packets += 1
+                        loudest = max(loudest, peak)
+                        quietest = min(quietest, peak)
+                    }
+                    if let str = packet["video"] as? String, let bytes = Data(base64Encoded: str),
+                       let image = UIImage(data: bytes)?.cgImage {
+                        frames += 1
+                        width = image.width
+                        height = image.height
+                    }
+                }
+                capture.stop()
+                print("Mac input counts", packets, quietest, loudest, frames, width, height)
+                XCTAssertGreaterThan(packets, 100)
+                XCTAssertGreaterThan(loudest, quietest)
+                XCTAssertGreaterThan(frames, 12)
+                XCTAssertGreaterThan(width, 0)
+                XCTAssertGreaterThan(height, 0)
+            }
+
+            func testConnectedVoiceSurvivesBackgroundAndRemoteHangup() async throws {
+                try await checkConnectedVoice(terminalGET: false)
+            }
+
+            func testTerminalGETClosesVoiceWithoutWebTimers() async throws {
+                try await checkConnectedVoice(terminalGET: true)
+            }
+
+            private func checkConnectedVoice(terminalGET: Bool) async throws {
+                try await withIsolatedDirectChat { _, peer, conversation in
+                    let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]
+                    XCTAssertTrue(modes?.contains("audio") == true)
+                    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                        .first { $0.activationState == .foregroundActive })
+                    let root = UIViewController()
+                    let window = UIWindow.make(scene: scene)
+                        .byRootViewController(root)
+                        .byHidden(false)
+                    defer {
+                        window.byHidden(true)
+                        window.rootViewController = nil
+                    }
+                    let page = try XCTUnwrap(IMVideoCallVC(conversation: conversation["id"].text,
+                                                           mode: .audio,
+                                                           peer: peer.user))
+                    page.simulatorCapture.useTestPackets = true
+                    root.present(page,
+                                 animated: false)
+                    let web = try XCTUnwrap(page.content.subviews.compactMap { $0 as? WKWebView }.first)
+                    defer {
+                        page.simulatorCapture.stop()
+                        root.dismiss(animated: false)
+                    }
+                    @MainActor func waitFor(_ state: String) async throws {
+                        for _ in 0..<120 {
+                            let status = try? await web.evaluateJavaScript("document.querySelector('.call-screen')?.dataset.status")
+                            if status as? String == state {
+                                return
+                            }
+                            try await Task.sleep(for: .milliseconds(100))
+                        }
+                        XCTFail("Did not reach " + state)
+                    }
+                    try await waitFor("outgoing")
+                    let invitation = try await peer.action("calls/active?audio=1",
+                                                           method: "GET")
+                    let path = "calls/" + invitation["call"]["id"].text
+                    let accepted = try await peer.action(path + "/accept")
+                    let answer = try await web.callAsyncJavaScript("""
+                        const other = window.testReceiver = new RTCPeerConnection();
+                        await other.setRemoteDescription({ type: 'offer', sdp: offer });
+                        await other.setLocalDescription(await other.createAnswer());
+                        for (let i = 0; i < 60 && other.iceGatheringState !== 'complete'; i++) {
+                            await new Promise(resolve => setTimeout(resolve, 50));
+                        }
+                        return other.localDescription.sdp;
+                        """,
+                        arguments: ["offer": accepted["offer"].text],
+                        in: nil,
+                        contentWorld: .page)
+                    _ = try await peer.action(path + "/answer",
+                                              body: ["answer": .string(try XCTUnwrap(answer as? String))])
+                    try await waitFor("connected")
+                    let peerEnergy = """
+                        const stats = await window.testReceiver.getStats();
+                        return [...stats.values()].find(r => r.type === 'inbound-rtp' && r.kind === 'audio')?.totalAudioEnergy ?? 0;
+                        """
+                    let initial = try await web.callAsyncJavaScript(peerEnergy,
+                                                                   arguments: [:],
+                                                                   in: nil,
+                                                                   contentWorld: .page)
+                    // 暂停网页的主动轮询，保留 WebRTC 音频与原生心跳。
+                    _ = try await web.evaluateJavaScript("""
+                        Object.defineProperty(document, 'visibilityState', {configurable:true, value:'hidden'});
+                        document.dispatchEvent(new Event('visibilitychange'));
+                        true
+                        """)
+                    NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification,
+                                                    object: UIApplication.shared)
+                    if terminalGET {
+                        // 隐藏期间收到最后一轮 GET，网页不调用 close，原生仍须回收。
+                        let foreign = "/calls/" + UUID().uuidString.lowercased()
+                        let blocked = try await web.callAsyncJavaScript("""
+                            try {
+                                await window.JobsIMCallBridge.request(path, 'GET');
+                                return false;
+                            } catch (error) {
+                                return String(error).includes('CALL_SCOPE_MISMATCH');
+                            }
+                            """,
+                            arguments: ["path": foreign],
+                            in: nil,
+                            contentWorld: .page)
+                        XCTAssertEqual(blocked as? Bool, true)
+                        XCTAssertTrue(root.presentedViewController === page)
+                        XCTAssertTrue(page.simulatorCapture.ready)
+                        _ = try await peer.action(path + "/hangup")
+                        let ended = try await web.callAsyncJavaScript("""
+                            const response = await window.JobsIMCallBridge.request(path, 'GET');
+                            return response.state;
+                            """,
+                            arguments: ["path": "/" + path],
+                            in: nil,
+                            contentWorld: .page)
+                        XCTAssertEqual(ended as? String, "ended")
+                        XCTAssertFalse(page.simulatorCapture.ready)
+                        for _ in 0..<30 where root.presentedViewController != nil {
+                            try await Task.sleep(for: .milliseconds(100))
+                        }
+                        XCTAssertNil(root.presentedViewController)
+                        XCTAssertNil(web.superview)
+                        return
+                    }
+                    print("JobsIM test voice connected in background")
+                    for _ in 0..<6 {
+                        try await Task.sleep(for: .seconds(8))
+                        XCTAssertTrue(root.presentedViewController === page)
+                        let alive = try await peer.action(path + "/heartbeat")
+                        XCTAssertEqual(alive["state"].text, "connected")
+                    }
+                    let after = try await web.callAsyncJavaScript(peerEnergy,
+                                                                 arguments: [:],
+                                                                 in: nil,
+                                                                 contentWorld: .page)
+                    XCTAssertGreaterThan(try XCTUnwrap(after as? Double), (initial as? Double ?? 0) + 0.05)
+                    _ = try await peer.action(path + "/hangup")
+                    for _ in 0..<130 where root.presentedViewController != nil {
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    XCTAssertNil(root.presentedViewController)
+                    XCTAssertFalse(page.simulatorCapture.ready)
+                }
+            }
+
+            func testMacCaptureThroughSimulatorWebKit() async throws {
+                try await withIsolatedDirectChat { sender, peer, conversation in
+                    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                        .first { $0.activationState == .foregroundActive })
+                    let root = UIViewController()
+                    let window = UIWindow.make(scene: scene)
+                        .byRootViewController(root)
+                        .byHidden(false)
+                    defer {
+                        window.byHidden(true)
+                        window.rootViewController = nil
+                    }
+                    let page = try XCTUnwrap(IMVideoCallVC(conversation: conversation["id"].text,
+                                                           mode: .video,
+                                                           peer: peer.user))
+                    page.simulatorCapture.useTestPackets = true
+                    let probe = try await page.simulatorCapture.probeForTesting()
+                    let devices = try XCTUnwrap(JSONSerialization.jsonObject(with: probe) as? [String: [String: Any]])
+                    for track in ["audio", "video"] {
+                        XCTAssertNotNil(devices[track]?["available"] as? Int)
+                        XCTAssertNotNil(devices[track]?["authorization"] as? String)
+                    }
+                    root.present(page,
+                                 animated: false)
+                    let web = try XCTUnwrap(page.content.subviews.compactMap { $0 as? WKWebView }.first)
+                    var state = ""
+                    for _ in 0..<80 {
+                        state = (try? await web.evaluateJavaScript("document.querySelector('.call-screen')?.dataset.status") as? String) ?? ""
+                        if ["outgoing", "unavailable", "mediaUnavailable"].contains(state) {
+                            break
+                        }
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    XCTAssertEqual(state, "outgoing")
+                    let tracks = try await web.evaluateJavaScript("""
+                        (() => {
+                            const stream = document.querySelector('.call-preview video')?.srcObject;
+                            return window.jobsIMSimulatorCaptureSupported && window.JobsIMCallBridge.simulatorCapture
+                                && stream?.getAudioTracks().length === 0 && stream?.getVideoTracks().length === 1
+                                && document.querySelector('.call-preview video').muted
+                                && document.querySelectorAll('.call-screen audio').length === 1
+                                && stream.getTracks().every(track => track.readyState === 'live');
+                        })()
+                        """)
+                    XCTAssertEqual(tracks as? Bool, true)
+                    let signal = try await web.callAsyncJavaScript("""
+                        const video = document.querySelector('.call-preview video');
+                        if (!video?.srcObject) return false;
+                        const canvas = document.createElement('canvas');
+                        const surface = canvas.getContext('2d');
+                        for (let i = 0; i < 40; i++) {
+                            await new Promise(resolve => setTimeout(resolve, 50));
+                            if (video.readyState < 2) continue;
+                            surface.drawImage(video, 0, 0, 1, 1);
+                            const [r, g, b] = surface.getImageData(0, 0, 1, 1).data;
+                            if (b > 200 && r + g < 50) return true;
+                        }
+                        return false;
+                        """,
+                        arguments: [:],
+                        in: nil,
+                        contentWorld: .page)
+                    XCTAssertEqual(signal as? Bool, true)
+                    let invitation = try await peer.action("calls/active?audio=1",
+                                                           method: "GET")
+                    XCTAssertEqual(invitation["call"]["conversationId"], conversation["id"])
+                    _ = try await web.evaluateJavaScript("window.JobsIMCallBridge.close(); true")
+                    for _ in 0..<50 where root.presentedViewController != nil {
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    XCTAssertNil(root.presentedViewController)
+                }
+            }
+        #endif
+
+        func testCallPageLoadsWithIsolatedInstanceCA() async throws {
+            try await withIsolatedDirectChat { receiver, caller, conversation in
+                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                    .first { $0.activationState == .foregroundActive })
+                let root = IMRootVC()
+                let window = UIWindow.make(scene: scene)
+                    .byRootViewController(root)
+                    .byHidden(false)
+                defer {
+                    window.byHidden(true)
+                    window.rootViewController = nil
+                }
+                _ = await receiver.synchronizeAuthoritatively()
+                let modes: [IMVideoCallVC.Mode] = [.video, .audio, .video]
+                for (index, mode) in modes.enumerated() {
+                    let tab = index == 1 ? IMRootVC.messagesTabIndex : 0
+                    root.selectedIndex = tab
+                    let stack = try XCTUnwrap(root.selectedViewController as? UINavigationController)
+                    if index == 2 {
+                        stack.pushViewController(IMChatVC(conversation: conversation),
+                                                 animated: false)
+                        IMSyncCoordinator.shared.pause()
+                    }
+                    let previous = stack.topViewController
+                    XCTAssertEqual(previous is IMChatVC, index == 2)
+                    let id = UUID().uuidString.lowercased()
+                    var offer = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+                    if mode == .video {
+                        offer += "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
+                    }
+                    let invitation = try await caller.action("calls",
+                                                             body: [
+                                                                 "id": .string(id),
+                                                                 "mode": .string(mode.rawValue),
+                                                                 "conversationId": conversation["id"],
+                                                                 "offer": .string(offer),
+                                                             ])
+                    XCTAssertEqual(invitation["state"], .string("ringing"))
+                    for _ in 0..<100 {
+                        if root.presentedViewController is IMVideoCallVC {
+                            break
+                        }
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    let page = try XCTUnwrap(root.presentedViewController as? IMVideoCallVC)
+                    XCTAssertEqual(page.modalPresentationStyle, .fullScreen)
+                    XCTAssertEqual(page.modalTransitionStyle, .coverVertical)
+                    XCTAssertEqual(page.screenTitle, IMStrings.text(mode.titleKey))
+                    let web = try XCTUnwrap(page.content.subviews.compactMap { $0 as? WKWebView }.first)
+                    let selector = "main.call-screen[data-mode=\(mode.rawValue)][data-status=incoming]"
+                    for _ in 0..<80 {
+                        let ready = try? await web.evaluateJavaScript("!!document.querySelector('\(selector)')")
+                        if ready as? Bool == true && !page.isBeingPresented {
+                            break
+                        }
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    let title = try await web.evaluateJavaScript("document.querySelector('\(selector) .call-peer-name').textContent")
+                    XCTAssertEqual(title as? String, caller.user["username"].text)
+                    let status = try await web.callAsyncJavaScript("""
+                        const value = await window.JobsIMCallBridge.request('/calls/active?audio=1', 'GET');
+                        return window.isSecureContext && window.JobsIMCallBridge.fullscreen && value.call.id === expected
+                            && !value.call.offer && !!document.querySelector('[data-action=accept]');
+                        """,
+                        arguments: ["expected": id],
+                        in: nil,
+                        contentWorld: .page)
+                    XCTAssertEqual(status as? Bool, true)
+                    XCTAssertEqual(web.bounds.size, window.bounds.size)
+                    try await Task.sleep(for: .milliseconds(350))
+                    XCTAssertNil(page.content.subviews.first { $0.accessibilityIdentifier == "call.cancelLoading" })
+                    self.capture(window,
+                                 name: "Incoming-\(index)-" + mode.rawValue)
+                    _ = try await web.evaluateJavaScript("document.querySelector('[data-action=reject]').click()")
+                    for _ in 0..<60 {
+                        if root.presentedViewController == nil {
+                            break
+                        }
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    let result = try await caller.action("calls/" + id,
+                                                         method: "GET")
+                    XCTAssertEqual(result["state"], .string("rejected"))
+                    XCTAssertNil(root.presentedViewController)
+                    XCTAssertTrue(stack.topViewController === previous)
+                    XCTAssertEqual(root.selectedIndex, tab)
+                }
+            }
+        }
+
+        private func capture(
+            _ window: UIWindow,
+            name: String
+        ) {
+            let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds,
+                                     afterScreenUpdates: true)
+            }
+            let attachment = XCTAttachment(image: image)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+
+        private final class DeniedMedia: NSObject,
+                                         WKUIDelegate {
+            func webView(
+                _ webView: WKWebView,
+                decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
+                initiatedBy frame: WKFrameInfo,
+                type: WKMediaCaptureType
+            ) async -> WKPermissionDecision {
+                return .deny
+            }
+        }
+
+        func testGroupDirectoryShowsVisibleMessageAndItsTime() async throws {
+            try await withIsolatedDirectChat { account, peer, _ in
+                let group = try await account.action("conversations",
+                                                     body: ["kind": .string("group"),
+                                                            "memberIds": .array([peer.user["id"]])])
+                let id = group["id"].text
+                let directory = await account.refreshGroups()
+                let entry = try XCTUnwrap(directory.first { $0["id"] == group["id"] })
+                let blank = IMConversationListState.groupDirectoryRow(entry)
+                XCTAssertEqual(blank["groupPreviewTime"], .string(""))
+                _ = await peer.synchronizeAuthoritatively()
+                let admission = try await peer.resolveSendAdmission(id)
+                let text = "刚回家"
+                try await peer.send(text,
+                                    conversation: id,
+                                    admission: admission,
+                                    clientID: UUID().uuidString)
+                _ = await account.synchronizeAuthoritatively()
+                let latest = try XCTUnwrap(account.cachedMessages(id).last)
+                let row = IMConversationListState.groupDirectoryRow(entry)
+                XCTAssertEqual(row["lastMessage"], .string(text))
+                XCTAssertEqual(row["groupPreviewTime"], latest["createdAt"])
+                let timestamp = IMMessageCell.messageTimestamp(latest["createdAt"].text)
+                XCTAssertFalse(timestamp.isEmpty)
+                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                    .first { $0.activationState == .foregroundActive })
+                let page = IMContactsVC(mode: .groups)
+                let window = UIWindow.make(scene: scene)
+                    .byRootViewController(UINavigationController.make(page))
+                    .byHidden(false)
+                defer {
+                    window.byHidden(true)
+                    window.rootViewController = nil
+                }
+                window.layoutIfNeeded()
+                let table = try XCTUnwrap(page.content.subviews.compactMap { $0 as? UITableView }.first)
+                for _ in 0..<60 where table.visibleCells.isEmpty {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                let cell = try XCTUnwrap(table.visibleCells.first)
+                XCTAssertTrue(cell.accessibilityLabel?.contains(text) == true)
+                XCTAssertTrue(cell.accessibilityLabel?.contains(timestamp) == true)
+                try await Task.sleep(for: .milliseconds(350))
+                self.capture(window,
+                             name: "Group-directory-preview")
+
+                let replacement = entry.setting("membershipGeneration",
+                                                .string("999"))
+                XCTAssertEqual(IMConversationListState.groupDirectoryRow(replacement)["lastMessage"], .string(""))
+                let view = IMJSON.object(["id": .string(id),
+                                          "conversationId": .string(id),
+                                          "hidden": .bool(true)])
+                try account.store.save([view],
+                                       collection: "self:conversation_view",
+                                       namespace: account.namespace)
+                XCTAssertEqual(IMConversationListState.groupDirectoryRow(entry)["lastMessage"], .string(""))
+                try account.store.remove(id,
+                                         collection: "self:conversation_view",
+                                         namespace: account.namespace)
+                try IMChatHistoryCutoff.clear([latest],
+                                              conversation: id,
+                                              namespace: account.namespace)
+                page.syncProjectionChanged()
+                window.layoutIfNeeded()
+                let cleared = try XCTUnwrap(table.visibleCells.first)
+                XCTAssertFalse(cleared.accessibilityLabel?.contains(text) == true)
+                XCTAssertFalse(cleared.accessibilityLabel?.contains(timestamp) == true)
+            }
+        }
+
+        func testCallRecordSyncUpdatesOneBubbleForBothUsers() async throws {
+            try await withIsolatedDirectChat { caller, receiver, conversation in
+                let id = UUID().uuidString.lowercased()
+                let chat = conversation["id"].text
+                let body: [String: IMJSON] = [
+                    "id": .string(id),
+                    "conversationId": .string(chat),
+                    "mode": .string("audio"),
+                    "offer": .string("v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"),
+                ]
+                for _ in 0..<2 {
+                    _ = try await caller.action("calls",
+                                                body: body)
+                }
+                @MainActor
+                func record(
+                    _ account: IMSession,
+                    status: String
+                ) async throws -> IMJSON {
+                    for _ in 0..<20 {
+                        _ = await account.synchronizeAuthoritatively()
+                        let messages = account.cachedMessages(chat)
+                        if let row = messages.first, IMCallMessage(row)?.detail == IMStrings.text(status) {
+                            XCTAssertEqual(messages.count, 1)
+                            XCTAssertEqual(row["clientMsgId"], .string("jobsim-call:" + id))
+                            XCTAssertEqual(row["senderId"], caller.user["id"])
+                            return row["id"]
+                        }
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                    XCTFail(account.lastError ?? "Missing call record " + status)
+                    return .null
+                }
+                let original = try await record(caller,
+                                                status: "callPlaced")
+                let incoming = try await record(receiver,
+                                                status: "callPlaced")
+                XCTAssertEqual(original, incoming)
+                _ = try await receiver.action("calls/" + id + "/reject")
+                for account in [caller, receiver] {
+                    let updated = try await record(account,
+                                                   status: "callDeclined")
+                    XCTAssertEqual(original, updated)
+                }
+            }
+        }
+
+        func testDirectChatSendsOnceAndOffersBothCallModes() async throws {
+            try await withIsolatedDirectChat { sender, peer, conversation in
+                let id = conversation["id"].text
+                XCTAssertEqual(conversation["kind"], .string("direct"))
+                let ready = await peer.synchronizeAuthoritatively()
+                XCTAssertTrue(ready, peer.lastError ?? "Peer sync unavailable")
+                XCTAssertTrue(peer.cachedMessages(id).isEmpty)
+                _ = try await peer.action("me/presence",
+                                          method: "PATCH",
+                                          body: ["online": .bool(true)])
+                IMSyncCoordinator.shared.start()
+                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                    .first { $0.activationState == .foregroundActive })
+                let chat = IMChatVC(conversation: conversation)
+                let navigation = UINavigationController.make(chat)
+                let window = UIWindow.make(scene: scene)
+                    .byRootViewController(navigation)
+                    .byHidden(false)
+                defer {
+                    window.byHidden(true)
+                }
+                @MainActor
+                func views(_ root: UIView) -> [UIView] {
+                    return [root] + root.subviews.flatMap(views)
+                }
+                @MainActor
+                func find(_ identifier: String) -> UIView? {
+                    return views(chat.view).first { $0.accessibilityIdentifier == identifier }
+                }
+                for _ in 0..<120 {
+                    if find("chat.composer.tool.audioCall") != nil {
+                        break
+                    }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                let text = "私聊联调 " + UUID().uuidString
+                let input = try XCTUnwrap(find("chat.input") as? UITextView)
+                input.byText(text)
+                chat.textViewDidChange(input)
+                window.layoutIfNeeded()
+                let send = try XCTUnwrap(find("chat.send") as? UIButton)
+                XCTAssertFalse(send.isHidden)
+                XCTAssertTrue(send.isEnabled)
+                send.sendActions(for: .touchUpInside)
+                for _ in 0..<100 {
+                    if sender.cachedMessages(id).contains(where: { $0["text"].text == text && $0["status"].text.isEmpty }) {
+                        break
+                    }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                XCTAssertEqual(input.text, "")
+                XCTAssertTrue(try sender.store.allOutbox(namespace: sender.namespace).isEmpty)
+                let sent = sender.cachedMessages(id)
+                XCTAssertEqual(sent.map { $0["text"].text }, [text], sender.lastError ?? "")
+                let message = try XCTUnwrap(sent.first)
+                XCTAssertTrue(message["status"].text.isEmpty)
+                XCTAssertFalse(message["clientMsgId"].text.isEmpty)
+                window.layoutIfNeeded()
+                let table = try XCTUnwrap(views(chat.view).compactMap { $0 as? UITableView }.first)
+                XCTAssertEqual(table.numberOfRows(inSection: 0), 1)
+                XCTAssertTrue(table.visibleCells.contains { cell in
+                    return views(cell).compactMap { $0 as? UILabel }.contains { $0.text?.contains(text) == true }
+                })
+                for _ in 0..<10 {
+                    if await peer.synchronizeAuthoritatively(), !peer.cachedMessages(id).isEmpty {
+                        break
+                    }
+                    try await Task.sleep(for: .milliseconds(200))
+                }
+                let received = peer.cachedMessages(id)
+                XCTAssertEqual(received.map { $0["text"].text }, [text], peer.lastError ?? "")
+                XCTAssertEqual(received.first?["id"], message["id"])
+                XCTAssertEqual(received.first?["clientMsgId"], message["clientMsgId"])
+                XCTAssertEqual(received.first?["senderId"], sender.user["id"])
+                _ = await peer.synchronizeAuthoritatively()
+                _ = await sender.synchronizeAuthoritatively()
+                XCTAssertEqual(peer.cachedMessages(id).count, 1)
+                XCTAssertEqual(sender.cachedMessages(id).count, 1)
+
+                let plus = try XCTUnwrap(find("chat.composerTools") as? UIButton)
+                plus.sendActions(for: .touchUpInside)
+                try await Task.sleep(for: .milliseconds(500))
+                window.layoutIfNeeded()
+                let video = try XCTUnwrap(find("chat.composer.tool.call") as? UIButton)
+                let audio = try XCTUnwrap(find("chat.composer.tool.audioCall") as? UIButton)
+                XCTAssertEqual(video.accessibilityLabel, IMStrings.text("composerVideoCall"))
+                XCTAssertEqual(audio.accessibilityLabel, IMStrings.text("composerAudioCall"))
+                let first = video.convert(video.bounds, to: window)
+                let next = audio.convert(audio.bounds, to: window)
+                XCTAssertTrue(window.bounds.contains(first))
+                XCTAssertTrue(window.bounds.contains(next))
+                XCTAssertEqual(first.midY, next.midY, accuracy: 1)
+                XCTAssertEqual(first.maxX, next.minX, accuracy: 1)
+                XCTAssertTrue(views(chat.view).contains {
+                    ($0 as? UILabel)?.text == IMPresence.title(true) && !$0.isHidden
+                })
+                self.capture(window,
+                             name: "Private-tools")
+                window.overrideUserInterfaceStyle = .dark
+                try await Task.sleep(for: .milliseconds(250))
+                self.capture(window,
+                             name: "Private-tools-dark")
+                let denied = DeniedMedia()
+                defer {
+                    withExtendedLifetime(denied) {}
+                }
+                for (tool, title) in [(audio, "composerAudioCall"), (video, "composerVideoCall")] {
+                    if tool === video {
+                        plus.sendActions(for: .touchUpInside)
+                        try await Task.sleep(for: .milliseconds(500))
+                    }
+                    let point = tool.convert(CGPoint(x: tool.bounds.midX, y: tool.bounds.midY), to: window)
+                    XCTAssertTrue(window.hitTest(point, with: nil) === tool)
+                    tool.sendActions(for: .touchUpInside)
+                    let page = try XCTUnwrap(navigation.presentedViewController as? IMVideoCallVC)
+                    page.loadViewIfNeeded()
+                    let web = try XCTUnwrap(page.content.subviews.compactMap { $0 as? WKWebView }.first)
+                    web.uiDelegate = denied
+                    XCTAssertNil(page.content.subviews.first { $0.accessibilityIdentifier == "call.cancelLoading" })
+                    XCTAssertTrue(navigation.topViewController === chat)
+                    XCTAssertEqual(page.modalPresentationStyle, .fullScreen)
+                    XCTAssertEqual(page.modalTransitionStyle, .coverVertical)
+                    XCTAssertEqual(page.screenTitle, IMStrings.text(title))
+                    for _ in 0..<80 {
+                        let ready = try? await web.evaluateJavaScript("!!document.querySelector('[data-action=dismiss]')")
+                        if ready as? Bool == true && !page.isBeingPresented {
+                            break
+                        }
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    _ = try await web.evaluateJavaScript("document.querySelector('[data-action=dismiss]').click()")
+                    for _ in 0..<50 {
+                        if navigation.presentedViewController == nil && chat.view.window != nil {
+                            break
+                        }
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    XCTAssertNil(navigation.presentedViewController)
+                    XCTAssertTrue(navigation.topViewController === chat)
+                }
+            }
+        }
+    #endif
     func testLiveSyncUsesCanonicalFixedSecureWakeEndpoint() throws {
         let origin = try XCTUnwrap(URL(string: "https://chat.example:9443/site/api/"))
         XCTAssertEqual(IMAPIClient.liveSocketEndpoint(origin)?.absoluteString, "wss://chat.example:9443/site/api/sync/live")

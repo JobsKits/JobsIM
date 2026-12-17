@@ -97,7 +97,7 @@ def main():
     console, control = None, None
     temporary = False
     try:
-        command = [str(args.binary.resolve()), '--server', base, '--ca', environment['caPath'], '--data-dir', str(data), 'register']
+        command = [str(args.binary.resolve()), '--lang', 'en', '--server', base, '--ca', environment['caPath'], '--data-dir', str(data), 'register']
         console = Console(command)
         console.until('Username: ')
         console.send(username)
@@ -136,7 +136,7 @@ def main():
         assert b'"refreshToken"' not in console.output and b'"token"' not in console.output
         # Default unattended execution must not silently choose the memory path.
         unattended = 'cli_no_key_' + secrets.token_hex(4)
-        blocked = subprocess.run([str(args.binary.resolve()), '--server', base, '--ca', environment['caPath'], '--data-dir', str(data / 'Unattended'), 'register'], input=unattended + '\nnot submitted password\n', text=True, capture_output=True, timeout=30)
+        blocked = subprocess.run([str(args.binary.resolve()), '--lang', 'en', '--server', base, '--ca', environment['caPath'], '--data-dir', str(data / 'Unattended'), 'register'], input=unattended + '\nnot submitted password\n', text=True, capture_output=True, timeout=30)
         assert blocked.returncode != 0 and 'unattended login is refused' in blocked.stderr
         assert sql("SELECT count(*) FROM auth.users WHERE username='" + unattended + "'") == '0'
         report = {'status': 'passed', 'testedAtUTC': datetime.now(timezone.utc).isoformat(), 'strictHTTPS': True, 'actualCLIPseudoterminal': True, 'explicitTemporaryModeSelected': temporary, 'defaultUnattendedRefusedBeforeAuthenticationHTTP': True, 'realAccessExpiredAndOneRefresh': True, 'clockFixture': 'only this owned family access deadline; not fifteen minutes wall time', 'realMessageExactlyOnceAndPeerReadback': True, 'onlineQuitRevokesOriginalFamily': True, 'nonsecretMetadataDurable': True, 'secretsNotInTerminalOrSQLite': True, 'systemKeychainPositiveRoundtrip': False, 'binarySHA256': hashlib.sha256(args.binary.read_bytes()).hexdigest(), 'scriptSHA256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'scope': 'Actual macOS CLI limited process mode under a genuinely unavailable system store; secure default fails closed. No full I/three-platform/native system-store acceptance.'}

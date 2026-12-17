@@ -51,6 +51,8 @@ flowchart TD
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、入口与范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
+只有实际需要下载且已锁定 SHA-256 的公开归档才会选路。系统 curl 查询 [Cloudflare](https://www.cloudflare.com/cdn-cgi/trace) 出口地区，仅使用地区码。境外、港澳台和地区未知时只测官方源。确认在中国大陆时，才对官方源及 Go 的[阿里云镜像](https://mirrors.aliyun.com/golang/)与 Node.js 的[npmmirror 镜像](https://developer.aliyun.com/mirror/npm) 读取 64 KiB 样本。大陆优先使用可用镜像。若首选低于 128 KiB/s 且另一条更快，改用快线。有备选时，首次传输持续 20 秒低速或遇到可重试的网络故障会切换线路。重试前重新核对地区，境外和地区未知时不会沿用大陆镜像。完整归档仍按原有摘要核验，校验失败不执行。
+
 [原生实施脚本](./【Windows】反部署.ps1)：选择仅停保留或进入清理。确认范围后按回车进入[共用归零流程](../../README.md#database-reset)，输入任意字符再回车跳过。随后按原点撤回运行资源并保留 PostgreSQL、业务文件及恢复资料。依赖、参数、默认值、确认、数据原点、资源保护与Windows原生未验边界以[平台说明](../README.md)为准。实现自包含，不加载其它平台的生命周期函数库。
 
 新计划保留业务数据库、Application、独立 journal、外部 PostgreSQL、备份与匹配恢复钥。

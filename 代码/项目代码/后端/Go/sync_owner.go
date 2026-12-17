@@ -67,6 +67,10 @@ func (a *App) syncOwnerRoutes(h func(string, func(http.ResponseWriter, *http.Req
 				if er != nil || after < 0 {
 					return fail(400, "INVALID_CURSOR", "Owner event position required")
 				}
+				var resetRevision int64
+				if er = tx.QueryRow(r.Context(), "SELECT reset_revision FROM "+owner+".sync_clock WHERE singleton").Scan(&resetRevision); er != nil {
+					return er
+				}
 				rows, er := tx.Query(r.Context(), "SELECT origin_event_id::text,revision::text,restore_epoch::text,kind,object_id::text,COALESCE(subject_user_id::text,''),COALESCE(conversation_id::text,''),COALESCE(target_user_id::text,''),revision_epoch::text,state FROM "+owner+".sync_outbox WHERE revision>$1 ORDER BY "+owner+".sync_outbox.revision LIMIT 500", after)
 				if er != nil {
 					return er
@@ -84,7 +88,7 @@ func (a *App) syncOwnerRoutes(h func(string, func(http.ResponseWriter, *http.Req
 				if er = rows.Err(); er != nil {
 					return er
 				}
-				respond(w, 200, map[string]any{"items": items, "watermark": v.Watermark, "restoreEpoch": v.RestoreEpoch})
+				respond(w, 200, map[string]any{"items": items, "watermark": v.Watermark, "restoreEpoch": v.RestoreEpoch, "resetRevision": str(resetRevision)})
 				return nil
 			}
 			base, args, er := a.syncCaptureSQL(r.Context(), owner, q.UserID)

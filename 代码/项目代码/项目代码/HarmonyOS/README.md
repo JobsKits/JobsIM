@@ -1,6 +1,12 @@
-# JobsIM 鸿蒙原生工程
+# JobsIM [**HarmonyOS**](https://developer.huawei.com/consumer/cn/harmonyos/) 原生工程
+
+![Platform HarmonyOS](https://img.shields.io/badge/platform-HarmonyOS-2563eb) ![Language ArkTS](https://img.shields.io/badge/language-ArkTS-0f766e)
+
+![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 [toc]
+
+**JobsMobileDB 隔离验证**　[应用依赖](./entry/oh-package.json5)通过 `jobs_mobile_db` 引入[本地库](./JobsByHarmonyPackages/JobsMobileDB/README.md)。[隔离用例](../../../../测试/前端/HarmonyOS/OhosTest/ets/test/JobsMobileDB.test.ets)以随机缓存目录存放模拟数据，验证离线写入、重开、重复确认和账号隔离，结束后清理本次目录。真实聊天数据仍由原有存储管理。[测试脚本](../../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command)的 `build` 与 `test-build` 均编译通过，未签名，设备执行待验。
 
 ## 当前实现
 

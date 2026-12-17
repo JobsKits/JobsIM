@@ -230,7 +230,8 @@ public final class IMLocalStore: @unchecked Sendable {
                           id: id,
                           collection: "messages:" + conversation,
                           namespace: namespace.key,
-                          db: db)
+                          db: db,
+                          localOutbox: message["senderId"].text == namespace.account && message["status"] == .string("queued"))
             if !namespace.demo {
                 guard case .string(let snapshot) = message["sendAdmission"], !snapshot.isEmpty else {
                     try Self.freeze(id,
@@ -341,7 +342,8 @@ public final class IMLocalStore: @unchecked Sendable {
                       id: id,
                       collection: "messages:" + conversation,
                       namespace: namespace,
-                      db: db)
+                      db: db,
+                      localOutbox: true)
     }
 
     public func acknowledge(
@@ -1825,6 +1827,7 @@ public final class IMLocalStore: @unchecked Sendable {
         collection: String,
         namespace: String,
         db: Database,
+        localOutbox: Bool = false,
         verifiedForwardProjection: Bool = false,
         observeForwardUnavailable: Bool = true
     )
@@ -1850,8 +1853,9 @@ public final class IMLocalStore: @unchecked Sendable {
             try Bool.fetchOne(db,
                               sql: "SELECT EXISTS(SELECT 1 FROM sync_state WHERE namespace=?)",
                               arguments: [namespace]) ?? false
-        if authoritative, let state = try syncRead(namespace,
-                                                   db: db),
+        // 与 retainSyncBodies 保持一致。限制云历史时仍保存本机原单和冻结状态。
+        if authoritative, !localOutbox, let state = try syncRead(namespace,
+                                                                 db: db),
             !state["restriction"].text.isEmpty,
             collection.hasPrefix("messages:") || collection == "saved" || collection == "search"
         {

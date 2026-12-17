@@ -491,6 +491,9 @@ a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visib
   font-size: 1.25rem;
 }
 
+.website-contact-icon svg { width: var(--contact-size); height: var(--contact-size); }
+.website-contact-trigger:has(.website-contact-icon:empty) { grid-template-columns: 16px 1fr; }
+
 .website-contact-reveal {
   display: flex;
   min-width: 0;

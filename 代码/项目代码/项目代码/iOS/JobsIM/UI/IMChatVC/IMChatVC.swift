@@ -68,7 +68,16 @@ final class IMChatVC: IMBaseVC,
     private var activeUploads = 0
     private var advertisedActivity = ""
     private var activitySentAt: ContinuousClock.Instant?
-    private var cloudHistoryUnavailable = false
+    private var cloudHistoryUnavailable = false {
+        didSet {
+            if cloudHistoryUnavailable {
+                submittedComposerIDs.removeAll()
+                localComposerShares.removeAll()
+                privateHistoryRequest = nil
+                freshPrivateHistory = []
+            }
+        }
+    }
     private var freshPrivateHistory: [IMJSON] = []
     private var privateHistoryRequest: UUID?
     private var chatActivity = ""
@@ -91,12 +100,14 @@ final class IMChatVC: IMBaseVC,
     private var mentionAll = false
     private var featureFlags: IMJSON = .null {
         didSet {
-            if oldValue["video_calls"] != featureFlags["video_calls"], isViewLoaded {
+            if isViewLoaded, oldValue["video_calls"] != featureFlags["video_calls"]
+                || oldValue["audio_calls"] != featureFlags["audio_calls"] {
                 composerPanel.prepareTools(composerTools)
             }
         }
     }
-    private var openedIncomingCall: String?
+    private var capabilitiesPolling: Task<Void, Never>?
+    private var presencePolling: Task<Void, Never>?
     private var memberProfiles: [IMJSON] = []
     private var previewMessageID: String?
     private var previewURL: URL?
@@ -499,6 +510,7 @@ final class IMChatVC: IMBaseVC,
         onNotification(IMSyncCoordinator.connectionStatusDidChange.rawValue,
                        queue: .main) { [weak self] _ in
             self?.updateActivityLabel()
+            self?.voiceConnectionChanged()
         }
         let draft = (try? session.store.list("drafts",
                                              namespace: boundNamespace))?.first {
@@ -546,9 +558,12 @@ final class IMChatVC: IMBaseVC,
                        queue: .main) { [weak self] _ in
             self?.prepareVisibleVoiceWaveforms()
         }
-        onNotification(IMSyncCoordinator.connectionStatusDidChange.rawValue,
+        onNotification(IMPresence.didPublish.rawValue,
                        queue: .main) { [weak self] _ in
-            self?.voiceConnectionChanged()
+            guard let self, self.viewIfLoaded?.window != nil else {
+                return
+            }
+            self.startPresencePolling()
         }
         onNotification(UIApplication.willResignActiveNotification.rawValue,
                        queue: .main) { [weak self] _ in
@@ -670,6 +685,7 @@ final class IMChatVC: IMBaseVC,
             }
         }
         startActivityPolling()
+        startCapabilityPolling()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -688,6 +704,7 @@ final class IMChatVC: IMBaseVC,
             _ = scrollToPinnedMessage(localSearchResult)
         }
         startLocationPolling()
+        startPresencePolling()
         prepareVisibleVoiceWaveforms()
         if !input.isFirstResponder {
             becomeFirstResponder()
@@ -743,6 +760,10 @@ final class IMChatVC: IMBaseVC,
         observationTask?.cancel()
         activityPolling?.cancel()
         activityPolling = nil
+        capabilitiesPolling?.cancel()
+        capabilitiesPolling = nil
+        presencePolling?.cancel()
+        presencePolling = nil
         locationPolling?.cancel()
         locationPolling = nil
         peerLocation = nil
@@ -1294,14 +1315,6 @@ final class IMChatVC: IMBaseVC,
                       senderProfilesChanged: senderProfilesChanged)
         readOnly = readOnly || [403, 404].contains(status)
         updateSendButton()
-        if !session.demo {
-            let capabilities = try? await session.action("capabilities",
-                                                         method: "GET")
-            guard hasCurrentConversationIdentity, !Task.isCancelled else {
-                return
-            }
-            featureFlags = capabilities?["features"] ?? .null
-        }
         updateMentionSuggestions()
         if !session.demo {
             cloudHistoryUnavailable = [403, 404].contains(status)
@@ -1437,15 +1450,14 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func displayedHistory() -> [IMJSON] {
+        guard hasCurrentConversationIdentity, !cloudHistoryUnavailable else {
+            return []
+        }
         let history: [IMJSON]
-        if conversation["kind"].text == "self", !session.permitsCachedHistory(in: boundNamespace),
-           !cloudHistoryUnavailable {
+        if conversation["kind"].text == "self", !session.permitsCachedHistory(in: boundNamespace) {
             history = freshPrivateHistory
         } else {
             history = session.cachedMessages(conversationID)
-        }
-        guard hasCurrentConversationIdentity, !cloudHistoryUnavailable else {
-            return history
         }
         let submitted = session.currentComposerMessages(conversationID,
                                                        submitted: submittedComposerIDs)
@@ -1513,11 +1525,35 @@ final class IMChatVC: IMBaseVC,
             do {
                 try await self.session.retryOriginalMessage(id)
             } catch {
-                self.refreshComposerMessages()
+                try self.handleSendFailure(error,
+                                           clientID: id)
                 return
             }
             self.refreshComposerMessages()
         }
+    }
+
+    private func handleSendFailure(
+        _ error: Error,
+        clientID: String
+    ) throws {
+        guard hasCurrentConversationIdentity else {
+            return
+        }
+        if let failure = error as? IMAPIError,
+           ["NOT_A_MEMBER", "HISTORY_NOT_ALLOWED", "MEMBERSHIP_CHANGED"].contains(failure.code) {
+            cloudHistoryUnavailable = true
+            syncProjectionChanged()
+        } else {
+            refreshComposerMessages()
+            // 并发同步可能已完成原单核验。已确认的消息不再报失败，也不回填草稿。
+            if submittedComposerIDs.contains(clientID),
+               try session.store.originalOutbox(clientID: clientID,
+                                                 namespace: boundNamespace) == nil {
+                return
+            }
+        }
+        throw error
     }
 
     private func sendText() {
@@ -1539,7 +1575,6 @@ final class IMChatVC: IMBaseVC,
         typingUntil = nil
         let reply = replyID
         let mentioned = composerMentionIDs
-        let occurrences = inlineMentions
         let all = mentionAll
         let clientID = UUID().uuidString
         submittingText = true
@@ -1585,23 +1620,8 @@ final class IMChatVC: IMBaseVC,
                                                 self.refreshMentionSelection()
                                             })
             } catch {
-                let persisted =
-                    (try? self.session.store.list("messages:" + self.conversationID,
-                                                  namespace: self.boundNamespace))?.contains {
-                        $0["clientMsgId"].text == clientID
-                    } ?? false
-                if !persisted && self.session.namespace == self.boundNamespace
-                    && (self.input.text ?? "").isEmpty
-                {
-                    self.input.byText(text)
-                    self.setInlineMentions(occurrences,
-                                           text: text)
-                    self.saveDraft()
-                }
-                self.refreshComposerMessages()
-                if !persisted && !self.submittedComposerIDs.contains(clientID) {
-                    throw error
-                }
+                try self.handleSendFailure(error,
+                                           clientID: clientID)
                 return
             }
             self.refreshComposerMessages()
@@ -2242,7 +2262,7 @@ final class IMChatVC: IMBaseVC,
         return hasCurrentConversationIdentity && item["deleted"] != .bool(true)
             && item["localVideoUpload"] != .bool(true)
             && item["contentUnavailable"] != .bool(true) && item["forwardUnavailable"] != .bool(true)
-            && !["frozen", "queued", "rejected"].contains(item["status"].text)
+            && !["frozen", "queued", "rejected", "acceptedPendingSync"].contains(item["status"].text)
     }
 
     private func hasAcceptedReceipt(_ item: IMJSON) -> Bool {
@@ -3371,23 +3391,82 @@ final class IMChatVC: IMBaseVC,
             updateConversationTitle()
             return
         }
-        let peerID = conversation["peer"]["id"].text.isEmpty
-            ? memberProfiles.first { $0["id"].text != session.user["id"].text }?["id"].text ?? ""
-            : conversation["peer"]["id"].text
-        let currentConversationID = conversationID
-        async let location = try? IMLocationService().peerLocation(conversationID: currentConversationID)
-        async let presence = try? IMPresence.shared.statuses(for: [peerID])
-        let (value, statuses) = await (location, presence)
+        let value = try? await IMLocationService().peerLocation(conversationID: conversationID)
         guard !Task.isCancelled, hasCurrentConversationIdentity, view.window != nil else {
             return
         }
         peerLocation = value
-        if let statuses {
-            peerOnline = statuses[peerID.lowercased()]
-        } else if peerOnline != nil {
-            peerOnline = false
-        }
         updateConversationTitle()
+    }
+
+    private var directPeer: IMJSON {
+        let peer = conversation["peer"]
+        let id = peer["id"].text
+        return memberProfiles.first {
+            let candidate = $0["id"].text
+            return !candidate.isEmpty && (id.isEmpty ? candidate != boundNamespace.account : candidate == id)
+        } ?? peer
+    }
+
+    private func startPresencePolling() {
+        presencePolling?.cancel()
+        guard !session.demo, conversation["kind"].text == "direct" else {
+            return
+        }
+        presencePolling = Task { [weak self] in
+            while !Task.isCancelled {
+                if UIApplication.shared.applicationState == .active {
+                    await self?.refreshPresence()
+                }
+                do {
+                    try await Task.sleep(for: .seconds(5))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private func refreshPresence() async {
+        let id = directPeer["id"].text.lowercased()
+        guard !id.isEmpty, hasCurrentConversationIdentity, view.window != nil else {
+            return
+        }
+        let result = try? await IMPresence.shared.statuses(for: [id])
+        guard !Task.isCancelled, hasCurrentConversationIdentity, view.window != nil,
+              id == directPeer["id"].text.lowercased() else {
+            return
+        }
+        // 未查到租约时不展示未经证实的离线状态。
+        peerOnline = result?[id]
+        updateConversationTitle()
+    }
+
+    // 直接查询当前实例能力，不等待消息同步、历史分页或成员列表。
+    private func startCapabilityPolling() {
+        capabilitiesPolling?.cancel()
+        guard !session.demo, let family = session.currentCredentialPair?.familyID else {
+            return
+        }
+        capabilitiesPolling = Task { [weak self, session] in
+            while !Task.isCancelled {
+                let response = try? await session.action("capabilities",
+                                                         method: "GET",
+                                                         synchronizationFamily: family)
+                guard !Task.isCancelled, self?.hasCurrentConversationIdentity == true,
+                      session.currentCredentialPair?.familyID == family else {
+                    return
+                }
+                if let response {
+                    self?.featureFlags = response["features"]
+                }
+                do {
+                    try await Task.sleep(for: .seconds(response == nil ? 3 : 15))
+                } catch {
+                    return
+                }
+            }
+        }
     }
 
     private func startActivityPolling() {
@@ -3451,7 +3530,6 @@ final class IMChatVC: IMBaseVC,
             chatActivity = ""
         }
         updateActivityLabel()
-        await checkIncomingVideoCall()
     }
 
     private var videoCallAvailable: Bool {
@@ -3459,29 +3537,9 @@ final class IMChatVC: IMBaseVC,
             && featureFlags["video_calls"] == .bool(true)
     }
 
-    private func checkIncomingVideoCall() async {
-        guard videoCallAvailable, navigationController?.topViewController === self,
-              presentedViewController == nil, let family = session.currentCredentialPair?.familyID else {
-            return
-        }
-        let result = try? await session.action("calls/active",
-                                               method: "GET",
-                                               synchronizationFamily: family)
-        let call = result?["call"] ?? .null
-        let id = call["id"].text
-        guard !Task.isCancelled, hasCurrentConversationIdentity, UIApplication.shared.applicationState == .active,
-              navigationController?.topViewController === self, navigationController?.transitionCoordinator == nil,
-              presentedViewController == nil, call["conversationId"].text == conversationID,
-              call["direction"].text == "incoming", call["state"].text == "ringing",
-              !id.isEmpty, id != openedIncomingCall,
-              let destination = IMVideoCallVC(conversation: conversationID,
-                                              incoming: true) else {
-            return
-        }
-        openedIncomingCall = id
-        setComposerPanel(nil,
-                         animated: false)
-        byIMPush(destination)
+    private var audioCallAvailable: Bool {
+        return !session.demo && !readOnly && conversation["kind"].text == "direct"
+            && featureFlags["audio_calls"] == .bool(true)
     }
 
     private func updateActivityLabel() {
@@ -3806,6 +3864,7 @@ final class IMChatVC: IMBaseVC,
             ("photos", "composerPhotos", "photo"),
             ("camera", "composerCamera", "camera"),
             ("call", "composerVideoCall", "video"),
+            ("audioCall", "composerAudioCall", "phone"),
             ("location", "composerLocation", "mappin.and.ellipse"),
             ("transfer", "composerTransfer", "arrow.left.arrow.right"),
             ("saved", "saved", "bookmark"),
@@ -3813,7 +3872,10 @@ final class IMChatVC: IMBaseVC,
             ("file", "file", "doc"),
             ("video", "composerLibraryVideo", "film"),
         ]
-        return tools.filter { $0.0 != "call" || videoCallAvailable }.map {
+        return tools.filter { tool in
+            return (tool.0 != "call" || videoCallAvailable)
+                && (tool.0 != "audioCall" || audioCallAvailable)
+        }.map {
             return .init(id: $0.0,
                          title: IMStrings.text($0.1),
                          icon: $0.2)
@@ -3834,9 +3896,16 @@ final class IMChatVC: IMBaseVC,
         setComposerPanel(nil,
                          animated: false)
         switch id {
-        case "call":
-            if videoCallAvailable, let destination = IMVideoCallVC(conversation: conversationID) {
-                byIMPush(destination)
+        /// 仅当前私聊允许使用服务端支持的通话模式。
+        case "call", "audioCall":
+            let mode: IMVideoCallVC.Mode = id == "audioCall" ? .audio : .video
+            if mode == .audio ? audioCallAvailable : videoCallAvailable,
+               presentedViewController == nil,
+               let destination = IMVideoCallVC(conversation: conversationID,
+                                               mode: mode,
+                                               peer: directPeer) {
+                present(destination,
+                        animated: true)
             }
         /// Import a photo or a video through the system photo picker.
         case "photos", "video":

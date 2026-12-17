@@ -6,13 +6,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"golang.org/x/term"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/term"
+
+	"jobsim/cli/internal/localprofile"
 )
 
 func (c *client) prepareOwnDeletion() (ownDeletionIntent, error) {
@@ -88,7 +91,7 @@ func readOwnDeletionSecret(reader *bufio.Reader, restricted bool) (ownDeletionSe
 	var e error
 	recovery := false
 	if restricted {
-		fmt.Print("Use password or recovery code? Enter password or recovery: ")
+		fmt.Print(tr("选择验证方式。使用密码请输入 password，使用恢复码请输入 recovery：", "Use password or recovery code? Enter password or recovery: "))
 		kind, read := reader.ReadString('\n')
 		if read != nil {
 			return s, read
@@ -100,9 +103,9 @@ func readOwnDeletionSecret(reader *bufio.Reader, restricted bool) (ownDeletionSe
 		recovery = kind == "recovery"
 	}
 	if recovery {
-		s.Recovery, e = secretInput(reader, "Current one-use recovery code: ")
+		s.Recovery, e = secretInput(reader, tr("当前可用的一次性恢复码：", "Current one-use recovery code: "))
 	} else {
-		s.Password, e = secretInput(reader, "Current password (original password for original-result lookup): ")
+		s.Password, e = secretInput(reader, tr("当前密码（查询原请求结果时请用当时的密码）：", "Current password (original password for original-result lookup): "))
 	}
 	if e != nil {
 		s.clear()
@@ -112,7 +115,7 @@ func readOwnDeletionSecret(reader *bufio.Reader, restricted bool) (ownDeletionSe
 		s.clear()
 		return s, syncRefuse("DATA_RIGHTS_PROOF_INPUT_INVALID")
 	}
-	s.OTP, e = secretInput(reader, "Current authenticator code (Enter if not required): ")
+	s.OTP, e = secretInput(reader, tr("验证器动态码（无需验证时直接回车）：", "Current authenticator code (Enter if not required): "))
 	if e != nil {
 		s.clear()
 	}
@@ -120,7 +123,7 @@ func readOwnDeletionSecret(reader *bufio.Reader, restricted bool) (ownDeletionSe
 }
 func ownDeletionConfirmation(reader *bufio.Reader, label string) error {
 	fmt.Println(label)
-	fmt.Print("Type confirm to proceed; any other text cancels: ")
+	fmt.Print(tr("输入小写 confirm 继续，输入其他内容或直接回车取消：", "Type confirm to proceed; any other text cancels: "))
 	line, e := reader.ReadString('\n')
 	if e != nil {
 		return e
@@ -159,7 +162,10 @@ func (c *client) ownDeletionCommand(cmd, args string) (bool, error) {
 		if strings.TrimSpace(args) != "" {
 			return true, fmt.Errorf("account-delete takes no password arguments")
 		}
-		if e = ownDeletionConfirmation(c.reader, "Request deletion of this account. All current families will be revoked; cancellation requires a new restricted proof during the cooldown."); e != nil {
+		if e = ownDeletionConfirmation(c.reader, tr(
+			"即将申请注销此账号，所有已登录设备的会话都将失效。如需撤销，请在冷静期内重新完成注销专用的身份验证。",
+			"Request deletion of this account. All current families will be revoked; cancellation requires a new restricted proof during the cooldown.",
+		)); e != nil {
 			return true, e
 		}
 		o, e = c.prepareOwnDeletion()
@@ -175,11 +181,14 @@ func (c *client) ownDeletionCommand(cmd, args string) (bool, error) {
 		if o.Result == nil {
 			return true, syncRefuse("ACCOUNT_DELETION_RESULT_REQUIRED")
 		}
-		if e = ownDeletionConfirmation(c.reader, "Cancel the original deletion "+o.Result.ID+" at observed version "+o.Result.Version+"; original cancellation nonce is preserved."); e != nil {
+		if e = ownDeletionConfirmation(c.reader, tr(
+			"即将撤销原注销申请 "+o.Result.ID+"，当前查到的版本为 "+o.Result.Version+"。将沿用原撤销请求的随机标识。",
+			"Cancel the original deletion "+o.Result.ID+" at observed version "+o.Result.Version+"; original cancellation nonce is preserved.",
+		)); e != nil {
 			return true, e
 		}
 	}
-	fmt.Println("Original request:", o.Meta.ID)
+	fmt.Println(tr("原请求 ID：", "Original request:"), o.Meta.ID)
 	s, e := readOwnDeletionSecret(c.reader, restricted)
 	if e != nil {
 		return true, e
@@ -201,7 +210,7 @@ func openOwnDeletionMetadata(root, profile, username string) (*sql.DB, func(), e
 	if e := receiptDirectory(dir, false); e != nil {
 		return nil, nil, e
 	}
-	release, e := lockAuthDirectory(dir)
+	release, e := localprofile.LockAuthDirectory(dir)
 	if e != nil {
 		return nil, nil, e
 	}
@@ -246,7 +255,7 @@ func (c *client) runOwnDeletionResume(dataDirectory, trust string, args []string
 	if len(args) != 2 && !(len(args) == 1 && args[0] == "account-deletions") {
 		return fmt.Errorf("deletion-reconcile|deletion-retry|deletion-query|deletion-cancel|deletion-cancel-retry ORIGINAL_REQUEST_ID; account-deletions")
 	}
-	fmt.Print("Username: ")
+	fmt.Print(tr("用户名：", "Username: "))
 	username, e := reader.ReadString('\n')
 	if e != nil {
 		return e
@@ -262,7 +271,7 @@ func (c *client) runOwnDeletionResume(dataDirectory, trust string, args []string
 	if e != nil {
 		return e
 	}
-	profile := fingerprint(c.base + ":" + trust + ":" + c.deployment)
+	profile := localprofile.Key(c.base, trust, c.deployment)
 	db, close, e := openOwnDeletionMetadata(root, profile, username)
 	if e != nil {
 		return e

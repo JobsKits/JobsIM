@@ -1121,6 +1121,54 @@ Test-Case 'Windows tool table retains complete path components, preserves full p
     }
     Assert-True (!$table.Contains([string][char]27)) 'Plain tool report emitted ANSI.'
 }
+Test-Case 'Windows CLI uses a new CMD console and keeps per-window builds off the deployment console' {
+    $local=[JobsIMOwnedConsole]::CliArguments($true,$true)
+    $public=[JobsIMOwnedConsole]::CliArguments($false,$true)
+    $fallback=[JobsIMOwnedConsole]::CliArguments($false,$false)
+    Assert-True ($local.StartsWith(' /d /v:off /s /c "') -and $local.Contains('"%JOBS_IM_CLI_GO%" -C "%JOBS_IM_CLI_SOURCE%" run -mod=readonly -buildvcs=false ./cmd/jobsim')) 'CLI must use a non-shared executable and quoted child-only paths.'
+    Assert-True ($local.Contains('--server "%JOBS_IM_CLI_SERVER%" --ca "%JOBS_IM_CLI_CA%" --fzf "%JOBS_IM_CLI_FZF%" interactive') -and $local.Contains('|| (pause & exit /b 1)')) 'CMD lost local trust, menu arguments or closes before errors can be read.'
+    Assert-True ($public -ceq $local.Replace(' --ca "%JOBS_IM_CLI_CA%"','')) 'Public origins should use system trust.'
+    Assert-True ($fallback -ceq $public.Replace(' --fzf "%JOBS_IM_CLI_FZF%"','')) 'An absent selector should not leave an empty --fzf argument.'
+    $bridge=(Get-Item Function:\Initialize-OwnedConsole).Definition
+    Assert-True ($bridge.Contains('CREATE_NEW_CONSOLE=0x00000010') -and $bridge.Contains('Environment.SystemDirectory,"cmd.exe"') -and $bridge.Contains('overrides,CREATE_NEW_CONSOLE).Dispose()')) 'The CLI must have an independent Windows console.'
+}
+Test-Case 'Windows menu launches independent CLI sessions without taking over the terminal or stopping the service' {
+    $Repo=Join-Path $fixture '中文 & ! (100% %PATH%)'
+    $State=Join-Path $Repo '临时实例'
+    $Go=Join-Path $Repo 'Go 1.27/bin/go.exe'
+    [void][IO.Directory]::CreateDirectory($Repo)
+    $script:FzfExecutable=Join-Path $Repo '菜单 fzf.exe'
+    [IO.File]::WriteAllText($script:FzfExecutable,'fixture')
+    $Mode='local';$AccessMode='lan';$script:PublicURL='https://192.168.50.77:9443'
+    $script:QrPage='';$script:TunnelProcess=$null
+    $windows=[Collections.Generic.List[hashtable]]::new()
+    $choices=[Collections.Generic.Queue[string]]::new([string[]]@('cli','cli','stop'))
+    function Test-InteractiveDeploymentConsole { return $true }
+    function Test-AccessQRPage { return $false }
+    function Select-KeyboardChoice { return $choices.Dequeue() }
+    function Assert-DiskBudget {}
+    function Start-InstanceCliWindow([hashtable]$Environment) { $windows.Add($Environment) }
+    $server=[pscustomobject]@{HasExited=$false}
+    $lines=@(Wait-InstanceSession $server *>&1)
+    Assert-True (!$lines.Count -and $windows.Count -eq 2 -and !$choices.Count -and !$server.HasExited) 'A CLI selection printed output, blocked the next action or stopped the service.'
+    Assert-True ($windows[0].JOBS_IM_CLI_GO -ceq $Go -and $windows[0].JOBS_IM_CLI_SOURCE -ceq (Join-Path $Repo '代码/项目代码/项目代码/CLI')) 'CLI path data was altered.'
+    Assert-True ($windows[0].JOBS_IM_CLI_FZF -ceq $script:FzfExecutable) 'The selected fzf was not passed as one literal path.'
+    Assert-True ($windows[0].JOBS_IM_CLI_SERVER -ceq $script:PublicURL -and $windows[0].JOBS_IM_CLI_CA -ceq (Join-Path $State 'TLS/ca.crt')) 'LAN handoff lost the selected address or public CA.'
+    $AccessMode='quick';$script:PublicURL='https://fixture.trycloudflare.com'
+    Open-InstanceCLI
+    $Mode='server';$AccessMode='production';$script:PublicURL='https://im.example.test'
+    $script:FzfExecutable=''
+    Open-InstanceCLI
+    Assert-True (!$windows[3].ContainsKey('JOBS_IM_CLI_FZF')) 'A missing fzf must not override CLI discovery.'
+    Assert-True ($windows[2].JOBS_IM_CLI_SERVER -ceq 'https://fixture.trycloudflare.com' -and !$windows[2].ContainsKey('JOBS_IM_CLI_CA') -and !$windows[3].ContainsKey('JOBS_IM_CLI_CA')) 'Quick or production inherited the private CA.'
+    $script:PublicURL='https://invalid.example.test/" & echo unexpected & "'
+    $invalid=@(Open-InstanceCLI *>&1)
+    Assert-True ($invalid.Count -eq 1 -and $windows.Count -eq 4 -and !$invalid[0].ToString().Contains('unexpected')) 'An invalid server value escaped its CMD argument or was echoed to the parent.'
+    $script:PublicURL='https://im.example.test'
+    function Start-InstanceCliWindow { throw 'raw launch failure' }
+    $failure=@(Open-InstanceCLI *>&1)
+    Assert-True ($failure.Count -eq 1 -and $failure[0].ToString().Contains('cmd.exe') -and !$failure[0].ToString().Contains('raw launch failure') -and !$server.HasExited) 'Failed CMD launch leaked details or attempted inline login.'
+}
 Test-Case 'Windows internal loopback skips encoder and QR menu even if a stale page path exists' {
     New-FixtureState 'loopback-without-qr'
     $script:Mode='local';$script:AccessMode='loopback';$script:PublicURL='https://127.0.0.1:9443'
@@ -1399,6 +1447,10 @@ function New-FixtureProgressConsole {
         Updates=0
         Clears=0
     }
+    $ui | Add-Member ScriptMethod LengthInBufferCells {
+        param([string]$Line)
+        return ($Line -replace '[^\x00-\x7f]', 'xx').Length
+    }
     $ui | Add-Member ScriptMethod PutLine {
         param([int]$Row,[string]$Line)
         $cells=[Collections.Generic.List[Management.Automation.Host.BufferCell]]::new()
@@ -1466,6 +1518,22 @@ Test-Case 'Windows deployment timer updates only its row and preserves captured 
     $savedLog=-join $console.Rows[1].Character
     Assert-True ($savedLog -ceq 'actual background log' -and $console.CursorPosition.Y -eq 2 -and $console.Clears -eq 1 -and !$console.Rows.ContainsKey(0)) 'Clearing or redraw changed the log row or cursor.'
     Assert-True ($final.Count -eq 2 -and [string]$final[0] -match '^部署阶段｜编译 Go 后端｜部署失败，用时 \d{2}:\d{2}:\d{2}$' -and [string]$final[1] -match '^部署失败｜总耗时 \d{2}:\d{2}:\d{2}$' -and !$script:DeploymentProgress) 'Final result or timer release failed.'
+}
+Test-Case 'Windows progress rotates in the same console row even within one elapsed second' {
+    $console=New-FixtureProgressConsole
+    function Write-DeploymentProgressLine([string]$Line) { Write-FixtureProgressLine $console $Line }
+    Start-DeploymentProgress
+    $script:DeploymentProgress.Console=$console
+    try {
+        $frames=foreach ($tick in 1..4) {
+            $script:DeploymentProgress.PhaseStart=$script:DeploymentProgress.Clock.Elapsed - [TimeSpan]::FromMilliseconds(210*$tick)
+            Update-DeploymentProgress
+            $console.Rows[0][-1].Character
+        }
+        Assert-True (($frames -join '') -ceq '|/-\' -and $console.Reservations -eq 1) 'Missing rotation on one row.'
+    } finally { Complete-DeploymentProgress '部署已取消' }
+    Assert-True ($console.Clears -eq 1) 'The spinner survived the end of a stage.'
+    Assert-True (([regex]::Matches([IO.File]::ReadAllText($source),'关闭此运行终端，服务将结束')).Count -eq 1) 'Repeated session notice.'
 }
 Test-Case 'Windows ignores a stale or resized progress row and retains all later logs' {
     foreach ($condition in 'log replacement','resize') {
@@ -1558,7 +1626,61 @@ Test-Case 'Windows no-backup reset requests exact YES until confirmation without
     $answers.Enqueue(@{ Back = $false; Answer = $null })
     Assert-Rejected { Confirm-DatabaseResetWithoutBackup }
 }
-Test-Case 'Windows reset reports each real role and stops displaying success after a failed role' {
+Test-Case 'Windows SQLite reset uses only the default CLI directory and an offline native helper' {
+    . (Join-Path $Repo '部署/公共组件/数据库数据归零/reset.ps1')
+    New-FixtureState 'CLI 分区 [A]'
+    $originalAppData = $env:APPDATA
+    $expectedDeployment = '00000000-0000-0000-0000-000000000001'
+    $calls = [Collections.Generic.List[string]]::new()
+    # 仅模拟工具定位，禁止调用宿主 Go 或检查真实用户数据。
+    function Find-InstalledHostChatTool([string]$Name) {
+        $calls.Add($Name)
+        if ($missingGo) { throw 'No installed Go' }
+        return 'fixture go.exe'
+    }
+    # 检查参数边界和离线环境，测试中不启动外部进程。
+    function Invoke-Tool([string]$Exe, [string[]]$Arguments, [hashtable]$Environment, [switch]$CaptureUtf8) {
+        $expected = @(
+            '-C', (Join-Path $Repo '代码/项目代码/项目代码/CLI'), 'run', '-buildvcs=false', '-mod=readonly', './cmd/jobsim-reset',
+            '--phase', $expectedPhase, '--state', $State, '--deployment', $expectedDeployment
+        )
+        Assert-True ($Exe -ceq 'fixture go.exe' -and $CaptureUtf8 -and ($Arguments -join [char]0) -ceq ($expected -join [char]0)) 'CLI reset lost scope or split an argument.'
+        Assert-True ($Environment.GOWORK -ceq 'off' -and $Environment.GOTOOLCHAIN -ceq 'local' -and $Environment.GOPROXY -ceq 'off' -and $Environment.GONOPROXY -ceq 'none') 'CLI reset permits network access.'
+        Assert-True ($Environment.GOFLAGS -ceq '' -and $Environment.GOOS -ceq 'windows' -and $Environment.GOARCH -ceq $script:ToolArch) 'CLI reset accepted cross-compile overrides.'
+        $calls.Add($expectedPhase)
+        return 'fixture helper'
+    }
+    try {
+        $env:APPDATA = Join-Path $Parent '隔离 AppData'
+        $root = Join-Path $env:APPDATA 'JobsIM/CLI'
+        $missingGo = $true
+        Invoke-LocalCliReset check $expectedDeployment
+        Invoke-LocalCliReset apply $expectedDeployment
+        [IO.Directory]::CreateDirectory((Split-Path $root -Parent)) | Out-Null
+        [IO.File]::WriteAllText($root, 'unrelated')
+        Assert-Rejected { Invoke-LocalCliReset check $expectedDeployment }
+        Assert-True ($calls.Count -eq 0 -and [IO.File]::ReadAllText($root) -ceq 'unrelated') 'Absent or invalid CLI path touched data or required Go.'
+        [IO.File]::Delete($root)
+        $target = Join-Path $Parent 'unrelated'
+        [IO.Directory]::CreateDirectory($target) | Out-Null
+        if ($IsWindows) {
+            New-Item -Path $root -ItemType Junction -Target $target | Out-Null
+        } else {
+            [IO.Directory]::CreateSymbolicLink($root, $target) | Out-Null
+        }
+        Assert-Rejected { Invoke-LocalCliReset check $expectedDeployment }
+        Assert-True ($calls.Count -eq 0) 'A linked CLI directory reached the helper.'
+        [IO.Directory]::Delete($root)
+        [IO.Directory]::CreateDirectory($root) | Out-Null
+        Assert-Rejected { Invoke-LocalCliReset check $expectedDeployment }
+        $missingGo = $false
+        foreach ($expectedPhase in @('check','apply')) { Invoke-LocalCliReset $expectedPhase $expectedDeployment }
+        Assert-True (($calls -join ' ') -ceq 'go go check go apply') 'Missing Go was silently skipped or helper phase was omitted.'
+    } finally {
+        $env:APPDATA = $originalAppData
+    }
+}
+Test-Case 'Windows reset verifies CLI before SQL and retains a checkpoint until SQL, JetStream and CLI all finish' {
     . (Join-Path $Repo '部署/公共组件/数据库数据归零/reset.ps1')
     $Action = 'reset-database'
     $Yes = $false
@@ -1568,7 +1690,17 @@ Test-Case 'Windows reset reports each real role and stops displaying success aft
     function Assert-ResetInstance {
         [pscustomobject]@{ origin = @{}; profile = @{ bin = 'fixture tools' }; deployment = $deployment }
     }
-    function Read-DatabaseResetChoice { [pscustomobject]@{ backupRoot = '' } }
+    # 模拟用户明确取消、备份或直接归零。
+    function Read-DatabaseResetChoice {
+        if ($scenario -eq 'cancel') { return $null }
+        [pscustomobject]@{ backupRoot = $(if ($scenario -eq 'backup') { $Backups } else { '' }) }
+    }
+    # 备份分支使用隔离目录，无需访问宿主安装或真实实例。
+    function Assert-StatePath {}
+    # 跳过备份工具定位。
+    function Find-OperationalTools {}
+    # 在任何清理前模拟备份失败。
+    function Backup-Instance { throw 'Synthetic backup failure' }
     function Request-HostStop {}
     function Stop-Backend {}
     function Require-Stopped {}
@@ -1580,30 +1712,61 @@ Test-Case 'Windows reset reports each real role and stops displaying success aft
     function Initialize-OwnedConsole {}
     function Seal-Origin {}
     $sqlCalls = [Collections.Generic.List[string]]::new()
+    $cliCalls = [Collections.Generic.List[string]]::new()
+    # 用阶段和断点核对顺序，不调用真实客户端。
+    function Invoke-LocalCliReset([string]$Phase, [string]$Deployment) {
+        $cliCalls.Add($Phase)
+        Assert-True ($Deployment -ceq $expectedDeployment) 'The CLI helper targeted a different deployment.'
+        if ($Phase -ceq 'check') {
+            Assert-True ($sqlCalls.Count -eq 0) 'CLI preflight happened after SQL.'
+        } else {
+            Assert-True ([IO.File]::ReadAllText($pending) -ceq $Deployment -and !(Test-Path -LiteralPath $NatsStore)) 'CLI deletion ran without a checkpoint or before retiring JetStream.'
+        }
+        if ($scenario -ceq $Phase) { throw 'Synthetic CLI failure' }
+    }
+    $expectedDeployment = $deployment
     function Invoke-BusinessDatabaseReset([string]$Role, [string]$Deployment, [int]$Apply) {
         $sqlCalls.Add("${Role}:$Apply")
-        if ($Apply -eq 1 -and $Role -ceq 'message' -and $failCleanup) { throw 'Synthetic SQL failure' }
+        if ($Apply -eq 1 -and $Role -ceq 'message' -and $scenario -ceq 'sql') { throw 'Synthetic SQL failure' }
     }
-    foreach ($failCleanup in @($false,$true)) {
-        New-FixtureState "reset-progress-$failCleanup"
-        $NatsStore = Join-Path $State 'NatsStore'
-        $NatsConfig = Join-Path $State 'Nats/nats.conf'
-        [IO.Directory]::CreateDirectory($NatsStore) | Out-Null
-        [IO.File]::WriteAllText((Join-Path $NatsStore 'fixture.txt'), 'synthetic JetStream data')
+    foreach ($scenario in @('cancel','check','backup','sql','apply','retry','success')) {
+        if ($scenario -ne 'retry') {
+            New-FixtureState "reset-progress-$scenario"
+            $NatsStore = Join-Path $State 'NatsStore'
+            $NatsConfig = Join-Path $State 'Nats/nats.conf'
+            [IO.Directory]::CreateDirectory($NatsStore) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $NatsStore 'fixture.txt'), 'synthetic JetStream data')
+        }
+        $pending = Join-Path $State 'Application/database-reset.pending'
         $sqlCalls.Clear()
+        $cliCalls.Clear()
         $script:ResetCompleted = $false
         $lines = & {
             try { Reset-BusinessDatabases }
             catch { Write-Host $_.Exception.Message }
         } 6>&1
         $progress = $lines -join "`n"
-        $pending = Join-Path $State 'Application/database-reset.pending'
+        if ($scenario -in @('cancel','check','backup')) {
+            $expectedCli = if ($scenario -eq 'cancel') { '' } else { 'check' }
+            $expectedSql = if ($scenario -eq 'backup') { 'identity:0 message:0' } else { '' }
+            $expectedMessage = @{cancel='已取消';check='Synthetic CLI failure';backup='Synthetic backup failure'}[$scenario]
+            Assert-True ($progress.Contains($expectedMessage) -and !$progress.Contains('业务数据库归零完成')) 'Cancellation or failure did not reach the intended checkpoint.'
+            Assert-True (($cliCalls -join ' ') -ceq $expectedCli -and ($sqlCalls -join ' ') -ceq $expectedSql) 'Canceled or failed preflight reached destructive work.'
+            Assert-True (!(Test-Path -LiteralPath $pending) -and !$script:ResetCompleted -and (Test-Path -LiteralPath $NatsStore)) 'Failed preflight or backup altered state.'
+            continue
+        }
         Assert-True (($sqlCalls -join ' ') -ceq 'identity:0 message:0 identity:1 message:1') 'A real business role was skipped, repeated, or confused with journal.'
         Assert-True ($progress.Contains('核验业务库 2/2 message｜完成') -and $progress.Contains('清理业务库 1/2 identity｜完成')) 'Progress did not reflect verified or completed roles.'
-        if ($failCleanup) {
+        if ($scenario -eq 'sql') {
+            Assert-True (($cliCalls -join ' ') -ceq 'check') 'SQL failed but CLI data was removed.'
             Assert-True ($progress.Contains('清理业务库 2/2 message｜失败') -and !$progress.Contains('隔离旧 JetStream｜开始')) 'Failure overstated the cleanup result.'
             Assert-True ((Test-Path -LiteralPath $pending) -and !$script:ResetCompleted) 'A partial cleanup lost its checkpoint.'
+        } elseif ($scenario -eq 'apply') {
+            Assert-True ($progress.Contains('清理本机 CLI SQLite｜失败') -and $progress.Contains('Synthetic CLI failure') -and !$progress.Contains('业务数据库归零完成')) 'CLI failure was reported as success.'
+            Assert-True ((Test-Path -LiteralPath $pending) -and !$script:ResetCompleted) 'CLI failure lost the pending marker.'
         } else {
+            Assert-True (($cliCalls -join ' ') -ceq 'check apply' -and $progress.Contains('清理本机 CLI SQLite｜完成')) 'CLI cleanup did not complete before success.'
+            if ($scenario -eq 'retry') { Assert-True ($progress.Contains('继续上次')) 'A CLI failure could not resume.' }
             Assert-True ($progress.Contains('清理业务库 2/2 message｜完成') -and $progress.Contains('隔离旧 JetStream｜完成') -and $progress.Contains('业务数据库归零完成')) 'Completed cleanup missed an outcome.'
             Assert-True (!(Test-Path -LiteralPath $pending) -and $script:ResetCompleted) 'Completed cleanup left a checkpoint.'
         }

@@ -1,0 +1,14 @@
+{
+  "name": "jobsmobiledb-site",
+  "version": "0.1.0-dev",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "npm run build && node --test Tests/*.test.mjs",
+    "report": "node report.mjs"
+  },
+  "dependencies": { "three": "0.180.0" },
+  "devDependencies": { "playwright-core": "1.56.1", "esbuild": "0.25.12" }
+}

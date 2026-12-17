@@ -113,7 +113,7 @@ def main():
         data = args.data_root / "TTY"
         phase = "tty-register"
         console = TTY.Console([
-            str(args.binary.resolve()), "--server", base, "--ca", info["caPath"],
+            str(args.binary.resolve()), "--lang", "en", "--server", base, "--ca", info["caPath"],
             "--data-dir", str(data), "register",
         ], args.data_root)
         console.until("Username: ")

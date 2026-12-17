@@ -232,9 +232,7 @@ final class IMAuthoritativeSyncTests: XCTestCase {
         }
     }
 
-    func testColdProjectionUsesOnlyCurrentCommittedNamespaceWithoutAPI() async throws {
-        let f = try Fixture()
-        try await f.engine().run()
+    private func session(for f: Fixture) throws -> IMSession {
         let scope = f.namespace
         let current = IMSession(store: f.store)
         current.profile = scope.profile
@@ -253,12 +251,254 @@ final class IMAuthoritativeSyncTests: XCTestCase {
         ]), profile: scope.profile, deploymentID: scope.deploymentID, requestID: UUID().uuidString)
         current.credentialPair = grant
         current.token = grant.accessToken
+        return current
+    }
+
+    func testForegroundSyncRecoversAfterPermissionPromptAndRejectsStaleResults() throws {
+        let f = try Fixture()
+        let current = try session(for: f)
+        let family = try XCTUnwrap(current.currentCredentialPair?.familyID)
+        let endpoint = try XCTUnwrap(URL(string: "https://presence.invalid/api/"))
+        current.api = IMAPIClient(baseURL: endpoint)
+        let presence = IMPresence(session: current) { _, _ in }
+        let coordinator = IMSyncCoordinator(session: current,
+                                            presence: presence)
+        // 不让出主线程，所有传输任务在开始前取消。模拟场景先于应用状态切换的时序。
+        defer {
+            coordinator.setActive(false)
+        }
+        coordinator.start()
+        coordinator.didSynchronize(namespace: f.namespace,
+                                   family: family)
+        XCTAssertEqual(coordinator.connectionStatus, .connecting)
+        coordinator.setActive(true)
+        coordinator.didSynchronize(namespace: f.namespace,
+                                   family: UUID().uuidString)
+        XCTAssertEqual(coordinator.connectionStatus, .connecting)
+        coordinator.didSynchronize(namespace: f.namespace,
+                                   family: family)
+        XCTAssertEqual(coordinator.connectionStatus, .connected)
+        XCTAssertFalse(coordinator.hasLiveConnection)
+        coordinator.setActive(true)
+        XCTAssertEqual(coordinator.connectionStatus, .connected)
+
+        coordinator.retryConnection()
+        coordinator.setActive(false)
+        coordinator.start()
+        coordinator.didSynchronize(namespace: f.namespace,
+                                   family: family)
+        XCTAssertEqual(coordinator.connectionStatus, .connecting)
+        coordinator.setActive(true)
+        current.api = IMAPIClient(baseURL: endpoint)
+        coordinator.didSynchronize(namespace: f.namespace,
+                                   family: family)
+        XCTAssertEqual(coordinator.connectionStatus, .connecting)
+        coordinator.start()
+        coordinator.didSynchronize(namespace: f.namespace,
+                                   family: family)
+        XCTAssertEqual(coordinator.connectionStatus, .connected)
+    }
+
+    func testPresenceRetriesAndRebindsToRotatedCredentialWithoutGoingOffline() async throws {
+        let f = try Fixture()
+        let current = try session(for: f)
+        current.api = IMAPIClient(baseURL: try XCTUnwrap(URL(string: "https://presence.invalid/api/")))
+        let initial = try XCTUnwrap(current.currentCredentialPair)
+        let bytes = try JSONEncoder.make().encode(initial)
+        let rotated = try JSONDecoder.make().decode(IMJSON.self,
+                                                    from: bytes)
+            .setting("accessToken", .string("rotated-access"))
+            .setting("refreshToken", .string("rotated-refresh"))
+            .setting("refreshGeneration", .string("2"))
+        let replacement = try JSONDecoder.make().decode(IMCredentialPair.self,
+                                                        from: JSONEncoder.make().encode(rotated))
+        try replacement.validateRotation(from: initial)
+        let retried = expectation(description: "Retry after local network permission")
+        let renewed = expectation(description: "Renew using the rotated credential")
+        let withdrawn = expectation(description: "Withdraw on actual background transition")
+        var updates: [Bool] = []
+        let presence = IMPresence(session: current) { online, binding in
+            updates.append(online)
+            if updates.count == 1 {
+                throw URLError(.notConnectedToInternet)
+            }
+            if !online {
+                XCTAssertEqual(binding.token, replacement.accessToken)
+                withdrawn.fulfill()
+            } else if binding.token == initial.accessToken {
+                retried.fulfill()
+            } else {
+                XCTAssertEqual(binding.token, replacement.accessToken)
+                renewed.fulfill()
+            }
+        }
+        presence.setActive(true)
+        presence.setActive(true)
+        await fulfillment(of: [retried],
+                          timeout: 5)
+        current.credentialPair = replacement
+        current.token = replacement.accessToken
+        presence.sessionChanged()
+        await fulfillment(of: [renewed],
+                          timeout: 2)
+        presence.setActive(false)
+        presence.setActive(false)
+        await fulfillment(of: [withdrawn],
+                          timeout: 2)
+        XCTAssertEqual(updates, [true, true, true, false])
+    }
+
+    func testPresenceSerializesResumeAndAccountHandoff() async throws {
+        let f = try Fixture()
+        let current = try session(for: f)
+        current.api = IMAPIClient(baseURL: try XCTUnwrap(URL(string: "https://presence.invalid/api/")))
+        let initial = try XCTUnwrap(current.currentCredentialPair)
+        let replacement = try XCTUnwrap(session(for: f).currentCredentialPair)
+        let announced = expectation(description: "Foreground lease")
+        let resumed = expectation(description: "Foreground after interruption")
+        let handedOff = expectation(description: "New login lease")
+        let withdrawn = expectation(description: "No active user")
+        var updates: [Bool] = []
+        let presence = IMPresence(session: current) { online, binding in
+            updates.append(online)
+            if binding.family == initial.familyID {
+                if online {
+                    if updates.count == 1 {
+                        announced.fulfill()
+                    } else {
+                        resumed.fulfill()
+                    }
+                }
+            } else if online {
+                XCTAssertEqual(binding.family, replacement.familyID)
+                handedOff.fulfill()
+            } else {
+                withdrawn.fulfill()
+            }
+        }
+        presence.setActive(true)
+        await fulfillment(of: [announced],
+                          timeout: 2)
+        presence.setActive(false)
+        presence.setActive(true)
+        await fulfillment(of: [resumed],
+                          timeout: 2)
+        let previous = IMPresence.Binding(session: current)
+        current.credentialPair = replacement
+        current.token = replacement.accessToken
+        presence.sessionChanged(releasing: previous)
+        await fulfillment(of: [handedOff],
+                          timeout: 2)
+        current.token = nil
+        current.credentialPair = nil
+        presence.sessionChanged()
+        await fulfillment(of: [withdrawn],
+                          timeout: 2)
+        XCTAssertEqual(updates, [true, true, false, true, false])
+    }
+
+    func testColdProjectionUsesOnlyCurrentCommittedNamespaceWithoutAPI() async throws {
+        let f = try Fixture()
+        try await f.engine().run()
+        let current = try session(for: f)
+        let scope = f.namespace
         XCTAssertNil(current.api)
         XCTAssertEqual(current.cachedConversationSnapshot().first?["id"].text, f.conversation)
         XCTAssertEqual(current.cachedMessages(f.conversation).first?["text"], f.message["text"])
 
         try f.store.syncRestrict(namespace: scope, reason: "SYNC_PERMISSION_CHANGED")
         XCTAssertTrue(current.cachedConversationSnapshot().isEmpty)
+        XCTAssertTrue(current.cachedMessages(f.conversation).isEmpty)
+    }
+
+    func testOwnerGapShowsOnlyActiveOriginalAndRecoversWithoutReposting() async throws {
+        let f = try Fixture()
+        let current = try session(for: f)
+        let engine = f.engine()
+        current.activeConversation = f.conversation
+        f.hook = { path, _ in
+            if path == "sync/snapshots" {
+                throw IMAPIError(status: 503,
+                                 code: "SYNC_OWNER_INCOMPLETE",
+                                 message: "Source range incomplete")
+            }
+            return nil
+        }
+        do {
+            try await engine.run()
+            XCTFail("A source gap must prevent snapshot installation")
+        } catch let error as IMAPIError {
+            XCTAssertEqual(error.code, "SYNC_OWNER_INCOMPLETE")
+        }
+        let state = try f.store.syncState(namespace: f.namespace)
+        XCTAssertEqual(state["restriction"], .string("SYNC_OWNER_INCOMPLETE"))
+        XCTAssertEqual(state["cursor"], .null)
+        let original = f.original()
+        try f.store.enqueue(original,
+                            conversation: f.conversation,
+                            namespace: f.namespace)
+        func displayed() -> [IMJSON] {
+            return current.currentComposerMessages(f.conversation,
+                                                   submitted: [f.clientNonce])
+        }
+        XCTAssertTrue(current.cachedMessages(f.conversation).isEmpty)
+        XCTAssertEqual(displayed().map { $0["status"].text }, ["queued"])
+        XCTAssertTrue(current.currentComposerMessages(f.conversation,
+                                                      submitted: ["another-client-id"]).isEmpty)
+        XCTAssertThrowsError(try current.acceptOriginalResult(f.message,
+                                                              original: original,
+                                                              namespace: f.namespace,
+                                                              family: UUID().uuidString))
+        XCTAssertEqual(try f.store.pending(namespace: f.namespace), [original])
+        try current.acceptOriginalResult(f.message,
+                                         original: original,
+                                         namespace: f.namespace,
+                                         family: current.currentCredentialPair?.familyID)
+        XCTAssertTrue(try f.store.allOutbox(namespace: f.namespace).isEmpty)
+        XCTAssertEqual(displayed().map { $0["status"].text }, ["acceptedPendingSync"])
+        XCTAssertEqual(displayed().first?["text"], f.message["text"])
+        XCTAssertTrue(current.cachedMessages(f.conversation).isEmpty)
+        current.activeConversation = nil
+        XCTAssertTrue(displayed().isEmpty)
+        current.activeConversation = f.conversation
+        XCTAssertTrue(displayed().isEmpty)
+
+        f.hook = nil
+        try await engine.run()
+        let intents = f.calls.filter { $0.0 == "sync/snapshots" }.map { $0.2 }
+        XCTAssertEqual(intents.count, 2)
+        XCTAssertEqual(intents.first, intents.last)
+        XCTAssertFalse(f.calls.contains { $0.0.hasSuffix("/messages") })
+        let restored = current.cachedMessages(f.conversation)
+        XCTAssertEqual(restored.map { $0["id"].text }, [f.messageID])
+        XCTAssertEqual(IMChatVC.mergeComposerMessages(restored,
+                                                      outgoing: displayed()).count, 1)
+    }
+
+    func testRestrictedOriginalFreezesAndDisappearsOnPermissionChange() throws {
+        let f = try Fixture()
+        let current = try session(for: f)
+        current.activeConversation = f.conversation
+        _ = try f.store.syncState(namespace: f.namespace)
+        let original = f.original()
+        try f.store.enqueue(original,
+                            conversation: f.conversation,
+                            namespace: f.namespace)
+        try f.store.freezeOutbox(clientID: f.clientNonce,
+                                 conversation: f.conversation,
+                                 namespace: f.namespace,
+                                 reason: "admission_changed")
+        func displayed() -> [IMJSON] {
+            return current.currentComposerMessages(f.conversation,
+                                                   submitted: [f.clientNonce])
+        }
+        XCTAssertEqual(displayed().map { $0["status"].text }, ["frozen"])
+        XCTAssertTrue(try f.store.pending(namespace: f.namespace).isEmpty)
+        XCTAssertEqual(try f.store.originalOutbox(clientID: f.clientNonce,
+                                                   namespace: f.namespace), original)
+        try f.store.syncRestrict(namespace: f.namespace,
+                                 reason: "SYNC_PERMISSION_CHANGED")
+        XCTAssertTrue(displayed().isEmpty)
         XCTAssertTrue(current.cachedMessages(f.conversation).isEmpty)
     }
 

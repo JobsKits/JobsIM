@@ -687,6 +687,13 @@
 "composerPhotos" = "相册";
 "composerCamera" = "拍摄";
 "composerVideoCall" = "视频通话";
+"composerAudioCall" = "语音通话";
+"callPlaced" = "已发起";
+"callCancelled" = "已取消";
+"callDeclined" = "已拒绝";
+"callUnanswered" = "未接听";
+"callInterrupted" = "通话中断";
+"callDuration" = "通话时长";
 "composerLocation" = "位置";
 "composerTransfer" = "转账";
 "composerContactCard" = "个人名片";

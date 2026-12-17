@@ -15,6 +15,7 @@ import (
 )
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9_]{3,32}$`)
+var hostTeacherNamePattern = regexp.MustCompile(`(?i)^jt_[0-9a-f]{24}$`)
 
 const (
 	productionPasswordMinimum = 15
@@ -29,6 +30,9 @@ func normalizeUsername(v string) (string, error) {
 }
 
 func reservedSystemUsername(name string) bool {
+	if hostTeacherNamePattern.MatchString(name) {
+		return true
+	}
 	switch strings.ToLower(name) {
 	case "admin", "administrator", "root", "system", "jobsim_admin":
 		return true

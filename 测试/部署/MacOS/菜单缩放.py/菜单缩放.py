@@ -62,7 +62,45 @@ sleep 120 &
 sentinel=$!
 SERVER_PID="$sentinel"
 print -r -- "$sentinel" > "$RUN_DIR/service.pid"
-if [[ "$mode" == browser-return ]]; then
+if [[ "$mode" == browser-cli ]]; then
+    CLEANING=0
+    set -eu
+    REPO="$RUN_DIR/中文 ' \" \$(date)"
+    STATE="$REPO/本机 实例"
+    JOBS_IM_PUBLIC_URL=https://192.168.50.77:19443
+    PRODUCTION_ADMIN_TOKEN=fixture-private-value
+    GO_TOOL="$REPO/build fixture"
+    mkdir -p "$REPO/代码/项目代码/项目代码/CLI"
+    ln -s "$FZF_EXECUTABLE" "$REPO/菜单 fzf"
+    FZF_EXECUTABLE="$REPO/菜单 fzf"
+    cat > "$GO_TOOL" <<'BUILD'
+#!/bin/zsh -f
+[[ "$1" == build && "$4" == -o && "$6" == ./cmd/jobsim ]] || exit 91
+print 'FIXTURE_BUILD'
+cat > "$5" <<'CLIENT'
+#!/bin/zsh -f
+print -r -- "交互菜单 $TTY"
+print -rl -- "$@"
+CLIENT
+chmod 700 "$5"
+BUILD
+    chmod 700 "$GO_TOOL"
+    # 只替换打开系统窗口这一步。前两次交给不同的伪终端，第三次模拟启动器不可用。
+    open() {
+        [[ "$1" == -b && "$2" == com.apple.Terminal && -x "$3" ]] || return 92
+        [[ ! -s "$RUN_DIR/public" ]] || return 1
+        if [[ -z "$PUBLIC_URL" ]]; then
+            print -r -- "$3" > "$RUN_DIR/local"
+            PUBLIC_URL=https://jobsim.example.com
+        else
+            print -r -- "$3" > "$RUN_DIR/public"
+        fi
+    }
+    print -r -- "$TTY" > "$RUN_DIR/deployment.tty"
+    print -r -- '━━━━━━━━━━ 部署结果 ━━━━━━━━━━'
+    monitor_im_session
+    exit 86
+elif [[ "$mode" == browser-return ]]; then
     CLEANING=0
     set -e
     open_im_web_entry() { print "UNEXPECTED_OPEN=$1"; }
@@ -79,12 +117,16 @@ elif [[ "$mode" == pick-* ]]; then
     pick_operation '选择测试' '默认取消；↑/↓选择；回车确认；Esc取消' 0 $'cancel\t取消本轮' $'chosen\t选择本轮' || code=$?
     print -r -- "PICK=$code:${SELECTED_OPERATION:-}"
 elif [[ "$mode" == reset-* ]]; then
+    export HOME="$RUN_DIR/隔离用户"
+    mkdir -p "$HOME/Library/Application Support/JobsIM/CLI"
     source "$5" || exit 81
     STATE="$RUN_DIR/instance"; LOG_FILE="$RUN_DIR/deploy.log"; YES=0; BACKUPS="$RUN_DIR"
     mkdir -p "$STATE/Application"
     print '{}' > "$STATE/Application/instance.json"
     : > "$LOG_FILE"
     find_database_reset_tools() { return 0; }
+    # 菜单尚未进入已确认的归零事务，保留、返回及错误输入均不得触碰 CLI。
+    jobsim_reset_cli() { exit 85; }
     jobsim_reset_main() { print -r -- 'RESET_MENU_ENTERED'; }
     pick_operation '联机方式' '隔离归零测试' 0 $'lan\t本轮局域网' || exit 82
     print -r -- 'RESET_TRANSITION'
@@ -252,7 +294,41 @@ def run_case(source: Path, mode: str, report: Path, fixture: Path) -> dict:
                 resize_bytes.append(len(pump(0.18)))
             assert all(resize_bytes), "窗口尺寸变化没有产生重绘"
 
-        if mode == "browser-resume":
+        if mode == "browser-cli":
+            for route in ("local", "public", "failure"):
+                os.write(master, b"cli")
+                pump(0.15)
+                start = len(transcript)
+                os.write(master, b"\r")
+                await_text(ALT_OFF, start)
+                if route == "failure":
+                    await_text("无法打开系统终端".encode(), start)
+                    await_text("按回车重新打开运行菜单".encode(), start)
+                    os.write(master, b"\r")
+                await_text(b"JobsIM >", transcript.index(ALT_OFF, start))
+                os.kill(int((work / "service.pid").read_text()), 0)
+            ca = work / "中文 ' \" $(date)" / "本机 实例/TLS/ca.crt"
+            menu = ["--fzf", str(ca.parents[2] / "菜单 fzf"), "interactive"]
+            for route, args in [
+                ("local", ["--server", "https://192.168.50.77:19443", "--ca", str(ca), *menu]),
+                ("public", ["--server", "https://jobsim.example.com", *menu]),
+            ]:
+                launcher = Path((work / route).read_text().strip())
+                assert launcher.stat().st_mode & 0o777 == 0o700
+                assert "fixture-private-value" not in launcher.read_text()
+                window = subprocess.run(
+                    ["/usr/bin/script", "-q", "/dev/null", str(launcher)],
+                    cwd="/", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    check=True, timeout=8, text=True,
+                )
+                assert ("FIXTURE_BUILD" in window.stdout) == (route == "local")
+                _, marker, interactive = window.stdout.partition("交互菜单 ")
+                assert marker and interactive.splitlines()[0] != (work / "deployment.tty").read_text().strip()
+                assert interactive.splitlines()[1:] == args
+                assert not launcher.exists()
+                os.kill(int((work / "service.pid").read_text()), 0)
+            os.write(master, b"\x03")
+        elif mode == "browser-resume":
             os.write(master, b"\x1b")
             await_text(b"PAUSED_WAITING_ENTER")
             start = len(transcript)
@@ -306,7 +382,7 @@ def run_case(source: Path, mode: str, report: Path, fixture: Path) -> dict:
         assert waited, "本轮隔离控制器未退出"
         code = os.waitstatus_to_exitcode(status)
         data = bytes(transcript)
-        expected = 130 if mode.startswith("browser-interrupt") or mode == "browser-return" else 0
+        expected = 130 if mode.startswith("browser-interrupt") or mode in ("browser-return", "browser-cli") else 0
         assert code == expected, f"退出码 {code} != {expected}"
         if mode.startswith("baseline"):
             assert ALT_ON not in data and ALT_OFF not in data
@@ -318,6 +394,11 @@ def run_case(source: Path, mode: str, report: Path, fixture: Path) -> dict:
         elif mode == "browser-resume":
             assert b"MENU=130:" in data and b"RESUMED=0:result\t" in data
             assert data.count(ALT_ON) == 2
+        elif mode == "browser-cli":
+            assert data.count("━━━━━━━━━━ 部署结果 ━━━━━━━━━━".encode()) == 1
+            assert data.count(ALT_ON) == 4
+            assert "交互菜单".encode() not in data and b"FIXTURE_BUILD" not in data
+            assert "编译 JobsIM CLI".encode() not in data
         elif mode == "browser-return":
             assert data.count("━━━━━━━━━━ 部署结果 ━━━━━━━━━━".encode()) == 1
             assert data.count("服务运行中。按回车重新打开运行菜单".encode()) == 2
@@ -388,7 +469,7 @@ def main() -> None:
                "sources": {str(p.relative_to(ROOT)): hashlib.sha256(p.read_bytes()).hexdigest() for p in SOURCES}, "cases": []}
     try:
         for source in SOURCES:
-            for mode in ["browser-return", "browser-interrupt", "browser-interrupt-empty", "baseline", "browser-choose", "browser-resume",
+            for mode in ["browser-return", "browser-cli", "browser-interrupt", "browser-interrupt-empty", "baseline", "browser-choose", "browser-resume",
                          "pick-choose", "pick-cancel", "reset-enter-menu", "reset-skip",
                          "reset-undeploy-enter", "reset-undeploy-skip",
                          "reset-clear-reprompt", "reset-default-back", *CONFIG_BACK_KEYS]:

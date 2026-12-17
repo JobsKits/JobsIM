@@ -75,6 +75,72 @@ def frontend_build_configuration():
     return receipt, ['-ldflags', ' '.join(linker_flags)]
 
 
+def jobs_package_source(official, mirror, sample, marker):
+    """仅读取出口地区，测公共索引后再安装一次，保持原有版本锁和校验。"""
+    import time
+
+    def fetch(url, limit):
+        try:
+            response = subprocess.run(
+                ["curl", "-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+                 "--connect-timeout", "2", "--max-time", "4", "--max-filesize", str(limit), url],
+                capture_output=True, timeout=6,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return b""
+        if response.returncode in (130, -2):
+            raise KeyboardInterrupt
+        return response.stdout if not response.returncode else b""
+
+    region = os.getenv("JOBS_DOWNLOAD_REGION", "").upper()
+    if not region:
+        trace = fetch("https://www.cloudflare.com/cdn-cgi/trace", 4096)
+        codes = [row[4:] for row in trace.splitlines() if row.startswith(b"loc=")]
+        region = codes[0].decode("ascii", "replace") if len(codes) == 1 else ""
+    if region != "OVERSEAS" and (len(region) != 2 or not region.isascii() or not region.isalpha() or region in ("XX", "T1")):
+        region = "unknown"
+    best, fastest = "", 0
+    for origin in ((mirror, official) if region == "CN" else (official,)):
+        start = time.monotonic()
+        payload = fetch(origin + sample, 1048576)
+        elapsed = max(time.monotonic() - start, 0.001)
+        if marker not in payload:
+            continue
+        speed = len(payload) / elapsed
+        if speed > fastest:
+            best, fastest = origin, speed
+        if speed >= 32768 or (len(payload) < 16384 and elapsed < 1):
+            break
+    display_source = best or "未取得有效样本，沿用原配置"
+    if (best.startswith(("https://", "http://")) and sys.stderr and sys.stderr.isatty()
+            and "NO_COLOR" not in os.environ and os.getenv("TERM") not in (None, "", "dumb")
+            and os.getenv("PLAIN_OUTPUT") != "1" and os.getenv("IS_SOURCETREE_RUNTIME") != "1"
+            and not any(key.upper().startswith(("SOURCETREE", "SOURCE_TREE")) for key in os.environ)):
+        display_source = f"\033[34;4m{best}\033[0m"
+    print(f"下载出口 {region} · {display_source}", file=sys.stderr)
+    return best
+
+
+def jobs_go_source(go, project, environment):
+    if "GOPROXY" in environment:
+        return
+    try:
+        settings = run([go, "env", "-json", "GOENV", "GOPROXY"], project, dict(environment, GOTOOLCHAIN="local"))
+        config = json.loads(settings)
+        path = Path(config["GOENV"])
+        if config["GOPROXY"] != "https://proxy.golang.org,direct":
+            return
+        if path.is_file() and re.search(rb"(?m)^GOPROXY=", path.read_bytes()):
+            return
+    except (OSError, RuntimeError, ValueError, KeyError):
+        return
+    official, mirror = "https://proxy.golang.org", "https://goproxy.cn"
+    first = jobs_package_source(official, mirror, "/golang.org/x/text/@v/list", b"v0.")
+    if first:
+        # 正式下载只能回退到官方代理或上游，不能重新加入已排除的镜像。
+        environment["GOPROXY"] = f"{mirror}|{official}|direct" if first == mirror else f"{official}|direct"
+
+
 def build(args):
     project = Path(__file__).resolve().parents[2]
     output = args.output.expanduser().resolve()
@@ -86,6 +152,7 @@ def build(args):
     architecture = args.arch or ('arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'amd64')
     binary = output / ('jobsim.exe' if target == 'windows' else 'jobsim')
     environment = dict(os.environ, CGO_ENABLED='0', GOMAXPROCS='2', GOOS=target, GOARCH=architecture)
+    jobs_go_source(args.go, project, environment)
     run([args.go, 'build', '-p=1', '-mod=readonly', '-trimpath', '-buildvcs=false', *linker_flags,
          '-o', str(binary), './cmd/jobsim'], project, environment)
     assets = [binary]

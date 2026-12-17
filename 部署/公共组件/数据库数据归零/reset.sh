@@ -122,6 +122,7 @@ jobsim_reset_prompt() {
         return 2
     fi
     printf '%s\n' "实例：$STATE" '清除账号、会话、消息及其他业务表数据，调试服务将停止。' \
+        '请先退出本实例的 CLI。归零将删除本机当前用户默认目录中本实例所有账号的 CLI SQLite，包括待核对登录和未发送消息。业务库备份不含这些本地数据。' \
         '保留数据库结构、部署标识、配置、恢复日志、应用文件、既有备份和恢复密钥。旧 JetStream 将隔离保存。'
     while true; do
         if [[ "$page" == operation ]]; then
@@ -241,12 +242,12 @@ jobsim_reset_retire_broker() {
 jobsim_reset_step() {
     local label="$1" started="$SECONDS" result=0
     shift
-    jobsim_reset_notice '1;31' "数据库归零｜$label｜开始"
+    jobsim_reset_notice '1;31' "数据库归零｜${label}｜开始"
     "$@" || result=$?
     if (( result == 0 )); then
-        jobsim_reset_notice '1;32' "数据库归零｜$label｜完成，用时 $((SECONDS - started)) 秒"
+        jobsim_reset_notice '1;32' "数据库归零｜${label}｜完成，用时 $((SECONDS - started)) 秒"
     else
-        jobsim_reset_notice '1;31' "数据库归零｜$label｜失败，退出码 $result，用时 $((SECONDS - started)) 秒"
+        jobsim_reset_notice '1;31' "数据库归零｜${label}｜失败，退出码 ${result}，用时 $((SECONDS - started)) 秒"
     fi
     return "$result"
 }
@@ -260,8 +261,60 @@ jobsim_reset_sql_step() {
     fi
 }
 
+# 归零早于部署工具准备阶段，只使用本机已有的编译器和模块缓存。
+jobsim_reset_cli() {
+    local phase="$1" config cache candidate version minimum
+    local -a go_candidates
+    case "$(uname -s)" in
+        Darwin) config="$HOME/Library/Application Support" ;;
+        Linux) config="${XDG_CONFIG_HOME:-$HOME/.config}" ;;
+        *) return 2 ;;
+    esac
+    [[ "$config" == /* && ! -L "$config/JobsIM" && ! -L "$config/JobsIM/CLI" ]] ||
+        { printf '%s\n' 'CLI 数据目录路径异常，已停止归零。' >&2; return 2; }
+    if [[ ! -e "$config/JobsIM/CLI" ]]; then
+        printf '%s\n' '本机未创建 CLI 默认数据目录，无需清理。'
+        return 0
+    fi
+    [[ -d "$config/JobsIM/CLI" && -O "$config/JobsIM/CLI" ]] || return 2
+    if [[ -z "${reset_cli_go:-}" ]]; then
+        if [[ -n "${JOBS_IM_GO:-}" ]]; then
+            reset_cli_go="$JOBS_IM_GO"
+            [[ "$reset_cli_go" == /* ]] || reset_cli_go="$REPO/$reset_cli_go"
+        else
+            if command -v read_go_candidates >/dev/null 2>&1; then
+                read_go_candidates || return $?
+            else
+                cache="${JOBS_IM_TOOLS_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/JobsTools/JobsIM}"
+                go_candidates=("$(command -v go || true)" "$cache"/go/*/Content/go/bin/go)
+            fi
+            minimum="$(awk -F '[ .]' '$1 == "go" {print $3; exit}' "$REPO/代码/项目代码/项目代码/CLI/go.mod")" || return 2
+            [[ "$minimum" =~ ^[0-9]+$ ]] || return 2
+            for candidate in "${go_candidates[@]}"; do
+                [[ -x "$candidate" && -f "$candidate" ]] || continue
+                version="$(GOROOT= GOTOOLCHAIN=local "$candidate" env GOVERSION 2>/dev/null)" || continue
+                version="${version#go1.}"
+                version="${version%%.*}"
+                if [[ "$version" =~ ^[0-9]+$ ]] && (( version >= minimum )); then
+                    reset_cli_go="$candidate"
+                    break
+                fi
+            done
+        fi
+    fi
+    [[ -x "${reset_cli_go:-}" ]] ||
+        { printf '%s\n' '核对本机 CLI 需要已有的 Go 工具，可用 JOBS_IM_GO 指定。' >&2; return 2; }
+    (
+        cd "$REPO/代码/项目代码/项目代码/CLI" || exit 2
+        GOROOT= GOOS= GOARCH= GOWORK=off GOFLAGS= GOTOOLCHAIN=local GOPROXY=off GONOPROXY=none \
+            "$reset_cli_go" run -buildvcs=false -mod=readonly ./cmd/jobsim-reset \
+                --phase "$phase" --state "$STATE" --deployment "$RESET_DEPLOYMENT"
+    )
+}
+
 jobsim_reset_apply() {
     local pending="$STATE/Application/database-reset.pending" role index=0 total="${#ROLES[@]}"
+    local reset_cli_go=''
     if [[ -e "$pending" || -L "$pending" ]]; then
         [[ -f "$pending" && ! -L "$pending" && -O "$pending" && "$(cat -- "$pending")" == "$RESET_DEPLOYMENT" ]] ||
             { printf '%s\n' '归零断点归属不明，请核对原实例。' >&2; return 2; }
@@ -274,6 +327,8 @@ jobsim_reset_apply() {
             return 2
         fi
     done
+    jobsim_reset_step '预检本机 CLI SQLite' jobsim_reset_cli check ||
+        { printf '%s\n' '本机 CLI 未通过预检，本轮未清空数据。请退出 CLI 并检查本机 Go 工具及离线缓存。' >&2; return 2; }
     if [[ -n "$RESET_BACKUP_ROOT" ]]; then
         BACKUPS="$(mktemp -d "$RESET_BACKUP_ROOT/JobsIM-数据库归零-XXXXXX")" || return $?
         jobsim_reset_step '备份并验证业务库' backup_instance ||
@@ -296,6 +351,8 @@ jobsim_reset_apply() {
         return 2
     fi
     jobsim_reset_step '停止归零用数据库' stop_clusters || return $?
+    jobsim_reset_step '清理本机 CLI SQLite' jobsim_reset_cli apply ||
+        { printf '%s\n' '业务库已清理，本机 CLI 归零未完成。已保留断点，请退出 CLI 后重新执行归零。' >&2; return 2; }
     rm -- "$pending" || return $?
     RUN_ACTIVE=0
     if [[ "${RESET_KEEP_LOCK:-0}" == 1 ]]; then

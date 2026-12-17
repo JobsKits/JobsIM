@@ -75,6 +75,8 @@
 | [styles.css](../Src/styles.css) | 主题、字号、响应式与焦点 | 本地字体及语义色 |
 | [vite.config.ts](../vite.config.ts) | 构建及带证书校验的开发代理 | `Dist/`、Go 网关 |
 
+[隔离验证](../Src/MobileDBProbe.ts)由[专用构建模式](../vite.config.ts)生成独立入口，写入固定待发记录、关闭并重开，以原操作标识确认重投去重。默认应用不执行此流程。
+
 ## 二、发送与恢复路径 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 用户发送 → 固定 `clientMsgId` 与 `restoreEpoch` → 本地严格事务 → POST → 服务端消息替换本地待发送项。未知结果保留原标识；切换账户会停止旧队列。恢复代次变化会归档旧缓存、冻结旧 Outbox，重新认证并拉取历史。

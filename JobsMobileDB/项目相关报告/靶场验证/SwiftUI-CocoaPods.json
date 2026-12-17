@@ -1,0 +1,145 @@
+{
+  "date": "2026-12-15",
+  "environment": "local",
+  "remoteActions": null,
+  "xcode": "Xcode 27.2, Build version 27B52",
+  "simulator": {
+    "architecture": "arm64",
+    "modelName": "iPhone 17 Pro",
+    "osBuildNumber": "24B8117",
+    "osVersion": "27.2",
+    "platform": "iOS Simulator"
+  },
+  "host": "JobsSwiftUIBaseConfigDemo",
+  "package": "JobsMobileDB",
+  "packageManager": "CocoaPods",
+  "module": "JobsMobileDBKit",
+  "localPath": "JobsByPods/JobsMobileDB@Pods",
+  "podspecVersion": "0.1.0-dev",
+  "cocoapods": "1.17.0",
+  "installation": [
+    "pod install --no-repo-update",
+    "pod install --deployment --no-repo-update"
+  ],
+  "schemes": [
+    "JobsMobileDB",
+    "JobsMobileDB-Unit-Stability"
+  ],
+  "sha256": {
+    "JobsMobileDB.podspec": "6cee2c8a13b3f5a71cf31f811a1c9caaaeba0c47200774e86437e625744b7928",
+    "Core/JobsMobileDB.swift": "fb9fdfb5f606936fe90a2ea4d53342bbf11a6ef02419043cd4da315a0ad290eb",
+    "Tests/JobsMobileDBStabilityTests/JobsMobileDBStabilityTests.swift": "f715322241689f44820f50b15317dbec07e40795f742ace6af1c76befd4bc7c1",
+    "JobsMobileDB.xcframework/ios-arm64/libJobsMobileDB.a": "120bd548d81f8e2a30254b27bd22011dca4bdde540c44736ee99203e3c7521cd",
+    "JobsMobileDB.xcframework/ios-arm64_x86_64-simulator/libJobsMobileDB.a": "d5ee51283722da74db3bf0d805ab80efe84b4a10ead8960102e292b932b85b2c"
+  },
+  "checksumsVerified": 21,
+  "workflowChecks": {
+    "actionlint": "1.7.12",
+    "sharedPodspecPaths": 6,
+    "sharedRevision": "dcd3fb781350cf74758f63bb08d00cbecb9c3805",
+    "localConfiguration": "本地使用现有识别库。两种配置均核对应用标识、arm64 模拟器平台、SDK 与打包。远端工作流单独运行。"
+  },
+  "builds": {
+    "Debug": {
+      "image": "JobsSwiftUIBaseConfigDemo.debug.dylib",
+      "binarySHA256": "48bece4e29337d85f622345e8b66404f31cb97c3f8728bcb85241a481ab606b8",
+      "archiveSize": 99201342,
+      "linkedSymbols": [
+        "_OBJC_CLASS_$_JMDBConnection",
+        "_jmdb_call",
+        "_jmdb_demo_release",
+        "_jmdb_demo_run"
+      ],
+      "locales": [
+        "bo",
+        "de",
+        "en",
+        "es",
+        "fr",
+        "ja",
+        "ko",
+        "ru",
+        "zh-Hans",
+        "zh-Hant"
+      ],
+      "stabilityTests": [
+        "Test Case '-[JobsMobileDB_Unit_Stability.JobsMobileDBStabilityTests testInvalidDemoRequestReturnsError]' passed (0.005 seconds).",
+        "Test Case '-[JobsMobileDB_Unit_Stability.JobsMobileDBStabilityTests testReplayAfterReopen]' passed (0.042 seconds)."
+      ]
+    },
+    "Release": {
+      "image": "JobsSwiftUIBaseConfigDemo",
+      "binarySHA256": "764e7677257af9be4d5504eb5ea91fd35e669d98a6b397966eada13f9cd0081e",
+      "archiveSize": 93228281,
+      "linkedSymbols": [
+        "_OBJC_CLASS_$_JMDBConnection",
+        "_jmdb_call",
+        "_jmdb_demo_release",
+        "_jmdb_demo_run"
+      ],
+      "locales": [
+        "bo",
+        "de",
+        "en",
+        "es",
+        "fr",
+        "ja",
+        "ko",
+        "ru",
+        "zh-Hans",
+        "zh-Hant"
+      ],
+      "stabilityTests": [
+        "Test Case '-[JobsMobileDB_Unit_Stability.JobsMobileDBStabilityTests testInvalidDemoRequestReturnsError]' passed (0.005 seconds).",
+        "Test Case '-[JobsMobileDB_Unit_Stability.JobsMobileDBStabilityTests testReplayAfterReopen]' passed (0.045 seconds)."
+      ]
+    }
+  },
+  "testHarness": "临时 XCUITest 启动本次构建的宿主，通过已注册路由直达页面。",
+  "launchArguments": [
+    "--jobs-coverage-route",
+    "jobsMobileDB",
+    "-AppleLanguages",
+    "(zh-Hans)",
+    "-AppleLocale",
+    "zh_CN"
+  ],
+  "columns": [
+    "消息总数",
+    "待发",
+    "已发送"
+  ],
+  "test": "Test Case '-[ProbeTests.ProbeTests testPodReopen]' passed (29.460 seconds).",
+  "counts": {
+    "start": [
+      0,
+      0,
+      0
+    ],
+    "seed": [
+      1000,
+      0,
+      0
+    ],
+    "send": [
+      1001,
+      1,
+      0
+    ],
+    "cold": [
+      1001,
+      1,
+      0
+    ],
+    "reopen": [
+      1001,
+      1,
+      0
+    ],
+    "ack": [
+      1001,
+      0,
+      1
+    ]
+  }
+}

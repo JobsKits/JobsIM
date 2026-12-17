@@ -12,4 +12,9 @@ Pod::Spec.new do |s|
   s.dependency 'JobsIMCore'
   s.dependency 'JobsNetworking/Core'
   s.dependency 'Alamofire'
+
+  s.test_spec 'Stability' do |test_spec|
+    test_spec.source_files = 'Tests/**/*Tests.swift'
+    test_spec.frameworks = 'XCTest'
+  end
 end

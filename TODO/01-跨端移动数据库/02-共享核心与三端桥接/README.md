@@ -2,7 +2,7 @@
 
 <img src="../../../代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
-**开始条件**　先按[总体架构设计](../00-总体架构设计/README.md)完成 A1 至 A6 的原型前评审，写清接口约定、失败处理与验收用例。评审通过后再做原型，依据结果定下语言后开始正式编码。
+**当前进度**　[A1 至 A6 评审](../../../项目相关报告/跨端移动数据库/架构评审/README.md)已完成。[两种原生探针](../../../JobsMobileDB/Experiments/Native/README.md)均可构建，保留 [C++17 共享核心](../../../JobsMobileDB/README.md)。[iOS](../../../JobsMobileDB/Bridges/iOS/README.md) 和 [Android](../../../JobsMobileDB/Bridges/Android/README.md) 已在模拟器重开验证。[HarmonyOS](../../../JobsMobileDB/Bridges/Harmony/README.md) 已交叉编译，主机调用不计鸿蒙运行。[浏览器](../../../JobsMobileDB/Bridges/Web/README.md) 在桌面 Chrome 实测同源核心、配额异常和跨标签重开。
 
 **原型对比。** 选一份模拟数据和一套接口，分别验证 [**Rust**](https://www.rust-lang.org/) 与 [**C++**](https://isocpp.org/) 在三个目标平台的编译、链接、调试和释放。同步验证浏览器能否运行同源核心、持久保存并安全处理多标签竞争。对比跨语言调用成本、包体增量、崩溃定位、升级难度与第三方许可。记录选择依据，正式版只维护一份核心。
 

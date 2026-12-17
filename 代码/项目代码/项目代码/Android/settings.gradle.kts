@@ -3,3 +3,5 @@ dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_P
 rootProject.name = "JobsIMAndroid"
 include(":app")
 include(":jobsmediagrid")
+include(":jobsmobiledb")
+project(":jobsmobiledb").projectDir = file("../../../../JobsMobileDB/Packages/Android")

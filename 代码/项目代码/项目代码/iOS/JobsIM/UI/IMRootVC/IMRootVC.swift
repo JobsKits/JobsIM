@@ -84,6 +84,8 @@ final class IMRootVC: UITabBarController,
                                                                  weight: .semibold)
     private lazy var personalTabPlaceholder = UIImage.makeTabAvatar(UIImage.make(named: "Logo"))
     private var messageBadgeObserver: UUID?
+    private var incomingCallTask: Task<Void, Never>?
+    private var presentedInvitationID: String?
     private var messageCountTask: Task<Void, Never>?
     private var messageCountRefreshRequested = false
     private var displayedBadgeRooms = [String: IMConversationListState.TabRoom]()
@@ -185,6 +187,14 @@ final class IMRootVC: UITabBarController,
                        queue: .main) { [weak self] _ in
             self?.refreshIdentity()
         }
+        onNotification(UIApplication.didBecomeActiveNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.listenForCalls()
+        }
+        onNotification(UIApplication.willResignActiveNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.stopListeningForCalls()
+        }
         messageHold.delegate = self
         view.jobs_addGestureRetView(messageHold)
         conversations.conversationActivityChanged = { [weak self] in
@@ -199,7 +209,88 @@ final class IMRootVC: UITabBarController,
         }
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        listenForCalls()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        stopListeningForCalls()
+    }
+
+    private func stopListeningForCalls() {
+        incomingCallTask?.cancel()
+        incomingCallTask = nil
+    }
+
+    // 前台来电属于当前登录会话，独立于所选标签页、会话及消息同步进度。
+    private func listenForCalls() {
+        guard incomingCallTask == nil, !IMSession.shared.demo else {
+            return
+        }
+        incomingCallTask = Task { [weak self] in
+            while !Task.isCancelled, self != nil {
+                await self?.checkIncomingCall()
+                do {
+                    try await Task.sleep(for: .seconds(2))
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    private var canPresentCall: Bool {
+        return viewIfLoaded?.window?.windowScene?.activationState == .foregroundActive
+            && representsCurrentSession && presentedViewController == nil && transitionCoordinator == nil
+            && selectedViewController?.transitionCoordinator == nil
+    }
+
+    private func checkIncomingCall() async {
+        let session = IMSession.shared
+        guard canPresentCall, let pair = session.currentCredentialPair else {
+            return
+        }
+        guard let result = try? await session.action("calls/active?audio=1",
+                                                     method: "GET",
+                                                     synchronizationFamily: pair.familyID),
+              !Task.isCancelled, canPresentCall,
+              session.ownsSynchronization(namespace: pair.namespace,
+                                           family: pair.familyID) else {
+            return
+        }
+        let call = result["call"]
+        let id = call["id"].text
+        let conversation = call["conversationId"].text
+        let caller = call["callerId"].text
+        guard call["direction"].text == "incoming", call["state"].text == "ringing",
+              call["calleeId"].text == pair.userID, caller != pair.userID,
+              UUID(uuidString: caller) != nil, UUID(uuidString: conversation) != nil,
+              UUID(uuidString: id) != nil, id != presentedInvitationID,
+              let mode = IMVideoCallVC.Mode(signal: call) else {
+            return
+        }
+        var peer = IMJSON.null
+        if session.permitsCachedHistory(in: pair.namespace) {
+            let contacts = try? session.store.list("contacts",
+                                                   namespace: pair.namespace)
+            peer = contacts?.first { $0["id"].text == caller || $0["peerId"].text == caller } ?? .null
+        }
+        guard let screen = IMVideoCallVC(conversation: conversation,
+                                          mode: mode,
+                                          incomingID: id,
+                                          peer: peer) else {
+            return
+        }
+        presentedInvitationID = id
+        view.endEditing(true)
+        present(screen,
+                animated: true)
+    }
+
     deinit {
+        incomingCallTask?.cancel()
         messageCountTask?.cancel()
         if let observation = messageBadgeObserver {
             Task { @MainActor in IMSession.shared.removeSyncObserver(observation) }

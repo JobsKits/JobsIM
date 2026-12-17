@@ -59,8 +59,20 @@ final class AppDelegate: UIResponder,
             }
         #endif
         IMNotifications.shared.configure()
+        // 系统权限弹窗可能只触发应用级事件。场景与应用共用同一个幂等入口。
+        onNotification(UIApplication.didBecomeActiveNotification.rawValue,
+                       queue: .main) { _ in
+            IMSyncCoordinator.shared.setActive(true)
+        }
+        onNotification(UIApplication.willResignActiveNotification.rawValue,
+                       queue: .main) { _ in
+            IMSyncCoordinator.shared.setActive(false)
+        }
+        onNotification(UIApplication.didEnterBackgroundNotification.rawValue,
+                       queue: .main) { _ in
+            IMSyncCoordinator.shared.setActive(false)
+        }
         IMSession.shared.changed = { [weak self] in
-            IMPresence.shared.sessionChanged()
             self?.showRoot()
         }
         #if DEBUG

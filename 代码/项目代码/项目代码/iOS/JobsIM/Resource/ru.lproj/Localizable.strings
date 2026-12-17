@@ -674,6 +674,13 @@
 "composerPhotos" = "Фототека";
 "composerCamera" = "Камера";
 "composerVideoCall" = "Видеозвонок";
+"composerAudioCall" = "Аудиозвонок";
+"callPlaced" = "Вызов начат";
+"callCancelled" = "Отменён";
+"callDeclined" = "Отклонён";
+"callUnanswered" = "Нет ответа";
+"callInterrupted" = "Звонок прерван";
+"callDuration" = "Длительность";
 "composerLocation" = "Местоположение";
 "composerTransfer" = "Перевод";
 "composerContactCard" = "Карточка контакта";

@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">JobsMobileDB</string>
+    <string name="title">离线待发箱</string>
+    <string name="overview">离线发送一条消息，重开数据库，再重复确认两次。最终应只有一条已发送消息。</string>
+    <string name="counts">待发送 %1$d  ·  已发送 %2$d</string>
+    <string name="total">共 %1$d 条消息  ·  SQLite %2$s</string>
+    <string name="send">离线发送一条</string>
+    <string name="reopen">重开数据库</string>
+    <string name="ack">重复确认两次</string>
+    <string name="reset">重置示例</string>
+    <string name="confirm_reset">清空示例消息与本地待发队列？</string>
+    <string name="working">正在核对本地数据…</string>
+    <string name="failed">未能核对结果，请重开数据库。</string>
+    <string name="checked">已核对 · %1$s</string>
+    <string name="status">读取本地状态</string>
+    <string name="footnote">仅使用样例数据。首次发送会生成 1,000 条历史消息，数据只保存在本机。</string>
+</resources>

@@ -2,6 +2,64 @@
 const assert = require("node:assert/strict");
 const path = require("node:path");
 
+async function checkImageCaption(page) {
+  await page.evaluate(() => {
+    const calls = [];
+    const messages = [];
+    let authorized = false;
+    const session = window.JobsIMDirectChat.mount(document.querySelector("main"), {
+      label: "联系客服",
+      beforeOpen() { return authorized; },
+      shouldPoll() { return false; },
+      resolveTarget() {
+        calls.push("open");
+        return {
+          kind: "direct", conversationId: "image-test",
+          listMessages() { return messages; },
+          senderLabel: message => message.own ? "JobsMe" : "客服",
+          sendText() { calls.push("text"); },
+          sendImage({file, text, clientId}) {
+            calls.push([file.name, text]);
+            messages.push({id: "image-1", own: true, clientId, image: true, text, senderName: "debug_test"});
+            return {id: "image-1"};
+          },
+          loadImage({messageId}) { calls.push(messageId); return window.imageFixture.file; }
+        };
+      }
+    });
+    window.imageFixture = {calls, session, login() { authorized = true; }};
+  });
+  const launcher = page.locator(".launcher");
+  await launcher.click();
+  assert.equal(await page.locator(".panel").count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.imageFixture.calls), []);
+  await page.evaluate(() => window.imageFixture.login());
+  await launcher.click();
+  await page.locator(".composer input").evaluate(input => {
+    const canvas = document.createElement("canvas");
+    return new Promise(resolve => canvas.toBlob(blob => {
+      const file = new File([blob], "sample.png", {type: "image/png"});
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      window.imageFixture.file = file;
+      input.files = transfer.files;
+      input.dispatchEvent(new Event("change"));
+      resolve();
+    }));
+  });
+  const text = page.locator(".composer textarea");
+  await text.fill("一张图和说明");
+  await page.locator(".composer .send").click();
+  const bubble = page.locator(".message");
+  await bubble.locator("img").waitFor();
+  assert.equal(await bubble.count(), 1);
+  assert.equal(await bubble.locator("p").textContent(), "一张图和说明");
+  assert.equal(await bubble.locator(".caption").textContent(), "JobsMe");
+  assert.equal(await text.inputValue(), "");
+  assert.deepEqual(await page.evaluate(() => window.imageFixture.calls), ["open", ["sample.png", "一张图和说明"], "image-1"]);
+  await page.evaluate(() => window.imageFixture.session.dispose());
+}
+
 async function checkHostChat(browser) {
   const page = await browser.newPage();
   page.setDefaultTimeout(7000);
@@ -13,6 +71,32 @@ async function checkHostChat(browser) {
   try {
     await page.goto(origin);
     await page.addScriptTag({ path: path.resolve(__dirname, "../../../../JobsIMKits/Web/JobsIMHostChat.js") });
+    for (const name of ["JobsIMDirectChat", "JobsIMChatRoom"]) {
+      await page.evaluate(name => {
+        window.launcherFixture = window[name].mount(document.querySelector("main"), {
+          label: "联系客服", openingMode: "new-page",
+          async resolveTarget() { throw Error("Unavailable"); },
+          onNavigate() {},
+        });
+      }, name);
+      const button = page.getByRole("button", { name: "联系客服" });
+      assert.equal((await button.boundingBox()).width, 48);
+      await button.hover();
+      await page.waitForFunction(() => document.querySelector("main > div").shadowRoot.querySelector(".launcher").offsetWidth > 80);
+      const icon = button.locator("svg[data-jobsim-support]");
+      assert.equal(await icon.getAttribute("aria-hidden"), "true");
+      assert.equal(await icon.locator("circle").getAttribute("fill"), "#407FE2");
+      assert.ok(await icon.evaluate(svg => svg.nextElementSibling.textContent === "联系客服"));
+      await page.evaluate(() => window.launcherFixture.setLabel("Contact support"));
+      const localized = page.getByRole("button", { name: "Contact support" });
+      await localized.click();
+      await page.getByRole("button", { name: "打开失败，点此重试" }).waitFor();
+      assert.equal(await page.locator("svg[data-jobsim-support]").count(), 1);
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => window.launcherFixture.dispose());
+      assert.equal(await page.locator("svg[data-jobsim-support]").count(), 0);
+    }
+    await checkImageCaption(page);
     await page.evaluate(() => {
       const history = { first: [], next: [] }, calls = [], discards = [];
       let active = "first", denied = false, textOnly = true, fileAttachments;
@@ -153,10 +237,18 @@ if (require.main === module) {
   const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright");
   (async () => {
     const browser = await chromium.launch({
+      args: process.env.JOBS_IM_TEST_READY_FILE ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] : [],
       executablePath: process.env.BROWSER_EXECUTABLE || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     });
     try {
       await checkHostChat(browser);
+      await require("./host-voice.cjs").checkHostVoiceControls(browser);
+      if (process.env.JOBS_IM_TEST_READY_FILE) {
+        await require("./host-teacher.cjs").checkHostTeacher(chromium, process.env.JOBS_IM_TEST_READY_FILE);
+        console.log("Host teacher registration and mandatory initial password rotation passed");
+        await require("./host-voice.cjs").checkHostVoice(browser, process.env.JOBS_IM_TEST_READY_FILE);
+        console.log("Host voice two-party WebRTC regression passed");
+      }
       console.log("Host chat browser regression passed");
     } finally {
       await browser.close();

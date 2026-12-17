@@ -149,7 +149,7 @@ button:focus-visible, a:focus-visible, #earth:focus-visible { outline:2px solid 
 .page-jump { inset-inline-end:max(20px, env(safe-area-inset-right)); top:calc(var(--page-jump-header-height) + 20px); }
 .page-jump a { background:#0c1f3a99; backdrop-filter:blur(12px); border-color:#ffffff96; box-shadow:none; font:400 20px system-ui; width:38px; height:38px; }
 .page-jump a:hover, .page-jump a:focus-visible { background:#235caa; }
-.website-contact-trigger { --contact-size:54px; right:max(22px,env(safe-area-inset-right)); bottom:max(24px,env(safe-area-inset-bottom)); background:linear-gradient(140deg,#348dff,#1251e6); color:white; border:1px solid #79c2ff66; box-shadow:0 8px 27px -5px #105fef7a; }
+.website-contact-trigger { --contact-size:54px; right:max(22px,env(safe-area-inset-right)); bottom:max(24px,env(safe-area-inset-bottom)); background:#407fe2; color:white; box-shadow:0 8px 27px -5px #105fef7a; }
 .website-contact-trigger:hover,.website-contact-trigger:focus-visible { background:#115ce8; }
 
 /* Keep the original links, chart tools and question disclosures in a quieter reading area. */

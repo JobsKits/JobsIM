@@ -198,7 +198,7 @@ jobsim_display_text() {
         urlActive = urlActive token
       }
     }
-    # 用可见字符位置映射原 SGR，URL 内已有样式也会重新覆为绿下划线。
+    # 按可见字符映射 SGR，下载出口链接用蓝下划线，其余链接用绿下划线。
     function urlRender(value, output, visible, rest, key, at, size, token, idx, offset, url, inURL) {
       value = urlClean(value, color)
       if (!color) return value
@@ -215,18 +215,31 @@ jobsim_display_text() {
       visible = visible rest; rest = visible; offset = 0
       while (match(rest, urlPattern)) {
         at = RSTART; size = RLENGTH; url = urlTrim(substr(rest, at, size))
-        urlStarts[offset + at] = 1; urlEnds[offset + at + length(url) - 1] = 1
+        urlStarts[offset + at] = (substr(visible, 1, offset + at - 1) ~ /下载出口 [^[:space:]]+ · $/ ? "[34;4m" : "[32;4m")
+        urlEnds[offset + at + length(url) - 1] = 1
         offset += at + length(url) - 1; rest = substr(visible, offset + 1)
+      }
+      for (key in exitStarts) delete exitStarts[key]
+      for (key in exitEnds) delete exitEnds[key]
+      rest = visible; offset = 0
+      while (match(rest, /(退出码|退出状态码|[Ee]xit [Cc]ode|命令返回)[[:space:]:=：为]*-?[0-9]+/)) {
+        at = RSTART; size = RLENGTH; token = substr(rest, at, size)
+        match(token, /-?[0-9]+$/); token = substr(token, RSTART)
+        offset += at + size - 1
+        exitStarts[offset - length(token) + 1] = (token + 0 == 0 ? "[1;32m" : "[1;31m")
+        exitEnds[offset] = 1; rest = substr(visible, offset + 1)
       }
       output = ""; inURL = 0
       for (idx = 1; idx <= length(visible) + 1; idx++) {
         if (idx in urlStyles) {
           token = urlStyles[idx]; output = output token; urlTrack(token)
-          if (inURL) output = output esc "[32;4m"
+          if (inURL) output = output esc inURL
         }
         if (idx > length(visible)) break
-        if (idx in urlStarts) { output = output esc "[32;4m"; inURL = 1 }
+        if (idx in urlStarts) { inURL = urlStarts[idx]; output = output esc inURL }
+        if (!inURL && idx in exitStarts) output = output esc exitStarts[idx]
         output = output substr(visible, idx, 1)
+        if (!inURL && idx in exitEnds) output = output esc "[0m" urlActive
         if (idx in urlEnds) { output = output esc "[0m" urlActive; inURL = 0 }
       }
       return output
@@ -366,11 +379,22 @@ find_tools() {
 }
 # 只发现既有工具；缺失时失败，不运行包管理器或网络安装。
 find_nats() {
-    NATS_BIN="${JOBS_IM_NATS_BIN:-$(command -v nats-server || true)}"
+    local root="${ENV_ROOT:-$HOME/Library/Application Support/JobsIM/Toolchains}" candidate version best='' CACHED_TOOL
+    local -a candidates
+    NATS_BIN="${JOBS_IM_NATS_BIN:-}"
     [[ "$NATS_BIN" != *'://'* && "$NATS_BIN" != *$'\n'* && "$NATS_BIN" != *$'\r'* ]] || { print -u2 'NATS工具须为本地可执行路径；无效输入不回显。'; return 2; }
     if [[ -z "$NATS_BIN" ]]; then
-        local -a candidates; candidates=("$HOME/Library/Application Support/JobsIM/Toolchains"/NATS-v*/nats-server-*/nats-server(N))
-        (( ${#candidates} != 1 )) || NATS_BIN="${candidates[1]}"
+        candidates=("$(command -v nats-server || true)" "$root"/NATS-v*/nats-server-*/nats-server(N))
+        if read_cached_native_tool nats-server; then candidates+=("$CACHED_TOOL"); fi
+        for candidate in "${candidates[@]}"; do
+            [[ -n "$candidate" && -x "$candidate" ]] || continue
+            version="$(tool_version nats-server "$candidate")" || continue
+            [[ -n "$version" ]] || continue
+            if [[ -z "$best" ]] || version_meets_numeric_floor "$version" "$best"; then
+                NATS_BIN="$candidate"
+                best="$version"
+            fi
+        done
     fi
     if [[ -z "$NATS_BIN" && "${PREPARING_TOOLS:-0}" == 1 ]]; then NC="$(command -v nc || true)"; return 0; fi
     [[ -n "$NATS_BIN" && -x "$NATS_BIN" ]] || { print -u2 "缺nats-server：检查位置=${NATS_BIN:-PATH及用户受管NATS目录}；用JOBS_IM_NATS_BIN指定已有可执行文件，不自动brew/远程安装。"; return 2; }
@@ -865,8 +889,109 @@ hash_file() {
   elif command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}';
   else fail '缺少系统SHA256工具，不能跳过下载校验。'; fi
 }
+# 仅解析公网出口地区，不输出或保存 IP。
+jobs_download_region() {
+  local trace code=0
+  JOBS_ROUTE_REGION="${JOBS_DOWNLOAD_REGION:-}"
+  if [ -z "$JOBS_ROUTE_REGION" ]; then
+    trace="$(curl -q -fsS --proto '=https' --connect-timeout 2 --max-time 3 --max-filesize 4096 \
+      https://www.cloudflare.com/cdn-cgi/trace 2>/dev/null)" || code=$?
+    [ "$code" -lt 128 ] || return "$code"
+    if [ "$code" -eq 0 ]; then
+      JOBS_ROUTE_REGION="$(printf '%s\n' "$trace" | LC_ALL=C awk '/^loc=/{n++; if ($0 ~ /^loc=[A-Z][A-Z]$/) c=substr($0,5)} END{if (n==1) print c}')"
+    fi
+  fi
+  case "$JOBS_ROUTE_REGION" in
+    CN|cn) JOBS_ROUTE_REGION=CN ;;
+    XX|T1|'') JOBS_ROUTE_REGION=unknown ;;
+    [A-Z][A-Z]|overseas|OVERSEAS) JOBS_ROUTE_REGION=overseas ;;
+    *) JOBS_ROUTE_REGION=unknown ;;
+  esac
+}
+jobs_download_route_notice() {
+  if [ -n "$2" ] && jobsim_display_color >&2; then
+    printf '下载出口 %s · \033[34;4m%s\033[0m\n' "$1" "$2" >&2
+  else
+    printf '下载出口 %s · %s\n' "$1" "${2:-未取得有效样本，沿用原配置}" >&2
+  fi
+}
+# 只查询公网出口地区。包索引做小流量传输探测，失败不重放安装命令。
+jobs_package_source() {
+  local official="$1" mirror="$2" probe="$3" region
+  local origin rate best=0 code
+  JOBS_PACKAGE_SOURCE=''
+  command -v curl >/dev/null 2>&1 || return 0
+  jobs_download_region || return $?
+  region="$JOBS_ROUTE_REGION"
+  case "$region" in CN) set -- "$mirror" "$official" ;; *) set -- "$official" ;; esac
+  for origin in "$@"; do
+    code=0
+    rate="$( { curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 2 --max-time 4 \
+      --max-filesize 1048576 --speed-limit 32768 --speed-time 3 \
+      --write-out '\n%{http_code} %{size_download} %{speed_download} %{time_starttransfer}\n' \
+      "$origin/$probe" 2>/dev/null || printf '\nFAILED %s\n' "$?"; } | LC_ALL=C awk '
+        /"name"[[:space:]]*:/ || /<a [^>]*href=.*(whl|tar\.gz)/ || /^v[0-9]+\.[0-9]+\.[0-9]+/ {valid=1}
+        END{if ($1=="FAILED") exit $2; if (valid && $1==200 && $2>0 && $3>0) print int(($2<16384 && $4<1) ? 65536 : $3)}')" || code=$?
+    [ "$code" -lt 128 ] || return "$code"
+    [ "$code" -eq 0 ] || continue
+    case "$rate" in ''|*[!0-9]*) continue ;; esac
+    if [ "$rate" -gt "$best" ]; then best="$rate"; JOBS_PACKAGE_SOURCE="$origin"; fi
+    if [ "$rate" -ge 32768 ]; then break; fi
+  done
+  jobs_download_route_notice "$region" "$JOBS_PACKAGE_SOURCE"
+}
+# 保留用户 GOENV、私有源、显式空值和离线配置，不改变校验数据库。
+jobs_go_source() {
+  local config proxy
+  [ -z "${GOPROXY+x}" ] || return 0
+  config="$(GOTOOLCHAIN=local "$1" env GOENV 2>/dev/null)" || return 0
+  if [ "$config" != off ] && [ -f "$config" ]; then
+    [ -r "$config" ] && ! grep -q '^GOPROXY=' "$config" || return 0
+  fi
+  proxy="$(GOTOOLCHAIN=local "$1" env GOPROXY 2>/dev/null)" || return 0
+  [ "$proxy" = 'https://proxy.golang.org,direct' ] || return 0
+  jobs_package_source https://proxy.golang.org https://goproxy.cn 'golang.org/x/text/@v/list' || return $?
+  case "$JOBS_PACKAGE_SOURCE" in
+    https://goproxy.cn) export GOPROXY='https://goproxy.cn|https://proxy.golang.org|direct' ;;
+    https://proxy.golang.org) export GOPROXY='https://proxy.golang.org|direct' ;;
+  esac
+}
+# 只为有官方 SHA256 锁的 Go / Node 归档切换传输源，校验仍由原流程执行。
+jobs_archive_source() {
+  local mirror
+  JOBS_ARCHIVE_URL="$1" JOBS_ARCHIVE_NEXT='' JOBS_ARCHIVE_SPEED=1024 JOBS_ARCHIVE_SECONDS=45
+  command -v curl >/dev/null 2>&1 || return 0
+  case "$1" in
+    https://go.dev/dl/go[0-9]*.tar.gz) mirror="https://mirrors.aliyun.com/golang/${1##*/}" ;;
+    https://nodejs.org/dist/v[0-9]*/node-v*.tar.*) mirror="https://npmmirror.com/mirrors/node/${1#https://nodejs.org/dist/}" ;;
+    *) return 0 ;;
+  esac
+  jobs_download_region || return $?
+  if [ "$JOBS_ROUTE_REGION" = CN ]; then
+    JOBS_ARCHIVE_URL="$mirror" JOBS_ARCHIVE_NEXT="$1"
+  else
+    case "$1" in
+      https://go.dev/dl/*) JOBS_ARCHIVE_NEXT="https://dl.google.com/go/${1##*/}" ;;
+      https://nodejs.org/dist/*) JOBS_ARCHIVE_NEXT="https://nodejs.org/download/release/${1#https://nodejs.org/dist/}" ;;
+    esac
+  fi
+  JOBS_ARCHIVE_SPEED=32768 JOBS_ARCHIVE_SECONDS=20
+  jobs_download_route_notice "$JOBS_ROUTE_REGION" "$JOBS_ARCHIVE_URL"
+}
+
+jobs_archive_fallback() {
+  [ -n "$JOBS_ARCHIVE_NEXT" ] || return 1
+  case "$1:${2:-}" in
+    5:*|6:*|7:*|16:*|18:*|28:*|33:*|35:*|52:*|55:*|56:*|92:*|22:403|22:404|22:408|22:429|22:5??|22:) ;;
+    *) return 1 ;;
+  esac
+  JOBS_ARCHIVE_URL="$JOBS_ARCHIVE_NEXT" JOBS_ARCHIVE_NEXT='' JOBS_ARCHIVE_SPEED=1024 JOBS_ARCHIVE_SECONDS=45
+  printf '下载过慢或不可用，切换到 %s，仍核对官方摘要。\n' "$JOBS_ARCHIVE_URL" >&2
+}
+
 # 官方归档逐次有界获取；网络故障持续重试，摘要/权限/来源错误直接停止。
 download_verified() {
+  local routed=''
   local source_url="$1" target_file="$2" expected="$3" single_attempt="${4:-0}" actual code http_code delay=1
   local transfer_log="$2.transfer.log" headers="$2.headers"
   case "$source_url" in https://*) ;; *) fail '官方来源必须为HTTPS。';; esac
@@ -875,10 +1000,14 @@ download_verified() {
   log_message '0;34' "目标｜$target_file"
   while :; do
     if [ -f "$target_file.part" ] && [ "$(hash_file "$target_file.part")" = "$expected" ]; then mv "$target_file.part" "$target_file" || fail '无法保存校验后的归档。'; return 0; fi
+    if [ -z "$routed" ]; then
+      jobs_archive_source "$source_url" || return $?
+      source_url="$JOBS_ARCHIVE_URL" routed=1
+    fi
     code=0; http_code=''
     if command -v curl >/dev/null 2>&1; then
       : > "$headers" || return $?
-      run_dependency_command "$target_file.http" --download "$target_file.part" "$headers" curl --fail --location --silent --show-error --stderr "$transfer_log" --dump-header "$headers" --connect-timeout 10 --speed-limit 1024 --speed-time 45 --max-filesize "$HOST_ALLOWANCE" --continue-at - --write-out '%{http_code}' --output "$target_file.part" "$source_url" || code=$?
+      run_dependency_command "$target_file.http" --download "$target_file.part" "$headers" curl -q --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --stderr "$transfer_log" --dump-header "$headers" --connect-timeout 10 --speed-limit "$JOBS_ARCHIVE_SPEED" --speed-time "$JOBS_ARCHIVE_SECONDS" --max-filesize "$HOST_ALLOWANCE" --continue-at - --write-out '%{http_code}' --output "$target_file.part" "$source_url" || code=$?
       http_code="$(cat "$target_file.http" 2>/dev/null || true)"
       [ "$code" -lt 128 ] || exit "$code"
       if [ "$code" != 0 ]; then
@@ -886,6 +1015,7 @@ download_verified() {
         if [ "$code" = 23 ] || grep -Eiq 'no space left|disk quota exceeded|failure writing output|failed writing (body|received data)' "$transfer_log" 2>/dev/null; then
           fail "无法写入下载目标，已停止重试。详见 $transfer_log"
         fi
+        if jobs_archive_fallback "$code" "$http_code"; then source_url="$JOBS_ARCHIVE_URL"; continue; fi
         case "$code:$http_code" in
           33:*|*:416) : > "$target_file.part";;
           6:*|7:*|18:*|28:*|35:*|52:*|55:*|56:*|*:408|*:429|*:5[0-9][0-9]) ;;
@@ -921,7 +1051,7 @@ download_verified() {
 }
 # 只为缺失工具读取本仓锁定清单并安装到机器环境缓存。
 install_cached_tool() {
-  local tool="$1" row="${2:-}" single_attempt="${3:-0}" version filename expected source_url kind cache archive staging candidate tool_directory version_directory download_directory
+  local tool="$1" row="${2:-}" single_attempt="${3:-0}" version filename expected source_url kind
   [ -n "$row" ] || row="$(awk -F '\t' -v t="$tool" -v o="$PLATFORM_OS" -v a="$PLATFORM_ARCH" '$1==t&&$2==o&&$3==a{print;exit}' "$PROJECT_DIR/部署/deploy-tools.lock.tsv")"
   [ -n "$row" ] || fail "缺少${tool}的$PLATFORM_OS/${PLATFORM_ARCH}官方锁定包。"
   version="$(printf '%s\n' "$row" | cut -f4)"; filename="$(printf '%s\n' "$row" | cut -f5)"
@@ -931,37 +1061,16 @@ install_cached_tool() {
     jobsim_install_go_cache "$version" "$filename" "$expected" "$source_url" "$single_attempt"
     return $?
   fi
-  case "$tool" in fzf) tool_directory=Fzf; version_directory="$version";; cloudflared) tool_directory=Cloudflared; version_directory="$version";; esac
-  cache="$PROJECT_ENV_DIR/Tools/$tool_directory/$version_directory/$PLATFORM_LABEL-$PLATFORM_ARCH"
-  [ ! -L "$ENV_ROOT" ] && [ ! -L "$PROJECT_ENV_DIR/Tools/$tool_directory" ] && [ ! -L "$PROJECT_ENV_DIR/Tools/$tool_directory/$version_directory" ] && [ ! -L "$cache" ] || fail '工具缓存目录是软链接，拒绝跟随到项目外。'
-  [ ! -L "$cache/$tool" ] || fail '工具缓存内部存在软链接，需先人工核对。'
-  candidate="$cache/$tool"
-  if tool_healthy "$tool" "$candidate"; then
-    if [ -z "${DEPENDENCY_RESOLVER:-}" ] || tool_meets_version "$tool" "$candidate" "$version"; then TOOL_RESULT="$candidate"; return 0; fi
-  fi
-  mkdir -p "$(dirname "$cache")" || fail '工具缓存目录不可写。'
-  [ ! -L "$PROJECT_ENV_DIR/Downloads" ] || fail '下载缓存目录是软链接，拒绝跟随。'
-  mkdir -p "$PROJECT_ENV_DIR/Downloads" || fail '无法创建机器下载缓存。'
-  download_directory="$(mktemp -d "$PROJECT_ENV_DIR/Downloads/$tool-$version-$PLATFORM_LABEL-$PLATFORM_ARCH.XXXXXXXX")" || fail '无法创建独立下载目录。'
-  archive="$download_directory/$filename"; staging="$download_directory/Extract"
-  download_verified "$source_url" "$archive" "$expected" "$single_attempt" || return $?
-  mkdir -p "$staging" || fail '无法创建独立解包目录。'
-  case "$kind" in
-    tar.gz|tgz) local expanded_bytes="$(/usr/bin/gzip -dc "$archive" | wc -c | tr -d ' ')"; require_host_space "$expanded_bytes" "$staging" || return $?; command -v tar >/dev/null 2>&1 || fail '缺少系统tar。'; tar -xzf "$archive" -C "$staging" >> "$LOG_FILE" 2>&1 || fail "解包${tool}失败。";;
-    binary) require_host_space "$(stat -f %z "$archive")" "$staging" || return $?; cp "$archive" "$staging/$tool" || fail '无法保存工具。';;
-    *) fail "此Shell入口不处理归档类型：$kind";;
-  esac
-  candidate="$staging/$tool"
-  [ -f "$candidate" ] && [ ! -L "$candidate" ] || fail '归档缺少预期普通可执行文件。'
-  chmod u+x "$candidate" || fail '无法赋予本次工具执行位。'
-  tool_healthy "$tool" "$candidate" || fail "安装后${tool}健康复检失败。"
-  if [ -n "${DEPENDENCY_RESOLVER:-}" ]; then tool_meets_version "$tool" "$candidate" "$version" || fail "安装后${tool}版本不达标。"; fi
-  printf '%s\n' "$expected" > "$staging/artifact.sha256"
-  hash_file "$candidate" > "$staging/executable.sha256"
-  if [ -e "$cache" ]; then mv "$cache" "$RUN_DIR/tool-before-$tool" || fail '无法保留原损坏工具缓存。'; fi
-  mv "$staging" "$cache" || fail '工具缓存安装失败。'
-  TOOL_RESULT="$cache/$tool"
-  log_message '0;34' "已准备｜$tool $version｜来源 $source_url"
+  (( $+functions[jobsim_install_native_tool] )) || source "$REPO/部署/公共组件/依赖版本/tool-cache-macos.sh" || return $?
+  jobsim_install_native_tool "$tool" "$version" "$filename" "$expected" "$source_url" "$kind" "$single_attempt"
+}
+# 只读检查与宿主调试都能发现此前安装的工具，不为检查创建文件。
+read_cached_native_tool() {
+  local root="${ENV_ROOT:-$HOME/Library/Application Support/JobsIM/Toolchains}"
+  CACHED_TOOL=''
+  [[ -d "$root/Tools/$1" ]] || return 1
+  (( $+functions[jobsim_cached_native_tool] )) || source "$REPO/部署/公共组件/依赖版本/tool-cache-macos.sh" || return $?
+  jobsim_cached_native_tool "$@"
 }
 # 仅按本轮PID、启动时间与命令快照回收下载/检查子树。
 stop_dependency_tree() {
@@ -1032,33 +1141,39 @@ dependency_download_size() {
 }
 # 断点与新收到的字节都在同一文件，按 HTTP 返回的完整长度计算。
 render_dependency_download() {
-  local partial="$1" headers="$2" bytes=0 total='' fraction
+  local partial="$1" headers="$2" bytes=0 total='' fraction display suffix="${3:-}"
   if [[ -f "$partial" ]]; then bytes="$(/usr/bin/stat -f %z "$partial" 2>/dev/null)" || bytes=0; fi
   if [[ -s "$headers" ]]; then total="$(dependency_download_size "$headers")" || total=''; fi
   if [[ "$total" == <-> ]] && (( total > 0 && total <= HOST_ALLOWANCE )); then
     fraction=$(( bytes >= total ? 10000 : bytes * 10000 / total ))
-    printf '\r\033[K下载 %d.%02d%%' "$((fraction / 100))" "$((fraction % 100))" >&2
+    printf -v display '%d.%02d%%' "$((fraction / 100))" "$((fraction % 100))"
+    if (( COLUMNS <= 0 || COLUMNS > 15 )); then display="下载 $display"; fi
+  elif (( COLUMNS > 0 && COLUMNS < 35 )); then
+    display="${bytes} B"
   elif (( bytes > 0 )); then
-    printf '\r\033[K已下载 %d 字节' "$bytes" >&2
+    display="已下载 $bytes 字节"
   else
-    printf '\r\033[K正在连接下载来源…' >&2
+    display="正在连接下载来源…"
   fi
+  printf '\r\033[K%s%s' "$display" "$suffix" >&2
 }
 # 只在交互终端刷新，日志保留结果和原始下载错误。
 run_dependency_command() {
   local output="$1" owner_identity worker result=0 partial='' headers='' started=$SECONDS
-  local DEPENDENCY_PROGRESS_VISIBLE=0
+  local DEPENDENCY_PROGRESS_VISIBLE=0 frame=1
+  local -a turns=('|' '/' '-' '\')
   shift
   if [[ "${1:-}" == --download ]]; then
     partial="$2"; headers="$3"; shift 3
-    if [[ -t 2 && -n "${TERM:-}" && "$TERM" != dumb ]]; then DEPENDENCY_PROGRESS_VISIBLE=1; fi
+    if deploy_stage_timer_available; then DEPENDENCY_PROGRESS_VISIBLE=1; fi
   fi
   owner_identity="$(LC_ALL=C ps -p "$$" -o lstart= -o command= 2>/dev/null)"
   dependency_command_worker "$$" "$owner_identity" "$output" "$@" &
   worker=$!
   while (( DEPENDENCY_PROGRESS_VISIBLE )) && kill -0 "$worker" 2>/dev/null; do
-    render_dependency_download "$partial" "$headers"
-    sleep 1
+    render_dependency_download "$partial" "$headers" " $turns[frame]"
+    frame=$((frame % 4 + 1))
+    sleep 0.2
   done
   wait "$worker" || result=$?
   if (( DEPENDENCY_PROGRESS_VISIBLE )); then
@@ -1113,6 +1228,7 @@ tool_version() {
   case "$tool" in
     go) info="$(GOROOT= GOTOOLCHAIN=local GOTELEMETRY=off "$candidate" version 2>/dev/null)" || return 1; printf '%s\n' "$info" | sed -nE 's/^go version go([0-9]+\.[0-9]+(\.[0-9]+)?)([[:space:]].*)?$/\1/p';;
     fzf) info="$(FZF_DEFAULT_OPTS='' FZF_DEFAULT_OPTS_FILE=/dev/null FZF_DEFAULT_COMMAND='' "$candidate" --version 2>/dev/null)" || return 1; printf '%s\n' "$info" | sed -nE 's/^([0-9]+\.[0-9]+(\.[0-9]+)?)([[:space:]].*)?$/\1/p';;
+    nats-server) info="$("$candidate" --version 2>/dev/null)" || return 1; printf '%s\n' "$info" | sed -nE 's/^nats-server: v([0-9]+\.[0-9]+\.[0-9]+)$/\1/p';;
     cloudflared) info="$("$candidate" --version 2>/dev/null)" || return 1; printf '%s\n' "$info" | sed -nE 's/^cloudflared version ([0-9]+\.[0-9]+(\.[0-9]+)?)([[:space:]].*)?$/\1/p';;
     *) return 1;;
   esac
@@ -1162,7 +1278,11 @@ tool_at_least() {
 }
 # 只有当前功能与实际稳定版本同时达标，候选工具才可复用。
 tool_meets_version() {
-  local tool="$1" candidate="$2" target="$3" version
+  local tool="$1" candidate="$2" target="$3" version digest=''
+  if [[ "$candidate" == "$ENV_ROOT/Tools/$tool/"* ]]; then
+    [[ "${candidate:h:h:h:t}" != "$target" ]] || digest="${(L)RESOLVED_SHA}"
+    jobsim_native_receipt "$tool" "${candidate:h:h}" "$digest" || return 1
+  fi
   tool_healthy "$tool" "$candidate" || return 1
   case "$candidate" in "$PROJECT_ENV_DIR"/Tools/*)
     local cache_root="${candidate%/*}"
@@ -1239,7 +1359,9 @@ resolve_latest_tool() {
     best="$explicit"
   else
     [ "$kind" != unsupported ] || fail "官方${tool} ${target}未提供$PLATFORM_OS/${PLATFORM_ARCH}成品；仅可显式指定匹配的原生新版工具。"
-    for candidate in "$initial" "$(command -v "$tool" 2>/dev/null || true)" "${go_candidates[@]}" "$ENV_ROOT/$directory"/*/"$PLATFORM_LABEL-$PLATFORM_ARCH/$relative" "$PROJECT_ENV_DIR/Tools/$directory"/*/"$PLATFORM_LABEL-$PLATFORM_ARCH/$relative"; do
+    local CACHED_TOOL=''
+    if [[ "$tool" != go ]]; then read_cached_native_tool "$tool" "$target" "$RESOLVED_SHA" || CACHED_TOOL=''; fi
+    for candidate in "$initial" "$CACHED_TOOL" "$(command -v "$tool" 2>/dev/null || true)" "${go_candidates[@]}" "$ENV_ROOT/$directory"/*/"$PLATFORM_LABEL-$PLATFORM_ARCH/$relative" "$PROJECT_ENV_DIR/Tools/$directory"/*/"$PLATFORM_LABEL-$PLATFORM_ARCH/$relative"; do
       tool_meets_version "$tool" "$candidate" "$target" || continue
       version="$(tool_version "$tool" "$candidate")"
       if [ -z "$best" ] || tool_at_least "$version" "$best_version"; then best="$candidate"; best_version="$version"; fi
@@ -1413,18 +1535,17 @@ tool_healthy() {
     *) return 1;;
   esac
 }
-# 选择模式前只读复用健康fzf；缺失时放本次会话，不改旧部署清单。
+# 菜单出现前先找本机可用版本，选定模式后再核对官方稳定版本。
 prepare_fzf() {
-  local candidate="${WB_FZF_BIN:-$(command -v fzf 2>/dev/null || true)}" previous_env="$PROJECT_ENV_DIR" project_id
+  local candidate="${WB_FZF_BIN:-$(command -v fzf 2>/dev/null || true)}" CACHED_TOOL project_id
   if tool_healthy fzf "$candidate"; then FZF_EXECUTABLE="$candidate"; return 0; fi
+  if read_cached_native_tool fzf; then FZF_EXECUTABLE="$CACHED_TOOL"; return 0; fi
   project_id="$(printf '%s' "$PROJECT_DIR" | cksum | awk '{print $1}')"
   for candidate in "$ENV_ROOT/Projects/JobsIM/$project_id"/Tools/Fzf/*/"$PLATFORM_LABEL-$PLATFORM_ARCH"/fzf; do
     if tool_healthy fzf "$candidate"; then FZF_EXECUTABLE="$candidate"; return 0; fi
   done
-  PROJECT_ENV_DIR="$RUN_DIR/bootstrap-environment"
-  install_cached_tool fzf
+  install_cached_tool fzf || return $?
   FZF_EXECUTABLE="$TOOL_RESULT"
-  PROJECT_ENV_DIR="$previous_env"
 }
 # 发现可用Go，显式配置错误时不擅自更换到其它版本。
 prepare_go() {
@@ -1471,7 +1592,9 @@ render_go_module_progress() {
             bytes=$(( bytes + size ))
         done
     done
-    if (( COLUMNS > 0 && COLUMNS < 70 )); then
+    if (( COLUMNS > 0 && COLUMNS < 42 )); then
+        printf '\r\033[K%d/%d · %ds' "$cached" "$#" "$elapsed"
+    elif (( COLUMNS > 0 && COLUMNS < 90 )); then
         printf '\r\033[KZIP %d/%d · %d B · %ds' "$cached" "$#" "$bytes" "$elapsed"
     elif (( bytes > 0 )); then
         printf '\r\033[KGo 依赖下载｜ZIP 缓存 %d/%d｜正在写入 %d 字节｜已用 %d 秒' "$cached" "$#" "$bytes" "$elapsed"
@@ -1482,6 +1605,8 @@ render_go_module_progress() {
 # 串行输出真实构建内容和计时，只有完整行之间才能重绘。
 render_deploy_stage() (
     local started="$1" limit="${2:-}" since="${3:-}" chunk read_result elapsed last=-1 visible=0 line_start=1
+    local frame=1 display='' width=0
+    local -a turns=('|' '/' '-' '\')
     local -a archives=("${@[4,-1]}")
     trap - EXIT ZERR
     trap '(( ! visible )) || printf "\r\033[K"' EXIT
@@ -1489,7 +1614,7 @@ render_deploy_stage() (
     trap 'exit 130' INT
     trap 'exit 143' TERM
     while :; do
-        if sysread -t 1 chunk; then
+        if sysread -t 0.2 chunk; then
             if (( visible )); then
                 printf '\r\033[K'
                 visible=0
@@ -1501,22 +1626,27 @@ render_deploy_stage() (
             (( read_result == 4 )) || break
             (( line_start )) || continue
             elapsed=$((SECONDS-started))
-            (( elapsed != last )) || continue
-            if (( ${#archives} > 0 )); then
-                render_go_module_progress "$since" "$elapsed" "${archives[@]}" || return 1
-            elif [[ -n "$limit" ]]; then
-                if (( COLUMNS > 0 && COLUMNS < 24 )); then
-                    printf '\r\033[K%d/%ds' "$elapsed" "$limit" || return 1
+            # 扫描归档最多每秒一次，等待数据时只轮换行尾。
+            if (( elapsed != last || width != COLUMNS )); then
+                width=$COLUMNS
+                if (( ${#archives} > 0 )); then
+                    display="$(render_go_module_progress "$since" "$elapsed" "${archives[@]}")" || return 1
+                elif [[ -n "$limit" ]]; then
+                    if (( width > 0 && width < 27 )); then
+                        display=$'\r\033[K'"${elapsed}/${limit}s"
+                    else
+                        display=$'\r\033[K'"已等待 $elapsed 秒 / $limit 秒"
+                    fi
+                elif (( width > 0 && width < 27 )); then
+                    display=$'\r\033[K'"${elapsed}s"
                 else
-                    printf '\r\033[K已等待 %d 秒 / %d 秒' "$elapsed" "$limit" || return 1
+                    display=$'\r\033[K'"进行中，已用 $elapsed 秒"
                 fi
-            elif (( COLUMNS > 0 && COLUMNS < 24 )); then
-                printf '\r\033[K%ds' "$elapsed" || return 1
-            else
-                printf '\r\033[K进行中，已用 %d 秒' "$elapsed" || return 1
+                last="$elapsed"
             fi
+            printf '%s %s' "$display" "$turns[frame]" || return 1
             visible=1
-            last="$elapsed"
+            frame=$((frame % 4 + 1))
         fi
     done
     # 补齐末尾未换行的输出，让阶段结果从下一行开始。
@@ -1524,9 +1654,7 @@ render_deploy_stage() (
     return 0
 )
 deploy_stage_timer_available() {
-    [[ -t 0 && -t 1 && -t 2 && -n "${TERM:-}" && "${TERM:-}" != dumb &&
-       -z "${NO_COLOR+x}" && "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] &&
-        zmodload -F zsh/system b:sysread
+    [[ -t 0 && -t 2 ]] && jobsim_display_color && zmodload -F zsh/system b:sysread
 }
 # 交互终端显示实时计时，审计日志只写起止并保留构建原退出码。
 run_deploy_stage() {
@@ -1724,6 +1852,10 @@ select_native_node() {
         candidates=("$(command -v node || true)"
             "$toolchains"/node-*/bin/node(N)
             /opt/homebrew/opt/node/bin/node /usr/local/opt/node/bin/node)
+        local CACHED_TOOL
+        if read_cached_native_tool node "${target:-0.0.0}" "${RESOLVED_SHA:-}"; then
+            candidates=("$CACHED_TOOL" "${candidates[@]}")
+        fi
     fi
     for candidate in "${candidates[@]}"; do
         [[ -n "$candidate" ]] || continue
@@ -1742,14 +1874,24 @@ select_native_node() {
 }
 # 在相同支持主版本内核对数据库目标，绝不在部署中跨major升级既有集群。
 verify_native_tool_targets() {
-    local tool candidate current target latest row kind cache archive extraction selected label major
+    local tool candidate current target latest row kind label major CACHED_TOOL
     major="$(jobsim_pg_required_major)" || return $?
     for tool in node nats-server postgres; do
         resolve_latest_asset "$tool"
         latest="$RESOLVED_VERSION"; target="$latest"; row="$RESOLVED_ROW"; kind="$RESOLVED_KIND"
         case "$tool" in
             node) select_native_node "$target"; candidate="$NODE_NATIVE_PATH"; current="$NODE_NATIVE_VERSION" ;;
-            nats-server) candidate="$NATS_BIN"; current="$("$candidate" --version 2>/dev/null | sed -nE 's/.*v([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')" || current=0.0.0 ;;
+            nats-server)
+                candidate="$NATS_BIN"
+                if [[ -z "${JOBS_IM_NATS_BIN:-}" ]]; then
+                    if read_cached_native_tool nats-server "$target" "${RESOLVED_SHA:-}"; then
+                        candidate="$CACHED_TOOL"
+                    elif [[ "$candidate" == "${ENV_ROOT:-$HOME/Library/Application Support/JobsIM/Toolchains}/Tools/nats-server/"* ]]; then
+                        candidate=''
+                    fi
+                fi
+                current="$(tool_version nats-server "$candidate")" || current=''
+                current="${current:-0.0.0}" ;;
             postgres) candidate="$PG_BIN/pg_ctl"; current="$(jobsim_pg_tool_version "$PG_BIN")"; target="$(print -r -- "$row" | cut -f4)" ;;
         esac
         label="$tool"
@@ -1766,35 +1908,13 @@ verify_native_tool_targets() {
         fi
         print "工具核验：$label；实际=$current；官方目标=$target；时间=$(date -u +%Y-%m-%dT%H:%M:%SZ)；位置=$candidate"
         if tool_at_least "$current" "$target"; then
-            if [[ "$tool" == node ]]; then export PATH="${candidate:h}:$PATH"; fi
+            if [[ "$tool" == node ]]; then export PATH="${candidate:h}:$PATH"; elif [[ "$tool" == nats-server ]]; then NATS_BIN="$candidate"; fi
             continue
         fi
         [[ "$tool" != postgres && "$kind" != unsupported ]] || fail "当前 ${label} 未达官方目标；缺可验证本平台原生包时须由操作者提供健康候选，不改既有数据库。"
         case "$tool" in node) [[ -z "${JOBS_IM_NODE:-}" ]] || fail '显式 Node 或配套 npm 不可用，或 Node 版本未达标。';; nats-server) [[ -z "${JOBS_IM_NATS_BIN:-}" ]] || fail '显式NATS过旧，保留原文件。';; esac
-        cache="$PROJECT_ENV_DIR/Tools/$tool/$target/$PLATFORM_OS-$PLATFORM_ARCH"
-        [[ ! -e "$cache" && ! -L "$cache" ]] || fail '目标工具缓存已存在但未通过健康验证，保留不覆盖。'
-        mkdir -p "${cache:h}"
-        extraction="$(mktemp -d "$RUN_DIR/native-tool.XXXXXX")"
-        archive="$extraction/archive"
-        download_verified "$RESOLVED_URL" "$archive" "$RESOLVED_SHA" || return $?
-        mkdir "$extraction/unpacked"
-        local expanded_bytes
-        if [[ "$kind" == tar.xz ]]; then
-            expanded_bytes="$(/usr/bin/tar -xOf "$archive" | wc -c | tr -d ' ')" || return $?
-        else
-            expanded_bytes="$(/usr/bin/gzip -dc "$archive" | wc -c | tr -d ' ')" || return $?
-        fi
-        require_host_space "$expanded_bytes" "$extraction/unpacked" || return $?
-        /usr/bin/tar -xf "$archive" -C "$extraction/unpacked" || return $?
-        local -a tools
-        if [[ "$tool" == node ]]; then tools=("$extraction/unpacked"/node-*/bin/node(N)); else tools=("$extraction/unpacked"/nats-server-*/nats-server(N)); fi
-        (( ${#tools} == 1 )) || fail '原生归档没有唯一匹配的工具。'
-        selected="${tools[1]}"
-        if [[ "$tool" == node ]]; then native_node_version "$selected" || fail '新 Node 或配套 npm 不可运行。'
-        else "$selected" --version || fail '新工具不可运行，不采用其他架构。'; fi
-        mv -- "$extraction/unpacked" "$cache"
-        selected="$cache/${selected#$extraction/unpacked/}"
-        if [[ "$tool" == node ]]; then export PATH="${selected:h}:$PATH"; else NATS_BIN="$selected"; fi
+        install_cached_tool "$tool" "$row" || fail "无法准备 $label $target，请检查工具缓存权限、安装包和平台架构。"
+        if [[ "$tool" == node ]]; then export PATH="${TOOL_RESULT:h}:$PATH"; else NATS_BIN="$TOOL_RESULT"; fi
     done
 }
 # 只有选择模式后才查询官方稳定目标；业务锁文件以只读副本检查。
@@ -1803,6 +1923,7 @@ prepare_im_tools() {
     prepare_dependency_resolver
     prepare_latest_tools
     GO_TOOL="$GO_EXECUTABLE"
+    jobs_go_source "$GO_TOOL" || return $?
     PREPARING_TOOLS=1
     JOBS_IM_GO="$GO_TOOL"
     find_tools || return $?
@@ -2083,7 +2204,11 @@ prepare_im_quick_tool() {
     else
         candidate="${CLOUDFLARED_EXECUTABLE:-$(command -v cloudflared 2>/dev/null || true)}"
     fi
-    tool_healthy cloudflared "$candidate" || return 2
+    if ! tool_healthy cloudflared "$candidate"; then
+        local CACHED_TOOL
+        [[ -z "${WB_CLOUDFLARED_BIN:-}" ]] && read_cached_native_tool cloudflared || return 2
+        candidate="$CACHED_TOOL"
+    fi
     CLOUDFLARED_EXECUTABLE="$candidate"
     log_message '0' "cloudflared 官方稳定版更新未完成；复用通过回源能力检查的 $(tool_version cloudflared "$candidate")，详见本轮工具日志。"
 }
@@ -2394,17 +2519,62 @@ prepare_im_production_admin() {
         log_message '1;33' '首次创建需要邮箱验证。请配置 JOBS_IM_CONTACT_BINDING_DELIVERY_FILE 中的邮件投递后重启服务。'
     fi
 }
-# Use the existing native CLI with this verified origin and instance CA.
-open_im_cli() {
-    local source="$REPO/代码/项目代码/项目代码/CLI" client="$RUN_DIR/jobsim-cli"
-    local origin="${PUBLIC_URL:-$JOBS_IM_PUBLIC_URL}"
-    local -a args=(--server "$origin")
-    if [[ ! -x "$client" ]]; then
-        GOTOOLCHAIN=local GOWORK=off run_deploy_stage '编译 JobsIM CLI' "$source" \
-            "$GO_TOOL" build -buildvcs=false -mod=readonly -o "$client" ./cmd/jobsim || return $?
+# 独立终端只接收本轮终端标识、构建路径和公开连接参数，不继承部署控制器的清理钩子。
+run_im_cli_window() {
+    local owner="$1" parent_tty="$2" source="$3" go="$4" launcher="$5" LOG_FILE=/dev/null
+    local client="${launcher:h:h}/jobsim-cli" staged="${launcher:h}/jobsim-cli"
+    shift 5
+    if [[ ! -t 0 || ! -t 1 || ! -t 2 || "$TTY" == "$parent_tty" ]]; then
+        print -u2 '请在另一个终端窗口运行 JobsIM CLI。'
+        return 1
     fi
+    /bin/rm -- "$launcher" || return $?
+    {
+        if ! kill -0 "$owner" 2>/dev/null; then
+            print -u2 '原部署窗口已退出，请从当前运行菜单重新打开 CLI。'
+            return 1
+        fi
+        if [[ ! -x "$client" ]]; then
+            # 连续开窗时每个构建独占临时文件，完成后再发布到本轮缓存。
+            GOTOOLCHAIN=local GOWORK=off run_deploy_stage '编译 JobsIM CLI' "$source" \
+                "$go" build -buildvcs=false -mod=readonly -o "$staged" ./cmd/jobsim || return $?
+            /bin/mv -f -- "$staged" "$client" || return $?
+        fi
+    } always {
+        /bin/rm -f -- "$staged"
+        /bin/rmdir -- "${launcher:h}"
+    }
+    exec "$client" "$@" interactive
+}
+# 终端应用异步打开一次性入口，原窗口继续管理服务和显示部署结果。
+open_im_cli() {
+    local directory launcher source="$REPO/代码/项目代码/项目代码/CLI"
+    local -a args=(--server "${PUBLIC_URL:-$JOBS_IM_PUBLIC_URL}")
     if [[ "$DEPLOY_MODE" == local && -z "$PUBLIC_URL" ]]; then args+=(--ca "$STATE/TLS/ca.crt"); fi
-    "$client" "${args[@]}" login
+    if [[ -n "${FZF_EXECUTABLE:-}" && -f "$FZF_EXECUTABLE" && -x "$FZF_EXECUTABLE" ]]; then
+        args+=(--fzf "${FZF_EXECUTABLE:a}")
+    fi
+    directory="$(mktemp -d "$RUN_DIR/CLI.XXXXXX" 2>/dev/null)" || {
+        print -u2 '无法创建 CLI 启动目录，请检查本轮目录的权限和可用空间。'
+        return 1
+    }
+    launcher="$directory/JobsIM.command"
+    if ! {
+        print -rl -- '#!/bin/zsh -f' 'umask 077' &&
+        functions jobsim_display_color jobsim_display_text log_message deploy_stage_timer_available \
+            render_deploy_stage run_deploy_stage run_im_cli_window &&
+        printf '%q ' run_im_cli_window "$$" "$TTY" "$source" "$GO_TOOL" "$launcher" "${args[@]}" &&
+        print
+    } 2>/dev/null > "$launcher" || ! /bin/chmod 700 "$launcher" 2>/dev/null; then
+        /bin/rm -f -- "$launcher" 2>/dev/null || true
+        /bin/rmdir -- "$directory" 2>/dev/null || true
+        print -u2 '无法写入 CLI 启动文件，请检查本轮目录的权限和可用空间。'
+        return 1
+    fi
+    if ! open -b com.apple.Terminal "$launcher" >/dev/null 2>&1; then
+        printf '无法打开系统终端，请另开窗口执行 %q\n' "$launcher" >&2
+        return 1
+    fi
 }
 # Send only public connection artifacts to one explicitly connected target.
 send_im_android_or_harmony() {
@@ -2701,7 +2871,6 @@ confirm_action() {
     print "HTTPS=${HTTPS_PORT}；业务 PostgreSQL=${MAIN_PORT}；独立 journal PostgreSQL=${JOURNAL_PORT}；内部角色=${ROLE_PORT}～$ROLE_LAST"
     print '只操作此收据匹配实例；不改系统CA或全局工具。反部署清理还需独立选择和最终回车确认；stop/backup保留数据。'
     print "自托管NATS=127.0.0.1:$NATS_PORT；磁盘上限=$NATS_MAX_FILE；内存上限=$NATS_MAX_MEMORY。"
-    [[ "$ACTION" != run ]] || terminal_notice
     if (( YES == 0 )); then
         [[ -t 0 ]] || { print -u2 '非交互执行须显式传--yes；check/plan不需确认。'; return 2; }
         local answer
@@ -3661,6 +3830,8 @@ run_instance() {
     if [[ "$ACTION" == run ]]; then DEPLOYMENT_RESULT_DEFER=1; fi
     if [[ "$DEPLOY_MODE" == local ]]; then JOBS_IM_PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"; fi
     require_host_space 0 "$STATE" || return $?
+    prepare_session_context || return $?
+    terminal_notice
     prepare_im_tools || return $?
     prepare_state; apply_owner_relocation
     if [[ "$RESET_COMPLETED" != 1 && -f "$STATE/Application/instance.json" ]]; then backup_instance; stop_clusters; fi
@@ -3689,7 +3860,6 @@ run_instance() {
     fi
     print_im_deployment_summary
     handoff_lan_files_to_iphone || log_message '0' 'iPhone 自动交付未完成，请通过上方文件路径传输两份公开材料。'
-    terminal_notice
     start_session_guardian
     release_lock
     stop_startup_guardian

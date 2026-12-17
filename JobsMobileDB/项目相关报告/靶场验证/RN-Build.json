@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-15",
+  "environment": "local MacOS arm64, Xcode 27.2",
+  "githubRun": null,
+  "version": "0.1.0-dev",
+  "engine": "3.53.0",
+  "sourceSHA256": "8a74f2d7c233c02aa69b10b398765db69879cba35bc7cf7151f6c0586e9bbbb9",
+  "prebuild": [
+    "apple",
+    "android"
+  ],
+  "npmCi": true,
+  "typecheck": true,
+  "bundleAndroid": true,
+  "catalog": {
+    "withSwiftCheckout": 3,
+    "withoutSwiftCheckout": 2,
+    "skippedWithoutSwiftCheckout": 1
+  },
+  "iosSimulatorRelease": {
+    "CFBundleIdentifier": "com.jobs.JobsRNBaseConfigDemo",
+    "CFBundleExecutable": "JobsRNDemo",
+    "DTSDKName": "iphonesimulator27.2",
+    "DTPlatformName": "iphonesimulator",
+    "arch": "arm64",
+    "executableSHA256": "deaa93fdc26b4def7914167fb33135cbef14b86ae9d51c973576969e32fe4f8c"
+  },
+  "androidDebugJdk21": {
+    "file": "app-debug.apk",
+    "size": 68925445,
+    "sha256": "7c925c7cc38a6b99db77c71fb4fdce5e689de7d56ae5088c73c4a67dd85c5615",
+    "entries": [
+      "lib/arm64-v8a/libreactnative.so",
+      "lib/arm64-v8a/libjmdb_demo.so"
+    ]
+  }
+}

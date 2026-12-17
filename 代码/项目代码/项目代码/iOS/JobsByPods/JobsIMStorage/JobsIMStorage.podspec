@@ -11,4 +11,9 @@ Pod::Spec.new do |s|
   s.source_files = 'Core/**/*.swift'
   s.dependency 'JobsIMCore'
   s.dependency 'GRDB.swift'
+
+  s.test_spec 'Stability' do |test_spec|
+    test_spec.source_files = 'Tests/**/*Tests.swift'
+    test_spec.frameworks = 'XCTest'
+  end
 end

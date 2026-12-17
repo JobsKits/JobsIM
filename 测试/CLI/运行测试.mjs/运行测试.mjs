@@ -28,7 +28,12 @@ const result = spawnSync(process.env.GO_BINARY ?? 'go', [
 const output = (result.stdout ?? '') + (result.stderr ?? '');
 process.stdout.write(output);
 const sources = [
-  ...fs.readdirSync(path.join(root, '代码/项目代码/项目代码/CLI/cmd/jobsim')).filter(name => name.endsWith('.go')).map(name => '代码/项目代码/项目代码/CLI/cmd/jobsim/' + name),
+  ...['cmd/jobsim', 'cmd/jobsim-reset', 'internal/localprofile', 'internal/localreset'].flatMap(directory => {
+    const folder = '代码/项目代码/项目代码/CLI/' + directory;
+    return fs.readdirSync(path.join(root, folder)).filter(name => name.endsWith('.go')).map(name => folder + '/' + name);
+  }),
+  '代码/项目代码/项目代码/CLI/cmd/jobsim/call_devices.html',
+  '代码/项目代码/项目代码/CLI/cmd/jobsim/call_devices.js',
   '代码/项目代码/项目代码/CLI/go.mod', '代码/项目代码/项目代码/CLI/go.sum',
   ...tests.map(name => '测试/CLI/' + name)
 ].sort();
@@ -47,6 +52,7 @@ fs.writeFileSync(path.join(report, 'SQLite结果.json'), JSON.stringify({
   skippedGroups: [...output.matchAll(/--- SKIP: ([^/\s]+) \(/g)].length,
   sourceFiles,
   checks: [
+    'call device gate, local one-time ticket, host and origin checks, direct conversation and media mode scope',
     'durable commit before HTTP; original ID/payload after unknown results',
     'real SQLite reopen, namespace/restore isolation, WAL/FULL',
     'message/cursor atomicity and large string version monotonicity',

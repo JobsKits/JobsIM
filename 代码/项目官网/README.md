@@ -1,5 +1,7 @@
 # <span id="前言">JobsIM 项目官网</span>
 
+![Platform Web](https://img.shields.io/badge/platform-Web-2563eb) ![Type Website](https://img.shields.io/badge/type-Website-475569)
+
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 [toc]
@@ -26,7 +28,7 @@ WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)
 
 `/website/#architecture` 展示模块拓扑、消息发送与恢复、转发引用生命周期。「查看图示」与下拉框靠左，「查看 README 原图」与上一节的「查看部署 README」右对齐，窄屏换行后仍靠右。图源来自根 README 的[模块与核心流程](../../README.md#flows)。两处图表接近可视范围或通过锚点打开时按需加载本地渲染器。图表容器在首次加载和绘制期间显示加载状态，失败时可直接重试或打开 README 原图。浅色和深色主题均使用绿色矩形表示步骤、琥珀色菱形表示判断、蓝色圆柱表示存储，连线标签直接显示在画布上。部署流程默认从开头以便于阅读的比例展示，架构图默认展示全图。图表操作说明供辅助技术朗读。鼠标滚轮、中键上下拖动、双指捏合或聚焦后按 `+`、`-` 均可缩放，按 `0` 恢复初始视图。放大后在图内拖动查看细节。两处图表独立保存当前页面上的缩放状态，换图后复位。[共用视图](./diagram-viewport.js)
 
-右下角默认是「☎️」圆形按钮。悬停时电话图标向左滑，右侧露出当前语言的「联系我们」。移开鼠标收起，键盘聚焦也可展开，触屏可直接点圆形按钮。点击图标或展开文字均打开同一个 JobsIMKits 单聊面板，面板标题前显示 JobsIM Logo。访客可发文字或文件，在同一浏览器查看回复并下载附件。单条消息最多 9 个文件。访客附件从首块上传时计入当前来源，同一来源累计最多 1 GB。点击面板外、将焦点移出面板或按 Esc 可收起，重新打开恢复当前网页的未发送草稿。刷新清空草稿，已发送历史由服务端根据浏览器 Cookie 恢复。后台在「官网咨询」独立收件，由已认证管理员回复并处理附件。双方连续 7 天没有发送消息，系统清理会话、记录和文件。浏览器 Cookie 只对本实例的咨询接口生效。未连接 HTTPS 实例时显示暂不可用。[官网咨询要求](../../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits) · [服务接口](../项目代码/后端/Go/接口契约/README.md#website-contact-implementation)
+右下角默认显示 [JobsIMKits 蓝底白色耳麦](../../JobsIMKits/README.md#web)。悬停时耳麦图标向左滑，右侧露出当前语言的「联系我们」。移开鼠标收起，键盘聚焦也可展开，触屏可直接点圆形按钮。点击图标或展开文字均打开同一个 JobsIMKits 单聊面板，面板标题前显示 JobsIM Logo。访客可发文字或文件，在同一浏览器查看回复并下载附件。单条消息最多 9 个文件。访客附件从首块上传时计入当前来源，同一来源累计最多 1 GB。点击面板外、将焦点移出面板或按 Esc 可收起，重新打开恢复当前网页的未发送草稿。刷新清空草稿，已发送历史由服务端根据浏览器 Cookie 恢复。后台在「官网咨询」独立收件，由已认证管理员回复并处理附件。双方连续 7 天没有发送消息，系统清理会话、记录和文件。浏览器 Cookie 只对本实例的咨询接口生效。未连接 HTTPS 实例时显示暂不可用。[官网咨询要求](../../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits) · [服务接口](../项目代码/后端/Go/接口契约/README.md#website-contact-implementation)
 
 `/website/#jobsim-kits` 介绍可嵌入其他软件的单聊、聊天室和宿主语言选择。宿主应用管理授权与导航，独立 JobsIM 服务处理消息、附件和同步。标题链接到 GitHub 的接入说明。iOS 本地 Pod、Android Library、HarmonyOS 组件及 Web／Flutter 的接入步骤见 [JobsIMKits](../../JobsIMKits/README.md#native)。
 
@@ -53,6 +55,7 @@ npm run build
 | iOS | 系统 [**SQLite**](https://www.sqlite.org/) 3，具体版本随系统变化 | [GRDB.swift 7.11.1](../项目代码/项目代码/iOS/Podfile.lock) 负责访问和[迁移](../项目代码/项目代码/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift) |
 | Android | 内嵌 [SQLite 3.50.1](https://www.sqlite.org/releaselog/3_50_1.html) | [Room 2.8.5、AndroidX sqlite-bundled 2.7.1](../项目代码/项目代码/Android/app/build.gradle.kts)，[库结构版本 9](../项目代码/项目代码/Android/app/src/main/java/com/jobs/im/Store.kt) |
 | HarmonyOS | 系统 [**RDB**](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V3/database-relational-overview-0000001333640877-V3/) 使用 SQLite，具体版本随系统变化 | [本地库入口](../项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/Store.ets)，[最低兼容 API 12、目标 API 24](../项目代码/项目代码/HarmonyOS/build-profile.json5) |
+| JobsMobileDB 0.1.0-dev · 隔离验证 | 随包 [**SQLite**](https://www.sqlite.org/) 3.53.0 | [各端独立样例](../../JobsMobileDB/项目相关报告/独立示例/README.md)，不作为默认会话库 |
 | 命令行 | 内嵌 SQLite 3.54.1 | [modernc.org/sqlite v1.62.0](../项目代码/项目代码/CLI/go.mod)，[库结构版本 4](../项目代码/项目代码/CLI/cmd/jobsim/store.go) |
 | 服务端 | 新部署使用 [**PostgreSQL**](https://www.postgresql.org/) 19.x，已有 18.x 实例可沿用原版本 | [业务库和恢复日志库分别存放，主版本一致](../../部署/公共组件/依赖版本/postgres.sh) |
 

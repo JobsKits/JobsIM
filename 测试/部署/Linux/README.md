@@ -1,6 +1,6 @@
 # <span id="前言">Linux 原生入口隔离验证</span>
 
-![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../../代码/项目代码/项目代码/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -24,6 +24,8 @@ node './验证入口.mjs/验证入口.mjs'
 ```
 
 构建计时核对原地秒数刷新、构建输出、Ctrl+C 清理及重定向纯文本日志。伪终端验证用例复用 Python 3 与 Bash 4 或更新版本。
+
+[归零用例](./验证入口.mjs/README.md)用隔离的 `XDG_CONFIG_HOME` 和 [**Go**](https://go.dev/) 替身核对 CLI [**SQLite**](https://sqlite.org/) 预检、清理和失败重试顺序。目标发行版上的真实数据库清理需另验。
 
 备份失败用真实上层 `if dispatch_action`／`if undeploy_instance` 条件调用，注入停服、PG准备、broker清单、dump／list、tar、CMS加密／解密和解密dump复验失败，断言不继续宣称备份或删除。八域dump使用明确替身，CMS由已有OpenSSL3真实完成；不把合成dump当真实PG有效导出。中断重试夹具显式执行真实退出清理的锁释放。
 

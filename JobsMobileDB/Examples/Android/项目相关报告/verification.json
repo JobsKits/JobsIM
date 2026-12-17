@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-15",
+  "version": "0.1.0-dev",
+  "platform": "Android",
+  "scope": "local",
+  "githubRun": null,
+  "device": {
+    "emulator": "Jobs_Pixel_API_36",
+    "android": "16",
+    "abi": "arm64-v8a",
+    "locale": "en"
+  },
+  "ui": {
+    "passed": true,
+    "observations": "ui.json",
+    "screenshot": "confirmed.png"
+  },
+  "jdk": "25.0.3",
+  "gradle": "9.8.2",
+  "androidGradlePlugin": "9.5.3",
+  "sdk": "37.2",
+  "commands": [
+    "./gradlew --max-workers=2 :jobsmobiledb:assembleRelease :jobsmobiledb:lintDebug :app:assembleDebug :app:lintDebug"
+  ],
+  "build": {
+    "status": "debug",
+    "sha256": "fec1d31f142524f990d3a15f87f30af790d335736185dfe54652b7bdbe998c63",
+    "archive": "OK",
+    "packagedLibraries": [
+      "arm64-v8a",
+      "armeabi-v7a",
+      "x86_64"
+    ],
+    "zipalign16KiB": true
+  },
+  "aar": "31946d8867c4e38b27e2ee402046de0c3122472e1c249bd093e44faf8d0480a2",
+  "lint": {
+    "errors": 0,
+    "warnings": 4
+  },
+  "isolatedBuild": {
+    "jdk": "21.0.13.1",
+    "command": "bash ./gradlew --offline --no-daemon --max-workers=2 :app:assembleDebug",
+    "status": "debug",
+    "sha256": "e959c3e3fb74fbd897fd086be53156e255b5901d6e2a708b86ea395312d168ca",
+    "archive": "OK"
+  }
+}

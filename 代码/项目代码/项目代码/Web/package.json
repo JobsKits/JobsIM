@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "node Scripts/FrontendBuildReceipt.mjs && tsc --noEmit && vite build",
+    "build:mobile-db": "npm run build -- --mode mobile-db --outDir Build/MobileDB",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
+    "@jobs/mobile-db": "file:../../../../JobsMobileDB/Packages/Web",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "lucide-react": "1.73.0"

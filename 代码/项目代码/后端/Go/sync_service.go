@@ -540,6 +540,22 @@ func (a *App) syncProject(ctx context.Context, u User, ref syncRef) (syncProject
 	return projection, e
 }
 
+// Only a committed reset can retire a prefix. A gap in the remaining outbox
+// must still abort the entire page, including the checkpoint update.
+func syncImportStart(after, reset, watermark string) (string, error) {
+	if reset == "" {
+		reset = "0"
+	}
+	previous, e1 := strconv.ParseInt(after, 10, 64)
+	floor, e2 := strconv.ParseInt(reset, 10, 64)
+	end, e3 := strconv.ParseInt(watermark, 10, 64)
+	if e1 != nil || e2 != nil || e3 != nil || previous < 0 || floor < 0 || floor > end || previous > end ||
+		str(previous) != after || str(floor) != reset || str(end) != watermark {
+		return "", fail(503, "SYNC_OWNER_INCOMPLETE", "Invalid owner checkpoint or reset boundary")
+	}
+	return str(max(previous, floor)), nil
+}
+
 func (a *App) syncImportOwners(ctx context.Context, u User) error {
 	for _, owner := range syncSchemaOwners("2") {
 		if _, e := a.DB.Exec(ctx, `INSERT INTO sync.owner_import(owner) VALUES($1) ON CONFLICT DO NOTHING`, owner); e != nil {
@@ -560,6 +576,7 @@ func (a *App) syncImportOwners(ctx context.Context, u User) error {
 				Items     []syncWireEvent `json:"items"`
 				Watermark string          `json:"watermark"`
 				Epoch     string          `json:"restoreEpoch"`
+				Reset     string          `json:"resetRevision"`
 			}
 			e = a.rpc(ctx, syncOwnerRole(owner), "/internal/sync/events", syncOwnerRequest{UserID: u.ID, After: after}, &page)
 			if e != nil {
@@ -570,7 +587,11 @@ func (a *App) syncImportOwners(ctx context.Context, u User) error {
 				tx.Rollback(ctx)
 				return fail(409, "RESTORE_EPOCH_CHANGED", "Owner restore epochs do not agree")
 			}
-			next := after
+			next, e := syncImportStart(after, page.Reset, page.Watermark)
+			if e != nil {
+				tx.Rollback(ctx)
+				return e
+			}
 			var liveOrigins []string
 			for _, event := range page.Items {
 				if event.Owner != owner || event.ScopeID != a.Config.DeploymentID {

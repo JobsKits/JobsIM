@@ -38,13 +38,15 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">数据库数据归零专项</span><!-- jobs-toc:heading-end -->
 
-[隔离归零测试](./数据库数据归零.py)仅操作随机端口和独立临时目录。准备可用的 `fzf`，传入当前 Go 源码构建的 `jobsimd` 与 PostgreSQL 19 或兼容回归所需的 18.x、NATS 和 OpenSSL 工具。
+[隔离归零测试](./数据库数据归零.py)仅操作随机端口和独立临时目录。准备可用的 [**fzf**](https://formulae.brew.sh/formula/fzf)，传入当前 [**Go**](https://go.dev/) 源码构建的 `jobsimd` 与 [**PostgreSQL**](https://www.postgresql.org/) 19 或兼容回归所需的 18.x、[**NATS**](https://nats.io/) 和 [**OpenSSL**](https://www.openssl.org/) 工具。
 
 ```sh
-python3 数据库数据归零.py --pg-bin "/path/to/pg/bin" --jobsimd "/path/to/jobsimd" --nats-server "/path/to/nats-server" --openssl "/path/to/openssl"
+python3 数据库数据归零.py --pg-bin "/path/to/pg/bin" --jobsimd "/path/to/jobsimd" --nats-server "/path/to/nats-server" --openssl "/path/to/openssl" --go "/path/to/go"
 ```
 
-通过伪终端按回车选择默认的备份方式，再按 ↓ 和回车选择自定义目录。加上 `--without-backup` 可改测「不备份直接归零」和大写 `YES` 确认。两种方式均覆盖实际九角色迁移、注册、带外键的会话及消息记录。使用原部署身份重启双 PostgreSQL 和 JetStream，验证旧账号、消息及同步引用未恢复，原用户名可再次注册。另核对删除地板、同步时钟、独立恢复日志和本地附件保留。两套原生反部署实现使用隔离文件夹验证跳过归零后撤回已登记运行资源、保护数据库和业务文件，以及归零备份失败时停止。
+传入 `--go` 并备好本机 [**Go**](https://go.dev/) 模块缓存，可同时验证[归零流程](../../../部署/README.md#database-reset)对 CLI [**SQLite**](https://sqlite.org/) 的处理。测试在隔离目录中为两个实例写入同名账号的旧版待核对登录记录，先取消并逐字节核对两份认证库，再验证账号锁被占用时预检会阻止清理。释放锁后重试，只删除目标实例的认证库。省略 `--go` 时不执行这项检查。
+
+通过伪终端按回车选择默认的备份方式，再按 ↓ 和回车选择自定义目录。加上 `--without-backup` 可改测「不备份直接归零」和大写 `YES` 确认。两种方式均覆盖实际九角色迁移、注册、带外键的会话及消息记录。使用原部署身份重启双 [**PostgreSQL**](https://www.postgresql.org/) 和 JetStream，验证旧账号、消息及同步引用未恢复，原用户名可再次注册。另核对删除地板、同步时钟、独立恢复日志和本地附件保留。两套原生反部署实现使用隔离文件夹验证跳过归零后撤回已登记运行资源、保护数据库和业务文件，以及归零备份失败时停止。
 
 2026-12-08 使用从官方源码编译的 PostgreSQL 19.0，通过上述真实双集群、Go 九角色迁移、TLS 和 JetStream 启停回归。已验证自定义目录的加密备份及大写 `YES` 直接归零两条路径，核对独立日志与恢复代际保留、旧账号无法登录和同名重新注册。
 

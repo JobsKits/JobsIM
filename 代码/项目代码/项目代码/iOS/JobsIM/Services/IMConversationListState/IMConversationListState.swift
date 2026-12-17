@@ -37,7 +37,8 @@ enum IMConversationListState {
 
     static func acceptedMessages(
         _ conversation: String,
-        in namespace: IMNamespace
+        in namespace: IMNamespace,
+        groupMembership: IMJSON? = nil
     ) -> [IMJSON] {
         let session = IMSession.shared
         guard session.namespace == namespace else {
@@ -45,13 +46,72 @@ enum IMConversationListState {
         }
         let cutoff = IMChatHistoryCutoff.load(conversation,
                                               namespace: namespace)
-        return session.cachedMessages(conversation).filter { message in
+        return session.cachedMessages(conversation,
+                                      groupMembership: groupMembership).filter { message in
             let status = message["status"].text
             return (status.isEmpty || status == "accepted" || status == "demo")
                 && message["deleted"] != .bool(true) && message["contentUnavailable"] != .bool(true)
                 && cutoff.map { IMChatHistoryCutoff.includes(message,
                                                              after: $0) } != false
         }
+    }
+
+    // 群目录只提供成员资格和群资料。预览即时读取，不把聊天正文写回目录缓存。
+    static func groupDirectoryRow(_ group: IMJSON) -> IMJSON {
+        let session = IMSession.shared
+        let id = group["id"].text
+        let namespace = session.namespace
+        var row = group.setting("lastMessage",
+                                .string(""))
+            .setting("lastMessageType",
+                     .null)
+            .setting("lastMessageContactCard",
+                     .null)
+            .setting("groupPreviewTime",
+                     .string(""))
+        if let title = group.groupDisplayTitle {
+            row = row.setting("title",
+                              .string(title))
+        }
+        let view = session.personalStatesEnabled
+            ? session.personalValue("conversation_view",
+                                    conversation: id)
+            : states(in: namespace)[id]?["fallbackView"]
+        guard group["kind"].text == "group", group["state"].text != "dissolved",
+              view?["hidden"] != .bool(true) else {
+            return row
+        }
+        let visible = acceptedMessages(id,
+                                       in: namespace,
+                                       groupMembership: group["membershipGeneration"])
+        guard let last = visible.max(by: { first, second in
+            if let a = UInt64(first["creationEpoch"].text), let b = UInt64(second["creationEpoch"].text),
+               let x = UInt64(first["creationSequence"].text), let y = UInt64(second["creationSequence"].text) {
+                return (a, x) < (b, y)
+            }
+            return first["createdAt"].text < second["createdAt"].text
+        }) else {
+            return row
+        }
+        let kind = last["type"].text
+        let text: String
+        switch kind {
+        case "image", "video", "audio", "file":
+            text = "[" + IMStrings.text(kind) + "]"
+        case "forward":
+            text = IMStrings.text("forwardChatHistory")
+        default:
+            text = last["contactCard"] == .bool(true)
+                ? "[" + IMStrings.text("contactCardPreview") + "]"
+                : last["text"].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !text.isEmpty else {
+            return row
+        }
+        return row.setting("lastMessage",
+                           .string(text))
+            .setting("groupPreviewTime",
+                     .string(last["createdAt"].text))
     }
 
     struct TabRoom {

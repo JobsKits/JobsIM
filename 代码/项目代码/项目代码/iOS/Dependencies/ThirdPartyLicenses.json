@@ -10,8 +10,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "业务直接使用",
-    "licenseSource": "Pods/Local Podspecs/Alamofire.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/Alamofire/LICENSE"
   },
   {
     "name": "BMPlayer",
@@ -24,8 +23,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/BMPlayer.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/BMPlayer/LICENSE"
   },
   {
     "name": "CocoaLumberjack",
@@ -38,8 +36,7 @@
     "originalLicenseDeclaration": "BSD",
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/CocoaLumberjack.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/CocoaLumberjack/LICENSE"
   },
   {
     "name": "ESPullToRefresh",
@@ -55,8 +52,7 @@
     },
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/ESPullToRefresh.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/ESPullToRefresh/LICENSE"
   },
   {
     "name": "FSPopoverView",
@@ -66,7 +62,10 @@
       "tag": "3.1.6"
     },
     "license": "MIT",
-    "originalLicenseDeclaration": "MIT",
+    "originalLicenseDeclaration": {
+      "type": "MIT",
+      "file": "LICENSE"
+    },
     "declaredDirectlyInPodfile": true,
     "currentUse": "登录用户名输入框的历史账户下拉列表",
     "licenseSource": "Pods/FSPopoverView/LICENSE",
@@ -83,8 +82,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "业务直接使用",
-    "licenseSource": "Pods/Local Podspecs/GKNavigationBarSwift.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/GKNavigationBarSwift/LICENSE"
   },
   {
     "name": "GRDB.swift",
@@ -100,8 +98,7 @@
     },
     "declaredDirectlyInPodfile": true,
     "currentUse": "业务直接使用",
-    "licenseSource": "Pods/Local Podspecs/GRDB.swift.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/GRDB.swift/LICENSE"
   },
   {
     "name": "JXSegmentedView",
@@ -131,8 +128,7 @@
     },
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/Kingfisher.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/Kingfisher/LICENSE"
   },
   {
     "name": "Moya",
@@ -148,8 +144,23 @@
     },
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/Moya.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/Moya/License.md"
+  },
+  {
+    "name": "NSObject+Rx",
+    "version": "5.2.2",
+    "source": {
+      "git": "https://github.com/RxSwiftCommunity/NSObject-Rx.git",
+      "tag": "5.2.2"
+    },
+    "license": "MIT",
+    "originalLicenseDeclaration": {
+      "type": "MIT",
+      "file": "LICENSE"
+    },
+    "declaredDirectlyInPodfile": false,
+    "currentUse": "JobsByUIKit 的传递依赖",
+    "licenseSource": "Pods/NSObject+Rx/LICENSE"
   },
   {
     "name": "NVActivityIndicatorView",
@@ -165,8 +176,7 @@
     },
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/NVActivityIndicatorView.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/NVActivityIndicatorView/LICENSE"
   },
   {
     "name": "PromiseKit",
@@ -180,8 +190,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/PromiseKit.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/PromiseKit/LICENSE"
   },
   {
     "name": "ReactiveSwift",
@@ -197,8 +206,7 @@
     },
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/ReactiveSwift.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/ReactiveSwift/LICENSE.md"
   },
   {
     "name": "RxCocoa",
@@ -211,8 +219,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/RxCocoa.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/RxCocoa/LICENSE.md"
   },
   {
     "name": "RxRelay",
@@ -225,8 +232,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/RxRelay.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/RxRelay/LICENSE.md"
   },
   {
     "name": "RxSwift",
@@ -239,8 +245,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/RxSwift.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/RxSwift/LICENSE.md"
   },
   {
     "name": "SDWebImage",
@@ -253,8 +258,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/SDWebImage.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/SDWebImage/LICENSE"
   },
   {
     "name": "SVGKit",
@@ -267,8 +271,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/SVGKit.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/SVGKit/LICENSE"
   },
   {
     "name": "SkeletonView",
@@ -284,8 +287,7 @@
     },
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/SkeletonView.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/SkeletonView/LICENSE"
   },
   {
     "name": "SnapKit",
@@ -298,8 +300,7 @@
     "originalLicenseDeclaration": "MIT",
     "declaredDirectlyInPodfile": true,
     "currentUse": "业务直接使用",
-    "licenseSource": "Pods/Local Podspecs/SnapKit.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/SnapKit/LICENSE"
   },
   {
     "name": "SwiftMessages",
@@ -314,8 +315,7 @@
     },
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/SwiftMessages.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/SwiftMessages/LICENSE.md"
   },
   {
     "name": "lottie-ios",
@@ -331,7 +331,6 @@
     },
     "declaredDirectlyInPodfile": true,
     "currentUse": "模板依赖，仍挂载；本人业务未直接调用",
-    "licenseSource": "Pods/Local Podspecs/lottie-ios.podspec.json",
-    "note": "原始源码与LICENSE只读保留，Vendor/Pods可重建。"
+    "licenseSource": "Pods/lottie-ios/LICENSE"
   }
 ]

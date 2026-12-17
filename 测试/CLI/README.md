@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM CLI 测试</span>
 
-![JobsIM](../../代码/项目代码/前端/Web/Public/Logo.svg)
+![JobsIM](../../代码/项目代码/项目代码/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -8,7 +8,8 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [一、SQLite 与故障边界](#jobs-toc-heading-1)
-- [二、真实 HTTPS 联调](#jobs-toc-heading-2)
+  - [1.1、中文菜单与账号交互](#cli-interactive)
+- [二、真实 HTTPS 联调](#jobs-toc-heading-3)
 - [三、搜索协作专项](#collaboration)
 - [四、访问／刷新家族与系统凭据](#auth-refresh)
 - [五、权威同步本地回归](#authoritative-sync)
@@ -16,8 +17,8 @@
 - [七、完整附件收讫本地闭环](#object-receipts)
 - [八、正式本人导出客户端](#personal-data-export)
 - [九、本人主动改密客户端](#own-password-change)
-- [本人注销](#jobs-toc-heading-10)
-- [逐store合格收讫候选](#jobs-toc-heading-11)
+- [本人注销](#jobs-toc-heading-11)
+- [逐store合格收讫候选](#jobs-toc-heading-12)
 
 </details>
 <!-- jobs-toc:end -->
@@ -30,13 +31,25 @@
 node 运行测试.mjs/运行测试.mjs
 ```
 
-使用 `GO_BINARY` 可指定用户级 Go。入口从自身位置解析工程，用临时 Go overlay 自动发现本目录全部普通 `*_test.go` 外置测试，当前15份／139个顶层方法，包含普通迁移与逐store收讫；不复制测试到业务工程，不依赖当前工作目录。
+使用 `GO_BINARY` 可指定本机的 [**Go**](https://go.dev/) 工具链。运行器从自身位置解析工程，通过临时 `overlay` 发现本目录全部普通 `*_test.go` 文件。测试代码留在本目录。
 
-当前正式入口完整实跑137 PASS／0 FAIL／2环境SKIP，139个方法逐名称对齐；[当前回归证据](../../项目相关报告/测试/回归/20261118-全项目回归/README.md)保留原名单漏挂22方法的证据。真实HTTPS认证协调器和系统秘密存储诊断未提供显式环境，仍明确跳过。
+### 1.1、<span id="cli-interactive">中文菜单与账号交互</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+[账号测试](./auth_interaction_test.go)区分明确拒绝和认证结果未知，核对恢复码与管理员重置凭据发往各自的接口。[选择与聊天测试](./interactive_test.go)覆盖中文别名、编号回退、取消、进入群聊及建群。[好友与资料测试](./social_test.go)核对申请、资料修改、取消和版本变化。现有英文交互脚本显式传 `--lang en`。
+
+[通话测试](./calls_test.go)检查设备检测未通过时禁止信令、回环地址与来源校验、一次性票据、单聊和媒体类型限制。默认回归无需麦克风或摄像头。浏览器连接、权限及物理设备需另验，操作见[单聊通话](../../代码/项目代码/项目代码/CLI/README.md#cli-calls)。
+
+[归零测试](./local_reset_test.go)使用隔离的默认配置目录，覆盖旧登录记录、跨地址的账号、多个实例共用的旧地址、真实 [**SQLite**](https://sqlite.org/) 身份信息和附属文件。另查活动锁、路径替换、错误断点和重试。另用隔离终端和本地 HTTPS 模拟服务验证归零后从 `help` 注册同名账号，只发起一次注册请求。退出客户端并切换地址后，再次归零能清空两类数据库。服务端联动见[双库归零测试](../部署/MacOS/README.md#数据库数据归零专项)。
+
+跨版本验证使用同一临时数据目录和隔离 HTTPS 模拟服务。旧客户端登录收到 `401 INVALID_CREDENTIALS` 后退出，带菜单的修复前版本在同名注册时未发送请求。修复后在 `help` 选择注册可直接设置密码，只调用一次 `/api/auth/register`，编号与旧登录不同。自动化用例另查取消、用户名已占用、响应未知后沿原编号重试和已有会话的限制。
+
+另用独立的真实调试后端、私有 CA 和空业务库验证。用旧客户端登录随机测试用户名，收到 `401` 后保留本地记录。重开客户端输入 `help`，选择「注册（账号保留，仅本次登录）」，先留空取消，再用同名注册并核对 `profile`。关闭客户端，启动全新进程，用同一账号登录并再次核对个人资料。两轮均通过，未要求另输 `yes`，非交互输入未获得临时会话。测试实例已清理。
+
+本轮本地运行 19 份文件，154 项通过，0 项失败。独立部署的认证协调测试和系统凭据库诊断需要专用环境，两项跳过。真实 [**fzf**](https://formulae.brew.sh/formula/fzf) 在 [**MacOS**](https://www.apple.com/macos/) 伪终端连接隔离 HTTPS 模拟服务，覆盖登录被拒后改选注册、两种密码重置、好友、修改昵称、单聊和群聊。敏感输入未回显。[**Windows**](https://www.microsoft.com/windows/) 和 [**Linux**](https://www.kernel.org/) 已交叉编译，原生终端待验。旧结果见[历史回归](../../项目相关报告/测试/回归/20261118-全项目回归/README.md)。
 
 真实 SQLite／故障测试覆盖发送前持久事务、丢响应沿原ID、同ID异参拒绝、进程重开、账户／恢复代次隔离、旧队列冻结、正文与游标原子提交、大字符串ID、版本／游标防倒退，以及原JSONL显式整批迁入和源文件保护。搜索协作新增旧 map[string]string 摘要兼容、原 @所有人资格跨进程保留／缺能力只读／失效冻结、签名游标原样传回与查询／身份围栏、精确源重新鉴权、公告未知原操作／旧事实不回滚／拒绝正文持久化及 SQL 回滚。新增原发信资格跨进程重启不变、资格失效持久冻结、旧缺值不补齐及无能力声明服务不POST。新增治理原操作落盘后丢响应／重开沿原 ID、删除好友只冻对应 direct、原 payload 字节／hash 不变、退群前历史／游标撤回、注入 SQL 错误整事务回滚、原代际参数和 PATCH 未知结果不重放、schema1→2 保留旧行。治理本地冻结后显式对账只 GET，不因远端撤权请求未达而新建旧消息；既成退群结果确认不回填历史。网络故障由独立HTTP测试服务产生，不用返回本地成功代替。
 
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、真实 HTTPS 联调 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、真实 HTTPS 联调 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 ```sh
 JOBSIM_CLI_BINARY=/your/jobsim JOBSIM_CA_FILE=/private/ca.pem node https-integration.cjs/https-integration.cjs
@@ -103,13 +116,13 @@ preparation修订及第13对象组现已执行：实际子进程文件fsync到SQ
 历史[全项目回归的CLI本地范围](../../项目相关报告/测试/回归/20261116-全项目回归/Web-CLI.md)当时重新Go执行97 PASS／0 FAIL／2环境SKIP，99个顶层方法逐名称对齐。此结果另存新目录，旧95计数原件及其更正依据不改；HTTPS和系统vault仍为明确跳过，不能计入通过。
 
 
-## <span id="jobs-toc-heading-10" data-jobs-toc="v2">本人注销</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-11" data-jobs-toc="v2">本人注销</span><!-- jobs-toc:heading-end -->
 
 登录后`account-delete`确认申请；`account-deletions`、`deletion-reconcile REQUEST_ID`、`deletion-retry REQUEST_ID`、`deletion-query REQUEST_ID`、`deletion-cancel REQUEST_ID`和`deletion-cancel-retry REQUEST_ID`也可从启动参数进入本机原任务。口令／恢复码／OTP只经TTY读取，禁止秘密参数；原nonce／family／物理库／epoch和cancel版本公开责任WAL／FULL耐久。未知先查，明确续原单；受限proof只RAM，completed精确清原本人所有本机store及托管ReceiptObjects，其他profile／user和外部文件保留。
 
 注销专项当时实跑全runner115通过／0失败／2环境跳过、注销11方法通过（含一次恢复码unknown取消），host二进制已构建；随后main.go将未保存默认URL改为9443，当时因4GiB磁盘门禁未重编。该历史限制不作为当前源码测试状态，当前回归见本页前文。详见[独立限定报告](../../项目相关报告/实现进度/20261116-剩余能力闭环/CLI注销.md)，不把HTTP／vault适配当真实HTTPS／安全库或TTY操作通过。
 
-## <span id="jobs-toc-heading-11" data-jobs-toc="v2">逐store合格收讫候选</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-12" data-jobs-toc="v2">逐store合格收讫候选</span><!-- jobs-toc:heading-end -->
 
 [receipt_negotiation_test.go](./receipt_negotiation_test.go)新增12个顶层方法，已随当前52输入候选编译并完整本地135 PASS／0 FAIL／2环境SKIP，普通迁移10方法包含在同一轮内。真实私有SQLite／本机文件操作与明确注入HTTP覆盖新context真值和旧transport false、原store／epoch／readiness、DG／manifest原pair及父对象、storage-results unknown不写、探针、policy原nonce／CAS与未资格不入队、raw同FULL保存／失败回滚／global清除、fresh cloud_only精确原Envelope／receipt及legacy原permission、旧build不阻新批准声明／纯查且旧资格不创建新ACK或after策略。初轮global夹具133／1／2与原binary保留，修正位置参数复用夹具后窄global过，再同binary完整回归；原生产stage/global与零残留断言未放松。实际输入、候选及原始日志见[逐store报告](../../项目相关报告/实现进度/20261116-剩余能力闭环/逐store合格收讫.md)，不加入上方任何历史计数。后端3独立双PG／真实JetStream方法及59相关PG另记，HTTP夹具不冒充客户端真实服务资格、目标OS或断电证明。
 

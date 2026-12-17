@@ -1,0 +1,18 @@
+PODS:
+  - JobsMobileDB (0.1.0-dev)
+  - JobsMobileDB/Stability (0.1.0-dev)
+
+DEPENDENCIES:
+  - "JobsMobileDB (from `JobsByPods/JobsMobileDB@Pods`)"
+  - "JobsMobileDB/Stability (from `JobsByPods/JobsMobileDB@Pods`)"
+
+EXTERNAL SOURCES:
+  JobsMobileDB:
+    :path: "JobsByPods/JobsMobileDB@Pods"
+
+SPEC CHECKSUMS:
+  JobsMobileDB: 4f54554f415412e78131cd5b906772b554030ef3
+
+PODFILE CHECKSUM: 7b40b3bb1e174b0253d9711e3735b278afbafd3f
+
+COCOAPODS: 1.17.0

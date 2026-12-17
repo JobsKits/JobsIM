@@ -6,7 +6,3 @@ package main
 func openCredentialVault(slot string) (credentialVault, error) {
 	return nil, errVaultUnavailable
 }
-
-func lockAuthDirectory(path string) (func(), error) {
-	return nil, errVaultUnavailable
-}

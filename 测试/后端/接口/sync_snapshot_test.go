@@ -505,6 +505,28 @@ func TestSyncSnapshotOwnedOutboxTransactions(t *testing.T) {
 	TestSyncOwnerOutboxContracts(t)
 }
 
+func TestSyncImportOnlyAdvancesAcrossExplicitReset(t *testing.T) {
+	for _, tc := range []struct {
+		after, reset, watermark, want string
+	}{
+		{"0", "", "5", "0"},
+		{"46", "0", "82", "46"},
+		{"46", "77", "82", "77"},
+		{"77", "77", "77", "77"},
+		{"82", "77", "82", "82"},
+		{"46", "83", "82", ""},
+		{"83", "77", "82", ""},
+		{"46", "-1", "82", ""},
+		{"46", "077", "82", ""},
+		{"46", "77", "9223372036854775808", ""},
+	} {
+		got, err := syncImportStart(tc.after, tc.reset, tc.watermark)
+		if got != tc.want || (err != nil) != (tc.want == "") {
+			t.Errorf("checkpoint %+v: got %q, err=%v", tc, got, err)
+		}
+	}
+}
+
 func TestSyncSnapshotReplayDoesNotCrossMissingCommittedOrigin(t *testing.T) {
 	_, fixture := openSyncSnapshotTestFixture(t)
 	t.Setenv("JOBS_IM_SYNC_OUTBOX_TEST", "1")

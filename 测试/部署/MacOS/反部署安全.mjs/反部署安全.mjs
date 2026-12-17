@@ -58,6 +58,59 @@ write_legacy_plan_fixture() {
     mv -- "$work/.legacy-fixture.tsv" "$work/plan.tsv"
 }
 `;
+// 用离线发行包走真实选择、解压、收据与互斥流程，独立于部署机的工具目录。
+const toolCacheFixture = String.raw`
+    export HOME="$2/隔离用户" TMPDIR="$2/临时目录" COPYFILE_DISABLE=1
+    unset JOBS_IM_NODE JOBS_IM_NATS_BIN
+    ENV_ROOT="$HOME/Library/Application Support/JobsIM/Toolchains"
+    PROJECT_DIR="$REPO"; PLATFORM_OS=darwin; PLATFORM_LABEL=MacOS; PLATFORM_ARCH=arm64
+    fixture="$2/本机来源"; PG_BIN="$fixture"
+    mkdir -p "$HOME/Library/Application Support" "$TMPDIR" "$fixture"
+    source "$REPO/部署/公共组件/依赖版本/tool-cache-macos.sh"
+    # 测试包是可执行脚本，仅替换原生架构识别及数据库、网络相关检查。
+    jobsim_native_arch_ok() { return 0; }
+    jobsim_pg_required_major() { print 19; }
+    jobsim_pg_tool_version() { print 19.0; }
+    tool_at_least() { version_meets_numeric_floor "$1" "$2"; }
+    # 每轮使用不同的会话目录，PATH 中保留旧版，不能借用上一轮导出的路径。
+    fresh_session() {
+        RUN_DIR="$TMPDIR/$1"; PROJECT_ENV_DIR="$RUN_DIR/bootstrap-environment"
+        mkdir -p "$RUN_DIR"
+        PATH="$fixture/旧版:/usr/bin:/bin:/usr/sbin:/sbin"
+        LOG_FILE="$RUN_DIR/部署日志"; TOOL_RESULT=''
+    }
+    # 两种工具按各自的发行包布局打包，第三个参数可伪造版本不符的资产。
+    make_release() {
+        local name="$1" version="$2" reported="$2" folder="$1-v$2-darwin-$PLATFORM_ARCH" url
+        if (( $# == 3 )); then reported="$3"; fi
+        mkdir -p "$fixture/$folder"
+        if [[ "$name" == node ]]; then
+            url="https://nodejs.org/dist/v$version"
+            mkdir -p "$fixture/$folder/bin"
+            printf '#!/bin/sh\necho v%s\n' "$reported" > "$fixture/$folder/bin/node"
+            printf '#!/bin/sh\nnode --version\n' > "$fixture/$folder/bin/npm"
+            chmod 700 "$fixture/$folder/bin/"{node,npm}
+        else
+            url="https://github.com/nats-io/nats-server/releases/download/v$version"
+            printf '#!/bin/sh\necho "nats-server: v%s"\n' "$reported" > "$fixture/$folder/nats-server"
+            chmod 700 "$fixture/$folder/nats-server"
+        fi
+        /usr/bin/tar -czf "$fixture/$folder.tar.gz" -C "$fixture" "$folder"
+        printf '%s\tdarwin\t%s\t%s\t%s\t%s\t%s\ttar.gz\n' "$name" "$PLATFORM_ARCH" "$version" \
+            "$folder.tar.gz" "$(hash_file "$fixture/$folder.tar.gz")" "$url/$folder.tar.gz" > "$fixture/$name.tsv"
+    }
+    # 保留正式的八列清单输入。
+    resolve_latest_asset() {
+        RESOLVED_ROW="$(cat "$fixture/$1.tsv")"
+        IFS=$'\t' read -r RESOLVED_TOOL RESOLVED_OS RESOLVED_ARCH RESOLVED_VERSION \
+            RESOLVED_FILENAME RESOLVED_SHA RESOLVED_URL RESOLVED_KIND <<< "$RESOLVED_ROW"
+    }
+    # 每次调用都记账，便于区分直接复用、使用本地归档修复及重新下载。
+    download_verified() {
+        print -r -- "$1" >> "$fixture/下载"
+        cp "$fixture/$(basename "$1")" "$2"
+    }
+`;
 const cases = [
   ['原点与新建资源', 'origin_verify_tree; [[ -f "$STATE/.Deployment/origin" ]]'],
   ['已退出持有者的旧事务锁可恢复，业务和 journal 不变', String.raw`
@@ -128,6 +181,8 @@ const cases = [
     [[ ! -e "$STATE/Lock" && "$(cat "$STATE/guard-result")" == stopped ]]
   `],
   ['已确认无备份归零接续旧锁并停止匹配的旧服务', String.raw`
+    export HOME="$2/隔离用户"
+    mkdir "$HOME"
     source "$REPO/部署/公共组件/数据库数据归零/macos.sh"
     source "$REPO/部署/公共组件/数据库数据归零/reset.sh"
     YES=0; NO_BACKUP=0; RESET_KEEP_LOCK=1; ROLES=(identity)
@@ -333,12 +388,17 @@ const cases = [
   ['空行确认保留实际选择', 'confirm_cleanup <<< ""; [[ "$DATA_CHOICE" == clear ]]'],
   ['旧缺原点不得追认清理', 'mv "$STATE/.Deployment" "$2/old-ledger"; if origin_load; then exit 30; fi; [[ -f "$STATE/MainDatabase/record" ]]'],
   ['归零备份失败不开始清除', String.raw`
+    export HOME="$2/隔离用户"
+    mkdir -p "$HOME/Library/Application Support/JobsIM/CLI"
     source "$REPO/部署/公共组件/数据库数据归零/reset.sh"
     reset_target="$2/backup_target"; mkdir "$reset_target"
     ROLES=(identity); RESET_BACKUP_ROOT="$reset_target"
     jobsim_reset_execute_sql(){ [[ "$2" == 0 ]]; }
-    backup_instance(){ return 31; }
+    # 记录预检和备份顺序，备份失败后不能调用清理阶段。
+    jobsim_reset_cli(){ print -r -- "$1" >> "$STATE/steps"; }
+    backup_instance(){ print backup >> "$STATE/steps"; return 31; }
     if jobsim_reset_apply; then exit 32; fi
+    [[ "$(cat "$STATE/steps")" == $'check\nbackup' ]]
     [[ "$(cat "$STATE/MainDatabase/record")" == synthetic-business && ! -e "$STATE/Application/database-reset.pending" ]]
   `],
   ['新反部署选择跳过时保留业务数据并继续撤回', String.raw`
@@ -1199,6 +1259,135 @@ SCRIPT
     grep -Fq '退出码 17' "$LOG_FILE"
     ! grep -Eq $'进行中，已用|\033|\r' "$2/out" "$2/err" "$LOG_FILE"
   `],
+  ['工具缓存跨会话复用，旧 PATH 不触发重复下载，升级仅获取落后的工具', toolCacheFixture + String.raw`
+    make_release nats-server 90.1.0
+    make_release node 90.1.0
+    printf 'postgres\tdarwin\tarm64\t19.0\t-\t-\t-\tunsupported\n' > "$fixture/postgres.tsv"
+    mkdir "$fixture/旧版"
+    printf '#!/bin/sh\necho "nats-server: v90.0.0"\n' > "$fixture/旧版/nats-server"
+    printf '#!/bin/sh\necho v90.0.0\n' > "$fixture/旧版/node"
+    printf '#!/bin/sh\nnode --version\n' > "$fixture/旧版/npm"
+    chmod 700 "$fixture/旧版/"*
+    # 每轮重新发现工具，核对最终选择的文件身份和实际执行结果。
+    probe_session() (
+        fresh_session "$1"
+        PREPARING_TOOLS=1
+        find_nats
+        verify_native_tool_targets
+        [[ "$NATS_BIN" == "$ENV_ROOT"/* && "$(command -v node)" == "$ENV_ROOT"/* ]]
+        [[ "$("$NATS_BIN" --version)" == "nats-server: v$2" && "$(node --version)" == v90.1.0 ]]
+        stat -f '%i %N' "$NATS_BIN" "$(command -v node)" > "$RUN_DIR/工具"
+    )
+    probe_session 初次 90.1.0
+    probe_session 重开 90.1.0
+    cmp "$TMPDIR/初次/工具" "$TMPDIR/重开/工具"
+    [[ "$(wc -l < "$fixture/下载")" -eq 2 ]]
+    make_release nats-server 90.2.0
+    probe_session 升级 90.2.0
+    probe_session 再开 90.2.0
+    cmp "$TMPDIR/升级/工具" "$TMPDIR/再开/工具"
+    [[ "$(wc -l < "$fixture/下载")" -eq 3 && "$(tail -1 "$fixture/下载")" == */nats-server-v90.2.0-* ]]
+    [[ "$("$fixture/旧版/nats-server" --version)" == "nats-server: v90.0.0" ]]
+  `],
+  ['工具缓存的安装损坏时用原包恢复，拒绝执行被替换的二进制', toolCacheFixture + String.raw`
+    for name in nats-server node; do
+        make_release "$name" 90.1.0
+        row="$(cat "$fixture/$name.tsv")"
+        fresh_session "$name-安装"
+        install_cached_tool "$name" "$row"
+        original="$TOOL_RESULT"
+        printf '#!/bin/sh\ntouch "%s"\nexit 91\n' "$fixture/误执行" > "$original"
+        fresh_session "$name-恢复"
+        install_cached_tool "$name" "$row"
+        [[ "$TOOL_RESULT" != "$original" && -x "$original" && ! -e "$fixture/误执行" ]]
+        [[ "$("$TOOL_RESULT" --version)" == *v90.1.0 ]]
+    done
+    [[ "$(wc -l < "$fixture/下载")" -eq 2 ]]
+  `],
+  ['从旧部署会话接续已核验的安装包，不执行旧临时程序', toolCacheFixture + String.raw`
+    make_release nats-server 90.1.0
+    resolve_latest_asset nats-server
+    previous="$TMPDIR/JobsIM-deploy-session.fixture"
+    mkdir -p "$previous/native-tool.fixture"
+    cp "$fixture/nats-server.tsv" "$previous/dependency-latest-nats-server.tsv"
+    cp "$fixture/$RESOLVED_FILENAME" "$previous/native-tool.fixture/archive"
+    old="$previous/bootstrap-environment/Tools/nats-server/90.1.0/darwin-arm64/nats-server-v90.1.0-darwin-arm64"
+    mkdir -p "$old"
+    printf '#!/bin/sh\ntouch "%s"\nexit 91\n' "$fixture/误执行" > "$old/nats-server"
+    chmod 700 "$old/nats-server"
+    fresh_session 新一轮
+    install_cached_tool nats-server "$RESOLVED_ROW"
+    [[ "$TOOL_RESULT" == "$ENV_ROOT"/* && "$("$TOOL_RESULT" --version)" == 'nats-server: v90.1.0' ]]
+    [[ ! -e "$fixture/下载" && ! -e "$fixture/误执行" && -x "$old/nats-server" ]]
+  `],
+  ['工具缓存拒绝摘要或版本不匹配的安装包，失败后可重试', toolCacheFixture + String.raw`
+    make_release nats-server 90.1.0
+    resolve_latest_asset nats-server
+    # 保持归档本身可解压，不能把解包错误误算为摘要校验通过。
+    folder="nats-server-v90.1.0-darwin-arm64"
+    printf '\n' >> "$fixture/$folder/nats-server"
+    /usr/bin/tar -czf "$fixture/$RESOLVED_FILENAME" -C "$fixture" "$folder"
+    fresh_session 坏包
+    if (install_cached_tool nats-server "$RESOLVED_ROW"); then exit 91; fi
+    make_release nats-server 90.1.0 90.0.0
+    fresh_session 错版
+    if (install_cached_tool nats-server "$(cat "$fixture/nats-server.tsv")"); then exit 92; fi
+    make_release nats-server 90.1.0
+    fresh_session 重试
+    install_cached_tool nats-server "$(cat "$fixture/nats-server.tsv")"
+    [[ "$("$TOOL_RESULT" --version)" == 'nats-server: v90.1.0' ]]
+  `],
+  ['两个会话同时请求同一工具只下载一次', toolCacheFixture + String.raw`
+    make_release nats-server 90.1.0
+    # 两个进程都已就绪后再争用同一版本的安装锁。
+    concurrent_install() (
+        fresh_session "$1"
+        touch "$fixture/$1.ready"
+        for attempt in {1..100}; do
+            [[ ! -e "$fixture/$2.ready" ]] || break
+            sleep .02
+        done
+        [[ -f "$fixture/$2.ready" ]] || exit 93
+        install_cached_tool nats-server "$(cat "$fixture/nats-server.tsv")"
+        [[ "$("$TOOL_RESULT" --version)" == 'nats-server: v90.1.0' ]]
+        print -r -- "$TOOL_RESULT" > "$RUN_DIR/结果"
+    )
+    concurrent_install A B & first=$!
+    concurrent_install B A & second=$!
+    wait "$first"
+    wait "$second"
+    cmp "$TMPDIR/A/结果" "$TMPDIR/B/结果"
+    [[ "$(wc -l < "$fixture/下载")" -eq 1 ]]
+  `],
+  ['菜单引导和选定模式后的版本核验共用已安装的 fzf', toolCacheFixture + String.raw`
+    WB_FZF_BIN=''
+    cat > "$fixture/fzf" <<'FZF'
+#!/bin/sh
+case "$1" in
+    --version) echo '90.1.0' ;;
+    --help) echo '--expect' ;;
+    --no-height) grep -Fx jobsim-selector-probe ;;
+    *) exit 91 ;;
+esac
+FZF
+    chmod 700 "$fixture/fzf"
+    archive=fzf-90.1.0-darwin_arm64.tar.gz
+    /usr/bin/tar -czf "$fixture/$archive" -C "$fixture" fzf
+    printf 'fzf\tdarwin\tarm64\t90.1.0\t%s\t%s\thttps://github.com/junegunn/fzf/releases/download/v90.1.0/%s\ttar.gz\n' \
+        "$archive" "$(hash_file "$fixture/$archive")" "$archive" > "$fixture/fzf.tsv"
+    cp "$fixture/fzf.tsv" "$REPO/部署/deploy-tools.lock.tsv"
+    for session in 首轮 再次; do
+        fresh_session "$session"
+        FZF_EXECUTABLE=''
+        prepare_fzf
+        starter="$FZF_EXECUTABLE"
+        resolve_latest_tool fzf
+        [[ "$starter" == "$ENV_ROOT"/* && "$starter" == "$FZF_EXECUTABLE" ]]
+        stat -f '%i %N' "$starter" > "$RUN_DIR/菜单"
+    done
+    cmp "$TMPDIR/首轮/菜单" "$TMPDIR/再次/菜单"
+    [[ "$(wc -l < "$fixture/下载")" -eq 1 ]]
+  `],
   ['Node 按实际版本复用并尊重显式路径', String.raw`
     ENV_ROOT="$2/工具区"; PATH="$2/搜索路径:$PATH"
     old="$2/搜索路径"; managed="$ENV_ROOT/node-fixture/bin"
@@ -1609,6 +1798,7 @@ SCRIPT
 
 const terminalStage = String.raw`
   LOG_FILE="$2/timer.log"
+  terminal_notice
   run_deploy_stage '静默检查' "$2" /bin/sleep 1.4
   code=0
   run_deploy_stage '隔离编译' "$2" /bin/sh -c '
@@ -1862,6 +2052,13 @@ function verifyBackendUpdatePrompt(scriptIndex, script, library, env) {
   }
 }
 
+// 校验旋转顺序和实际秒数，允许同一秒内重绘。
+function animatedSeconds(frames) {
+  return frames.length >= 4 && Number(frames.at(-1)[1]) > Number(frames[0][1]) &&
+    frames.every((sample, index) => sample[2] === '|/-\\'[index % 4] &&
+      (!index || Number(sample[1]) >= Number(frames[index - 1][1])));
+}
+
 function verifyTunnelTimer(scriptIndex, script, library, env) {
   const scenarios = [
     { key: 'terminal', tty: true, animate: true, delay: '1.35', status: 0 },
@@ -1889,13 +2086,13 @@ function verifyTunnelTimer(scriptIndex, script, library, env) {
     };
     const log = readFixture('tunnel-timer.log');
     const routes = readFixture('routes').replaceAll('https://timer-fixture.trycloudflare.com/api/', '');
-    const elapsed = [...output.matchAll(/\r\u001b\[K已等待 (\d+) 秒 \/ 60 秒/g)].map(frame => Number(frame[1]));
+    const elapsed = [...output.matchAll(/\r\u001b\[K已等待 (\d+) 秒 \/ 60 秒 ([|/\\-])/g)];
     const result = scenario.status === 0 ? '已就绪' : '未就绪';
     const status = new RegExp(`Cloudflare Tunnel｜公网 HTTPS ${result}，用时 (\\d+) 秒。`);
     const animationPassed = scenario.animate
-      ? elapsed.length >= 2 && elapsed.every((sample, index) => !index || sample > elapsed[index - 1]) &&
-        new RegExp(`已等待 \\d+ 秒 / 60 秒\\r\\u001b\\[K${status.source}`).test(cleanOutput) &&
-        Number(status.exec(cleanOutput)?.[1]) >= elapsed.at(-1)
+      ? animatedSeconds(elapsed) &&
+        new RegExp(`已等待 \\d+ 秒 / 60 秒 .\\r\\u001b\\[K${status.source}`).test(cleanOutput) &&
+        Number(status.exec(cleanOutput)?.[1]) >= Number(elapsed.at(-1)[1])
       : !/[\u001b]|已等待 \d+/.test(output);
     const passed = run.status === scenario.status && animationPassed &&
       routes === (scenario.status === 0 ? 'health\nbootstrap\n' : 'health\n') &&
@@ -1916,7 +2113,7 @@ for (const [scriptIndex, script] of files.entries()) {
   for (const [index, [name, body]] of cases.entries()) {
     const directory = path.join(base, `${scriptIndex}-${index}`);
     fs.mkdirSync(directory);
-    const component = '部署/公共组件/数据库数据归零';
+    const component = body.startsWith(toolCacheFixture) ? '部署/公共组件/依赖版本' : '部署/公共组件/数据库数据归零';
     fs.cpSync(path.join(root, component), path.join(directory, '仓库副本', component), { recursive: true });
     const run = spawnSync('/bin/zsh', ['-c', setup + '\n' + body, 'probe', library, directory], { cwd: '/', encoding: 'utf8', timeout: 15000 });
     const result = { script: path.relative(root, script), name, exitCode: run.status, error: run.error?.code ?? null };
@@ -1976,13 +2173,16 @@ for (const [scriptIndex, script] of files.entries()) {
   const timerLog = path.join(terminalDirectory, 'timer.log');
   const log = fs.existsSync(timerLog) ? fs.readFileSync(timerLog, 'utf8') : '';
   const buildOutputStart = output.indexOf('BUILD-STDOUT\r\n');
-  const frames = [...output.slice(buildOutputStart).matchAll(/\r\u001b\[K进行中，已用 (\d+) 秒/g)];
+  const frames = [...output.slice(buildOutputStart).matchAll(/\r\u001b\[K进行中，已用 (\d+) 秒 ([|/\\-])/g)];
   const passed = terminal.status === 17 &&
-    frames.length >= 2 && Number(frames[0][1]) < Number(frames[1][1]) &&
+    animatedSeconds(frames) &&
+    (output.match(/关闭此运行终端，服务将结束/g) ?? []).length === 1 &&
+    (log.match(/关闭此运行终端，服务将结束/g) ?? []).length === 1 &&
+    (fs.readFileSync(script, 'utf8').match(/^ +terminal_notice$/gm) ?? []).length === 1 &&
     buildOutputStart >= 0 &&
-    /进行中，已用 \d+ 秒\r\u001b\[K\u001b\[0;32m部署阶段｜静默检查｜完成/.test(output) &&
+    /进行中，已用 \d+ 秒 [|/\\-]\r\u001b\[K\u001b\[0;32m部署阶段｜静默检查｜完成/.test(output) &&
     output.includes('\r\u001b[KBUILD-PART-TAIL\r\nBUILD-STDERR\r\n') &&
-    output.includes('退出码 17') && !output.includes('parameter not set') &&
+    stripTerminalSgr(output).includes('退出码 17') && !output.includes('parameter not set') &&
     log.includes('开始') && log.includes('退出码 17') && !/[\r\u001b]|进行中/.test(log);
   const name = '交互终端原地刷新并保留正常及分段构建输出';
   results.push({ script: path.relative(root, script), name, exitCode: passed ? 0 : 1, error: terminal.error?.code ?? null });
@@ -1997,7 +2197,10 @@ for (const [scriptIndex, script] of files.entries()) {
   const downloadOutput = downloadTerminal.stdout ?? '';
   const progressLog = path.join(downloadDirectory, 'download.log');
   const downloadLog = fs.existsSync(progressLog) ? fs.readFileSync(progressLog, 'utf8') : '';
-  const inlineProgress = /\r\u001b\[K下载 20\.00%(?:\r[^\n]*)*\r\u001b\[K下载 50\.00%(?:\r[^\n]*)*\r\u001b\[K下载 100\.00%\r?\n/.test(downloadOutput);
+  const downloadFrames = [...downloadOutput.matchAll(/\r\u001b\[K下载 (\d+)\.00% ([|/\\-])/g)];
+  const inlineProgress = downloadFrames.slice(0, 4).map(frame => frame[2]).join('') === '|/-\\' &&
+    downloadFrames[0][1] === '20' && downloadFrames.some(frame => frame[1] === '50') &&
+    downloadOutput.endsWith('\r\u001b[K下载 100.00%\r\n') && downloadOutput.split('\n').length === 2;
   const plainDirectory = path.join(base, scriptIndex + '-plain-download');
   fs.mkdirSync(plainDirectory);
   const plainDownload = spawnSync('/bin/zsh', ['-c', setup + '\n' + terminalDownload, 'probe', library, plainDirectory],

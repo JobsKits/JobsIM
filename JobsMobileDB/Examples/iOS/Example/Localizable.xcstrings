@@ -1,0 +1,156 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Outbox": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Outbox"}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"发件箱"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"寄件匣"}},
+        "bo": {"stringUnit":{"state":"translated","value":"གཏོང་སྒམ།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"送信トレイ"}},
+        "fr": {"stringUnit":{"state":"translated","value":"Boîte d’envoi"}},
+        "es": {"stringUnit":{"state":"translated","value":"Bandeja de salida"}},
+        "de": {"stringUnit":{"state":"translated","value":"Postausgang"}},
+        "ru": {"stringUnit":{"state":"translated","value":"Исходящие"}},
+        "ko": {"stringUnit":{"state":"translated","value":"보낼 편지함"}}
+      }
+    },
+    "Pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Pending"}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"待发"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"待傳送"}},
+        "bo": {"stringUnit":{"state":"translated","value":"གཏོང་རྒྱུ།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"送信待ち"}},
+        "fr": {"stringUnit":{"state":"translated","value":"En attente"}},
+        "es": {"stringUnit":{"state":"translated","value":"Pendiente"}},
+        "de": {"stringUnit":{"state":"translated","value":"Ausstehend"}},
+        "ru": {"stringUnit":{"state":"translated","value":"В ожидании"}},
+        "ko": {"stringUnit":{"state":"translated","value":"전송 대기"}}
+      }
+    },
+    "Sent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Sent"}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"已发送"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"已傳送"}},
+        "bo": {"stringUnit":{"state":"translated","value":"བཏང་ཟིན།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"送信済み"}},
+        "fr": {"stringUnit":{"state":"translated","value":"Envoyé"}},
+        "es": {"stringUnit":{"state":"translated","value":"Enviado"}},
+        "de": {"stringUnit":{"state":"translated","value":"Gesendet"}},
+        "ru": {"stringUnit":{"state":"translated","value":"Отправлено"}},
+        "ko": {"stringUnit":{"state":"translated","value":"전송됨"}}
+      }
+    },
+    "No messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"No messages"}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"尚无消息"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"尚無訊息"}},
+        "bo": {"stringUnit":{"state":"translated","value":"འཕྲིན་ཐུང་མེད།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"メッセージなし"}},
+        "fr": {"stringUnit":{"state":"translated","value":"Aucun message"}},
+        "es": {"stringUnit":{"state":"translated","value":"Sin mensajes"}},
+        "de": {"stringUnit":{"state":"translated","value":"Keine Nachrichten"}},
+        "ru": {"stringUnit":{"state":"translated","value":"Нет сообщений"}},
+        "ko": {"stringUnit":{"state":"translated","value":"메시지 없음"}}
+      }
+    },
+    "Write offline": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Write offline"}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"离线写入一条"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"離線寫入一則"}},
+        "bo": {"stringUnit":{"state":"translated","value":"སྦྲེལ་མཐུད་མེད་པར་འབྲི་བ།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"オフラインで書き込む"}},
+        "fr": {"stringUnit":{"state":"translated","value":"Écrire hors ligne"}},
+        "es": {"stringUnit":{"state":"translated","value":"Escribir sin conexión"}},
+        "de": {"stringUnit":{"state":"translated","value":"Offline schreiben"}},
+        "ru": {"stringUnit":{"state":"translated","value":"Записать без сети"}},
+        "ko": {"stringUnit":{"state":"translated","value":"오프라인으로 저장"}}
+      }
+    },
+    "Reopen database": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Reopen database"}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"重开数据库"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"重新開啟資料庫"}},
+        "bo": {"stringUnit":{"state":"translated","value":"གཞི་གྲངས་མཛོད་ཡང་བསྐྱར་ཁ་ཕྱེ།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"データベースを再度開く"}},
+        "fr": {"stringUnit":{"state":"translated","value":"Rouvrir la base"}},
+        "es": {"stringUnit":{"state":"translated","value":"Reabrir la base de datos"}},
+        "de": {"stringUnit":{"state":"translated","value":"Datenbank neu öffnen"}},
+        "ru": {"stringUnit":{"state":"translated","value":"Заново открыть базу"}},
+        "ko": {"stringUnit":{"state":"translated","value":"데이터베이스 다시 열기"}}
+      }
+    },
+    "Confirm twice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Confirm twice"}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"重复确认两次"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"重複確認兩次"}},
+        "bo": {"stringUnit":{"state":"translated","value":"ཐེངས་གཉིས་གཏན་འཁེལ་བྱོས།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"2 回確認する"}},
+        "fr": {"stringUnit":{"state":"translated","value":"Confirmer deux fois"}},
+        "es": {"stringUnit":{"state":"translated","value":"Confirmar dos veces"}},
+        "de": {"stringUnit":{"state":"translated","value":"Zweimal bestätigen"}},
+        "ru": {"stringUnit":{"state":"translated","value":"Подтвердить дважды"}},
+        "ko": {"stringUnit":{"state":"translated","value":"두 번 확인"}}
+      }
+    },
+    "Could not verify. Reopen the database.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Could not verify. Reopen the database."}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"核对失败，请重开数据库。"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"核對失敗，請重新開啟資料庫。"}},
+        "bo": {"stringUnit":{"state":"translated","value":"ར་སྤྲོད་མ་ཐུབ། གཞི་གྲངས་མཛོད་ཡང་བསྐྱར་ཁ་ཕྱེ།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"検証できません。データベースを再度開いてください。"}},
+        "fr": {"stringUnit":{"state":"translated","value":"Échec de la vérification. Rouvrez la base."}},
+        "es": {"stringUnit":{"state":"translated","value":"No se pudo verificar. Vuelve a abrir la base."}},
+        "de": {"stringUnit":{"state":"translated","value":"Prüfung fehlgeschlagen. Datenbank neu öffnen."}},
+        "ru": {"stringUnit":{"state":"translated","value":"Проверка не удалась. Откройте базу заново."}},
+        "ko": {"stringUnit":{"state":"translated","value":"확인 실패. 데이터베이스를 다시 여세요."}}
+      }
+    },
+    "Write a sample, reopen the app and confirm twice. The message ID stays the same.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Write a sample, reopen the app and confirm twice. The message ID stays the same."}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"写入样例，退出应用后重新打开，再确认两次。消息编号应保持不变。"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"寫入範例，重新開啟應用程式，再確認兩次。訊息編號應保持不變。"}},
+        "bo": {"stringUnit":{"state":"translated","value":"དཔེ་གཞི་ཞིག་བྲིས་རྗེས། མཉེན་ཆས་ཡང་བསྐྱར་ཁ་ཕྱེ་ནས་ཐེངས་གཉིས་གཏན་འཁེལ་བྱོས། འཕྲིན་ཐུང་གི་ཨང་གྲངས་མི་འགྱུར།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"サンプルを書き込み、アプリを再起動して 2 回確認します。メッセージ ID は変わりません。"}},
+        "fr": {"stringUnit":{"state":"translated","value":"Écrivez un exemple, relancez l’app et confirmez deux fois. L’identifiant du message reste identique."}},
+        "es": {"stringUnit":{"state":"translated","value":"Escribe un ejemplo, vuelve a abrir la app y confirma dos veces. El identificador del mensaje no cambia."}},
+        "de": {"stringUnit":{"state":"translated","value":"Beispiel speichern, App neu öffnen und zweimal bestätigen. Die Nachrichten-ID bleibt gleich."}},
+        "ru": {"stringUnit":{"state":"translated","value":"Запишите пример, откройте приложение заново и подтвердите дважды. ID сообщения не изменится."}},
+        "ko": {"stringUnit":{"state":"translated","value":"샘플을 쓴 뒤 앱을 다시 열어 두 번 확인하세요. 메시지 ID는 바뀌지 않습니다."}}
+      }
+    },
+    "Reopened and verified": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Reopened and verified"}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"已重开并核对"}},
+        "zh-Hant": {"stringUnit":{"state":"translated","value":"已重新開啟並核對"}},
+        "bo": {"stringUnit":{"state":"translated","value":"ཡང་བསྐྱར་ཁ་ཕྱེ་ནས་ར་སྤྲོད་བྱས་ཟིན།"}},
+        "ja": {"stringUnit":{"state":"translated","value":"再読込して確認済み"}},
+        "fr": {"stringUnit":{"state":"translated","value":"Réouverture vérifiée"}},
+        "es": {"stringUnit":{"state":"translated","value":"Reapertura verificada"}},
+        "de": {"stringUnit":{"state":"translated","value":"Neu geöffnet und geprüft"}},
+        "ru": {"stringUnit":{"state":"translated","value":"Повторно открыто и проверено"}},
+        "ko": {"stringUnit":{"state":"translated","value":"다시 열고 확인 완료"}}
+      }
+    }
+  },
+  "version": "1.0"
+}

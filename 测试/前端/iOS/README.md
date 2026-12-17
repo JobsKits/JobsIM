@@ -27,14 +27,35 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 测试源码外置，测试target由[原生工程生成器](../../../代码/项目代码/前端/iOS/Scripts/GenerateProject.rb)挂载；不改模板或第三方测试，不以局部通过代表243项全量验收。
+> 宿主测试源码外置，测试 target 由[原生工程生成器](../../../代码/项目代码/项目代码/iOS/Scripts/GenerateProject.rb)挂载。组件测试随各自的本地 Pod 维护。不改模板或第三方测试，不以局部通过代表243项全量验收。
 
 当前工作树的[跨端回归](../../../项目相关报告/测试/回归/20261116-全项目回归/iOS/README.md)在独立 iOS 27.2 模拟器完成 65 项本地原生测试和 1 项演示 UI，同轮 0 失败／跳过。`IMSessionTests` 增加有效明暗 trait 下的文字／背景与白字实心底对比度反例；原 64 项与首轮 UI 原件另存，不相加。当前切片无真实服务／系统保存／真机验证，后续各节保留其原历史范围。
 
 ## 一、<span id="native-tests">可执行测试</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
+<span id="pod-stability">**本地 Pod 稳定性测试**</span>　完成[依赖安装](../../../代码/项目代码/项目代码/iOS/README.md#pod-groups)后，在 [**Xcode**](https://developer.apple.com/xcode/) 中打开 `JobsIM.xcworkspace`，选择下列 Scheme 和模拟器，按 ⌘U 分别运行。每组只测试所属组件，无需登录或连接服务。运行宿主 `JobsIM` Scheme 时需另行选择组件测试。
+
+| Scheme | 验证范围 |
+| --- | --- |
+| [JobsIMCore-Unit-Stability](../../../代码/项目代码/项目代码/iOS/JobsByPods/JobsIMCore/Tests/JobsIMCoreStabilityTests/JobsIMCoreStabilityTests.swift) | 超大游标比较、恢复代次隔离与非法前导零 |
+| [JobsIMStorage-Unit-Stability](../../../代码/项目代码/项目代码/iOS/JobsByPods/JobsIMStorage/Tests/JobsIMStorageStabilityTests/JobsIMStorageStabilityTests.swift) | 临时库重开后重试同一条待发消息，拒绝同编号不同内容，测试结束清理 |
+| [JobsIMTransport-Unit-Stability](../../../代码/项目代码/项目代码/iOS/JobsByPods/JobsIMTransport/Tests/JobsIMTransportStabilityTests/JobsIMTransportStabilityTests.swift) | 拒绝不安全的实例地址和指纹匹配的无效证书 |
+
+**宿主测试**
+
+[私聊与通话联调](./IMLifecycleTests.swift)只在未登录的独立模拟器上运行。Debug 构建应使用隔离服务的收据和证书，地址主机为 `127.0.0.1`。测试进程设置 `JOBS_IM_RTC_FIXTURE=1` 后，执行 `testDirectChatSendsOnceAndOffersBothCallModes` 和 `testCallPageLoadsWithIsolatedInstanceCA`。用例在该服务注册临时账号，通过聊天按钮验证发送、双端同步去重及两个相邻入口，验证当前好友在线指示、深浅色背景及连续拨号时拒绝设备权限后的关闭操作。来电测试从另一临时账号真实提交测试信令，接收端依次停留在联系人、消息列表和已暂停同步的聊天页，核对全屏转场、对方身份、接听前隐藏媒体描述、拒接结果与原页面恢复。运行结束后按隔离环境生命周期回收测试数据。
+
+模拟器另测 `testMacCaptureThroughSimulatorWebKit`。使用同一隔离环境和临时账号，通过 Mac 助手的测试通道注入 400 Hz 样本与蓝色画面。检查预览画面像素、本地视频无音轨和全页仅一个远端音频播放器，并核对另一端收到邀请。不使用麦克风或摄像头，普通拨号和接听没有选择测试通道的入口。
+
+`testCallPermissionsUseSystemStateOncePerInput` 注入系统授权状态，检查两次语音、两次视频、拒绝及撤销只按需请求。隔离的 `testConnectedVoiceSurvivesBackgroundAndRemoteHangup` 使用合成音源和第二个真实 WebRTC 连接，隐藏页面停止网页心跳，用临时账号维持对端。等待 48 秒，核对音频接收能量增加、通话未过期、对端挂断后关闭页面及采集。要核对操作系统实际切后台，可在出现 `JobsIM test voice connected in background` 后将这个独立模拟器切入「设置」，43 秒后切回 JobsIM。双方均为临时账号，测试不调用真实设备。
+
+同一回环配置可执行 `testTerminalGETClosesVoiceWithoutWebTimers`、`testCallRecordSyncUpdatesOneBubbleForBothUsers` 和 `testGroupDirectoryShowsVisibleMessageAndItsTime`。分别检查网页定时器暂停后原生关闭、同一邀请重试和拒接后两端更新一条记录，以及群目录的消息时间、隐藏、入群资格变化和本地清空。`IMSessionTests.testCallBubblesPreserveDirectionOutcomeAndReuse` 检查来去电图标、普通文字与单元格复用。
+
+仅经设备使用者明确同意后，可以在未登录的独立模拟器上单独运行 `testOptInMacDeviceInputLocally`。构建继续用回环收据，移除 `JOBS_IM_RTC_FIXTURE`，只对本次测试设置 `JOBS_IM_MAC_DEVICE_SELF_TEST=1`。允许系统权限后统计约 3 秒的音频包、峰值范围和可解码视频帧，不拨号、不保存或输出音画。默认跳过。
+
 | 测试 | 实际验证 |
 | --- | --- |
+| [IMMobileDBProbeTests](./IMMobileDBProbeTests.swift) | 调试构建通过 [JobsMobileDB 本地组件](../../../代码/项目代码/项目代码/iOS/JobsByPods/JobsMobileDB@Pods/README.md) 在临时目录写入、关闭、重开及重投。核对回执和唯一记录，退出清理，不读取聊天库。2026-12-15 主应用隔离验证 1 项与原存储测试 11 项通过，组件在调试与发布配置各 2 项通过 |
 | [IMStorageTests](./IMStorageTests.swift) | 账户／实例／恢复代次／演示隔离；同clientMsgId重复和异参；未知结果保留；接受确认与Outbox原子收口；SQLite重开；消息页与游标原子提交／版本及撤回防倒退；空列表替换与大ID字符串往返 |
 | [IMMediaTests](./IMMediaTests.swift) | 真正原生AVAudioRecorder生成AAC/M4A；真实HTTPS上传、audio绑定、原ID重POST对账、鉴权下载SHA256一致、AVAudioPlayer播放状态 |
 | [IMLifecycleTests](./IMLifecycleTests.swift) | 联系人接受／拒绝／删好友／拉黑／解黑／reopen与旧请求拒绝；群权限、代际移除、转让退出；头像操作对账／私有下载、举报去重；CA主机名／有效期／指纹／同源与无系统root拒绝 |
@@ -48,10 +69,11 @@
 | [IMCompletionTests](./IMCompletionTests.swift) | 真实设备撤销／恢复码单次消费；图片／视频／文件鉴权往返与陌生人拒绝；媒体不可达端点副本和401／删除门禁；头像复用／省略／换账户清图；本地导出去敏及实例隔离；一项真实API UI准备场景 |
 | [IMUITests](./UI/IMUITests.swift) | 真正启动原生App、进入演示、输入发送和重启持久性；从设置切换黑夜／英文；本地HTTPS实例验证、随机测试账户注册／Keychain重启恢复、正式消息接受与真实历史回读；真实收件箱接受／删好友／群重命名／转让退出；系统通知授权及默认隐私 |
 
-从仓库根运行：
+从仓库根运行。先把 `SIMULATOR_ID` 设为目标模拟器标识。只复测数据库时，使用第一条命令。第二条运行完整测试，需先准备下文的实例和夹具。
 
 ```sh
-ruby 代码/项目代码/前端/iOS/Scripts/Build.rb --test <模拟器UUID>
+ruby 代码/项目代码/项目代码/iOS/Scripts/Build.rb --test "$SIMULATOR_ID" --only=JobsIMTests/IMMobileDBProbeTests --only=JobsIMTests/IMStorageTests
+ruby 代码/项目代码/项目代码/iOS/Scripts/Build.rb --test "$SIMULATOR_ID"
 ```
 
 账号切换回归使用独立的本地 HTTPS 实例和模拟器。[会话测试](./IMAuthRefreshIntegrationTests.swift)在两份会话间切换并验证目标撤销后留在现有账号。[界面测试](./UI/IMUITests.swift)检查仅登录卡片能返回原个人中心、注册与找回密码回到登录、认证页脚和后台状态隐藏、直接切换、非当前账号移除，以及多个账号和最后一个账号时左滑当前行共用退出确认。界面用例从 `JOBS_IM_ACCOUNT_SWITCH_UI_PROFILE` 指定的测试档案加载实例地址和公开 CA，`JOBS_IM_ACCOUNT_SWITCH_UI_ACTORS` 只提供本轮两个临时测试账号。档案位于测试 App 的 `Documents/NativeSelfStateEvidence/<UUID>-ui.plist`，匹配现有 `--ui-test-profile` 格式。只在一次性测试实例中运行，清理临时账号和会话后再归档验证材料。
@@ -103,7 +125,7 @@ xcrun simctl addmedia <模拟器UUID> "$fixture_dir/JobsIM-Avatar-Picker.png"
 - [当前结构化摘要与精确运行路径](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/测试摘要.json)、[SHA256SUMS](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/SHA256SUMS)。
 - [群主已转让的实际UI](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/群主转让-原生UI.png)、[通知授权和默认正文隐藏](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/通知授权与默认隐私-原生UI.png)、[正式HTTPS发送](../../../项目相关报告/测试/前端/iOS/2026-11-15-基础闭环/正式HTTPS消息-原生UI.png)。
 - 头像使用标准PNG原始字节；fixture按.data资源复制并断言SHA256，避免Xcode CopyPNG重编码造成非标准PNG。服务端格式校验没有放宽。
-- 第三方[22项许可清单](../../../代码/项目代码/前端/iOS/Dependencies/ThirdPartyLicenses.json)保持原作者／原始LICENSE，只区分业务使用和模板依赖。
+- [第三方许可清单](../../../代码/项目代码/项目代码/iOS/Dependencies/ThirdPartyLicenses.json)保留上游来源及许可，区分直接声明与传递依赖。
 
 通知API验证使用明确的端侧通知fixture，验证OS投递与隐私隔离；不能据此冒充APNs或真机锁屏／勿扰全组合验收。静态头像、举报和严格信任机制经原生HTTPS验证；该轮头像／CA文件选择器全流程尚未覆盖；下面的新一轮已在iOS26.5补验。未知结果的全部UI组合、真机媒体、完整同步与删除资格、受控迁移／备份恢复仍待继续。全I与243项不据此判为完成。
 

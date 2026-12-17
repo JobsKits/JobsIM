@@ -20,6 +20,7 @@ if receipt.empty?
 end
 
 output = File.join(ENV.fetch('TARGET_BUILD_DIR'), ENV.fetch('UNLOCALIZED_RESOURCES_FOLDER_PATH'))
+
 address = File.join(output, '部署地址.json')
 certificate = File.join(output, '信任证书.crt')
 if ENV['JOBS_IM_ALLOW_UNCONFIGURED_BUILD'] == '1' && ENV['PLATFORM_NAME'] == 'iphonesimulator' &&
@@ -57,6 +58,10 @@ begin
       ca.to_pem.strip == bytes.gsub("\r\n", "\n").strip &&
       ca.extensions.any? { |ext| ext.oid == 'basicConstraints' && ext.value.include?('CA:TRUE') }
     public_ca = ca.to_pem
+  end
+  if ENV['PLATFORM_NAME'] == 'iphonesimulator'
+    require_relative 'SimulatorCapture/Build'
+    SimulatorCapture.prepare
   end
   FileUtils.mkdir_p(output)
   File.binwrite(address, JSON.generate({ 'mode' => mode, 'url' => origin, 'deploymentId' => id }))
