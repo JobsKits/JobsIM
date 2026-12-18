@@ -31,13 +31,13 @@ function databaseVersions() {
 }
 
 async function verify(browser, url) {
-  const page = await browser.newPage({ locale: "zh-CN" });
+  const page = await browser.newPage({ locale: "zh-CN", reducedMotion: "reduce" });
   const expected = databaseVersions();
   await page.goto(url.href);
   const translations = await page.evaluate(async () => (await import("./translations.js")).translations);
   assert.equal(Object.keys(translations).length, 10);
   const section = page.locator('section[aria-labelledby="databases"]');
-  const link = page.locator('a[href="#databases"]');
+  const link = page.locator('.characteristics a[href="#databases"]');
   const copyOf = locator => locator.locator("[data-i18n]").evaluateAll(nodes =>
     nodes.map(el => [el.dataset.i18n, el.textContent]));
   await link.click();
@@ -49,6 +49,10 @@ async function verify(browser, url) {
   for (const [locale, labels] of Object.entries(translations)) {
     await page.selectOption("#language-choice", locale);
     assert.equal(await link.textContent(), labels.seeDatabases);
+    for (const key of ["mobileDbIntro", "mobileDbChart", "mobileDbExamples", "mobileDbScope", "kitsTimeLimitBody"]) {
+      assert.ok(labels[key]?.trim(), locale + " missing " + key);
+      assert.equal(await page.locator(`[data-i18n="${key}"]`).textContent(), labels[key]);
+    }
     for (const [key, value] of await copyOf(section)) {
       assert.ok(labels[key]?.trim(), locale + " missing " + key);
       assert.equal(value, labels[key]);

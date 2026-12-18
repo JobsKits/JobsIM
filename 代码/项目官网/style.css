@@ -301,7 +301,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visib
 
 .protocols, .faq { padding-block: clamp(48px, 6vw, 86px); }
 .faq, .databases { background: var(--edition-bg); }
-#communication, #databases, #jobsim-kits, #deployment, #architecture, #faq { scroll-margin-block-start: calc(var(--header-height) + 20px); }
+#communication, #databases, #jobs-mobile-db, #jobsim-kits, #deployment, #architecture, #faq { scroll-margin-block-start: calc(var(--header-height) + 20px); }
+[aria-labelledby="jobsim-kits"] { border-block-start: 1px solid var(--line); }
 .protocol-list { margin: 0; }
 .protocol, .faq-list details { border-block-start: 1px solid var(--line); }
 .protocol:last-child, .faq-list details:last-child { border-block-end: 1px solid var(--line); }

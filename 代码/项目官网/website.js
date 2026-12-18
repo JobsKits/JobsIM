@@ -1,4 +1,4 @@
-import { diagramLabels, translations } from "./translations.js";
+import { diagramLabels, serviceCatalog, translations } from "./translations.js";
 
 const root = document.documentElement;
 const theme = document.querySelector("#theme-choice");
@@ -31,6 +31,8 @@ const chartViews = [
   };
 });
 const deploymentReadme = document.querySelector("#deployment-readme");
+const architectureReadme = document.querySelector("#architecture-readme");
+const mobileDbHash = "#jobs-mobile-db-architecture";
 const sourceRoot = "https://github.com/JobsKits/JobsIM/blob/main/";
 
 const localized = [
@@ -89,6 +91,11 @@ function translate(key, fallback) {
 function updateLanguage() {
   locale = language.value === "system" ? systemLocale() : language.value;
   root.lang = locale;
+  for (const item of document.querySelectorAll("[data-service-role]")) {
+    const [name, description] = serviceCatalog[locale][item.dataset.serviceRole];
+    item.querySelector("dt span").textContent = name;
+    item.querySelector("dd").textContent = description;
+  }
   for (const { node, key, target, fallback } of localized) {
     const value = translate(key, fallback);
     if (target === "textContent") {
@@ -471,6 +478,10 @@ async function renderChart(view) {
   setDiagramStatus(view, "diagramLoading");
   if (name === "deployment") {
     deploymentReadme.href = new URL(`部署/${selected}/README.md#deployment-flow`, sourceRoot);
+  } else {
+    node.dataset.topic = selected;
+    const anchor = selected === "mobile-db" ? mobileDbHash : "#flows";
+    architectureReadme.href = new URL("README.md" + anchor, sourceRoot);
   }
   try {
     view.diagrams ??= window.JobsIMPreviewCharts?.[name] ?? fetch(`./${name}-flowcharts.json`, { signal: AbortSignal.timeout(diagramLoadTimeout) })
@@ -585,17 +596,31 @@ for (const view of chartViews) {
     }, { rootMargin: "600px 0px" })
     : undefined;
   const renderAnchoredChart = () => {
-    if (!view.visible && location.hash === `#${view.name}`) render();
+    if (view.name === "architecture" && location.hash === mobileDbHash) {
+      view.menu.value = "mobile-db";
+      render();
+    } else if (!view.visible && location.hash === `#${view.name}`) {
+      render();
+    }
   };
-  view.menu.addEventListener("change", render);
+  view.menu.addEventListener("change", () => {
+    if (view.name === "architecture") {
+      if (view.menu.value === "mobile-db") {
+        history.replaceState(history.state, "", mobileDbHash);
+      } else if (location.hash === mobileDbHash) {
+        history.replaceState(history.state, "", "#architecture");
+      }
+    }
+    render();
+  });
   view.retry.addEventListener("click", () => {
     view.node.focus({ preventScroll: true });
     render();
   });
   window.addEventListener("hashchange", renderAnchoredChart);
   observer?.observe(view.node);
-  if (observer) renderAnchoredChart();
-  else render();
+  renderAnchoredChart();
+  if (!observer && !view.visible) render();
 }
 
 const websiteContactLocales = {
@@ -844,14 +869,24 @@ document.addEventListener("keydown", event => {
 });
 const links = [...document.querySelectorAll(".sections a")];
 const targets = links.map(el => get(el.hash));
+const architectureTopic = get("#architecture-topic");
+const architectureSection = get('section[aria-labelledby="architecture"]');
+const mobileDbLink = get('.sections a[href="#jobs-mobile-db"]');
 function scrollSpy() {
   const last = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 3;
-  const current = last ? links.length - 1 : targets.findLastIndex(el => el.getBoundingClientRect().top <= innerHeight * 0.32);
-  links.forEach((link, i) => {
-    if (i === current) link.setAttribute("aria-current", "location");
+  const marker = innerHeight * 0.32;
+  let current = last ? links.at(-1) : links[targets.findLastIndex(el => el.getBoundingClientRect().top <= marker)];
+  if (!last && architectureTopic.value === "mobile-db") {
+    const bounds = architectureSection.getBoundingClientRect();
+    if (bounds.top <= marker && marker < bounds.bottom) current = mobileDbLink;
+  }
+  links.forEach(link => {
+    if (link === current) link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");
   });
 }
+architectureTopic.addEventListener("change", scrollSpy);
+addEventListener("hashchange", scrollSpy);
 addEventListener("scroll", scrollSpy, { passive: true });
 scrollSpy();
 

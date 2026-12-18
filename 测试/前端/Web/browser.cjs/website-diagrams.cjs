@@ -48,6 +48,10 @@ async function checkCharts(browser, webURL, out) {
     await page.selectOption("#architecture-topic", "forwarding");
     await page.locator('#architecture-chart svg[aria-label^="转发引用生命周期"]').waitFor();
     await checkReadmeAlignment(page);
+    await page.locator('[data-i18n="mobileDbChart"]').click();
+    await page.locator('#architecture-chart svg[aria-label^="JobsMobileDB"]').waitFor();
+    assert.match(await page.locator("#architecture-readme").getAttribute("href"), /README[.]md#jobs-mobile-db-architecture$/);
+    await checkReadmeAlignment(page);
     const lightChart = await page.locator("#architecture-chart svg").getAttribute("id");
     await page.selectOption("#theme-choice", "dark");
     await page.locator(`#architecture-chart svg:not([id="${lightChart}"])`).waitFor();
@@ -76,8 +80,9 @@ async function checkCharts(browser, webURL, out) {
   const withoutObserver = await browser.newPage();
   try {
     await withoutObserver.addInitScript(() => { window.IntersectionObserver = undefined; });
-    await withoutObserver.goto(new URL("#architecture", url).href);
-    await withoutObserver.locator("#architecture-chart svg").waitFor();
+    await withoutObserver.goto(new URL("#jobs-mobile-db-architecture", url).href);
+    await withoutObserver.locator('#architecture-chart svg[aria-label^="JobsMobileDB"]').waitFor();
+    assert.equal(await withoutObserver.inputValue("#architecture-topic"), "mobile-db");
   } finally {
     await withoutObserver.close();
   }

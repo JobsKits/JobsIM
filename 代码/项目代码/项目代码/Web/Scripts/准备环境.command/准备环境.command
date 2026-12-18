@@ -147,16 +147,25 @@ prepare() {
     ln -s "$CACHE_DIR/node_modules" "$APP_DIR/node_modules" || return 1
   fi
 }
+jobs_intro_text() {
+  if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" &&
+        "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]]; then
+    printf '\033[0;32m%s\033[0m\n' "$@"
+  else
+    printf '%s\n' "$@"
+  fi
+}
 main() {
   init_paths
-  print 'JobsIM Web环境准备：依赖写入用户缓存，工程只保留链接，不升级全局工具。'
+  jobs_intro_text 'JobsIM Web环境准备：依赖写入用户缓存，工程只保留链接，不升级全局工具。'
   [[ "${1:-}" == '--check' ]] && { check_tools; return $?; }
   if [[ "${1:-}" != '--yes' ]]; then
-    jobs_prompt_print '按回车继续；输入空格后回车取消。
-'
-    local answer
-    IFS= read -r answer || return 130
-    [[ -z "$answer" ]] || return 130
+    local intro_input
+    while true; do
+      jobs_prompt_print '按回车继续，Ctrl+C 取消。' >&2
+      IFS= read -r intro_input || return 130
+      [[ -z "$intro_input" ]] && break
+    done
   fi
   check_tools && prepare
 }

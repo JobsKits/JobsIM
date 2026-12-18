@@ -1,12 +1,14 @@
 // Created by Jobs on 2026年12月7日，星期一.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Flag, Globe, Image, LogOut, MessagesSquare, Monitor, SlidersHorizontal, Users } from "lucide-react";
+import { ChevronDown, ChevronRight, Flag, Globe, Image, LayoutDashboard, LogOut, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Users } from "lucide-react";
 import { languageFlags, languages } from "./i18n";
+import AdminWorkbench from "./AdminWorkbench";
 import "./AdminWorkspace.css";
 
 const navigation = [
   { label: "admin", items: [
+    { id: "workbench", label: "workbench", Icon: LayoutDashboard },
     { id: "accounts", label: "accountState", Icon: Users },
     { id: "reports", label: "reports", Icon: Flag },
     { id: "website-contact", label: "websiteContact", Icon: MessagesSquare },
@@ -20,7 +22,7 @@ const pages = navigation.flatMap(group => [...group.items]);
 export type AdminSection = typeof pages[number]["id"];
 
 const sectionHash = "#admin-section-";
-const currentSection = () => pages.find(({ id }) => location.hash === sectionHash + id)?.id ?? "accounts";
+const currentSection = () => pages.find(({ id }) => location.hash === sectionHash + id)?.id ?? "workbench";
 
 export default function AdminWorkspace({
   t, locale, onLocale, theme, onTheme, reportsEnabled, websiteContactEnabled, booted, user, blocked, onSignIn, onSignOut, children,
@@ -33,18 +35,19 @@ export default function AdminWorkspace({
   reportsEnabled: boolean;
   websiteContactEnabled: boolean;
   booted: boolean;
-  user?: { username: string; admin?: boolean };
+  user?: { id: string; username: string; admin?: boolean };
   blocked: boolean;
   onSignIn: () => void;
   onSignOut: () => void;
   children: (section: AdminSection) => ReactNode;
 }) {
   const [requested, setRequested] = useState<AdminSection>(currentSection);
+  const [collapsed, setCollapsed] = useState(false);
   const main = useRef<HTMLElement>(null);
   const sectionAvailable = (id: AdminSection) =>
     (id !== "reports" || reportsEnabled) &&
     (id !== "website-contact" || (websiteContactEnabled && user?.admin === true));
-  const selected = sectionAvailable(requested) ? requested : "accounts";
+  const selected = sectionAvailable(requested) ? requested : "workbench";
   const page = pages.find(({ id }) => id === selected) ?? pages[0];
 
   useEffect(() => {
@@ -89,9 +92,9 @@ export default function AdminWorkspace({
           )}
         </div>
       </header>
-      <div className="admin-workspace">
+      <div className="admin-workspace" data-collapsed={collapsed}>
         <aside className="admin-sidebar">
-          <nav aria-label={t("admin")}>
+          <nav id="admin-menu" aria-label={t("admin")}>
             {navigation.map(group => (
               <div className="admin-nav-group" key={group.label}>
                 <h2>{t(group.label)}</h2>
@@ -100,6 +103,8 @@ export default function AdminWorkspace({
                     <li key={id}>
                       <a
                         href={sectionHash + id}
+                        aria-label={t(label)}
+                        title={collapsed ? t(label) : undefined}
                         aria-current={selected === id ? "page" : undefined}
                         onClick={event => {
                           if (booted && !user && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onSignIn();
@@ -115,24 +120,38 @@ export default function AdminWorkspace({
               </div>
             ))}
           </nav>
+          <button className="admin-menu-toggle" type="button" aria-controls="admin-menu" aria-expanded={!collapsed}
+            aria-label={t(collapsed ? "expandMenu" : "collapseMenu")} title={t(collapsed ? "expandMenu" : "collapseMenu")}
+            onClick={() => setCollapsed(value => !value)}>
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            <span>{t(collapsed ? "expandMenu" : "collapseMenu")}</span>
+          </button>
           {user && <div className="admin-sidebar-account">
             <span className="admin-account-avatar" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>
             <span>@{user.username}</span>
           </div>}
         </aside>
         <main ref={main} className="admin-workspace-main" id="admin-workspace-content" tabIndex={-1} aria-labelledby="admin-section-title">
-          <header className="admin-module-header">
-            <span className="admin-module-icon"><page.Icon size={23} aria-hidden="true" /></span>
-            <h1 id="admin-section-title">{t(page.label)}</h1>
-          </header>
-          {user?.admin ? children(selected) : (
-            <section className="admin-entry-auth">
-              {booted ? user ? (
-                <p role="status">{t("adminEntryDenied")}</p>
-              ) : (
-                <button className="primary" type="button" onClick={onSignIn}>{t("signIn")}</button>
-              ) : <p role="status">{t("working")}</p>}
-            </section>
+          {user?.admin && selected === "workbench" ? (
+            <AdminWorkbench key={user.id} t={t} locale={locale}
+              links={pages.filter(({ id }) => id !== "workbench" && sectionAvailable(id))
+                .map(({ id, label, Icon }) => ({ href: sectionHash + id, label: t(label), Icon }))} />
+          ) : (
+            <>
+              <header className="admin-module-header">
+                <span className="admin-module-icon"><page.Icon size={23} aria-hidden="true" /></span>
+                <h1 id="admin-section-title">{t(page.label)}</h1>
+              </header>
+              {user?.admin ? children(selected) : (
+                <section className="admin-entry-auth">
+                  {booted ? user ? (
+                    <p role="status">{t("adminEntryDenied")}</p>
+                  ) : (
+                    <button className="primary" type="button" onClick={onSignIn}>{t("signIn")}</button>
+                  ) : <p role="status">{t("working")}</p>}
+                </section>
+              )}
+            </>
           )}
         </main>
       </div>

@@ -436,3 +436,65 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Keep the menu available when the service grid is taller than the viewport. */
+.admin-entry-content {
+  --admin-sidebar-width: clamp(12.5rem, 16vw, 15rem);
+  --admin-page-gutter: clamp(18px, 2vw, 32px);
+  --admin-nav: #102941;
+  --admin-nav-text: #ecf3ff;
+  --admin-nav-muted: #acc2d9;
+  --admin-nav-current: #2165d4;
+}
+.admin-entry-header { position: sticky; top: 0; z-index: 4; }
+.admin-sidebar {
+  background: var(--admin-nav);
+  color: var(--admin-nav-text);
+  justify-content: flex-start;
+  border: 0;
+  padding-inline: 12px;
+}
+.admin-sidebar :is(.admin-nav-group h2, .admin-nav-group a > svg, .admin-sidebar-account) {
+  color: var(--admin-nav-muted);
+}
+.admin-sidebar .admin-nav-group a,
+.admin-menu-toggle { color: var(--admin-nav-text); font-size: .95rem; }
+.admin-sidebar .admin-nav-group a:hover,
+.admin-menu-toggle:hover { background: #ffffff17; }
+.admin-sidebar .admin-nav-group a[aria-current="page"] { color: white; background: var(--admin-nav-current); }
+.admin-sidebar .admin-nav-group a[aria-current="page"] > svg { color: white; }
+.admin-sidebar :focus-visible { outline-color: white; }
+.admin-sidebar-account { border-color: #ffffff26; }
+.admin-menu-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 721px) {
+  .admin-menu-toggle { margin-top: auto; }
+  .admin-sidebar {
+    position: sticky;
+    top: 68px;
+    height: calc(100dvh - 68px);
+    overflow-y: auto;
+  }
+  .admin-workspace[data-collapsed="true"] { grid-template-columns: 68px minmax(0,1fr); }
+  [data-collapsed="true"] .admin-sidebar :is(h2, .admin-nav-group span, .admin-nav-arrow, .admin-menu-toggle span, .admin-sidebar-account span:last-child) { display: none; }
+  [data-collapsed="true"] .admin-sidebar :is(.admin-nav-group a,.admin-menu-toggle,.admin-sidebar-account) {
+    display: flex;
+    justify-content: center;
+  }
+}
+@media (max-width: 720px) {
+  .admin-entry-header { position: static; }
+  .admin-sidebar { padding-block: 10px 4px; }
+  .admin-workspace[data-collapsed="true"] .admin-sidebar nav { display: none; }
+  .admin-menu-toggle { padding-inline: 6px; }
+  .admin-sidebar-account { display: none; }
+}

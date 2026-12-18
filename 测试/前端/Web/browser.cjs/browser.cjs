@@ -8,6 +8,7 @@ const fs = require("fs"),
 const { randomUUID } = require("node:crypto");
 const { installChatFixture } = require("../会话接口夹具.cjs");
 const { checkWebsiteContact } = require("./website-contact.cjs");
+const { installWorkbench } = require("./admin-workbench.cjs");
 
 async function checkChatWorkspace(browser, webURL, out) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
@@ -81,7 +82,7 @@ async function checkSyncConnectionPresentation(browser, webURL) {
   }
 }
 
-async function checkAdminAuthentication(browser, webURL, requiresOTP) {
+async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
   const page = await browser.newPage();
   const attempts = [];
   const deploymentId = randomUUID();
@@ -161,6 +162,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP) {
     return confirmed ? fail(404, "NOT_FOUND") : fail(401, "AUTH_REQUIRED");
   });
   try {
+    const checkWorkbench = await installWorkbench(page, out);
     await page.goto(new URL("/admin/", webURL).href);
     await page.getByRole("button", { name: "登录", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "登录", exact: true });
@@ -178,6 +180,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP) {
       await dialog.waitFor({ state: "hidden" });
       assert.equal(attempts.length, 1);
       assert.equal(attempts[0].otp, undefined);
+      await checkWorkbench();
       await page.getByRole("button", { name: /Fixture User/ }).click();
       const operation = page.locator(".admin-operation");
       await operation.locator('[name="reason"]').fill("Local browser fixture");
@@ -266,7 +269,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP) {
     await checkChatWorkspace(b, webURL, out);
     await checkSyncConnectionPresentation(b, webURL);
     await checkAdminAuthentication(b, webURL, true);
-    await checkAdminAuthentication(b, webURL, false);
+    await checkAdminAuthentication(b, webURL, false, out);
     await checkWebsiteContact(b, webURL, out);
     for (const url of [new URL("/admin/", webURL), webURL]) {
       await page.goto(url.toString());
@@ -639,6 +642,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP) {
           "admin and user sign-in retain fields and focus when clicking the backdrop",
           "admin login retries identical proof and completes sign-in in one click with a new authenticator code",
           "debug admin signs in and obtains a bound write authorization without an authenticator field",
+          "workbench shortcuts, role alerts, registration chart, automatic recovery and missing readings",
           "capability controls distinguish current and proposed values and reconcile lost responses without duplicate changes",
           "website inquiry permission, pagination, thread isolation, reply retry and mobile layout",
           "cross-day grouping and current navigation semantics",

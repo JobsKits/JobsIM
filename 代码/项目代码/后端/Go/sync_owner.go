@@ -243,6 +243,12 @@ func (a *App) syncHydrateOnce(r *http.Request, user string, ref syncRef) (syncPr
 				rows.Close()
 				return v, er
 			}
+			// The debug browser deadline crosses year 9999 in UTC-positive zones.
+			for _, deadline := range []*time.Time{access, idle, absolute} {
+				if deadline != nil && deadline.Equal(debugWebSessionDeadline) {
+					*deadline = deadline.UTC()
+				}
+			}
 			items = append(items, map[string]any{"deviceId": id, "name": name, "createdAt": created, "accessExpiresAt": access, "idleExpiresAt": idle, "absoluteExpiresAt": absolute, "revoked": revoked})
 		}
 		er = rows.Err()

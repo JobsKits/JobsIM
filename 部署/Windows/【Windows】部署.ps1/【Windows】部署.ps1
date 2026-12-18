@@ -616,10 +616,20 @@ function Find-HostChatTools {
     }
 }
 function Confirm-Action {
-    Write-Host "JobsIM Windows · $Action`nstate=$State`nHTTPS=$HttpsPort；内部角色=$RolePort～$RoleLast"
-    Write-Host '默认自动准备本实例的两个原生 PostgreSQL 集群。新实例使用 PostgreSQL 19，现有集群使用其对应版本的工具。外部 PostgreSQL 仅用于高级路线。'
+    $introStyle = @{}
+    if (-not [Console]::IsOutputRedirected -and -not (Test-Path Env:NO_COLOR) -and $env:TERM -ne 'dumb' -and $env:PLAIN_OUTPUT -ne '1') {
+        $introStyle.ForegroundColor = 'Green'
+    }
+    Write-Host @introStyle "JobsIM Windows · $Action`nstate=$State`nHTTPS=$HttpsPort；内部角色=$RolePort～$RoleLast"
+    Write-Host @introStyle '默认自动准备本实例的两个原生 PostgreSQL 集群。新实例使用 PostgreSQL 19，现有集群使用其对应版本的工具。外部 PostgreSQL 仅用于高级路线。'
     if (!$Yes -and [Console]::IsInputRedirected){throw '需要交互终端；非交互只读检查或明确-Yes（不绕过危险菜单）。'}
-    if(!$Yes){$answer=Read-JobsEnterChoiceHost '按回车确认，输入任意文字取消';if($null -eq $answer -or $answer -cne ''){throw '用户取消。'}}
+    if (!$Yes) {
+        do {
+            [Console]::Write('按回车继续，Ctrl+C 取消。')
+            $answer = [Console]::ReadLine()
+            if ($null -eq $answer) { throw '输入已结束。' }
+        } until ($answer.Length -eq 0)
+    }
 }
 function Protect-Directory([string]$Directory) {
     if ((Test-Path -LiteralPath $Directory) -and ((Get-Item -LiteralPath $Directory).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw '不跟随资源目录junction/链接。' }
@@ -1474,13 +1484,13 @@ function Undeploy-Instance {
 
 # Fixed built-in description precedes any writable setup or platform/tool checks.
 function Show-Introduction {
-    Write-Host 'JobsIM Windows 成对部署/反部署：本地部署（仅本机／模拟器、同一 Wi-Fi 真机调试、可选临时穿透）或服务器 HTTPS。'
-    Write-Host 'check/plan/status/help只读；run写入本项目私有实例，默认自动准备原生业务 PostgreSQL 与物理独立的 journal PostgreSQL。'
-    Write-Host '宿主调试仅通过 host-run 明确选择独立路径，只提供本机回环 HTTPS。'
-    Write-Host '已验证的 Cloudflare Quick Tunnel 在支持的终端于各网址下显示二维码。运行菜单可打开离线扫码页。'
-    Write-Host '仅停止保留与反部署清理分别选择。已有本机调试实例可先归零，归零采用独立键盘确认。'
-    Write-Host '不删除外部 PostgreSQL，不清共享SDK、旧备份或匹配恢复钥；缺原点/冲突/取消均保留。'
-    Write-Host '运行日志在实例Logs；Ctrl+C/关窗回收本次进程组，数据保留；Windows原生验收另列。'
+    $introStyle = @{}
+    if (-not [Console]::IsOutputRedirected -and -not (Test-Path Env:NO_COLOR) -and $env:TERM -ne 'dumb' -and $env:PLAIN_OUTPUT -ne '1') {
+        $introStyle.ForegroundColor = 'Green'
+    }
+    Write-Host @introStyle 'JobsIM Windows · 本机、同网、临时公网调试或正式 HTTPS 服务。'
+    Write-Host @introStyle '按需准备独立业务和日志数据库，写入实例目录。反部署和归零另行确认。'
+    Write-Host @introStyle '日志在实例 Logs。Ctrl+C 或关窗停止本轮服务并保留数据。'
 }
 # A structural plan is usable on a non-Windows host without invoking tools, network, locks or writers.
 function Show-ReadOnlyPlan {

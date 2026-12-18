@@ -1,5 +1,6 @@
 import { adminReportLabels } from "./AdminReportLabels";
 import { adminWebsiteContactLabels } from "./AdminWebsiteContactLabels";
+import { workbenchLabels } from "./AdminWorkbenchLabels";
 export const languages: Record<string, string> = {
   "zh-CN": "简体中文",
   "zh-TW": "繁體中文",
@@ -384,6 +385,7 @@ export const translate = (locale: string, key: string) =>
       splashLabels[locale]?.[key] ?? splashLabels.en[key] ??
       adminLoginLabels[locale]?.[key] ?? adminLoginLabels.en[key] ??
       adminWebsiteContactLabels[locale]?.[key] ?? adminWebsiteContactLabels.en[key] ??
+      workbenchLabels[locale]?.[key] ?? workbenchLabels.en[key] ??
       accountSwitchLabels[locale]?.[key] ?? accountSwitchLabels.en[key] ??
       mobileTabLabels[locale]?.[key] ?? mobileTabLabels.en[key] ??
       contactAndConnectionLabels[locale]?.[key] ?? contactAndConnectionLabels.en[key] ??

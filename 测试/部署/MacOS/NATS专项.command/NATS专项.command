@@ -4,8 +4,16 @@
 FINISHING=0
 COMPLETED=0
 # 展示本专项准确范围；不触碰现有应用或数据库。
+jobs_intro_text() {
+  if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" &&
+        "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]]; then
+    printf '\033[0;32m%s\033[0m\n' "$@"
+  else
+    printf '%s\n' "$@"
+  fi
+}
 show_script_intro() {
-    print 'NATS隔离专项：仅新建本任务broker/私密状态，动态端口；无Go构建、PG初始化或现有realm启停。'
+    jobs_intro_text 'NATS隔离专项：仅新建本任务broker/私密状态，动态端口；无Go构建、PG初始化或现有realm启停。'
 }
 # 只在显式授权后加载实际生产函数并创建唯一隔离路径。
 prepare_fixture() {

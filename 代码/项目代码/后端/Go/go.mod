@@ -32,7 +32,7 @@ require (
 	golang.org/x/mod v0.44.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/telemetry v0.0.0-20261215134728-49050232f262 // indirect
+	golang.org/x/telemetry v0.0.0-20261217152927-47859753eba0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/tools v0.54.0 // indirect
 )

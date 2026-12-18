@@ -17,6 +17,7 @@
 | [jobsimd](../cmd/jobsimd/main.go) | 角色编排、TLS、信号回收与环境参数 |
 | [jobsimops](../cmd/jobsimops/main.go) | 显式备份／隔离恢复命令 |
 | [server.go](../server.go) | 独立角色池、内部HTTP、gateway |
+| [monitor.go](../monitor.go) | [管理工作台与宿主只读接口](../接口契约/README.md#service-monitor)、角色探针与注册人数统计 |
 | [migrations.go](../migrations.go) | 按域可执行迁移与实例归属检查 |
 | [identity.go](../identity.go)／[security.go](../security.go) | 身份、会话、CSRF、Argon2id及秘密再交付 |
 | [session_refresh_model.go](../session_refresh_model.go) | 新旧会话迁移、AT／RT／family与历史约束、初始认证映射、密封BFF交付与退休日志定位 |

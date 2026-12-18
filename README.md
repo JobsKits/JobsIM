@@ -33,11 +33,12 @@ JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务�
 - Web、iOS、Android、HarmonyOS 和终端客户端连接同一实例。
 - iOS 聊天在播放前显示语音时长，有文字时保留表情并把加号换为发送。工具面板与消息区同步升降。新群立即出现在联系人目录，位置发送时立即显示气泡，失败可用同一条原消息重发。视频使用首帧预览，撤回按钮显示剩余时间。联系人导航搜索出现时，完整标题左移避让。[各端实现与验证](./项目相关报告/资产盘点/README.md#jobsim-mobile-daily-parity-20261212) · [iOS 客户端](./代码/项目代码/项目代码/iOS/README.md) · [聊天组件源码](./代码/项目代码/项目代码/iOS/JobsIM/UI/IMChatVC/README.md)
 - 桌面 Web 提供独立双栏设置，手机浏览器沿用 iOS 设置的分组和操作路径。[Web 设置](./代码/项目代码/项目代码/Web/README.md)
+- [管理工作台](./代码/项目代码/项目代码/Web/README.md#admin-workbench)可搜索功能、查看注册人数和在线占比，并定位十个服务角色的超载与故障。[官网](./代码/项目官网/README.md#services)说明各角色的分工。接入方可用[只读监控接口](./代码/项目代码/后端/Go/接口契约/README.md#service-monitor)查看服务状态。
 - 实例管理员可治理账号与举报，管理功能开关和启动图。功能开关显示当前和提交后的状态。正式模式使用验证器，调试后台在浏览器会话内保持登录，实例拒绝失效的旧会话标识时可自动补试登录。
 - [JobsIMKits](./JobsIMKits/README.md) 可把私聊或聊天室嵌入其他软件。宿主负责账号权限，JobsIM 独立提供通讯服务。Web 单聊可由宿主[按业务授权语音通话](./JobsIMKits/README.md#host-voice)，双端显示剩余时间、临近结束时提示并自动挂断。重拨沿用同一次授权的截止时间。[验证范围](./项目相关报告/资产盘点/README.md#host-voice)
 - 受信宿主可[代注册老师账号](./代码/项目代码/后端/Go/接口契约/README.md#host-teacher)。老师凭首次交付的初始密码登录 JobsIM 网页，设置新密码后才能进入会话或通过宿主验密。[Flutter 聊天面板](./JobsIMKits/Flutter/JobsIMHostChat/README.md)沿用宿主主题，区分加载中和暂无消息，收发双方使用不同气泡。消息区居中展示空态，输入框支持一至三行。
 
-- [项目官网](./代码/项目官网/README.md)在 `/website/` 展示 [**Three.js**](https://threejs.org/) 地球，可拖动旋转、点击放飞纸飞机。官网和客户端沿用同一枚[蓝色气泡纸飞机图标](./代码/项目代码/项目代码/Web/Public/Logo.svg)。[验证范围](./项目相关报告/资产盘点/README.md#website-2)
+- [项目官网](./代码/项目官网/README.md)在 `/website/` 展示 [**Three.js**](https://threejs.org/) 地球，可拖动旋转、点击放飞纸飞机。可查看 [JobsMobileDB 架构图](#jobs-mobile-db-architecture)、[五端接入示例](./JobsMobileDB/Examples/README.md)和 [JobsIMKits 的使用时限](./代码/项目官网/README.md#jobsim-kits)。官网和客户端沿用同一枚[蓝色气泡纸飞机图标](./代码/项目代码/项目代码/Web/Public/Logo.svg)。[验证范围](./项目相关报告/资产盘点/README.md#website-2)
 - 官网页头可切换主题和语言，首屏提供本次部署的入口二维码。访客点击右下角蓝底白色耳麦打开「联系我们」，可发起文字或文件咨询，管理员在后台「官网咨询」查看和回复。
 
 [JobsMobileDB](./JobsMobileDB/README.md) 已接入 JobsBaseConfig 的 12 个子仓和独立的 [**Objective-C**](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/Introduction/Introduction.html) 新工程 `JobsOCBaseConfigDemo@ByPods`，其中 11 个工程完成首页实测。[逐仓记录](./TODO/01-跨端移动数据库/03-JobsBaseConfig演示与验证/README.md#subrepo-checks)列明鸿蒙编译边界。查看[极简示例和接入代码](./JobsMobileDB/Examples/README.md)或[三处同步检查](./JobsMobileDB/Tools/README.md)。JobsIM 的 [**iOS**](https://developer.apple.com/ios/) 客户端通过 [**CocoaPods**](https://cocoapods.org/) 加载 [JobsByPods 本地组件](./代码/项目代码/项目代码/iOS/JobsByPods/JobsMobileDB@Pods/README.md)。各端用隔离样例核对新包，真实会话继续使用原有存储。
@@ -254,6 +255,25 @@ stateDiagram-v2
     active --> invalidating: 源内容变化、撤权或恢复代际失效
     invalidating --> unavailable: 排空派生持有者并提交占位／版本事件
     unavailable --> [*]: 不由重新入群或旧凭据恢复
+```
+
+**<span id="jobs-mobile-db-architecture">[JobsMobileDB](./JobsMobileDB/README.md) 跨端架构</span>**
+
+[原生应用](./JobsMobileDB/Packages/README.md)和[浏览器](./JobsMobileDB/Bridges/Web/README.md)共用 [**C++**](https://isocpp.org/) 核心。[**Flutter**](https://flutter.dev/) 按运行平台选择[对应的桥接方式](./JobsMobileDB/Packages/Flutter/README.md)。操作回执只确认本机提交，待同步任务由宿主处理。
+
+```mermaid
+flowchart TD
+    Mobile["iOS · Android · HarmonyOS"] --> Native["原生桥接 · C ABI"]
+    Flutter["Flutter"] --> Native
+    Flutter --> Wasm["WebAssembly · OPFS"]
+    Web["Web"] --> Wasm
+    Native --> Core["JobsMobileDB · C++17"]
+    Wasm --> Core
+    Core --> Store[("SQLite 事务")]
+    Store --> Data["业务记录"]
+    Store --> Queue["待同步任务"]
+    Store --> Receipt["操作回执"]
+    Core -.->|按操作 ID 核对| Receipt
 ```
 
 ### 2.1、<span id="frontend-architecture">前端架构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>

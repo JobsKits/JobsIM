@@ -1052,21 +1052,23 @@ terminal_notice() {
 }
 # 展示变更范围并确认，显式自动化授权除外。
 confirm_action() {
-    print "JobsIM Linux · $ACTION"
-    print "实例：$STATE"
-    print "HTTPS=${HTTPS_PORT}；业务 PostgreSQL=${MAIN_PORT}；独立日志 PostgreSQL=${JOURNAL_PORT}；内部角色=${ROLE_PORT}～$ROLE_LAST"
-    print '只操作此收据匹配实例；不安装全局工具、不清理数据、不修改系统CA。备份会暂停本实例，完成后保持停止。'
+    jobs_intro_text "JobsIM Linux · $ACTION"
+    jobs_intro_text "实例：$STATE"
+    jobs_intro_text "HTTPS=${HTTPS_PORT}；业务 PostgreSQL=${MAIN_PORT}；独立日志 PostgreSQL=${JOURNAL_PORT}；内部角色=${ROLE_PORT}～$ROLE_LAST"
+    jobs_intro_text '只操作此收据匹配实例；不安装全局工具、不清理数据、不修改系统CA。备份会暂停本实例，完成后保持停止。'
     if (( YES == 0 )); then
         [[ -t 0 ]] || { print -u2 '非交互执行须显式传--yes；check/plan不需确认。'; return 2; }
         local answer
-        if [[ "${1:-0}" == 1 ]]; then
-            jobs_config_read '按回车确认，输入任意文字取消：' || return $?
-            answer="$JOBS_CONFIG_ANSWER"
-        else
-            jobs_prompt_print '按回车确认，输入任意文字取消：' >&2
-            IFS= read -r answer || return 130
-        fi
-        [[ -z "$answer" ]] || return 130
+        while true; do
+            if [[ "${1:-0}" == 1 ]]; then
+                jobs_config_read '按回车继续，Ctrl+C 取消。' || return $?
+                answer="$JOBS_CONFIG_ANSWER"
+            else
+                jobs_prompt_print '按回车继续，Ctrl+C 取消。' >&2
+                IFS= read -r answer || return 130
+            fi
+            [[ -z "$answer" ]] && break
+        done
     fi
 }
 # 确认后创建仅本实例的私有状态结构。
@@ -1797,9 +1799,17 @@ install_cleanup_hooks() {
     trap 'cleanup 143; exit 143' TERM HUP
 }
 # 展示入口能力，检查模式不写状态或启停资源。
+jobs_intro_text() {
+  if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" &&
+        "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]]; then
+    printf '\033[0;32m%s\033[0m\n' "$@"
+  else
+    printf '%s\n' "$@"
+  fi
+}
 show_script_intro() {
-    print "JobsIM $DISTRO 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。"
-    print '影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。'
+    jobs_intro_text "JobsIM $DISTRO 原生成对部署：fzf选择本地同网调试／正式上线；反部署单独选择保留或备份／清零清理。"
+    jobs_intro_text '影响：本项目独立实例、机器级工具缓存；不安装系统服务、不改全局PATH、CA或防火墙。关闭运行终端，服务将结束。'
 }
 # 每次部署保存原点；历史实例只登记复用，不能追认成新建资源。
 resource_identity() { stat -c '%d:%i:%u' -- "$1"; }

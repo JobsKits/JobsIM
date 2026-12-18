@@ -41,7 +41,7 @@
 
 只读内建`features.auth_refresh=true`标识本协议。AuthResult为`{token?,refreshToken?,user,deviceId,restoreEpoch,familyId,refreshGeneration,accessExpiresAt,idleExpiresAt,absoluteExpiresAt,sourceContextId}`；原生token就是访问凭据，默认15分钟，refresh闲置30天、首次认证绝对90天，期限为UTC RFC3339字符串，generation为精确十进制字符串。旋转保持session／family／device，闲置与access均不超过原绝对截止。新认证另建家族；普通刷新不改变账号securityVersion或已发转发引用的账号资格。当前只实现personal来源，服务端冻结其source_generation，未接入II宿主来源／grant。
 
-显式调试部署的 Web 管理员使用浏览器会话 Cookie，免于通用访问、闲置和绝对期限导致的自动退出。续期凭据留在 BFF。主动退出、清除浏览器 Cookie、服务端撤权、安全或恢复代际变化、切换正式模式仍会结束会话。普通用户、原生客户端和正式模式沿用通用期限。
+显式调试部署的 Web 管理员使用浏览器会话 Cookie，免于通用访问、闲置和绝对期限导致的自动退出。设备同步快照按 UTC 编码这三项调试截止时间，避免东半球时区换算后超出 RFC 3339 的四位年份范围。续期凭据留在 BFF。主动退出、清除浏览器 Cookie、服务端撤权、安全或恢复代际变化、切换正式模式仍会结束会话。普通用户、原生客户端和正式模式沿用通用期限。
 
 - 原生／CLI `POST /api/auth/refresh` `{refreshToken,requestId,familyId,refreshGeneration}`，不依赖旧AT有效；成功返回完整新AuthResult。RT随机摘要只用于定位；事务固定先锁user再锁session，原历史标used、新代active、当前摘要／代际／期限同事务推进，每session唯一active。旧access在旋转后也不再是当前摘要，客户端只能在原账户／family的同一协调操作内切换凭据。
 - 每个原refresh只消费一次，**没有重交付窗口**。已消费旧摘要再现401 `REFRESH_REUSE_DETECTED`，原子撤其family及当前AT；其他独立family不误注销。未知token401 `REFRESH_INVALID`；闲置／绝对到期401 `REFRESH_EXPIRED`；撤权、安全／恢复／来源代际失效401 `REFRESH_REAUTH_REQUIRED`。只有业务401 `ACCESS_EXPIRED`可以触发一次协调刷新；其他401不盲目续登。503／传输失败／无法解析／新凭据对安全存储失败保留unknown，禁止自动重用旧RT。
@@ -250,6 +250,22 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 开始、查询、续传、上传首帧和完成操作返回 `{requestId,state,received,size,name}`，状态为 `prepared` 或 `committed`。字节位置为十进制字符串。完成后另含 `id` 和 `contentType`。请求同时携带 Bearer 和当前 `X-JobsIM-Auth-Family`。单片边界用于传输，总视频体积与时长按原件和可用磁盘处理。普通附件、举报材料、头像和好友申请仍使用各自上传入口。
 - `GET /api/capabilities` → `{features:{...},versions:{...}}`。管理员 `PUT /api/capabilities/{name}` 接收 `{enabled,expectedVersion,requestId,stepUpId}`，成功返回已提交的 `{name,enabled,version,requestId}`。响应中断可沿用完整原请求取得原操作结果，版本冲突时重新读取当前状态。仅开放已实现且可变的能力，不能开启 after_receipt／E2EE 等未交付项。
 - `GET /api/health` → `{status,service}`；管理员`GET /api/admin/status`报告真实依赖、所选保护档与未验收项。备份为受控运维命令，不返回数据库连接串或秘密。
+
+<span id="service-monitor">**工作台与宿主监控**</span>
+
+- `GET /api/admin/monitor` 沿用管理员会话鉴权。普通账号返回 403，身份或恢复日志无法完成鉴权时拒绝读取。仅此接口包含 `users: {registered, online, offline}`，统计查询失败时为 `null`。注册数计入已完成注册的管理员、普通和封禁账号，排除未完成注册、墓碑与已完成注销的账号。在线数按[有效租约](#contact-presence)去重，同一账号多端只计一次。注册数与在线数读取同一个数据库快照，离线数为二者之差。
+- `GET /api/host/monitor` 供受信宿主服务端通过 HTTPS 调用。请求只携带一份 `Authorization: Bearer <token>`，不得附带 `Origin`。未配置返回 404，认证失败返回 403。可沿用现有受信聊天令牌，或在网关启动前将 `JOBS_IM_MONITOR_TOKEN_FILE` 指向独立的只读监控令牌文件。只读令牌不授予聊天与管理权限，宿主接口不查询或返回账号统计。
+- 令牌文件使用当前运行用户拥有的普通文件，拒绝符号链接。Unix 权限为 `0600`，Windows 校验文件所有者与访问控制列表。使用 32～256 个不含空白的随机可见 ASCII 字符，可保留行末换行。更换后重启网关。令牌仅在双方后端保管，不写入浏览器、URL 或日志。
+
+网关在请求通过认证后实时采样。两个接口均返回 `{checkedAt,status,services:[{role,status,stage,latencyMs}]}`，禁止缓存。角色顺序为 `gateway`、`identity`、`directory`、`conversation`、`message`、`media`、`control`、`journal`、`governance`、`sync`。网关计量本次入口鉴权耗时，其余角色并发检查固定内部地址、角色身份及数据库。同步角色和已配置消息总线的发布者还读取实际工作线程连接状态。角色异常时仍以 HTTP 200 返回其余样本，整体取最严重状态，账号统计单独判断。无法取得快照时由调用方提示失联。
+
+| 状态 | 环节 | 判定 |
+| --- | --- | --- |
+| `healthy` | `ok` | 探针正常，耗时小于 500 毫秒 |
+| `overloaded` | `latency`、`pool` | 响应达到 500 毫秒或数据库连接池占用达到 90%。连接全部占用时直接告警，避免探针排队 |
+| `failed` | `http`、`timeout`、`database`、`jetstream` | 请求失败、角色不匹配或近期业务 5xx，探测达到 2 秒，数据库不可用或消息总线断开 |
+
+各角色在业务错误出口只记录最近一次 HTTP 5xx 时间，15 秒内以 `http` 告警。无新故障时自动解除，进程重启清空。客户端取消、4xx 和监控查询本身不触发此告警。探针不写入聊天数据。该快照反映采样时点的可达性、依赖和负载，无法单独证明消息端到端送达或完整灾备可用。详见[角色与数据所有权](../README.md#roles)。
 
 ## 五、独立角色
 

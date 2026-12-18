@@ -1,0 +1,219 @@
+/* Created by Jobs on 2026年12月18日，星期五. */
+/* 工作台需要整页滚动，解除移动聊天界面的固定定位。 */
+.app.admin-entry:has(.admin-desk) { position: static; }
+.admin-workspace-main:has(.admin-desk) {
+  padding-top: 22px;
+  max-width: 116rem;
+  container-type: inline-size;
+}
+.admin-desk {
+  --desk-good: #08795f;
+  --desk-blue: #2062ce;
+  --desk-offline: #91afd9;
+  --desk-warn: #995300;
+  --desk-purple: #7254c8;
+  --desk-gap: clamp(12px, 1.25vw, 22px);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+:root[data-theme="dark"] .admin-desk {
+  --desk-good: #6dddd0;
+  --desk-blue: #8ebdff;
+  --desk-offline: #6483ba;
+  --desk-warn: #ffc067;
+  --desk-purple: #c5a4ff;
+}
+.admin-desk :is(h1,h2,h3,p,dl,dd) { margin: 0; }
+.admin-desk :is(header,h1,h2,button), .desk-actions, .desk-search, .desk-service footer,
+.desk-service span, .desk-alert { display: flex; align-items: center; gap: 8px; }
+.admin-desk :is(header,footer) { justify-content: space-between; flex-wrap: wrap; }
+.admin-desk svg { flex-shrink: 0; }
+.admin-desk h1 { font-size: 1.5rem; letter-spacing: -.025em; }
+.admin-desk h2 { font-size: 1.07rem; }
+.admin-desk h3 { font-size: 1.15rem; }
+.admin-desk :is(h1,h2) svg { color: var(--desk-blue); }
+.desk-header { margin-bottom: 18px; }
+.desk-actions { color: var(--muted); font-size: .87rem; flex-wrap: wrap; gap: 14px; }
+.desk-actions button, .desk-toolbar button {
+  color: var(--text);
+  background: var(--surface);
+  border-radius: 7px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  min-height: 35px;
+}
+.desk-actions button:hover, .desk-toolbar button:hover { background: var(--hover); }
+.desk-overview, .desk-grid { display: grid; gap: var(--desk-gap); }
+.desk-overview { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.desk-panel {
+  min-width: 0;
+  padding: 18px 20px;
+  background: var(--surface);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 5px #14395b06;
+}
+.desk-counts, .desk-links { display: flex; flex-direction: column; gap: 14px; }
+.desk-user-chart { display: flex; align-items: center; justify-content: space-around; flex: 1; gap: 6%; }
+.desk-ring {
+  display: grid;
+  width: clamp(98px, 11cqi, 136px);
+  max-width: 43%;
+  flex-shrink: 0;
+  place-items: center;
+  container-type: inline-size;
+  aspect-ratio: 1;
+}
+.desk-ring > * { grid-area: 1 / 1; }
+.desk-ring svg { width: 100%; fill: none; stroke-width: 12; }
+.desk-ring strong { line-height: 1; max-width: 76%; text-align: center; }
+.desk-user-chart dl { flex: 1; max-width: 19rem; min-width: 0; }
+.desk-user-chart dl div {
+  display: grid;
+  grid-template-columns: 1fr auto minmax(4em, auto);
+  align-items: baseline;
+  gap: 10px;
+  padding-block: 10px;
+  font-size: .93rem;
+}
+.desk-user-chart dt:before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+  background: var(--desk-good);
+}
+.desk-user-chart div + div dt:before { background: var(--desk-offline); }
+.desk-user-chart dd { text-align: end; }
+.desk-user-chart dd:first-of-type { font-size: 1.15rem; font-weight: 680; }
+.desk-user-chart dd:last-of-type { color: var(--muted); }
+.desk-search {
+  min-width: 0;
+  width: min(100%, 19rem);
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  padding-inline: 11px 4px;
+  color: var(--muted);
+}
+.desk-search input { flex: 1; min-width: 0; border: none; padding: 0; background: none; font-size: .91rem; color: var(--text); }
+.desk-search input::-webkit-search-cancel-button { display: none; }
+.desk-search:focus-within { outline: 2px solid var(--desk-blue); }
+.desk-search input:focus-visible { outline: 0; }
+.desk-search button { padding: 5px; }
+.desk-links nav {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  align-content: center;
+  gap: 8px;
+}
+.desk-links a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: var(--text);
+  font-size: .93rem;
+  border-radius: 9px;
+  gap: 9px;
+  padding: 10px 4px;
+  text-decoration: none;
+}
+.desk-links a:hover { background: var(--hover); }
+.desk-links a svg {
+  width: 44px;
+  height: 44px;
+  padding: 11px;
+  border-radius: 12px;
+  color: var(--desk-blue);
+  background: color-mix(in srgb,currentColor 11%,var(--surface));
+}
+.desk-links a[href$="-reports"] svg { color: var(--danger); }
+.desk-links a[href$="-website-contact"] svg { color: var(--desk-good); }
+.desk-links a[href$="-capabilities"] svg { color: var(--desk-purple); }
+.desk-links a[href$="-launch-image"] svg { color: var(--desk-warn); }
+.desk-toolbar { margin-block: 22px 12px; }
+.desk-toolbar [role="group"] { display: flex; gap: 6px; font-size: .88rem; }
+.desk-toolbar button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--desk-blue) 9%, var(--surface));
+  border-color: color-mix(in srgb, var(--desk-blue) 40%, var(--surface));
+  color: var(--desk-blue);
+}
+.desk-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); }
+.desk-service {
+  --health: var(--muted);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .desk-service:hover {
+    z-index: 1;
+    box-shadow: var(--shadow);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .desk-service { transition: transform 160ms ease-out, box-shadow 160ms ease-out; }
+    .desk-service:hover { transform: scale(1.05); }
+  }
+}
+.desk-service[data-health="healthy"] { --health: var(--desk-good); }
+.desk-service[data-health="failed"] { --health: var(--danger); }
+.desk-service[data-health="overloaded"] { --health: var(--desk-warn); }
+.desk-service:is([data-health="failed"],[data-health="overloaded"]) {
+  background: color-mix(in srgb, var(--health) 6%, var(--surface));
+  border-color: color-mix(in srgb, var(--health) 52%, var(--surface));
+}
+.desk-service header { color: var(--desk-blue); margin-bottom: 3px; }
+.desk-service header > svg { width: 1.6rem; height: 1.6rem; }
+.desk-service span svg { width: 1rem; height: 1rem; }
+.desk-service header span {
+  background: color-mix(in srgb, var(--health) 10%, var(--surface));
+  color: var(--health);
+  padding: 4px 10px;
+  gap: 5px;
+  border-radius: 20px;
+  font-size: .94rem;
+  font-weight: 620;
+}
+.desk-service p {
+  flex: 1;
+  font-size: 1.04rem;
+  line-height: 1.55;
+  text-wrap: balance;
+  color: var(--muted);
+}
+.desk-service footer {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  color: var(--muted);
+  font-size: .94rem;
+}
+.desk-service footer span { gap: 5px; }
+.desk-service:not([data-health="healthy"]) footer { color: var(--health); }
+.admin-desk .desk-alert { margin-bottom: 12px; color: var(--danger); font-weight: 600; font-size: .92rem; }
+.admin-desk .desk-empty { padding: 16px; color: var(--muted); text-align: center; margin: auto; }
+@container (max-width: 990px) {
+  .desk-links nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); }
+  .desk-user-chart { gap: 10px; }
+  .desk-user-chart dl div { gap: 6px; }
+  .desk-overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+}
+@container (max-width: 780px) {
+  .desk-overview { grid-template-columns: minmax(0,1fr); }
+  .desk-user-chart { justify-content: center; gap: 8%; }
+  .desk-user-chart dl { max-width: 16rem; }
+  .desk-actions button, .desk-toolbar button, .desk-search { min-height: 42px; }
+}
+@container (max-width: 520px) {
+  .desk-panel { padding: 14px; }
+  .desk-search { width: 100%; }
+  .desk-links nav { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  .desk-user-chart { flex-wrap: wrap; gap: 10px; }
+  .desk-user-chart dl { flex-basis: 10rem; }
+}

@@ -77,6 +77,8 @@ export JOBS_IM_NATS_TOKEN_FILE=/本实例私有目录/nats-token
 | sync | sync：设备库绑定、无正文来源事件、快照页及本人增量流 | 8109 |
 | gateway | 无业务表；公开API代理与同源Web | `--addr` |
 
+[总控工作台](../../../../需求/IM需求明细表.md/IM需求明细表.md#admin-workbench)通过 `GET /api/admin/monitor` 检查这十个角色，并按账号统计注册、在线和离线人数。受信宿主后端使用 `GET /api/host/monitor` 获取脱敏健康摘要。只读接入可在网关启动前设置 `JOBS_IM_MONITOR_TOKEN_FILE`，指向独立私有令牌文件。已有受信聊天宿主也可沿用服务端令牌。配置与阈值见[监控契约](./接口契约/README.md#service-monitor)，对应[探针实现](./monitor.go)和[接口测试](../../../../测试/后端/接口/monitor_test.go)。
+
 可分别以`--service=identity`等运行独立进程；`all`是开发编排，启动多个独立HTTP角色和数据库池，不共享跨schema业务事务。内部调用使用受鉴权HTTP且仅监听回环；未声称跨机mTLS与每角色独立密钥隔离已验收。`--internal-base-port`调整整组9个内部端口。各业务角色可用`JOBS_IM_IDENTITY_DATABASE_URL`等覆盖其数据库连接，治理域对应`JOBS_IM_GOVERNANCE_DATABASE_URL`、同步域对应`JOBS_IM_SYNC_DATABASE_URL`；独立日志固定使用journal专属环境变量。实际验过的备份布局是一个业务DB的独占owner schema＋另一个真实PG集群的journal，多业务DB聚合备份尚未实现。开发默认同一业务数据库不等于已验证最小权限部署。互动暂归message实现切片，独立interaction运行角色仍未交付。
 
 发送准入围栏要求全部角色在同一主机共用同一个规范化本地StateDir；启动验证回环角色地址及OS文件锁竞争能力，关键内部RPC校验同路径证明，错目录拒绝。发信持共享锁至PG事务提交和结果读取，关系／成员撤权及新授予持排他锁；该锁跨同机角色的不同PG连接／数据库生效，没有借用跨数据库不共享的advisory锁。单一全局锁的吞吐、Linux／Windows原生行为及跨主机分布部署尚未验收，不支持静默切换到远程角色或无共享状态目录。

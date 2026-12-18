@@ -14,6 +14,7 @@
 | [vite.config.ts](../vite.config.ts) | 打包[官网](../../../../项目官网/README.md)和同源图表 | `websiteAssets` 读取首页、交互脚本、样式、场景包及[静态地球](../../../../项目官网/Globe.svg)，使用 [Logo.svg](../Public/Logo.svg) 作为品牌图标 |
 | [main.tsx](../Src/main.tsx) | 浏览器入口 | App、CSS |
 | [App.tsx](../Src/App.tsx) | 会话、联系人、设置和登录交互 | api、storage、i18n |
+| [AdminWorkspace.tsx](../Src/AdminWorkspace.tsx)、[AdminWorkbench.tsx](../Src/AdminWorkbench.tsx) | 后台菜单、快捷搜索、注册人数环图与服务告警 | [工作台文案](../Src/AdminWorkbenchLabels.ts)、[服务目录](../../../../项目官网/translations.js)、[侧栏布局](../Src/AdminWorkspace.css)、[卡片布局与悬停](../Src/AdminWorkbench.css) |
 | [AdminPanel.tsx](../Src/AdminPanel.tsx) | 管理员账号、举报处理与功能开关 | MFA step-up、目标／版本绑定、原操作对账 |
 | [ReportPanel.tsx](../Src/ReportPanel.tsx) | 举报提交、本人记录、原操作持久恢复 | 独立namespace／epoch、未知结果原ID、当前权限列表 |
 | [AnnouncementPanel.tsx](../Src/AnnouncementPanel.tsx) | 群公告当前引用／原操作 | 内容版本、过期占位、CAS与原请求持久化 |

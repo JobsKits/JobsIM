@@ -206,6 +206,8 @@ I/II/III 是同一项目的交付标段类别，能力逐步继承；需求只�
 
 ### 2.1、<span id="base-services">基础服务</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
+[总控工作台](../IM需求明细表.md/IM需求明细表.md#admin-workbench)只监测实际启动的服务角色。网关按固定目标有界探测各角色及关键依赖，区分不可达、超时、负载告警和健康。单点失败仍返回其余结果。统计按本实例账号去重，独立于健康状态。宿主通过受信服务端取得脱敏结果，不得取得账号明细、凭据、端口和底层错误。探针不触发业务写入。
+
 | 服务 | 责任与接口 | 自有 schema / 状态 | 故障边界 |
 | --- | --- | --- | --- |
 | `edge-gateway` | HTTPS/WebSocket、连接鉴权、连接限额、心跳、请求路由；Web含同源BFF角色，协议不含宿主业务实现 | 无业务私表写权；BFF通过identity内部API访问auth.bff_sessions；Redis仅短时路由 | 重连从同步补洞，Cookie/凭据安全事实不依赖Redis缓存 |

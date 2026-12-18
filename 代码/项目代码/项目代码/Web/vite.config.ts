@@ -49,11 +49,12 @@ function websiteAssets(): Plugin {
       }));
       this.emitFile({ type: "asset", fileName: "website/deployment-flowcharts.json", source: JSON.stringify(diagrams) });
       const architecture = readMermaidSection(rootReadme, "flows");
-      const architectureTopics = ["modules", "send", "forwarding"];
+      const architectureTopics = ["modules", "send", "forwarding", "mobile-db"];
       if (architecture.length !== architectureTopics.length ||
           !architecture[0].startsWith("flowchart ") || !architecture[1].startsWith("flowchart ") ||
-          !architecture[2].startsWith("stateDiagram-v2")) {
-        throw new Error("Expected module topology, message send flow and forwarding states in README.md#flows");
+          !architecture[2].startsWith("stateDiagram-v2") || !architecture[3].startsWith("flowchart ") ||
+          !architecture[3].includes("JobsMobileDB")) {
+        throw new Error("Expected module topology, message send flow, forwarding states and JobsMobileDB in README.md#flows");
       }
       const architectureDiagrams = Object.fromEntries(architectureTopics.map((topic, index) => [topic, architecture[index]]));
       this.emitFile({ type: "asset", fileName: "website/architecture-flowcharts.json", source: JSON.stringify(architectureDiagrams) });

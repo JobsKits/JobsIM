@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { translations } from "../../../代码/项目官网/translations.js";
+import { diagramLabels, serviceCatalog, translations } from "../../../代码/项目官网/translations.js";
 
 const site = new URL("../../../代码/项目官网/", import.meta.url);
 const require = createRequire(new URL("package.json", site));
@@ -24,9 +24,18 @@ async function checkContent(page) {
   for (const [selector, count] of [
     [".characteristics article", 4], [".edition", 3], [".edition-badge-planned", 2],
     ['[aria-labelledby="communication"] .protocol', 4], [".database-list .protocol", 6],
-    ['[aria-labelledby="jobsim-kits"] .protocol', 4], [".hero-entries a", 3],
+    ['[aria-labelledby="jobs-mobile-db"] .protocol', 3], ['[aria-labelledby="jobsim-kits"] .protocol', 5],
+    [".hero-entries a", 3],
   ]) assert.equal(await page.locator(selector).count(), count, selector);
   assert.equal(compact(await page.locator(".database-list").textContent()), compact(source(".database-list").text()));
+  const services = source(".service-catalog");
+  assert.equal(services.find("[data-service-role]").length, 10);
+  assert.doesNotMatch(services.text(), /\d{4}|端口|localhost/i);
+  for (const [key, [name, body]] of Object.entries(serviceCatalog["zh-CN"])) {
+    const item = services.find('[data-service-role="' + key + '"]');
+    assert.equal(item.find("dt span").text(), name);
+    assert.equal(item.find("dd").text(), body);
+  }
   assert.equal(await page.locator(".hero-entries").isVisible(), false);
   const contact = page.locator("[data-website-contact]");
   const icon = contact.locator("svg[data-jobsim-support]");
@@ -90,6 +99,9 @@ async function checkPreferences(page) {
       const text = await page.locator("main [data-i18n]").evaluateAll(nodes =>
         Object.fromEntries(nodes.map(el => [el.dataset.i18n, el.textContent])));
       for (const key of keys) assert.equal(text[key], labels[key], language + " · " + key);
+      const services = await page.locator("[data-service-role]").evaluateAll(nodes => Object.fromEntries(
+        nodes.map(node => [node.dataset.serviceRole, [node.querySelector("dt span").textContent, node.querySelector("dd").textContent]])));
+      assert.deepEqual(services, serviceCatalog[language]);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(overflow <= 1, `${width}px / ${language} 横向溢出 ${overflow}px`);
     }
@@ -107,7 +119,7 @@ async function checkCharts(page) {
     const chart = page.locator("#" + name + "-chart");
     await chart.scrollIntoViewIfNeeded();
     const options = values(selector + " option", "value");
-    assert.equal(options.length, name === "deployment" ? 6 : 3);
+    assert.equal(options.length, name === "deployment" ? 6 : 4);
     for (const option of options) {
       await page.selectOption(selector, option);
       await page.waitForFunction(({ name, selector }) => {
@@ -118,6 +130,10 @@ async function checkCharts(page) {
       }, { name, selector });
       if (name === "deployment") {
         assert.ok((await page.getAttribute("#deployment-readme", "href")).endsWith("/" + option + "/README.md#deployment-flow"));
+      } else {
+        const anchor = option === "mobile-db" ? "#jobs-mobile-db-architecture" : "#flows";
+        assert.ok((await page.getAttribute("#architecture-readme", "href")).endsWith("/README.md" + anchor));
+        if (option === "mobile-db") assert.equal(new URL(page.url()).hash, anchor);
       }
     }
     const width = () => chart.locator("svg").first().evaluate(svg => svg.getBoundingClientRect().width);
@@ -127,6 +143,44 @@ async function checkCharts(page) {
     await chart.press("0");
     assert.ok(Math.abs(await width() - start) < 1, name + " 未复位");
   }
+}
+
+async function checkMobileDb(page) {
+  const topic = page.locator("#architecture-topic");
+  const graph = page.locator('#architecture-chart[aria-busy="false"] svg[aria-label^="JobsMobileDB"]');
+  await topic.selectOption("modules");
+  await page.locator('.sections a[href="#jobs-mobile-db"]').click();
+  await page.locator('[data-i18n="mobileDbChart"]').click();
+  await graph.waitFor();
+  assert.equal(new URL(page.url()).hash, "#jobs-mobile-db-architecture");
+  assert.equal(await page.getAttribute(".sections a[aria-current]", "href"), "#jobs-mobile-db");
+  await page.setViewportSize({ width: 390, height: 840 });
+  await page.reload();
+  await graph.waitFor();
+  assert.equal(await topic.inputValue(), "mobile-db");
+  for (const language of Object.keys(translations)) {
+    await page.selectOption("#language-choice", language);
+    await graph.waitFor();
+    const text = compact((await graph.locator(".nodeLabel, .edgeLabel").allTextContents()).join(""));
+    for (const key of ["JobsMobileDB", "WebAssembly", "SQLite 事务", "业务记录", "待同步任务", "操作回执", "按操作 ID 核对"]) {
+      const label = diagramLabels[language]?.[key] ?? key;
+      assert.ok(text.includes(compact(label)), language + " · " + label);
+    }
+  }
+  await page.selectOption("#language-choice", "system");
+  await topic.selectOption("send");
+  assert.equal(new URL(page.url()).hash, "#architecture");
+  await page.locator('#architecture-chart[aria-busy="false"] svg[aria-label^="消息发送"]').waitFor();
+}
+
+async function checkStaticCopy(browser) {
+  const page = await browser.newPage({ javaScriptEnabled: false, offline: true });
+  await page.goto(entry.href);
+  for (const key of keys) {
+    if (!/^(mobileDb|kitsTimeLimit|featureKitsBody|architectureIntro)/.test(key)) continue;
+    assert.equal(await page.locator('[data-i18n="' + key + '"]').textContent(), translations["zh-CN"][key], key);
+  }
+  await page.close();
 }
 
 const browser = await chromium.launch({
@@ -145,6 +199,8 @@ try {
   await checkPreferences(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkCharts(page);
+  await checkMobileDb(page);
+  await checkStaticCopy(browser);
   const questions = page.locator(".faq-list details");
   assert.equal(await questions.count(), 5);
   for (const question of await questions.all()) {
@@ -152,7 +208,7 @@ try {
     assert.ok(await question.locator("p").first().isVisible());
   }
   assert.deepEqual(errors, []);
-  console.log(`通过 · ${keys.size} 项正文翻译键、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语四主题、三档视口、九张图、五项 FAQ`);
+  console.log(`通过 · ${keys.size} 项正文翻译键、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语四主题、三档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
 } finally {
   await browser.close();
 }

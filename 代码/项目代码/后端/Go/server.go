@@ -21,6 +21,8 @@ import (
 	"time"
 )
 
+var internalRoleNames = [...]string{"identity", "directory", "conversation", "message", "media", "control", "journal", "governance", "sync"}
+
 type Config struct {
 	ContactBindingDelivery      *ContactBindingDelivery
 	AccountDeletionCooldownDays *int
@@ -66,6 +68,8 @@ type App struct {
 	DB                     *pgxpool.Pool
 	Client                 *http.Client
 	hashSlots              chan struct{}
+	monitorToken           string
+	monitorLastFailure     atomic.Int64
 	syncTransportConnected atomic.Bool
 	syncPublishConnected   atomic.Bool
 	syncConsumeConnected   atomic.Bool
@@ -142,7 +146,7 @@ func PrepareConfig(c Config) (Config, error) {
 	}
 	if c.RoleURLs == nil {
 		c.RoleURLs = map[string]string{}
-		for i, r := range []string{"identity", "directory", "conversation", "message", "media", "control", "journal", "governance", "sync"} {
+		for i, r := range internalRoleNames {
 			c.RoleURLs[r] = fmt.Sprintf("http://127.0.0.1:%d", 8101+i)
 		}
 	}
@@ -155,6 +159,12 @@ func NewApp(ctx context.Context, c Config, role string) (*App, error) {
 		return nil, prepareError
 	}
 	a := &App{Config: c, Role: role, Client: &http.Client{Timeout: 5 * time.Second}, hashSlots: make(chan struct{}, 2)}
+	if role == "gateway" {
+		a.monitorToken, prepareError = loadMonitorToken(os.Getenv("JOBS_IM_MONITOR_TOKEN_FILE"), c.HostChat)
+		if prepareError != nil {
+			return nil, prepareError
+		}
+	}
 	if role == "sync" {
 		a.syncLive = newSyncLiveHub()
 	}
@@ -241,7 +251,7 @@ func (a *App) rpc(ctx context.Context, role, path string, body any, out any) err
 		return fail(503, "DEPENDENCY_UNAVAILABLE", role+" service unavailable")
 	}
 	defer res.Body.Close()
-	if strings.HasPrefix(path, "/internal/rtc/") ||
+	if strings.HasPrefix(path, "/internal/monitor/") || strings.HasPrefix(path, "/internal/rtc/") ||
 		path == "/internal/member" || path == "/internal/relationship" || path == "/internal/admission/recover" || path == "/internal/read-scopes" || path == "/internal/read-boundaries" || path == "/internal/read-summary" || path == "/internal/announcement-source" || path == "/internal/mentions/snapshot" || strings.HasPrefix(path, "/internal/forwards/") || strings.HasPrefix(path, "/internal/sync/") || strings.HasPrefix(path, "/internal/drafts/") || strings.HasPrefix(path, "/internal/receipts/") || strings.HasPrefix(path, "/internal/retention/") || strings.HasPrefix(path, "/internal/groups/") || strings.HasPrefix(path, "/internal/deletion/") || strings.HasPrefix(path, "/internal/migrations/") || strings.HasPrefix(path, "/internal/personal-exports/") {
 		if !hmac.Equal([]byte(res.Header.Get("X-JobsIM-Admission-Fence")), []byte(a.admissionFenceIdentity())) {
 			return fail(503, "ADMISSION_FENCE_MISMATCH", "Roles must share the same canonical local instance directory")
@@ -295,7 +305,7 @@ func (a *App) Handler() http.Handler {
 		fn = a.withAdmissionFence(pattern, fn)
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if err := fn(w, r); err != nil {
-				writeError(w, r, err)
+				a.writeServiceError(w, r, err)
 			}
 		})
 	}
@@ -312,6 +322,8 @@ func (a *App) Handler() http.Handler {
 		a.lanConnectionDownloads(mux)
 		handle("POST "+deploymentAdminPrefillPath, a.redeemDeploymentAdminPrefill)
 		handle("POST /api/host-chat", a.hostChat)
+		handle("GET /api/admin/monitor", a.adminMonitor)
+		handle("GET /api/host/monitor", a.hostMonitor)
 		for _, prefix := range []string{"/api/", "/internal/"} {
 			mux.Handle(prefix, a.gateway())
 		}
@@ -336,6 +348,10 @@ func (a *App) Handler() http.Handler {
 			}
 			return fn(w, r)
 		}
+	}
+	handle("POST "+monitorProbePath, internal(a.monitorProbe))
+	if a.Role == "identity" {
+		handle("POST "+monitorUsersPath, internal(a.monitorUsers))
 	}
 	if syncOwnerSchema(a.Role) != "" {
 		a.syncOwnerRoutes(handle, internal)
@@ -410,7 +426,7 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 		defer func() {
 			if recover() != nil {
-				writeError(w, r, fmt.Errorf("handler panic"))
+				a.writeServiceError(w, r, fmt.Errorf("handler panic"))
 			}
 		}()
 		next.ServeHTTP(w, r)
@@ -468,12 +484,12 @@ func (a *App) gateway() http.Handler {
 		}
 		u, e := url.Parse(a.Config.RoleURLs[role])
 		if e != nil {
-			writeError(w, r, e)
+			a.writeServiceError(w, r, e)
 			return
 		}
 		proxy := httputil.NewSingleHostReverseProxy(u)
 		proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, e error) {
-			writeError(w, r, fail(503, "DEPENDENCY_UNAVAILABLE", role+" unavailable"))
+			a.writeServiceError(w, r, fail(503, "DEPENDENCY_UNAVAILABLE", role+" unavailable"))
 		}
 		r.Header.Del("X-JobsIM-Service-Key")
 		r.Header.Del("X-JobsIM-Caller")
@@ -487,7 +503,7 @@ func (a *App) gateway() http.Handler {
 		a.attestDebugDeploymentAdmin(r)
 		if websiteContactAPI(p) {
 			if err := a.attestWebsiteContact(r); err != nil {
-				writeError(w, r, err)
+				a.writeServiceError(w, r, err)
 				return
 			}
 		}
@@ -507,7 +523,7 @@ func (a *App) gateway() http.Handler {
 				return nil
 			})
 			if e = projection(w, r); e != nil {
-				writeError(w, r, e)
+				a.writeServiceError(w, r, e)
 			}
 			return
 		}

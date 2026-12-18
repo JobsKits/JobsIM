@@ -29,6 +29,7 @@
     <a href="#page-top" data-i18n="home">首页</a>
     <a href="#features" data-i18n="features">项目特色</a>
     <a href="#communication" data-i18n="communication">通信协议</a>
+    <a href="#jobs-mobile-db">JobsMobileDB</a>
     <a href="#jobsim-kits">JobsIMKits</a>
     <a href="#deployment" data-i18n="deploy">部署指南</a>
     <a href="#faq">FAQ</a>
@@ -103,7 +104,10 @@
       <article>
         <h2><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg></span><span data-i18n="featureDeploy">自己部署</span></h2>
         <p data-i18n="featureDeployBody">在自己的环境运行服务，由部署者管理账号、访问权限与备份。</p>
-        <a class="section-link" href="#databases" data-i18n="seeDatabases">查看各端数据库与版本</a>
+        <div class="protocol-links">
+          <a class="section-link" href="#services" data-i18n="backendServices">后端微服务</a>
+          <a class="section-link" href="#databases" data-i18n="seeDatabases">查看各端数据库与版本</a>
+        </div>
       </article>
       <article>
         <h2><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg></span><span data-i18n="featureChat">日常沟通</span></h2>
@@ -116,7 +120,7 @@
       </article>
       <article>
         <h2><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"></path><path d="m7 16.5-4.74-2.85"></path><path d="m7 16.5 5-3"></path><path d="M7 16.5v5.17"></path><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"></path><path d="m17 16.5-5-3"></path><path d="m17 16.5 4.74-2.85"></path><path d="M17 16.5v5.17"></path><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"></path><path d="M12 8 7.26 5.15"></path><path d="m12 8 4.74-2.85"></path><path d="M12 13.5V8"></path></svg></span><span data-i18n="featureKits">嵌入到其他软件内（独立）使用</span></h2>
-        <p data-i18n="featureKitsBody">复制 JobsIMKits，将单聊或聊天室嵌入自己的软件。宿主管理授权与导航，独立部署的 JobsIM 服务处理消息、附件和同步。</p>
+        <p data-i18n="featureKitsBody">用 JobsIMKits 把单聊或聊天室嵌入应用。宿主可按业务需要限制使用时长，独立部署的 JobsIM 服务负责消息、附件和同步。</p>
       </article>
     </section>
     <section class="editions" aria-labelledby="editions-title" id="editions">
@@ -212,6 +216,56 @@
         </dl>
       </div>
     </section>
+    <section class="protocols" aria-labelledby="services">
+      <div class="shell protocol-layout">
+        <div class="edition-heading">
+          <h2 id="services" tabindex="-1" data-i18n="backendServices">后端微服务</h2>
+          <p data-i18n="backendServicesIntro">从登录到消息送达，十个服务角色分工协作。</p>
+        </div>
+        <dl class="protocol-list service-catalog">
+          <div class="protocol" data-service-role="gateway">
+            <dt><span>接入网关</span> <code>gateway</code></dt>
+            <dd>接收客户端连接，将请求转给对应服务</dd>
+          </div>
+          <div class="protocol" data-service-role="identity">
+            <dt><span>身份认证</span> <code>identity</code></dt>
+            <dd>验证账号、管理登录设备和会话</dd>
+          </div>
+          <div class="protocol" data-service-role="directory">
+            <dt><span>通讯录</span> <code>directory</code></dt>
+            <dd>维护个人资料、联系人和黑名单</dd>
+          </div>
+          <div class="protocol" data-service-role="conversation">
+            <dt><span>会话管理</span> <code>conversation</code></dt>
+            <dd>管理单聊、群成员与发言权限</dd>
+          </div>
+          <div class="protocol" data-service-role="message">
+            <dt><span>消息服务</span> <code>message</code></dt>
+            <dd>保存并排序消息，处理编辑与撤回</dd>
+          </div>
+          <div class="protocol" data-service-role="media">
+            <dt><span>媒体服务</span> <code>media</code></dt>
+            <dd>接收图片、语音和文件，校验下载权限</dd>
+          </div>
+          <div class="protocol" data-service-role="control">
+            <dt><span>功能控制</span> <code>control</code></dt>
+            <dd>管理功能开关与配置版本</dd>
+          </div>
+          <div class="protocol" data-service-role="journal">
+            <dt><span>恢复日志</span> <code>journal</code></dt>
+            <dd>独立记录关键操作，供数据恢复核对</dd>
+          </div>
+          <div class="protocol" data-service-role="governance">
+            <dt><span>内容治理</span> <code>governance</code></dt>
+            <dd>处理举报、账号注销与数据导出</dd>
+          </div>
+          <div class="protocol" data-service-role="sync">
+            <dt><span>多端同步</span> <code>sync</code></dt>
+            <dd>同步设备进度，补发断线期间的更新</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
     <section class="protocols databases" aria-labelledby="databases">
       <div class="shell protocol-layout">
         <div class="edition-heading">
@@ -275,6 +329,32 @@
         </dl>
       </div>
     </section>
+    <section class="protocols" aria-labelledby="jobs-mobile-db">
+      <div class="shell protocol-layout">
+        <div class="edition-heading">
+          <h2 id="jobs-mobile-db" tabindex="-1"><a class="term" href="https://github.com/JobsKits/JobsIM/blob/main/JobsMobileDB/README.md">JobsMobileDB</a></h2>
+          <p data-i18n="mobileDbIntro">跨端嵌入式数据库，让应用在断网时也能读写本地数据。无需部署 JobsIM 服务，即可运行 iOS、Android、Flutter、HarmonyOS 和 Web 示例。</p>
+          <div class="mobile-db-links">
+            <a class="section-link" href="#jobs-mobile-db-architecture" data-i18n="mobileDbChart">查看架构图</a>
+            <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/JobsMobileDB/Examples/README.md" data-i18n="mobileDbExamples">查看五端接入示例</a>
+          </div>
+        </div>
+        <dl class="protocol-list">
+          <div class="protocol">
+            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5V19A9 3 0 0 0 21 19V5"></path><path d="M3 12A9 3 0 0 0 21 12"></path></svg></span> <span data-i18n="mobileDbSave">离线保存</span></dt>
+            <dd data-i18n="mobileDbSaveBody">断网时写下一条笔记，应用可以在同一个事务中保存笔记、待同步任务和操作回执。</dd>
+          </div>
+          <div class="protocol">
+            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="m3 15 2 2 4-4"></path></svg></span> <span data-i18n="mobileDbRetry">重启后核对结果</span></dt>
+            <dd data-i18n="mobileDbRetryBody">如果保存后应用意外退出，重启时可以用原操作 ID 查询回执。用同一 ID 再次提交相同内容，仍然只有一条笔记。</dd>
+          </div>
+          <div class="protocol">
+            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"></path><path d="M6.453 15h11.094"></path><path d="M8.5 2h7"></path></svg></span> 0.1.0-dev · SQLite 3.53.0</dt>
+            <dd data-i18n="mobileDbScope">当前开发版使用明文存储，仅供隔离测试。JobsIM 的聊天记录仍保存在各端原有的数据库中。</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
     <section class="protocols" aria-labelledby="jobsim-kits">
       <div class="shell protocol-layout">
         <div class="edition-heading">
@@ -289,6 +369,10 @@
           <div class="protocol">
             <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span> <span data-i18n="room">聊天室</span></dt>
             <dd data-i18n="roomBody">在宿主页内展示获权群聊。宿主提供明确的群会话与访问授权，成员权限和消息由 JobsIM 服务管理。</dd>
+          </div>
+          <div class="protocol">
+            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"></line><line x1="12" x2="15" y1="14" y2="11"></line><circle cx="12" cy="14" r="8"></circle></svg></span> <span data-i18n="kitsTimeLimit">按业务限制使用时长</span></dt>
+            <dd data-i18n="kitsTimeLimitBody">宿主可根据订单或预约的有效期开放聊天。例如，一次 Web 单聊语音咨询可限时 15 分钟。首次接听后连续倒计时，挂断不暂停，重拨沿用剩余时间，到期自动挂断。</dd>
           </div>
           <div class="protocol">
             <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"></path><path d="M12 22V12"></path><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"></path><path d="m7.5 4.27 9 5.15"></path></svg></span> <span data-i18n="native">原生接入</span></dt>
@@ -333,9 +417,9 @@
     </section>
     <section class="deployment" aria-labelledby="architecture">
       <div class="shell">
-        <div class="edition-heading">
+        <div class="edition-heading" id="jobs-mobile-db-architecture" tabindex="-1">
           <h2 id="architecture" tabindex="-1" data-i18n="architecture">内部架构</h2>
-          <p data-i18n="architectureIntro">查看客户端如何连接网关、消息怎样发送，以及转发引用如何处理变更。</p>
+          <p data-i18n="architectureIntro">查看客户端与网关的连接、消息发送与恢复、转发引用的变化，以及 JobsMobileDB 如何在本地保存数据。</p>
         </div>
         <div class="deployment-controls">
           <label for="architecture-topic" data-i18n="architectureTopic">查看图示</label>
@@ -344,9 +428,10 @@
               <option value="modules" data-i18n="architectureModules">模块拓扑</option>
               <option value="send" data-i18n="architectureSend">消息发送与恢复</option>
               <option value="forwarding" data-i18n="architectureForwarding">转发引用生命周期</option>
+              <option value="mobile-db">JobsMobileDB</option>
             </select>
           </span>
-          <a class="section-link deployment-readme" href="https://github.com/JobsKits/JobsIM/blob/main/README.md#flows" data-i18n="architectureReadme">查看 README 原图</a>
+          <a class="section-link deployment-readme" id="architecture-readme" href="https://github.com/JobsKits/JobsIM/blob/main/README.md#flows" data-i18n="architectureReadme">查看 README 原图</a>
         </div>
         <p class="diagram-hint" id="architecture-zoom-hint" data-i18n="diagramHint">图内可用滚轮、中键上下拖动或双指捏合缩放，键盘用 +、−、0。</p>
         <div class="diagram-panel">

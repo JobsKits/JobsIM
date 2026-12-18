@@ -26,11 +26,23 @@ WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)
 
 `/website/#deployment` 的「后端部署流程一览」提供六个后端系统的部署流程。操作系统选择框随当前名称缩放，箭头留在边框内。图表上方右侧的「查看部署 README」打开当前系统的部署流程小节，初始为 MacOS。构建从各系统部署 README 的 `deployment-flow` 区块提取 [**Mermaid**](https://mermaid.js.org/) 源码。脚本流程改变时更新对应 README，并核对[图表翻译](./translations.js)。[各系统部署说明](../../部署/README.md#systems)
 
-`/website/#architecture` 展示模块拓扑、消息发送与恢复、转发引用生命周期。「查看图示」与下拉框靠左，「查看 README 原图」与上一节的「查看部署 README」右对齐，窄屏换行后仍靠右。图源来自根 README 的[模块与核心流程](../../README.md#flows)。两处图表接近可视范围或通过锚点打开时按需加载本地渲染器。图表容器在首次加载和绘制期间显示加载状态，失败时可直接重试或打开 README 原图。浅色和深色主题均使用绿色矩形表示步骤、琥珀色菱形表示判断、蓝色圆柱表示存储，连线标签直接显示在画布上。部署流程默认从开头以便于阅读的比例展示，架构图默认展示全图。图表操作说明供辅助技术朗读。鼠标滚轮、中键上下拖动、双指捏合或聚焦后按 `+`、`-` 均可缩放，按 `0` 恢复初始视图。放大后在图内拖动查看细节。两处图表独立保存当前页面上的缩放状态，换图后复位。[共用视图](./diagram-viewport.js)
+`/website/#architecture` 默认展示模块拓扑，可切换到消息发送与恢复、转发引用生命周期或 [JobsMobileDB 跨端架构](../../README.md#jobs-mobile-db-architecture)。「查看图示」与下拉框靠左，「查看 README 原图」与上一节的「查看部署 README」右对齐，窄屏换行后仍靠右。图源来自根 README 的[模块与核心流程](../../README.md#flows)。两处图表接近可视范围或通过锚点打开时按需加载本地渲染器。图表容器在首次加载和绘制期间显示加载状态，失败时可直接重试或打开 README 原图。浅色和深色主题均使用绿色矩形表示步骤、琥珀色菱形表示判断、蓝色圆柱表示存储，连线标签直接显示在画布上。部署流程默认从开头以便于阅读的比例展示，架构图默认展示全图。图表操作说明供辅助技术朗读。鼠标滚轮、中键上下拖动、双指捏合或聚焦后按 `+`、`-` 均可缩放，按 `0` 恢复初始视图。放大后在图内拖动查看细节。两处图表独立保存当前页面上的缩放状态，换图后复位。[共用视图](./diagram-viewport.js)
 
 右下角默认显示 [JobsIMKits 蓝底白色耳麦](../../JobsIMKits/README.md#web)。悬停时耳麦图标向左滑，右侧露出当前语言的「联系我们」。移开鼠标收起，键盘聚焦也可展开，触屏可直接点圆形按钮。点击图标或展开文字均打开同一个 JobsIMKits 单聊面板，面板标题前显示 JobsIM Logo。访客可发文字或文件，在同一浏览器查看回复并下载附件。单条消息最多 9 个文件。访客附件从首块上传时计入当前来源，同一来源累计最多 1 GB。点击面板外、将焦点移出面板或按 Esc 可收起，重新打开恢复当前网页的未发送草稿。刷新清空草稿，已发送历史由服务端根据浏览器 Cookie 恢复。后台在「官网咨询」独立收件，由已认证管理员回复并处理附件。双方连续 7 天没有发送消息，系统清理会话、记录和文件。浏览器 Cookie 只对本实例的咨询接口生效。未连接 HTTPS 实例时显示暂不可用。[官网咨询要求](../../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits) · [服务接口](../项目代码/后端/Go/接口契约/README.md#website-contact-implementation)
 
-`/website/#jobsim-kits` 介绍可嵌入其他软件的单聊、聊天室和宿主语言选择。宿主应用管理授权与导航，独立 JobsIM 服务处理消息、附件和同步。标题链接到 GitHub 的接入说明。iOS 本地 Pod、Android Library、HarmonyOS 组件及 Web／Flutter 的接入步骤见 [JobsIMKits](../../JobsIMKits/README.md#native)。
+<span id="services">**后端微服务**</span>。从「项目特色 → 自己部署 → 后端微服务」或 `/website/#services` 查看十个角色的名称与职责。正文和[管理工作台](../项目代码/项目代码/Web/README.md#admin-workbench)共用[十语服务目录](./translations.js)。官网不请求监控接口，也不显示端口、内网地址或实例状态。
+
+<span id="jobs-mobile-db"></span>
+
+`/website/#jobs-mobile-db` 用离线笔记介绍 [JobsMobileDB](../../JobsMobileDB/README.md)。应用在一次 [**SQLite**](https://sqlite.org/) 事务中保存笔记、待同步任务和操作回执。重启后可按原操作 ID 核对提交结果。当前开发版只用明文样例做隔离测试，真实聊天仍使用各端原有数据库。[五端接入示例](../../JobsMobileDB/Examples/README.md)可独立运行。
+
+点击「查看架构图」或访问 `/website/#jobs-mobile-db-architecture`，直接查看原生桥接和 [**WebAssembly**](https://webassembly.org/) 如何共用数据库核心。在「内部架构」中选择 JobsMobileDB 后，可复制地址分享这张图。切换语言或主题会保留选图。「查看 README 原图」指向[对应的图源](../../README.md#jobs-mobile-db-architecture)。
+
+<span id="jobsim-kits"></span>
+
+`/website/#jobsim-kits` 介绍[单聊与聊天室接入](../../JobsIMKits/README.md#native)。宿主应用管理权限与导航，可按订单或预约的有效期限制聊天使用时长。独立的 JobsIM 服务处理消息、附件和同步。
+
+以[网页单聊语音](../../JobsIMKits/README.md#host-voice)为例，宿主可为一次咨询授权 15 分钟。计时从首次接听开始，挂断后继续，重拨时沿用剩余时间，到期自动挂断。实际时长由宿主授权决定。
 
 使用 Node.js 22.12.0 或更高版本。先在 [Web 目录](../项目代码/项目代码/Web/README.md)执行 `npm ci`，准备随站发布的 Mermaid。在本目录执行以下命令。
 

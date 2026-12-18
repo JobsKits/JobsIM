@@ -2866,17 +2866,19 @@ terminal_notice() {
 }
 # 展示变更范围并确认，显式自动化授权除外。
 confirm_action() {
-    print "JobsIM MacOS · $ACTION"
-    print "实例：$STATE"
-    print "HTTPS=${HTTPS_PORT}；业务 PostgreSQL=${MAIN_PORT}；独立 journal PostgreSQL=${JOURNAL_PORT}；内部角色=${ROLE_PORT}～$ROLE_LAST"
-    print '只操作此收据匹配实例；不改系统CA或全局工具。反部署清理还需独立选择和最终回车确认；stop/backup保留数据。'
-    print "自托管NATS=127.0.0.1:$NATS_PORT；磁盘上限=$NATS_MAX_FILE；内存上限=$NATS_MAX_MEMORY。"
+    jobs_intro_text "JobsIM MacOS · $ACTION"
+    jobs_intro_text "实例：$STATE"
+    jobs_intro_text "HTTPS=${HTTPS_PORT}；业务 PostgreSQL=${MAIN_PORT}；独立 journal PostgreSQL=${JOURNAL_PORT}；内部角色=${ROLE_PORT}～$ROLE_LAST"
+    jobs_intro_text '只操作此收据匹配实例；不改系统CA或全局工具。反部署清理还需独立选择和最终回车确认；stop/backup保留数据。'
+    jobs_intro_text "自托管NATS=127.0.0.1:$NATS_PORT；磁盘上限=$NATS_MAX_FILE；内存上限=$NATS_MAX_MEMORY。"
     if (( YES == 0 )); then
         [[ -t 0 ]] || { print -u2 '非交互执行须显式传--yes；check/plan不需确认。'; return 2; }
         local answer
-        jobs_prompt_print '按回车确认，输入任意文字取消：' >&2
-        read -r answer || return 130
-        [[ -z "$answer" ]] || return 130
+        while true; do
+            jobs_prompt_print '按回车继续，Ctrl+C 取消。' >&2
+            IFS= read -r answer || return 130
+            [[ -z "$answer" ]] && break
+        done
     fi
 }
 # 先持实例锁，再建立或迁移原点和私有状态。
@@ -3979,9 +3981,17 @@ TRAPTERM() { cleanup; exit 143; }
 # 终端断开只处理本轮资源。
 TRAPHUP() { cleanup; exit 143; }
 # 展示入口能力；只读动作不需要交互，也不做任何初始化写入。
+jobs_intro_text() {
+  if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" &&
+        "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]]; then
+    printf '\033[0;32m%s\033[0m\n' "$@"
+  else
+    printf '%s\n' "$@"
+  fi
+}
 show_script_intro() {
-    print 'JobsIM部署/反部署：本地同 Wi-Fi 调试／正式上线；undeploy仅按原点清理，独立journal/密钥默认保留；stop/backup为运维子动作。'
-    print '调试穿透成功后，尺寸足够的交互终端在各网址下显示二维码，并提供网页扫码页。'
+    jobs_intro_text 'JobsIM部署/反部署：本地同 Wi-Fi 调试／正式上线；undeploy仅按原点清理，独立journal/密钥默认保留；stop/backup为运维子动作。'
+    jobs_intro_text '调试穿透成功后，尺寸足够的交互终端在各网址下显示二维码，并提供网页扫码页。'
 }
 # 按已经解析的模式编排业务，未知归属始终保留。
 dispatch_action() {
