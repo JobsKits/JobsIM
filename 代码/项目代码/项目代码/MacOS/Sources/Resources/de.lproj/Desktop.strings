@@ -1,0 +1,16 @@
+"requestCertificateFailure" = "Serverzertifikat nicht bestätigt. Adresse und Zertifikat prüfen.";
+"requestInvalidResponse" = "Antwort unlesbar. App- und Serverversion prüfen.";
+"requestInterrupted" = "Lokal abgemeldet. Die Serverbestätigung fehlt. Geräteliste prüfen.";
+"groupSelectionInvalid" = "Mindestens zwei Freunde auswählen.";
+"logoutDiscard" = "Beim Abmelden werden lokale Entwürfe und ausstehende Nachrichten gelöscht. Vorher den Versand prüfen.";
+"fileAccessFailed" = "Datei zu groß oder nicht lesbar. Größe und Zugriffsrechte prüfen.";
+"debugConnection" = "Debug-Verbindung";
+"forgotPassword" = "Passwort vergessen?";
+"loginHistory" = "Anmeldeverlauf";
+"resetGrant" = "Freigabe zum Zurücksetzen";
+"recoveryPasswordHelp" = "15–128 Zeichen und höchstens 512 UTF-8-Bytes.";
+"recoveryRejected" = "Der Wiederherstellungscode oder die Freigabe ist ungültig oder abgelaufen.";
+"loginStorageFailure" = "Kein Zugriff auf den Schlüsselbund. Bitte prüfe die Berechtigungen.";
+"accountArchive" = "Kontodaten exportieren (JSON)";
+"localArchive" = "Kontodaten umfassen Kontakte und die Chatliste. Der lokale Verlauf enthält nur aktuell geladene Nachrichtentexte ohne Anhänge. Bewahre exportierte Dateien sicher auf.";
+"deletionDeadline" = "Widerruf bis";

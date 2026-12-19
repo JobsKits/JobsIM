@@ -2,15 +2,26 @@
 
 ![JobsIM](../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、当前主任务](#jobs-toc-heading-1)
+- [二、已落盘与进行中](#jobs-toc-heading-2)
+- [三、接续与验证边界](#jobs-toc-heading-3)
+- [四、额度接续](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、当前主任务 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、当前主任务 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 用户已授权开始第一阶段代码，优先原生五端。编码前原有内容已按用户要求整体归入需求目录：原七份文档、数据库、xlsx与所有配图均保留，需求目录的README承接原根README，根README改为工程入口。
 
-## 二、已落盘与进行中 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、已落盘与进行中 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 耐久附件接续：后端[固定上传nonce／纯原结果](../测试/后端/20261117-稳定媒体上传/README.md)原182冻结输入已有8纯规则、27隔离PG及双cmd构建。磁盘恢复后，[Web当前专项](../测试/前端/Web/20261117-附件耐久发送/README.md)三项修前真实误处理反例均成立，修后41项实际Chrome／IDB／WebLocks全部通过，含completed全epoch／device擦除、7类晚写阻断、global／GC拒旧与repair标记保全；global6／Outbox10／auth16／当前音频19通过。原41与index-CCqfIXzK按冻结输入保留；其后仅ReceiptContext和AccountDeletionCleanup两处源码增量兼容旧7／新9字段历史结果并清除receipt-queries元数据，[增量核验](../测试/前端/Web/20261117-附件耐久发送/收讫合同与清理增量核验-1794897963320.json)记录13收讫组、3实际IDB清理组、14归属纯规则与新类型／构建通过；新index-B3U1AnNU的82产品输入、7Public及11产物SHA核齐，不将旧41追认为新输入的重跑；并发原09双tab认证失败未归因，固定5次（3无尾slash＋2带尾slash）各16组通过只说明未复现，不记成修复。Android[完整145输入候选](20261117-Android原生录音/完整候选验证-20261117-132316-e249461a/结果.json)已实际46 JVM／0失败跳过、应用c035189d与测试841c540c双APK编译，源前后及成品SHA核齐、旧Dist保留；98仪器方法只编译，未设备／麦克风／真实HTTPS。本轮无数据或缓存清理、无默认实例替换，完整I仍未验收。
 
@@ -60,11 +71,11 @@
 
 第一阶段后续按[资产盘点优先序](../资产盘点/README.md#phase-one-slices)继续S2未覆盖流与逐端真实、对象／冻结targets／累计ACK／保留、正式导出五端真实交付、主动改密客户端及真实恢复、账号注销与普通迁移。已实际通过的CLI80／88与Web导出18／TS／构建不再记为待编译；iOS导出已编译及41本地通过，真实HTTPS／系统保存仍未验，Android导出16 JVM／主及测试APK已过但5原生仅编译、Harmony导出源已接，首15host通过、追加18目标未验，HAP／设备未验仍分别列明。完整群治理、隐私、申诉及MFA管理等既有I继续对照需求，不以此排序延期或删减。
 
-## 三、接续与验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、接续与验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 [HTTP契约](../../代码/项目代码/后端/Go/接口契约/README.md)是当前可执行接口说明；完整产品目标见[需求总纲](../../需求/IM需求明细表.md/IM需求明细表.md)。独立日志与隔离恢复已有局部真实证据，管理员强验证、资产治理及其余基础细节继续闭环。不能将当前代码切片称为全部I完成；原243主验收项仍未验收。SDK／支付／地图／RTC／E2EE专项不提前接入。
 
-## 四、额度接续 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、额度接续 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 用户授权本任务仅在额度耗尽后使用一次可用重置。当前会话仅有查询接口，界面工具明确禁止操作Codex自身；助手未执行兑换。中断后快照曾显示额度恢复、剩余次数变化，但这不能证明谁触发、是否兑换或是否平台自动恢复；此前“本任务的一次已经使用”的推断已撤回，实际兑换历史待核实。严格按全局公约先耗尽再用，不提前兑换，也不在次数归属不明时擅自再消耗。额度提示不替代软件主任务。
 

@@ -2,7 +2,17 @@
 
 ![Jobs出品，必属精品](../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、统一入口](#jobs-toc-heading-2)
+- [二、维护边界](#jobs-toc-heading-3)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -10,7 +20,7 @@
 
 这里集中资产盘点、执行证据、实现进度与项目统计。原需求正文保留在[需求目录](../需求/README.md)，产品源码、接口契约和固定测试／工具入口保留原位；[工程总入口](../README.md)继续位于仓库根目录。
 
-## 一、统一入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、统一入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 入口 | 内容与口径 |
 | --- | --- |
@@ -34,7 +44,7 @@
 
 客户端新检查点：[CLI本人主动改密](./测试/CLI/20261116-本人主动改密/README.md)7150有97本地／0失败／2环境跳过及Mac构建，99顶层名称与原raw集合核齐；原95计数器输出保留、未改旧96轮，无真实HTTPS／TTY／系统库。Harmony正式导出当前源已接；[首15host和后补18目标](./测试/前端/HarmonyOS/20261116-正式本人导出/README.md)分列，后者被4GiB门禁拦下，本轮HAP／设备／系统保存未验。其余四端主动改密仍待接，全部I未完成。
 
-## 二、维护边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、维护边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - 新执行报告默认写入本目录对应责任域 `执行记录/` 的唯一子目录（或显式指定新子项），禁止覆盖不同字节的同名历史输出；报告应注明源码／构建、环境、注入边界、失败和跳过。
 - 原始 JSON、PNG、log、旧校验清单和冻结包字节保留；导航允许更新相对链接，原导航另存。JSON 内历史 sourceSHA／旧路径保留原意，不能按新路径重解释。

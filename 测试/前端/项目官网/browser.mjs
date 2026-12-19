@@ -28,6 +28,10 @@ async function checkContent(page) {
     [".hero-entries a", 3],
   ]) assert.equal(await page.locator(selector).count(), count, selector);
   assert.equal(compact(await page.locator(".database-list").textContent()), compact(source(".database-list").text()));
+  const desktop = await page.locator(".databases .edition-heading").innerText();
+  for (const detail of ["MacOS 14+", "SwiftUI", "AppKit", "WindowsOS", "C#", ".NET 11", "WPF", "win-x64"]) {
+    assert.ok(desktop.includes(detail), "缺少桌面试用版说明 " + detail);
+  }
   const services = source(".service-catalog");
   assert.equal(services.find("[data-service-role]").length, 10);
   assert.doesNotMatch(services.text(), /\d{4}|端口|localhost/i);
@@ -99,6 +103,10 @@ async function checkPreferences(page) {
       const text = await page.locator("main [data-i18n]").evaluateAll(nodes =>
         Object.fromEntries(nodes.map(el => [el.dataset.i18n, el.textContent])));
       for (const key of keys) assert.equal(text[key], labels[key], language + " · " + key);
+      assert.ok(text.databaseDesktop?.trim(), language + " · databaseDesktop");
+      for (const platform of ["MacOS", "WindowsOS"]) {
+        assert.ok(text.featureClientsBody.includes(platform) && labels.hero.continuity.intro.includes(platform), language + " · " + platform);
+      }
       const services = await page.locator("[data-service-role]").evaluateAll(nodes => Object.fromEntries(
         nodes.map(node => [node.dataset.serviceRole, [node.querySelector("dt span").textContent, node.querySelector("dd").textContent]])));
       assert.deepEqual(services, serviceCatalog[language]);
@@ -112,6 +120,51 @@ async function checkPreferences(page) {
   assert.equal(await page.inputValue("#theme-choice"), "glass");
   await page.selectOption("#language-choice", "system");
   assert.equal(await page.getAttribute("html", "lang"), "zh-CN");
+}
+
+async function checkProducts(page) {
+  const products = page.locator("#products");
+  const clients = products.locator(".product-platforms a");
+  const platforms = ["iOS", "Android", "HarmonyOS", "MacOS", "WindowsOS", "Web", "CLI"];
+  assert.deepEqual(await clients.allTextContents(), platforms);
+  for (const [index, platform] of platforms.entries()) {
+    const file = "代码/项目代码/项目代码/" + platform + "/README.md";
+    const href = await clients.nth(index).getAttribute("href");
+    assert.equal(decodeURI(href), "https://github.com/JobsKits/JobsIM/blob/main/" + file);
+    assert.ok(readFileSync(new URL("../../" + file, site), "utf8").trim(), file);
+  }
+  assert.equal(await products.locator(".product-preview").textContent(), "试用版");
+  assert.equal(await products.locator(".product-tools a").count(), 4);
+  const nav = page.locator('.sections a[href="#products"]');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 840 });
+    if (width === 390) await page.locator(".menu-toggle").click();
+    await nav.click();
+    await page.locator('.sections a[href="#products"][aria-current="location"]').waitFor({ state: "attached" });
+    assert.equal(new URL(page.url()).hash, "#products");
+    assert.ok(await products.evaluate(el => {
+      const first = el.querySelector("dt").getBoundingClientRect();
+      return first.top >= document.querySelector(".masthead").getBoundingClientRect().bottom && first.bottom <= innerHeight;
+    }), "产品线第一项被遮挡");
+    if (width === 390) assert.equal(await page.locator(".sections").isVisible(), false);
+  }
+  await page.setViewportSize({ width: 1271, height: 840 });
+  for (const [language, labels] of Object.entries(translations)) {
+    await page.selectOption("#language-choice", language);
+    assert.equal(await nav.textContent(), labels.products);
+    assert.ok(await page.locator(".masthead").evaluate(el => {
+      const rect = selector => el.querySelector(selector).getBoundingClientRect();
+      return rect(".brand").right <= rect(".sections").left && rect(".sections").right <= rect(".header-controls").left
+        && rect(".brand").height <= rect(".brand img").height + 1;
+    }), language + " 页头导航挤压品牌或控件");
+  }
+  await page.selectOption("#language-choice", "system");
+  await page.locator('.sections a[href="#features"]').click();
+  await page.locator('.characteristics a[href="#products"]').press("Enter");
+  assert.equal(new URL(page.url()).hash, "#products");
+  await page.reload();
+  await page.locator('#products .product-platforms a').first().waitFor();
+  assert.equal(await page.getAttribute(".sections a[aria-current]", "href"), "#products");
 }
 
 async function checkCharts(page) {
@@ -133,6 +186,12 @@ async function checkCharts(page) {
       } else {
         const anchor = option === "mobile-db" ? "#jobs-mobile-db-architecture" : "#flows";
         assert.ok((await page.getAttribute("#architecture-readme", "href")).endsWith("/README.md" + anchor));
+        if (option === "modules") {
+          const labels = await chart.locator("svg .nodeLabel").allTextContents();
+          for (const platform of ["MacOS", "WindowsOS"]) {
+            assert.ok(labels.some(label => label.includes(platform)), "架构图缺少 " + platform);
+          }
+        }
         if (option === "mobile-db") assert.equal(new URL(page.url()).hash, anchor);
       }
     }
@@ -177,8 +236,10 @@ async function checkStaticCopy(browser) {
   const page = await browser.newPage({ javaScriptEnabled: false, offline: true });
   await page.goto(entry.href);
   for (const key of keys) {
-    if (!/^(mobileDb|kitsTimeLimit|featureKitsBody|architectureIntro)/.test(key)) continue;
-    assert.equal(await page.locator('[data-i18n="' + key + '"]').textContent(), translations["zh-CN"][key], key);
+    if (!/^(product|seeProducts|basicOperations|mobileDb|kitsTimeLimit|featureKitsBody|featureClientsBody|databasesIntro|databaseDesktop|architectureIntro)/.test(key)) continue;
+    for (const text of await page.locator('[data-i18n="' + key + '"]').allTextContents()) {
+      assert.equal(text, translations["zh-CN"][key], key);
+    }
   }
   await page.close();
 }
@@ -197,6 +258,7 @@ try {
   assert.equal(await page.locator(".stage").isVisible(), false);
   await checkContent(page);
   await checkPreferences(page);
+  await checkProducts(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkCharts(page);
   await checkMobileDb(page);
@@ -208,7 +270,7 @@ try {
     assert.ok(await question.locator("p").first().isVisible());
   }
   assert.deepEqual(errors, []);
-  console.log(`通过 · ${keys.size} 项正文翻译键、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语四主题、三档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
+  console.log(`通过 · ${keys.size} 项正文翻译键、七端产品线与导航、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语四主题、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
 } finally {
   await browser.close();
 }

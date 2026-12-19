@@ -57,6 +57,8 @@ ruby Scripts/Build.rb --test <模拟器UUID> --only=JobsIMTests/IMMobileDBProbeT
 
 [**Xcode**](https://developer.apple.com/xcode) 直接运行同样经过编译前阶段。其他部署主机提供收据时可把 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 传给 [**Xcode**](https://developer.apple.com/xcode)。Debug 证书默认取收据邻近的 `TLS/ca.crt`，也可显式传入 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE`。普通真机或发布构建须使用实际部署材料。隔离模拟器的 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1` 测试入口保留手动配置场景。
 
+自动查找使用 `.jobsim-local/instance.ref` 的实例 ID，无引用时取仓库路径摘要。`~/Library/Application Support/` 下新目录为 `JobsSoftwareProjects/IMServer/Instances/<实例 ID>`，旧目录为 `JobsIM/Instances/<实例 ID>`。两处同时存在时停止自动选择。可通过 `JOBS_IM_DEPLOY_STATE` 指定实例目录，或用优先级更高的 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 指定收据。更换部署身份后需重新构建调试包。
+
 ## 三、<span id="project-model">同步目录与签名</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 生成或迁移工程时，会清理旧演示主机配置的同步目录引用。Debug 和 Release 均按文件名排除 `demo-host.json`，旧工作副本中残留的文件不会进入 App。

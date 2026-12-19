@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.cs" Link="Client.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.Settings.cs" Link="Client.Settings.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.Drafts.cs" Link="Client.Drafts.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/SettingsWords.cs" Link="SettingsWords.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/LoginConnection.cs" Link="LoginConnection.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/LoginEntries.cs" Link="LoginEntries.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.Account.cs" Link="Client.Account.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.Exports.cs" Link="Client.Exports.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/AccountWords.cs" Link="AccountWords.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/DebugDeployment.cs" Link="DebugDeployment.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Words.cs" Link="Words.cs" />
+    <EmbeddedResource Include="../../../代码/项目代码/项目代码/WindowsOS/MainWindow.xaml" LogicalName="JobsIM.Window" />
+  </ItemGroup>
+</Project>

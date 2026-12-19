@@ -85,6 +85,10 @@ TLS 先私有暂存并严格验真，再提交到实例；旧材料不合格或�
 
 清理默认保留独立journal、Application/instance.json、Secrets、TLS、外置备份/恢复钥及原点审计，结果为partial；链接、未知归属、备份失败或确认后变化均保留并停止。已有反部署断点不能用run重新初始化。
 
+归档中断时，请按[备份与恢复说明](../README.md#backup)保留原实例、恢复密钥和隐藏的 `.staging-*` 目录。未加密导出请勿外发，`.cms.partial` 不可用于恢复。
+
+[本地调试实例与桌面应用分开存放](../README.md#instance-location)。仅当原实例整个目录已缺失时，可明确选择从零部署。新连接就绪后切换本机引用，旧备份单独保留。
+
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、部署 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 日常双击[部署快捷入口](../【MacOS】双击部署（快捷入口）.command)，它原样转交本目录的[原生实现](./【MacOS】部署.command)，不依赖启动工作目录。先确认自述，再用fzf选择本地部署或服务器部署；取消模式或公开确认不会停止既有业务。

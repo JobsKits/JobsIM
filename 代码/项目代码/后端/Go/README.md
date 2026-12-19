@@ -4,7 +4,20 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、构建与运行](#run)
+- [二、角色与数据所有权](#roles)
+- [三、接口与当前范围](#interfaces)
+- [四、备份与隔离恢复](#operations)
+- [五、验证与剩余I缺口](#verification)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 

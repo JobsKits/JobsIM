@@ -2,7 +2,15 @@
 
 ![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+暂无章节。
+
+</details>
+<!-- jobs-toc:end -->
 
 22项迁移反例：Go原JSON摘要、AES-GCM与原件摘要、目标／AAD／manifest／安装token、未知纯查、原family、forward撤权与未知隐藏、原责任无秘密、已提交不再取钥与生命周期。通过RunMigration入口转译实际源码后运行，Node crypto仅主机适配；当前22项通过；其中4项实际MigrationStore通过Python SQLite桥验证历史安装、cloud_only占位／deleted、global前置阻文件及回滚／旧上下文清理。SDK和设备未执行。
 

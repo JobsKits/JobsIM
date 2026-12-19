@@ -30,10 +30,11 @@ JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务�
 - 联系人、私聊、群聊及文本、照片、语音、视频和文件消息。
 - [**WebRTC**](https://www.w3.org/TR/webrtc/) 一对一通话。iOS 和 Web 的单聊可选语音或视频，[CLI](./代码/项目代码/项目代码/CLI/README.md#cli-calls) 在本机浏览器检测设备后拨打或接听。Android 和 HarmonyOS 支持视频。[验证范围](./项目相关报告/资产盘点/README.md#direct-calls-20261217)
 - 弱网或断线时保留待发队列，重连后按游标同步。
-- Web、iOS、Android、HarmonyOS 和终端客户端连接同一实例。
+- [官网产品线](./代码/项目官网/README.md#products)按移动端、原生桌面端、浏览器和命令行介绍七种客户端。选择平台可查看对应的使用说明。[GitHub Pages 官网](https://jobskits.github.io/JobsIM/)由[独立工作流](./.github/workflows/jobsim-pages.yml)在每次推送 `main` 后构建发布，详见[发布与验证](./代码/项目官网/README.md#github-pages)。
+- [MacOS](./代码/项目代码/项目代码/MacOS/README.md) 和 [WindowsOS](./代码/项目代码/项目代码/WindowsOS/README.md) 原生桌面客户端可独立连接服务器，试用账号登录、联系人、私聊和群聊。[调试版](./项目相关报告/资产盘点/README.md#desktop-debug-deployment)自动填入当前部署地址并配置公开 CA。打开登录页可看到[纸飞机绕行落位](./项目相关报告/资产盘点/原生桌面/JobsIM-Flight.mp4)。调试连接默认收起，可找回密码、选择记住密码或从历史选择账号。登录后用「设置」管理个人资料、隐私、设备、账号安全和数据。会话暂存内存，退出后需重新登录。[与 iOS 的对照](./项目相关报告/资产盘点/原生桌面/iOS功能对照.md#desktop-status) · [各端试用范围](./项目相关报告/资产盘点/README.md#native-desktop)
 - iOS 聊天在播放前显示语音时长，有文字时保留表情并把加号换为发送。工具面板与消息区同步升降。新群立即出现在联系人目录，位置发送时立即显示气泡，失败可用同一条原消息重发。视频使用首帧预览，撤回按钮显示剩余时间。联系人导航搜索出现时，完整标题左移避让。[各端实现与验证](./项目相关报告/资产盘点/README.md#jobsim-mobile-daily-parity-20261212) · [iOS 客户端](./代码/项目代码/项目代码/iOS/README.md) · [聊天组件源码](./代码/项目代码/项目代码/iOS/JobsIM/UI/IMChatVC/README.md)
 - 桌面 Web 提供独立双栏设置，手机浏览器沿用 iOS 设置的分组和操作路径。[Web 设置](./代码/项目代码/项目代码/Web/README.md)
-- [管理工作台](./代码/项目代码/项目代码/Web/README.md#admin-workbench)可搜索功能、查看注册人数和在线占比，并定位十个服务角色的超载与故障。[官网](./代码/项目官网/README.md#services)说明各角色的分工。接入方可用[只读监控接口](./代码/项目代码/后端/Go/接口契约/README.md#service-monitor)查看服务状态。
+- [管理工作台](./代码/项目代码/项目代码/Web/README.md#admin-workbench)可搜索功能，查看注册人数和在线占比，并定位十个服务角色的超载与故障。点击「注册人数」打开[注册用户表](./项目相关报告/资产盘点/README.md#admin-registrations)，可按用户名或用户 ID 查找。[官网](./代码/项目官网/README.md#services)说明各角色的分工。接入方可用[只读监控接口](./代码/项目代码/后端/Go/接口契约/README.md#service-monitor)查看服务状态。
 - 实例管理员可治理账号与举报，管理功能开关和启动图。功能开关显示当前和提交后的状态。正式模式使用验证器，调试后台在浏览器会话内保持登录，实例拒绝失效的旧会话标识时可自动补试登录。
 - [JobsIMKits](./JobsIMKits/README.md) 可把私聊或聊天室嵌入其他软件。宿主负责账号权限，JobsIM 独立提供通讯服务。Web 单聊可由宿主[按业务授权语音通话](./JobsIMKits/README.md#host-voice)，双端显示剩余时间、临近结束时提示并自动挂断。重拨沿用同一次授权的截止时间。[验证范围](./项目相关报告/资产盘点/README.md#host-voice)
 - 受信宿主可[代注册老师账号](./代码/项目代码/后端/Go/接口契约/README.md#host-teacher)。老师凭首次交付的初始密码登录 JobsIM 网页，设置新密码后才能进入会话或通过宿主验密。[Flutter 聊天面板](./JobsIMKits/Flutter/JobsIMHostChat/README.md)沿用宿主主题，区分加载中和暂无消息，收发双方使用不同气泡。消息区居中展示空态，输入框支持一至三行。
@@ -212,6 +213,8 @@ flowchart TD
     C["Android MainActivity.kt"] -->|HTTPS Bearer| G
     D["HarmonyOS EntryAbility.ets / Index.ets"] -->|HTTPS Bearer| G
     E["CLI cmd/jobsim/main.go"] -->|HTTPS Bearer| G
+    MAC["MacOS SwiftUI / AppKit"] -->|HTTPS Bearer| G
+    WIN["WindowsOS WPF"] -->|HTTPS Bearer| G
     G -->|域间HTTP＋服务鉴权| I["identity / directory / conversation"]
     G -->|域间HTTP＋服务鉴权| M["message / media / control / governance"]
     I --> P[(业务PostgreSQL)]
@@ -283,6 +286,9 @@ flowchart LR
     W["Web：React / 同源管理后台"] --> C["登录、会话、消息、媒体与设置"]
     A["iOS / Android / HarmonyOS 原生界面"] --> C
     L["Go CLI"] --> C
+    MAC["MacOS SwiftUI / AppKit"] --> M1["独立客户端内存会话、联系人和聊天记录"]
+    WIN["WindowsOS WPF"] --> M1
+    M1 -->|HTTPS| R
     C --> O["会话状态、待发队列与同步客户端"]
     O --> D[("本地缓存：IndexedDB、GRDB、Room、RDB 或 SQLite")]
     O -->|HTTPS 请求／WSS 更新提示| R["JobsIM 网关"]
@@ -324,6 +330,8 @@ flowchart TD
 | Android | minSdk 26、compile／target 37、Java 17 目标。Kotlin 2.4.20、AGP 9.3.1、Gradle 9.5.0、Room 2.8.5、BundledSQLite 2.7.1 | [Android 构建声明](./代码/项目代码/项目代码/Android/app/build.gradle.kts) · [Gradle wrapper](./代码/项目代码/项目代码/Android/gradle/wrapper/gradle-wrapper.properties) |
 | HarmonyOS | CLT 6.1.1.280、SDK 6.1.1.125／API 24、最低兼容 API 12、Hvigor 6.24.2、随工具链的 Node.js 18.20.1 | [鸿蒙工具链](./代码/项目代码/项目代码/HarmonyOS/工具链/README.md) |
 | CLI | Go 1.27，modernc SQLite 1.62.0、x/term 0.48.0 | [CLI go.mod](./代码/项目代码/项目代码/CLI/go.mod) · [第三方许可](./代码/项目代码/项目代码/CLI/第三方许可/清单.json) |
+| MacOS 桌面 | MacOS 14+、Swift 6、SwiftUI、AppKit、URLSession | [Xcode 工程](./代码/项目代码/项目代码/MacOS/JobsIM.xcodeproj/project.pbxproj) |
+| WindowsOS 桌面 | C#、.NET 11、Windows 专用 WPF、HttpClient，win-x64 | [工程配置](./代码/项目代码/项目代码/WindowsOS/JobsIM.csproj) |
 
 <strong id="dependencies">许可与来源</strong>。项目自有代码采用 Apache-2.0。第三方范围见 [Go 许可](./代码/项目代码/后端/Go/第三方依赖/README.md)、[iOS 逐项清单](./代码/项目代码/项目代码/iOS/Dependencies/ThirdPartyLicenses.json)和 [Web 资源出处](./代码/项目代码/项目代码/Web/Public/资源出处.md)。
 

@@ -2,11 +2,20 @@
 
 ![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、测试入口](#jobs-toc-heading-1)
+- [二、信任与报告](#jobs-toc-heading-2)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、测试入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、测试入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 入口 | 验证内容 | 依赖 |
 | --- | --- | --- |
@@ -33,7 +42,7 @@ JOBSIM_CA_FILE=/private/ca.pem JOBSIM_TEST_CERT=/private/server.pem node integra
 
 测试从自身位置定位工程，默认按时间／进程号写入[中央执行记录](../../../项目相关报告/测试/前端/Web/执行记录/)，不把启动工作目录当路径基准。可用 `JOBSIM_PLAYWRIGHT_MODULE` 指定用户级 Playwright 模块位置，`BROWSER_EXECUTABLE` 指定 Chrome；真实接口入口按各自 README 提供独立服务／证书或私密 seed。不会安装依赖或修改系统工具。
 
-## 二、信任与报告 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、信任与报告 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 真实联调的原生 HTTPS 对端校验指定 CA 和 SAN；独立浏览器仅信任测试提供的准确公开证书 SPKI，不安装 Mac 全局证书、不关闭应用的证书校验。生产使用可信证书或运维配置的私有 CA。
 

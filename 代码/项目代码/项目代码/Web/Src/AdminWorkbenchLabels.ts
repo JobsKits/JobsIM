@@ -14,9 +14,23 @@ const rows = {
   "bo": "ལས་སྟེགས།|དཀར་ཆག་བསྡུ།|དཀར་ཆག་འགྲེམ།|མྱུར་འཇུག|བྱེད་ནུས་དང་ཞབས་ཞུ་འཚོལ།|ཐོ་འགོད་མི་གྲངས།|དྲ་ཐོག|དྲ་བྲལ།|ཞབས་ཞུ་ལྟ་ཞིབ།|གསར་སྒྱུར།|གཞི་གྲངས་མི་འདུག|རྙེད་མ་སོང་།|རྒྱུན་ལྡན།|ཁུར་ལྕི།|སྐྱོན།|མི་ཤེས།|ལན།|སྦྲེལ་མི་ཐུབ།|དུས་ཚོད་ཡོལ།|གཞི་མཛོད་ནོར།|སྦྲེལ་མཐུད་བྲེལ།|རྒྱུན་ནོར།|ལན་དལ།|ཞབས་ཞུ་འདེམས།|ཚང་མ།|ཉེན་བརྡ།|འཚོལ་བ་སུབ།|སྐར་ཆ་༥ རེར།"
 };
 
+const registrationKeys = "deskDetails|deskRegistrations|deskRegistrationSearch|deskTotal|deskNickname|deskUserId|deskRegisteredAt|deskPresence|deskNoRegistrations|deskPrevious|deskNext".split("|");
+const registrationRows: Record<keyof typeof rows, string> = {
+  "zh-CN": "查看明细|注册用户|搜索用户名或用户 ID|共 {count} 人|昵称|用户 ID|注册时间|在线状态|暂无注册用户|上一页|下一页",
+  "zh-TW": "查看明細|註冊使用者|搜尋使用者名稱或使用者 ID|共 {count} 人|暱稱|使用者 ID|註冊時間|連線狀態|尚無註冊使用者|上一頁|下一頁",
+  en: "View list|Registered users|Search by username or user ID|Total {count}|Nickname|User ID|Registered on|Presence|No registered users yet|Previous|Next",
+  ja: "一覧を見る|登録ユーザー|ユーザー名またはユーザー ID で検索|合計 {count} 人|ニックネーム|ユーザー ID|登録日時|接続状況|登録ユーザーはいません|前へ|次へ",
+  fr: "Voir la liste|Utilisateurs inscrits|Rechercher par nom d’utilisateur ou ID|Total {count}|Pseudo|ID utilisateur|Inscription|Présence|Aucun utilisateur inscrit|Précédent|Suivant",
+  es: "Ver lista|Usuarios registrados|Buscar por nombre de usuario o ID|Total {count}|Apodo|ID de usuario|Fecha de registro|Conexión|Aún no hay usuarios registrados|Anterior|Siguiente",
+  de: "Liste ansehen|Registrierte Nutzer|Nach Nutzername oder Nutzer-ID suchen|Insgesamt {count}|Spitzname|Nutzer-ID|Registriert am|Status|Noch keine registrierten Nutzer|Zurück|Weiter",
+  ru: "Список|Зарегистрированные пользователи|Поиск по имени пользователя или ID|Всего {count}|Псевдоним|ID пользователя|Дата регистрации|Статус|Пока нет зарегистрированных пользователей|Назад|Далее",
+  ko: "목록 보기|가입한 사용자|사용자 이름 또는 ID 검색|총 {count}명|닉네임|사용자 ID|가입 일시|접속 상태|아직 가입한 사용자가 없습니다|이전|다음",
+  bo: "ཐོ་གཞུང་ལ་ལྟ།|ཐོ་འགོད་བྱས་པའི་སྤྱོད་མཁན།|སྤྱོད་མཁན་གྱི་མིང་ངམ་ ID འཚོལ།|བསྡོམས་ {count} ཡོད།|མིང་ཐུང་།|སྤྱོད་མཁན་གྱི་ ID|ཐོ་འགོད་དུས་ཚོད།|དྲ་འབྲེལ།|ཐོ་འགོད་བྱས་པའི་སྤྱོད་མཁན་མེད།|ཤོག་ངོས་གོང་མ།|ཤོག་ངོས་རྗེས་མ།",
+};
+
 export const workbenchLabels: Record<string, Record<string, string>> = Object.fromEntries(
   Object.entries(rows).map(([locale, row]) => {
-    const values = row.split("|");
-    return [locale, Object.fromEntries(keys.map((key, index) => [key, values[index]]))];
+    const values = [...row.split("|"), ...registrationRows[locale as keyof typeof rows].split("|")];
+    return [locale, Object.fromEntries([...keys, ...registrationKeys].map((key, index) => [key, values[index]]))];
   }),
 );

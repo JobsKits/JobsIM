@@ -2,11 +2,19 @@
 
 ![JobsIM](./前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、独立实现](#jobs-toc-heading-1)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、独立实现 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、独立实现 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - [Go后端](./后端/Go/README.md)：真实PostgreSQL、按域HTTP角色、统一[接口契约](./后端/Go/接口契约/README.md)。
 - [Web](./前端/Web/README.md)：React/TypeScript、同源会话、IndexedDB。

@@ -2,7 +2,77 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#jobs-toc-heading-1)
+- [一、架构基线与三阶段目标](#architecture-baseline)
+  - [1.1、继承、封版与一套工程](#phase-architecture)
+  - [1.2、不变的工程合同](#engineering-rules)
+  - [1.3、现代稳定与原生端合同](#quality-native)
+  - [1.4、架构图与阅读顺序](#architecture-diagram-index)
+  - [1.5、中心化主线与去中心化的业务责任](#communication-ownership)
+  - [1.6、高级专项中心化入口组：发布、轮询与刷新](#endpoint-group-contract)
+  - [1.7、基本自托管与强保护部署档](#deployment-protection-profiles)
+- [二、业务微服务、职责与数据所有权](#service-boundaries)
+  - [2.1、基础服务](#base-services)
+  - [2.2、日常聊天模块与后续扩展服务](#extension-services)
+  - [2.3、微服务模块启停与按需资源](#module-lifecycle)
+- [三、协议、可靠消息与开放集成](#contracts-reliability)
+  - [3.1、同步 API 与事件合同](#api-contracts)
+    - [3.1.1、Web登录Cookie最后一跳的耐久再交付与确认](#web-cookie-delivery)
+  - [3.2、消息接受、投递与事务 Outbox](#durable-message-flow)
+  - [3.3、机器人接口、默认能力与计划任务](#bot-architecture)
+    - [3.3.1、计划正文、周期模板和收藏引用的保留/清理](#schedule-favorite-retention)
+  - [3.4、嵌入别的产品与独立中间件](#bridge-architecture)
+    - [3.4.1、宿主换票的原申请方证明与短期凭据再交付](#exchange-credential-delivery)
+  - [3.5、收讫后可配置删除与生命周期回调](#receipt-deletion-hooks)
+  - [3.6、独立加密模块与可切换协议 Provider](#crypto-providers)
+    - [3.6.1、E2EE与普通投票、云位置及源消息引用的组合边界](#crypto-feature-boundary)
+  - [3.7、权威时间、偏差门禁与清理时效](#time-slo-contracts)
+  - [3.8、五端、同账号多设备与历史恢复架构图](#multidevice-sync-architecture)
+  - [3.9、标准位置分享、附近发现与生命周期](#location-service-contract)
+  - [3.10、私密打开与受控数据导出](#privacy-export-contract)
+    - [3.10.1、BE-020受控端侧迁移](#controlled-client-migration)
+  - [3.11、基础关系、群资格与头像处理](#basic-relationship-group-media)
+- [四、本地账号安全、扩展邮件 OTP 与管理员状态控制](#identity-security)
+  - [4.1、密码的不可逆哈希](#password-design)
+    - [4.1.1、本地用户名、密码输入与恢复材料](#local-auth-policy)
+  - [4.2、自建发信服务与 OTP](#email-delivery)
+  - [4.3、封禁、墓碑与逆向恢复](#account-state-design)
+- [五、Redis 的用途、键空间与失效行为](#redis-design)
+- [六、能力配置、递增会员与发布回滚](#configuration-membership)
+  - [6.1、每等级一张后台表与继承公式](#membership-resolution)
+  - [6.2、配置发布与服务实际状态](#config-rollout)
+  - [6.3、主营内核能力码与服务装配](#core-capability-assembly)
+  - [6.4、已选默认参数与安全边界](#operational-defaults)
+- [七、部署拓扑、硬件最低与推荐支持](#hardware-deployment)
+  - [7.1、同机独立容器与多机拓扑](#deployment-topology)
+  - [7.2、采购起点与硬件预算](#hardware-baseline)
+  - [7.3、容量、网络与存储模型](#capacity-model)
+  - [7.4、压测前锁定的 SLO 与生产准入](#slo-baseline)
+  - [7.5、主流平台一键部署、运行与反部署工程](#guided-deployment)
+- [八、外源框架、确切版本与源码交付](#dependency-versions)
+  - [8.1、经核查的后端版本基线](#locked-stack)
+  - [8.2、源码、许可证与构建锁定](#source-license-contract)
+- [九、探针、运维、灾备与阶段封版](#operations-release)
+  - [9.1、健康探针与关键节点](#health-alerts)
+  - [9.2、备份、恢复与升级降档](#backup-migrations)
+  - [9.3、独立删除/安全恢复日志与恢复门禁](#recovery-journal)
+    - [9.3.1、强保护B/C冗余耐久端点与故障切换](#journal-redundancy)
+  - [9.4、封版交付清单与验收门禁](#architecture-gates)
+- [十、聊天数据备灾与灾难恢复架构](#disaster-recovery)
+  - [10.1、主站、异地温备与隔离备份](#dr-topology)
+  - [10.2、消息接受与同步耐久合同](#dr-durability)
+  - [10.3、全资产备份、清单与验真](#dr-assets)
+  - [10.4、按故障场景锁定恢复目标](#dr-objectives)
+  - [10.5、受控切换、回退恢复与回切](#dr-runbook)
+  - [10.6、恢复向导、告警与灾备验收](#dr-delivery-gates)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -25,7 +95,7 @@
 | [前端架构](../IM前端架构表.md/IM前端架构表.md) | 平台分层、Swift模板、端侧数据/事务与构建 |
 | [功能验收](../IM功能验收表.md/IM功能验收表.md) | 每项结果和证据 |
 
-## 🔥 <font id=前言>前言</font>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
 本文是 JobsIM 唯一现行需求配套的后端工程设计；依赖表保留其核查日期，真实协议、迁移与依赖版本继续锁定。产品行为由 [IM需求明细表](../IM需求明细表.md/IM需求明细表.md) 定义；本文负责服务职责、协议、数据所有权、部署和依赖；全部数据库字段、关系约束、索引与迁移合同集中在[JobsIM数据库设计](../JobsIM数据库设计.md/JobsIM数据库设计.md)维护，端侧工程与本地表由 [IM前端架构表](../IM前端架构表.md/IM前端架构表.md) 定义，验收结果写入 [IM功能验收表](../IM功能验收表.md/IM功能验收表.md)。当前已进入 I 编码与本机集成验证，具体范围见[实现进度](../实现进度/README.md)；尚未全量验收或生产压测，不把设计值当作已通过的事实。
 

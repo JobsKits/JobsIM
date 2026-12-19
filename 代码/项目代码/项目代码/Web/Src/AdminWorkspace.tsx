@@ -22,7 +22,9 @@ const pages = navigation.flatMap(group => [...group.items]);
 export type AdminSection = typeof pages[number]["id"];
 
 const sectionHash = "#admin-section-";
-const currentSection = () => pages.find(({ id }) => location.hash === sectionHash + id)?.id ?? "workbench";
+const workbenchHref = sectionHash + "workbench";
+const currentSection = (): AdminSection | "registered" => location.hash === workbenchHref + "/registered" ? "registered"
+  : pages.find(({ id }) => location.hash === sectionHash + id)?.id ?? "workbench";
 
 export default function AdminWorkspace({
   t, locale, onLocale, theme, onTheme, reportsEnabled, websiteContactEnabled, booted, user, blocked, onSignIn, onSignOut, children,
@@ -41,13 +43,13 @@ export default function AdminWorkspace({
   onSignOut: () => void;
   children: (section: AdminSection) => ReactNode;
 }) {
-  const [requested, setRequested] = useState<AdminSection>(currentSection);
+  const [requested, setRequested] = useState(currentSection);
   const [collapsed, setCollapsed] = useState(false);
   const main = useRef<HTMLElement>(null);
   const sectionAvailable = (id: AdminSection) =>
     (id !== "reports" || reportsEnabled) &&
     (id !== "website-contact" || (websiteContactEnabled && user?.admin === true));
-  const selected = sectionAvailable(requested) ? requested : "workbench";
+  const selected = requested !== "registered" && sectionAvailable(requested) ? requested : "workbench";
   const page = pages.find(({ id }) => id === selected) ?? pages[0];
 
   useEffect(() => {
@@ -64,7 +66,7 @@ export default function AdminWorkspace({
         if (!main.current) return;
         event.preventDefault();
         main.current.focus();
-      }}>{t(page.label)}</a>
+      }}>{t(user?.admin && requested === "registered" ? "deskRegistrations" : page.label)}</a>
       <header className="admin-entry-header">
         <div className="admin-entry-identity">
           <a href="/" className="admin-entry-brand"><img src="/Logo.svg" alt="" width="36" height="36" />JobsIM</a>
@@ -134,6 +136,7 @@ export default function AdminWorkspace({
         <main ref={main} className="admin-workspace-main" id="admin-workspace-content" tabIndex={-1} aria-labelledby="admin-section-title">
           {user?.admin && selected === "workbench" ? (
             <AdminWorkbench key={user.id} t={t} locale={locale}
+              workbenchHref={workbenchHref} showRegistrations={requested === "registered"}
               links={pages.filter(({ id }) => id !== "workbench" && sectionAvailable(id))
                 .map(({ id, label, Icon }) => ({ href: sectionHash + id, label: t(label), Icon }))} />
           ) : (

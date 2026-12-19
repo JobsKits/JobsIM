@@ -1,0 +1,314 @@
+<Window x:Class="JobsIM.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="JobsIM" Icon="JobsIM.ico"
+        MinWidth="900" MinHeight="690" Width="1120" Height="784" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
+  <Window.Resources>
+    <Style TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style x:Key="Muted" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+      <Setter Property="Foreground" Value="{DynamicResource Secondary}"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="13,8"/>
+      <Setter Property="Background" Value="{DynamicResource Soft}"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Face" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".78"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".62"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{DynamicResource Primary}"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="Field" TargetType="Control">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="Background" Value="{DynamicResource Soft}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Padding" Value="10,7"/>
+      <Setter Property="MinHeight" Value="36"/>
+    </Style>
+    <Style TargetType="TextBox" BasedOn="{StaticResource Field}"/>
+    <Style TargetType="PasswordBox" BasedOn="{StaticResource Field}"/>
+    <Style TargetType="ListBox">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    </Style>
+    <Style TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Cell" Background="Transparent" CornerRadius="10" Padding="10,11" Margin="0,2">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Cell" Property="Background" Value="{DynamicResource Soft}"/></Trigger>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="Cell" Property="Background" Value="{DynamicResource Tint}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <Border Background="{DynamicResource Surface}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Line}" Padding="22,13">
+      <DockPanel>
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <ComboBox x:Name="Languages" SelectionChanged="PreferencesChanged" MinWidth="118" Padding="8,6" Margin="0,0,8,0"
+                    AutomationProperties.Name="{DynamicResource Language}"/>
+          <ComboBox x:Name="Themes" SelectionChanged="PreferencesChanged" MinWidth="116" Padding="8,6"
+                    AutomationProperties.Name="{DynamicResource Theme}"/>
+          <Button x:Name="OpenSettings" Visibility="{Binding Visibility, ElementName=SignOut}" Click="ShowSettings" Margin="12,0,0,0">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" Margin="0,0,7,0"/>
+              <TextBlock Text="{DynamicResource Prefs_settings}"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="SignOut" Content="{DynamicResource Logout}" Visibility="Collapsed" Click="LogOut" Margin="12,0,0,0"/>
+        </StackPanel>
+        <Image Source="JobsIM.ico" Width="34" Height="34"/>
+        <TextBlock Text="JobsIM" FontSize="21" FontWeight="Bold" Margin="10,0,16,0"/>
+        <TextBlock x:Name="Account" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Row="1" x:Name="Welcome" xmlns:local="clr-namespace:JobsIM">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="*" MinWidth="488"/>
+      </Grid.ColumnDefinitions>
+      <Grid ClipToBounds="True" IsHitTestVisible="False">
+        <Border Background="{DynamicResource Tint}" Opacity="0.42"/>
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Width="364">
+          <local:FlightMark Height="212" Margin="0,-100,0,2" Focusable="False"/>
+          <TextBlock Text="JobsIM" FontSize="38" FontWeight="Bold" TextAlignment="Center"/>
+          <TextBlock Text="{DynamicResource BrandTagline}" Style="{StaticResource Muted}"
+                     FontSize="16" TextAlignment="Center" Margin="22,12,22,0"/>
+        </StackPanel>
+      </Grid>
+      <Border Grid.Column="1" MaxWidth="494" Padding="32,22" CornerRadius="18" Background="{DynamicResource Surface}"
+              Margin="16" VerticalAlignment="Center" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,14">
+              <Button x:Name="ConnectionButton" DockPanel.Dock="Right" Content="{DynamicResource LoginSettings}" Click="EditConnection"/>
+              <TextBlock x:Name="AuthTitle" Text="{DynamicResource Welcome}" FontSize="22" FontWeight="SemiBold"/>
+            </DockPanel>
+            <Expander x:Name="DebugConnection" Header="{DynamicResource DebugServer}" Visibility="Collapsed"
+                      Foreground="{DynamicResource Accent}" IsExpanded="False" Margin="0,0,0,12"/>
+            <ContentControl x:Name="ConnectionPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch">
+              <StackPanel x:Name="ConnectionFields">
+                <DockPanel Margin="0,10,0,5">
+                  <Button DockPanel.Dock="Right" Content="{DynamicResource ImportConnection}" Click="ImportConnection"/>
+                  <TextBlock Text="{DynamicResource Server}"/>
+                </DockPanel>
+                <TextBox x:Name="Address" AutomationProperties.Name="{DynamicResource Server}" MaxLength="260" TextChanged="ServerChanged"/>
+                <DockPanel Margin="0,8,0,12">
+                  <Button Content="{DynamicResource ChooseCA}" Click="ChooseCA"/>
+                  <Button Content="×" DockPanel.Dock="Right" AutomationProperties.Name="{DynamicResource SystemCA}" ToolTip="{DynamicResource SystemCA}" Click="ClearCA"/>
+                  <TextBlock x:Name="CaLabel" Margin="10,0" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                </DockPanel>
+                <UniformGrid x:Name="ConnectionCommands" Columns="2" Margin="0,12,0,0">
+                  <Button Content="{DynamicResource BackLogin}" Click="CancelConnection" Margin="0,0,5,0"/>
+                  <Button Content="{DynamicResource VerifyConnection}" Click="SaveConnection" Style="{StaticResource Action}" Margin="5,0,0,0"/>
+                </UniformGrid>
+              </StackPanel>
+            </ContentControl>
+            <StackPanel x:Name="LoginFields">
+              <UniformGrid Columns="2" Margin="0,0,0,14" x:Name="AuthTabs">
+                <Button x:Name="LoginTab" Content="{DynamicResource Login}" Click="ChooseLogin" Margin="0,0,4,0"/>
+                <Button x:Name="RegisterTab" Content="{DynamicResource Register}" Click="ChooseRegistration" Margin="4,0,0,0"/>
+              </UniformGrid>
+              <TextBlock Text="{DynamicResource Username}" Margin="0,3,0,5"/>
+              <Grid x:Name="NameField">
+                <TextBox x:Name="Username" AutomationProperties.Name="{DynamicResource Username}" MaxLength="32" Padding="10,7,44,7"
+                         TextChanged="UsernameChanged" PreviewMouseLeftButtonUp="OpenHistory" PreviewKeyDown="UsernameKey"/>
+                <Button x:Name="HistoryButton" Content="⌄" HorizontalAlignment="Right" Margin="2" Width="36" Padding="6,3"
+                        ToolTip="{DynamicResource LoginHistory}" AutomationProperties.Name="{DynamicResource LoginHistory}" Click="OpenHistory"/>
+                <Popup x:Name="AccountPopup" PlacementTarget="{Binding ElementName=NameField}" Placement="Bottom"
+                       Width="{Binding ActualWidth, ElementName=NameField}" StaysOpen="False" AllowsTransparency="True">
+                  <Border Background="{DynamicResource Surface}" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="9" Padding="4">
+                    <ListBox x:Name="HistoryList" MaxHeight="186" PreviewKeyDown="HistoryKey" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             AutomationProperties.Name="{DynamicResource LoginHistory}">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate>
+                          <DockPanel>
+                            <Button Content="×" DockPanel.Dock="Right" ToolTip="{DynamicResource RemoveLogin}" Click="RemoveLogin"
+                                    AutomationProperties.Name="{DynamicResource RemoveLogin}" Padding="9,4" Margin="6,0,0,0"/>
+                            <Button Content="{Binding}" HorizontalAlignment="Stretch" Padding="7,4" Click="SelectLogin"/>
+                          </DockPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                  </Border>
+                </Popup>
+              </Grid>
+              <StackPanel x:Name="RecoveryFields" Visibility="Collapsed">
+                <CheckBox x:Name="UseGrant" Content="{DynamicResource UseGrant}" Margin="0,12,0,5" Foreground="{DynamicResource Ink}"
+                          Click="ProofTypeChanged"/>
+                <TextBlock x:Name="ProofLabel" Text="{DynamicResource RecoveryCode}" Margin="0,6,0,5"/>
+                <PasswordBox x:Name="Proof" MaxLength="1024" PasswordChanged="ResetRequest" AutomationProperties.LabeledBy="{Binding ElementName=ProofLabel}"/>
+              </StackPanel>
+              <TextBlock x:Name="PasswordLabel" Text="{DynamicResource Password}" Margin="0,10,0,5"/>
+              <PasswordBox x:Name="Password" AutomationProperties.LabeledBy="{Binding ElementName=PasswordLabel}" MaxLength="256" PasswordChanged="ResetRequest"/>
+              <DockPanel x:Name="LoginAssistance" Margin="0,9,0,0">
+                <Button DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" Padding="8,5"
+                        Content="{DynamicResource ForgotPassword}" Click="ChooseRecovery"/>
+                <CheckBox x:Name="Remember" Content="{DynamicResource RememberPassword}" Foreground="{DynamicResource Ink}"
+                          VerticalAlignment="Center" VerticalContentAlignment="Center" Click="RememberChanged"/>
+              </DockPanel>
+              <StackPanel x:Name="ConfirmationFields" Visibility="Collapsed">
+                <TextBlock Text="{DynamicResource ConfirmLoginPassword}" Margin="0,10,0,5"/>
+                <PasswordBox x:Name="PasswordAgain" AutomationProperties.Name="{DynamicResource ConfirmLoginPassword}"
+                             MaxLength="256" PasswordChanged="ResetRequest"/>
+              </StackPanel>
+              <Expander x:Name="OtpPanel" Header="{DynamicResource Otp}" Margin="0,12,0,4" Foreground="{DynamicResource Ink}">
+                <PasswordBox x:Name="Otp" MaxLength="8" Margin="0,7" PasswordChanged="ResetRequest" AutomationProperties.Name="{DynamicResource Otp}"/>
+              </Expander>
+              <Button x:Name="SubmitLogin" Content="{DynamicResource Login}" Margin="0,14,0,2" Style="{StaticResource Action}" IsDefault="True" Click="SubmitCredentials"/>
+              <Button x:Name="AccountProgress" Content="{DynamicResource SafetyStatus}" HorizontalAlignment="Center" Padding="9,5"
+                      Margin="0,8,0,0" Foreground="{DynamicResource Accent}" Background="Transparent" Click="CheckAccountProgress"/>
+              <Button x:Name="BackLogin" Content="{DynamicResource BackLogin}" Margin="0,8,0,0" Visibility="Collapsed" Click="ChooseLogin"/>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+
+    <Grid Grid.Row="1" x:Name="Workspace" Visibility="Collapsed">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="338" MinWidth="312" MaxWidth="540"/><ColumnDefinition Width="4"/><ColumnDefinition MinWidth="440"/>
+      </Grid.ColumnDefinitions>
+      <Border Background="{DynamicResource Surface}" Padding="14,17,14,10">
+        <DockPanel>
+          <UniformGrid Columns="2" DockPanel.Dock="Top" Margin="0,0,0,14">
+            <Button x:Name="ChatsTab" Content="{DynamicResource Chats}" Click="ShowChats" Margin="0,0,4,0"/>
+            <Button x:Name="PeopleTab" Content="{DynamicResource People}" Click="ShowPeople" Margin="4,0,0,0"/>
+          </UniformGrid>
+          <TextBox x:Name="Filter" DockPanel.Dock="Top" AutomationProperties.Name="{DynamicResource Search}" TextChanged="SearchChanged"
+                   ToolTip="{DynamicResource Search}" KeyDown="SearchKey"/>
+          <TextBlock DockPanel.Dock="Top" x:Name="Help" Style="{StaticResource Muted}" Margin="2,6,2,10"/>
+          <StackPanel DockPanel.Dock="Bottom" x:Name="DirectoryCommands" Visibility="Collapsed" Margin="0,6">
+            <UniformGrid Columns="2" Margin="0,0,0,9">
+              <Button Content="{DynamicResource Find}" Click="FindPerson" Margin="0,0,4,0"/>
+              <Button Content="{DynamicResource Direct}" Click="StartDirect" Margin="4,0,0,0"/>
+            </UniformGrid>
+            <TextBlock Text="{DynamicResource GroupHint}" Style="{StaticResource Muted}" Margin="0,0,0,6"/>
+            <DockPanel>
+              <Button Content="{DynamicResource NewGroup}" Click="StartGroup" DockPanel.Dock="Right" Margin="6,0,0,0"/>
+              <TextBox x:Name="GroupTitle" MaxLength="60" AutomationProperties.Name="{DynamicResource NewGroup}"/>
+            </DockPanel>
+          </StackPanel>
+          <ScrollViewer x:Name="RequestsScroll" DockPanel.Dock="Top" MaxHeight="144" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="PendingContacts"/>
+          </ScrollViewer>
+          <Grid>
+            <ListBox x:Name="Rows" SelectionChanged="SelectRow" MouseDoubleClick="OpenRow" KeyDown="RowKey">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel>
+                    <Border Width="42" Height="42" CornerRadius="14" Background="{DynamicResource Tint}" Margin="0,0,12,0">
+                      <TextBlock Text="{Binding Initial}" Foreground="{DynamicResource Accent}" FontWeight="Bold" FontSize="18" HorizontalAlignment="Center"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" FontSize="16" FontWeight="SemiBold"/>
+                      <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,3,0,0"/>
+                    </StackPanel>
+                  </DockPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock x:Name="EmptyList" Style="{StaticResource Muted}" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+          </Grid>
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" Background="{DynamicResource Line}"/>
+      <TextBlock x:Name="EmptyRoom" Grid.Column="2" Text="{DynamicResource SelectChat}" HorizontalAlignment="Center"
+                 Foreground="{DynamicResource Secondary}" FontSize="17"/>
+      <Grid x:Name="Chat" Visibility="Collapsed" Grid.Column="2">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="22,14">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Content="{DynamicResource Sync}" Click="Refresh"/>
+            <TextBlock x:Name="RoomTitle" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" FontSize="19" FontWeight="SemiBold"/>
+          </DockPanel>
+        </Border>
+        <ScrollViewer Grid.Row="1" x:Name="Timeline" Padding="20,10" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="Messages"/>
+        </ScrollViewer>
+        <Border Grid.Row="2" x:Name="RetryStrip" Visibility="Collapsed" Background="{DynamicResource Tint}" Padding="16,8">
+          <DockPanel>
+            <Button x:Name="RetryButton" DockPanel.Dock="Right" Content="{DynamicResource Retry}" Click="Retry"/>
+            <TextBlock x:Name="RetryText" Margin="0,0,8,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+          </DockPanel>
+        </Border>
+        <Border Grid.Row="3" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="16,12">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Bottom" Margin="0,9,0,0">
+              <Button x:Name="SendButton" Click="SendMessage" Style="{StaticResource Action}" Content="{DynamicResource Send}" Padding="24,8" DockPanel.Dock="Right"/>
+              <Button x:Name="Attach" Content="{DynamicResource File}" Click="SendFile"/>
+              <TextBlock Text="{DynamicResource SendHint}" Style="{StaticResource Muted}" Margin="12,0"/>
+            </DockPanel>
+            <TextBox x:Name="Composer" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="68" MaxHeight="160"
+                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{DynamicResource Send}" PreviewKeyDown="ComposerKey"/>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+    <Grid Grid.Row="1" x:Name="SettingsPane" Background="{DynamicResource Surface}" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="245"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Background="{DynamicResource Canvas}" Padding="16,18" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top">
+            <Button x:Name="BackToChat" HorizontalAlignment="Left" Click="LeaveSettings">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="←" Margin="0,0,7,0"/>
+                <TextBlock Text="{DynamicResource Prefs_back}"/>
+              </StackPanel>
+            </Button>
+            <TextBlock Text="{DynamicResource Prefs_settings}" Margin="10,18,0,14" FontSize="23" FontWeight="Bold"/>
+          </StackPanel>
+          <ListBox x:Name="SettingsSections" SelectionChanged="SectionChanged" AutomationProperties.Name="{DynamicResource Prefs_settings}"/>
+        </DockPanel>
+      </Border>
+      <DockPanel Grid.Column="1" Margin="30,26">
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+          <Button DockPanel.Dock="Right" Content="{DynamicResource Prefs_reload}" Click="ReloadSection"/>
+          <TextBlock x:Name="SectionTitle" FontSize="21" FontWeight="SemiBold"/>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Bottom" x:Name="SectionResult" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="SectionBody" HorizontalAlignment="Stretch" MaxWidth="680" Margin="0,0,16,0"/>
+        </ScrollViewer>
+      </DockPanel>
+    </Grid>
+    <Border Grid.Row="2" Background="{DynamicResource Surface}" Padding="22,9" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+      <TextBlock x:Name="Status" FontSize="13" AutomationProperties.LiveSetting="Polite"/>
+    </Border>
+  </Grid>
+</Window>

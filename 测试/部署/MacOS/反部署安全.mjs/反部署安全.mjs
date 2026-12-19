@@ -111,6 +111,186 @@ const toolCacheFixture = String.raw`
         cp "$fixture/$(basename "$1")" "$2"
     }
 `;
+// 让真实 tar 先写完流，再切换源目录。即使归档内容完整，也不能把已失联实例的备份发布为成功。
+const backupCase = fault => 'export BACKUP_FAULT=' + fault + '\n' + String.raw`
+    RUN_DIR="$2/诊断"
+    BACKUPS="$2/备份"; RECOVERY="$2/恢复"; PG_BIN="$2/数据库替身"
+    if [[ "$BACKUP_FAULT" == budget ]]; then
+        # 模拟实例和恢复密钥共用上层目录，诊断文件和备份保存在外面。
+        RUN_DIR="$2.诊断"; BACKUPS="$2.备份"
+    fi
+    LOG_FILE="$RUN_DIR/备份.log"
+    mkdir "$BACKUPS" "$RECOVERY" "$PG_BIN" "$RUN_DIR"
+    print old > "$BACKUPS/JobsIM-old.cms"
+    ROLES=(identity)
+    for entry in TLS/ca.crt TLS/server.key TLS/server.crt Secrets/operator.password Secrets/identity.password Secrets/journal.password; do
+        print synthetic > "$STATE/$entry"
+    done
+    if [[ "$BACKUP_FAULT" == missing-tls ]]; then
+        mv "$STATE/TLS" "$RUN_DIR/原证书"
+        if prepare_state; then exit 47; fi
+        [[ ! -e "$STATE/TLS" && -s "$RUN_DIR/原证书/server.key" && -s "$STATE/Application/instance.json" ]] || exit 48
+        exit 0
+    fi
+    acquire_lock
+    stop_backend(){ return 0; }; stop_tunnel(){ return 0; }; stop_nats(){ return 0; }
+    prepare_clusters(){ return 0; }
+    fixture_root="$2"
+    require_host_space(){
+        [[ "$BACKUP_FAULT" == budget ]] || return 0
+        mv "$fixture_root" "$RUN_DIR/原目录"
+    }
+    write_nats_backup_manifest(){
+        [[ "$BACKUP_FAULT" != broker ]] || return 42
+        print fixture > "$1"
+    }
+    cat > "$PG_BIN/pg_dump" <<'DUMP'
+#!/bin/zsh -f
+target="$(printf '%s\n' "$@" | sed -n 's/^--file=//p')"
+[[ -n "$target" ]] || exit 41
+[[ "$BACKUP_FAULT" != dump || "$target" != */journal.dump ]] || exit 43
+print synthetic-dump > "$target"
+DUMP
+    cat > "$PG_BIN/pg_restore" <<'RESTORE'
+#!/bin/zsh -f
+[[ "$1" == --list && -s "$2" ]] || exit 44
+[[ "$BACKUP_FAULT" != restore || "$2" != */journal.dump ]] || exit 45
+print synthetic-list
+RESTORE
+    chmod 700 "$PG_BIN/pg_dump" "$PG_BIN/pg_restore"
+    OPENSSL="$(command -v openssl)"
+    if (( $+JOBS_IM_OPENSSL )); then OPENSSL="$JOBS_IM_OPENSSL"; fi
+    "$OPENSSL" req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=JobsIM Backup Fixture' \
+        -keyout "$RECOVERY/key.pem" -out "$RECOVERY/cert.pem" >/dev/null 2>&1
+    tar(){
+        /usr/bin/tar "$@" || return $?
+        [[ "$1" == -czf ]] || return 0
+        : > "$RUN_DIR/已打包"
+        case "$BACKUP_FAULT" in
+            moved) mv "$STATE" "$RUN_DIR/原实例" ;;
+            replaced)
+                mv "$STATE" "$RUN_DIR/原实例" && cp -Rp "$RUN_DIR/原实例" "$STATE" &&
+                    print replacement > "$STATE/保留" ;;
+            lock) mv "$STATE/Lock" "$RUN_DIR/原锁" && cp -Rp "$RUN_DIR/原锁" "$STATE/Lock" ;;
+            tls) mv "$STATE/TLS" "$RUN_DIR/原证书" ;;
+            instance) mv "$STATE/Application/instance.json" "$RUN_DIR/原身份" ;;
+            key) mv "$STATE/TLS/server.key" "$RUN_DIR/原私钥" ;;
+            password)
+                mv "$STATE/Secrets/identity.password" "$RUN_DIR/原凭据" &&
+                    print replacement > "$STATE/Secrets/identity.password" ;;
+            tar) return 46 ;;
+        esac
+    }
+    code=0
+    backup_instance > "$LOG_FILE" 2>&1 || code=$?
+    cat "$LOG_FILE"
+    [[ "$(cat "$BACKUPS/JobsIM-old.cms")" == old ]]
+    stages=("$BACKUPS"/.staging-*(N))
+    archives=("$BACKUPS"/*.cms(N))
+    case "$BACKUP_FAULT" in
+        budget|moved|replaced|lock)
+            # 真实退出收尾只能处理本轮资源。停服务操作仅写标记，解锁仍走正式实现。
+            stop_startup_guardian(){ : > "$RUN_DIR/已收尾"; }
+            stop_iphone_handoff_probe(){ :; }; stop_browser_menu(){ :; }
+            expire_im_qr(){ :; }; cleanup_dependency_commands(){ :; }
+            stop_backend(){ print backend >> "$RUN_DIR/误停"; }
+            stop_tunnel(){ print tunnel >> "$RUN_DIR/误停"; }
+            stop_nats(){ print nats >> "$RUN_DIR/误停"; }
+            stop_clusters(){ print postgres >> "$RUN_DIR/误停"; }
+            RUN_ACTIVE=1; CLEANING=0
+            cleanup
+            set -e
+            [[ -f "$RUN_DIR/已收尾" && ! -e "$RUN_DIR/误停" && "$RUN_ACTIVE" == 0 ]]
+            ;;
+    esac
+    if [[ "$BACKUP_FAULT" == budget ]]; then
+        [[ "$code" != 0 && ! -e "$fixture_root" && $#stages == 0 && $#archives == 1 &&
+           -s "$RUN_DIR/原目录/实例/Lock/pid" && -s "$RUN_DIR/原目录/恢复/key.pem" ]] || exit 49
+        exit 0
+    fi
+    [[ -s "$RECOVERY/key.pem" ]]
+    if [[ "$BACKUP_FAULT" == success ]]; then
+        [[ "$code" == 0 && $#stages == 0 && $#archives == 2 && -s "$LAST_BACKUP_FILE" ]]
+        shasum -a 256 -c "$LAST_BACKUP_FILE.sha256"
+        "$OPENSSL" cms -decrypt -binary -inform DER -in "$LAST_BACKUP_FILE" -inkey "$RECOVERY/key.pem" |
+            /usr/bin/tar -tzf - > "$RUN_DIR/清单"
+        cmp "$RUN_DIR/清单" "$LAST_BACKUP_FILE.manifest"
+        for entry in ./identity.dump ./journal.dump ./broker-manifest.txt Application/instance.json \
+                     TLS/ca.crt TLS/server.crt TLS/server.key Secrets/operator.password Secrets/identity.password Secrets/journal.password; do
+            grep -Fxq "$entry" "$RUN_DIR/清单"
+        done
+        release_lock
+    else
+        [[ "$code" != 0 && $#stages == 1 && $#archives == 1 && "$(stat -f %Lp "$stages[1]")" == 700 ]]
+        grep -Fq '未加密' "$LOG_FILE"
+        grep -Fq "$stages[1]" "$LOG_FILE"
+        if [[ "$BACKUP_FAULT" != broker ]]; then
+            [[ "$(cat "$stages[1]/identity.dump")" == synthetic-dump &&
+               "$(cat "$stages[1]/identity.list")" == synthetic-list ]]
+        fi
+        case "$BACKUP_FAULT" in
+            broker) [[ "$code" == 42 ]] ;;
+            dump) [[ "$code" == 43 ]] ;;
+            restore) [[ "$code" == 45 ]] ;;
+            *)
+                [[ -f "$RUN_DIR/已打包" && -s "$stages[1]/journal.dump" && -s "$stages[1]/journal.list" ]]
+                case "$BACKUP_FAULT" in
+                    moved) [[ ! -e "$STATE" && -s "$RUN_DIR/原实例/Lock/pid" ]] ;;
+                    replaced) [[ "$(cat "$STATE/保留")" == replacement && -s "$STATE/Lock/pid" && -s "$RUN_DIR/原实例/Lock/pid" ]] ;;
+                    lock) [[ -s "$RUN_DIR/原锁/pid" && "$(cat "$STATE/Lock/pid")" == "$$" ]] ;;
+                    tls) [[ ! -e "$STATE/TLS" && -s "$RUN_DIR/原证书/record" ]] ;;
+                    instance) [[ ! -e "$STATE/Application/instance.json" && -s "$RUN_DIR/原身份" ]] ;;
+                    key) [[ ! -e "$STATE/TLS/server.key" && -s "$RUN_DIR/原私钥" ]] ;;
+                    password) [[ -s "$RUN_DIR/原凭据" && "$(cat "$STATE/Secrets/identity.password")" == replacement ]] ;;
+                    tar) [[ "$code" == 46 ]] ;;
+                esac
+                ;;
+        esac
+    fi
+`;
+// 仅替换菜单选择。目录校验、锁、旧引用留档及重新读取都走真实脚本。
+const freshReferenceFixture = String.raw`
+    export HOME="$2/隔离 用户"
+    unset JOBS_IM_DEPLOY_STATE JOBS_IM_BACKUP_DIR JOBS_IM_RECOVERY_DIR
+    unset JOBS_IM_PG_PORT JOBS_IM_JOURNAL_PORT JOBS_IM_HTTPS_PORT JOBS_IM_INTERNAL_PORT JOBS_IM_NATS_PORT
+    SERVER_INSTANCES="$HOME/Library/Application Support/JobsSoftwareProjects/IMServer/Instances"
+    LEGACY_INSTANCES="$HOME/Library/Application Support/JobsIM/Instances"
+    ACTION=run; DEPLOY_MODE=local; YES=0; EXPLICIT_STATE=0
+    SERVICES=(identity journal); PUBLIC_HOST=127.0.0.1
+    NATS_TOKEN_OVERRIDE=''; NATS_URL_OVERRIDE=''
+    old_id="$REPO_ID"; old_state="$SERVER_INSTANCES/$old_id"
+    old_backup="$HOME/Documents/JobsIMBackups/$old_id"
+    old_ref="$2/原引用"
+    mkdir -p "$REF_DIR" "$old_backup"
+    print retained > "$old_backup/old.cms"
+    printf 'JobsIM-instance-ref-v1\n%s\n%s\n%s\n' "$old_id" 11111111-1111-4111-8111-111111111111 "$(id -u)" > "$REF_FILE"
+    cp "$REF_FILE" "$old_ref"
+    read_instance_reference
+    STATE="$old_state"; DEFAULT_INSTANCE_STATE="$STATE"
+    configure_instance_paths
+    choice=fresh; offers=0
+    pick_operation(){
+        [[ "$4" == $'cancel\t'* && "$5" == $'fresh\t'* ]] || return 70
+        offers=$((offers + 1))
+        SELECTED_OPERATION="$choice"
+    }
+    prepare_fresh_fixture(){
+        offer_fresh_local_instance
+        [[ "$offers" == 1 && "$REPO_ID" =~ '^[0-9a-f]{16}$' && "$REPO_ID" != "$old_id" &&
+           "$STATE" == "$SERVER_INSTANCES/$REPO_ID" && "$STATE" == "$DEFAULT_INSTANCE_STATE" &&
+           "$BACKUPS" == "$HOME/Documents/JobsIMBackups/$REPO_ID" &&
+           "$RECOVERY" == "$SERVER_INSTANCES/RecoveryKeys/$REPO_ID" && ! -e "$STATE" ]]
+        cmp "$REF_FILE" "$old_ref"
+        prepare_state
+        owns_transaction_lock
+        deployment=22222222-2222-4222-8222-222222222222
+        printf '{"deploymentId":"%s","key":"synthetic-test-key"}\n' "$deployment" > "$STATE/Application/instance.json"
+        origin_bind_deployment "$deployment"
+        cmp "$REF_FILE" "$old_ref"
+        previous=("$REF_DIR"/previous-*.ref(N))
+        [[ $#previous == 0 && ! -e "$old_state" && "$(cat "$old_backup/old.cms")" == retained ]]
+    }
+`;
 const cases = [
   ['原点与新建资源', 'origin_verify_tree; [[ -f "$STATE/.Deployment/origin" ]]'],
   ['已退出持有者的旧事务锁可恢复，业务和 journal 不变', String.raw`
@@ -383,6 +563,48 @@ const cases = [
   ['仅移除匹配本机reference', 'DEFAULT_INSTANCE_STATE="$STATE"; mkdir -p "$REF_DIR"; printf "JobsIM-instance-ref-v1\\n%s\\n%s\\n%s\\n" "$REPO_ID" "11111111-1111-4111-8111-111111111111" "$(id -u)" > "$REF_FILE"; origin_verify_tree; undeploy_snapshot; undeploy_delete_plan; [[ ! -e "$REF_FILE" ]]'],
   ['错误reference保留', 'DEFAULT_INSTANCE_STATE="$STATE"; mkdir -p "$REF_DIR"; printf "JobsIM-instance-ref-v1\\n%s\\nwrong\\n%s\\n" "$REPO_ID" "$(id -u)" > "$REF_FILE"; if remove_instance_reference; then exit 27; fi; [[ -f "$REF_FILE" ]]'],
   ['显式隔离state不处理默认reference', 'mkdir -p "$REF_DIR"; print unrelated > "$REF_FILE"; remove_instance_reference; [[ "$(cat "$REF_FILE")" == unrelated ]]'],
+  ['新旧根目录同时存在同 ID 实例时拒绝接管', freshReferenceFixture + String.raw`
+    mkdir -p "$old_state" "$LEGACY_INSTANCES/$old_id"
+    if configure_instance_paths; then exit 71; fi
+    [[ -d "$old_state" && -d "$LEGACY_INSTANCES/$old_id" ]]
+    cmp "$REF_FILE" "$old_ref"
+  `],
+  ['旧实例缺失时默认取消，保留原引用和备份', freshReferenceFixture + String.raw`
+    choice=cancel
+    if offer_fresh_local_instance; then exit 72; fi
+    [[ "$offers" == 1 && "$REPO_ID" == "$old_id" && "$STATE" == "$old_state" &&
+       ! -e "$STATE" && "$(cat "$old_backup/old.cms")" == retained ]]
+    cmp "$REF_FILE" "$old_ref"
+  `],
+  ['自动确认、显式路径及已有旧实例均不允许另建', freshReferenceFixture + String.raw`
+    YES=1; offer_fresh_local_instance
+    YES=0; EXPLICIT_STATE=1; offer_fresh_local_instance
+    EXPLICIT_STATE=0; mkdir -p "$LEGACY_INSTANCES/$old_id"
+    offer_fresh_local_instance
+    [[ "$offers" == 0 && "$REPO_ID" == "$old_id" && ! -e "$STATE" ]]
+    cmp "$REF_FILE" "$old_ref"
+  `],
+  ['从零部署到独立目录，切换引用时逐字节留档', freshReferenceFixture + String.raw`
+    prepare_fresh_fixture
+    new_id="$REPO_ID"
+    write_instance_reference "$deployment"
+    previous=("$REF_DIR"/previous-*.ref(N))
+    [[ $#previous == 1 && ! -L "$previous[1]" && ! "$previous[1]" -ef "$REF_FILE" ]]
+    cmp "$previous[1]" "$old_ref"
+    read_instance_reference
+    [[ "$REF_ID" == "$new_id" && "$REF_DEPLOYMENT" == "$deployment" &&
+       ! -e "$old_state" && "$(cat "$old_backup/old.cms")" == retained ]]
+    assert_owner
+    release_lock
+  `],
+  ['原引用被并发切换时拒绝覆盖', freshReferenceFixture + String.raw`
+    prepare_fresh_fixture
+    printf 'JobsIM-instance-ref-v1\n%s\n%s\n%s\n' "$old_id" 33333333-3333-4333-8333-333333333333 "$(id -u)" > "$2/其他引用"
+    cp "$2/其他引用" "$REF_FILE"
+    if write_instance_reference "$deployment"; then exit 73; fi
+    cmp "$REF_FILE" "$2/其他引用"
+    release_lock
+  `],
   ['yes不能旁路EOF清理确认', 'if confirm_cleanup < /dev/null; then exit 28; fi; [[ -f "$STATE/MainDatabase/record" ]]'],
   ['非空输入取消', 'if confirm_cleanup <<< cancel; then exit 29; fi; [[ -f "$STATE/MainDatabase/record" ]]'],
   ['空行确认保留实际选择', 'confirm_cleanup <<< ""; [[ "$DATA_CHOICE" == clear ]]'],
@@ -412,8 +634,20 @@ const cases = [
        "$(cat "$STATE/Application/record")" == synthetic-owned &&
        ! -e "$STATE/Bin" && "$LOCK_HELD" == 0 ]]
   `],
-  ['条件调用也必须传播broker清单失败', String.raw`stop_backend(){ return 0; }; stop_tunnel(){ return 0; }; stop_nats(){ return 0; }; prepare_clusters(){ return 0; }; require_host_space(){ return 0; }; BACKUPS="$2/backups"; RECOVERY="$2/recovery"; mkdir "$RECOVERY"; print synthetic > "$RECOVERY/key.pem"; print synthetic > "$RECOVERY/cert.pem"; write_nats_backup_manifest(){ return 42; }; OPENSSL=/usr/bin/false; PG_BIN=/usr/bin; ROLES=(identity); if backup_instance; then exit 33; fi; [[ -f "$STATE/MainDatabase/record" && -z "$(find "$BACKUPS" -name '*.cms' -print)" ]]`],
-  ['dump失败不生成完整备份', String.raw`stop_backend(){ return 0; }; stop_tunnel(){ return 0; }; stop_nats(){ return 0; }; prepare_clusters(){ return 0; }; require_host_space(){ return 0; }; BACKUPS="$2/backups"; RECOVERY="$2/recovery"; mkdir "$RECOVERY"; print synthetic > "$RECOVERY/key.pem"; print synthetic > "$RECOVERY/cert.pem"; write_nats_backup_manifest(){ print synthetic > "$1"; }; OPENSSL=/usr/bin/false; PG_BIN=/nonexistent-tools; ROLES=(identity); if backup_instance; then exit 34; fi; [[ -f "$STATE/MainDatabase/record" && -z "$(find "$BACKUPS" -name '*.cms' -print)" ]]`],
+  ['条件调用也必须传播broker清单失败', backupCase('broker')],
+  ['dump失败保留此前导出，不生成完整备份', backupCase('dump')],
+  ['pg_restore清单失败保留此前导出', backupCase('restore')],
+  ['旧实例缺失TLS时禁止创建空目录', backupCase('missing-tls')],
+  ['磁盘检查后实例和恢复密钥被移走，不重建上层目录', backupCase('budget')],
+  ['打包时实例连锁移走，不重建原路径', backupCase('moved')],
+  ['打包时同名实例被替换，不动新实例', backupCase('replaced')],
+  ['打包时同PID换锁，不动新锁', backupCase('lock')],
+  ['打包时TLS缺失，保留原导出', backupCase('tls')],
+  ['打包时仅移走原实例身份，保留原导出', backupCase('instance')],
+  ['打包时仅移走服务端私钥，保留原导出', backupCase('key')],
+  ['打包时单独替换身份库凭据，不发布归档', backupCase('password')],
+  ['tar输出完整流后失败仍禁止发布', backupCase('tar')],
+  ['正式备份可解密并核对清单和摘要，成功清理暂存', backupCase('success')],
   ['条件调用不能吞集群身份失败', String.raw`print synthetic > "$STATE/Secrets/operator.password"; print 18 > "$STATE/MainDatabase/PG_VERSION"; PG_BIN=/nonexistent-tools; check_cluster(){ return 42; }; code=0; prepare_clusters || code=$?; [[ "$code" == 42 && -f "$STATE/MainDatabase/record" ]]`],
   ['实际磁盘4GiB门禁及超大预算拒绝', 'available="$(/bin/df -Pk "$STATE" | awk \'END{print $4}\')"; result=0; require_host_space 0 "$STATE" || result=$?; if (( available < 4194304 )); then [[ "$result" == 2 ]]; else [[ "$result" == 0 ]]; fi; if require_host_space 9223372036854775807 "$STATE"; then exit 35; fi; [[ -f "$STATE/MainDatabase/record" ]]'],
   ['本地访问默认局域网且仅设两个选项，选择前不准备穿透', String.raw`

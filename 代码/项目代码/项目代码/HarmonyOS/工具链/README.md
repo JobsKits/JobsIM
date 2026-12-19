@@ -1,8 +1,17 @@
 # 鸿蒙工具链
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
 
-## 实际来源与配套
+- [实际来源与配套](#jobs-toc-heading-1)
+- [构建与间接依赖](#jobs-toc-heading-2)
+
+</details>
+<!-- jobs-toc:end -->
+
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">实际来源与配套</span><!-- jobs-toc:heading-end -->
 
 华为相关新工具／SDK制品统一从用户指定镜像 [libsdl.org/harmonyos-devtools](https://libsdl.org/harmonyos-devtools/) 取得。本工程使用镜像 `commandline-tools-mac-arm64-6.1.1.280.zip` 中的实际配套：CLT6.1.1.280、Hvigor6.24.2、SDK6.1.1.125／API24、Node18.20.1、OHPM6.1.2.268；`modelVersion=6.1.1`，compile／target=`6.1.1(24)`，compatible=`5.0.0(12)`。不把镜像API24写成官方26.0.0，不声称它是最新SDK。当前工程不混用此前官方26.0.0构建器的插件。原工具缓存已在本机清理后丢失，以下部分获取记录属于此前构建的历史事实。
 
@@ -12,7 +21,7 @@
 
 CRC 与本地摘要用于传输完整性核对，**不是发布方签名或完整原包摘要**。部分 ZIP 不当成完整安装包，未下载的 native C++／模拟器／预览器功能不宣称具备。check 会核对两类 SDK 的十个组件元数据以及本工程已知资源编译库，实际编译仍单独验收；先前缺组件元数据、缺动态库的失败原日志保留在[认证专项报告](../../../../../项目相关报告/测试/前端/HarmonyOS/20261115-访问刷新/README.md)。构建入口只依赖标准平台工具与已提取 CLT，不依赖本次临时下载取证 Python 脚本。
 
-## 构建与间接依赖
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">构建与间接依赖</span><!-- jobs-toc:heading-end -->
 
 运行[外置测试入口](../../../../../测试/前端/HarmonyOS/README.md)的check、build或test-build。入口直接调用镜像包内的Node和Hvigor JS入口，使用其本地插件并传`--offline`，避免hvigorw自动从其它registry安装包装器。Hypium使用同一镜像SDK内置的1.0.0版本：临时构建目录只复制未改动的JS运行库及TypeScript声明，排除SDK编译器用的`.ets`声明，新增独立包元数据；OHPM仅安装此本地路径依赖，意外远程查询仍固定镜像地址并失败，不回退官网或registry.npmjs。
 

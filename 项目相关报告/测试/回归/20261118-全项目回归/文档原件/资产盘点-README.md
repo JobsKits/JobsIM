@@ -2,7 +2,20 @@
 
 ![Jobs出品，必属精品](../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、五端当前基线](#jobs-toc-heading-2)
+- [二、默认值、存储与生命周期](#jobs-toc-heading-3)
+- [三、功能入口与跨端行为盘点](#jobs-toc-heading-4)
+- [四、第一阶段最短补齐切片](#phase-one-slices)
+- [五、平台验证缺口与维护规则](#jobs-toc-heading-6)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -37,7 +50,7 @@
 
 开发入口补充：[iOS ScriptsByPods](../../代码/项目代码/前端/iOS/ScriptsByPods/README.md)提供当前工程 Pod Install／Update 两个手动 Behavior，自包含脚本随工作区携带，沿用用户级相对路径。默认空回车基础操作，大写 YES 完整流程，其它输入／EOF／Ctrl+C取消；确认后仅本次子进程环境生效，可能更新 Pods／锁文件／工作区，日志在系统临时目录，结束不回滚 CocoaPods 修改。源码、执行位、语法与只读工程定位已核对；真实菜单交接、安装／更新各自验收，不借 App 测试认定通过。
 
-## 一、五端当前基线 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、五端当前基线 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 端 | 原生入口与实现 | 当前证据 | 当前差异／未验 |
 | --- | --- | --- | --- |
@@ -63,7 +76,7 @@ Android 旧认证固定包 SHA256：`e295688485e0caa73932670e48da227eae804108416
 
 CLI当前新[主动改密7150](../测试/CLI/20261116-本人主动改密/README.md)产品源注册99顶层方法，原raw唯一97PASS／2SKIP与源码名单相同，Go退出0、Mac构建通过；37项typed输入逐SHA核齐，旧计数器提示粘连少报的95原JSON保留，独立复核不改旧96／88轮。原责任仅非秘密nonce／身份／状态，密码和OTP只RAM，原family显式retry与后继family隔离已本地验证，真实HTTPS／TTY／系统库仍未验。Harmony[正式导出](../测试/前端/HarmonyOS/20261116-正式本人导出/README.md)已新增设置页／原单RDB／RCP流／私有ZIP／原生保存源及十语41标签：原15host限定通过；最新12变更输入与18目标被4GiB门禁拦下、5 Hypium仅源／42方法，本轮HAP／RDB NAPI／选择器／设备未验，不能追认旧15为最新全通过。
 
-## 二、默认值、存储与生命周期 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、默认值、存储与生命周期 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 端 | 默认值与设置入口 | 持久化及秘密边界 | 生命周期及隔离 | 源码位置 |
 | --- | --- | --- | --- | --- |
@@ -73,7 +86,7 @@ CLI当前新[主动改密7150](../测试/CLI/20261116-本人主动改密/README.
 | Web | 设置：简中 `zh-CN`、跟随系统、正常字号、通知关闭；首屏独立演示数据有可见标识；十语言／三主题 | IndexedDB事务保存原队列／历史及正式导出原创建／取消body，短票仅RAM；localStorage仅非秘密设置和原nonce链；密码／OTP proof仅RAM；AT/RT只留BFF服务端密封存储，浏览器仅持HttpOnly不透明会话Cookie | 外层 auth lifecycle WebLock→内层 refresh 锁；同部署现有认证责任禁止降旧协议；切表单／关闭取消旧排队意图；旧 namespace 即使无 key 也持久 fence | [App](../../代码/项目代码/前端/Web/Src/App.tsx)、[认证](../../代码/项目代码/前端/Web/Src/AuthSession.ts)、[传输](../../代码/项目代码/前端/Web/Src/api.ts)、[存储](../../代码/项目代码/前端/Web/Src/storage.ts)、[导出动作](../../代码/项目代码/前端/Web/Src/DataExportActions.ts) |
 | HarmonyOS | 设置：简中 `zh-Hans`、跟随系统、字号 1、通知关闭；十语言／三主题 | RDB串行事务、单Asset小于1KiB设备解锁且不同步；S2归档／物理UUID／原Outbox／global责任及本人状态原意图已接源码 | 页面可见约5秒轮询，隐藏停止；restore晚回context围栏有41旧规则，S2另35host通过；最终双HAP与37方法test-HAP仅编译，RDB／AssetStore／家族隔离未设备验证 | [页面](../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、[协调器](../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/AuthCoordinator.ets)、[存储](../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/Store.ets)、[原生服务](../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/NativeServices.ets) |
 
-## 三、功能入口与跨端行为盘点 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、功能入口与跨端行为盘点 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 下表的“已接”表示相应源入口存在；实际通过范围仍以第一节报告为准。所有普通发送原意图先入本地库再 HTTP，保持原 ID／原 body／原 sendAdmission；明确资格失效永久冻结，网络未知不换 ID。界面演示数据与生产意图隔离，不借演示回退绕过鉴权或制造发送成功。
 
@@ -114,7 +127,7 @@ CLI当前新[主动改密7150](../测试/CLI/20261116-本人主动改密/README.
 
 这些是交付排序，不是减少需求范围。完整群治理、陌生人／隐私、举报申诉、MFA 管理等既有 I 项仍须逐项对照[实现进度](../实现进度/README.md)和验收表继续补齐。
 
-## 五、平台验证缺口与维护规则 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-6" data-jobs-toc="v2">五、平台验证缺口与维护规则 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - 平台验证单独排期：Android／iOS物理真机、后台与系统生命周期；Harmony双HAP已构建，但签名／HDC安装／Asset Store／RDB／真实HTTPS未设备验证；CLI正式macOS entitlement及Windows／Linux本机安全库；Web旧D5真11与新恢复候选10注入各自封存，新候选真实联调及手机浏览器矩阵待验。它们不能遮盖第四节的产品合同缺口。
 - 后续 App 修改必须以本表为起点，在同一任务修改相应行与实际证据链接；尚在编译／测试的行保留“检查点／未验／待修”，通过后再填准确构建与范围。

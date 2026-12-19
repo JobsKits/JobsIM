@@ -1,8 +1,20 @@
 # JobsIM Linux 原生运行与停止备份
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
 
-## 当前交付与入口
+- [当前交付与入口](#jobs-toc-heading-1)
+- [环境与外置资源](#jobs-toc-heading-2)
+- [首次连接与生命周期](#jobs-toc-heading-3)
+- [加密备份与恢复边界](#jobs-toc-heading-4)
+- [自托管 NATS JetStream](#jobs-toc-heading-5)
+
+</details>
+<!-- jobs-toc:end -->
+
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">当前交付与入口</span><!-- jobs-toc:heading-end -->
 
 **未在 Linux 目标机执行构建、启动、停止或备份验收。** 本机只完成 Bash 语法及非 Linux 宿主拒绝检查。此入口是独立原生 Bash4+ 程序，不调用 MacOS 脚本。
 
@@ -21,7 +33,7 @@
 
 `check / plan / status` 不创建实例目录、不生成密钥、不安装工具、不启停资源。非交互变更必须显式传 `--yes`；`--state /绝对/私密目录` 为本次实例选择，路径包含空格可用，目录不得属于其他项目、是陌生非空目录或符号链接。`stop --no-backup` 只在明确不需新增备份时使用，仍保留现有备份和数据。
 
-## 环境与外置资源
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">环境与外置资源</span><!-- jobs-toc:heading-end -->
 
 准备 Bash4+、既有NATS2.x、nc、Go1.27、PostgreSQL18 完整 bin、Node22.12+／npm、支持 CMS AES256-GCM 的 OpenSSL、curl、lsof、GNU coreutils/tar。必须以普通专用用户运行，拒绝 root。工具从 PATH、`JOBS_IM_GO`、`JOBS_IM_PG_BIN`、`JOBS_IM_OPENSSL` 取得；PG还可发现 `/usr/lib/postgresql/18/bin`。不自动 apt／dnf／sudo 安装，不关 Go 校验。Web 依赖须事先准备。
 
@@ -41,7 +53,7 @@
 
 两个集群及所有管理／应用／备份客户端均使用 `127.0.0.1` TCP，禁用 Unix socket，长 `--state` 不再依赖 socket 路径上限。既有数据库、密码和 `Sockets/` 目录保留。
 
-## 首次连接与生命周期
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">首次连接与生命周期</span><!-- jobs-toc:heading-end -->
 
 启动成功输出用户 URL、deploymentId、CA SHA256、公开 `connection.json`。其中不含口令或令牌。管理写入口尚未实现，不生成虚假管理后台 URL。已安装 `qrencode` 时可输出终端与 PNG URL 二维码，否则明确回退可复制 URL；本轮无二维码验收。
 
@@ -51,7 +63,7 @@ TLS 在实例内私有 `.TLS-pending.*` 暂存，CA 与服务端证书包含正�
 
 运行终端保持前台；Ctrl+C／TERM／退出会回收本轮匹配的服务与两集群。停止时核对 PID、启动时间、命令路径、项目收据和物理集群标识，拒绝强杀陌生进程。并发事务锁不会自动删除；遇到锁应先核对持锁进程，不能据此删除数据。事务失败时保留日志、密钥和数据供诊断。
 
-## 加密备份与恢复边界
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">加密备份与恢复边界</span><!-- jobs-toc:heading-end -->
 
 `backup` 与默认 `stop` 都会暂停本实例，完成后保持停止。停止后按当前源码发现的八个物理域库逐个 `pg_dump --format=custom`，检查每份 `pg_restore --list`，与部署身份、应用／媒体、TLS 和数据库秘密一起经 OpenSSL CMS AES256-GCM 加密。解密私钥保存在 state 之外的 RecoveryKeys，归档不包含这把解密私钥；清单与 SHA256 校验结果随归档保存。备份后执行解密目录验真，删除的只是本次确切临时文件。
 
@@ -61,7 +73,7 @@ TLS 在实例内私有 `.TLS-pending.*` 暂存，CA 与服务端证书包含正�
 
 当前新增governance占用第八个内部端口（base+7），本入口将其独占schema映射到identity数据库，纳入identity.dump，不新增数据库或迁移既有数据布局。Go安全恢复工具的单业务库演练证据不覆盖本入口的多业务库聚合恢复；当前仍未交付跨库自动恢复。
 
-## 自托管 NATS JetStream
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">自托管 NATS JetStream</span><!-- jobs-toc:heading-end -->
 
 默认需要已有 `nats-server`，缺失时检查明确失败，提示实际查找位置；不自动调用 Homebrew／apt／winget、下载或降级关闭同步能力。`check / plan / status` 只读工具版本、源码角色、收据，不生成 token／配置／JetStream，不连接或启停 broker。
 

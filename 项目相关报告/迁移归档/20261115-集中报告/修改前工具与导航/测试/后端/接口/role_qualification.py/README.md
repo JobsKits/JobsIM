@@ -1,6 +1,14 @@
 # 群角色准入代际真实验证
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+暂无章节。
+
+</details>
+<!-- jobs-toc:end -->
 
 在受控测试实例执行，使用已有Python标准库和相邻[提及公告测试](../mentions_announcements.py/README.md)的HTTPS客户端；不安装依赖、不自动升级或停止服务。私密环境JSON、测试会话fixture均位于仓库外，fixture创建权限600，报告不含凭据或正文。
 

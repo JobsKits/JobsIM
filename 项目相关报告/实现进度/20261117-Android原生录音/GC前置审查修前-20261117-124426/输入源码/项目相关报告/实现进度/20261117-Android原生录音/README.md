@@ -2,11 +2,21 @@
 
 ![JobsIM](../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、范围与入口](#jobs-toc-heading-1)
+- [二、状态、文件与原身份](#jobs-toc-heading-2)
+- [三、源码与验证](#jobs-toc-heading-3)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、范围与入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、范围与入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 本片补[FE-028、FE-069](../../../需求/IM功能验收表.md/IM功能验收表.md)的 Android 前台录音入口，不将通用附件上传当作录音实现。聊天编辑区麦克风按钮打开原生录音面板，沿用当前 Compose 主题、字号及十语。采用现有暖白／墨黑／松绿与 Material 3 控件；录音任务需要保持麦克风状态和发送确认，使用可取消的原生对话框，不新增独立导航或视觉素材。
 
@@ -14,7 +24,7 @@
 
 明确开始后请求麦克风权限；权限返回不自动开录，用户再次选择开始。录音时显示时长，可取消或停止；停止先验证音轨并进入本机试听，只有另行明确“发送语音”才上传。达到本片上限5分钟／8 MiB也只进入预览，不自动发送。短于1秒、无效容器、不支持设备、拒权及录音失败都有可操作反馈，文字聊天不依赖麦克风授权。
 
-## 二、状态、文件与原身份 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、状态、文件与原身份 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 边界 | 本片源码行为 |
 | --- | --- |
@@ -43,7 +53,7 @@ global清理匹配同时核serverId、会话、sender／clientMsgId及规范个�
 
 已验证global还会先耐久独立的最小消息拒旧floor（profile／deployment／user／conversation／clientMsgId及serverId，零正文／凭据）；即使普通终态任务清单后来被有界GC，旧进程也不能拿原seed重新prepare已清字节。该floor不由普通取消／完成生成，HTTP准入、原结果推广、入Room和普通audio Outbox再发送均复核；它与账号拒写floor一同保留，不当普通缓存回收。
 
-## 三、源码与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、源码与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 位置 | 责任 |
 | --- | --- |

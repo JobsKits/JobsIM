@@ -33,7 +33,7 @@
 
 **已按用户授权开始第一阶段编码；243 个主验收项仍全部未验收。** 本目录保留编码前全部需求、配套架构、数据库设计、通信图解和验收台账，只维护一套现行需求。工程与实测证据分别见[代码](../代码/项目代码/README.md)、[测试](../测试/README.md)和[实现进度](../项目相关报告/实现进度/README.md)；[部署交付](./IM需求明细表.md/IM需求明细表.md#guided-installation)明确以李林哲工程现行六系统目录、双击部署／反部署及完整交互为基准；当前原生路线、模式、原点回退、受保护journal及逐系统证据与[部署架构](./IM后端架构表.md/IM后端架构表.md#guided-deployment)和T-44～46／ARCH-33同源核对。工程交付包含项目根`.codegraph`机器索引、可交互终端可见二维码，以及Xcode与磁盘一致的蓝色同步文件夹和有效真机签名；目录显示、源码索引、编译与设备安装分别验收。以下完整能力仍是实施目标，SDK 留到核心代码稳定后，不以文档检查或编译成功代替业务验收。
 
-- **看产品** · [当前功能与标段](#product-editions) · [完整需求](./IM需求明细表.md/IM需求明细表.md#前言) · [竞品优势吸收](./IM需求明细表.md/IM需求明细表.md#competitive-requirements)
+- **看产品** · [官网产品线](./IM需求明细表.md/IM需求明细表.md#website-products) · [后台注册明细](./IM需求明细表.md/IM需求明细表.md#admin-registrations) · [当前功能与标段](#product-editions) · [完整需求](./IM需求明细表.md/IM需求明细表.md#前言) · [竞品优势吸收](./IM需求明细表.md/IM需求明细表.md#competitive-requirements)
 - **看单机同步和视频通话** · [同步热路径、离线一致性、WSS 与基础版 WebRTC](./IM需求明细表.md/IM需求明细表.md#single-node-sync-webrtc)
 - **看常见问题** · [消息防丢、弱网去重与协议选型](../FAQ.md)
 - **看文档** · [按角色选择阅读入口](#document-entry) · [目录与资源](#repository-layout) · [通信方式图解](./IM通信方式图解.md/IM通信方式图解.md)
@@ -52,7 +52,7 @@
 
 ## 一、<span id="product-editions">产品全貌与实施标段</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-一套中性的后端，面向 [**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/)、[**鸿蒙**](https://developer.huawei.com/consumer/cn/)、[**Web**](https://developer.mozilla.org/zh-CN/docs/Web) 和 CLI（终端／命令行）。用户端负责聊天操作，管理后台负责配置与治理，后台服务负责可靠传递和数据保护。
+一套中性的后端，面向 [**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/)、[**鸿蒙**](https://developer.huawei.com/consumer/cn/)、[**Web**](https://developer.mozilla.org/zh-CN/docs/Web)、CLI（终端／命令行）和 [MacOS、WindowsOS 原生桌面客户端](./IM需求明细表.md/IM需求明细表.md#native-desktop)。原五端保留各自的验收基线，两款桌面客户端分别记录实现和实测范围。用户端负责聊天操作，管理后台负责配置与治理，后台服务负责可靠传递和数据保护。
 
 **I 基础版 → II 标准版 → III 进阶版，按依赖和可验收成果累进推进同一产品。** 每次核验以最新确认的[现行范围](./IM需求明细表.md/IM需求明细表.md#edition-profiles)为准，前置的能力在后续标段只保留继承引用。界面调整同时核对数据、接口和验收；外部渠道与独立资源的条件见[依赖准入](./IM需求明细表.md/IM需求明细表.md#dependency-lots)。
 
@@ -86,7 +86,7 @@
 | --- | --- | --- |
 | [IM需求明细表](./IM需求明细表.md/IM需求明细表.md) | 产品、新人、所有参与者 | 唯一现行需求、实施标段、用户行为、竞品吸收、依赖、权限与异常规则 |
 | [IM通信方式图解](./IM通信方式图解.md/IM通信方式图解.md) | 希望先看图理解的人 | 中心化／去中心化、消息流向、OpenIM 同步参考、附近通信与责任边界 |
-| [IM前端架构表](./IM前端架构表.md/IM前端架构表.md) | 客户端开发与测试 | 五端工程、平台路线、本地存储、同步、构建与产物 |
+| [IM前端架构表](./IM前端架构表.md/IM前端架构表.md) | 客户端开发与测试 | 原五端与两个原生桌面工程、平台路线、本地存储、同步、构建与产物 |
 | [IM后端架构表](./IM后端架构表.md/IM后端架构表.md) | 后端开发与运维 | 微服务、接口、数据所有权、硬件、依赖、部署与备灾 |
 | [JobsIM数据库设计](./JobsIM数据库设计.md/JobsIM数据库设计.md) | 前后端开发、DBA与测试 | 完整字段字典、关系约束、精确类型、索引、生命周期与迁移门禁 |
 | [IM功能验收表](./IM功能验收表.md/IM功能验收表.md) | 开发、测试与验收人员 | 逐项状态、适用标段与保护档、通过证据及回归范围 |

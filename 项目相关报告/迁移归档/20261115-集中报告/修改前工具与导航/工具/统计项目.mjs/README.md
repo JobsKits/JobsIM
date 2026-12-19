@@ -2,11 +2,19 @@
 
 ![JobsIM](../../代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、用途与运行](#jobs-toc-heading-1)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、用途与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、用途与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 从脚本位置解析工程根目录，统计自有业务代码、外置测试及配置／脚本的物理行数（含空白和注释）。执行 `node 统计项目.mjs`，只读源码并更新本目录 `报告.json`；不安装依赖，不修改源码或系统设置。需要现有 Node.js。
 

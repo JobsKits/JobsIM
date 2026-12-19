@@ -1,13 +1,14 @@
 // Created by Jobs on 2026年12月18日，星期五.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import {
-  Activity, BookUser, CircleAlert, CircleCheck, CircleHelp, CircleX, FileClock, FolderOpen,
+  Activity, BookUser, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleX, FileClock, FolderOpen,
   Gauge, Globe, LayoutDashboard, MessagesSquare, MessageSquareText, RefreshCw, Search,
   ShieldCheck, SlidersHorizontal, UserRoundCheck, X, type LucideIcon,
 } from "lucide-react";
 import { serviceCatalog } from "../../../../项目官网/translations.js";
 import { api } from "./api";
+import AdminRegistrations from "./AdminRegistrations";
 import "./AdminWorkbench.css";
 
 const roleIcons = {
@@ -34,7 +35,10 @@ type Reading = {
 type Users = { registered: number; online: number; offline: number };
 type Snapshot = { checkedAt: string; services: Reading[]; users: Users | null };
 type Label = (key: string) => string;
-type Props = { locale: string; t: Label; links: { href: string; label: string; Icon: LucideIcon }[] };
+type Props = {
+  locale: string; t: Label; workbenchHref: string; showRegistrations: boolean;
+  links: { href: string; label: string; Icon: LucideIcon }[];
+};
 
 function checkedSnapshot(data: Snapshot) {
   if (!data || typeof data.checkedAt !== "string" || !(Math.abs(Date.now() - Date.parse(data.checkedAt)) < 15000)
@@ -49,11 +53,16 @@ function checkedSnapshot(data: Snapshot) {
   return { ...data, users: valid ? u : null };
 }
 
-function useMonitor() {
+function useMonitor(enabled: boolean) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
+    if (!enabled) {
+      setSnapshot(undefined);
+      setBusy(false);
+      return;
+    }
     let current: AbortController | undefined;
     const read = async () => {
       if (document.hidden || current) return;
@@ -88,17 +97,22 @@ function useMonitor() {
       document.removeEventListener("visibilitychange", visibility);
       current?.abort();
     };
-  }, [revision]);
+  }, [revision, enabled]);
   return { snapshot, busy, refresh: () => setRevision(n => n + 1) };
 }
 
-function RegistrationChart({ users, locale, t }: { users?: Users | null; locale: string; t: Label }) {
+function RegistrationChart({ users, locale, t, href, ref }: {
+  users?: Users | null; locale: string; t: Label; href: string; ref: Ref<HTMLAnchorElement>;
+}) {
   const fraction = users?.registered ? users.online / users.registered : 0;
   const number = new Intl.NumberFormat(locale);
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   return (
-    <section className="desk-panel desk-counts">
-      <h2>{t("deskUsers")}</h2>
+    <a ref={ref} href={href} className="desk-panel desk-counts">
+      <header>
+        <h2>{t("deskUsers")}</h2>
+        <span>{t("deskDetails")}<ChevronRight size={16} aria-hidden="true" /></span>
+      </header>
       {users ? (
         <div className="desk-user-chart">
           <div className="desk-ring">
@@ -122,7 +136,7 @@ function RegistrationChart({ users, locale, t }: { users?: Users | null; locale:
           </dl>
         </div>
       ) : <p className="desk-empty">{t(users === null ? "deskUnavailable" : "working")}</p>}
-    </section>
+    </a>
   );
 }
 
@@ -148,10 +162,17 @@ function RoleCard({ role, labels, reading, t }: {
   );
 }
 
-export default function AdminWorkbench({ t, locale, links }: Props) {
-  const { snapshot, busy, refresh } = useMonitor();
+export default function AdminWorkbench({ t, locale, links, workbenchHref, showRegistrations }: Props) {
+  const { snapshot, busy, refresh } = useMonitor(!showRegistrations);
+  const chart = useRef<HTMLAnchorElement>(null);
+  const returning = useRef(showRegistrations);
+  useEffect(() => {
+    if (returning.current) chart.current?.focus();
+    returning.current = showRegistrations;
+  }, [showRegistrations]);
   const [query, setQuery] = useState("");
   const [alertsOnly, setAlertsOnly] = useState(false);
+  if (showRegistrations) return <AdminRegistrations locale={locale} t={t} backHref={workbenchHref} />;
   const catalog = serviceCatalog[locale] ?? serviceCatalog.en;
   const matches = (text: string) => text.toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale));
   const shortcuts = links.filter(link => matches(link.label));
@@ -171,7 +192,8 @@ export default function AdminWorkbench({ t, locale, links }: Props) {
         </div>
       </header>
       <div className="desk-overview">
-        <RegistrationChart users={snapshot === null ? null : snapshot?.users} locale={locale} t={t} />
+        <RegistrationChart users={snapshot === null ? null : snapshot?.users} locale={locale} t={t}
+          href={workbenchHref + "/registered"} ref={chart} />
         <section className="desk-panel desk-links">
           <header>
             <h2>{t("deskQuick")}</h2>

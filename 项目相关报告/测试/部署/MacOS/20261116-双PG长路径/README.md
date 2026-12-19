@@ -2,7 +2,17 @@
 
 ![Jobs出品，必属精品](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、范围与结果](#results)
+- [二、原失败依据与当前行为](#diagnosis)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 

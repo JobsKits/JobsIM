@@ -61,7 +61,7 @@ tool<TAB>os<TAB>arch<TAB>version<TAB>filename<TAB>sha256<TAB>url<TAB>kind
 
 - Node.js：[官方发行目录](https://nodejs.org/dist/index.json)与目标版本SHASUMS256；NATS：[官方发行](https://github.com/nats-io/nats-server/releases)；PostgreSQL：[官方版本元数据](https://www.postgresql.org/versions.json)。没有有效目标、重复资产／摘要或来源异常即失败，不能伪造下载依据。
 
-MacOS 与 Linux 通过 [PostgreSQL 工具发现](./postgres.sh)读取业务库和独立日志库的 `PG_VERSION`。新实例要求 19.x，既有 18 集群沿用同主版本工具。发现阶段只检查已安装候选，存量迁移由单独维护流程处理。
+MacOS 与 Linux 通过 [PostgreSQL 工具发现](./postgres.sh)读取业务库和独立日志库的 `PG_VERSION`。新实例要求 19.x，既有 18 集群沿用同主版本工具。发现阶段只检查已安装候选，存量迁移由单独维护流程处理。 MacOS 也查找 `~/Library/Developer/JobsServices/IMServer/Toolchains/PostgreSQL/<主版本>/bin/`，与桌面应用的支持目录分开。
 - Go 只查询[官方发行元数据](https://go.dev/dl/?mode=json)，在 `stable=true` 条目中数值选择最高正式版本，核对归档版本、目标系统／架构、完整文件名及官方 SHA256；资源地址固定构造为 `https://go.dev/dl/` 下对应文件。
 - [**fzf**](https://github.com/junegunn/fzf) 和 [**cloudflared**](https://github.com/cloudflare/cloudflared)分别查询各自 GitHub `releases/latest`；拒绝 draft／prerelease，正式标签、目标文件名和完整官方下载 URL 必须精确匹配。提供的 `digest` 须为 `sha256:` 加64位十六进制。
 - 仅在目标资产未提供 digest 时，才从显式锁清单匹配相同工具、系统、架构、版本、文件名、URL及归档类型的既有 SHA256；缺少精确记录、重复记录或非法摘要均拒绝。官方已给出但非法的 digest 不能借旧锁绕过。

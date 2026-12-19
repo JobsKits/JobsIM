@@ -4,11 +4,34 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、工程范围](#jobs-toc-heading-1)
+  - [1.1、宿主聊天组件](#web-host-chat)
+  - [1.2、隔离数据库验证](#jobs-toc-heading-3)
+- [二、准备与运行](#jobs-toc-heading-4)
+- [三、数据与故障处理](#jobs-toc-heading-5)
+- [四、视觉、依赖与验证](#jobs-toc-heading-6)
+- [五、快照与连续增量](#web-authoritative-sync)
+- [六、本人状态与文本云草稿](#web-self-state)
+- [七、正式本人导出入口](#web-personal-export)
+- [八、本人主动改密与原请求恢复](#web-password-change)
+- [九、本人注销与无普通会话的数据权利入口](#web-account-deletion)
+- [十、群治理、邀请与入群原责任](#web-group-governance)
+- [十一、普通聊天迁移](#web-personal-migration)
+- [十二、语音录制与媒体播放续点](#web-audio-messages)
+- [十三、逐存储收讫协商](#web-receipt-context)
+- [十四、附件原单队列与本机停止待发](#web-durable-attachments)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、工程范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、工程范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 <img src="./Public/Logo.svg" width="72" alt="JobsIM">
 
@@ -27,6 +50,8 @@
 <span id="admin-workbench">**管理工作台**</span>
 
 管理员从 `/admin/` 进入工作台。在侧栏底部、账号头像上方收起或展开菜单，窄屏从顶部操作。快捷入口按当前权限展示。输入栏目名称、服务名或职责可同时筛选快捷入口和服务卡，例如输入「媒体」定位文件服务。选择「告警」只看异常角色。切换栏目保留原有深链接。
+
+点「注册人数」卡片的任意位置，或聚焦后按回车，打开[注册用户表](./Src/AdminRegistrations.tsx)（`/admin/#admin-section-workbench/registered`）。按注册时间从新到旧列出昵称、用户名、用户 ID、注册时间和在线状态，每页 20 人。在表内输入用户名（可带 `@`）或用户 ID，稍停或按回车即可跨页查找。清除搜索恢复首屏，点「刷新」更新当前页。点左上方「工作台」或使用浏览器返回可继续此前的工作台筛选。表内查询仅在当前页面使用。[注册明细规则](../../../../需求/IM需求明细表.md/IM需求明细表.md#admin-registrations)
 
 服务卡片随可用宽度自动换列。鼠标移入时当前卡片放大 5%，移出复原。开启减少动态效果时只显示阴影。触屏可直接滚动查看全部服务。
 
@@ -67,11 +92,11 @@ iOS 原生全屏通话用独立播放器播放远端音频。两个画面都只�
 
 仅 iOS 模拟器声明 `simulatorCapture: true`，由[采集桥](./Src/SimulatorCapture.ts)向 Mac 请求实时输入。收到首批 24 kHz 单声道音频和视频所需的首张画面后才发起或接听。断流、权限失败或页面关闭时停止采集，不回退到模拟设备。真机和普通浏览器仍由系统提供媒体轨道。
 
-### 1.2、隔离数据库验证
+### <span id="jobs-toc-heading-3" data-jobs-toc="v2">1.2、隔离数据库验证</span><!-- jobs-toc:heading-end -->
 
 [**npm**](https://www.npmjs.com/) 从[本地包](../../../../JobsMobileDB/Packages/Web/README.md)解析依赖。执行 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1 npm run build:mobile-db` 后运行[回归](../../../../测试/前端/Web/mobile-db.cjs)。该模式仅向 `Build/MobileDB` 输出[验证入口](./Src/MobileDBProbe.ts)，普通构建不包含该入口和数据库文件。验证只写入独立的 `jobsim-probe.db`，显式关闭再读。原聊天存储不变。
 
-## 二、准备与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">二、准备与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 需要 Node.js 22.12 以上和 npm；包版本由 `package-lock.json` 锁定。
 
@@ -98,7 +123,7 @@ npm run dev
 
 侧栏「连接服务器」优先填入当前页面的 HTTPS 源。提交时按 HTTPS 源处理，重试当前站点或打开目标站点。按站点保存通过 HTTPS 实例检查的近期地址，点选只回填草稿。浏览器 API、会话和历史均沿用当前页面的来源。
 
-## 三、数据与故障处理 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">三、数据与故障处理 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 打开网页时先检查当前服务器与登录会话。已有会话按服务端授权恢复，未登录显示登录和连接服务器入口。已登录后连接中断时，页面保留该账户的本地草稿和待发送队列，重新连接后继续按原账号、会话与消息标识对账。浏览器测试通过测试目录中的独立接口夹具提供测试会话。
 
@@ -116,7 +141,7 @@ API 普通超时默认5秒，可在构建／开发时用 `VITE_API_TIMEOUT_MS` �
 
 头像先持久化原文件、操作ID、资料版本与恢复代次，再上传；未知结果沿原操作核对。历史头像操作返回 `current=false` 时仍重新读取当前资料，不能用旧结果回滚头像。独立后台 `/admin/` 采用左侧目录和右侧内容区，窄屏将目录放到内容上方。未登录时入口卡只显示「登录」。菜单保留各栏目图标，通过背景和右侧箭头标出选中项。以服务端部署模式为准，正式上线的管理员登录与后台治理写操作使用验证器，调试模式使用账号和密码登录。功能修改保留同一请求与授权对账。恢复后的 `contentUnavailable` 消息显示占位，不开放正文或附件动作。
 
-## 四、视觉、依赖与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-6" data-jobs-toc="v2">四、视觉、依赖与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 页面采用安静的绿色会话工作区，桌面分栏，窄屏进入单个会话；保留键盘焦点、对话框焦点约束、输入法确认键、减少动效偏好与图片尺寸。素材来源与许可见[资源出处](./Public/资源出处.md)。
 

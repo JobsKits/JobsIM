@@ -95,12 +95,12 @@ flowchart TD
 
 <span id="tool-cache">**工具缓存与复用**</span>。正常部署会查询官方稳定版本，先检查显式路径、系统工具和用户工具目录。已有版本达标、功能可用时直接运行。核验行中的「实际」与「官方目标」相同且位置指向已有程序时，无需再次下载。
 
-- [**NATS**](https://nats.io/)、[**Node.js**](https://nodejs.org) 与配套的 [**npm**](https://www.npmjs.com/)、[**fzf**](https://formulae.brew.sh/formula/fzf) 及按需启用的 [**cloudflared**](https://github.com/cloudflare/cloudflared) 共用[缓存逻辑](../公共组件/依赖版本/tool-cache-macos.sh)。首次准备时按工具、版本和架构保存到 `~/Library/Application Support/JobsIM/Toolchains/Tools/`。新会话从这里核对安装收据、程序摘要、版本和运行能力。归零或反部署保留共享工具。
+- [**NATS**](https://nats.io/)、[**Node.js**](https://nodejs.org) 与配套的 [**npm**](https://www.npmjs.com/)、[**fzf**](https://formulae.brew.sh/formula/fzf) 及按需启用的 [**cloudflared**](https://github.com/cloudflare/cloudflared) 共用[缓存逻辑](../公共组件/依赖版本/tool-cache-macos.sh)。首次准备时按工具、版本和架构保存到 `~/Library/Developer/JobsServices/IMServer/Toolchains/Tools/`。新会话从这里核对安装收据、程序摘要、版本和运行能力。归零或反部署保留共享工具。
 - 缺少可用程序或版本落后时，先按官方 SHA-256 核对已有安装包。旧会话留有匹配包时直接使用，保留原文件。没有合格包才下载。安装损坏时用缓存包另建健康副本，同版本并发请求共用安装结果。日志与临时进度文件仍按部署会话隔离。
-- [**Go**](https://go.dev/) 继续使用[专用缓存](../公共组件/依赖版本/go-cache-macos.sh)，官方归档通过 SHA-256、版本、原生架构与编译器检查后，安装到 `~/Library/Application Support/JobsIM/Toolchains/Go/`。
+- [**Go**](https://go.dev/) 继续使用[专用缓存](../公共组件/依赖版本/go-cache-macos.sh)，官方归档通过 SHA-256、版本、原生架构与编译器检查后，安装到 `~/Library/Developer/JobsServices/IMServer/Toolchains/Go/`。 若只存在原工具目录，沿用 `~/Library/Application Support/JobsIM/Toolchains/`。
 - 需要固定本机路径时可指定 `JOBS_IM_GO`、`JOBS_IM_NODE`、`JOBS_IM_NATS_BIN`、`JOBS_IM_PG_BIN`、`JOBS_IM_OPENSSL`、`JOBS_IM_FZF_BIN`、`JOBS_IM_CLOUDFLARED_BIN`。显式指定的 NATS 或 Node.js 版本不达标时，按提示更新指定路径或取消指定。前端依赖仍需提前准备，部署入口不自动执行 `npm install`。
 
-新实例使用 PostgreSQL 19.x，可复用已安装的 Postgres.app 或 Homebrew `postgresql@19` 的 bin，亦可用 `JOBS_IM_PG_BIN` 指定。现有双 PostgreSQL 18 集群继续使用配套的 18.x 工具。存量实例的两库迁移独立于部署和归零，归零保留数据库结构与物理集群。[Postgres.app 下载](https://postgresapp.com/downloads.html) · [Homebrew PostgreSQL 19](https://formulae.brew.sh/formula/postgresql@19)
+新实例使用 PostgreSQL 19.x，支持 `~/Library/Developer/JobsServices/IMServer/Toolchains/PostgreSQL/19/bin/`、Postgres.app 或 Homebrew `postgresql@19`，亦可用 `JOBS_IM_PG_BIN` 指定。现有双 PostgreSQL 18 集群继续使用配套的 18.x 工具。存量实例的两库迁移独立于部署和归零，归零保留数据库结构与物理集群。[Postgres.app 下载](https://postgresapp.com/downloads.html) · [Homebrew PostgreSQL 19](https://formulae.brew.sh/formula/postgresql@19)
 
 `JOBS_IM_NODE` 可指定 Node 可执行文件。未指定时，按当前 PATH、JobsIM 的受管工具目录和 Homebrew 的稳定 `opt/node` 入口发现候选，实际执行 Node 和 npm 探针。选中符合官方目标的候选后，仅将其目录加入本轮部署和子进程的 PATH。所有自动候选均不合格时，才获取并校验本轮官方归档。下载保留目标卷 4 GiB 空间，传输失败后重新核对。空间不足或下载目标写入失败时直接结束重试，诊断路径见本轮输出。
 
@@ -122,7 +122,12 @@ flowchart TD
 
 端口冲突会拒绝运行，不杀占用者。两个 [**PostgreSQL**](https://www.postgresql.org/) 集群仅监听回环 TCP，所有管理、备份和应用连接均显式使用 `127.0.0.1`；不创建 Unix socket，因此实例目录包含中文、空格或较长路径时不受 MacOS Unix socket 路径上限影响。既有 `Sockets/` 目录保留，不迁移数据库或修改已有密码。
 
-同项目重开前先加密备份，再在相同数据上启动，保留部署身份；不会重置密码、覆盖已有 CA 或静默接管未知数据库。源码路径从脚本自身解析，无启动工作目录要求。移动项目会改变默认实例定位；需要继续旧实例时显式指定原 `--state`，核对归属后受控迁移，不能手改归属收据冒充接管。
+<span id="instance-location"></span>**实例位置与从零部署**
+
+- 新实例位于 `~/Library/Application Support/JobsSoftwareProjects/IMServer/Instances/<实例名>`。清空桌面应用的 Build 目录时，若卸载工具提示清理关联文件，请保留服务器数据、工具和密钥。旧实例仍可在 `~/Library/Application Support/JobsIM/Instances/<实例名>` 原址使用。两处出现同名实例时，请核对后用 `--state` 明确选择。
+- 选择「本地调试」和访问方式后，若原引用还在但整个调试实例已缺失，选择「从零部署新的调试实例」会创建空数据库和新证书。默认取消。检测到残留实例、同名正式实例、显式指定其他路径或使用 `--yes` 时不会自动切换。
+- 新服务通过健康检查、写好连接文件后，脚本将旧引用留存为 `.jobsim-local/previous-*.ref`，再更新 `.jobsim-local/instance.ref`。旧备份单独保留。旧账户和附件不会导入，请重新注册并重新构建绑定旧身份的调试应用。
+- 后续重开先加密备份，再沿用当前实例和证书。移动同一工作树时保留私有引用，由脚本核对原部署身份和路径归属。
 
 MacOS 实例原点收据 `.Deployment/origin` 核对当前用户、实例路径以及卷 UUID 和 inode。同卷、同目录的设备编号变化不影响新格式收据。旧格式收据在下一次确认操作并持有实例事务锁后核对原实例。旧设备编号变化时，再核对已绑定的部署 ID 和登记的全部顶层资源。校验通过才更新原点格式，原资源登记保留。`check`、`plan`、`status` 不迁移收据。校验失败时停止操作并保留现场。
 
@@ -169,7 +174,13 @@ TLS 首次生成先写实例内私有 `.TLS-pending.*` 目录，补齐 CA 的签
 
 ## 四、<span id="backup">加密备份与恢复边界</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-`backup` 与默认 `stop` 都会暂停本实例，完成后保持停止。停止后按当前源码发现的八个物理域库逐个 `pg_dump --format=custom`，检查每份 `pg_restore --list`，与部署身份、应用／媒体、TLS 和数据库秘密一起经 OpenSSL CMS AES256-GCM 加密。解密私钥保存在 state 之外的 RecoveryKeys，归档不包含这把解密私钥；清单与 SHA256 校验结果随归档保存。备份后执行解密目录验真，删除的只是本次确切临时文件。
+已有实例重启前会自动备份。单独执行 `backup` 或默认的 `stop` 会暂停实例，完成后保持停止。脚本逐库导出七个业务库和独立 journal，用 `pg_restore --list` 检查目录，连同实例收据、应用与媒体、TLS 和 Secrets 加密写入 `.cms.partial`。核对解密清单、生成 SHA-256 摘要，并复查来源和事务锁后，才发布 `.cms` 并移除本轮暂存。
+
+**如果备份中断，请先保留现场。**
+
+- 遇到 `Cannot stat` 或 `Couldn't visit directory`，先核对原实例目录和挂载卷。若原路径或事务锁已被替换，脚本会跳过该路径的服务收尾和解锁。不要删除 `Lock` 或工作树中的 `.jobsim-local/instance.ref`。
+- 在终端显示的备份目录中保留隐藏的 `.staging-*`。其中的 `.dump` 是未加密的数据库导出，可能不完整。请限制访问，不要外发。单个 `.cms.partial` 或旧版缺清单、摘要的 `.cms` 均不能作为完整备份。
+- 恢复私钥默认在 `<实例父目录>/RecoveryKeys/<实例名>/key.pem`，可由 `JOBS_IM_RECOVERY_DIR` 指定其他目录。请将匹配的原密钥单独离线保管。丢失后，新生成的同名密钥无法解密旧归档。
 
 备份包含独立 journal 的导出以供取证／重建，但**不允许将当前 journal 随业务库回滚**。目前没有自动恢复／升级迁移／回滚向导；加密归档可解密、dump 可列目录，仅证明归档结构有效，不等于数据库恢复、媒体完整性、恢复后旧 epoch／会话拒绝或跨机恢复已通过。恢复应在隔离环境按后端受控恢复合同继续实现并验证；不要直接覆盖当前业务目录或独立 journal。此入口运行账号兼具其域数据库建表／迁移权限，尚未宣称生产级迁移账号与运行账号分离。
 

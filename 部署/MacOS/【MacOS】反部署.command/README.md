@@ -70,6 +70,10 @@ flowchart TD
 
 清理默认保留独立journal、Application/instance.json、Secrets、TLS、外置备份/恢复钥及原点审计，结果为partial；链接、未知归属、备份失败或确认后变化均保留并停止。已有反部署断点不能用run重新初始化。
 
+归档中断时，请按[备份与恢复说明](../README.md#backup)保留原实例、恢复密钥和隐藏的 `.staging-*` 目录。未加密导出请勿外发，`.cms.partial` 不可用于恢复。
+
+反部署仅操作原实例。若工作树引用的实例已缺失，只有交互式本地部署可选择[从零部署新的调试实例](../README.md#instance-location)。
+
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、选择与确认 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 双击[反部署快捷入口](../【MacOS】双击反部署（快捷入口）.command)。首层默认仅停止并保留，进入清理后先显示撤回范围并独立回车确认，非空或 EOF 取消。随后按回车打开[共用归零菜单](../../README.md#database-reset)，输入任意字符再回车跳过。

@@ -2,11 +2,23 @@
 
 ![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、当前状态](#jobs-toc-heading-1)
+- [二、源码入口和行为](#jobs-toc-heading-2)
+- [三、验证入口与保留原件](#jobs-toc-heading-3)
+- [四、交付与未验证边界](#jobs-toc-heading-4)
+- [五、认证专项未归因项](#jobs-toc-heading-5)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、当前状态 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、当前状态 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 当前候选提供可编辑源码、工程／运行入口与匹配私有Production：录音明确发送／文件选择先严格IDB保存原Blob和固定manifest，再请求稳定上传；输入区有原单恢复、纯查、明确同体继续、导出与确认本机停止。新附件／清理41项真实Chrome／严格IDB／WebLocks通过，三项有效修前反例成立；类型与私有构建复用同输入新证据，全部77 Src、构建5项配置／锁及7个Public与11个产物SHA逐项核齐。**没有替换实际运行a4实例；真实API、账号、麦克风和完整第一阶段未验收。**另轮双tab认证失败仍未归因，固定五次专项未复现，原件与全部尝试保留。
 
@@ -14,7 +26,7 @@
 
 Root另执行[当前8份TS的Node语法检查](./廉价语法-1794890800076/结果.json)，输入前后SHA一致；不执行imports、不含TSX，也不等于全工程TypeScript类型检查或IDB／UI验证。
 
-## 二、源码入口和行为 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、源码入口和行为 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 入口 | 实现与生命周期 | 当前验证 |
 | --- | --- | --- |
@@ -28,7 +40,7 @@ Root另执行[当前8份TS的Node语法检查](./廉价语法-1794890800076/结�
 
 可移植工程／准备／运行入口见[Web README](../../../../../代码/项目代码/前端/Web/README.md)，完整当前代码地图见[Web代码地图](../../../../../代码/项目代码/前端/Web/代码地图/README.md)。稳定协议定义以[后端媒体上传测试说明](../../../../../测试/后端/接口/media_upload/README.md)及后端当前契约为准；当前用户运行服务未在本轮替换。
 
-## 三、验证入口与保留原件 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、验证入口与保留原件 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - [纯规则入口](../../../../../测试/前端/Web/attachment-rules.cjs/README.md)：Node原生类型擦除，零编译产物／浏览器／网络。
 - [真实浏览器入口](../../../../../测试/前端/Web/attachment-browser.cjs/README.md)：实际React／IDB／WebLocks／reload，显式HTTP和身份夹具，零真实API／麦克风。
@@ -50,13 +62,13 @@ repair反例使用[第三份修前Global](./修前-repair被观察清除.ts)：�
 
 三份README已精确接入目录清单190→193，原190原序保留。193份只读`verify`通过，本任务三份正文在接入窗口内SHA不变，真实index staged／flags未变；期间根README／资产／进度三份正文由并发owner更新并保留。`install`在60秒有界阶段超时，原日志保留且未重试；只回收已核实退出PID本轮留下的空锁／原索引相同临时副本。原始index `check`列39份未暂存，不宣称发布通过。详见[接入结果](./目录接入/14-交付结果.json)、[超时原件](./目录接入/10-install.json)与[精确回收证明](./目录接入/16-精确残留回收.json)。本段是在目录独占释放后按父任务授权增补。
 
-## 四、交付与未验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、交付与未验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 可修改源码、[工程与构建／运行入口](../../../../../代码/项目代码/前端/Web/README.md)及同输入私有Production均可核对。[私有产物复用证明](./同输入私有产物复用-1794892597771.json)记录实际位置和全部11产物SHA：JS为`index-CCqfIXzK.js`，SHA-256为`d3dff62c24c3a6febffe7018b38ad416f2149e881cafe82d5aabc54754599cfa`。原类型报告封77份Src；其后原构建封77 Src＋5项配置／锁，本轮补核全部7个Public与原产物逐字节相同，未漏新增模块。当前验证窗产品源码未改，复用原私有包，未覆盖a4运行包、CA／实例ID或历史证据。
 
 strict IDB成功只证明浏览器事务完成，不等于系统断电、站点被清理后恢复或qualified ACK。本机停止不能撤回已经送到服务器的消息；导出操作只交给浏览器，不能宣称已写用户磁盘。真实HTTPS、账号、麦克风／权限设备和目标浏览器格式仍独立验收；本报告不宣称第一阶段整体完成。
 
-## 五、认证专项未归因项 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">五、认证专项未归因项 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 另轮[09双tab失败原件](../../../../实现进度/20261116-剩余能力闭环/Web逐存储收讫/09-认证复验执行.json)在第二组并发read得到Authentication required，原日志未记录具体code，原因尚未确认。本轮初始认证16组通过后，仅增加fixture失败诊断，不改变断言、业务body或生产保护，再按预定五次执行；[完整五次总览](./固定5次认证-1794893088191-40862.json)保留全部尝试。前三次无尾斜杠、后两次固定尾斜杠，每次独立Vite／浏览器／报告，各16组通过，实际URL与AuthSession importURL逐份记录。未复现不等于已归因或已修，保留此限制，不追加盲重试。
 

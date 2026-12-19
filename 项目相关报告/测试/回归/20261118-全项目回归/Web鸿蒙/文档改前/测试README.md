@@ -1,8 +1,18 @@
 # JobsIM 鸿蒙原生测试
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
 
-## 当前结果
+- [当前结果](#jobs-toc-heading-1)
+- [使用](#jobs-toc-heading-2)
+- [用例与未验边界](#jobs-toc-heading-3)
+
+</details>
+<!-- jobs-toc:end -->
+
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">当前结果</span><!-- jobs-toc:heading-end -->
 
 本人主动改密新增[14条协议／SQLite仓库主机反例](./Unit/RunPassword.mjs/README.md)，原认证入口新增两条未知暂停与后来登录围栏，当前43项；OhosTest新增4条纯规则，使当前方法数46，原生编译与设备执行分开记录。[改密实现报告](../../../项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS改密.md)保存源码与产物摘要，旧42方法报告保持原义。
 
@@ -18,7 +28,7 @@
 
 [本轮提及公告与分页证据](../../../项目相关报告/测试/前端/HarmonyOS/20261115-提及公告与分页/README.md)提供成功日志、源码快照清单及HAP／Ark字节码摘要。更早缺SDK、官网取包和构建失败日志保留供核查，当前SDK阻塞已由镜像解除，不再要求登录华为下载门户。
 
-## 使用
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">使用</span><!-- jobs-toc:heading-end -->
 
 在仓库根执行[同名自包含入口](./运行测试.command/运行测试.command)：
 
@@ -37,7 +47,7 @@
 
 emulator／device需要已启动并授权的目标及适用开发签名；当前未为截图额外下载模拟器。多个设备使用fzf方向键／回车选择、Esc取消，非交互可用`HDC_TARGET`指定已枚举设备。`HDC_COMMAND`可指定已有HDC。模式与设备类型不匹配会拒绝，不把模拟器记为真机。入口只安装已签名测试HAP，运行`aa test`并要求可信完成计数；未签名包不会强行安装。签名材料和目标设备信任仍是独立前置条件，不因下载源改为镜像而取消。
 
-## 用例与未验边界
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">用例与未验边界</span><!-- jobs-toc:heading-end -->
 
 [正式本人导出](../../../项目相关报告/测试/前端/HarmonyOS/20261116-正式本人导出/README.md)新增[RunExport](./Unit/RunExport.mjs)和[18组目标源码](./Unit/Export.test.cjs)：首轮15组／纯类型通过；后补流刷新／文件保存适配与页面生命周期输入后，4GiB门禁拦在执行前。Python SQLite只验证实际ExportStore原单／CAS／物理UUID逻辑，RCP为注入；新Node文件／系统选择器适配2项未执行，更不代表Harmony NAPI、真实系统提供方、HTTPS或保存成功。新增5 Hypium纯规则使当前源共42方法，本切片尚未构建应用／测试HAP；旧37编译结果保持原义。
 

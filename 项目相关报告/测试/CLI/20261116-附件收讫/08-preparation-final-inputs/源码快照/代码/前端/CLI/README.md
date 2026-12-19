@@ -2,7 +2,24 @@
 
 ![JobsIM](../Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、使用](#use)
+- [二、联系人与群管理](#governance)
+- [三、Outbox与范围](#outbox)
+- [schema2本人状态与云草稿](#jobs-toc-heading-5)
+- [四、搜索、收藏与群协作](#collaboration)
+- [五、刷新与系统安全凭据](#refresh)
+- [六、权威快照与增量](#authoritative-sync)
+- [七、独立正文收讫](#content-receipts)
+- [八、完整附件收讫](#object-receipts)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -60,7 +77,7 @@ jobsim --server https://实例入口 --ca /该实例受控CA.pem login
 
 [普通转发限定验证](../../../项目相关报告/测试/CLI/20261115-普通转发/README.md)覆盖原引用入队、两类未知结果、原proof冻结和转发缓存无正文。`download-forward 消息ID | 目标路径`每次重新鉴权下载；普通展示去除临时proof，转发离线缓存保持占位。明确下载的本机文件不承诺远程撤销。
 
-## schema2本人状态与云草稿
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">schema2本人状态与云草稿</span><!-- jobs-toc:heading-end -->
 
 普通`sync`在当前实例明确支持`authoritative_sync`／`sync_jetstream`／`sync_self_state`时自动选择协议schema2，不要求用户先理解schema。S1旧责任的control、引用、事件和页暂存在同一SQLite事务按旧stream封存，新流从完整快照开始；原物理UUID、认证32hex绑定、namespace、Outbox原字节、终态和清理责任保留。已有S2遇能力消失拒绝降级；`sync-schema 2`供显式诊断，不能变成空库继承旧设备资格的入口。继续使用本地数据库schema4，新增`sync_stream_archive`／`self_operations`，协议schema号不等于数据库schema号。
 

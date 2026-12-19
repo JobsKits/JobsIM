@@ -2,9 +2,17 @@
 
 ![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
 
-## 用途
+- [用途](#jobs-toc-heading-1)
+
+</details>
+<!-- jobs-toc:end -->
+
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">用途</span><!-- jobs-toc:heading-end -->
 
 在自有隔离后端启用forwarding后运行`node forward-https.cjs`，设置`JOBSIM_CLI_BINARY`、`JOBSIM_CA_FILE`、`JOBSIM_SERVER_URL`。只使用已有受管CLI与匹配CA，验证主机名，不安装工具或改变全局证书。测试创建随机账号、真实好友／会话／转发，退出撤销会话；凭据仅进程内与标准输入，不写报告。
 

@@ -1,0 +1,16 @@
+"requestCertificateFailure" = "No se pudo verificar el certificado. Comprueba la dirección y el certificado.";
+"requestInvalidResponse" = "Respuesta ilegible. Comprueba las versiones de la aplicación y del servidor.";
+"requestInterrupted" = "Sesión local cerrada. El servidor no lo confirmó. Revisa tus dispositivos.";
+"groupSelectionInvalid" = "Elige al menos dos amigos para invitar.";
+"logoutDiscard" = "Cerrar sesión borra los borradores locales y los mensajes pendientes. Comprueba los envíos antes.";
+"fileAccessFailed" = "Archivo demasiado grande o ilegible. Revisa el tamaño y los permisos.";
+"debugConnection" = "Conexión de depuración";
+"forgotPassword" = "¿Olvidaste la contraseña?";
+"loginHistory" = "Historial de acceso";
+"resetGrant" = "Permiso de restablecimiento";
+"recoveryPasswordHelp" = "Usa entre 15 y 128 caracteres y un máximo de 512 bytes en UTF-8.";
+"recoveryRejected" = "El código de recuperación o el permiso no es válido o ha caducado.";
+"loginStorageFailure" = "No se puede acceder al llavero. Revisa los permisos del Mac.";
+"accountArchive" = "Exportar datos de la cuenta (JSON)";
+"localArchive" = "Los datos de la cuenta incluyen los contactos y las conversaciones. El historial local solo contiene el texto cargado en este dispositivo, sin adjuntos. Guarda los archivos en un lugar seguro.";
+"deletionDeadline" = "Plazo de cancelación";

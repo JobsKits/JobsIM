@@ -2,17 +2,27 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、范围](#jobs-toc-heading-1)
+- [二、执行](#jobs-toc-heading-2)
+- [三、关键反例](#jobs-toc-heading-3)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、范围
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、范围</span><!-- jobs-toc:heading-end -->
 
 [外置 Go 用例](../media_retention_pg_test.go)由[统一运行器](../../运行测试.py)自动挂载，源码不复制进生产目录。2 个纯规则方法核对独立附件期限、显式零延迟、数据库微秒往返及流式到期停止；11 个真实 PostgreSQL 方法核对原设备续传、完整原件描述、不可延期、失败保字节、归档取消、对象收讫、重放、共享围栏、符号链接拒绝、持久时钟闭锁、显式旧对象白名单、既成 global 的旧件抹除及备份／离线重清选择。
 
 数据库用例复用受保护的 `newRetentionPG` 随机数据库与私有临时文件；身份、原冻结计划和治理 RPC 是明确夹具。它们不证明真实 HTTPS、独立 journal 集群、真实原生端存储批准、第三方媒体库、WindowsOS 或 Linux 原生文件系统。
 
-## 二、执行
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、执行</span><!-- jobs-toc:heading-end -->
 
 在项目根目录运行：
 
@@ -31,7 +41,7 @@ go test -json -overlay /本轮私有overlay.json ./... \
 
 运行时保持磁盘余量每秒检查，低于 4 GiB 或本轮超时只终止自己的进程组。保留原始日志、输入摘要与首次失败；不能只替换最后汇总。结果和当前限制集中到[实现报告](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/媒体收讫清理.md)。
 
-## 三、关键反例
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、关键反例</span><!-- jobs-toc:heading-end -->
 
 | 反例 | 必须观察到的结果 |
 | --- | --- |

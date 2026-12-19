@@ -2,11 +2,19 @@
 
 ![JobsIM](../../../代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、用途与运行](#jobs-toc-heading-1)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、用途与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、用途与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 CLI真实HTTPS双账号、附件、重启持久化及本人关系／群治理。新增逐步流程和范围见上级测试说明。从本目录运行 `node https-integration.cjs`；工程与报告位置按脚本位置解析，无须固定工作目录。详细参数与前置见[测试说明](../README.md)。
 

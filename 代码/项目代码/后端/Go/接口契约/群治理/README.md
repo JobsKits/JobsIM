@@ -2,11 +2,22 @@
 
 ![JobsIM](../../../../项目代码/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、原权限快照](#jobs-toc-heading-1)
+- [二、群治理](#jobs-toc-heading-2)
+- [三、邀请与审批](#jobs-toc-heading-3)
+- [四、分页与公开资料](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、原权限快照
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、原权限快照</span><!-- jobs-toc:heading-end -->
 
 `GET /api/conversations/{id}/governance`返回`{version,membershipGeneration,roleGeneration,role,state,readOnly,policy:{version,muteAll,slowSeconds,maxMembers,renamePermission,invitePermission},mutedUntil,canRecover}`。所有版本／代际都是精确十进制字符串。默认全员禁言关闭、普通成员发言间隔0秒、容量200；管理员／群主免全员禁言和慢速，单人禁言独立检查。
 
@@ -14,7 +25,7 @@
 
 用户确认之前取得所见快照。新写携原`version/membershipGeneration/roleGeneration`；目标写另携原`targetMembershipGeneration/targetRoleGeneration`。服务端在同一事务锁群和actor行后逐项比较，退重入、角色ABA或群变化返回`409 GROUP_PERMISSION_CHANGED`／`GROUP_TARGET_CHANGED`，不能自动换新资格重发。
 
-## 二、群治理
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、群治理</span><!-- jobs-toc:heading-end -->
 
 `POST /api/conversations/{id}/governance`基础body为`{requestId,version,membershipGeneration,roleGeneration,action}`：
 
@@ -32,7 +43,7 @@
 
 `GET /api/conversations/{id}/governance/operations/{requestId}`只读当前actor的既成原结果，404为`GROUP_OPERATION_NOT_FOUND`，不创建。旧nonce先核原digest并回原事实，再验证任何尚未创建的新写；不得因后继角色变化重跑已成原单。首次未见只由用户明确沿原body再试。
 
-## 三、邀请与审批
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、邀请与审批</span><!-- jobs-toc:heading-end -->
 
 | 入口 | 请求与原责任 |
 | --- | --- |
@@ -47,7 +58,7 @@
 
 分享格式统一为`JobsIM-Invite-1:<标准base64的UTF-8 JSON>`，JSON仅`{deploymentId,conversationId,inviteId,token}`。token只RAM／用户明确复制；客户端只持久入群nonce和inviteId，不保存token或其无钥hash。冷启动若需要首次重试，必须重新输入同一code并核实例／群／invite一致，原nonce不变。
 
-## 四、分页与公开资料
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、分页与公开资料</span><!-- jobs-toc:heading-end -->
 
 `PATCH /api/conversations/{id}` 按当前改名权限校验，空名称可恢复默认显示。`POST .../members` 按当前联系人邀请权限校验，定向邀请需继续遵从对方确认设置并在接受时复核原邀请人资格。`DELETE .../members/{userId}` 使用目标原成员代际。群主可以移除其他成员，管理员可以移除普通成员，群成员可显式退出。群主退出前须完成转让。
 

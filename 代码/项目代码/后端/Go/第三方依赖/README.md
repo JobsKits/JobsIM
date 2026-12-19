@@ -2,11 +2,20 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [前言](#jobs-toc-heading-1)
+- [用途与保留](#jobs-toc-heading-2)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 前言
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">前言</span><!-- jobs-toc:heading-end -->
 
 核验日期：2026-11-24。按 [go.mod](../go.mod) 的直接依赖块计数，后端为 **6 个直接依赖**，另列7个传递依赖。锁定版本和模块校验见 [go.sum](../go.sum)。
 
@@ -28,7 +37,7 @@
 | `github.com/nats-io/nuid` | `v1.0.1` | 公有 | 传递 | Apache-2.0 | [上游原文](https://github.com/nats-io/nuid/blob/v1.0.1/LICENSE)／[随工程保留原文](./许可证/nuid.txt) |
 | `github.com/klauspost/compress` | `v1.20.0` | 公有 | 传递 | BSD-3-Clause | [上游原文](https://github.com/klauspost/compress/blob/v1.20.0/LICENSE)／[随工程保留原文](./许可证/compress.txt) |
 
-## 用途与保留
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">用途与保留</span><!-- jobs-toc:heading-end -->
 
 [**Coder WebSocket**](https://github.com/coder/websocket/releases/tag/v1.8.15) 负责实时同步提示的升级、消息边界和控制帧。锁定模块和 go.mod 摘要通过 Go 官方校验数据库验证。
 

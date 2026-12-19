@@ -2,14 +2,25 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
 
-## 一、范围与当前状态 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+- [一、范围与当前状态](#jobs-toc-heading-1)
+- [二、证据与运行](#jobs-toc-heading-2)
+- [三、实现与测试边界](#jobs-toc-heading-3)
+- [四、失败保留与未验证范围](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
+
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、范围与当前状态 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 本轮已完成 Android 原生 AT／RT 家族、安全库存储及认证未知结果恢复。最终同一产品 APK 的 **6 JVM＋10 仪器通过，0失败／错误／跳过**，包含旧epoch／旧协议迟到写入安全库守卫与三项真实HTTPS。此前引用转发、搜索协作及200占位报告保留各自源码／APK边界，数量不跨轮相加。
 
 当前 `Dist/JobsIM-debug.apk` 与独立 `Dist/Baselines/20261115-native-auth-refresh-debug.apk` 均为 SHA256 `e295688485e0caa73932670e48da227eae804108416625b62fba5b0e01cee8b3`，18,827,119字节；已从专用模拟器读回实际安装包核对相同。旧引用转发基线仍为 `624785dc9619898162917aad32c443ab19a992129895f87d25c1d5e3523078e1`，旧报告的全部封存文件校验不变。
-## 二、证据与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、证据与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 项目 | 最终证据 |
 | --- | --- |
@@ -23,7 +34,7 @@
 
 [运行入口及完整副作用说明](../../native_refresh.py/README.md)使用现有 SDK／JDK／Gradle 与专用 API37 ARM64 模拟器；不下载镜像或安装工具，不修改系统信任／代理，不停止后台服务或模拟器。中间[受控9项记录](./宿主协调修正/验证摘要.json)保留2项测试边界失败；[后续3项HTTPS复核](./三项HTTPS复核/验证摘要.json)为epoch清理守卫补丁前的中间产品，不与最终10项相加。
 
-## 三、实现与测试边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、实现与测试边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 整对 AT／RT及家族／来源／设备／实例／epoch绑定由 Keystore AES-GCM密封，AtomicFile同步并原子替换。非秘密提交回执使“安全库已存、Room交接未完”可重启续接；保存失败或网络／解析未知均保留 family unknown，禁止自动复用原RT。只有业务 `ACCESS_EXPIRED`进入单航班，原业务 payload与ID不改；迟到请求不能套新family凭据。
 
@@ -33,7 +44,7 @@
 
 两次期限夹具只修改匹配本轮runId、user／family／deployment／epoch及原精确generation的access截止，真实HTTPS返回过期后实际旋转；不是等了15分钟。安全库写失败和响应丢失、R1未POST、并发迟到旧模型为明确受控故障；冷恢复为ViewModel／数据库关闭重建，不冒充进程强杀或断电。中间截图逐图发现主题切换旧浅色帧被标成深色，最终截图增加真实像素帧等待；旧中间图片不作为深色验证。
 
-## 四、失败保留与未验证范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、失败保留与未验证范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 前置宿主缺失文件返回码处理、JUnit `runBlocking`非void、原始期限夹具起始代际假设、旧run同步残留及adb短超时均已收口，已有目录不覆盖；新增守卫首编漏填测试必填text的编译诊断也保留。编译失败目录中若存在拷贝的旧测试输出，不代表该轮执行；以最终同包XML为准，失败不累计成通过。压力期间只取消过本次 Gradle客户端及本应用仪器进程，不停止其它应用／模拟器／服务器。所有新运行资料使用新 Application Support 实例与新CA、身份；未重建旧Caches路径或伪称旧缓存已恢复。
 

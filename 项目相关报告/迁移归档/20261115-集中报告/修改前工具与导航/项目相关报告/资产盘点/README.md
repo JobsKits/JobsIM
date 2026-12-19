@@ -2,7 +2,20 @@
 
 ![Jobs出品，必属精品](../../代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、五端当前基线](#jobs-toc-heading-2)
+- [二、默认值、存储与生命周期](#jobs-toc-heading-3)
+- [三、功能入口与跨端行为盘点](#jobs-toc-heading-4)
+- [四、第一阶段最短补齐切片](#jobs-toc-heading-5)
+- [五、平台验证缺口与维护规则](#jobs-toc-heading-6)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -12,7 +25,7 @@
 
 “已验”只覆盖对应报告列明的构建、环境和用例；历史构建、主机替身、模拟器、真机与目标系统验证分别列出。各轮测试不累加为需求完成数。报告集中于[项目报告入口](../README.md)，源码说明、接口契约和工具入口保留原位。
 
-## 一、五端当前基线 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、五端当前基线 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 端 | 原生入口与实现 | 当前证据 | 当前差异／未验 |
 | --- | --- | --- | --- |
@@ -24,7 +37,7 @@
 
 Android 当前验证包 SHA256：`e295688485e0caa73932670e48da227eae804108416625b62fba5b0e01cee8b3`。旧转发基线及其报告单独保留，不能合并计数。运行库、实例 CA、密钥和私密测试种子位于工程外持久目录；旧 Cache 清空后重建的新实例采用新身份，旧报告不证明新环境恢复旧数据。
 
-## 二、默认值、存储与生命周期 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、默认值、存储与生命周期 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 端 | 默认值与设置入口 | 持久化及秘密边界 | 生命周期及隔离 | 源码位置 |
 | --- | --- | --- | --- | --- |
@@ -34,7 +47,7 @@ Android 当前验证包 SHA256：`e295688485e0caa73932670e48da227eae804108416625
 | Web | 设置：简中 `zh-CN`、跟随系统、正常字号、通知关闭；首屏独立演示数据有可见标识；十语言／三主题 | IndexedDB 事务保存原队列／历史；localStorage 仅非秘密设置和原 nonce 链；密码／OTP proof 仅 RAM；AT/RT 留 BFF HttpOnly Cookie | 外层 auth lifecycle WebLock→内层 refresh 锁；同部署现有认证责任禁止降旧协议；切表单／关闭取消旧排队意图；旧 namespace 即使无 key 也持久 fence | [App](../../代码/前端/Web/Src/App.tsx)、[认证](../../代码/前端/Web/Src/AuthSession.ts)、[传输](../../代码/前端/Web/Src/api.ts)、[存储](../../代码/前端/Web/Src/storage.ts) |
 | HarmonyOS | 设置：简中 `zh-Hans`、跟随系统、字号 1、通知关闭；十语言／三主题 | RDB 串行事务、单 Asset 小于 1KiB 设备解锁且不同步；新完整凭据与交接代码尚未原生验证 | 页面可见约 5 秒轮询，隐藏停止；新协调器持久 unknown／原 nonce／空间交接；**restore 晚回旧 context 围栏源码已修，待反例复跑／编译，不能宣称家族隔离已验** | [页面](../../代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、[协调器](../../代码/前端/HarmonyOS/entry/src/main/ets/Data/AuthCoordinator.ets)、[存储](../../代码/前端/HarmonyOS/entry/src/main/ets/Data/Store.ets)、[原生服务](../../代码/前端/HarmonyOS/entry/src/main/ets/Data/NativeServices.ets) |
 
-## 三、功能入口与跨端行为盘点 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、功能入口与跨端行为盘点 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 下表的“已接”表示相应源入口存在；实际通过范围仍以第一节报告为准。所有普通发送原意图先入本地库再 HTTP，保持原 ID／原 body／原 sendAdmission；明确资格失效永久冻结，网络未知不换 ID。界面演示数据与生产意图隔离，不借演示回退绕过鉴权或制造发送成功。
 
@@ -56,7 +69,7 @@ Android 当前验证包 SHA256：`e295688485e0caa73932670e48da227eae804108416625
 
 功能源码导航：[Android 模块](../../代码/前端/Android/README.md)、[iOS 代码地图](../../代码/前端/iOS/代码地图.md)、[CLI 代码地图](../../代码/前端/CLI/代码地图/README.md)、[Web 代码地图](../../代码/前端/Web/代码地图/README.md)、[HarmonyOS 模块](../../代码/前端/HarmonyOS/README.md)、[后端契约](../../代码/后端/Go/接口契约/README.md)。表中未列出的录音录像、支付、地图、RTC、产品 SDK、E2EE 等不得由一个通用附件入口推断已实现。
 
-## 四、第一阶段最短补齐切片 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、第一阶段最短补齐切片 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 优先序 | 可执行合同切片 | 需要实际交付／验证 |
 | --- | --- | --- |
@@ -68,7 +81,7 @@ Android 当前验证包 SHA256：`e295688485e0caa73932670e48da227eae804108416625
 
 这些是交付排序，不是减少需求范围。完整群治理、陌生人／隐私、举报申诉、MFA 管理等既有 I 项仍须逐项对照[实现进度](../实现进度/README.md)和验收表继续补齐。
 
-## 五、平台验证缺口与维护规则 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-6" data-jobs-toc="v2">五、平台验证缺口与维护规则 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - 平台验证单独排期：Android／iOS 物理真机、后台与系统生命周期；Harmony HAP／签名／HDC 安装／Asset Store／RDB／真实 HTTPS；CLI 正式 macOS entitlement 及 Windows／Linux 本机安全库；Web 新 8 组 SnapshotSHA 最终封存。它们不能遮盖第四节的产品合同缺口。
 - 后续 App 修改必须以本表为起点，在同一任务修改相应行与实际证据链接；尚在编译／测试的行保留“检查点／未验／待修”，通过后再填准确构建与范围。

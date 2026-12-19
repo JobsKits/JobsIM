@@ -4,13 +4,30 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、构建与访问](#deployment)
+- [二、数据库与版本](#databases)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
 ## 一、<span id="deployment">构建与访问</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 介绍页说明三个版本的主要能力。每次改动先维护[现行版本需求](../../需求/IM需求明细表.md/IM需求明细表.md#edition-profiles)，在同一任务核对官网版本标题与功能范围，并同步受影响的文案。网页随 JobsIM Web 一起打包，由同一 HTTPS 网关在 `/website/` 发布。Web 客户端使用 `/`，管理端使用 `/admin/`。
+
+<span id="github-pages">**GitHub Pages 自动发布**</span>
+
+[静态官网](https://jobskits.github.io/JobsIM/)使用项目路径 `/JobsIM/`。[发布工作流](../../.github/workflows/jobsim-pages.yml)在推送 `main` 后自动运行。首次推送需包含工作流、官网源码及产品线链接指向的各端说明文件。可在 [JobsIM website 运行记录](https://github.com/JobsKits/JobsIM/actions/workflows/jobsim-pages.yml)按提交核对构建和部署两个任务，也可在主分支手动重跑。仓库 Pages 发布源设为 GitHub Actions。其他分支不发布。
+
+[官网构建脚本](./build.mjs)的 `--pages` 模式把图表源、地球和静态依赖打进 `Build/Pages/`。上传前检查限定的 14 项文件、相对资源路径和产品线、技术徽标。缺少资源、额外文件或链接会中止构建。发布包不含管理端、登录端、部署收据和证书。部署二维码与访客咨询只在自托管站点提供。
+
+在本目录运行 `npm run build:pages` 可生成发布目录。[子路径回归](../../测试/前端/项目官网/pages.mjs)拦截浏览器请求并用本地目录响应，验证结果与当前线上版本无关。
 
 首页使用 [**Three.js**](https://threejs.org/) 绘制地球、通信连线和纸飞机。拖动地球可旋转视角，点击可放飞纸飞机。键盘聚焦地球后，可用方向键旋转、按 Home 复位、按回车或空格放飞。动画仅在当前页面播放。启用减少动态效果时，点击改为调整视角。首屏不显示左下角轮播控件和地球下方的操作提示。页头、站点图标及咨询面板使用统一的[蓝色气泡纸飞机](../项目代码/项目代码/Web/Public/Logo.svg)。
 
@@ -21,6 +38,8 @@ WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)
 页头提供章节导航，窄屏收起到菜单。主题和语言靠右排列，部署入口位于 Banner。首次访问默认深色，另有浅色、跟随系统和液态玻璃。液态玻璃跟随系统明暗。语言支持十种语言和跟随浏览器偏好。选择保存在本机浏览器，切换时保留当前页面及已选择的操作系统和架构图。页面内容超过当前浏览器视口时，锚点固定在右上角页头下方。白色描边的圆形按钮内只显示方向箭头，读屏名称跟随语言设置。页首只显示下箭头，页中显示两个方向，页尾只显示上箭头。视口变化或内容收起后会重新判定。
 
 首屏 Banner 在本实例的官网、后端管理和用户端三个 HTTPS 入口及其二维码均可用后，才一起显示三张码与标签。轮播时入口固定在 Banner 右下角，窄屏排列在横排文案下方并靠右。切到其他应用或标签页后保留已经校验的二维码，返回时后台复检。悬停或用键盘聚焦任一二维码可放大查看，按 Esc 可关闭。缩略图和预览使用同一张由网关按当前 HTTPS 地址生成的品牌二维码，不含认证参数。地址过期、页面不可用或任一码加载失败时隐藏整组和预览，健康恢复后重新确认。[官网扫码入口要求](../../需求/IM需求明细表.md/IM需求明细表.md#website-deployment-qr)
+
+<span id="products">**产品线**</span>。选择页头「产品线」或「多端接续 → 查看产品线」进入 `/website/#products`。移动端包括 iOS、Android 和 HarmonyOS，桌面端提供 MacOS 和 WindowsOS 两个原生试用版，另有浏览器 Web 和命令行 CLI。平台名称分别链接到对应工程的使用说明。下方可继续查看[管理工作台](../项目代码/项目代码/Web/README.md#admin-workbench)、自托管部署、JobsIMKits 和 JobsMobileDB。注册用户查询只在认证后的后台开放。产品线和版本规划分列，查阅无需登录，静态中文可在未启用脚本时阅读。
 
 项目特色包括自托管、日常沟通、多端接续和独立宿主嵌入。版本页逐项列出三个版本的能力。基础版名称右上贴近显示带金色 `HOT` 字样的小火焰。标准版与进阶版名称右上贴近显示蓝色「规划中...」文字，文案跟随官网语言。部署监控、推荐码和限时管理授权列在标准版。此规划保留管理权限未激活时的聊天访问。点击「👉点我了解通信协议与弱网恢复」后，在 `/website/#communication` 查阅协议说明。四项通信协议的图标使用紧凑圆角底框，标题可打开[通信协议词条](https://baike.baidu.com/item/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE)。三色 `FAQ` 在 `/website/#faq`，解释消息恢复、原单去重以及基础版一对一视频通话的 WebRTC 选型。网页标明已验端、私有 CA 信任与按实例配置的 TURN 条件。详细说明见[仓库 FAQ](../../FAQ.md)和[现行需求](../../需求/IM需求明细表.md/IM需求明细表.md#single-node-sync-webrtc)。
 
@@ -34,7 +53,7 @@ WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)
 
 <span id="jobs-mobile-db"></span>
 
-`/website/#jobs-mobile-db` 用离线笔记介绍 [JobsMobileDB](../../JobsMobileDB/README.md)。应用在一次 [**SQLite**](https://sqlite.org/) 事务中保存笔记、待同步任务和操作回执。重启后可按原操作 ID 核对提交结果。当前开发版只用明文样例做隔离测试，真实聊天仍使用各端原有数据库。[五端接入示例](../../JobsMobileDB/Examples/README.md)可独立运行。
+`/website/#jobs-mobile-db` 用离线笔记介绍 [JobsMobileDB](../../JobsMobileDB/README.md)。应用在一次 [**SQLite**](https://sqlite.org/) 事务中保存笔记、待同步任务和操作回执。重启后可按原操作 ID 核对提交结果。当前开发版只用明文样例做隔离测试，JobsIM 不使用 JobsMobileDB 保存聊天记录。[五端接入示例](../../JobsMobileDB/Examples/README.md)可独立运行。
 
 点击「查看架构图」或访问 `/website/#jobs-mobile-db-architecture`，直接查看原生桥接和 [**WebAssembly**](https://webassembly.org/) 如何共用数据库核心。在「内部架构」中选择 JobsMobileDB 后，可复制地址分享这张图。切换语言或主题会保留选图。「查看 README 原图」指向[对应的图源](../../README.md#jobs-mobile-db-architecture)。
 
@@ -44,7 +63,7 @@ WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)
 
 以[网页单聊语音](../../JobsIMKits/README.md#host-voice)为例，宿主可为一次咨询授权 15 分钟。计时从首次接听开始，挂断后继续，重拨时沿用剩余时间，到期自动挂断。实际时长由宿主授权决定。
 
-使用 Node.js 22.12.0 或更高版本。先在 [Web 目录](../项目代码/项目代码/Web/README.md)执行 `npm ci`，准备随站发布的 Mermaid。在本目录执行以下命令。
+使用 Node.js 22.12.0 或更高版本。先按 [Web 环境准备](../项目代码/项目代码/Web/Scripts/准备环境.command/README.md)安装 Mermaid。工程使用缓存软链接时，直接在 Web 目录执行 `npm ci` 会清理其目标目录。在本目录执行以下命令。
 
 ```sh
 npm ci
@@ -59,7 +78,14 @@ npm run build
 
 ## 二、<span id="databases">数据库与版本</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-首页「自己部署」下点击「查看各端数据库与版本」，也可直接访问 `/website/#databases`。本地数据库保存消息、待发队列和同步进度。JobsIMKits 由宿主选择本地存储。官网静态展示这些信息，无需登录或连接用户数据库。
+桌面技术栈用[双色徽标](../../项目相关报告/测试/前端/项目官网/桌面技术徽标.png)展示，左侧为平台名与图标，右侧为技术栈和架构。文字可选取，图形直接写入页面。
+
+首页「自己部署」下点击「查看各端数据库与版本」，也可直接访问 `/website/#databases`。Web、移动端和命令行在本地数据库保存消息、待发队列和同步进度。JobsIMKits 由宿主选择本地存储。官网静态展示这些信息，无需登录或连接用户数据库。
+
+首屏轮播和「多端接续」用十种语言介绍[两个独立的原生桌面试用版](../../需求/IM需求明细表.md/IM需求明细表.md#native-desktop)。两端均可保存偏好，登录会话仅保存在内存中，尚未接入本地业务数据库。官网单列说明桌面版的存储范围与技术选型。
+
+- [MacOS 14+](../项目代码/项目代码/MacOS/JobsIM.xcodeproj/project.pbxproj) 使用 SwiftUI 和 AppKit。
+- [WindowsOS](../项目代码/项目代码/WindowsOS/JobsIM.csproj) 使用 C#、.NET 11 和 WPF，发布目标为 `win-x64`。
 
 | 平台 | 数据库 | 版本依据 |
 | --- | --- | --- |

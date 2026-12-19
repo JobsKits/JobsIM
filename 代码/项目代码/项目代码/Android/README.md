@@ -4,7 +4,24 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [好友申请附件](#jobs-toc-heading-1)
+- [聊天工具面板](#jobs-toc-heading-2)
+- [一、当前能力](#jobs-toc-heading-3)
+- [二、构建与运行](#jobs-toc-heading-4)
+- [三、服务与数据](#jobs-toc-heading-5)
+  - [3.1、权威同步限定验证](#jobs-toc-heading-6)
+- [四、验证边界](#jobs-toc-heading-7)
+- [五、本人状态与云草稿接入（本轮候选）](#self-state)
+- [六、正式本人导出（本轮候选）](#personal-export)
+- [群治理与邀请](#jobs-toc-heading-10)
+
+</details>
+<!-- jobs-toc:end -->
 
 **JobsMobileDB 隔离验证**　[工程配置](./settings.gradle.kts)通过 `:jobsmobiledb` 引入同仓[本地库](../../../../JobsMobileDB/Packages/Android/README.md)。[设备测试](../../../../测试/前端/Android/Instrumentation/JobsMobileDBIsolationTest.kt)通过 [**Kotlin**](https://kotlinlang.org/) 在随机缓存目录创建临时库，写入一条待发，关闭再打开，用相同操作标识确认两次，检查只保留一条已发送消息。结束时删除该测试目录。真实聊天数据仍由原有存储管理。本机 55 项单元测试和 `API 36` 模拟器上的这项隔离测试通过。
 
@@ -15,19 +32,19 @@ adb shell am instrument -w -e class com.jobs.im.JobsMobileDBIsolationTest \
   com.jobs.im.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-## 好友申请附件
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">好友申请附件</span><!-- jobs-toc:heading-end -->
 
 联系人搜索结果的「添加好友」打开留言和编辑九宫格。可从相册选图片或视频、用相机拍照并加入草稿。最多保留九个附件，添加格留在末尾，长按可换位或拖入删除区。提交时才上传材料并保留原请求 ID 供重试。已排队的原申请需先明确重试，避免用旧材料代替当前编辑内容。
 
 联系人列表的入站申请卡显示服务端允许读取的留言和有序附件。只读网格点按或长按查看当前项，左右切换，视频默认静音。收阅使用专用授权端点，切页或离开时清理临时预览文件。共享原生组件位于 [jobsmediagrid](./jobsmediagrid/)。Debug APK、测试 APK 与 55 项 JVM 测试已通过；真机手势及新媒体 Instrumentation 待设备验证。
 
-## 聊天工具面板
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">聊天工具面板</span><!-- jobs-toc:heading-end -->
 
 进入聊天时准备工具面板。输入为空时用加号展开或收起，输入栏与聊天记录区域一起调整。收起后面板不占高度，工具不接收点按或辅助功能操作。获准上传文件的单聊和群聊都可打开系统文件选择器。
 
 Debug APK、测试 APK 及 55 项 JVM 测试通过。API 36 模拟器验证工具关闭时不可访问、展开时输入栏上移、收起后复位，以及关闭通话功能的群聊仍可调用文件选择器。 [原生回归](../../../../测试/前端/Android/Instrumentation/NativeChatToolsPanelTest.kt)
 
-## 一、当前能力 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">一、当前能力 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 [**Kotlin**](https://kotlinlang.org/)、[**Jetpack Compose**](https://developer.android.com/compose) 与 [**Room**](https://developer.android.com/training/data-storage/room) 原生客户端，采用暖白／墨黑和松绿。连接已核验服务器后使用正式账户，设置提供十语、白天／黑夜／跟随系统和三档字号。
 
@@ -57,7 +74,7 @@ Debug APK、测试 APK 及 55 项 JVM 测试通过。API 36 模拟器验证工�
 
 已登录的会话在前台连接 WSS，收到提示后用 Room 的持久游标通过 HTTPS 补拉。断开后回到有界轮询，后台退出时释放连接。普通消息可用缓存准入离线入队，待发消息的检查与重试共用原消息 ID。私聊底部工具面板有一对一 WebRTC 视频通话入口，通话页资源经已验证的实例 CA 获取。API 37 模拟器已验证 WSS、离线原单流程及私有 CA 下的通话页桥接。实际移动设备音视频见专项验收。[资产盘点](../../../../项目相关报告/资产盘点/README.md#single-node-sync-webrtc-assets)
 
-## 二、构建与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">二、构建与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 部署就绪后通过 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 把本轮公开 `frontend-build.json` 传给 Gradle。`JOBS_IM_FRONTEND_PUBLIC_CA_FILE` 可为 Debug 联调包提供初始公开 CA，用户仍须核对指纹并确认。Release 的构建配置中无此 CA。无有效收据时，正常构建在编译前停止。独立开发与隔离测试可显式使用 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1`。
 
@@ -69,7 +86,7 @@ JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" ./gradlew :app:ass
 
 Android Studio 打开本目录，选择已准备的 API26+ 设备或模拟器。SDK 从 `ANDROID_HOME`／`ANDROID_SDK_ROOT` 或 IDE 的本机配置取得；不要把本机路径提交至源码。Gradle 下载缓存位于用户级目录，`.gradle/` 是工具必要的本工程元数据，`app/build/` 为可再生产物；测试入口会把 APK 导出到 `Dist/JobsIM-debug.apk`。
 
-## 三、服务与数据 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">三、服务与数据 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 先从可信部署终端取得 HTTPS 地址、部署 ID 与证书／CA 信息，点击“连接服务器”核对身份后注册或登录。禁止 HTTP、userinfo、秘密查询参数和跨域重定向。局域网本地 CA 可通过系统文件选择器导入，再与可信部署终端比对展示的 SHA256 指纹并明确确认；信任只影响当前实例的 `SSLContext`，仍校验主机名、SAN 和到期时间，不修改系统信任。
 
@@ -88,7 +105,7 @@ Android Studio 打开本目录，选择已准备的 API26+ 设备或模拟器。
 
 接口唯一来源：[后端契约](../../后端/Go/接口契约/README.md)。组件定位：[代码地图](./代码地图/README.md)。测试源码与运行入口：[Android 测试](../../../../测试/前端/Android/README.md)。
 
-### 3.1、权威同步限定验证
+### <span id="jobs-toc-heading-6" data-jobs-toc="v2">3.1、权威同步限定验证</span><!-- jobs-toc:heading-end -->
 
 2026-11-16权威同步检查点使用schema9与原生snapshot／changes消费；该轮独立产品包SHA为978b9f9c54e4fa22b8adbc92211610f10cb8238bf297c83bfa4517de922f7d08，仅归档在中央构建子项，不代表本页首屏最新145输入。下方canonical e295认证APK保持原字节。页面进入、刷新及原有五秒轮询，在实时 `authoritative_sync=true` 或本空间已持有同步责任时走新协议；缺能力、缺页、未知投影或身份变化不会回到旧 history 轮询。未完成首次安装前隐藏 cloud 视图，用户可用原刷新入口重试。真正无同步责任的旧服务保留既有只读路径。
 
@@ -98,7 +115,7 @@ Room 的 `sync_records` 按 profile／部署／本人／personal来源／epoch�
 
 本轮应用／测试APK构建通过，JVM10项（新增4＋原6）通过；仪器10项（8同步＋1旧Api身份＋1可靠原schema8迁移）通过，均无失败／跳过。V8原件三方SHA一致，使用独立UUID数据库验证原列／原payload逐字保留、received forward遮蔽及无同步资格假继承。自有事务统一由同协程BundledSQLite IMMEDIATE writer承载，不回退系统driver。完整真实HTTPS、高容量、UI及平台组合仍待验证。[本轮检查点与原认证输入归档](../../../../项目相关报告/测试/前端/Android/20261116-权威同步/README.md)单独记录，不将旧6＋10结果套用到新源码。服务端 read／cloud drafts／偏好、合格 ACK、正式导出／账号注销／端迁移仍为 I 阶段未闭环项。
 
-## 四、验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-7" data-jobs-toc="v2">四、验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 `Dist/JobsIM-debug.apk`继续保留访问刷新历史基线，独立副本为`Dist/Baselines/20261115-native-auth-refresh-debug.apk`，SHA256 `e295688485e0caa73932670e48da227eae804108416625b62fba5b0e01cee8b3`；它没有被本次145完整候选覆盖。访问刷新当时安装读回相同；权威同步历史另在专用模拟器安装978中间包，两包与各自报告逐字节匹配。认证历史为6 JVM＋10仪器，旧转发／搜索等报告各对应自己的独立基线，计数不跨轮相加。访问／刷新家族证据见[访问刷新限定报告](../../../../项目相关报告/测试/前端/Android/20261115-访问刷新/README.md)，转发见[引用转发限定证据](../../../../项目相关报告/测试/前端/Android/20261115-引用转发/README.md)，搜索／收藏／提及／公告见[搜索协作限定证据](../../../../项目相关报告/测试/前端/Android/20261115-搜索协作/README.md)，发送准入见[发送准入限定证据](../../../../项目相关报告/测试/前端/Android/20261115-发送准入围栏/README.md)，更早功能及截图见[基础闭环基线](../../../../项目相关报告/测试/前端/Android/20261115-基础闭环/README.md)。最新145输入的46 JVM与双APK仅为本次编译／规则验证，未安装、未设备仪器、未签名发布；完整账号删除／派生源生命周期、合格设备ACK、清云、受控迁移／导出及安全恢复仍须专项验收。原生录音专用stable-upload-v1已源接并编译，真实HTTPS丢响应对账待验；普通选文件上传仍走旧入口，不冒充已获本片耐久责任。本地缓存不等同权威备份，后台进程退出后轮询与本地通知停止。
 
@@ -135,7 +152,7 @@ Room 的 `sync_records` 按 profile／部署／本人／personal来源／epoch�
 本人注销入口在设置中，退出后仍可查原责任／重新验密码或恢复码取得受限查询／取消证明。原nonce、family／device／epoch及取消nonce仅持久非秘密元数据；unknown先暂停普通API／RT，禁止借后继family创建原单，prepared后依赖403不解闸。completed后按原本人前缀清Room各epoch数据与有归属索引的私有附件／导出暂存，不删其他账号或用户外部文件。25项JVM通过，app／test APK编译；新增注销5项、改密6项Room方法仅编译，未执行设备。见[注销报告](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS注销.md)。
 
 
-## 群治理与邀请
+## <span id="jobs-toc-heading-10" data-jobs-toc="v2">群治理与邀请</span><!-- jobs-toc:heading-end -->
 
 群成员页→“群治理与邀请”，设置→“通过分享码入群”。`GroupTools／GroupScreen／GroupText`接群禁言、普通成员发言间隔、人数上限、管理员角色、个人禁言、群主转让／解散、独立治理恢复、邀请码创建／撤销／复制、审批和三类50项UUID分页。群主／管理员不受普通成员全员禁言与发言间隔限制；恢复只在服务端`canRecover=true`显示并使用RAM OTP／step-up。危险操作确认时冻结所见版本及actor、target原MG／RG，冲突由用户重新加载后新建，重试不默默重基。
 

@@ -4,7 +4,26 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、运行](#native-run)
+- [二、当前操作](#native-actions)
+- [三、项目配置支持](#native-project-support)
+- [四、验证边界](#native-validation)
+- [五、Access／Refresh接入与恢复边界](#native-auth-refresh)
+- [六、权威快照与增量（验证检查点）](#native-authoritative-sync)
+- [七、本人状态与云草稿原生入口（在建）](#personal-state-ui)
+- [八、正式本人数据导出（源码检查点）](#personal-data-export)
+- [九、当前源码回归与主题可读性](#current-regression)
+- [十、普通聊天迁移](#personal-migration)
+- [十一、逐物理库收讫](#receipt-durability)
+
+</details>
+<!-- jobs-toc:end -->
 
 ## 🔥 <span id="前言">前言</span>
 
@@ -114,6 +133,7 @@ API使用统一 `/api` 契约；交互请求超时4秒，媒体120秒。当前�
 | `Scripts/GenerateProject.rb` | 首次生成；已有工程时原位维护同步目录及签名，保留 target UUID、Pod 集成、测试引用和既有共享 Scheme | 主 `JobsIM` 使用 [**Xcode**](https://developer.apple.com/xcode) 16+ 文件系统同步组；重复运行幂等，不在每次构建自动覆盖，也不执行 pod install |
 | `Podfile`／`Podfile.deps` | 逐行声明依赖。`post_install` 为 JobsMobileDB 和组件测试保留 <u>[**Swift**](https://www.swift.org/)</u> 6，排除模板组件根目录中的 `Package.swift`，并维护两份 Ruby 文件的唯一引用，核对 `PBXProject` 根 UUID。`post_integrate` 将资源脚本的宿主扫描目录限定在 `JobsIM/`，每次构建合并 App 图集和 Pods 声明的图集 | Pods 工作区使用 <u>[**Swift**](https://www.swift.org/)</u> 基座 DSL 与 Block 的 `Core`，业务网络使用 `JobsNetworking/Core` 和 `Async`。安装时由 [**CocoaPods**](https://cocoapods.org/) 重建编译清单，数据库从本工程的 `JobsByPods` 加载 |
 | `Scripts/Build.rb` | 手动build，`--test`运行原生数据／UI测试，支持重复`--only=<测试标识>`定向筛选；build默认JobsIM Native，test默认无系统root的JobsIM Instance Trust，或显式UUID | `build/DerivedData`及build/test.log；test使用`build/Results`唯一显式结果路径避免[**Xcode**](https://developer.apple.com/xcode)默认轮换，失败返回真实退出码，不清理其他项目或删除历史产物 |
+| [EmbedDeployment.rb](./Scripts/EmbedDeployment.rb) | 主目标「JobsIM Deployment Input」在编译源码前通过系统 Ruby 和 OpenSSL 同步校验收据。优先使用显式收据或目录，自动查找按[新旧实例规则](./Scripts/README.md#examples)核对部署身份 | 覆盖包内 `部署地址.json`，局域网 Debug 写入 `信任证书.crt`，公网构建移除旧 CA。双目录冲突或资料无效时停止构建，日志见 Xcode 构建报告。无显式输入的隔离模拟器测试可清除这两项并跳过 |
 
 复用的 JobsByPods 保持本人 <u>[**Swift**](https://www.swift.org/)</u> 基座目录结构。领域、存储与传输模块分别是 JobsIMCore、JobsIMStorage 和 JobsIMTransport。`JobsSwiftDSL`、`JobsSwiftBlock` 的 CocoaPods 和 SwiftPM 清单均移除了 AFNetworking 与 YTKNetwork 兼容入口。联系人和选人建群共用 <u>[**Swift**](https://www.swift.org/)</u> 字母索引，头像缩写与配色由 `JobsAvatarInitials` 提供。Debug 崩溃诊断的 POSIX 信号捕获使用 C。
 

@@ -217,6 +217,10 @@ func (a *App) monitorStage(ctx context.Context) string {
 	return "ok"
 }
 
+// Keep the chart and its administrator-only drill-down on the same population.
+const registeredMonitorUser = `u.state NOT IN ('pending','tombstoned') AND u.deletion_state <> 'completed'`
+const onlineMonitorUser = `p.expires_at > statement_timestamp() AND ` + availablePresenceUser + " AND " + validPresenceSession
+
 func (a *App) monitorUsers(w http.ResponseWriter, r *http.Request) error {
 	if r.Header.Get("X-JobsIM-Caller") != "gateway" {
 		return fail(403, "GATEWAY_REQUIRED", "Gateway required")
@@ -226,11 +230,11 @@ func (a *App) monitorUsers(w http.ResponseWriter, r *http.Request) error {
 	// Both counts use one statement snapshot. Work from live leases so a
 	// second device cannot inflate the online population.
 	const query = `SELECT
-	(SELECT count(*) FROM auth.users WHERE state NOT IN ('pending','tombstoned') AND deletion_state <> 'completed'),
+	(SELECT count(*) FROM auth.users u WHERE ` + registeredMonitorUser + `),
 	(SELECT count(DISTINCT u.id) FROM auth.presence_leases p
 	JOIN auth.sessions s ON s.id = p.session_id
 	JOIN auth.users u ON u.id = s.user_id
-	WHERE p.expires_at > statement_timestamp() AND ` + availablePresenceUser + " AND " + validPresenceSession + `)
+	WHERE ` + onlineMonitorUser + `)
 	FROM auth.instance i WHERE i.singleton`
 	var counts monitorCounts
 	if err := a.DB.QueryRow(ctx, query).Scan(&counts.Registered, &counts.Online); err != nil {

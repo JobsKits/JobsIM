@@ -1,0 +1,16 @@
+"requestCertificateFailure" = "Couldn’t verify the server certificate. Check the address and certificate.";
+"requestInvalidResponse" = "Couldn’t read the response. Check the app and server versions.";
+"requestInterrupted" = "Signed out locally. The server hasn’t confirmed sign-out. Check your devices.";
+"groupSelectionInvalid" = "Select at least two friends to invite.";
+"logoutDiscard" = "Signing out clears local drafts and pending messages. Check delivery first.";
+"fileAccessFailed" = "File too large or unreadable. Check its size and permissions.";
+"debugConnection" = "Debug connection";
+"forgotPassword" = "Forgot password?";
+"loginHistory" = "Login history";
+"resetGrant" = "Admin reset grant";
+"recoveryPasswordHelp" = "Use 15–128 characters and at most 512 UTF-8 bytes.";
+"recoveryRejected" = "Invalid or expired recovery code or reset grant. Check it and try again.";
+"loginStorageFailure" = "Cannot access the login keychain. Check your Mac’s permissions.";
+"accountArchive" = "Export account details (JSON)";
+"localArchive" = "Account details include contacts and the conversation list. Local history contains only text currently loaded on this device, without attachments. Store exported files securely.";
+"deletionDeadline" = "Cancellation deadline";

@@ -2,7 +2,19 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、功能与边界](#capabilities)
+- [二、构建与随包位置](#packaging)
+- [三、管道协议](#protocol)
+- [四、验证与运行前提](#validation)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 

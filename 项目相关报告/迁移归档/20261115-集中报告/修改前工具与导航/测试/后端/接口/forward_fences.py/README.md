@@ -2,11 +2,20 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、隔离步骤](#jobs-toc-heading-1)
+- [二、结果与限制](#jobs-toc-heading-2)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、隔离步骤
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、隔离步骤</span><!-- jobs-toc:heading-end -->
 
 执行`python3 测试/后端/接口/forward_fences.py/forward_fences.py --environment-file <独立域私密environment.json> --prepare`生成仓库外600权限夹具，保存原body／会话／源引用。只有该私密路径可传给Go overlay环境`JOBS_IM_FORWARD_JSON_FIXTURE`；普通运行器未显式给路径时跳过联网测试。准备后不得将夹具或原JSON复制进仓库。
 
@@ -14,7 +23,7 @@
 
 然后执行同脚本`--environment-file <原环境> --fixture-file <刚生成夹具>`。真实TLS慢客户端限制接收缓冲，200后代清理触发 bounded pending；只在各端API窗口释放后运行。结束注销夹具会话；它不再可供后续Go联网测试复用，重测须新prepare。
 
-## 二、结果与限制
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、结果与限制</span><!-- jobs-toc:heading-end -->
 
 [JSON／私有证明报告](../../../../项目相关报告/测试/后端/转发公共JSON持锁与私有证明.json)覆盖history／search／favorites／announcement／message-results五类；[原始日志](../../../../项目相关报告/测试/后端/转发公共JSON持锁原始日志.txt)含预期的客户端取消输出。[真实慢TLS／持久续跑](../../../../项目相关报告/测试/后端/转发公共JSON与持久续跑.json)为218次HTTP／12语义，核源动作503不假报完成、后台批次收尾、原操作续跑和失效引用不挤合法页。
 

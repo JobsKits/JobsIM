@@ -2,11 +2,25 @@
 
 ![JobsIM](../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、SQLite 与故障边界](#jobs-toc-heading-1)
+- [二、真实 HTTPS 联调](#jobs-toc-heading-2)
+- [三、搜索协作专项](#collaboration)
+- [四、访问／刷新家族与系统凭据](#auth-refresh)
+- [五、权威同步本地回归](#authoritative-sync)
+- [六、正文收讫本地闭环](#content-receipts)
+- [七、完整附件收讫本地闭环](#object-receipts)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、SQLite 与故障边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、SQLite 与故障边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 ```sh
 node 运行测试.mjs/运行测试.mjs
@@ -16,7 +30,7 @@ node 运行测试.mjs/运行测试.mjs
 
 真实 SQLite／故障测试覆盖发送前持久事务、丢响应沿原ID、同ID异参拒绝、进程重开、账户／恢复代次隔离、旧队列冻结、正文与游标原子提交、大字符串ID、版本／游标防倒退，以及原JSONL显式整批迁入和源文件保护。搜索协作新增旧 map[string]string 摘要兼容、原 @所有人资格跨进程保留／缺能力只读／失效冻结、签名游标原样传回与查询／身份围栏、精确源重新鉴权、公告未知原操作／旧事实不回滚／拒绝正文持久化及 SQL 回滚。新增原发信资格跨进程重启不变、资格失效持久冻结、旧缺值不补齐及无能力声明服务不POST。新增治理原操作落盘后丢响应／重开沿原 ID、删除好友只冻对应 direct、原 payload 字节／hash 不变、退群前历史／游标撤回、注入 SQL 错误整事务回滚、原代际参数和 PATCH 未知结果不重放、schema1→2 保留旧行。治理本地冻结后显式对账只 GET，不因远端撤权请求未达而新建旧消息；既成退群结果确认不回填历史。网络故障由独立HTTP测试服务产生，不用返回本地成功代替。
 
-## 二、真实 HTTPS 联调 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、真实 HTTPS 联调 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 ```sh
 JOBSIM_CLI_BINARY=/your/jobsim JOBSIM_CA_FILE=/private/ca.pem node https-integration.cjs/https-integration.cjs

@@ -2,11 +2,19 @@
 
 ![JobsIM](../../../../代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、范围](#jobs-toc-heading-1)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、范围
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、范围</span><!-- jobs-toc:heading-end -->
 
 `forward.cjs`使用已构建的真实Web Dist、Chrome与匹配CA／证书，调用隔离测试域真实HTTPS／PostgreSQL。运行前设置`JOBSIM_SERVER_URL`、`JOBSIM_CA_FILE`和`JOBSIM_TEST_CERT`，可用`JOBSIM_PLAYWRIGHT_MODULE`／`BROWSER_EXECUTABLE`指定已有浏览器依赖。不安装依赖、不改系统信任／代理。
 

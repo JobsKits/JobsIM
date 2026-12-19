@@ -2,17 +2,37 @@
 
 ![JobsIM](./Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、工程范围](#jobs-toc-heading-1)
+- [二、准备与运行](#jobs-toc-heading-2)
+- [三、数据与故障处理](#jobs-toc-heading-3)
+- [四、视觉、依赖与验证](#jobs-toc-heading-4)
+- [五、快照与连续增量](#web-authoritative-sync)
+- [六、本人状态与文本云草稿](#web-self-state)
+- [七、正式本人导出入口](#web-personal-export)
+- [八、本人主动改密与原请求恢复](#web-password-change)
+- [九、本人注销与无普通会话的数据权利入口](#web-account-deletion)
+- [十、群治理、邀请与入群原责任](#web-group-governance)
+- [十一、普通聊天迁移](#web-personal-migration)
+- [十一、语音录制与媒体播放续点](#web-audio-messages)
+- [十三、逐存储收讫协商](#web-receipt-context)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、工程范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、工程范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 标准浏览器客户端，使用 React、TypeScript 和 CSS；移动客户端另用各平台原生工程，不把网页封装为移动 App。产品范围见[现行需求](../../../需求/README.md)，入口关系见[代码地图](./代码地图/README.md)。
 
 已落盘会话、联系人与申请、群聊、文本和附件、回复、编辑、撤回、表情回应、置顶、收藏、转发、搜索、设备、恢复码、个人名称、头像、举报、群治理、本机未读、十种语言、字号、白天／黑夜／跟随系统。界面只表示当前实现，完整第一阶段验收以[实现进度](../../../项目相关报告/实现进度/README.md)为准。
 
-## 二、准备与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、准备与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 需要 Node.js 22.12 以上和 npm；包版本由 `package-lock.json` 锁定。
 
@@ -33,7 +53,7 @@ JOBSIM_API=https://localhost:9443 JOBSIM_CA_FILE=/your/private/ca.pem npm run de
 
 生产构建输出 `Dist/`；Go 网关的 `--web-dir` 指向该目录即可同源部署。见[部署入口](../../../部署/README.md)。
 
-## 三、数据与故障处理 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、数据与故障处理 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 进入页面、刷新和真实空间的写操作都请求 API；失败后保留可操作的独立演示空间。演示有持续可见标识，数据仅保存在演示状态中，绝不补发到服务端。恢复连接后，真实账户按服务端响应同步，演示与真实空间分别保存。
 
@@ -51,7 +71,7 @@ API 普通超时默认5秒，可在构建／开发时用 `VITE_API_TIMEOUT_MS` �
 
 头像先持久化原文件、操作ID、资料版本与恢复代次，再上传；未知结果沿原操作核对。历史头像操作返回 `current=false` 时仍重新读取当前资料，不能用旧结果回滚头像。管理员登录和治理写操作使用验证器MFA，功能修改保留同一请求与授权对账。恢复后的 `contentUnavailable` 消息显示占位，不开放正文或附件动作。
 
-## 四、视觉、依赖与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、视觉、依赖与验证 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 页面采用安静的绿色会话工作区，桌面分栏，窄屏进入单个会话；保留键盘焦点、对话框焦点约束、输入法确认键、减少动效偏好与图片尺寸。素材来源与许可见[资源出处](./Public/资源出处.md)。
 

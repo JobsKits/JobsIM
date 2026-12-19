@@ -2,7 +2,18 @@
 
 ![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、原始回归与证据](#jobs-toc-heading-2)
+- [二、发现与修正](#jobs-toc-heading-3)
+- [三、当前缺口与验证边界](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -10,7 +21,7 @@
 
 执行日期：2026-11-16。使用当前工作树、Xcode 27.2 和已有 iOS 27.2 运行时，独立创建 `JobsIM Regression 20261116` 模拟器。原有工程文件改动保留，不重新生成工程、不执行 pod install、不修改模板或第三方源码，不复用真实账户或部署。
 
-## 一、原始回归与证据 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、原始回归与证据 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 检查 | 本轮实际结果 | 原件 |
 | --- | --- | --- |
@@ -24,7 +35,7 @@
 
 执行以 `xcodebuild -workspace JobsIM.xcworkspace -scheme JobsIM -destination platform=iOS\ Simulator,id=<本轮UUID> -derivedDataPath <工程外持久构建目录> -resultBundlePath <本轮唯一结果包> -jobs 1 -parallel-testing-enabled NO` 加上述 `-only-testing:` 筛选及 `CODE_SIGN_IDENTITY=- test` 完成。演示 UI 首轮使用同一产品的 `test-without-building`。准确 argv、SDK 与环境见各原始日志；UUID见[本轮模拟器记录](./模拟器UUID.txt)。
 
-## 二、发现与修正 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、发现与修正 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 Xcode 两个 Behavior 的全局相对路径正确，JobsIM 缺少对应 `ScriptsByPods` 包；已补齐随工程携带的两个自包含入口及说明。未改共享 Behavior、Podfile、锁文件或用户原有工程配置；实际依赖安装／更新没有执行。CUA 观察时当前 Xcode 仅打开其它工程，本轮没有从 JobsIM 菜单完成真实 Terminal 交接，因此只读定位与真实菜单分别记录。
 
@@ -34,7 +45,7 @@ Xcode 两个 Behavior 的全局相对路径正确，JobsIM 缺少对应 `Scripts
 
 修正后的最终结果为 **65 项本地原生＋1 项演示 UI 同轮全部通过，0 失败／跳过**，见[结构化摘要](./主题修正摘要.json)、[原始日志](./主题修正回归.log)及[修正后截图索引](./主题修正截图/manifest.json)。实际查看了黑夜英文截图，状态、返回入口与选中 tab 已使用浅色强调字；白字徽标／气泡底保留深绿。102 项输入在最终运行前后 SHA 一致，当前 App `38992d97aa88`／测试 `dad4799ee227`／UI 测试 `3b6cff4f9893` 的完整摘要见[产物清单](./最终产物SHA256.json)。专用模拟器结束为 Shutdown。没有改动工程配置或新增存储字段。
 
-## 三、当前缺口与验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、当前缺口与验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 设置页当前有设备、恢复码、正式导出与普通本地 JSON 导出；没有本人主动改密、账号注销申请／受限取消和普通端迁移入口。恢复码改密不替代登录态主动改密；普通 JSON 分享没有迁移导入／原子交接，不满足完整备份恢复合同。完整收讫目标、累计 ACK 与保留清理仍未完成，不启用 `after_receipt`。
 

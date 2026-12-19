@@ -2,7 +2,21 @@
 
 ![JobsIM](../Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、使用](#use)
+- [二、联系人与群管理](#governance)
+- [三、Outbox与范围](#outbox)
+- [四、搜索、收藏与群协作](#collaboration)
+- [五、刷新与系统安全凭据](#refresh)
+- [六、权威快照与增量](#authoritative-sync)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 

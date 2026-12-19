@@ -2,7 +2,17 @@
 
 ![Jobs出品，必属精品](../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、责任域](#jobs-toc-heading-2)
+- [二、证据边界](#jobs-toc-heading-3)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -10,7 +20,7 @@
 
 测试脚本和源文件仍在[原测试入口](../../测试/README.md)。这里仅集中已归档输出与报告导航，真实结果范围以每轮摘要为准。
 
-## 一、责任域 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、责任域 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 入口 | 范围 |
 | --- | --- |
@@ -23,7 +33,7 @@
 | [原生与 Web](./前端/README.md) | Android、iOS、HarmonyOS、Web 分构建证据 |
 | [部署](./部署/README.md) | 按目标系统分开；脚本语法不等于目标系统安装 |
 
-## 二、证据边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、证据边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 当前基线与待验差异见[资产盘点](../资产盘点/README.md)。原 SHA256SUMS 保留历史字节；若包含后来改过相对链接的 README，应结合[迁移记录](../迁移归档/20261115-集中报告/README.md)中的原导航副本核对，不能宣称迁移后的导航仍满足旧全文 SHA。
 

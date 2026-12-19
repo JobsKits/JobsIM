@@ -1,14 +1,24 @@
 # JobsIM 鸿蒙原生测试
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
 
-## 当前结果
+- [当前结果](#jobs-toc-heading-1)
+- [使用](#jobs-toc-heading-2)
+- [用例与未验边界](#jobs-toc-heading-3)
+
+</details>
+<!-- jobs-toc:end -->
+
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">当前结果</span><!-- jobs-toc:heading-end -->
 
 2026-11-15已通过**真实应用HAP与外置测试HAP构建**，均为未签名包；未执行模拟器／真机安装或Hypium用例。工具来自用户指定libsdl镜像：CLT6.1.1.280、SDK6.1.1.125／API24、Hvigor6.24.2、Node18.20.1。当前25项Hypium用例已编译，不写成25项设备测试通过；另有25项纯规则主机测试实际通过。
 
 [本轮提及公告与分页证据](../../../项目相关报告/测试/前端/HarmonyOS/20261115-提及公告与分页/README.md)提供成功日志、源码快照清单及HAP／Ark字节码摘要。更早缺SDK、官网取包和构建失败日志保留供核查，当前SDK阻塞已由镜像解除，不再要求登录华为下载门户。
 
-## 使用
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">使用</span><!-- jobs-toc:heading-end -->
 
 在仓库根执行[同名自包含入口](./运行测试.command/运行测试.command)：
 
@@ -27,7 +37,7 @@
 
 emulator／device需要已启动并授权的目标及适用开发签名；当前未为截图额外下载模拟器。多个设备使用fzf方向键／回车选择、Esc取消，非交互可用`HDC_TARGET`指定已枚举设备。`HDC_COMMAND`可指定已有HDC。模式与设备类型不匹配会拒绝，不把模拟器记为真机。入口只安装已签名测试HAP，运行`aa test`并要求可信完成计数；未签名包不会强行安装。签名材料和目标设备信任仍是独立前置条件，不因下载源改为镜像而取消。
 
-## 用例与未验边界
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">用例与未验边界</span><!-- jobs-toc:heading-end -->
 
 外置Hypium当前25项覆盖：可信连接、演示／正式、账户设备与恢复代次隔离，pending本人入站筛选，只读群、原群资格代际，大整数游标、恢复会话账户／设备／epoch核对，严格认证用途JSON、原发送准入、独立收藏／搜索签名路径、结构化选员与owner全体、提及去重／已读／block投影、独立内容版本、公告无正文原请求／清除／期限／明确拒绝及十语。这里只证明测试源码原生编译并进入HAP；未执行设备Hypium。
 

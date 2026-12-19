@@ -2,11 +2,20 @@
 
 ![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、执行](#jobs-toc-heading-1)
+- [二、范围](#jobs-toc-heading-2)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、执行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、执行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 ```shell
 JOBSIM_PLAYWRIGHT_MODULE=/已有/playwright模块 \
@@ -16,7 +25,7 @@ node 测试/前端/Web/group-governance.cjs/group-governance.cjs
 
 脚本从自身位置定位工程，使用既有Node／Vite／Chrome，随机回环Vite以`configFile:false`运行，不读开发代理，全部实际`/api`网络阻断。已有报告目录拒绝覆盖；默认写中央执行记录的时间／PID唯一目录。不安装依赖、证书，不接真实账号。
 
-## 二、范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 29组实际React／IndexedDB／WebLocks反例覆盖：原body先耐久、actor与target所见代际、角色ABA、大代际、两种未知、404零POST、旧family／设备只读、邀请token不入库、标准base64 UTF8跨实例拒绝、同码冷启动续单、revoke／decide原actor查单、独立恢复RAM OTP／step-up、身份变化、三列表分页／重复游标、真实事务abort、能力撤回、坏结果／未知额外字段、十语、申请人姓名、真实策略确认、目标props更新不重基、复制前撤销、实际恢复表单即时清空、实际入群码清空及藏文窄屏空态。
 

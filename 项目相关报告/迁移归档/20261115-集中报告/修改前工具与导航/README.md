@@ -2,7 +2,26 @@
 
 ![JobsIM](./代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、工程入口](#engineering)
+- [二、运行与验证](#run)
+- [三、维护边界](#ownership)
+- [四、工具与运行条件](#toolchains)
+- [五、项目统计](#statistics)
+  - [5.1、历史与页面](#jobs-toc-heading-7)
+  - [5.2、后端与运行规模](#jobs-toc-heading-8)
+  - [5.3、自有代码行数](#jobs-toc-heading-9)
+- [六、模块与核心流程](#flows)
+- [七、功能与工程边界](#feature-boundaries)
+- [八、依赖与许可](#dependencies)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -50,7 +69,7 @@ Web已提供可运行界面；后端采用真实PostgreSQL及按域HTTP角色，
 
 统计日期统一为2026-11-15，含当前未提交代码；与历史Git提交分开。源码规模由[统计入口](./工具/统计项目.mjs/README.md)读取实际文件，逐文件依据见[报告](./工具/统计项目.mjs/报告.json)。
 
-### 5.1、历史与页面
+### <span id="jobs-toc-heading-7" data-jobs-toc="v2">5.1、历史与页面</span><!-- jobs-toc:heading-end -->
 
 | 指标 | 本次读取结果与口径 |
 | --- | --- |
@@ -68,7 +87,7 @@ Web已提供可运行界面；后端采用真实PostgreSQL及按域HTTP角色，
 
 页面采用各端真实工程单元口径，不能跨端直接比较功能覆盖率；小量页面承载较多IM状态，因此与接口数的比例不按普通表单业务判断。
 
-### 5.2、后端与运行规模
+### <span id="jobs-toc-heading-8" data-jobs-toc="v2">5.2、后端与运行规模</span><!-- jobs-toc:heading-end -->
 
 | 指标 | 数量／边界 | 统计依据 |
 | --- | --- | --- |
@@ -85,7 +104,7 @@ Web已提供可运行界面；后端采用真实PostgreSQL及按域HTTP角色，
 
 状态对象为账户、设备会话、恢复码批次／单码、账号恢复操作、MFA强验证资格、reset-grant、好友申请、入站请求门禁、群、成员资格代际、消息、头像处理／发布、举报、群公告引用／原操作、转发引用及失效清理。运维恢复操作和实验导出生命周期另列，不混入正式业务交付数。
 
-### 5.3、自有代码行数
+### <span id="jobs-toc-heading-9" data-jobs-toc="v2">5.3、自有代码行数</span><!-- jobs-toc:heading-end -->
 
 以下为物理行（含空白和注释），范围为代码／测试／部署／工具；排除第三方、符号链接、资源、锁文件、生成物和测试报告。业务与测试分别列示。
 

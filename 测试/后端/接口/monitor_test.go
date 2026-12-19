@@ -264,6 +264,25 @@ func TestMonitorPGAccountCounts(t *testing.T) {
 		if counts["registered"] != float64(3) || counts["online"] != float64(online) || counts["offline"] != float64(3-online) {
 			t.Fatalf("incorrect account totals: %v", counts)
 		}
+		accounts := readRegisteredAccounts(t, identity, f.token, "", 3)
+		seen := map[string]bool{}
+		active := 0
+		for _, item := range accounts {
+			name := item.Username
+			if seen[name] || (name != f.user.Username && name != peer.Username && name != "fixture_1") {
+				t.Fatal("duplicate or excluded registration")
+			}
+			seen[name] = true
+			if item.Online {
+				active++
+				if name == "fixture_1" {
+					t.Fatal("a banned account appeared online")
+				}
+			}
+		}
+		if len(seen) != 3 || active != online {
+			t.Fatal("registration table disagrees with the workbench")
+		}
 	}
 	check(2)
 	deletionExec(t, f.ctx, identity, `UPDATE auth.sessions SET revoked_at=now() WHERE user_id=$1`, peer.ID)
@@ -282,6 +301,82 @@ func TestMonitorPGAccountCounts(t *testing.T) {
 	}
 	if identity.monitorStage(f.ctx) != "pool" {
 		t.Fatal("saturated connection pool not detected")
+	}
+}
+
+const registeredAccountsPath = "/api/admin/users/registered"
+
+func readRegisteredAccounts(t *testing.T, identity *App, token, query string, total int) []registeredAccount {
+	t.Helper()
+	w := monitorRequest(identity, registeredAccountsPath+query, token)
+	var page struct {
+		Items []registeredAccount `json:"items"`
+		Total int                 `json:"total"`
+	}
+	decoder := json.NewDecoder(w.Body)
+	decoder.DisallowUnknownFields()
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" ||
+		decoder.Decode(&page) != nil || page.Items == nil || page.Total != total {
+		t.Fatalf("invalid registration response for %q: status %d, total %d, wanted %d", query, w.Code, page.Total, total)
+	}
+	return page.Items
+}
+
+func TestMonitorRegistrationAccessAndPagination(t *testing.T) {
+	identity := &App{Role: "identity", Config: Config{RoleURLs: map[string]string{"identity": "http://127.0.0.1:1"}}}
+	identity.Client = &http.Client{Transport: syncRegisterAuthFixture{User{}}}
+	if monitorRequest(identity, registeredAccountsPath, "ordinary").Code != http.StatusForbidden {
+		t.Fatal("only administrators may read registrations")
+	}
+	identity.Client = &http.Client{Transport: syncRegisterAuthFixture{User{Admin: true}}}
+	for _, query := range []string{"?page=0", "?page=bad", "?page=99999999999999", "?limit=-3", "?limit=101", "?q=%00"} {
+		if monitorRequest(identity, registeredAccountsPath+query, "administrator").Code != http.StatusBadRequest {
+			t.Fatalf("invalid search parameters accepted: %q", query)
+		}
+	}
+}
+
+func TestMonitorPGRegistrationSearch(t *testing.T) {
+	f := newDeletionPG(t, 7)
+	identity := f.nodes["identity"]
+	peer, token := uiRegressionPeer(t, f)
+	deletionExec(t, f.ctx, identity, `UPDATE auth.users SET admin = true WHERE id = $1`, f.user.ID)
+	deletionExec(t, f.ctx, identity, `UPDATE directory.profiles SET display_name = '最新昵称' WHERE user_id = $1`, peer.ID)
+	deletionExec(t, f.ctx, identity, `INSERT INTO auth.users(id,username,display_name,password_hash,created_at)
+		SELECT gen_random_uuid(),'member_'||i,'fixture','fixture',now()-interval '1 day' FROM generate_series(1,105) AS i`)
+	for _, unauthorized := range []string{"", "host-monitor-token", token} {
+		status := monitorRequest(identity, registeredAccountsPath, unauthorized).Code
+		if status != http.StatusForbidden && status != http.StatusUnauthorized {
+			t.Fatalf("registration list available without admin session: %d", status)
+		}
+	}
+	read := func(query string, total int) []registeredAccount {
+		t.Helper()
+		return readRegisteredAccounts(t, identity, f.token, query, total)
+	}
+	if len(read("", 107)) != 20 {
+		t.Fatal("unexpected default page size")
+	}
+	for _, query := range []string{"?q=+%40" + strings.ToUpper(peer.Username) + "+", "?q=" + strings.ToUpper(peer.ID[:20])} {
+		items := read(query, 1)
+		if len(items) != 1 || items[0].ID != peer.ID || items[0].DisplayName != "最新昵称" || items[0].RegisteredAt.IsZero() {
+			t.Fatal("wrong account, current nickname or timestamp")
+		}
+	}
+	first := read("?q=EMBER_&limit=100", 105)
+	last := read("?q=member_&limit=100&page=2", 105)
+	if len(first) != 100 || len(last) != 5 || len(read("?page=3&limit=100", 107)) != 0 || len(read("?q=%25", 0)) != 0 {
+		t.Fatal("search truncated, wildcard expanded or empty page returned data")
+	}
+	ordered := append(first, last...)
+	for i := 1; i < len(ordered); i++ {
+		if ordered[i-1].ID <= ordered[i].ID {
+			t.Fatal("registration order unstable across pages with equal timestamps")
+		}
+	}
+	all := read("?limit=3", 107)
+	if len(all) != 3 || all[0].ID != peer.ID || all[1].ID != f.user.ID || !all[1].RegisteredAt.After(all[2].RegisteredAt) {
+		t.Fatal("registrations not ordered most recent first")
 	}
 }
 

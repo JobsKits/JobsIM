@@ -83,7 +83,17 @@ initialize() {
     resolve_web_source
     REPO_ID="$(printf '%s' "$REPO" | shasum -a 256 | cut -c1-16)"
     read_instance_reference
-    STATE="${JOBS_IM_DEPLOY_STATE:-$HOME/Library/Application Support/JobsIM/Instances/$REPO_ID}"
+    SERVER_INSTANCES="$HOME/Library/Application Support/JobsSoftwareProjects/IMServer/Instances"
+    LEGACY_INSTANCES="$HOME/Library/Application Support/JobsIM/Instances"
+    ENV_ROOT="$HOME/Library/Developer/JobsServices/IMServer/Toolchains"
+    if [[ ! -d "$ENV_ROOT" && -d "$HOME/Library/Application Support/JobsIM/Toolchains" ]]; then
+        ENV_ROOT="$HOME/Library/Application Support/JobsIM/Toolchains"
+    fi
+    STATE="${JOBS_IM_DEPLOY_STATE:-$SERVER_INSTANCES/$REPO_ID}"
+    if [[ -z "${JOBS_IM_DEPLOY_STATE:-}" ]] &&
+       [[ -e "$LEGACY_INSTANCES/$REPO_ID" || -L "$LEGACY_INSTANCES/$REPO_ID" ]]; then
+        STATE="$LEGACY_INSTANCES/$REPO_ID"
+    fi
     DEFAULT_INSTANCE_STATE="$STATE"
     if [[ -n "${JOBS_IM_DEPLOY_STATE:-}" ]]; then DEFAULT_INSTANCE_STATE=""; fi
     NATS_TOKEN_OVERRIDE="${JOBS_IM_NATS_TOKEN_FILE:-}"
@@ -92,6 +102,7 @@ initialize() {
     NATS_MAX_FILE="${JOBS_IM_NATS_MAX_FILE_BYTES:-536870912}"; NATS_MAX_MEMORY="${JOBS_IM_NATS_MAX_MEMORY_BYTES:-33554432}"
     PUBLIC_HOST="${JOBS_IM_PUBLIC_HOST:-127.0.0.1}"
     ACTION="$DEFAULT_ACTION"; YES=0; NO_BACKUP=0; RUN_ACTIVE=0; LOCK_HELD=0; CLEANING=0
+    EXPLICIT_STATE=0
     RUN_DIR=""; LOG_FILE="/dev/null"; FZF_EXECUTABLE=""; TUNNEL_PID=""; BROWSER_MENU_PID=""; QR_PAGE=""; QR_ORIGIN=""; QR_BINARY=""; WEB_ENTRIES_ORIGIN=""; DATA_CHOICE=""; DEPLOY_MODE=""; PUBLIC_URL=""; LOCAL_ACCESS=private; CLOUDFLARED_EXECUTABLE=""
     LAN_PHONE_GUIDE_KEY=""; DEPLOYMENT_RESULT_DEFER=0; PRODUCTION_ADMIN_TOKEN=""; PRODUCTION_ADMIN_RECEIPT=""; PRODUCTION_ADMIN_EXPIRES=0
     LAN_CERT=""; NGROK_CA_SHARE_REQUESTED=0; QUICK_REQUESTED=0
@@ -300,7 +311,7 @@ parse_arguments() {
         case "$1" in
             --yes) YES=1; shift ;;
             --no-backup) NO_BACKUP=1; shift ;;
-            --state) (( $# >= 2 )) || return 2; STATE="$2"; shift 2 ;;
+            --state) (( $# >= 2 )) || return 2; STATE="$2"; EXPLICIT_STATE=1; shift 2 ;;
             --check) ACTION=check; shift ;;
             --plan) ACTION=plan; shift ;;
             --mode) (( $# >= 2 )) || return 2; DEPLOY_MODE="$2"; shift 2 ;;
@@ -313,6 +324,12 @@ parse_arguments() {
 }
 # Use the selected instance for database, broker, backup and recovery paths together.
 configure_instance_paths() {
+    if [[ "${EXPLICIT_STATE:-0}" == 0 && -n "${SERVER_INSTANCES:-}" && "$STATE" == "$DEFAULT_INSTANCE_STATE" &&
+          ( -e "$SERVER_INSTANCES/$REPO_ID" || -L "$SERVER_INSTANCES/$REPO_ID" ) &&
+          ( -e "$LEGACY_INSTANCES/$REPO_ID" || -L "$LEGACY_INSTANCES/$REPO_ID" ) ]]; then
+        print -u2 '新旧目录同时存在同名实例，请核对原件并用 --state 明确选择。'
+        return 2
+    fi
     [[ "$STATE" == /* && "$STATE" != / && "$STATE" != "$HOME" && ! -L "$STATE" ]] || { print -u2 'state须为独立、非符号链接的绝对目录。'; return 2; }
     [[ "$STATE" != *$'\t'* && "$STATE" != *$'\n'* && "$STATE" != *$'\r'* ]] || return 2
     if [[ "$ACTION" == run && ( -n "$DEPLOY_MODE" || "$STATE" != "$DEFAULT_INSTANCE_STATE" ) ]]; then
@@ -405,7 +422,11 @@ find_nats() {
 # 拒绝其他项目或无收据的非空实例。
 assert_owner() {
     if [[ -n "${REF_ID:-}" && "$STATE" == "$DEFAULT_INSTANCE_STATE" ]]; then
-        [[ -f "$STATE/Application/instance.json" && ! -L "$STATE/Application/instance.json" ]] || { print -u2 '本机引用对应的原实例缺失，保留引用，不生成替代身份。'; return 2; }
+        if [[ ! -f "$STATE/Application/instance.json" || -L "$STATE/Application/instance.json" ]]; then
+            print -u2 "本机引用对应的原实例缺失，保留引用，不生成替代身份。请找回原实例目录：$STATE"
+            print -u2 "请保留 .jobsim-local/instance.ref、原恢复密钥及备份目录（含隐藏暂存）：${BACKUPS:-$HOME/Documents/JobsIMBackups/${STATE:t}}"
+            return 2
+        fi
         local bound
         bound="$(sed -n 's/.*"deploymentId":[[:space:]]*"\([^"]*\)".*/\1/p' "$STATE/Application/instance.json")"
         [[ "$bound" == "$REF_DEPLOYMENT" ]] || { print -u2 '本机引用与原部署身份不同，拒绝操作。'; return 2; }
@@ -454,6 +475,47 @@ apply_owner_relocation() {
     RELOCATE_OWNER=0
     print '已保留旧归属凭据并接续原实例；部署身份、CA及数据未改变。'
 }
+# 只有默认调试实例整个目录缺失时才可另建。此时不写引用，也不接管残留目录。
+offer_fresh_local_instance() {
+    [[ -n "${REF_ID:-}" && "$STATE" == "$DEFAULT_INSTANCE_STATE" &&
+       "$YES" == 0 && "${EXPLICIT_STATE:-0}" == 0 && ! -e "$STATE" && ! -L "$STATE" ]] || return 0
+    local base fresh
+    for base in "$SERVER_INSTANCES" "$LEGACY_INSTANCES"; do
+        [[ ! -e "$base/$REF_ID" && ! -L "$base/$REF_ID" &&
+           ! -e "$base/$REF_ID-server" && ! -L "$base/$REF_ID-server" ]] || return 0
+    done
+    [[ -z "${JOBS_IM_BACKUP_DIR:-}${JOBS_IM_RECOVERY_DIR:-}${NATS_TOKEN_OVERRIDE:-}" ]] || return 0
+    pick_operation '原调试实例缺失' '新实例从空数据库开始，使用新证书和新身份。旧备份保留。' 0 \
+        $'cancel\t取消，保留原引用' $'fresh\t从零部署新的调试实例' || return $?
+    [[ "$SELECTED_OPERATION" == fresh ]] || return 130
+    fresh="$(/usr/bin/uuidgen | tr -d '-' | tr 'A-F' 'a-f' | cut -c1-16)" || return 2
+    [[ "$fresh" =~ '^[0-9a-f]{16}$' && "$fresh" != "$REF_ID" ]] || return 2
+    for base in "$SERVER_INSTANCES/$fresh" "$LEGACY_INSTANCES/$fresh" \
+                "$SERVER_INSTANCES/RecoveryKeys/$fresh" "$HOME/Documents/JobsIMBackups/$fresh"; do
+        [[ ! -e "$base" && ! -L "$base" ]] || return 2
+    done
+    PREVIOUS_REF_ID="$REF_ID"; PREVIOUS_DEPLOYMENT="$REF_DEPLOYMENT"
+    REF_ID=""; REF_DEPLOYMENT=""; REPO_ID="$fresh"
+    STATE="$SERVER_INSTANCES/$fresh"; DEFAULT_INSTANCE_STATE="$STATE"
+    configure_instance_paths || return $?
+    print "将从零部署到 $STATE。连接资料生成后才切换默认引用。"
+}
+# 在旧引用上串行核对，若原目录恢复或引用已切换，保留所有文件并停止。
+replace_missing_reference() (
+    local next="$1" previous="$REF_DIR/previous-$PREVIOUS_REF_ID-$REPO_ID.ref" fd base
+    owns_transaction_lock || return 2
+    [[ -f "$REF_FILE" && -O "$REF_FILE" && ! -L "$REF_FILE" && ! -e "$previous" && ! -L "$previous" ]] || return 2
+    zmodload zsh/system && zsystem flock -t 2 -f fd "$REF_FILE" || return 2
+    for base in "$SERVER_INSTANCES" "$LEGACY_INSTANCES"; do
+        [[ ! -e "$base/$PREVIOUS_REF_ID" && ! -L "$base/$PREVIOUS_REF_ID" &&
+           ! -e "$base/$PREVIOUS_REF_ID-server" && ! -L "$base/$PREVIOUS_REF_ID-server" ]] || return 2
+    done
+    printf 'JobsIM-instance-ref-v1\n%s\n%s\n%s\n' "$PREVIOUS_REF_ID" "$PREVIOUS_DEPLOYMENT" "$(id -u)" |
+        cmp -s - "$REF_FILE" || return 2
+    ln -- "$REF_FILE" "$previous" && [[ "$previous" -ef "$REF_FILE" ]] || return 2
+    mv -- "$next" "$REF_FILE" || return $?
+    print "新调试实例已就绪。原引用保存在 $previous"
+)
 # 默认实例的公开引用不包含密钥，也不写入分发版本。
 write_instance_reference() {
     [[ "$STATE" == "$DEFAULT_INSTANCE_STATE" ]] || return 0
@@ -462,9 +524,14 @@ write_instance_reference() {
     [[ ! -L "$REF_DIR" ]] || return 2
     mkdir -p -- "$REF_DIR"
     [[ -d "$REF_DIR" && -O "$REF_DIR" ]] || return 2
-    next="$(mktemp "$REF_DIR/.instance-ref.XXXXXX")"
-    printf 'JobsIM-instance-ref-v1\n%s\n%s\n%s\n' "$REPO_ID" "$deployment" "$(id -u)" > "$next"
-    mv -- "$next" "$REF_FILE"
+    next="$(mktemp "$REF_DIR/.instance-ref.XXXXXX")" || return $?
+    printf 'JobsIM-instance-ref-v1\n%s\n%s\n%s\n' "$REPO_ID" "$deployment" "$(id -u)" > "$next" || return $?
+    if [[ -n "${PREVIOUS_REF_ID:-}" ]]; then
+        replace_missing_reference "$next" || { print -u2 '原引用或目录发生变化，未切换默认实例。'; return 2; }
+        PREVIOUS_REF_ID=""; REF_ID="$REPO_ID"; REF_DEPLOYMENT="$deployment"
+    else
+        mv -- "$next" "$REF_FILE"
+    fi
 }
 # 路径任一级是链接时保留，不在规范化时悄悄改变清理目标。
 assert_plain_ancestry() {
@@ -1259,6 +1326,7 @@ read_go_candidates() {
     go_candidates=(
         "$(command -v go 2>/dev/null || true)"
         /opt/homebrew/opt/go/bin/go /usr/local/opt/go/bin/go
+        "$HOME/Library/Developer/JobsServices/IMServer/Toolchains"/Go/go*/*/go/bin/go(N)
         "$HOME/Library/Application Support/JobsIM/Toolchains"/Go/go*/*/go/bin/go(N)
         "$HOME/Library/Application Support/JobsIM/Toolchains"/go*/go/bin/go(N)
         "$HOME/Library/Caches/JobsIM/Toolchains"/go*/go/bin/go(N)
@@ -1697,7 +1765,12 @@ prepare_session_context() {
     RUN_DIR="$(mktemp -d "${base%/}/JobsIM-deploy-session.XXXXXX")"
     RUN_DIR="${RUN_DIR:A}"
     LOG_FILE="$RUN_DIR/deploy.log"; : > "$LOG_FILE"
-    PROJECT_DIR="$REPO"; ENV_ROOT="$HOME/Library/Application Support/JobsIM/Toolchains"
+    PROJECT_DIR="$REPO"
+    ENV_ROOT="${ENV_ROOT:-$HOME/Library/Developer/JobsServices/IMServer/Toolchains}"
+    if [[ "$ENV_ROOT" == "$HOME/Library/Developer/JobsServices/IMServer/Toolchains" ]]; then
+        assert_plain_ancestry "$ENV_ROOT" || return $?
+        mkdir -p -- "${ENV_ROOT:h:h}" || return $?
+    fi
     PROJECT_ENV_DIR="$RUN_DIR/bootstrap-environment"
     PLATFORM_OS=darwin; PLATFORM_LABEL=MacOS
     case "$(uname -m)" in arm64) PLATFORM_ARCH=arm64;; x86_64) PLATFORM_ARCH=amd64;; *) fail '当前架构无可验证工具路线。';; esac
@@ -1808,13 +1881,25 @@ select_im_mode() {
                     return 2
                 fi
                 case "${PUBLIC_HOST:l}" in localhost|127.*|0.0.0.0) print -u2 '正式上线需要可达的服务器地址。'; return 2 ;; esac
-                if [[ "$STATE" == "$DEFAULT_INSTANCE_STATE" ]]; then STATE="$STATE-server"; fi
+                if [[ "$STATE" == "$DEFAULT_INSTANCE_STATE" && "${EXPLICIT_STATE:-0}" == 0 ]]; then
+                    STATE="$STATE-server"
+                    if [[ -n "${SERVER_INSTANCES:-}" ]]; then
+                        STATE="$SERVER_INSTANCES/$REPO_ID-server"
+                        if [[ -e "$LEGACY_INSTANCES/$REPO_ID-server" || -L "$LEGACY_INSTANCES/$REPO_ID-server" ]]; then
+                            [[ ! -e "$STATE" && ! -L "$STATE" ]] || { print -u2 '新旧目录同时存在正式实例，请用 --state 明确选择。'; return 2; }
+                            STATE="$LEGACY_INSTANCES/$REPO_ID-server"
+                        fi
+                    fi
+                fi
                 log_message '0' "正式上线实例目录：$STATE"
                 print '服务器模式使用正式反向代理和证书，须核验外部 HTTPS 信任链及实例身份。'
                 page=reset
                 ;;
             reset)
                 configure_instance_paths || return $?
+                if [[ "$ACTION" == run && "$DEPLOY_MODE" == local && -t 0 ]]; then
+                    offer_fresh_local_instance || return $?
+                fi
                 assert_owner || return $?
                 RESET_KEEP_LOCK=1 jobsim_reset_maybe deploy 1 || result=$?
                 case "$result" in
@@ -2885,6 +2970,13 @@ confirm_action() {
 prepare_state() {
     assert_owner || return $?
     [[ ! -L "$STATE" && ( ! -e "$STATE" || -d "$STATE" ) ]] || return 2
+    if [[ -e "$STATE/.Deployment/deployment" || -e "$STATE/Application/instance.json" ]]; then
+        check_instance_directories || return $?
+        [[ -s "$STATE/Application/instance.json" && ! -L "$STATE/Application/instance.json" ]] || {
+            print -u2 "原部署身份缺失，请找回原实例：$STATE/Application/instance.json"
+            return 2
+        }
+    fi
     local existed=0
     [[ ! -e "$STATE" ]] || existed=1
     mkdir -p -- "$STATE" || return $?
@@ -2905,7 +2997,7 @@ transaction_lock_identity() {
     local -a entries=("$directory"/*(DN))
     [[ ${#entries} == 1 && "$(stat -f %Lp "$directory")" == 700 &&
        "$(stat -f '%l:%Lp' "$receipt")" == 1:600 ]] || return 1
-    stat -f '%d:%i' "$directory" "$receipt"
+    stat -f '%d:%i' "$STATE" "$directory" "$receipt"
 }
 # ps 在 PID 不存在时无输出且返回 1；其它查询错误不能作为恢复依据。
 transaction_owner_exited() {
@@ -2943,11 +3035,16 @@ acquire_lock() {
     LOCK_IDENTITY="$(transaction_lock_identity)" || return 2
     LOCK_HELD=1
 }
+# 同名目录或相同 PID 都不能单独证明仍是本轮实例。
+owns_transaction_lock() {
+    (( LOCK_HELD == 1 )) || return 1
+    [[ "$(transaction_lock_identity)" == "${LOCK_IDENTITY:-}" && -n "${LOCK_IDENTITY:-}" &&
+       "$(cat -- "$STATE/Lock/pid" 2>/dev/null)" == "$$" ]]
+}
 # 仅释放本轮中登记过 inode 和 PID 的锁。
 release_lock() {
     (( LOCK_HELD == 1 )) || return 0
-    [[ "$(transaction_lock_identity)" == "${LOCK_IDENTITY:-}" && -n "${LOCK_IDENTITY:-}" &&
-       "$(cat -- "$STATE/Lock/pid")" == "$$" ]] || return 2
+    owns_transaction_lock || return 2
     /bin/rm -- "$STATE/Lock/pid" && /bin/rmdir -- "$STATE/Lock" || return $?
     LOCK_HELD=0
     LOCK_IDENTITY=''
@@ -3353,37 +3450,77 @@ write_frontend_build_receipt() {
     if [[ "$mode" == debug ]]; then log_deployment_value '调试公开 CA' "$STATE/TLS/ca.crt"; fi
 }
 
+# 存量实例缺失的目录不能由初始化步骤补成空目录。
+check_instance_directories() {
+    local entry
+    for entry in "$STATE" "$STATE/Application" "$STATE/TLS" "$STATE/Secrets"; do
+        [[ -d "$entry" && ! -L "$entry" && -O "$entry" ]] || {
+            print -u2 "备份源目录缺失或归属变化：$entry"
+            return 2
+        }
+    done
+}
+# 核对原目录、锁和关键文件，避免在同名替代目录上继续。
+backup_source_identity() {
+    local entry
+    local -a sources=("$STATE/Application" "$STATE/TLS" "$STATE/Secrets")
+    check_instance_directories || return $?
+    owns_transaction_lock || { print -u2 "备份时原实例或事务锁已变化：$STATE/Lock"; return 2; }
+    for entry in "$@"; do
+        [[ -f "$STATE/$entry" && -s "$STATE/$entry" && ! -L "$STATE/$entry" && -O "$STATE/$entry" ]] || {
+            print -u2 "备份必需文件缺失或归属变化：$STATE/$entry"
+            return 2
+        }
+        sources+=("$STATE/$entry")
+    done
+    /usr/bin/stat -f '%d:%i' "${sources[@]}"
+}
+check_backup_source() {
+    local original="$1" current
+    shift
+    current="$(backup_source_identity "$@")" || return $?
+    [[ "$current" == "$original" ]] || { print -u2 '备份期间原实例目录或关键文件被替换。'; return 2; }
+}
 # 应用与broker停止后生成范围明确的加密归档。
 backup_instance() {
+    local original role entry
+    local -a required=(owner Application/instance.json Secrets/operator.password TLS/ca.crt TLS/server.key)
+    # 已绑定的托管实例必须有整套角色凭据。旧布局保留已配置的材料。
+    local -a managed=(TLS/server.crt)
+    for role in "${ROLES[@]}" journal; do managed+=("Secrets/$role.password"); done
+    for entry in "${managed[@]}"; do
+        if [[ -f "$STATE/.Deployment/deployment" || -e "$STATE/$entry" || -L "$STATE/$entry" ]]; then
+            required+=("$entry")
+        fi
+    done
+    [[ ! -e "$STATE/TLS/ca.key" && ! -L "$STATE/TLS/ca.key" ]] || required+=(TLS/ca.key)
+    original="$(backup_source_identity "${required[@]}")" || return $?
     stop_backend || return $?
     stop_tunnel || return $?
     stop_nats || return $?
+    check_backup_source "$original" "${required[@]}" || return $?
     prepare_clusters || return $?
     local bytes=0 directory value
     for directory in MainDatabase JournalDatabase Application Secrets TLS; do
         [[ ! -d "$STATE/$directory" ]] || { value="$(/usr/bin/du -sk "$STATE/$directory" | awk '{print $1}')"; [[ "$value" == <-> ]] || return 2; (( bytes+=value*1024 )); }
     done
     require_host_space "$((bytes*2))" "$BACKUPS" || return $?
+    check_backup_source "$original" "${required[@]}" || return $?
     mkdir -p "$BACKUPS" "$RECOVERY" || return $?
     chmod 700 "$BACKUPS" "$RECOVERY" || return $?
     if [[ ! -f "$RECOVERY/key.pem" ]]; then
         [[ ! -e "$RECOVERY/cert.pem" ]] || { print -u2 '恢复密钥材料不完整。'; return 2; }
         "$OPENSSL" req -x509 -newkey rsa:3072 -nodes -days 3650 -keyout "$RECOVERY/key.pem" -out "$RECOVERY/cert.pem" -subj '/CN=JobsIM Backup Recovery' > "$STATE/Logs/backup-key.log" 2>&1 || return $?
     fi
-    local staging="$BACKUPS/.staging-$(date +%Y%m%d-%H%M%S)-$$" file="$BACKUPS/JobsIM-$(date +%Y%m%d-%H%M%S)-$$.cms"
+    local stamp="$(date +%Y%m%d-%H%M%S)-$$" code
+    local staging="$BACKUPS/.staging-$stamp" file="$BACKUPS/JobsIM-$stamp.cms"
     mkdir "$staging" || return $?
-    write_nats_backup_manifest "$staging/broker-manifest.txt" || return $?
-    local role port
-    for role in "${ROLES[@]}" journal; do
-        port="$MAIN_PORT"; [[ "$role" != journal ]] || port="$JOURNAL_PORT"
-        PGPASSWORD="$(cat "$STATE/Secrets/operator.password")" "$PG_BIN/pg_dump" -h 127.0.0.1 -p "$port" -U jobsim_operator -d "jobsim_$role" --format=custom --file="$staging/$role.dump" || return $?
-        "$PG_BIN/pg_restore" --list "$staging/$role.dump" > "$staging/$role.list" || return $?
-    done
-    tar -czf - -C "$STATE" owner Application TLS Secrets -C "$staging" . | "$OPENSSL" cms -encrypt -aes-256-gcm -binary -outform DER -out "$file" "$RECOVERY/cert.pem" || return $?
-    "$OPENSSL" cms -decrypt -binary -inform DER -in "$file" -inkey "$RECOVERY/key.pem" | tar -tzf - > "$file.manifest" || return $?
-    grep -Eq '(^|/)broker-manifest.txt$' "$file.manifest" || { print -u2 '解密归档缺broker范围清单，不得清理源数据。'; return 2; }
-    for role in "${ROLES[@]}" journal; do grep -Eq "(^|/)$role.dump$" "$file.manifest" || return 2; done
-    shasum -a 256 "$file" > "$file.sha256" || return $?
+    write_verified_backup "$staging" "$file" "$original" "${required[@]}" || {
+        code=$?
+        print -u2 "备份未完成。请保留原实例、恢复密钥及私有暂存目录，内含的未加密导出可能不完整，请勿外发：$staging"
+        [[ -f "$RECOVERY/key.pem" ]] || print -u2 "原恢复私钥不在预期位置，请查找离线副本：$RECOVERY/key.pem"
+        return "$code"
+    }
     for role in "${ROLES[@]}" journal; do rm -- "$staging/$role.dump" "$staging/$role.list" || return $?; done
     rm -- "$staging/broker-manifest.txt" || return $?
     rmdir "$staging" || return $?
@@ -3391,6 +3528,48 @@ backup_instance() {
     print "已生成并解密验真：$file"
     print "恢复私钥独立保存于：$RECOVERY/key.pem；请另行离线保管。备份不包含这把解密私钥。"
     print '归档含全部域dump、已停JetStream及配置/token；不自动回滚独立journal，归档验真不等于数据库恢复演练。'
+}
+# 密文与暂存目录同卷，放在 tar 输入之外。正式文件名最后发布。
+write_verified_backup() {
+    setopt localoptions pipefail
+    local staging="$1" file="$2" original="$3" partial="$2.partial" digest code=0 entry
+    shift 3
+    local role port operator_password
+    for entry in "$partial" "$file" "$file.manifest" "$file.sha256"; do
+        [[ ! -e "$entry" && ! -L "$entry" ]] || { print -u2 "备份路径已存在，保留原件：$entry"; return 2; }
+    done
+    write_nats_backup_manifest "$staging/broker-manifest.txt" || return $?
+    operator_password="$(cat "$STATE/Secrets/operator.password")" || return $?
+    for role in "${ROLES[@]}" journal; do
+        check_backup_source "$original" "$@" || return $?
+        port="$MAIN_PORT"; [[ "$role" != journal ]] || port="$JOURNAL_PORT"
+        PGPASSWORD="$operator_password" "$PG_BIN/pg_dump" --no-password -h 127.0.0.1 -p "$port" -U jobsim_operator -d "jobsim_$role" --format=custom --file="$staging/$role.dump" || return $?
+        "$PG_BIN/pg_restore" --list "$staging/$role.dump" > "$staging/$role.list" || return $?
+    done
+    check_backup_source "$original" "$@" || return $?
+    tar -czf - -C "$STATE" owner Application TLS Secrets -C "$staging" . |
+        "$OPENSSL" cms -encrypt -aes-256-gcm -binary -outform DER -out "$partial" "$RECOVERY/cert.pem" || code=$?
+    if (( code != 0 )); then
+        check_backup_source "$original" "$@" || true
+        print -u2 "打包或加密失败，禁止使用未验真的归档：$partial"
+        return "$code"
+    fi
+    "$OPENSSL" cms -decrypt -binary -inform DER -in "$partial" -inkey "$RECOVERY/key.pem" |
+        tar -tzf - > "$staging/manifest" || return $?
+    for entry in "$@" Application/ TLS/ Secrets/ ./broker-manifest.txt; do
+        grep -Fxq "$entry" "$staging/manifest" || { print -u2 "解密归档缺少必备项：$entry"; return 2; }
+    done
+    for role in "${ROLES[@]}" journal; do
+        grep -Fxq "./$role.dump" "$staging/manifest" || { print -u2 "解密归档缺少 $role.dump"; return 2; }
+    done
+    digest="$(hash_file "$partial")" || return $?
+    [[ "$digest" =~ '^[0-9a-f]{64}$' ]] || return 2
+    printf '%s  %s\n' "$digest" "$file" > "$staging/sha256" || return $?
+    check_backup_source "$original" "$@" || return $?
+    for entry in manifest sha256; do
+        mv -n -- "$staging/$entry" "$file.$entry" && [[ ! -e "$staging/$entry" ]] || return 2
+    done
+    mv -n -- "$partial" "$file" && [[ ! -e "$partial" && -f "$file" ]] || return 2
 }
 # 仅向唯一可读写的配对 iPhone 开发版容器交付本轮公开材料。
 jobs_im_coredevice() { /usr/bin/xcrun "$@"; }
@@ -3743,7 +3922,6 @@ write_connection() {
     [[ -n "$deployment" ]] || { print -u2 '公开实例身份缺失。'; return 2; }
     fingerprint="$("$OPENSSL" x509 -in "$STATE/TLS/ca.crt" -noout -fingerprint -sha256 | cut -d= -f2)" || return $?
     origin_bind_deployment "$deployment" || return $?
-    write_instance_reference "$deployment" || return $?
     if [[ -n "$PUBLIC_URL" ]]; then
         printf '{"deploymentId":"%s","name":"JobsIM","url":"%s","protocolVersion":"1","tlsTrust":"system","originCaSha256":"%s"}\n' "$deployment" "$url" "$fingerprint" > "$STATE/connection.json" || return $?
     else
@@ -3756,6 +3934,7 @@ write_connection() {
             downloads_ready=1
         fi
     fi
+    write_instance_reference "$deployment" || return $?
     log_deployment_value 'deploymentId' "$deployment"
     log_deployment_value 'CA SHA256' "$fingerprint"
     log_deployment_value '公开连接描述' "$STATE/connection.json"
@@ -3836,7 +4015,10 @@ run_instance() {
     terminal_notice
     prepare_im_tools || return $?
     prepare_state; apply_owner_relocation
-    if [[ "$RESET_COMPLETED" != 1 && -f "$STATE/Application/instance.json" ]]; then backup_instance; stop_clusters; fi
+    if [[ "$RESET_COMPLETED" != 1 && -f "$STATE/Application/instance.json" ]]; then
+        backup_instance || return $?
+        stop_clusters || return $?
+    fi
     stop_backend; stop_nats; stop_clusters; check_ports
     start_startup_guardian || return $?
     prepare_clusters; prepare_databases; prepare_tls; prepare_lan_tls; build_backend; prepare_web_runtime
@@ -3951,6 +4133,11 @@ cleanup() {
     stop_startup_guardian
     set +e
     stop_iphone_handoff_probe
+    if (( LOCK_HELD == 1 )) && ! owns_transaction_lock; then
+        print -u2 "原实例目录或事务锁已失联，已跳过该路径的服务收尾和解锁。请核对原目录，勿手动删锁：$STATE"
+        RUN_ACTIVE=0
+        LOCK_HELD=0
+    fi
     if (( RUN_ACTIVE == 1 )); then
         if [[ -d "$STATE/Lock" && "$(cat "$STATE/Lock/pid" 2>/dev/null)" != "$$" ]]; then
             print '服务退出；已将PG收尾交给持锁的本实例控制事务。'
@@ -4008,7 +4195,11 @@ dispatch_action() {
             find_tools; assert_owner; [[ -f "$STATE/owner" ]] || { print '本实例尚未创建；没有停止或清理任何资源。'; return 0; }
             confirm_action; prepare_state; apply_owner_relocation
             RUN_ACTIVE=1
-            if [[ "$ACTION" == backup || "$NO_BACKUP" == 0 ]]; then backup_instance; else stop_backend; fi
+            if [[ "$ACTION" == backup || "$NO_BACKUP" == 0 ]]; then
+                backup_instance || return $?
+            else
+                stop_backend || return $?
+            fi
             stop_nats; stop_clusters; RUN_ACTIVE=0; release_lock
             print '本实例已停止；数据库、对象、CA/私钥、独立journal与既有备份均保留。'
             ;;

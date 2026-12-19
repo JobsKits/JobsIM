@@ -2,7 +2,18 @@
 
 ![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、发现并修复的问题](#fixes)
+- [二、实际验证与证据](#evidence)
+- [三、保留边界与重跑入口](#limits)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 

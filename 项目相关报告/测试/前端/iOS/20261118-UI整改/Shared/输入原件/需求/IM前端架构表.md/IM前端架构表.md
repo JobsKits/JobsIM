@@ -2,11 +2,61 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#jobs-toc-heading-1)
+- [一、从零新建与五端工程边界](#frontend-scope)
+  - [1.1、独立新工程与模板承接](#new-project-boundary)
+  - [1.2、平台路线与确认状态](#frontend-platforms)
+  - [1.3、通信模式与端侧责任边界](#communication-client-boundary)
+  - [1.4、高级中心化多 BaseURL 协调器](#endpoint-group-client)
+  - [1.5、基础搜索范围与端侧私密索引](#local-search-contract)
+  - [1.6、自托管实例首次连接与切换](#instance-onboarding-client)
+  - [1.7、桌面Web与手机H5适配](#mobile-web-h5)
+- [二、分层、依赖与能力开关](#frontend-layers)
+  - [2.1、模块责任合同](#frontend-modules)
+  - [2.2、配置、生效与历史读取](#frontend-capabilities)
+  - [2.3、高级转账、账单与资金状态](#money-client-contract)
+  - [2.4、位置授权、显示与停止共享](#location-client-contract)
+  - [2.5、联系人、消息请求与群生命周期](#contacts-groups-client)
+- [三、iOS Swift 模板、Pods 与 DSL](#ios-template)
+  - [3.1、工程模板与模块组织](#ios-pods)
+  - [3.2、UI 与代码块写法](#ios-dsl)
+  - [3.3、源码与维护边界](#frontend-ownership)
+- [四、SQLite 与封装选型](#storage-selection)
+  - [4.1、三层职责与选择状态](#storage-responsibilities)
+  - [4.2、耐久、性能与替换门禁](#storage-gates)
+- [五、本地表、字段与迁移合同](#local-schema)
+  - [5.1、本地关系模型](#local-data-model)
+  - [5.2、迁移、清理与重建](#local-migrations)
+  - [5.3、同账户端侧迁移与受控导入](#controlled-local-migration)
+- [六、本地可靠收发、收讫与删除](#durable-sync)
+  - [6.1、发送与未知结果](#local-send-flow)
+  - [6.2、入站事务与 ACK](#local-receipt-flow)
+  - [6.3、云端清理、全局删除与浏览器边界](#client-deletion-policy)
+  - [6.4、端侧事务、补洞与收讫架构图](#local-sync-transaction-diagram)
+- [七、平台、安全、演示与体验](#frontend-experience)
+  - [7.1、生命周期与凭据保护](#platform-lifecycle)
+    - [7.1.1、五端凭据存放与访问默认值](#credential-platform-defaults)
+    - [7.1.2、Web 同源网关、来源与退出](#web-credential-contract)
+    - [7.1.3、并发刷新与换票丢响应恢复](#credential-refresh-delivery)
+    - [7.1.4、基础通知与远程推送配置矩阵](#notification-channel-matrix)
+  - [7.2、正式与本地演示隔离](#frontend-demo)
+  - [7.3、字体、主题、空态与资源](#frontend-accessibility)
+- [八、依赖安装、构建产物与前端交付](#frontend-build)
+  - [8.1、安装后行为与 build 产物](#ios-build-hooks)
+  - [8.2、工具链与依赖锁定清单](#frontend-locks)
+  - [8.3、前端交付与验收门禁](#frontend-gates)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 🔥 <font id=前言>前言</font>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
 本文件定义五端的工程、分层、本地数据、同步与构建合同，对应 [产品需求](../IM需求明细表.md/IM需求明细表.md)、[后端架构](../IM后端架构表.md/IM后端架构表.md) 和 [验收台账](../IM功能验收表.md/IM功能验收表.md)。需求核对日期：**2026年11月14日**。先完成竞品能力蒸馏和当前需求的交叉回归，再进入代码；当前仅完成设计和模板只读核对，尚未创建 IM 业务工程、执行依赖安装或构建，不能据此宣称客户端已实现。
 

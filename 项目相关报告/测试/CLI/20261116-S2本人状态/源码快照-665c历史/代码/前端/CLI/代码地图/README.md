@@ -2,7 +2,18 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、入口](#entry)
+- [二、权威同步源码检查点](#sync)
+- [S2本人状态切片](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -28,7 +39,7 @@
 
 <a id="🔚" href="#前言">返回首页</a>
 
-## S2本人状态切片
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">S2本人状态切片</span><!-- jobs-toc:heading-end -->
 
 [self_state.go](../cmd/jobsim/self_state.go)实现唯一S1→S2事务跃迁、按旧stream封存原control／events／refs／pages、严格本人DTO、font／view／read及独立文本云草稿命令。`self_operations`先持久完整原method／route／body／摘要，`resume-self`先纯查；prepared、retired与applied分开，原成功不覆盖本地草稿。`sync_protocol.go`按协议分离S2新kind及sync owner水位，`sync_engine.go`在当前flags支持时自动S2、新流全快照，已有S2不能降级。原namespace／物理UUID／Outbox与终态清理保持。
 

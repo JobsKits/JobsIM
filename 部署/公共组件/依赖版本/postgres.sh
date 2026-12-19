@@ -55,6 +55,7 @@ jobsim_find_pg_major_tools() {
                 "/opt/homebrew/opt/postgresql@$major/bin"
                 "/usr/local/opt/postgresql@$major/bin"
                 "/Applications/Postgres.app/Contents/Versions/$major/bin"
+                "$HOME/Library/Developer/JobsServices/IMServer/Toolchains/PostgreSQL/$major/bin"
                 "$HOME/Library/Application Support/JobsIM/Toolchains/PostgreSQL/$major/bin"
             )
             for candidate in "$HOME"/Library/Caches/JobsIM/Toolchains/PostgresApp-*/Postgres.app/Contents/Versions/"$major"/bin \

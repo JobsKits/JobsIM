@@ -2,11 +2,32 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#jobs-toc-heading-1)
+- [一、产品全貌与实施标段](#product-editions)
+- [二、文档入口与阅读顺序](#document-entry)
+- [三、实施顺序、工程约束与验收](#delivery-stages)
+- [四、目录与资源约定](#repository-layout)
+- [五、当前合同检查与实际验收门禁](#independent-audit)
+  - [5.1、检查范围与状态](#audit-scope)
+  - [5.2、分域合同检查](#audit-scores)
+  - [5.3、稳定合同检查项与落实位置](#audit-findings)
+  - [5.4、主链自洽性与真实交付门禁](#audit-closed-rules)
+  - [5.5、已有文档检查证据与适用边界](#audit-regression)
+  - [5.6、数据库与安全合同检查（AUD18）](#audit-20261018)
+  - [5.7、并发、截止与恢复反例检查（REG18）](#regression-audit-20261018)
+  - [5.8、当前用户旅程与部署回归检查](#current-journey-regression)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 🔥 <font id=前言>前言</font>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
 **JobsIM：围绕消息通信，打造免费、完整源码公开、可快速自托管的通用 IM。** IM 即即时通信，核心是把消息可靠地发出去、收下来，并让同一账号的多个终端保持一致；核心代码稳定后再建设面向其他产品的 SDK 与宿主接入能力。
 

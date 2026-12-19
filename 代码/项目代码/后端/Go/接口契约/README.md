@@ -2,7 +2,45 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、公共对象](#jobs-toc-heading-2)
+- [二、身份与会话](#jobs-toc-heading-3)
+  - [2.1、访问／刷新家族与未知结果](#session-refresh-implementation)
+  - [2.2、Web BFF 与多标签身份围栏](#bff-refresh-implementation)
+  - [2.3、本人主动改密](#own-password-change)
+  - [2.4、本人注销与受限数据权利](#own-account-deletion)
+  - [2.5、宿主聊天服务接口](#host-chat-implementation)
+  - [2.6、官网独立咨询](#website-contact-implementation)
+- [三、会话与消息](#jobs-toc-heading-10)
+  - [普通引用式转发](#jobs-toc-heading-11)
+  - [结构化提及与群公告](#jobs-toc-heading-12)
+- [四、联系人、媒体与运维](#jobs-toc-heading-13)
+- [五、独立角色](#jobs-toc-heading-14)
+- [六、管理员强验证与凭据重置](#jobs-toc-heading-15)
+- [七、头像与举报治理](#jobs-toc-heading-16)
+- [八、受控导出实验](#jobs-toc-heading-17)
+- [九、权威快照与增量同步底座](#authoritative-sync)
+  - [9.1、设备与流绑定](#sync-registration)
+  - [9.2、完整页清单与安装顺序](#sync-snapshot)
+  - [9.3、增量、重放与删除分类](#sync-increments)
+  - [9.4、持久事件与总线边界](#sync-transport)
+  - [9.5、schema2本人读进度、会话视图与字号偏好](#sync-self-state)
+  - [9.6、基础文本云草稿与回复引用](#cloud-text-drafts)
+- [十、存储批准与独立正文收讫](#durable-content-receipts)
+  - [10.1、独立完整对象收讫](#durable-object-receipts)
+- [十一、正式本人数据导出](#personal-data-export)
+- [十一、普通个人端侧迁移](#jobs-toc-heading-28)
+- [十二、本人资料二维码与群成员确认](#jobs-toc-heading-29)
+- [十三、本人联系方式绑定](#verified-contact-bindings)
+- [十四、本人填写的邮箱和电话](#profile-contact-details)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -10,7 +48,7 @@
 
 当前代码切片的接口，全部使用 `/api`。单一现行需求仍是产品目标；本文只记录已实现或本轮正在实现的接口，不能据此宣称全量验收。ID、序号、游标均为字符串；时间为UTC RFC3339。
 
-## 一、公共对象
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、公共对象</span><!-- jobs-toc:heading-end -->
 
 `User={id,username,displayName,avatarURL?,avatarThumbnailURL?,profileVersion?,state?}`；会话内本人对象还含deviceId／restoreEpoch。头像URL须当前鉴权下载；没有头像不生成公开对象地址。群成员额外含role、membershipGeneration及roleGeneration。
 
@@ -20,7 +58,7 @@
 
 错误为`{error:{code,message},requestId}`，HTTP 400/401/403/404/409/410/413/429/503区分参数、身份、权限、缺失、冲突、大小、限速和依赖失败。不存在或未授权的对象不泄漏正文。
 
-## 二、身份与会话
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、身份与会话</span><!-- jobs-toc:heading-end -->
 
 - `GET /api/bootstrap` → `{deploymentId,name,features,protocolVersion,restoreEpoch,registrationPasswordMinimum}`。`restoreEpoch` 为十进制字符串。`registrationPasswordMinimum` 是该实例的注册下限，正式生产实例为数字 15，调试实例及显式开启的受控本地测试可返回数字 4。临时 Tunnel 沿用同一调试实例策略。iOS 验真实例后采用此值，旧实例或缺有效值时按 15。
 - bootstrap和capabilities的只读`features.send_admission=true`表示服务端执行严格原准入快照校验，管理员不能关闭。旧服务没有该标志时，客户端停止新发送及旧缺快照队列的POST对账，避免旧服务首次创建旧意图。
@@ -155,7 +193,7 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 
 一条消息最多 2000 个字符、9 个文件。附件提交和消息写入处于同一事务，相同请求 ID 对应不同内容时返回冲突。每个网关验证的来源累计最多使用 1 GB（1,000,000,000 字节），同时计入已发、暂存及待过期清理的文件。访客文件以首次成功上传的数据块来源计入额度，后续块复用该预留。后台文件计入会话创建时的来源。超额返回 `413 WEBSITE_CONTACT_ATTACHMENT_QUOTA`。IP 依据网关直连地址的 IPv4 或 IPv6 /64，不信任来访者提交的转发头；无可信访客来源的代理连接按可见对端共享额度。每次成功发消息将会话有效期推进 7 天，两方均适用。过期后立即拒绝读取和下载，后台任务删除会话并级联清理消息和附件。未提交的附件闲置 1 小时后清理。恢复代际变化会撤下之前的访客会话。普通账户、好友和群聊不使用这组接口。[官网咨询需求](../../../../../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits)
 
-## 三、会话与消息
+## <span id="jobs-toc-heading-10" data-jobs-toc="v2">三、会话与消息</span><!-- jobs-toc:heading-end -->
 
 - `GET /api/conversations` → `{items:[Conversation]}`。
 - `GET /api/conversations/groups?limit=100&after=<群会话 ID>` → `{items:[Conversation],nextCursor}`。只返回本人当前已加入且未解散的群，按稳定会话 ID 分页，末页的 `nextCursor` 为空字符串。联系人群目录在消息同步重建时可独立读取，消息正文继续由原会话权限判断。
@@ -187,7 +225,7 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 
 `features.role_admission=true`为只读内建角色围栏标志，表示sendAdmission同时绑定本人roleGeneration；角色名称不是代际。owner→member→owner不能恢复旧token，普通未建旧意图也保守返回SEND_ADMISSION_CHANGED；当前readACL下已提交原ID不受新写资格检查阻断。旧send_admission-only服务尚无该保护，客户端@all新发送与原未成重放须明确检查role_admission；普通消息／单独成员提及仍按既有send_admission门禁。只读message-results与公告原operation查询不要求角色写能力，也绝不降级为创建型发送。
 
-### 普通引用式转发
+### <span id="jobs-toc-heading-11" data-jobs-toc="v2">普通引用式转发</span><!-- jobs-toc:heading-end -->
 
 `features.forwarding=true`是只读内建实现标志，旧`text_forward`保持false。支持普通text／image／audio／video／file及最多8层转发，新增写仍复查messages／media父能力和目标发信资格。旧服务缺forwarding时不提交这个新分支。消息读取给当前读者可用的`forwardAdmission`，为不透明`fa1.`证明，绑定本人、源消息／contentVersion、源会话原成员代际、本人securityVersion及restoreEpoch；不含正文，也不授予目标收件人源会话权限。
 
@@ -203,7 +241,7 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 
 新意图错误：400 `INVALID_FORWARD`／`FORWARD_PROTOCOL_REQUIRED`／`FORWARD_DEPTH_LIMIT`；409 `FORWARD_ADMISSION_CHANGED`／`FORWARD_SOURCE_CHANGED`／`FORWARD_SOURCE_UNAVAILABLE`；源成员期明确403 `NOT_A_MEMBER`／`HISTORY_NOT_ALLOWED`；临时不可证明503 `FORWARD_QUALIFICATION_UNAVAILABLE`。明确原证明／资格失败保留原body并冻结，503保留未知，不换ID或证明。真实范围见[普通转发测试](../../../../../测试/后端/接口/forward_refs.py/README.md)。
 
-### 结构化提及与群公告
+### <span id="jobs-toc-heading-12" data-jobs-toc="v2">结构化提及与群公告</span><!-- jobs-toc:heading-end -->
 
 bootstrap／capabilities的`features.mentions=true`及`features.announcements=true`为只读内建实现标志，不能经管理员切换。新结构化提及仍检查groups及消息发送的messages父能力，公告新发布检查groups／messages；既有获权读取、原结果核对和清除引用不因关闭新能力而旁路身份／群权限，也不阻止必要清理。
 
@@ -217,7 +255,7 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 
 公告只保存本群源messageId／sourceVersion／到期引用，不复制聊天正文。每次GET校验当前群加入下界、源当前精确contentVersion、未撤回、正文可用及来源未冻结；源变化只回占位，需群主新操作明确刷新引用。公告sourceVersion绑定Message.contentVersion（十进制字符串，旧行初始1），仅正文编辑／撤回／正文不可用等内容变化递增；反应／置顶／个人收藏只推进Message.version，不使公告失效。客户端兼容旧服务取source.contentVersion存在时优先使用，旧版没有该字段时才用source.version；新服务只校验contentVersion。公告父群行锁内的源RPC不回调持锁群；发布／清除、成员／关系变更及消息内容写由同主机OS围栏串行，公告读取持共享围栏，不宣称跨主机原子或完整strong-profile公告灾备已验收。
 
-## 四、联系人、媒体与运维
+## <span id="jobs-toc-heading-13" data-jobs-toc="v2">四、联系人、媒体与运维</span><!-- jobs-toc:heading-end -->
 
 基础版私聊市县标签由目录服务处理。`GET /api/me/location` 查看开启状态和本人标签；`PUT /api/me/location` 需要 `region`、`latitudeTenths`、`longitudeTenths`，整数每单位 0.1 度；`DELETE /api/me/location` 清除已存值。`GET /api/conversations/{id}/location` 仅面向权限有效的私聊双方，返回 `enabled` 和可读时的 `region`。关闭、拉黑和失权时省略标签。接口禁止缓存，响应省略坐标和历史值。
 
@@ -254,6 +292,8 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 <span id="service-monitor">**工作台与宿主监控**</span>
 
 - `GET /api/admin/monitor` 沿用管理员会话鉴权。普通账号返回 403，身份或恢复日志无法完成鉴权时拒绝读取。仅此接口包含 `users: {registered, online, offline}`，统计查询失败时为 `null`。注册数计入已完成注册的管理员、普通和封禁账号，排除未完成注册、墓碑与已完成注销的账号。在线数按[有效租约](#contact-presence)去重，同一账号多端只计一次。注册数与在线数读取同一个数据库快照，离线数为二者之差。
+- 仅本实例管理员可通过 `GET /api/admin/users/registered?q=&page=1&limit=20` 读取[注册明细](../admin_registrations.go)。账号范围和在线判断与工作台一致。可按用户名（可带 `@`）或用户 ID 做不区分大小写的字面包含搜索。服务端先筛选，再按注册时间和用户 ID 降序分页。页码从 1 开始，每页默认 20 条，最多 100 条，分页参数非法返回 400。
+  - 响应为 `{total,items:[{id,username,displayName,registeredAt,online}]}`。总数指匹配账号数，当前页为空仍返回总数和空数组。昵称取自当前页的通讯录档案，无档案时使用注册名称。注册时间为 UTC。结果禁止缓存，不包含账号处置字段或会话凭据。
 - `GET /api/host/monitor` 供受信宿主服务端通过 HTTPS 调用。请求只携带一份 `Authorization: Bearer <token>`，不得附带 `Origin`。未配置返回 404，认证失败返回 403。可沿用现有受信聊天令牌，或在网关启动前将 `JOBS_IM_MONITOR_TOKEN_FILE` 指向独立的只读监控令牌文件。只读令牌不授予聊天与管理权限，宿主接口不查询或返回账号统计。
 - 令牌文件使用当前运行用户拥有的普通文件，拒绝符号链接。Unix 权限为 `0600`，Windows 校验文件所有者与访问控制列表。使用 32～256 个不含空白的随机可见 ASCII 字符，可保留行末换行。更换后重启网关。令牌仅在双方后端保管，不写入浏览器、URL 或日志。
 
@@ -267,13 +307,13 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 
 各角色在业务错误出口只记录最近一次 HTTP 5xx 时间，15 秒内以 `http` 告警。无新故障时自动解除，进程重启清空。客户端取消、4xx 和监控查询本身不触发此告警。探针不写入聊天数据。该快照反映采样时点的可达性、依赖和负载，无法单独证明消息端到端送达或完整灾备可用。详见[角色与数据所有权](../README.md#roles)。
 
-## 五、独立角色
+## <span id="jobs-toc-heading-14" data-jobs-toc="v2">五、独立角色</span><!-- jobs-toc:heading-end -->
 
 单Go工程提供`--service=gateway|identity|directory|conversation|message|media|control|journal|governance|sync`独立启动；开发`--service=all`在同进程拉起独立HTTP角色、每角色数据库池和schema。内部端口从base起依次为identity至sync，共9个；journal使用另一个真实PG集群。角色通过受鉴权内部HTTP调用，不JOIN其他域私表、不共享事务。此开发切片尚未等于已验收微服务部署，跨机mTLS、最小权限、完整日志恢复、强保护等须后续真实验收。
 
 `GET /api/me/export`仍仅导出本人账号／联系人／有效会话目录元数据，不含聊天正文、Cookie、token、密码哈希、恢复码或E2EE秘密；正式本人包另见[第十一节](#personal-data-export)。引用式转发与实验导出是独立能力，不能因转发可用便宣称链级导出holder已完成。
 
-## 六、管理员强验证与凭据重置
+## <span id="jobs-toc-heading-15" data-jobs-toc="v2">六、管理员强验证与凭据重置</span><!-- jobs-toc:heading-end -->
 
 首位管理员只通过`jobsimops --mode bootstrap-admin`在本人受控机器初始化，显式提供私密TOTP登记文件和密码环境变量。普通注册不占用admin/root等保留名，不交付共享默认密码，不把管理员重置等同于登录目标账号。
 
@@ -284,7 +324,7 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 - `POST /api/admin/users/{id}/reset-grants` `{reason,expectedVersion,requestId,stepUpId}` → `{id,userId,credential?,credentialAvailable,expiresAt,status,version,requestId}`。密码重置凭证为600秒、单次、绑定用户／用途／安全代际／恢复epoch，颁发即撤旧会话并拒绝旧密码登录。原凭证只首次返回；丢响应后查询不再回显，必须经新的强验证操作重发。
 - `POST /api/auth/reset-password` `{username,grant,password,requestId}` → `{status}`，提交本人新密码、消费凭证并再次撤旧会话，不自动登录，不改变封禁，不重置MFA；不能拿账号恢复码或重置凭证互换用途。
 
-## 七、头像与举报治理
+## <span id="jobs-toc-heading-16" data-jobs-toc="v2">七、头像与举报治理</span><!-- jobs-toc:heading-end -->
 
 - `POST /api/me/avatar`，multipart `file`＋`requestId`＋`expectedVersion=profileVersion`。静态图和 GIF 的文件上限为 2 MiB。JPEG／PNG 解码后去除元数据并中心裁剪，生成 512 和 128 像素 JPEG。多帧 GIF 按原图像预算验证并重编码。静音 MP4 的 `file` 以 `JIMV1` 开头，后接 4 字节大端海报长度、有效图片海报、单视频轨 MP4。服务端检查时长、画面尺寸和轨道，拒绝音轨，将海报转为 128 像素 JPEG。iOS 视频可选择不超过 60 秒的原片，上传沿用通用媒体服务容量（文件 64 MiB、请求 65 MiB）。响应为 `{user,operationId,status,current,result}`，状态为 `applied`、`prepared`、`cancelled` 或 `superseded`。
 - `DELETE /api/me/avatar/operations/{requestId}` 取消本账号的这一次头像上传，返回与查询原操作相同的结构。先到的取消请求会记录原单，随后到达的同 ID 上传也返回 `cancelled`。正在准备的原单转为 `cancelled`，已发布或已被取代的原单保留结果。再次取消可安全重试。
@@ -302,7 +342,7 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 
 联系人／改名／举报材料的新增8个顶层用例已按当前源码实际通过，含2项纯规则、6项隔离PG生产角色处理器；补验17项既有上传／保留期／用户名／准入锁及2项锁复制夹具，共27个不同顶层方法通过，完整外置overlay和生产包go vet均通过。原附件首次下载失败及修正、原vet失败、环境skip与固定SHA原件补验分别保留在[恢复窗口证据](../../../../../项目相关报告/测试/前端/iOS/20261118-UI整改/Backend/Resume/20261118T062611Z/summary.json)，不将重复执行累加为新方法数。PG用例为每例随机专属数据库、角色同库各schema及进程内RPC，不代表真实HTTPS／NATS／双PG灾备／原生UI；3份已同步断言的HTTP脚本及跨端接线仍待真实环境验证。此前[低磁盘源码阶段](../../../../../项目相关报告/测试/前端/iOS/20261118-UI整改/Backend/summary.json)原件冻结保留。申诉、群头像和完整I验收仍不在本切片结论内。
 
-## 八、受控导出实验
+## <span id="jobs-toc-heading-17" data-jobs-toc="v2">八、受控导出实验</span><!-- jobs-toc:heading-end -->
 
 只有显式启动`--experimental-exports`才开放本节实验路由与构建器；实验包范围为可获权普通聊天及真实附件，不能替代[正式本人数据导出](#personal-data-export)。`chat_export`现在声明正式入口，不开启或改写实验协议。实验关闭后保留受控清理组件继续排空此前责任。
 
@@ -483,11 +523,11 @@ ZIP内有`account-export.json`、`manifest.json`、`Data/<owner>/<kind>/<id>.jso
 
 恢复只重建拒旧事实，全部旧epoch任务取消、sealed key／ticket清空、完整prefix与metadata／media holder退休；旧create body仍可查metadata，旧未成epoch409 `RESTORE_EPOCH_CHANGED`。已交付到用户控制的外部ZIP不由服务端声称远程抹除。收讫+n及cloud_only任务已接入相同源撤交付和期限收紧边界；原生批准、实际传输与独立事实未就绪时after_receipt仍false，不能借独立24小时包延寿。
 
-## 十一、普通个人端侧迁移
+## <span id="jobs-toc-heading-28" data-jobs-toc="v2">十一、普通个人端侧迁移</span><!-- jobs-toc:heading-end -->
 
 独立同实例／同账号／personal迁移采用配对、加密capsule、另一次已认证HTTPS重新认证取钥和目标整批联网validate；不会新建服务器消息或迁移凭据／Outbox／qualified ACK。源撤权、原版本变化、global、截止与恢复均退旧交付，失败保源。完整请求、公开manifest原字节信封及AES-GCM格式见[普通迁移合同](./普通迁移/README.md)，当前源码与实际验证边界见[实现报告](../../../../../项目相关报告/实现进度/20261116-剩余能力闭环/普通端侧迁移.md)。
 
-## 十二、本人资料二维码与群成员确认
+## <span id="jobs-toc-heading-29" data-jobs-toc="v2">十二、本人资料二维码与群成员确认</span><!-- jobs-toc:heading-end -->
 
 | 入口 | 当前授权和结果 |
 | --- | --- |

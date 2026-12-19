@@ -2,7 +2,24 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、工程一览](#projects)
+- [二、目录结构](#layout)
+- [三、各工程说明](#details)
+  - [3.1、JobsDeviceInfo · 设备信息采集站](#device-info)
+  - [3.2、JobsIM · 自托管即时通讯](#jobsim)
+  - [3.3、啄木鸟维修平台 · 维修业务协同](#repair)
+  - [3.4、学术服务平台 · 自营课程与服务商城](#academic)
+  - [3.5、语言学习（单机版）· 多语种离线学习](#language-learning)
+- [四、总览维护](#maintenance)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 

@@ -1,0 +1,16 @@
+"requestCertificateFailure" = "无法验证服务器证书，请核对地址和实例证书。";
+"requestInvalidResponse" = "无法读取服务器响应，请核对客户端和服务端版本。";
+"requestInterrupted" = "已退出本机，服务器未确认注销。请检查设备列表。";
+"groupSelectionInvalid" = "请至少选择两位可邀请的好友。";
+"logoutDiscard" = "退出会清除本机草稿和待发消息，请先核对发送结果。";
+"fileAccessFailed" = "文件过大或不可读取，请检查大小和访问权限。";
+"debugConnection" = "调试连接（仅 Debug）";
+"forgotPassword" = "忘记密码？";
+"loginHistory" = "登录历史";
+"resetGrant" = "管理员重置凭据";
+"recoveryPasswordHelp" = "请输入 15～128 个字符的新密码，UTF-8 最多 512 字节。";
+"recoveryRejected" = "恢复码或重置凭据无效或已过期，请检查后重试。";
+"loginStorageFailure" = "无法读写登录钥匙串，请检查本机访问权限。";
+"accountArchive" = "导出账号资料（JSON）";
+"localArchive" = "账号资料含联系人与会话目录。本地历史仅含本机当前已载入的消息文字，不含附件原件。请妥善保管导出的文件。";
+"deletionDeadline" = "撤销截止时间";

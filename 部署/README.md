@@ -98,7 +98,7 @@ MacOS 和四个 Linux 入口用 curl 下载时，连接等待上限为 10 秒。
 
 具体入口按平台说明检查既有Go、PostgreSQL、Node、NATS与证书，健康工具优先复用；具备可验证原生包时在工程外受管理位置准备，不升级系统全局环境。[**MacOS**](https://www.apple.com/macos/) 将验证通过的工具按版本与架构放在[用户工具目录](./MacOS/README.md#tool-cache)。下次部署仍核对官方版本，健康工具直接复用。Windows 缺少与实例主版本匹配的 PostgreSQL 工具时明确提示先决条件，不下载来源未核验的数据库包。NATS JetStream是第一阶段自托管依赖，不是推迟到后续标段的外部服务SDK；准备失败明确停止相关步骤，不降级关闭同步。运维数据、密钥、业务库、独立恢复日志库和 JetStream 均在工程外，不固定开发机目录；日志与停止操作只针对当前项目创建的进程。MacOS 和 Linux 在确认本轮已持锁、旧实例已停止后先启动守护，再启动新运行依赖。正常启动后将运行期监测交给已有会话守护。
 
-MacOS 持久状态与已安装工具使用 `~/Library/Application Support/JobsIM`；本轮联调备份另置 `~/Documents/JobsIMBackups`。平台入口可通过 `JOBS_IM_BACKUP_DIR`／`JOBS_IM_RECOVERY_DIR` 指定独立持久目录；既有部署的归档与恢复密钥不自动搬移。`~/Library/Caches` 只放可重建的编译缓存、临时下载；不得存放运行数据库、实例身份、CA／私钥或唯一备份。业务与独立日志库仍须物理隔离；同机分目录备份不等于异地灾备。
+MacOS 的[新实例与桌面应用分开存放](./MacOS/README.md#instance-location)。实例使用 `~/Library/Application Support/JobsSoftwareProjects/IMServer/Instances/`，新工具缓存使用 `~/Library/Developer/JobsServices/IMServer/Toolchains/`，加密备份使用 `~/Documents/JobsIMBackups/`。已有实例继续使用原地址。平台入口可通过 `JOBS_IM_BACKUP_DIR`／`JOBS_IM_RECOVERY_DIR` 指定独立持久目录；既有部署的归档与恢复密钥不自动搬移。`~/Library/Caches` 只放可重建的编译缓存、临时下载；不得存放运行数据库、实例身份、CA／私钥或唯一备份。业务与独立日志库仍须物理隔离；同机分目录备份不等于异地灾备。 [MacOS 备份中断处理](./MacOS/README.md#backup)说明了暂存导出、未完成归档和恢复私钥的位置。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、边界与要求 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

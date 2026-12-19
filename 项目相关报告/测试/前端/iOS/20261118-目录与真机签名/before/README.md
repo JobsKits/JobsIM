@@ -2,7 +2,26 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、运行](#native-run)
+- [二、当前操作](#native-actions)
+- [三、项目配置支持](#native-project-support)
+- [四、验证边界](#native-validation)
+- [五、Access／Refresh接入与恢复边界](#native-auth-refresh)
+- [六、权威快照与增量（验证检查点）](#native-authoritative-sync)
+- [七、本人状态与云草稿原生入口（在建）](#personal-state-ui)
+- [八、正式本人数据导出（源码检查点）](#personal-data-export)
+- [九、当前源码回归与主题可读性](#current-regression)
+- [十、普通聊天迁移](#personal-migration)
+- [十一、逐物理库收讫](#receipt-durability)
+
+</details>
+<!-- jobs-toc:end -->
 
 ## 🔥 <span id="前言">前言</span>
 

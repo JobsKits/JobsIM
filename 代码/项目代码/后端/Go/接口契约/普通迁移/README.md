@@ -2,11 +2,22 @@
 
 ![JobsIM](../../../../前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、身份与上限](#jobs-toc-heading-1)
+- [二、目标配对与源创建](#jobs-toc-heading-2)
+- [三、加密包与独立密钥交接](#jobs-toc-heading-3)
+- [四、目标整批发布](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、身份与上限
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、身份与上限</span><!-- jobs-toc:heading-end -->
 
 本合同对应需求2.15受控端侧迁移，格式`jobsim-personal-migration-v1`。所有入口通过本人已认证HTTPS网关；不得接受任意HTTP服务、第三方归档或跨实例数据。source固定`personal`，源与目标必须是同scope、同user、当前restoreEpoch下的不同device，分别使用已登记physical store。版本和代际采用十进制字符串。
 
@@ -14,7 +25,7 @@
 
 单包1～256条消息、最多64个原件、单原件64MiB、整个JSON请求128MiB，只有一个并发包构建；超过上限明确拒绝，不截断。制品最长600秒，配对300秒，最终发布验证5秒；源已成立的更早截止优先。磁盘必须保留4GiB余量。
 
-## 二、目标配对与源创建
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、目标配对与源创建</span><!-- jobs-toc:heading-end -->
 
 目标`POST /api/sync/migration-pairings`：`{requestId,storeGeneration,restoreEpoch,password,otp?}`。管理员需当前OTP。响应`{pairingId,pairingProof,targetDeviceId,targetStoreGeneration,restoreEpoch,expiresAt,sourcePreserved:true}`；proof只作目标配对，不能充当下载密钥或消息收讫。相同原request只查回原proof，不再次消费OTP。响应未知先`POST /api/sync/migration-pairing-results {requestId,storeGeneration}`；未见返回`{status:"not_found"}`，不会创建。过期或已被原迁移占用的proof不能换目标或创建第二份迁移。
 
@@ -41,7 +52,7 @@ cloud_only源必须另携`sourceReceiptId`，且bodyEnvelope必须精确命中�
 
 响应为`{id,requestId,status,manifest,manifestEnvelope,manifestDigest,capsuleSHA256,sizeBytes,expiresAt,sourcePreserved:true,qualifiedAck:false,targetQualified:false}`。状态为`building/ready/installed_reported/revoking/retired`。未知先`POST /api/sync/migration-results {requestId,sourceStoreGeneration}`，未见只返回not_found；原nonce重试完整输入必须相同，密码／OTP不持久化到摘要。原件字节在私有加密capsule中，不新建服务器消息、不补投。
 
-## 三、加密包与独立密钥交接
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、加密包与独立密钥交接</span><!-- jobs-toc:heading-end -->
 
 目标`GET /api/sync/migrations/{id}`查询原状态；`GET .../{id}/capsule`下载加密制品，可用Range，只有当前原target device/store可读。每次交付重验源／目标family、安全代际、成员历史范围、内容版本和生命周期。源变化、取消或到期在EX边界排空构建／下载，先撤钥再删精确capsule路径；未知结果沿原迁移查，不能自动生成替代。
 
@@ -51,7 +62,7 @@ cloud_only源必须另携`sourceReceiptId`，且bodyEnvelope必须精确命中�
 
 capsule二进制依次为8字节ASCII`JIMMIGR1`、12字节随机nonce、AES-256-GCM密文及末尾16字节tag；使用key、nonce、aad解密并验证tag。明文为`{format,manifestDigest,messages,objects}`；messages是上述普通历史字段＋objectMode，objects仅`{objectId,messageId,bytes}`。拒绝重复ID、未知字段、未列文件、路径穿越、任何凭据／Outbox／收讫资格，不执行包内容。先核capsuleSHA256、manifest摘要、完整数量及每原件长度／SHA256，再写隔离暂存。
 
-## 四、目标整批发布
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、目标整批发布</span><!-- jobs-toc:heading-end -->
 
 暂存完整后`POST .../{id}/validate {manifestDigest}`。返回`{id,status:"validated",manifestDigest,installToken,installBefore,requiresAtomicLocalCommit:true,targetQualified:false,qualifiedAck:false}`。任一源不可证明即整批失败，源端与目标原数据保留；不能只导入成功行。
 

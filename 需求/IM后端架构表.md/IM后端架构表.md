@@ -104,6 +104,8 @@
 
 ## 一、<span id="architecture-baseline">架构基线与三阶段目标</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
+[原生桌面](../IM前端架构表.md/IM前端架构表.md#native-desktop)沿用现有用户端网关、账号、设备会话、会话授权及消息幂等合同。MacOS 与 WindowsOS 分别验证。服务端继续校验访问权限，各端独立跟踪请求失败和恢复，未耐久落盘不得推进设备收讫。
+
 ### 1.1、<span id="phase-architecture">继承、封版与一套工程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 | 阶段 | 工程标段与交付目标 | 进入下一阶段的门槛 |
@@ -206,7 +208,7 @@ I/II/III 是同一项目的交付标段类别，能力逐步继承；需求只�
 
 ### 2.1、<span id="base-services">基础服务</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-[总控工作台](../IM需求明细表.md/IM需求明细表.md#admin-workbench)只监测实际启动的服务角色。网关按固定目标有界探测各角色及关键依赖，区分不可达、超时、负载告警和健康。单点失败仍返回其余结果。统计按本实例账号去重，独立于健康状态。宿主通过受信服务端取得脱敏结果，不得取得账号明细、凭据、端口和底层错误。探针不触发业务写入。
+[总控工作台](../IM需求明细表.md/IM需求明细表.md#admin-workbench)只监测实际启动的服务角色。网关按固定目标有界探测各角色及关键依赖，区分不可达、超时、负载告警和健康。单点失败仍返回其余结果。统计按本实例账号去重，独立于健康状态。[注册明细](../IM需求明细表.md/IM需求明细表.md#admin-registrations)沿用管理员鉴权和统计条件，排除待完成注册、墓碑和已完成注销的账号。服务端在分页前按用户名或用户 ID 搜索，按注册时间和唯一 ID 稳定排序，只向通讯录批量读取当前页的昵称。宿主通过受信服务端取得脱敏结果，不得取得账号明细、凭据、端口和底层错误。探针不触发业务写入。
 
 | 服务 | 责任与接口 | 自有 schema / 状态 | 故障边界 |
 | --- | --- | --- | --- |

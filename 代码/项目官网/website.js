@@ -890,6 +890,8 @@ addEventListener("hashchange", scrollSpy);
 addEventListener("scroll", scrollSpy, { passive: true });
 scrollSpy();
 
-new ResizeObserver(([entry]) => {
-  hero.style.setProperty("--qr-space", entry.contentRect.height + 18 + "px");
-}).observe(get(".hero-entries"));
+if (heroEntries) {
+  new ResizeObserver(([entry]) => {
+    hero.style.setProperty("--qr-space", entry.contentRect.height + 18 + "px");
+  }).observe(heroEntries);
+}

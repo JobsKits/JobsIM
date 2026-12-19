@@ -2,11 +2,22 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [前言](#jobs-toc-heading-1)
+- [一、离线单元测试与编译](#jobs-toc-heading-2)
+- [二、真实 HTTP、数据库与恢复](#jobs-toc-heading-3)
+- [三、结果的边界](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 前言
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">前言</span><!-- jobs-toc:heading-end -->
 
 测试代码独立放在本目录，生产 Go 工程不复制测试文件。当前结果覆盖已经运行的基础切片；单一现行需求中的完整 I、跨故障域强保护及全量功能验收仍须继续完成，不以这里的通过数替代产品验收。
 
@@ -14,7 +25,7 @@
 
 本人主动改密使用[专项入口](./接口/password_change.mjs/README.md)，当前4纯规则／12真实PG及62d3生产构建通过；[中央检查点](../../项目相关报告/测试/后端/20261116-本人主动改密/README.md)保留原Cookie失败与输入冻结。生产auth／journal同随机PG库、message／governance显式进程夹具，不证明HTTPS、独立双集群恢复或五端入口。
 
-## 一、离线单元测试与编译
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、离线单元测试与编译</span><!-- jobs-toc:heading-end -->
 
 从仓库根目录运行 `python3 测试/后端/运行测试.py --go <Go可执行文件>`。运行器用临时 Go overlay 挂载 [安全测试](./security_test.go)与 `接口/` 内全部 `*_test.go`，当前共49份，覆盖安全、头像、发送围栏、刷新、同步、本人状态／草稿、收讫、正式导出、改密及注销普通准入门禁。重复文件名会拒绝覆盖；没有显式隔离环境时，数据库／真实角色用例仍按各自门禁跳过。默认随后兼容运行 CLI 的 `outbox_test.go` 冒烟测试，CLI完整15份外置用例应使用[独立入口](../CLI/运行测试.mjs/运行测试.mjs)；`--backend-only` 可仅运行后端，避免跨端任务重复执行。不会将测试写入工程源目录。
 
@@ -26,7 +37,7 @@
 
 后端工程独立执行 `go build ./...` 与 `go vet ./...`；依赖由工程 `go.mod`／`go.sum` 锁定并保留校验，不要求全局修改 Go 环境。
 
-## 二、真实 HTTP、数据库与恢复
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、真实 HTTP、数据库与恢复</span><!-- jobs-toc:heading-end -->
 
 以下测试会创建带随机后缀的专用账户与数据，必须指向受控测试实例。HTTPS 信任显式测试 CA，禁止关闭证书验证。
 
@@ -60,7 +71,7 @@
 
 本轮转发切片的[固定构建快照](../../项目相关报告/测试/后端/普通转发固定构建快照.json)记录最终binary、各报告／日志及48个后端／测试源码摘要、实际能力和59条正式普通HTTP统计口径。主转发／慢TLS／恢复证据保留各自早一候选快照；最终仅导出失败原因可解释性窄改另有当前binary回归，不把历史报告改写成全部重跑。
 
-## 三、结果的边界
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、结果的边界</span><!-- jobs-toc:heading-end -->
 
 报告记录实际执行时的范围，不代表后续新增代码自动通过；不同报告有重叠，不能相加成产品通过项。备份恢复实测包括导入已提交响应丢失后的同操作续跑／epoch不重复分配、完整journal snapshot anchor/tail、旧编辑正文不复活和互动版本推进。同步底座与后续S2的本人read／云草稿／偏好分别依[实际coverage](../../代码/项目代码/后端/Go/接口契约/README.md#authoritative-sync)及逐轮报告；未覆盖peer资料流、完整合格端存储／目标ACK仍须补齐。跨域最小权限、全账户数据域同步、全部拒绝门禁及资格的精确恢复证明、全量安全恢复覆盖、媒体多引用生命周期与跨端完整I仍需专项证据；`after_receipt`、`e2ee`、`strong_protection`、`safe_restore`不能由测试绕过开关宣称已交付，正式导出后端限定通过也不等于客户端完整交付。
 

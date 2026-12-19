@@ -4,7 +4,31 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、使用](#use)
+  - [1.1、中文帮助菜单](#cli-help)
+  - [1.2、终端聊天](#terminal-chat)
+- [二、联系人与群管理](#governance)
+- [三、Outbox与范围](#outbox)
+- [四、schema2本人状态与云草稿](#schema2%E6%9C%AC%E4%BA%BA%E7%8A%B6%E6%80%81%E4%B8%8E%E4%BA%91%E8%8D%89%E7%A8%BF)
+- [五、搜索、收藏与群协作](#collaboration)
+- [六、刷新与系统安全凭据](#refresh)
+- [七、权威快照与增量](#authoritative-sync)
+- [八、独立正文收讫](#content-receipts)
+  - [当前物理库的合格收讫协商](#jobs-toc-heading-12)
+- [九、完整附件收讫](#object-receipts)
+- [十、正式本人数据导出](#personal-data-export)
+- [十一、本人主动改密](#own-password-change)
+- [十二、本人注销](#own-account-deletion)
+- [十三、普通端侧迁移增量](#personal-migration)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -203,7 +227,7 @@ quit／logout立即停本端，尽力删除该安全存储会话条目并撤原f
 
 部署批准项和本地文件SHA检查不等于运行时认证、远程硬盘／断电证明或OS安全库正向验收。正文收据仍要求`objectComplete:false`、`targetRangeComplete:false`、`deletionEligible:false`；原bootstrap的`after_receipt`保持false，新协商的逐store能力单独核验。普通媒体描述／完整原对象收据见[附件收讫](#object-receipts)，原67项证据不扩大为累计目标或云端删除验收。
 
-### 当前物理库的合格收讫协商
+### <span id="jobs-toc-heading-12" data-jobs-toc="v2">当前物理库的合格收讫协商</span><!-- jobs-toc:heading-end -->
 
 新增[qualified-receipts-v1契约](../../后端/Go/接口契约/合格收讫/README.md)保留旧bootstrap／sync context／storage顶层false，另取当前store的资格及服务端实时保护。`receipt_negotiation.go`核本人／设备／physical UUID／epoch／schema与正文、原件能力的分别一致性；未批准的普通库继续transport_only和cloud_history。当前build通过部署批准的精确报告后才能声明，服务端profiles列表本身不是本机通过证据。新声明除核可执行SHA与WAL／FULL，还做当前物理库的实际FULL探针；file合同增加随机私有文件的完整读回、文件和目录fsync，探针不生成消息ACK。
 

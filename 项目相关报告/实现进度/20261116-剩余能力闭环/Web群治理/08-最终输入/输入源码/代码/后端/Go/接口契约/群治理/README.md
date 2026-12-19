@@ -2,17 +2,28 @@
 
 ![JobsIM](../../../../前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、原权限快照](#jobs-toc-heading-1)
+- [二、群治理](#jobs-toc-heading-2)
+- [三、邀请与审批](#jobs-toc-heading-3)
+- [四、分页与公开资料](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、原权限快照
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、原权限快照</span><!-- jobs-toc:heading-end -->
 
 `GET /api/conversations/{id}/governance`返回`{version,membershipGeneration,roleGeneration,role,state,readOnly,policy:{version,muteAll,slowSeconds,maxMembers},mutedUntil,canRecover}`。所有版本／代际都是精确十进制字符串。默认全员禁言关闭、普通成员发言间隔0秒、容量200；管理员／群主免全员禁言和慢速，单人禁言独立检查。
 
 用户确认之前取得所见快照。新写携原`version/membershipGeneration/roleGeneration`；目标写另携原`targetMembershipGeneration/targetRoleGeneration`。服务端在同一事务锁群和actor行后逐项比较，退重入、角色ABA或群变化返回`409 GROUP_PERMISSION_CHANGED`／`GROUP_TARGET_CHANGED`，不能自动换新资格重发。
 
-## 二、群治理
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、群治理</span><!-- jobs-toc:heading-end -->
 
 `POST /api/conversations/{id}/governance`基础body为`{requestId,version,membershipGeneration,roleGeneration,action}`：
 
@@ -29,7 +40,7 @@
 
 `GET /api/conversations/{id}/governance/operations/{requestId}`只读当前actor的既成原结果，404为`GROUP_OPERATION_NOT_FOUND`，不创建。旧nonce先核原digest并回原事实，再验证任何尚未创建的新写；不得因后继角色变化重跑已成原单。首次未见只由用户明确沿原body再试。
 
-## 三、邀请与审批
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、邀请与审批</span><!-- jobs-toc:heading-end -->
 
 | 入口 | 请求与原责任 |
 | --- | --- |
@@ -44,7 +55,7 @@
 
 分享格式统一为`JobsIM-Invite-1:<标准base64的UTF-8 JSON>`，JSON仅`{deploymentId,conversationId,inviteId,token}`。token只RAM／用户明确复制；客户端只持久入群nonce和inviteId，不保存token或其无钥hash。冷启动若需要首次重试，必须重新输入同一code并核实例／群／invite一致，原nonce不变。
 
-## 四、分页与公开资料
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、分页与公开资料</span><!-- jobs-toc:heading-end -->
 
 `GET .../members`、`.../invites`、`.../join-requests`支持`limit=1..100&after=<原UUID>`，返回`{items,nextCursor}`；空游标表示结束。成员返回当前role和精确成员／角色代际。邀请列表中的token只供当前manager显式分享，不能持久化或当成已批准本地存储资格。
 

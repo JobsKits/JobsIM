@@ -2,7 +2,31 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#jobs-toc-heading-1)
+- [一、验收口径](#acceptance-rules)
+  - [1.1、状态与证据](#acceptance-status)
+  - [1.2、范围与证据有效期](#acceptance-validity)
+  - [1.3、三阶段验收与封版](#phase-gates)
+- [二、前端功能验收](#frontend-checklist)
+- [三、后端能力验收](#backend-checklist)
+- [四、平台与安全验收](#security-checklist)
+- [五、端到端链路场景验收](#scenario-checklist)
+  - [5.1、转账与账单专项验收](#money-acceptance-cases)
+  - [5.2、跨文档合同与组合专项验收](#audit-contract-cases)
+  - [5.3、数据库与需求补全专项验收](#database-audit-cases)
+  - [5.4、自托管、渠道与运行保护档专项](#current-scope-cases)
+- [六、架构与源码交付验收](#architecture-checklist)
+- [七、初始统计与维护](#checklist-maintenance)
+  - [7.1、初始状态](#initial-checklist-count)
+  - [7.2、维护与发布门禁](#checklist-update-rules)
+
+</details>
+<!-- jobs-toc:end -->
 
 <details>
 <summary>章节导航（兼容不支持 [toc] 的阅读器）</summary>
@@ -21,7 +45,7 @@
 
 ---
 
-## 🔥 <font id=前言>前言</font>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
 本台账依据 [需求总纲](../IM需求明细表.md/IM需求明细表.md)、[前端架构表](../IM前端架构表.md/IM前端架构表.md) 与 [后端架构表](../IM后端架构表.md/IM后端架构表.md) 建立，当前需求核对日期为 **2026年11月14日**。它用于逐项记录实现后的验收结果，不是已实现功能清单。覆盖 **102 项前端功能、36 项后端能力、12 项平台安全要求、58 项链路场景和 35 项架构交付要求，共 243 项**，全部初始化为“未验收”。
 

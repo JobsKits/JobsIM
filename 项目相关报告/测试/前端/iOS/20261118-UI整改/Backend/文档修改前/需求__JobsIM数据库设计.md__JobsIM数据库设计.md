@@ -2,11 +2,49 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#jobs-toc-heading-1)
+- [一、存储边界与三阶段模型](#storage-boundaries)
+- [二、作用域、公共字段与类型约定](#schema-conventions)
+  - [2.1、精确类型、默认值与枚举](#exact-types)
+  - [2.2、数据库权限与来源隔离](#database-access)
+- [三、完整服务端字段字典](#data-design)
+  - [3.1、身份、认证与资料表](#identity-tables)
+  - [3.2、会话、消息、同步和共同事件表](#conversation-message-tables)
+  - [3.3、媒体、推送和发信表](#media-notify-tables)
+  - [3.4、能力、会员、业务桥接与机器人表](#control-bridge-bot-tables)
+  - [3.5、标准聊天扩展表](#standard-module-tables)
+    - [3.5.1、位置所有者、授权、坐标与清理表](#location-tables)
+  - [3.6、高级场景扩展表](#advanced-module-tables)
+    - [3.6.1、高级转账、账单与资金生命周期合同](#money-transfer-billing)
+  - [3.7、共享核心与升级降档保护](#tier-data)
+- [四、实体关系与必须落库的约束](#relational-constraints)
+  - [4.1、核心实体关系](#core-er)
+  - [4.2、同域关系、循环创建与初始状态](#structural-constraints)
+  - [4.3、复式账本与受控入账](#ledger-posting)
+- [五、事务、幂等与并发合同](#transaction-design)
+  - [5.1、本域原子边界与锁顺序](#atomic-boundaries)
+  - [5.2、幂等键、冲突与保留](#idempotency-retention)
+  - [5.3、导出持有者预登记与写入栅栏](#export-holder-fencing)
+- [六、查询路径、索引与分区](#query-indexes)
+  - [6.1、关键查询索引](#access-paths)
+  - [6.2、分区、归档与容量](#partition-policy)
+- [七、五端本地库与协议映射](#client-database)
+- [八、数据保留、敏感字段与恢复](#data-lifecycle)
+- [九、迁移、验证与实施交付](#database-migrations)
+  - [9.1、创建顺序与兼容变更](#migration-order)
+  - [9.2、数据库专项验收与交付物](#database-test-matrix)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 🔥 <font id=前言>前言</font>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
 本文集中定义 JobsIM 的服务端模型、完整字段字典、关系约束、查询索引、端侧类型映射、生命周期和迁移门禁。本文维护唯一现行数据设计；沿用 [**PostgreSQL**](https://www.postgresql.org/) 18 系列与各端存储路线，具体依赖版本仍在架构锁定清单维护。当前没有可执行全量迁移、运行实例或真实数据库验收结果。
 

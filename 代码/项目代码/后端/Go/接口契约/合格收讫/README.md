@@ -2,17 +2,29 @@
 
 ![JobsIM](../../../../前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、兼容与资格](#jobs-toc-heading-1)
+- [二、逐store读取](#jobs-toc-heading-2)
+- [三、声明与未知原单](#jobs-toc-heading-3)
+- [四、每条消息的冻结与累计事实](#jobs-toc-heading-4)
+- [五、发布保留策略](#jobs-toc-heading-5)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、兼容与资格
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、兼容与资格</span><!-- jobs-toc:heading-end -->
 
 协议标识`qualified-receipts-v1`。原bootstrap的`features.after_receipt:false`和原`sync/device`、`sync/context`的`transport_only/qualifiedAck:false/afterReceiptEnabled:false`保持兼容；它们不承担本物理库的合格收讫协商。旧`GET/PUT /api/sync/storage`顶层`afterReceiptEnabled`也保持false，既有storage资格字段照常返回。客户端不得因为新协商响应中的true改写旧同步游标或跳过旧边界验证。
 
 合格端必须先完成自身当前build及本物理库的真实耐久验证，再声明部署者已批准的精确`profileId/buildDigest/verificationDigest/storageContract`。部署批准不是远程硬盘证明，也不能由客户端复制服务端列表冒充本端通过。`native_sqlite_full_v1`要求原正文与回执意图同FULL事务；`native_sqlite_full_file_fsync_v1`还要求原件完整字节校验、文件／目录fsync及描述／回执原意图同FULL事务。浏览器普通IndexedDB缓存不自报原生SQLite资格；尚无等价实际证据时继续transport_only和cloud_history。
 
-## 二、逐store读取
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、逐store读取</span><!-- jobs-toc:heading-end -->
 
 `GET /api/sync/receipt-context?schemaVersion=1|2`须当前认证及`X-JobsIM-Store-Generation`原物理库。该库先用原`PUT /api/sync/device`登记；未登记、换库、旧epoch或非personal不通过。所有版本／代际均十进制字符串。
 
@@ -38,13 +50,13 @@ targetRangeComplete: false
 
 `GET /api/sync/receipt-profiles?schemaVersion=2&buildDigest=<本地实测当前构建SHA256>`使用相同认证和store header，只返回部署配置中精确build匹配的`profiles:[{id,buildDigest,verificationDigest,storageContract}]`。响应`qualifiedAck:false,declarationRequired:true,localDurabilityVerificationRequired:true`。空列表表示未批准，不自动写生产策略，不从服务器列表反推本地探针成功。
 
-## 三、声明与未知原单
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、声明与未知原单</span><!-- jobs-toc:heading-end -->
 
 实际验证通过后显式`PUT /api/sync/storage`，原body仍为`{requestId,storeGeneration,revisionEpoch,profileId,buildDigest,verificationDigest}`。原nonce／六字段先耐久保存；新声明旋转资格时，不继承旧qualification对应目标或ACK。
 
 新增`POST /api/sync/storage-results`接完全相同原六字段，只读既成声明，未知404 `STORAGE_DECLARATION_NOT_FOUND`，异体409 `IDEMPOTENCY_CONFLICT`，不会创建或重新批准。批准撤回后也可查原result，但`current:false/storage.qualified:false`不能覆盖当前状态或恢复旧资格。未知保持原责任，不自动换nonce／build／verification／store。
 
-## 四、每条消息的冻结与累计事实
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、每条消息的冻结与累计事实</span><!-- jobs-toc:heading-end -->
 
 `GET /api/sync/receipt-targets/{messageId}?schemaVersion=1|2`使用相同当前store header，只给当前原人类成员代际的自有目标信息：
 
@@ -66,7 +78,7 @@ current, messageCurrent, deletionEligible:false
 
 恢复、撤权、旧family、过期proof或变更原代际均先查原结果，未知不自动补新proof／改nonce。原已成ACK只回历史metadata，不确认新内容或新物理库。global优先，不把cloud_only当本地焚毁。
 
-## 五、发布保留策略
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">五、发布保留策略</span><!-- jobs-toc:heading-end -->
 
 `PUT /api/conversations/{id}/retention`原body不变：`{requestId,expectedVersion,policy}`。`policy.mode=after_receipt`或`attachmentMode=after_object_receipt`时必须带`X-JobsIM-Store-Generation`；message私有核sync当前actor/device/store资格及实时保护，body与对象资格分别校验。缺条件409 `RETENTION_QUALIFICATION_REQUIRED`，不以Profile列表非空或全局bool替代。
 

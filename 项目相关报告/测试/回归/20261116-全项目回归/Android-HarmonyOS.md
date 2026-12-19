@@ -2,7 +2,19 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、复现、修复与结果](#jobs-toc-heading-2)
+- [二、当前业务链路及未完项](#jobs-toc-heading-3)
+- [三、实际验证与可重跑命令](#jobs-toc-heading-4)
+- [四、包与后续验收入口](#jobs-toc-heading-5)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -12,7 +24,7 @@
 
 精确执行结果、71 项源码摘要、产物摘要及旧 Dist 校验见[结果与源摘要](./Android-HarmonyOS证据/结果与源摘要.json)。未使用正式账户／消息或现有部署，未安装 SDK、未清理缓存、未覆盖旧 Dist，未执行提交或推送。ADB 枚举无设备，HDC 为 `[Empty]`；本轮没有设备安装、Hypium 执行、真实 HTTPS 或系统保存选择器结果。
 
-## 一、复现、修复与结果 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、复现、修复与结果 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 优先级 | 当前问题及影响 | 修复与验证 |
 | --- | --- | --- |
@@ -22,7 +34,7 @@
 
 相关源码：[鸿蒙文件保存](../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/ExportFiles.ets)、[鸿蒙页面](../../../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、[认证入口](../../../../测试/前端/HarmonyOS/Unit/RunAuth.mjs)、[API 测试适配](../../../../测试/前端/HarmonyOS/Unit/AuthApi.test.cjs)、[Android 十语](../../../../代码/项目代码/前端/Android/app/src/main/java/com/jobs/im/PersonalExportStrings.kt)。
 
-## 二、当前业务链路及未完项 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、当前业务链路及未完项 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 链路 | 源码已实现 | 本轮实际已验 | 待核／仍缺能力 |
 | --- | --- | --- | --- |
@@ -35,7 +47,7 @@
 
 每一行的源码、主机、原生编译与设备结果分开；不将本轮测试数量相加成产品验收数。外部渠道、厂商推送、RTC、支付、产品 SDK 与 E2EE 仍按原后续标段处理，没有把基础缺口改排到后期。
 
-## 三、实际验证与可重跑命令 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、实际验证与可重跑命令 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 验证 | 当前结果与证据 |
 | --- | --- |
@@ -65,7 +77,7 @@ node 测试/前端/HarmonyOS/Unit/RunExport.mjs
 
 鸿蒙原生验证复用现有[测试入口](../../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command)的 `find_tools`／`build_hap`，只加载函数定义、显式提供仓库与当前证据目录，分别构建 `default`／`ohosTest`；跳过 `run_tests` 中复制到 Dist 的步骤。完整构建输出和所用 ASCII 快照位置逐项保留，不更改工具链或第三方源。原生警告仍有 API 弃用与可抛异常提示，不将编译成功称为这些运行路径均已验收。
 
-## 四、包与后续验收入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">四、包与后续验收入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 当前独立产物 | SHA256 |
 | --- | --- |

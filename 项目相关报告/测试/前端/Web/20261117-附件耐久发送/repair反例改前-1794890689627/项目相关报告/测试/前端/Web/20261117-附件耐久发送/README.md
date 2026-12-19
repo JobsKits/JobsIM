@@ -2,17 +2,28 @@
 
 ![JobsIM](../../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、当前状态](#jobs-toc-heading-1)
+- [二、源码入口和行为](#jobs-toc-heading-2)
+- [三、验证入口与保留原件](#jobs-toc-heading-3)
+- [四、交付与未验证边界](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、当前状态 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、当前状态 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 当前新候选已落可编辑源码及实际输入区接线：录音明确发送／文件选择先严格IDB保存原Blob和固定manifest，再请求稳定上传；输入区有原单恢复、纯查、明确同体继续、导出与确认本机停止。**本候选尚未执行新的TypeScript、真实Chrome／IDB和生产构建**，等待磁盘超过4 GiB及串行资源窗口。初始音频候选的已验包保持独立，不代表本候选可运行成品已交付。
 
 已实际执行[最新27项附件纯规则](./纯规则-1794889862189/结果.json)及[当前8 MiB录音／续点22项纯规则](../20261117-Web基础音频/纯规则-1794889863065/结果.json)，各自生产规则与脚本输入前后SHA一致；前者包含boxed String最小floor反例。Store／浏览器fixture不在纯规则执行范围，须用新冻结输入执行，不将纯规则扩大为IDB／UI证明。浏览器脚本与外层运行器仅语法检查通过。
 
-## 二、源码入口和行为 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、源码入口和行为 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 入口 | 实现与生命周期 | 当前验证 |
 | --- | --- | --- |
@@ -26,7 +37,7 @@
 
 可移植工程／准备／运行入口见[Web README](../../../../../代码/项目代码/前端/Web/README.md)，完整当前代码地图见[Web代码地图](../../../../../代码/项目代码/前端/Web/代码地图/README.md)。稳定协议定义以[后端媒体上传测试说明](../../../../../测试/后端/接口/media_upload/README.md)及后端当前契约为准；当前用户运行服务未在本轮替换。
 
-## 三、验证入口与保留原件 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、验证入口与保留原件 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - [纯规则入口](../../../../../测试/前端/Web/attachment-rules.cjs/README.md)：Node原生类型擦除，零编译产物／浏览器／网络。
 - [真实浏览器入口](../../../../../测试/前端/Web/attachment-browser.cjs/README.md)：实际React／IDB／WebLocks／reload，显式HTTP和身份夹具，零真实API／麦克风。
@@ -34,7 +45,7 @@
 - [活动原单假messageId修前源](./修前-活动原单messageId.ts)及[SHA](./修前-活动原单messageId-SHA.json)、[错namespace修前Global](../20261117-注销本机清理/修前-global错namespace.ts)均封存；只有真实Blob被误删且global提交的AssertionError才算有效红证据。
 - [初始音频报告](../20261117-Web基础音频/README.md)保留实际MediaRecorder合成WebM和原403失败；它与本轮虚拟音频bytes／耐久新候选分开，不作相互替代。
 
-## 四、交付与未验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、交付与未验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 源码、工程／构建／运行入口已提供；**本候选对应最终可运行包待新构建**。完成后须在本报告补实际冻结SHA、产物路径／SHA及浏览器结果，不能只凭源码宣称GUI交付完成。现有运行包、CA／实例ID及历史证据保留，不覆盖或重启服务。
 

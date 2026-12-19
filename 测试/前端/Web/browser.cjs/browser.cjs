@@ -643,6 +643,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
           "admin login retries identical proof and completes sign-in in one click with a new authenticator code",
           "debug admin signs in and obtains a bound write authorization without an authenticator field",
           "workbench shortcuts, role alerts, registration chart, automatic recovery and missing readings",
+          "registered-user table, mouse, touch, keyboard, username and ID search, page changes, stale and invalid responses",
           "capability controls distinguish current and proposed values and reconcile lost responses without duplicate changes",
           "website inquiry permission, pagination, thread isolation, reply retry and mobile layout",
           "cross-day grouping and current navigation semantics",

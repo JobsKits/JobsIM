@@ -2,11 +2,20 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、执行](#jobs-toc-heading-1)
+- [二、范围](#jobs-toc-heading-2)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、执行
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、执行</span><!-- jobs-toc:heading-end -->
 
 在项目根目录运行：
 
@@ -18,7 +27,7 @@ node 测试/前端/Web/account-deletion.cjs/account-deletion.cjs
 
 入口从自身位置定位工程，使用已有Node／Vite／Chrome，不安装依赖。随机回环Vite使用`configFile:false`，不加载开发代理；全部实际`/api`网络阻断。已有报告目录拒绝覆盖；默认输出到中央执行记录的时间／PID唯一目录。启动前有4GiB磁盘门禁，外层运行器每秒检查余量并限制本次子进程组为180秒。
 
-## 二、范围
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、范围</span><!-- jobs-toc:heading-end -->
 
 23组实际Chrome检查覆盖：严格IDB责任先于HTTP、两类未知、404零写与原family明确同体重试、后继family、无普通会话续尾／受限查询、query与cancel用途和有效期、恢复码消费、原取消nonce先落盘、取消两类丢响应、服务器当前版本恢复、换身份／坏DTO／超大响应、未知额外字段拒落秘、旧版本拒回滚、能力撤回、普通API与冷context门禁、prepared后依赖403保unknown、十语、真实管理员表单确认／OTP／清空、完整空态与窄屏。
 

@@ -2,9 +2,20 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
 
-## 一、入口与模式 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+- [一、入口与模式](#jobs-toc-heading-1)
+- [二、测试来源](#jobs-toc-heading-2)
+- [三、当前证据](#jobs-toc-heading-3)
+- [四、本地 HTTPS 与截图](#jobs-toc-heading-4)
+
+</details>
+<!-- jobs-toc:end -->
+
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、入口与模式 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 从仓库根运行：
 
@@ -18,7 +29,7 @@
 
 Gradle connected 测试可能安装后清理本测试包；执行只使用独立测试实例，不在个人正式账户上测试。日志与截图生成在本目录 `报告/`，失败保留非零退出码；APK另导出到工程 `Dist/`。报告不包含账号密码、令牌或消息秘密。
 
-## 二、测试来源 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、测试来源 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - [Unit/IsolationTest.kt](./Unit/IsolationTest.kt)：不同可信连接档案隔离、演示禁止正式发送、拒绝不安全／带秘密URL、十语词条完整，以及恢复代际变化不重发旧Outbox，以及证书输入在整文件分配前受大小限制。
 - [Instrumentation/DatabaseIsolationTest.kt](./Instrumentation/DatabaseIsolationTest.kt)：在实际 Android RDB环境验证 Room 正式与演示分库、pending保持，并检查 SQLite synchronous=FULL。它不等于断电、清云或灾备资格验证。
@@ -46,13 +57,13 @@ Gradle通过 `sourceSets.*.kotlin.directories` 引用以上唯一外置源，不
 - [NativeSessionLifecycleTest.kt](./Instrumentation/NativeSessionLifecycleTest.kt)：真实 Keystore／AtomicFile及Room关闭重开，12协程单航班、保存失败与unknown不重用旧RT、已存安全回执续交接、旧设备Outbox及晚入队冻结、原认证链不可回填、旧401不能借新family；网络部分明确为受控传输夹具。
 - [NativeSessionHttpsTest.kt](./Instrumentation/NativeSessionHttpsTest.kt)：独立新CA真实401期限夹具刷新、真实提交后丢响应与本人重新验证、R0已成／R1未POST／R2完整闭包退休、原生明暗按钮与安全库冷恢复。只能通过[原生刷新定向入口](./native_refresh.py/README.md)或等效受控host协调器运行；普通live参数不会自动启用它。
 
-## 三、当前证据 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、当前证据 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 访问／刷新家族及新CA定向结果见 [访问刷新限定报告](../../../项目相关报告/测试/前端/Android/20261115-访问刷新/README.md)；本轮同包6 JVM＋10仪器通过，原始失败与中间轮保留，不与旧轮相加。引用式转发与当前受影响回归见 [引用转发限定证据](../../../项目相关报告/测试/前端/Android/20261115-引用转发/README.md)。此前搜索协作和角色资格的定向证据见 [搜索协作限定证据](../../../项目相关报告/测试/前端/Android/20261115-搜索协作/README.md)。原生功能的 6 JVM／8 仪器基线与限定截图保存在 [20261115 基础闭环](../../../项目相关报告/测试/前端/Android/20261115-基础闭环/README.md)；此前发送准入围栏源码／APK 的实际结果见 [发送准入限定证据](../../../项目相关报告/测试/前端/Android/20261115-发送准入围栏/README.md)。旧报告保持当时范围，不把跳过的 live 测试计作通过。未真机验收，尚未证明全部页面、十语／主题／字体组合、断电／灾备或完整 I 业务通过。
 
 [被测工程](../../../代码/前端/Android/README.md) · [本端代码地图](../../../代码/前端/Android/代码地图/README.md)。
 
-## 四、本地 HTTPS 与截图 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、本地 HTTPS 与截图 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 Android 模拟器中的 127.0.0.1 属于设备本身。若隔离服务只监听宿主回环地址，须对已确认的专用目标显式设置 `adb -s <serial> reverse tcp:8443 tcp:8443`，再使用证书 SAN 覆盖的地址；测试不改系统信任或全局代理。该路径不证明手机局域网／公网可达。
 

@@ -4,27 +4,13 @@ require 'openssl'
 require 'uri'
 
 receipt = ENV['JOBS_IM_FRONTEND_BUILD_RECEIPT'].to_s
-if receipt.empty?
-  repo = File.realpath(File.expand_path('../../../..', ENV.fetch('SRCROOT')))
-  ref = File.join(repo, '.jobsim-local', 'instance.ref')
-  id = OpenSSL::Digest::SHA256.hexdigest(repo)[0, 16]
-  if File.file?(ref) && !File.symlink?(ref) && File.stat(ref).uid == Process.uid
-    parts = File.readlines(ref, chomp: true)
-    id = parts[1] if parts[0] == 'JobsIM-instance-ref-v1' && parts[1]&.match?(/\A[0-9a-f]{16}\z/) && parts[3] == Process.uid.to_s
-  end
-  state = ENV['JOBS_IM_DEPLOY_STATE'].to_s
-  if state.empty?
-    state = File.join(Dir.home, 'Library', 'Application Support', 'JobsIM', 'Instances', id)
-  end
-  receipt = File.join(state, 'frontend-build.json')
-end
-
+state = ENV['JOBS_IM_DEPLOY_STATE'].to_s
 output = File.join(ENV.fetch('TARGET_BUILD_DIR'), ENV.fetch('UNLOCALIZED_RESOURCES_FOLDER_PATH'))
 
 address = File.join(output, '部署地址.json')
 certificate = File.join(output, '信任证书.crt')
 if ENV['JOBS_IM_ALLOW_UNCONFIGURED_BUILD'] == '1' && ENV['PLATFORM_NAME'] == 'iphonesimulator' &&
-   ENV['JOBS_IM_FRONTEND_BUILD_RECEIPT'].to_s.empty?
+   receipt.empty? && state.empty?
   FileUtils.rm_f([address, certificate])
   exit
 end
@@ -37,10 +23,33 @@ def read_public_file(path, limit)
 end
 
 begin
+  if receipt.empty? && state.empty?
+    repo = File.realpath(File.expand_path('../../../..', ENV.fetch('SRCROOT')))
+    ref = File.join(repo, '.jobsim-local', 'instance.ref')
+    key = OpenSSL::Digest::SHA256.hexdigest(repo)[0, 16]
+    if File.exist?(ref) || File.symlink?(ref)
+      parts = read_public_file(ref, 256).lines(chomp: true)
+      abort 'error: 无效的 JobsIM 实例引用' unless
+        File.stat(ref).uid == Process.uid && parts.length == 4 && parts[0] == 'JobsIM-instance-ref-v1' &&
+        parts[1].match?(/\A[0-9a-f]{16}\z/) && parts[3] == Process.uid.to_s
+      key = parts[1]
+      expected_deployment = parts[2]
+    end
+    # 按目录判定冲突，不能因为一侧缺少收据就选中另一侧。
+    support = File.join(Dir.home, 'Library', 'Application Support')
+    roots = [File.join(support, 'JobsSoftwareProjects', 'IMServer'), File.join(support, 'JobsIM')]
+    candidates = roots.map { |root| File.join(root, 'Instances', key) }
+    present = candidates.select { |path| File.exist?(path) || File.symlink?(path) }
+    abort 'error: 新旧目录都有同 ID 的 JobsIM 实例，请指定 JOBS_IM_FRONTEND_BUILD_RECEIPT' if present.length > 1
+    state = present.first || candidates.first
+    abort 'error: JobsIM 实例目录不能是符号链接' if File.symlink?(state)
+  end
+  receipt = File.join(state, 'frontend-build.json') if receipt.empty?
   descriptor = JSON.parse(read_public_file(receipt, 4096))
   mode = descriptor.fetch('mode')
   origin = descriptor.fetch('url')
   id = descriptor.fetch('deploymentId')
+  abort 'error: JobsIM 项目引用与部署身份不匹配' if expected_deployment && !expected_deployment.casecmp?(id)
   url = URI.parse(origin)
   unless %w[debug online].include?(mode) && url.is_a?(URI::HTTPS) && url.host && !url.userinfo &&
          url.path.empty? && !url.query && !url.fragment && origin.match?(/:\d+\z/) &&

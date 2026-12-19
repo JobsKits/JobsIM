@@ -4,11 +4,28 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [当前实现](#jobs-toc-heading-1)
+- [好友验证九宫格](#jobs-toc-heading-2)
+- [构建与运行](#jobs-toc-heading-3)
+- [信任与数据边界](#jobs-toc-heading-4)
+- [权威同步schema1](#jobs-toc-heading-5)
+  - [schema2本人状态](#jobs-toc-heading-6)
+- [认证刷新与未知结果](#jobs-toc-heading-7)
+- [正式本人导出](#jobs-toc-heading-8)
+- [尚未验收与剩余I边界](#jobs-toc-heading-9)
+- [群治理与邀请](#jobs-toc-heading-10)
+
+</details>
+<!-- jobs-toc:end -->
 
 **JobsMobileDB 隔离验证**　[应用依赖](./entry/oh-package.json5)通过 `jobs_mobile_db` 引入[本地库](./JobsByHarmonyPackages/JobsMobileDB/README.md)。[隔离用例](../../../../测试/前端/HarmonyOS/OhosTest/ets/test/JobsMobileDB.test.ets)以随机缓存目录存放模拟数据，验证离线写入、重开、重复确认和账号隔离，结束后清理本次目录。真实聊天数据仍由原有存储管理。[测试脚本](../../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command)的 `build` 与 `test-build` 均编译通过，未签名，设备执行待验。
 
-## 当前实现
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">当前实现</span><!-- jobs-toc:heading-end -->
 
 ArkTS／ArkUI Stage＋系统RDB原生客户端，保持暖白、墨黑和松绿；设置包含十语、白天／黑夜／跟随系统与持久字号。群治理的成员列表标题与缺资料占位均使用十语资源。当前应用与63方法测试HAP已真实编译，认证、同步、导出、改密、注销、群治理、迁移和收讫主机检查分别执行；源码、结果与构建摘要见[当前回归证据](../../../../项目相关报告/测试/回归/20261118-全项目回归/Web鸿蒙/summary.json)。HDC无已连接目标，测试HAP未签名；设备Hypium与真实鸿蒙HTTPS仍未验证，不等于完整I验收。
 
@@ -25,13 +42,13 @@ ArkTS／ArkUI Stage＋系统RDB原生客户端，保持暖白、墨黑和松绿�
 - 附件：每次打开前重新通过当前会话鉴权下载，私有缓存文件使用本地生成名称。显式调用系统外部预览，格式不支持时显示失败，不声称应用内安全播放器或已交出内容可回收。
 - 本地通知：用户主动授权／开启，只发JobsIM与十语通用“新消息”，无发送人或正文。仅依赖前台同步时发现的新消息；退后台停止轮询，不冒充远程厂商推送。
 
-## 好友验证九宫格
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">好友验证九宫格</span><!-- jobs-toc:heading-end -->
 
 从「联系人 → 添加好友」选择搜索结果，进入验证编辑页。验证文案最多 500 字，附件最多九项。系统相机和相册支持加入照片、动图与视频。长按触发反馈并进入拖动，可以排序或拖至垃圾桶删除。收到带验证文案或附件的申请时，点申请进入确认页；点按或长按媒体可打开全屏浏览，视频默认静音。编辑草稿保留在当前页面，已提交到本地操作队列的相同申请沿用原请求 ID 和存储顺序。确认页中的图片临时存入私有缓存，视频按当前浏览页鉴权下载，离开确认页或切换身份后清理。 [九宫格 HAR](./JobsByHarmonyPackages/jobs_media_grid/Index.ets)
 
 本轮复用正式构建入口生成未签名 HAP。当前 HDC 无在线目标，真机震动、系统选取器和认证好友请求的端到端操作待验。
 
-## 构建与运行
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">构建与运行</span><!-- jobs-toc:heading-end -->
 
 部署就绪后在现有构建入口通过 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 传入本轮公开 `frontend-build.json`，在独立临时工作区写入 HAP 资源。同网调试收据可附 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE` 指向的公开 CA，App 保留手动指纹核对和确认。正式上线收据只带 HTTPS 地址和部署身份。无有效收据时，部署构建在编译前停止。独立开发与隔离测试可显式使用 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1`。
 
@@ -55,13 +72,13 @@ JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" \
 
 [测试入口与最新证据](../../../../测试/前端/HarmonyOS/README.md)区分实际主机规则、HAP构建和未执行的设备用例。没有目标设备结果时，不宣称ArkUI、RDB、AssetStore或通知已实机通过。
 
-## 信任与数据边界
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">信任与数据边界</span><!-- jobs-toc:heading-end -->
 
 输入的待核服务地址与当前可信地址分离，编辑表单不会携带旧bearer请求新地址。新连接先核对可信部署终端给出的deploymentId及CA指纹；只在当前实例RCP会话使用系统信任或核对后的私有CA，仍校验主机名／有效期，显式禁止自动重定向，不安装全局根证书。冷启动重新核对已存CA字节与指纹后才读取令牌。
 
 `JobsIM-live.db` 中的正式消息、草稿和游标按可信连接档案、实例、账户、来源、设备和 epoch 隔离。成功refresh保留原family、设备和空间；重新本人验证取得新设备时，先在RDB事务冻结旧设备待发，再发布新身份，不自动搬运或提交旧队列。待发持久原clientMsgId和创建时epoch／准入快照，恢复变化冻结原队列，不换ID自动重发。目录资格消失或同步未知时关闭云正文入口，合法普通本地副本隔离保留；只有明确global分类永久清理所有已核同来源持有者。未知不等于cloud_only或全局删除。账号级头像／举报／关系操作另按同可信档案、本人账户和epoch持久，重新认证后可核对原操作，不复用旧会话秘密。
 
-## 权威同步schema1
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">权威同步schema1</span><!-- jobs-toc:heading-end -->
 
 默认仍为`personal`来源。每个正式RDB另持久独立UUID作为物理storeGeneration，不复用认证设备或旧namespace；注册原requestId在HTTP前写入。当前可信实例必须同时明确`authoritative_sync`和`sync_jetstream`，已有责任后能力消失不会退回旧history轮询。
 
@@ -78,7 +95,7 @@ JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" \
 
 [S1独立证据](../../../../项目相关报告/测试/前端/HarmonyOS/20261116-权威同步/README.md)保留原24／41、32方法HAP及失败；后续第25项确认owner引用revision独立于Message.version。该兼容修复现已纳入下述S2新HAP，旧包不追认。主机Store用实际SQLite适配器，不是Harmony RDB NAPI；设备及真实鸿蒙HTTPS未验，qualifiedACK与after_receipt仍未实现。
 
-### schema2本人状态
+### <span id="jobs-toc-heading-6" data-jobs-toc="v2">schema2本人状态</span><!-- jobs-toc:heading-end -->
 
 普通同步实时检查`sync_self_state`后自动安全选择schema2；S1控制记录、引用、事件和页暂存按旧stream在同RDB事务归档，新流先全快照，原认证namespace／设备与每库物理UUID／Outbox／终态／清理意图不迁移或重发。已有S2不能因能力消失降级。协议schema2与RDB的SecurityLevel.S2不是同一个概念。
 
@@ -96,7 +113,7 @@ JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" \
 
 RDB设置synchronous=FULL只是配置，设备断电和完整收讫／清云资格仍待验证。原生AssetStore使用DEVICE_UNLOCKED与SYNC_TYPE.NEVER，不设置卸载后保留；完整凭据对紧凑编码并限制UTF-8小于1024字节，单次OVERWRITE替换同一alias，失败不拆分成两个秘密条目、不先删旧值。只有明确未命中返回空，服务错误不静默覆盖。令牌不进RDB、普通偏好或日志；单次调用不等于已证明设备断电原子性或AssetStore与RDB跨库事务。
 
-## 认证刷新与未知结果
+## <span id="jobs-toc-heading-7" data-jobs-toc="v2">认证刷新与未知结果</span><!-- jobs-toc:heading-end -->
 
 设置现提供“修改本人密码”及本机原请求列表，未登录时仍可进入设置重输原密码对核对旧单。`PasswordChange／PasswordStore／PasswordText`持久原nonce及非秘密实例／本人／设备／family／epoch，只在RAM组装密码对／OTP，不保存密码摘要；首次确认后纯查再创建，未知只查，明确同单重试不借新family凭据。原RDB事务同时更新责任与family暂停marker，冷启动和业务／refresh均拒绝旧未知家族，changed旧家族也保持阻断。成功仅清匹配原family，重新输入新密码登录；不会清后来登录的凭据或自动发送旧Outbox。十语22键、三主题、20项逐页本机列表与空态／重载均已接线，页面离开／后台清敏感输入。[实现与限定验证](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS改密.md)与旧认证／导出结果分列。
 
@@ -106,7 +123,7 @@ refresh超时、响应丢失或安全库写失败后，持久非秘密family／�
 
 旧单AT安全条目不视作RT；原空间保留并冻结，新凭据按personal来源新空间落地。安全库已写、RDB交接未完成时，冷启动只能从匹配原requestId／family／代际的完整凭据恢复交接，不再消费旧RT。设备上的锁屏、进程崩溃／断电和AssetStore服务故障仍待签名设备测试。
 
-## 正式本人导出 <span id="harmony-personal-export"></span>
+## <span id="jobs-toc-heading-8" data-jobs-toc="v2">正式本人导出 <span id="harmony-personal-export"></span></span><!-- jobs-toc:heading-end -->
 
 设置内已接原生导出页／本设备任务记录、十语三主题及完整Logo空态／重载。`ExportProtocol／ExportService／ExportStore`以当前namespace／family和已有RDB物理UUID持久原create／cancel完整body、hash与nonce，先纯查原单，明确fresh404后由用户显式同体重试；cap撤回仍能核对和取消，不新建或下载。原正式消息Outbox及聊天正文不复制到本模块，票／ATRT／制品key不进RDB。
 
@@ -114,7 +131,7 @@ refresh超时、响应丢失或安全库写失败后，持久非秘密family／�
 
 [原正式导出报告](../../../../项目相关报告/测试/前端/HarmonyOS/20261116-正式本人导出/README.md)保留原15主机与4GiB门禁记录。当前[全项目回归](../../../../项目相关报告/测试/回归/20261116-全项目回归/Android-HarmonyOS.md)实际18／18主机反例通过，应用ceb9df45／42方法测试9c5eec59 HAP均编译通过，原生编译首次失败日志保留；旧37方法Dist未覆盖。真实RDB／文件NAPI／系统选择器、鸿蒙HTTPS、安装及Hypium执行仍未验。
 
-## 尚未验收与剩余I边界
+## <span id="jobs-toc-heading-9" data-jobs-toc="v2">尚未验收与剩余I边界</span><!-- jobs-toc:heading-end -->
 
 本轮没有签名、模拟器／真机执行或真实鸿蒙后端联调。[访问刷新限定证据](../../../../项目相关报告/测试/前端/HarmonyOS/20261115-访问刷新/README.md)区分41项实际纯主机测试、应用／测试HAP构建和未执行的设备用例，保留各旧切片原计数与原件。仍需设备核对生命周期、CA拒绝路径、所有语言／字号／三主题、通知、媒体打开／播放、AssetStore、RDB耐久和原结果丢响应／恢复竞态。完整本人数据导出／受控导入迁移、资格ACK与清云、全部I容量及无障碍等仍未完成，不能把更多源码和HAP算成全I或243项验收。
 
@@ -137,7 +154,7 @@ refresh超时、响应丢失或安全库写失败后，持久非秘密family／�
 本人注销设置入口已接当前服务端优先的真实申请／原单查询、5分钟用途证明与冷静期取消；原nonce／身份与取消nonce只存非秘密RDB，秘密／proof仅内存，离页／后台失效上下文；认证冷启动先查暂停marker。completed后只清本人RDB空间与已登记的私有文件，导出暂存按namespace隔离。注销12项、改密16项、认证45项host通过；应用及50方法test HAP已编译，unsigned／Hypium未执行。见[注销报告](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS注销.md)。
 
 
-## 群治理与邀请
+## <span id="jobs-toc-heading-10" data-jobs-toc="v2">群治理与邀请</span><!-- jobs-toc:heading-end -->
 
 群成员页→“群治理与邀请”，设置→“通过分享码入群”。`GroupTools／GroupStore／GroupText`与Index原生页接群禁言、普通成员发言间隔、人数上限、管理员角色、个人禁言、群主转让／解散、独立治理恢复、邀请码创建／撤销／复制、审批和三类50项UUID分页。群主／管理员不受普通成员全员禁言与发言间隔限制；恢复只在服务端`canRecover=true`显示并使用RAM OTP／step-up。危险操作确认时冻结所见版本及actor、target原MG／RG，冲突由用户重新加载后新建，重试不默默重基。
 

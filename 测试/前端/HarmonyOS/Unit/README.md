@@ -2,7 +2,17 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、运行与依赖](#jobs-toc-heading-2)
+- [二、验证边界](#jobs-toc-heading-3)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
@@ -10,7 +20,7 @@
 
 这些入口转译当前 Jobs 自有 ArkTS，使用现有 [**Node.js**](https://nodejs.org/) 与镜像 SDK 中的 [**TypeScript**](https://www.typescriptlang.org/) 执行主机反例；不下载工具，不连接正式服务，不代表鸿蒙设备、Hypium、RDB NAPI、AssetStore 或系统文件提供方通过。
 
-## 一、运行与依赖 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行与依赖 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 从仓库根运行：
 
@@ -34,7 +44,7 @@ node 测试/前端/HarmonyOS/Unit/RunGroup.mjs/RunGroup.mjs
 
 测试或类型失败保留非零退出码；每轮使用独立目录，不覆盖旧证据。生成的主机中间文件与原生 HAP 分开记录，不能据主机结果宣称设备可编译或可运行。
 
-## 二、验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 [当前全项目回归](../../../../项目相关报告/测试/回归/20261116-全项目回归/Android-HarmonyOS.md)分别保留认证 36 过／5 失败及修后 41 过、同步 35 过、导出 18 过；原生应用／42 方法测试 HAP 编译另验。没有 HDC 目标时不会安装或执行设备用例。
 

@@ -2,9 +2,21 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
 
-## 一、入口与模式 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+- [一、入口与模式](#jobs-toc-heading-1)
+- [二、测试来源](#jobs-toc-heading-2)
+- [三、当前证据](#jobs-toc-heading-3)
+- [四、本地 HTTPS 与截图](#jobs-toc-heading-4)
+- [群治理当前候选](#jobs-toc-heading-5)
+
+</details>
+<!-- jobs-toc:end -->
+
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、入口与模式 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 [当前全项目回归](../../../项目相关报告/测试/回归/20261116-全项目回归/Android-HarmonyOS.md)在原生导出十语文案调整后，离线执行16 JVM（0失败／错误／跳过）及应用／测试APK构建。新应用3e72d039、测试76826edf及XML只归档到本轮回归目录，旧e295／5774与原报告保持各自范围；没有ADB目标，本轮没有仪器、系统保存或真实HTTPS执行。
 
@@ -20,7 +32,7 @@
 
 Gradle connected 测试可能安装后清理本测试包；执行只使用独立测试实例，不在个人正式账户上测试。日志与截图生成在工程根 `项目相关报告/测试/前端/Android/`，失败保留非零退出码；APK另导出到工程 `Dist/`。报告不包含账号密码、令牌或消息秘密。
 
-## 二、测试来源 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、测试来源 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - [OwnPasswordRulesTest](./Unit/OwnPasswordRulesTest.kt)：4项JVM覆盖NFC／码点／边界、拒绝复用、未知／changed家族门禁、秘密诊断脱敏及十语键；[OwnPasswordLifecycleTest](./Instrumentation/OwnPasswordLifecycleTest.kt)另有4项真实Room适配源码，覆盖重建、原责任无秘密、只读查单、错误证明、原家族／新家族隔离与迟到回包。仪器方法本轮仅编译，不写成设备已执行；[独立报告](../../../项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS改密.md)保留实际命令与当前包。
 
@@ -53,7 +65,7 @@ Gradle通过 `sourceSets.*.kotlin.directories` 引用以上唯一外置源，不
 
 - [Migration8To9Test.kt](./Instrumentation/Migration8To9Test.kt)：使用 [V8原件](./InstrumentationAssets/JobsIM-schema8.json)及[三方来源](./InstrumentationAssets/Schema8来源.json)，只在独立UUID库按原createSql／索引／setupQueries建V8；真实BundledSQLite走既有8→9。四表原列及所有TEXT逐字节比较，原历史／草稿／pending forward原体／frozen／原操作／native_scope保留；received forward按既定策略遮蔽；新sync表空、无原资格继承，显式新登记仍未ready。schema8只在testAPK，不进入产品资源。
 
-## 三、当前证据 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、当前证据 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 正式本人导出新增[5个JVM文件／ZIP反例](./Unit/PersonalExportFileTest.kt)已过；当前全部16 JVM／0失败／0跳过（6旧Isolation＋5旧SyncWire＋5新导出），主包1588c450与test76826edf构建通过。[5个Room／模型原生注入方法](./Instrumentation/PersonalExportLifecycleTest.kt)仅编译，未安装／执行，独立输入及首轮编译FAIL见[本轮报告](../../../项目相关报告/测试/前端/Android/20261116-正式本人导出/README.md)。不借旧5774的11／23／3追认；源码含CreateDocument入口，实际选择／取消、URI保存、文件／目录fsync及HTTPS均须另约原生窗口，本轮不启动AVD或自动连服务。
 
@@ -67,7 +79,7 @@ StorageLifecycleTest 当前源码已改为 history 同 clientID 不自动清 Out
 
 [被测工程](../../../代码/项目代码/前端/Android/README.md) · [本端代码地图](../../../代码/项目代码/前端/Android/代码地图/README.md)。
 
-## 四、本地 HTTPS 与截图 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、本地 HTTPS 与截图 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 Android 模拟器中的 127.0.0.1 属于设备本身。若隔离服务只监听宿主回环地址，须对已确认的专用目标显式设置 `adb -s <serial> reverse tcp:8443 tcp:8443`，再使用证书 SAN 覆盖的地址；测试不改系统信任或全局代理。该路径不证明手机局域网／公网可达。
 
@@ -81,7 +93,7 @@ Android 模拟器中的 127.0.0.1 属于设备本身。若隔离服务只监听�
 当前新增`Unit/OwnDeletionRulesTest.kt`4项和改密第5项规则反例，全部JVM合计25项通过。`Instrumentation/OwnDeletionLifecycleTest.kt`新增5项实际Room／缓存清理反例，改密instrumentation增至6项并改正`JobsIM-test-`专用DB名；11个新增方法均在test APK DEX核到，尚未设备执行。原始日志和包见[两端注销报告](../../../项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS注销.md)。
 
 
-## 群治理当前候选
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">群治理当前候选</span><!-- jobs-toc:heading-end -->
 
 [GroupRulesTest](./Unit/GroupRulesTest.kt)新增3项JVM（精确正整数／邀请诊断脱敏／十语完整），当前全量28项通过、无失败／错误／跳过。[GroupLifecycleTest](./Instrumentation/GroupLifecycleTest.kt)7项真实Room适配源码覆盖转让确认后不重基、未知邀请纯查／token不落盘、冷启动同码同nonce、迟到身份、角色撤回清RAM；这7项仅编译，未运行设备。应用／test APK和原始日志、源码映射归档到[群控限定报告](../../../项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS群控.md)；旧Dist不改，不能由编译推断UI、RDB生命周期或真实HTTPS通过。
 

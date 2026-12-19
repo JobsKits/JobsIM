@@ -2,11 +2,99 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#jobs-toc-heading-1)
+- [一、产品定位、实施范围与标段目标](#chapter-1)
+  - [1.1、免费公开与完整源码](#source-control)
+  - [1.2、基础自托管、扩展集成与高级专项](#edition-profiles)
+  - [1.3、实施顺序与阶段验收](#phase-goals)
+  - [1.4、工程标段与交付边界](#construction-lots)
+  - [1.5、中心化与去中心化：先看图，再看责任](#communication-classification)
+  - [1.6、高级专项中心化多 BaseURL 与地址组更新](#advanced-endpoint-group)
+  - [1.7、竞品优势吸收与本项目行为](#competitive-requirements)
+  - [1.8、外部依赖、资源与标段准入](#dependency-lots)
+- [二、关键产品规则与开放能力](#chapter-2)
+  - [2.1、后台开关决定能力与前端入口](#feature-control)
+  - [2.2、管理员封禁、账户墓碑与恢复](#account-lifecycle)
+  - [2.3、自建邮件 OTP 与密码保护](#otp-email)
+  - [2.4、确认后同步通讯录好友](#contact-consent)
+  - [2.5、开放机器人与默认功能](#bot-platform)
+  - [2.6、批量、定时与计划任务](#scheduled-tasks)
+  - [2.7、嵌入其他产品与独立业务中间件](#external-integration)
+  - [2.8、会员最高等级与继承勾选](#membership-policy)
+  - [2.9、五端范围、原生优先与字体](#client-matrix)
+  - [2.10、三档字体与无障碍](#font-presets)
+  - [2.11、非后端人员的一键部署、运行与反部署](#guided-installation)
+    - [2.11.1、参考来源与适配边界](#deployment-reference-scope)
+    - [2.11.2、系统入口、模式与最少输入](#deployment-entry-modes)
+    - [2.11.3、按机器体检、依赖版本与环境归属](#deployment-environment-health)
+    - [2.11.4、临时运行退出与同项目再次启动](#deployment-session-lifecycle)
+    - [2.11.5、业务就绪、访问地址与扫码入口](#deployment-readiness-addresses)
+    - [2.11.6、成对反部署、备份清理与受控恢复](#deployment-backup-undeployment)
+    - [2.11.7、部署专项验收与证据](#deployment-acceptance-details)
+  - [2.12、高级专项转账与配套账单](#transfer-billing)
+  - [2.13、位置分享与附近发现](#location-product-contract)
+  - [2.14、登录会话、刷新与凭据重用](#session-refresh-contract)
+  - [2.15、本人数据导出与制品清理](#data-export-contract)
+  - [2.16、普通支付与数字货币钱包收付款](#payments-wallet-scope)
+  - [2.17、本地账号、恢复材料与注册闭环](#local-account-contract)
+  - [2.18、好友、陌生请求与拉黑的关系规则](#contact-relationship-contract)
+  - [2.19、群成员、群主与历史访问生命周期](#group-lifecycle-contract)
+  - [2.20、自托管实例的首次连接与证书信任](#instance-connection-contract)
+- [三、前端全量需求与后端对应](#chapter-3)
+  - [3.1、账号、登录和设备（FE-001～010）](#account-login-devices)
+  - [3.2、资料、好友和消息请求（FE-011～018）](#profile-contacts)
+  - [3.3、会话与导航（FE-019～025）](#conversations-search)
+  - [3.4、消息、媒体与一致性（FE-026～040）](#messages-media)
+  - [3.5、群、频道和社区（FE-041～048）](#groups-channels)
+  - [3.6、音视频、会议与位置（FE-049～057）](#calls-location)
+  - [3.7、隐私、数据、安全和用户权利（FE-058～067）](#privacy-user-rights)
+  - [3.8、iOS、Web、桌面与体验工程（FE-068～077）](#platform-experience)
+  - [3.9、运营、审核、开放集成（FE-078～084）](#admin-integration)
+  - [3.10、AI、付费、钱包与跨网络通信（FE-085～095）](#optional-business)
+  - [3.11、CLI、开放自动化与阶段管理（FE-096～102）](#jobs-toc-heading-50)
+- [四、跨端数据合同与关键状态机](#chapter-4)
+  - [4.1、服务端优先与本地演示回退](#data-source-contract)
+  - [4.2、消息状态机](#jobs-toc-heading-53)
+  - [4.3、同步、数据对象和冲突规则](#cross-device-sync)
+  - [4.4、权限模型与失效策略](#jobs-toc-heading-55)
+  - [4.5、收讫后可配置删除与生命周期回调](#receipt-deletion)
+  - [4.6、核心数据正确性与精确值](#data-correctness-contract)
+- [五、后端全量能力需求](#chapter-5)
+  - [5.1、后端基础能力目录](#jobs-toc-heading-59)
+  - [5.2、后端扩展能力目录](#jobs-toc-heading-60)
+  - [5.3、新增平台与管理能力（BE-031～036）](#jobs-toc-heading-61)
+- [六、安全、平台与发布合同](#chapter-6)
+  - [6.1、官方平台规则与适用边界](#jobs-toc-heading-63)
+  - [6.2、安全模式与恢复边界](#jobs-toc-heading-64)
+  - [6.3、平台安全共同验收](#jobs-toc-heading-65)
+  - [6.4、安全实施基线](#jobs-toc-heading-66)
+  - [6.5、媒体加密与通话网络隐私](#jobs-toc-heading-67)
+  - [6.6、独立加密模块与可切换协议](#crypto-providers)
+  - [6.7、私密阅读、一次查看与公开已读](#private-open-contract)
+- [七、配置参数与特殊场景组合](#chapter-7)
+  - [7.1、参数定义与默认值](#jobs-toc-heading-71)
+  - [7.2、安全模式与功能互斥](#jobs-toc-heading-72)
+  - [7.3、高级 Web3 与资金边界](#jobs-toc-heading-73)
+  - [7.4、权威时间与预先锁定的验收标准](#time-slo-requirements)
+  - [7.5、重要聊天数据的备灾与恢复](#disaster-recovery-requirements)
+- [八、关键端到端验收场景](#chapter-8)
+- [九、源码交付、验收证据与持续完善](#chapter-9)
+  - [9.1、全量验收台账](#acceptance-trace)
+  - [9.2、实现前锁定与独立文档职责](#jobs-toc-heading-79)
+  - [9.3、原创、简洁体验与长期需求](#experience-boundary)
+  - [9.4、关键合同与专项验证入口](#critical-contract-trace)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 🔥 <font id=前言>前言</font>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
 **产品功能导航｜先看全貌，再点功能**
 
@@ -742,7 +830,7 @@ Web网页须同时适配桌面浏览器和手机H5：同一套前端与API，覆
 | FE-094 | Token-gated 社区、可验证成员资格、链上凭证与可撤销证明 | BE-011、BE-012、BE-018、BE-029 | 检查资格不是读取钱包全部资产；资格失效后撤权；可保留不依赖代币的替代认证 |
 | FE-095 | 跨协议/联邦互通、外部桥接身份、会话能力协商与安全提示 | BE-018、BE-023、BE-030 | 身份、权限、加密和删除语义不能完整保持时提示并限制，不静默跨信任边界 |
 
-### 3.11、CLI、开放自动化与阶段管理（FE-096～102） <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-50" data-jobs-toc="v2">3.11、CLI、开放自动化与阶段管理（FE-096～102） <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 需求编号 | 功能与前端合同 | 对应后端 | 关键验收 |
 | --- | --- | --- | --- |
@@ -771,7 +859,7 @@ Web网页须同时适配桌面浏览器和手机H5：同一套前端与API，覆
 - 附件/头像等先展示已打包的本地品牌资源或合法的既有资源；远程失败保留兜底。产品素材优先来源为 [**iconfont**](https://www.iconfont.cn/)，无合适素材时使用可追溯官方/开放许可来源，下载到项目资源目录并记出处。
 - 部署说明须包含 API 回退、空态、图片兜底、离线预览、演示隔离与服务恢复方法。
 
-### 4.2、消息状态机 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-53" data-jobs-toc="v2">4.2、消息状态机 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 ```mermaid
 stateDiagram-v2
@@ -817,7 +905,7 @@ stateDiagram-v2
 
 普通消息采用 **至少一次传输 + 服务端/客户端幂等处理** 达到用户可见不重复。不能把 WebSocket 或队列本身写成“恰好一次业务提交”的保证。[**WebSocket RFC 6455**](https://www.rfc-editor.org/info/rfc6455/) 定义双向传输，不替应用实现离线历史、业务确认和去重；这些属于本需求合同。跨日期重投、清理／归档／分区调整、快照重建和恢复不能放宽逻辑唯一／分类／拒旧边界，具体见[数据正确性](#data-correctness-contract)。本地字段、命名空间与可恢复事务见 [前端数据模型](../IM前端架构表.md/IM前端架构表.md#local-schema)，提交后 ACK、满盘/迁移失败和云删边界见 [端侧同步合同](../IM前端架构表.md/IM前端架构表.md#durable-sync)。
 
-### 4.4、权限模型与失效策略 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-55" data-jobs-toc="v2">4.4、权限模型与失效策略 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 账号有效、设备有效、会话成员、角色权限、关系/屏蔽、功能权益、区域限制与风控状态应分别计算。所有写操作在服务器重新鉴权；实时通道和媒体下载也要鉴权，不能只保护 HTTP 页面入口。
 
@@ -870,7 +958,7 @@ stateDiagram-v2
 
 后端按功能域使用独立微服务、版本化协议与事件，隔离数据和故障；同一源码体系支撑全部已交付能力组合。基础服务始终运行，扩展服务按能力启用并独立启动/排空/重启，关键节点具备探针和告警。[**Redis**](https://redis.io/) 明确列为后端依赖，用于适合的缓存/在线态/限速与协调；可靠历史、授权和任务事实必须有持久权威来源。具体职责、框架版本与硬件在[后端架构表](../IM后端架构表.md/IM后端架构表.md)定义；表字段、关系／约束／索引独立在[JobsIM数据库设计](../JobsIM数据库设计.md/JobsIM数据库设计.md)维护。
 
-### 5.1、后端基础能力目录 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-59" data-jobs-toc="v2">5.1、后端基础能力目录 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 “核心”指建设 IM 时必须理清并有明确责任人的领域；频道、附近的人等产品功能可以关闭，但其权限、隐私和资源限制在启用前必须补齐。
 
@@ -904,7 +992,7 @@ stateDiagram-v2
 
 密码哈希、安全问题、找回流程、上传校验分别依据 [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)、[OWASP Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)、[OWASP Forgot Password](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html)、[OWASP File Upload](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)。OAuth 的 PKCE、刷新令牌重放防护参见 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)，Passkey 服务端挑战和校验参见 [WebAuthn](https://www.w3.org/TR/webauthn-3/)。本表不把可配置参数当作不用设计和测试的万能开关。
 
-### 5.2、后端扩展能力目录 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-60" data-jobs-toc="v2">5.2、后端扩展能力目录 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 这些功能属于全量能力边界，启用顺序取决于产品定位和预算。钱包、链上资产和企业合规不应成为基础 IM 是否完整的判定条件。
 
@@ -916,7 +1004,7 @@ stateDiagram-v2
 | BE-029 Web3 身份与链上交易 | FE-091、093、094；FE-092仅另启钱包／链身份时 | 钱包地址签名登录/绑定、链和 token 元数据、交易意图、广播、确认、重组/失败、费用、合约交互、社区持仓凭证；托管模式下还需托管与提现风控 | 钱包私钥/助记词不进 IM 聊天或日志。签名绑定域名、nonce、到期和用途；资产权限按有效持仓重新校验。“内部账本记 USDT”与“链上 USDT 转账”区分，链/token/精度/确认数明确；广播成功不是到账，重组可回退待确认。若无需资产，去中心化消息也可独立实现，不强制发币。 |
 | BE-030 企业合规与联邦互通 | FE-048、059、064、095 | 组织/租户、SSO、组织成员同步、来宾、DLP、留存与法律保留、企业审计、数据驻留；可选联邦身份、跨服务器路由与治理 | 企业归档访问范围、个人空间边界、管理员可见性要明示；E2EE 与可解密归档分别设计并标注模式。联邦只对接有互通协议的服务，不承诺任意微信/WhatsApp/Telegram 账号天然互聊；处理远端不可达、跨域身份、垃圾消息、能力不匹配与撤回无法控制远端副本。 |
 
-### 5.3、新增平台与管理能力（BE-031～036） <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-61" data-jobs-toc="v2">5.3、新增平台与管理能力（BE-031～036） <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 后端 ID | 前端对应域 | 必须提供的能力 | 验收边界 |
 | --- | --- | --- | --- |
@@ -929,7 +1017,7 @@ stateDiagram-v2
 
 ## <span id="chapter-6">六、安全、平台与发布合同</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-### 6.1、官方平台规则与适用边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-63" data-jobs-toc="v2">6.1、官方平台规则与适用边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 Apple 登录、UGC、账户删除、数字权益计费和更新需按实际发行方案核验。4.8 针对第三方/社交主账号登录及列明例外，不能推导为所有应用必须 Apple ID。创建账户的应用需允许应用内发起删除；账号删除不自动取消商店订阅。数字权益在常规 App Store 路径依购买规则处理，地区例外另行核查。[登录规则](https://developer.apple.com/app-store/review/guidelines/#login-services)、[账户删除](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion)、[购买规则](https://developer.apple.com/app-store/review/guidelines/#payments)
 
@@ -937,7 +1025,7 @@ Apple 登录、UGC、账户删除、数字权益计费和更新需按实际发�
 
 iOS 系统选图与整库读取权限分开；有限相册/通讯录授权、拒绝和后续撤销都需支持。截屏通知发生在截图之后，录屏/镜像状态可用于降低暴露，不能作为绝对防留存能力。[照片选择](https://developer.apple.com/documentation/photokit/selecting-photos-and-videos-in-ios)、[联系人访问](https://developer.apple.com/documentation/contacts/accessing-the-contact-store)、[截图通知](https://developer.apple.com/documentation/uikit/uiapplication/userdidtakescreenshotnotification)
 
-### 6.2、安全模式与恢复边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-64" data-jobs-toc="v2">6.2、安全模式与恢复边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 
 会话安全模式必须明确，按实际选定模式制定“搜索、AI、举报、备份、归档”实现，不把互相冲突的保证拼在一起。
@@ -950,7 +1038,7 @@ iOS 系统选图与整库读取权限分开；有限相册/通讯录授权、拒
 
 高级 E2EE 主路线选定 [**MLS 1.0（RFC 9420）**](https://www.rfc-editor.org/rfc/rfc9420.html) 与 [**OpenMLS**](https://github.com/openmls/openmls)，私聊与群聊使用同一设备成员模型，具体版本、套件和五端适配见 [加密 Provider 基线](../IM后端架构表.md/IM后端架构表.md#crypto-providers)。前向保密与泄露后恢复依赖实际更新和密钥删除流程；采用标准不自动解决账号身份、历史备份、多设备、推送、内容治理或法律合规。客户端、备份和成员设备本身被攻破时也不能保证消息保密。此为已选工程路线，移植、互操作与安全验证由 Codex 执行后才能进入高级可用清单。
 
-### 6.3、平台安全共同验收 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-65" data-jobs-toc="v2">6.3、平台安全共同验收 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 编号 | 前端必须交付 | 后端/平台必须对应 | 关键验收场景 |
 | --- | --- | --- | --- |
@@ -969,13 +1057,13 @@ iOS 系统选图与整库读取权限分开；有限相册/通讯录授权、拒
 
 地区通话说明：官方当前框架文档已同时涵盖 CallKit 与 LiveCommunicationKit；经典 PushKit 回调仍保留严格上报通话要求。中国大陆商店等地区的具体可用接口/审核条件需在选定最低 OS 和发行地区后向官方最新文档/审核渠道复核。发行前按目标地区、最低系统版本和发行渠道核验可用框架与审核要求，不采用修改地区信息规避审核的方案。
 
-### 6.4、安全实施基线 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-66" data-jobs-toc="v2">6.4、安全实施基线 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 密码使用成熟慢散列实现（明确采用 Argon2id），随机独立盐和经负载验证的成本参数；访问凭证、刷新会话与恢复凭证分开。HTTPS/WSS 使用现代 TLS，正常校验证书和域名；优先 TLS 1.3，按实际兼容需求支持 TLS 1.2，禁用旧 SSL/TLS 版本。端侧密钥使用安全存储；服务端可读数据采用受控密钥托管和轮换，密钥不进入普通业务库、日志或分析系统。[OWASP 密码存储](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)、[OWASP TLS](https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html)、[Apple Keychain](https://developer.apple.com/documentation/security/storing-keys-in-the-keychain)
 
 通行密钥已形成可采用的标准体系；[**WebAuthn Level 3**](https://www.w3.org/TR/webauthn-3/) 于 2026年8月25日发布为 W3C Recommendation，但仍须按目标浏览器、系统和凭证恢复路径逐端验证支持。登录通行密钥和聊天备份密钥保护是不同需求。Web侧还须实现安全渲染、CSP、CSRF/会话保护、上传隔离和对象级鉴权；协议实现与客户端本地存储接受独立安全评审。
 
-### 6.5、媒体加密与通话网络隐私 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-67" data-jobs-toc="v2">6.5、媒体加密与通话网络隐私 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 聊天正文、附件/缩略图、单人通话、群会议、屏幕共享和备份分别列安全范围，不把同一“加密”标识覆盖全部数据路径。若承诺媒体转发节点无法读内容，需独立媒体E2EE与成员密钥管理；录制/字幕采用端侧或明确授权的受信参与端，改变信任模式时向全体参与者说明。[**SFrame RFC 9605**](https://www.rfc-editor.org/rfc/rfc9605.html) 可供选型，它区分媒体逐跳保护与端间保护，不能据此认定某SDK已具备实现。
 
@@ -1011,7 +1099,7 @@ iOS 系统选图与整库读取权限分开；有限相册/通讯录授权、拒
 
 ## <span id="chapter-7">七、配置参数与特殊场景组合</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-### 7.1、参数定义与默认值 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-71" data-jobs-toc="v2">7.1、参数定义与默认值 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 后台可配置业务选择，但每个参数都须声明类型、范围、默认值、单位、作用范围、版本与生效方式；不采用无边界的任意输入。工程默认值在本文及配套架构直接维护，技术选型、参数和验证方案由 Codex 给出并维护，用户无需补后端知识或逐项选择框架。下面同时列出基础默认行为和后续能力的启用预设；未配置／未交付的外部能力不会因表中存在参数而自动开启；详细数值、校验边界和生效范围见 [默认参数表](../IM后端架构表.md/IM后端架构表.md#operational-defaults)，上线前由 Codex 在目标机器验证，不能把默认值称为行业标准或实测结论。
 
@@ -1049,7 +1137,7 @@ iOS 系统选图与整库读取权限分开；有限相册/通讯录授权、拒
 
 参数变更不允许静默取消隐私授权、到期删除或已成立的业务责任。硬件、容量、SLO与依赖版本见 [架构表](../IM后端架构表.md/IM后端架构表.md#hardware-baseline)，实现后用实测结果校正；精确类型／本地排序映射见[JobsIM数据库设计](../JobsIM数据库设计.md/JobsIM数据库设计.md#exact-types)。
 
-### 7.2、安全模式与功能互斥 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-72" data-jobs-toc="v2">7.2、安全模式与功能互斥 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 选择 | 可兼容能力 | 必须拒绝或说明的组合 |
 | --- | --- | --- |
@@ -1060,7 +1148,7 @@ iOS 系统选图与整库读取权限分开；有限相册/通讯录授权、拒
 | 大群 | 受控发言、扇出与回执聚合、治理 | 万人成员等同万人双向高清通话或逐条全员回执零成本 |
 | 外部网络/联邦 | 明确协议/节点/身份、能力协商与可迁移历史 | 任意竞品账户天然互聊、远端副本立即物理删除、绝对无元数据 |
 
-### 7.3、高级 Web3 与资金边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-73" data-jobs-toc="v2">7.3、高级 Web3 与资金边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 去中心化传输、E2EE、钱包身份、链上交易是独立能力，不把聊天正文、通讯录或证件写入公共链；不以钱包功能为基础/扩展标段上线前提。资产卡片只表达经权威来源核验的事实，不能通过点击聊天卡片暗中触发签名、扣款或无限授权。
 
@@ -1176,7 +1264,7 @@ III-02强保护专项采用[完整灾备架构](../IM后端架构表.md/IM后端
 
 阶段验收要求本阶段全部适用项通过、存疑/不通过有处理结果、必要跨端/安全/故障恢复测试通过，继承阶段回归保持通过。实际承诺的容量、延迟、可用性和恢复时间须有压测及演练结果。
 
-### 9.2、实现前锁定与独立文档职责 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### <span id="jobs-toc-heading-79" data-jobs-toc="v2">9.2、实现前锁定与独立文档职责 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 | 文档 | 唯一职责 | 实施前补充并锁定 |
 | --- | --- | --- |

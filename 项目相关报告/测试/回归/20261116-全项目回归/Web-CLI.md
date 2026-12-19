@@ -2,11 +2,23 @@
 
 ![JobsIM](../../../../代码/项目代码/前端/Web/Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、范围与结论](#jobs-toc-heading-1)
+- [二、源码实现、已验与待核](#jobs-toc-heading-2)
+- [三、实际执行记录](#jobs-toc-heading-3)
+- [四、命令与环境](#jobs-toc-heading-4)
+- [五、未消除的风险与交付边界](#jobs-toc-heading-5)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、范围与结论 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、范围与结论 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 核对现行[验收表](../../../../需求/IM功能验收表.md/IM功能验收表.md)、[五端资产表](../../../资产盘点/README.md)、两端源码及各自测试入口。CLI完整本地回归重新执行97 PASS／0 FAIL／2环境SKIP；Web各本地专项、实际浏览器App演示、类型检查及独立生产构建通过。局部组数不相加为需求完成数，所有真实HTTPS／目标OS／断电验证仍按下文区分。
 
@@ -14,7 +26,7 @@
 
 仅修改Jobs自有Web组件、对应测试和说明。未修改CLI产品Go源码、依赖锁、第三方、真实用户库或全局环境；未提交／推送。未连接实际API／PG，不启停用户部署；私有测试Vite不读取工程代理配置。浏览器使用独立临时上下文。
 
-## 二、源码实现、已验与待核 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、源码实现、已验与待核 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 链路 | 源码已实现／入口 | 本轮实际已验 | 仍待核／缺口 |
 | --- | --- | --- | --- |
@@ -28,7 +40,7 @@
 
 现行完整I、注销／普通迁移、录音录像等尚未交付内容保持原要求，本报告不以通用附件或本地测试补齐缺失能力。
 
-## 三、实际执行记录 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、实际执行记录 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 专项 | 结果 | 原始记录 |
 | --- | --- | --- |
@@ -53,7 +65,7 @@ CLI源码注册99个顶层方法，PASS／SKIP名称与源码集合完全相等�
 
 已实看本轮App移动设置、英文深色独立恢复、藏文导出截图；[修复后的藏文截图](./Web-CLI/导出日期-修复后/Export-bo-system.png)日期为数字，本轮未进行屏幕阅读器、设备真机或完整视觉审查。
 
-## 四、命令与环境 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-4" data-jobs-toc="v2">四、命令与环境 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 以下从项目根目录执行；工具复用本机已安装版本，未安装／升级任何依赖。实际Node24.22.1、Go1.27.4、Playwright1.65.1与现有Chrome。报告内的工具路径只作执行证据，不是产品运行依赖。
 
@@ -78,7 +90,7 @@ GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOMAXPROCS=2 GOFLAGS=-p=1 \
 
 最终发行构建实际调用现有Vite的`build({root:web,configFile:web+"/vite.config.ts",cacheDir:独立临时目录,build:{outDir:独立临时目录+"/Production",emptyOutDir:false}})`，未覆盖原`Dist`。生成`index-B-U2cONr.js`，SHA256为`a78e21b9aa450f3a6c819cff0ee7899e741defaf5a18c0d7b9bb4eb86cd3878e`；产物的实际临时位置及其它摘要见构建JSON。生成包与现有运行服务无关联，未部署该包。
 
-## 五、未消除的风险与交付边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-5" data-jobs-toc="v2">五、未消除的风险与交付边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - Web主动改密仍未接线；CLI已接源码与本地边界，真实改密链路仍待独立测试环境。未用恢复功能替代该要求。
 - 正式导出、对象收讫与S2新切片的真实服务／目标系统验证缺口继续存在；历史真实HTTPS只证明其原包与原输入。

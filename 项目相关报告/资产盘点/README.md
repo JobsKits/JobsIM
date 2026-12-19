@@ -1,4 +1,4 @@
-# JobsIM 五端资产盘点
+# JobsIM 客户端资产盘点
 
 <img src="../../代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
@@ -8,6 +8,7 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
+  - [原生桌面客户端 · 2026-12-19](#native-desktop)
   - [总控工作台与宿主探针 · 2026-12-18](#admin-workbench)
   - [群聊预览、通话消息、强退与近距离回授 · 2026-12-17](#group-and-call-messages-20261217)
   - [iOS 通话授权、音频、后台语音与小窗 · 2026-12-17](#ios-voice-background-20261217)
@@ -55,8 +56,8 @@
   - [业务 Web 会话工作区与桌面设置](#web-desktop-settings-layout)
   - [官网和部署访问入口](#web-deployment-entry-assets)
   - [官网首屏、偏好与图表](#website-presentation-deployment)
-    - [蓝色气泡纸飞机图标](#jobs-toc-heading-49)
-    - [官网入口与先前验证](#jobs-toc-heading-50)
+    - [蓝色气泡纸飞机图标](#jobs-toc-heading-50)
+    - [官网入口与先前验证](#jobs-toc-heading-51)
   - [官网通信协议与 Web 常见问题](#communication-faq-assets)
   - [演示入口退役](#retired-product-demo-assets)
   - [iOS 档案、头像上传与切换账号](#ios-profile-signature-video-upload-assets)
@@ -69,15 +70,15 @@
   - [2026-12-12 好友申请、添加账号与聊天](#contact-request-and-chat-20261212)
   - [iOS 开屏、调试归零及头像并行保存](#ios-splash-and-debug-reset)
   - [iOS 聊天相册与举报媒体](#ios-chat-media-report-assets)
-- [一、五端当前基线](#jobs-toc-heading-63)
-- [二、默认值、存储与生命周期](#jobs-toc-heading-64)
-- [三、功能入口与跨端行为盘点](#jobs-toc-heading-65)
+- [一、五端当前基线](#jobs-toc-heading-64)
+- [二、默认值、存储与生命周期](#jobs-toc-heading-65)
+- [三、功能入口与跨端行为盘点](#jobs-toc-heading-66)
   - [3.1、前台实时同步与弱网恢复](#foreground-live-sync)
     - [2026-12-03 单机同步和基础版视频通话](#single-node-sync-webrtc-assets)
   - [3.2、学术服务平台接入基线](#host-chat-inventory)
   - [3.3、JobsIMKits 原生接入](#jobsim-kits-native-assets)
 - [四、第一阶段最短补齐切片](#phase-one-slices)
-- [五、平台验证缺口与维护规则](#jobs-toc-heading-71)
+- [五、平台验证缺口与维护规则](#jobs-toc-heading-72)
 
 </details>
 <!-- jobs-toc:end -->
@@ -86,22 +87,59 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-盘点日期：2026-11-18。功能补齐先依据本表，每次修改 App 在同一任务更新入口、行为、默认值、持久化、生命周期、源码位置、差异及验证。这里记录当前实现和证据边界，不替代[现行需求](../../需求/README.md)及 243 项[功能验收](../../需求/IM功能验收表.md/IM功能验收表.md)，不将第一阶段未交付事项改排后期。
+原五端基线始于 2026-11-18。新增两端按各自日期记录。功能补齐先依据本表，每次修改 App 在同一任务更新入口、行为、默认值、持久化、生命周期、源码位置、差异及验证。这里记录当前实现和证据边界，不替代[现行需求](../../需求/README.md)及 243 项[功能验收](../../需求/IM功能验收表.md/IM功能验收表.md)，不将第一阶段未交付事项改排后期。
 
 “已验”只覆盖对应报告列明的构建、环境和用例；历史构建、主机替身、模拟器、真机与目标系统验证分别列出。各轮测试不累加为需求完成数。报告集中于[项目报告入口](../README.md)，源码说明、接口契约和工具入口保留原位。
 
 **跨端移动数据库 · 2026-12-15**　[JobsMobileDB 独立资产与验证](../../JobsMobileDB/项目相关报告/README.md)和[当前三端查询基线](../跨端移动数据库/基线/README.md)使用隔离数据。12 个子仓和独立工程 `JobsOCBaseConfigDemo@ByPods` 均已接入，11 个工程已从首页实测。[独立示例与宿主测试](../../JobsMobileDB/项目相关报告/独立示例/README.md)按平台分别登记。JobsIM 在苹果、安卓、鸿蒙和浏览器端通过工具引入本地依赖，仅显式验证时打开独立样例库。苹果端在[依赖清单](../../代码/项目代码/项目代码/iOS/Podfile.deps)声明 `JobsByPods/JobsMobileDB@Pods`。[**CocoaPods**](https://cocoapods.org/) 锁定安装通过，两种模拟器架构均编译。隔离测试 1 项、原存储测试 11 项通过，组件两种配置各 2 项通过。默认启动、聊天读写、后台任务和设置不变，[逐仓验收](../../TODO/01-跨端移动数据库/03-JobsBaseConfig演示与验证/README.md#subrepo-checks)完成前不迁移。
+
+### <span id="native-desktop">原生桌面客户端 · 2026-12-19</span>
+
+[桌面需求](../../需求/IM需求明细表.md/IM需求明细表.md#native-desktop) · [专项验收](../../需求/IM功能验收表.md/IM功能验收表.md#native-desktop)。原 Web、CLI、iOS、Android 和 HarmonyOS 已有工程。2026-12-18 至 19 日新增独立的 MacOS 和 WindowsOS 聊天应用，同一网关协议，分别编译。原五端的验收记录保持原适用范围。
+
+<span id="desktop-debug-deployment">**桌面调试连接 · 2026-12-19**</span>　[需求](../../需求/IM需求明细表.md/IM需求明细表.md#desktop-debug-deployment) · [MacOS 构建](../../代码/项目代码/项目代码/MacOS/README.md#configuration) · [WindowsOS 构建](../../代码/项目代码/项目代码/WindowsOS/Build.ps1/README.md#debug)。两端从健康部署的 `frontend-build.json` 取地址和部署 ID。局域网调试同时携带项目公开 CA，系统信任的公网连接无需此证书。打开 Debug 登录或注册页后可直接输入账号。调试连接标有「调试」，默认收起，展开后可编辑或导入。手改地址解除绑定，清除关联 CA 和密码。Release 不携带调试地址和证书，通过独立的连接设置页配置。
+
+| 核验项 | MacOS | WindowsOS |
+| --- | --- | --- |
+| 注入与刷新 | [构建阶段](../../代码/项目代码/项目代码/MacOS/Scripts/EmbedDeployment.rb)写入应用资源。[启动及返回前台](../../代码/项目代码/项目代码/MacOS/Sources/Desktop/DebugDeployment.swift)核对同机同一实例公开资料。手动编辑后保持用户输入，调试版使用独立偏好 | [构建器](../../代码/项目代码/项目代码/WindowsOS/BuildSupport/Program.cs)把公开配置写入 Debug 程序集。[启动时](../../代码/项目代码/项目代码/WindowsOS/DebugDeployment.cs)可更新同一实例。迁移到其他电脑后使用内嵌资料，地址变化后需重新构建 |
+| 连接验证 | [测试](../../测试/前端/MacOS/IMDeploymentTests.swift)通过地址、证书指纹、换址、身份不符、独立系统信任与发布包隔离检查。签名及异地解压检查通过，已在本机启动 Debug，与原 Release 并行 | [测试](../../测试/前端/WindowsOS/DeploymentTests.cs)与[登录检查](../../测试/前端/WindowsOS/LoginTests.cs)等离线检查共 41 项通过，含账号在多个地址下的密码清理、编译后程序集、证书、实例身份和发布隔离。解压核对 EXE、DLL 通过 |
+
+**MacOS 后端目录兼容**　[调试部署要求](../../需求/IM需求明细表.md/IM需求明细表.md#guided-installation)覆盖 [iOS 及 MacOS 共用构建脚本](../../代码/项目代码/项目代码/iOS/Scripts/EmbedDeployment.rb)、MacOS 的本机刷新和 WindowsOS 在 Mac 上的交叉构建。默认查找 `~/Library/Application Support/` 下的 `JobsSoftwareProjects/IMServer/Instances` 和旧址 `JobsIM/Instances`。显式配置优先，两处同 ID 冲突则停止自动选择。构建时打包公开资料，运行时不改写部署引用。Windows 本机路径沿用原规则。三端构建脚本或构建器分别验证新址、旧址、目录全缺、同 ID 冲突、显式目录、显式收据和身份不符，21 项隔离检查通过。MacOS 离线运行时目录切换、冲突与跨实例拒绝通过，WindowsOS 离线用例 10 项通过。未重打完整安装包，恢复后的服务联调待验。
+
+原版两端均做过只读 HTTPS 启动检查，正确实例通过，错误部署 ID 在发送登录凭据前被拒绝。未登录或创建真实用户。
+
+<span id="desktop-login-flight">**桌面登录动效 · 2026-12-19**</span>　[需求](../../需求/IM需求明细表.md/IM需求明细表.md#desktop-login-flight) · [MacOS 离屏录制](./原生桌面/JobsIM-Flight.mp4)。[SwiftUI](../../代码/项目代码/项目代码/MacOS/Sources/Desktop/FlightMark.swift) 和 [WPF](../../代码/项目代码/项目代码/WindowsOS/FlightMark.cs) 按品牌图标绘制气泡、折面和渐隐尾迹。登录页出现时播放一次，1.2 秒后停止。位移缩至原来的 55%，纸飞机停稳后才显示蓝底，切换登录与注册不重播。减少动态效果或高对比度时静止。无持久状态，离开登录页停止。MacOS 已验轨迹、落点和浅深色离屏布局，预览使用示例地址。WindowsOS 已核对轨迹、XAML 和程序集，目标机窗口及动画待验。
+
+| 入口及代码 | 默认值、交互、持久化和生命周期 | 证据及待核 |
+| --- | --- | --- |
+| [MacOS](../../代码/项目代码/项目代码/MacOS/README.md) · [代码地图](../../代码/项目代码/项目代码/MacOS/代码地图/README.md) | SwiftUI 和 AppKit 双栏窗口。Debug 自动配置连接，支持手填 HTTPS 或导入文件、选择实例 CA。主题和语言默认跟随系统，偏好保留语言、外观和上次成功地址。⌘N 新建、⌘F 搜索已加载记录、⌘Return 发送。会话约每 3 秒刷新，列表失败后约 6 秒重试。按会话保存内存草稿和待发消息。可撤回自己的消息 | [用例](../../测试/前端/MacOS/README.md)验证三账号协议、103 条消息跨页、断点补齐、旧消息撤回、双账号会话切换、草稿与退出清理。MacOS 14+ 通用包含 arm64 和 x86_64，已校验临时签名及解压完整性。[本机实测](../../测试/前端/MacOS/README.md#manual)覆盖调试分组收展、注入地址及 CA、注册切换、找回密码页往返和正式版登录设置。聊天页为 AppKit 离屏渲染，[浅色](./原生桌面/MacOS-浅色.png) · [深色](./原生桌面/MacOS-深色.png)。Intel 真机和完整窗口点击流程仍待核 |
+| [WindowsOS](../../代码/项目代码/项目代码/WindowsOS/README.md) · [代码地图](../../代码/项目代码/项目代码/WindowsOS/代码地图/README.md) | C# 与 WPF 双栏窗口。Debug 自动配置连接，支持手填 HTTPS 和选择实例 CA，改变地址清空密码、动态验证码及证书。主题与语言默认跟随系统，字号、星标和提醒按账号保存。Enter 发送，Shift+Enter 换行。每 4 秒尝试刷新。加载新旧消息使用独立位置，按会话暂存草稿和待核对项，退出或关闭前提示 | [用例](../../测试/前端/WindowsOS/README.md)原版通过 10 项离线、31 项隔离服务检查，包含账号、好友申请、建群原单去重、尾页与增量、文本、附件和重试。Windows x64 自包含压缩包已在 MacOS 交叉构建，核对 EXE 与 DLL。Windows 目标机启动、键盘、窗口和主题仍待实测 |
+| [官网](../../代码/项目官网/README.md#databases) | 在十种语言中介绍原生桌面试用范围，保留已有本地数据库条目。官网不分发本机调试包 | 官网构建及浏览器回归已核对十种语言、四种外观、三档页面尺寸和十张架构图 |
+
+两端已对接注册、登录、动态验证码输入、联系人申请、私聊、建群、搜索、历史、文字与附件、失败重试及退出。消息刷新依赖运行中的客户端。登录会话、已加载消息及普通输入草稿仅在内存中。成功登录后可点用户名查看历史，记住密码默认关闭，保存时由系统钥匙串或 Windows 当前用户加密保护。结束进程后须重新登录，本地业务库、跨重启待发队列、系统推送、设备耐久收讫和音视频通话尚未接入。两端均未完成面向公众的签名发布。独立 HTTPS 实例使用合成账号，用毕已清理。
+
+[登录、设置和 iOS 功能对照](./原生桌面/iOS功能对照.md#desktop-status)汇总源码入口、默认值、持久化范围和差异。MacOS 左下角点设置或按 ⌘,，WindowsOS 在右上角点设置或按 Ctrl + ,。已用隔离实例核对找回密码、资料和隐私、登录设备、在线、拉黑与解除、改密和注销撤销、举报、个人导出和文字云草稿。WindowsOS 当前窗口交互、DPAPI、两端系统权限与文件保存对话框待验。MacOS [浅色](./原生桌面/MacOS-设置-浅色.png)与[深色](./原生桌面/MacOS-设置-深色.png)为离屏预览。
+
+| 2026-12-19 本机构建 | SHA-256 |
+| --- | --- |
+| `MacOS/Build/JobsIM-MacOS-Debug.zip` | `7d5c2c5efb0a47a1a556719258a8f114f5e6e285b955599e985e1763f90583da` |
+| `MacOS/Build/JobsIM-MacOS.zip` | `f03256b8e7602cca336ed3eca0d7f236105012554b02cf3f93dde746fc02a3c2` |
+| `WindowsOS/Dist/JobsIM-win-x64-Debug.zip` | `86496c4f25ab4588834e8dd7c421ca3033aa9aedc8612cd58ed95f1c3007ab00` |
+| `WindowsOS/Dist/JobsIM-win-x64.zip` | `d2b1c305150854ef7965db16cd05f295529958515c07fa74de85071fc819016b` |
 
 ### <span id="admin-workbench">总控工作台与宿主探针 · 2026-12-18</span>
 
 | 入口与源码 | 行为、默认值、存储与生命周期 | 验证与边界 |
 | --- | --- | --- |
 | [后台目录](../../代码/项目代码/项目代码/Web/Src/AdminWorkspace.tsx)与[工作台](../../代码/项目代码/项目代码/Web/Src/AdminWorkbench.tsx) | `/admin/` 默认工作台。菜单可收放，片段地址保留原栏目。按权限提供快捷入口，搜索栏目、角色和职责。环图按账号统计在线及离线。页面可见时每 5 秒取样，隐藏、离开、退出停止，重返立即取样。菜单和搜索仅在内存中。 | [真实隔离实例](../测试/前端/Web/20261218-总控工作台/隔离实测.png)登录后显示注册 2、在线 1、离线 1。十个角色均正常。核对深色、320 至 1440 像素宽度、菜单收放、搜索与浏览器后退。[夹具](../../测试/前端/Web/browser.cjs/admin-workbench.cjs)覆盖十语、[模拟告警](../测试/前端/Web/20261218-总控工作台/模拟告警.png)、过期、缺项、失联、统计不可用和自动恢复。 |
+| <span id="admin-registrations">[注册用户表](../../代码/项目代码/项目代码/Web/Src/AdminRegistrations.tsx)</span> · [只读接口](../../代码/项目代码/后端/Go/admin_registrations.go) | 从[注册人数](../测试/前端/Web/20261219-注册用户/工作台.png)进入 `/admin/#admin-section-workbench/registered`。仅管理员可见。按注册时间倒序显示昵称、用户名、ID、时间与在线状态，每页 20 人。用户名可带 @，也可搜 ID。输入停顿 250 毫秒或回车发起查询，隐藏、切换或退出时取消旧请求，返回前台重读。查询仅在当前页面内存中，返回工作台保留原筛选。 | 隔离 HTTPS、真实服务及 PostgreSQL 19 使用 28 个测试账号。[明细](../测试/前端/Web/20261219-注册用户/注册用户.png)两页 20 与 8，无重复。3 个有效租约对应在线 2 人、离线 26 人。验证普通账号与匿名访问拒绝、[窄屏查找](../测试/前端/Web/20261219-注册用户/搜索.png)、清空、前进后退、刷新。[前端测试](../../测试/前端/Web/browser.cjs/admin-workbench.cjs)另覆盖 120 人跨页检索、迟到结果及十语。 |
 | <span id="admin-service-cards">[服务卡片](../../代码/项目代码/项目代码/Web/Src/AdminWorkbench.css)与[侧栏布局](../../代码/项目代码/项目代码/Web/Src/AdminWorkspace.css)</span> | 桌面菜单按钮位于账号上方。卡片和字号加大，按宽度换列。精确指针悬停放大 5%，移出复原，无持久状态。减少动态效果时仅保留阴影。窄屏工作台恢复纵向滚动。 | 本轮以模拟数据验证。开发服务通过[浏览器回归](../../测试/前端/Web/browser.cjs/admin-workbench.cjs)，核对[悬停及侧栏](../测试/前端/Web/20261218-总控工作台/微服务卡片悬停.png)、复原和相邻卡片不移位。隔离构建（CSS `26ff620c971f`、JS `666320535954`，SHA-256 前缀）在 Chrome 验证 320 至 2114 像素、十语、明暗与跟随系统、[深色告警](../测试/前端/Web/20261218-总控工作台/深色告警悬停.png)和[触屏模拟滚至末卡](../测试/前端/Web/20261218-总控工作台/触屏末卡.png)。手机真机未验。 |
 | [角色探针](../../代码/项目代码/后端/Go/monitor.go)与[授权接口](../../代码/项目代码/后端/Go/接口契约/README.md#service-monitor) | 网关和九个内部角色检查响应、连接池、数据库、消息流及最近 15 秒业务错误。仅保留内存中的最近错误时间。宿主凭据只在服务端，宿主响应排除人数。注册统计遵循现有在线租约。 | [后端回归](../../测试/后端/接口/monitor_test.go)及在线状态共 9 项在隔离数据库下通过竞态检测。双数据库和消息流实例验证账号增减状态、越权拒绝、停止消息流告警与恢复、两个宿主读取。调试设备截止时间按[同一时刻](../../代码/项目代码/后端/Go/sync_owner.go)传输，东八区同步分页由 500 恢复到 200。实际高负载阈值、正式宿主凭据与公网环境待验。 |
 | [官网服务目录](../../代码/项目官网/index.html)和[共用翻译](../../代码/项目官网/translations.js) | `/website/#services` 展示名称和职责，不请求健康数据或展示端口。语言、主题沿用官网偏好。 | [官网实屏](../测试/前端/Web/20261218-总控工作台/官网微服务.png)与[浏览器回归](../../测试/前端/项目官网/browser.mjs)覆盖十语、四种外观选项和三档视口。 |
+| <span id="website-products">[产品线](../../代码/项目官网/README.md#products)</span> · [正文](../../代码/项目官网/index.html) · [样式](../../代码/项目官网/space.css) | 页头、窄屏菜单和「多端接续」直达 `/website/#products`。四类七端附说明，原生桌面明确为试用版。下方为管理、部署和开发入口。复用官网语言与主题偏好，无新存储。 | [桌面](../测试/前端/项目官网/产品线-桌面.png)和[手机宽度](../测试/前端/项目官网/产品线-手机.png)使用 Chrome。核对十语、四种外观、320／390／1271／1440 像素视口、锚点刷新、静态中文及七个本地文档目标。未验证远端文档发布状态。 |
+| <span id="website-pages">[静态官网发布](../../.github/workflows/jobsim-pages.yml)</span> · [构建](../../代码/项目官网/build.mjs) | `main` 每次推送及手动运行，路径 `/JobsIM/`，仅发布静态文件。版本栏两枚[技术徽标](../测试/前端/项目官网/桌面技术徽标.png)使用内嵌平台图形、可选文字及双色背景。自托管入口独立保留 | 已回读 Pages 的 Actions 发布源、HTTPS 和站点地址。Node 24 独立安装及 14 项产物比对、缺件与额外文件拒绝、[浏览器子路径回归](../../测试/前端/项目官网/pages.mjs)通过。首次推送后核对同一提交的远端部署及公网访问 |
 
-Web 隔离构建未绑定线上实例。入口脚本 `index-BSGNyiNV.js` 与样式 `index-BS7kVL4h.css` 的 SHA-256 前 16 位分别为 `825b94bde511bdeb`、`357028305d0ba28a`。独立官网预览脚本为 `a1b0dc45ad84135a`。已更新本地构建目录。[工作台需求](../../需求/IM需求明细表.md/IM需求明细表.md#admin-workbench)
+Web 本地独立构建未绑定线上实例。入口脚本 `index-BgC8gyWM.js` 与样式 `index-CwRCq3P6.css` 的 SHA-256 前 16 位分别为 `889171e391091855`、`58185b528f2d17c9`，与注册用户隔离联调构建一致。独立官网预览脚本为 `adb0a7b62495b96a`。已更新本地构建目录。[工作台需求](../../需求/IM需求明细表.md/IM需求明细表.md#admin-workbench)
 
 ### <span id="group-and-call-messages-20261217">群聊预览、通话消息、强退与近距离回授 · 2026-12-17</span>
 
@@ -862,7 +900,7 @@ Web 管理页地址为 `/admin/`，沿用 `AdminPanel` 业务功能、管理员�
 - Go 官网定向测试通过。Web 正式包的 15 项官网资源中，12 项与源码逐字节一致，其余为两份图表 JSON 和 Mermaid。按网关内容安全策略在本地模拟 HTTPS，核验启用和禁用 WebGL、九张图表及无旧图请求。模拟接口下三入口预览和咨询通过，9 个附件可发送，10 个被拒绝。实际部署扫码、访客咨询联调与真机触控待核。
 - [部署与反部署](../../部署/README.md#web-entries)六个系统共 12 个入口核对 12 项官网资源、两份图表 JSON 和 Mermaid。HTTPS 探测核对 `/website/earth.js` 直接返回 200 及 JavaScript 类型。macOS 主机上通过 16 个脚本语法检查、Mac 两入口 8 项、Linux 八入口各 3 项、PowerShell 两入口 4 项隔离测试。未重部署实际实例。
 
-#### <span id="jobs-toc-heading-49" data-jobs-toc="v2">蓝色气泡纸飞机图标</span><!-- jobs-toc:heading-end -->
+#### <span id="jobs-toc-heading-50" data-jobs-toc="v2">蓝色气泡纸飞机图标</span><!-- jobs-toc:heading-end -->
 
 | 范围 | 来源与使用方式 | 验证范围 |
 | --- | --- | --- |
@@ -874,7 +912,7 @@ Web 管理页地址为 `/admin/`，沿用 `AdminPanel` 业务功能、管理员�
 
 标志随各端资源发布，沿用原头像回退条件及权限，未新增偏好或存储。移动端整包构建、真机安装与相机扫码待核。
 
-#### <span id="jobs-toc-heading-50" data-jobs-toc="v2">官网入口与先前验证</span><!-- jobs-toc:heading-end -->
+#### <span id="jobs-toc-heading-51" data-jobs-toc="v2">官网入口与先前验证</span><!-- jobs-toc:heading-end -->
 
 以下验收记录限于各自标注的构建版本。
 
@@ -1032,7 +1070,7 @@ iOS 的注册表单布局用例通过品牌及返回入口断言，模拟器在�
 | 聊天 → 功能面板 → 相册 | 选视频、静态图和动态 GIF。消息时间线按媒体显示图片、动图或视频预览，省略视觉媒体下方的文件名及类型标题。保留时刻、状态及普通文件名称。预览遵循会话授权和消息生命周期。[聊天页](../../代码/项目代码/前端/iOS/JobsIM/UI/IMChatVC/IMChatVC.swift) · [消息气泡](../../代码/项目代码/前端/iOS/JobsIM/UI/IMMessageCell/IMMessageCell.swift) | iOS 27.0 模拟器已打开「相册」，系统选取界面列出三类样本。Swift 独立运行验证双帧 GIF 和 MP4 暂存字节一致。iOS 气泡回归用例已编译，选取后发送及气泡展示待设备复验。 |
 | 举报 → 理由、证据网格与提交 | 理由内嵌占位，方形三列证据网格紧随输入框。加号从首格打开相册。拖到红区移除，点选全屏左右翻页，位置由底部圆点指示。警灯导航，提交按钮带警察图标，确认后走原私有提交。证据副本随编辑状态清理，既有原单从「我的举报」恢复。[举报页](../../代码/项目代码/前端/iOS/JobsIM/UI/IMReportComposerVC/IMReportComposerVC.swift) · [本机媒体预览](../../代码/项目代码/前端/iOS/JobsIM/UI/IMLocalMediaGalleryVC/IMLocalMediaGalleryVC.swift) | iOS 27.0 模拟器已验证导航图标、输入占位、直角加号和提交按钮图标。真实私有 HTTPS 混合 GIF、PNG、MP4 的举报回归通过 126 个 HTTP 检查，涵盖原始字节、损坏 GIF、账号隔离和管理员授权。拖动删除、滑动预览及提交确认的界面回归已编译，系统测试服务无法连接，待设备复验。 |
 
-## <span id="jobs-toc-heading-63" data-jobs-toc="v2">一、五端当前基线 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-64" data-jobs-toc="v2">一、五端当前基线 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 端 | 原生入口与实现 | 当前证据 | 当前差异／未验 |
 | --- | --- | --- | --- |
@@ -1058,7 +1096,7 @@ Android 旧认证固定包 SHA256：`e295688485e0caa73932670e48da227eae804108416
 
 CLI当前新[主动改密7150](../测试/CLI/20261116-本人主动改密/README.md)产品源注册99顶层方法，原raw唯一97PASS／2SKIP与源码名单相同，Go退出0、Mac构建通过；37项typed输入逐SHA核齐，旧计数器提示粘连少报的95原JSON保留，独立复核不改旧96／88轮。原责任仅非秘密nonce／身份／状态，密码和OTP只RAM，原family显式retry与后继family隔离已本地验证，真实HTTPS／TTY／系统库仍未验。Harmony[正式导出](../测试/前端/HarmonyOS/20261116-正式本人导出/README.md)已新增设置页／原单RDB／RCP流／私有ZIP／原生保存源及十语41标签：原15host限定通过；最新12变更输入与18目标被4GiB门禁拦下、5 Hypium仅源／42方法，本轮HAP／RDB NAPI／选择器／设备未验，不能追认旧15为最新全通过。
 
-## <span id="jobs-toc-heading-64" data-jobs-toc="v2">二、默认值、存储与生命周期 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-65" data-jobs-toc="v2">二、默认值、存储与生命周期 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 端 | 默认值与设置入口 | 持久化及秘密边界 | 生命周期及隔离 | 源码位置 |
 | --- | --- | --- | --- | --- |
@@ -1068,7 +1106,7 @@ CLI当前新[主动改密7150](../测试/CLI/20261116-本人主动改密/README.
 | Web | 设置：简中 `zh-CN`、跟随系统、正常字号、通知关闭；首屏独立演示数据有可见标识；十语言／三主题 | IndexedDB事务保存原队列／历史及正式导出原创建／取消body，短票仅RAM；localStorage仅非秘密设置和原nonce链；密码／OTP proof仅RAM；AT/RT只留BFF服务端密封存储，浏览器仅持HttpOnly不透明会话Cookie | 外层 auth lifecycle WebLock→内层 refresh 锁；同部署现有认证责任禁止降旧协议；切表单／关闭取消旧排队意图；旧 namespace 即使无 key 也持久 fence | [App](../../代码/项目代码/前端/Web/Src/App.tsx)、[认证](../../代码/项目代码/前端/Web/Src/AuthSession.ts)、[传输](../../代码/项目代码/前端/Web/Src/api.ts)、[存储](../../代码/项目代码/前端/Web/Src/storage.ts)、[导出动作](../../代码/项目代码/前端/Web/Src/DataExportActions.ts) |
 | HarmonyOS | 设置：简中 `zh-Hans`、跟随系统、字号 1、通知关闭；十语言／三主题 | RDB串行事务、单Asset小于1KiB设备解锁且不同步；S2归档／物理UUID／原Outbox／global责任及本人状态原意图已接源码 | 页面可见约5秒轮询，隐藏停止；restore晚回context围栏有41旧规则，S2另35host通过；最终双HAP与37方法test-HAP仅编译，RDB／AssetStore／家族隔离未设备验证 | [页面](../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/pages/Index.ets)、[协调器](../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/AuthCoordinator.ets)、[存储](../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/Store.ets)、[原生服务](../../代码/项目代码/前端/HarmonyOS/entry/src/main/ets/Data/NativeServices.ets) |
 
-## <span id="jobs-toc-heading-65" data-jobs-toc="v2">三、功能入口与跨端行为盘点 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-66" data-jobs-toc="v2">三、功能入口与跨端行为盘点 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 下表的“已接”表示相应源入口存在；实际通过范围仍以第一节报告为准。所有普通发送原意图先入本地库再 HTTP，保持原 ID／原 body／原 sendAdmission；明确资格失效永久冻结，网络未知不换 ID。界面演示数据与生产意图隔离，不借演示回退绕过鉴权或制造发送成功。
 
@@ -1173,7 +1211,7 @@ Android API 37 的 [VideoCallPageTest](../../测试/前端/Android/Instrumentati
 
 这些是交付排序，不是减少需求范围。完整群治理、陌生人／隐私、举报申诉、MFA 管理等既有 I 项仍须逐项对照[实现进度](../实现进度/README.md)和验收表继续补齐。
 
-## <span id="jobs-toc-heading-71" data-jobs-toc="v2">五、平台验证缺口与维护规则 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-72" data-jobs-toc="v2">五、平台验证缺口与维护规则 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 - 平台验证单独排期：Android／iOS物理真机、后台与系统生命周期；Harmony双HAP已构建，但签名／HDC安装／Asset Store／RDB／真实HTTPS未设备验证；CLI正式macOS entitlement及Windows／Linux本机安全库；Web旧D5真11与新恢复候选10注入各自封存，新候选真实联调及手机浏览器矩阵待验。它们不能遮盖第四节的产品合同缺口。
 - 后续 App 修改必须以本表为起点，在同一任务修改相应行与实际证据链接；尚在编译／测试的行保留“检查点／未验／待修”，通过后再填准确构建与范围。

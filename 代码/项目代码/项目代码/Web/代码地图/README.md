@@ -2,11 +2,20 @@
 
 ![JobsIM](../Public/Logo.svg)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、入口与调用关系](#jobs-toc-heading-1)
+- [二、发送与恢复路径](#jobs-toc-heading-2)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、入口与调用关系 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、入口与调用关系 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 | 文件 | 职责 | 主要调用 |
 | --- | --- |
@@ -78,7 +87,7 @@
 
 [隔离验证](../Src/MobileDBProbe.ts)由[专用构建模式](../vite.config.ts)生成独立入口，写入固定待发记录、关闭并重开，以原操作标识确认重投去重。默认应用不执行此流程。
 
-## 二、发送与恢复路径 <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、发送与恢复路径 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 用户发送 → 固定 `clientMsgId` 与 `restoreEpoch` → 本地严格事务 → POST → 服务端消息替换本地待发送项。未知结果保留原标识；切换账户会停止旧队列。恢复代次变化会归档旧缓存、冻结旧 Outbox，重新认证并拉取历史。
 

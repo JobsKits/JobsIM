@@ -2,11 +2,21 @@
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
-[toc]
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [一、环境与入口](#jobs-toc-heading-1)
+- [二、已执行范围](#jobs-toc-heading-2)
+- [三、独立补证与状态](#jobs-toc-heading-3)
+
+</details>
+<!-- jobs-toc:end -->
 
 ---
 
-## 一、环境与入口
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">一、环境与入口</span><!-- jobs-toc:heading-end -->
 
 执行`python3 测试/后端/接口/session_refresh.py/session_refresh.py --prepare-from-environment <显式隔离环境JSON> --go <Go可执行文件>`：从显式源取得PG工具／CA／独立业务及journal集群连接，在外置新目录创建随机测试DB，以另存的旧`jobsimd-forward-fixed`先产生真实7天会话，再构建当前刷新服务验证迁移。默认32443及内部33101～33108，端口占用停止。旧fixed文件缺失不能伪造“实际旧服务迁移”通过。无SDK下载、代理或全局信任操作。
 
@@ -14,7 +24,7 @@
 
 全新持久namespace用`--skip-legacy-fixture --report <新的报告路径>`显式跳过已丢失的旧binary夹具；报告记`realOldSchemaMigration=false`，不能借SQL形状夹具冒称重跑真实旧服务。环境`allowOwnedRestartForTests=false`时跳过BFF重启，不打断并行端侧联调。带空格的用户数据目录由完整启动前缀匹配自身PID，不能用未转义ps输出拆词后误判。PG工具通过显式pgBin／pgPassFile连接，密码不写入命令行。
 
-## 二、已执行范围
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、已执行范围</span><!-- jobs-toc:heading-end -->
 
 [真实实测报告](../../../../项目相关报告/测试/后端/登录刷新家族真实实测.json)记录86次HTTP／43语义断言：旧7天token明确撤销而不变RT、访问过期／单代旋转、旧digest重用撤本family而另一独立设备有效、并发两次只有一代成功、真实TLS socket不读取成功响应后经本人验证受控reauth、初始认证unknown且密文清后由previousRequestId定位撤旧、迟到已退休原认证不建孤立family、退休前序不能分叉，以及不存在账号不能借reauth造号。
 
@@ -22,7 +32,7 @@ Web使用真实CookieJar核上游AT／RT不入JSON、Cookie不是RT、服务端�
 
 闲置／绝对截止、source／security／epoch和大于JS安全整数的代际使用明确的专用SQL夹具；不声称等待了90天。真实账号恢复另经现有恢复码HTTP完成。脚本只读取限流计数并等待当前分钟窗口，不重置计数、不降低生产默认限流。原生安全库落盘、系统锁屏、多标签真实浏览器及完整I验收不由本测试代替。
 
-## 三、独立补证与状态
+## <span id="jobs-toc-heading-3" data-jobs-toc="v2">三、独立补证与状态</span><!-- jobs-toc:heading-end -->
 
 [Go并发测试](../session_refresh_test.go)在私密`JOBS_IM_REFRESH_TEST_ENV`下连接真实PG与TLS，测试中刻意直接调用当前refresh事务，不走外层OS文件锁，证明user／session事务锁仍保证一消费、一reuse，独立设备继续授权；普通运行器无显式环境时跳过联网。[结构化证据](../../../../项目相关报告/测试/后端/刷新数据库并发单消费实测.json)及[原始日志](../../../../项目相关报告/测试/后端/刷新数据库并发原始日志.txt)不含凭据。
 

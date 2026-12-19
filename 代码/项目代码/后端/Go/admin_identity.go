@@ -25,6 +25,7 @@ type AdminUser struct {
 }
 
 func (a *App) adminIdentityRoutes(h func(string, func(http.ResponseWriter, *http.Request) error)) {
+	h("GET /api/admin/users/registered", a.adminRegisteredUsers)
 	h("GET /api/admin/users", func(w http.ResponseWriter, r *http.Request) error {
 		u, e := a.current(r)
 		if e != nil {
