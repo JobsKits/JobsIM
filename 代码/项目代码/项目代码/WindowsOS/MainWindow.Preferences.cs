@@ -59,32 +59,34 @@ public partial class MainWindow
     async Task UpdatePresence()
     {
         if (closed || client is not { } live) return;
+        int version = accounts.Version;
         nextLease = DateTimeOffset.UtcNow.AddSeconds(30);
         try { await live.SetPresence(IsActive); }
         catch (Exception error)
         {
-            if (live == client && error is GatewayError { SessionEnded: true }) ShowError("Connected", error);
+            if (accounts.Version == version && error is GatewayError { SessionEnded: true }) ShowError("Connected", error);
         }
     }
 
     async Task ReadPresence(Client live)
     {
+        int version = accounts.Version;
         var values = new Dictionary<string, bool>();
         try
         {
             foreach (var batch in people.Keys.ToArray().Chunk(100))
             {
                 var result = await live.Presence(batch);
-                if (client != live) return;
+                if (accounts.Version != version) return;
                 foreach (var peer in result.Items ?? []) if (batch.Contains(peer.UserId)) values[peer.UserId] = peer.Online;
             }
         }
         catch (Exception error)
         {
             values.Clear();
-            if (client == live && error is GatewayError { SessionEnded: true }) ShowError("People", error);
+            if (accounts.Version == version && error is GatewayError { SessionEnded: true }) ShowError("People", error);
         }
-        if (live != client) return;
+        if (accounts.Version != version) return;
         presence.Clear();
         foreach (var entry in values) presence[entry.Key] = entry.Value;
     }

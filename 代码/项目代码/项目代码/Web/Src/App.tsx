@@ -533,6 +533,7 @@ export default function App() {
   const [confirmedProductionSetupToken, setConfirmedProductionSetupToken] = useState("");
   const [registrationPasswordMinimum, setRegistrationPasswordMinimum] = useState(15);
   const [adminPrefillRevision, setAdminPrefillRevision] = useState(0);
+  const openAdminLoginOnBoot = useRef(false);
   const adminDeploymentToken = useRef("");
   const directAdminPrefillRequested = useRef(false);
   const adminPrefillCredentials = useRef<{ username: string; password: string } | null>(null);
@@ -1023,15 +1024,22 @@ export default function App() {
           b.deploymentId,
         );
       } catch (e) {
-        if (!(e instanceof ApiError && e.status === 401))
-          setNotice(t("connectionError"));
+        if (e instanceof ApiError && e.status === 401) openAdminLoginOnBoot.current = administrationEntry;
+        else setNotice(t("connectionError"));
       }
     } catch {
       setOnline(false);
     } finally {
       setBooted(true);
     }
-  }).catch(report), [t]);
+  }).catch(report), [administrationEntry, t]);
+  useLayoutEffect(() => {
+    if (!booted || !openAdminLoginOnBoot.current) return;
+    // 首次设置优先。关闭登录框后，迟到的预填或状态更新不能再次打断用户。
+    openAdminLoginOnBoot.current = false;
+    if (session || modalGeneration.current !== 0 || (productionSetupToken && features.admin_totp_required !== false)) return;
+    setModal("signIn");
+  }, [booted, session, productionSetupToken, features.admin_totp_required, setModal]);
   useEffect(() => {
     if (!productionSetupToken || !booted || !online || session || features.admin_totp_required === false) return;
     let active = true;

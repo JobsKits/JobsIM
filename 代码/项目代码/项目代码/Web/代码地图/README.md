@@ -20,7 +20,7 @@
 | 文件 | 职责 | 主要调用 |
 | --- | --- |
 | [useVisibleViewport.ts](../Src/useVisibleViewport.ts) | 桌面／手机可见视口、键盘／焦点与捏合处理；卸载清理监听，读取按实际可见交集裁剪 | --- |
-| [vite.config.ts](../vite.config.ts) | 打包[官网](../../../../项目官网/README.md)和同源图表 | `websiteAssets` 读取首页、交互脚本、样式、场景包及[静态地球](../../../../项目官网/Globe.svg)，使用 [Logo.svg](../Public/Logo.svg) 作为品牌图标 |
+| [vite.config.ts](../vite.config.ts) | 打包[官网](../../../../项目官网/README.md)和同源图表 | `componentAssets` 编译数据库脚本并按[三站清单](../../../../项目官网/component-sites.mjs)打包两个组件官网，`websiteAssets` 读取首页、交互脚本、样式、场景包及[静态地球](../../../../项目官网/Globe.svg)，使用 [Logo.svg](../Public/Logo.svg) 作为品牌图标 |
 | [main.tsx](../Src/main.tsx) | 浏览器入口 | App、CSS |
 | [App.tsx](../Src/App.tsx) | 会话、联系人、设置和登录交互 | api、storage、i18n |
 | [AdminWorkspace.tsx](../Src/AdminWorkspace.tsx)、[AdminWorkbench.tsx](../Src/AdminWorkbench.tsx) | 后台菜单、快捷搜索、注册人数环图与服务告警 | [工作台文案](../Src/AdminWorkbenchLabels.ts)、[服务目录](../../../../项目官网/translations.js)、[侧栏布局](../Src/AdminWorkspace.css)、[卡片布局与悬停](../Src/AdminWorkbench.css) |

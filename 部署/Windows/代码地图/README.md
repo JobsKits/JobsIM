@@ -30,6 +30,7 @@
 | --- | --- |
 | `Main`／`Select-RunMode`／`Select-DatabaseRoute` | 介绍确认、fzf模式、实例命名空间、自动双PG／高级外部路线 |
 | `Select-LocalAccess`／`Get-WifiPrivateIPv4` | 确认活动 Wi-Fi 私有 IPv4，默认局域网，另选临时域名后保留独立公网确认 |
+| `Assert-DeploymentSources`／`Build-Web`／`Write-PublishedWebEntries`／`Write-AccessSummaryCards` | 按[组件清单](../../../代码/项目官网/component-sites.mjs)预检源码并核对两个子站的 15 项固定文件，验证 9 个 HTTPS 路径及脚本响应类型，在部署结果列出[组件官网](../README.md#component-sites) |
 | `Start-DeploymentProgress`／`Update-DeploymentProgress`／`Complete-DeploymentProgress` | 记录本轮累计耗时，用支持的 PowerShell 控制台原位更新当前阶段的时钟与行尾旋转标记。`Write-DownloadProgress` 在同一行刷新下载数据。子命令输出及部署结果前收住活动进度，退出和日志沿用原路径 |
 | `Find-Tools`／`Resolve-LatestTool` | [公共resolver](../../公共组件/依赖版本/README.md)、当前官方目标与实际健康／原生架构检查，机器版本缓存 |
 | `Update-BackendModuleLocks`／`Assert-BackendModuleUpdateComplete` | 检查只读模块副本，部署者直接回车授权更新。公共 resolver 通过下载和回归后写入源码锁。发现未结束的发布记录时停止构建 |

@@ -14,3 +14,6 @@
 "accountArchive" = "Exporter les données du compte (JSON)";
 "localArchive" = "Le compte inclut les contacts et la liste des discussions. L’historique local contient uniquement le texte chargé sur cet appareil, sans pièces jointes. Conservez les fichiers en lieu sûr.";
 "deletionDeadline" = "Annulation possible jusqu’au";
+"addOtherAccount" = "Ajouter un autre compte";
+"currentAccountAlreadyActive" = "Ce compte est déjà actif. Saisissez un autre nom d’utilisateur.";
+"removeAccountHere" = "Retirer ce compte du sélecteur sur ce Mac ? Votre historique de connexion et vos autres appareils resteront inchangés.";

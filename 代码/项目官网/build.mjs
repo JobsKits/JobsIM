@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, lstatSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { componentSites } from "./component-sites.mjs";
 import { dirname, join } from "node:path";
 import { build } from "esbuild";
 import { load } from "cheerio";
@@ -19,11 +20,32 @@ const requireWeb = createRequire(join(web, "package.json"));
 const assets = ["style.css", "space.css", "earth.js", "Layers.svg", "Stars.svg", "page-jump.css",
   "page-jump.js", "diagram-viewport.js", "Globe.svg"];
 const publicFiles = new Set([...assets, "index.html", "website.js", "NOTICES.txt", "Logo.svg", "mermaid.min.js"]);
+let componentFiles;
+const folders = new Set();
+if (pages) {
+  await import("../../JobsMobileDB/Site/build.mjs");
+  componentFiles = componentSites(root, file => {
+    const source = join(root, "JobsMobileDB/Site/public/Dist", file);
+    if (!lstatSync(source).isFile()) throw new Error("Invalid component asset: " + source);
+    return readFileSync(source);
+  });
+  for (const name of componentFiles.keys()) {
+    folders.add(name.split("/")[0]);
+    folders.add(dirname(name));
+    publicFiles.add(name);
+  }
+}
 mkdirSync(dist, { recursive: true });
-function checkPublicDirectory() {
-  if (!lstatSync(dist).isDirectory()) throw new Error("Invalid Pages output directory");
-  for (const name of readdirSync(dist)) {
+function checkPublicDirectory(prefix = "") {
+  const directory = join(dist, prefix);
+  if (!lstatSync(directory).isDirectory()) throw new Error("Invalid Pages output directory");
+  for (const leaf of readdirSync(directory)) {
+    const name = prefix + leaf;
     const file = lstatSync(join(dist, name));
+    if (file.isDirectory() && folders.has(name)) {
+      checkPublicDirectory(name + "/");
+      continue;
+    }
     if (!publicFiles.has(name) || !file.isFile() || file.nlink !== 1) {
       throw new Error("Unexpected file in Pages output: " + name);
     }
@@ -82,6 +104,8 @@ output("index.html", (pages ? $.html() : read(join(here, "index.html")))
   .replace('"/JobsIMHostChat.js"', '"./JobsIMHostChat.js"')
   .replace('type="module" src="./website.js"', 'defer src="./website.js"'));
 if (pages) {
+  for (const folder of folders) mkdirSync(join(dist, folder), { recursive: true });
+  for (const [target, data] of componentFiles) output(target, data);
   checkPublicDirectory();
   for (const name of publicFiles) {
     if (!lstatSync(join(dist, name)).size) throw new Error("Empty Pages asset: " + name);
@@ -94,6 +118,20 @@ if (pages) {
   for (const node of html("[src], [href]").toArray()) {
     const url = node.attribs.src ?? node.attribs.href;
     if (url.startsWith("./") && !publicFiles.has(url.slice(2))) throw new Error("Unknown Pages asset: " + url);
+  }
+  const home = "https://jobskits.github.io/JobsIM/";
+  for (const name of ["JobsIMKits", "JobsMobileDB"]) {
+    const url = home + name + "/";
+    const site = load(read(join(dist, name, "index.html")));
+    if (html('.product-tools a[href="' + url + '"]').length !== 1 ||
+        html('h2 a[href="' + url + '"]').length !== 1 || !site('a[href="' + home + '"]').length) {
+      throw new Error("Missing website link: " + name);
+    }
+    for (const el of site("[src], [href]").toArray()) {
+      const target = new URL(el.attribs.src ?? el.attribs.href, url);
+      if (target.href.startsWith(url) && target.pathname !== new URL(url).pathname &&
+          !publicFiles.has(target.href.slice(home.length))) throw new Error("Unknown site asset: " + target.href);
+    }
   }
   console.log("Verified " + publicFiles.size + " static files for GitHub Pages.");
 }

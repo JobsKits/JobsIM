@@ -75,6 +75,10 @@ final class ChatSession: Identifiable {
         self.user = user
     }
 
+    var available: Bool {
+        return active && !expired
+    }
+
     var currentRoom: IMConversation? {
         return rooms.first {
             $0.id == selection

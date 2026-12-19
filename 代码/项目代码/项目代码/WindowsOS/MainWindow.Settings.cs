@@ -36,6 +36,13 @@ public partial class MainWindow
         }
         PreviewKeyDown += (_, e) =>
         {
+            if (switching || SwitchPopup.IsOpen) return;
+            if (e.Key == Key.Escape && accounts.ReturnTo != null && entryMode == EntryMode.Login && !AccountPopup.IsOpen)
+            {
+                CancelAddAccount(this, e);
+                e.Handled = true;
+                return;
+            }
             if (client == null) return;
             if (e.Key == Key.Escape && SettingsPane.IsVisible) LeaveSettings(this, e);
             else if (e.Key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control) ShowSettings(this, e);
@@ -49,7 +56,7 @@ public partial class MainWindow
 
     void ShowSettings(object sender, RoutedEventArgs e)
     {
-        if (client == null || SettingsPane.IsVisible) return;
+        if (switching || client == null || SettingsPane.IsVisible) return;
         Workspace.Visibility = Visibility.Collapsed;
         SettingsPane.Visibility = Visibility.Visible;
         SettingsSections.SelectedIndex = 0;
@@ -114,9 +121,8 @@ public partial class MainWindow
 
     void SettingsError(Client live, int revision, Exception error)
     {
-        if (client != live) return;
-        if (error is GatewayError { SessionEnded: true }) { ShowError("Prefs_settings", error); return; }
         if (!Active(live, revision)) return;
+        if (error is GatewayError { SessionEnded: true }) { ShowError("Prefs_settings", error); return; }
         SectionResult.SetResourceReference(ForegroundProperty, "Danger");
         SectionResult.Text = T("Failed") + (error is GatewayError gateway ? " · " + gateway.Code : "");
     }

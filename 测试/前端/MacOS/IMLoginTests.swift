@@ -176,6 +176,18 @@ struct IMLoginTests {
             // 本机范围不符时，密码不会送达服务端。
         }
         do {
+            let different = try Self.scope(id: UUID().uuidString)
+            try await client.recoverPassword(username: name,
+                                             proof: code,
+                                             isGrant: false,
+                                             password: replacement,
+                                             requestID: IMClient.nonce(),
+                                             expectedScope: different)
+            throw IMClientError("WRONG_RECOVERY_SCOPE_ACCEPTED")
+        } catch let error as IMClientError where error.code == "DEPLOYMENT_CHANGED" {
+            // 在其他实例下拒绝发送恢复码，随后原码仍可使用。
+        }
+        do {
             try await client.recoverPassword(username: name,
                                              proof: UUID().uuidString,
                                              isGrant: false,

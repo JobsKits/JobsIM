@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-Hans" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="JobsIMKits 聊天组件。体验单聊和聊天室，查看 Web、Flutter、iOS、Android 和 HarmonyOS 接入示例。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'none'; form-action 'none'">
+  <title>JobsIMKits · 聊天组件</title>
+  <link rel="icon" href="./kit.svg">
+  <link rel="stylesheet" href="./site.css">
+  <script src="./languages.js" defer></script>
+  <script src="./site.js" defer></script>
+</head>
+<body id="top">
+  <header class="wrap">
+    <a class="logo" href="#top"><img src="./kit.svg" width="38" height="38" alt="">JobsIMKits</a>
+    <nav>
+      <a href="https://jobskits.github.io/JobsIM/">JobsIM ↗</a>
+      <a href="https://github.com/JobsKits/JobsIM/tree/main/JobsIMKits">GitHub ↗</a>
+    </nav>
+    <div class="preferences">
+      <label>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
+        <select id="theme" aria-label="主题"></select>
+      </label>
+      <label>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3q-8 9 0 18 8-9 0-18Z"/></svg>
+        <select id="language" aria-label="语言"></select>
+      </label>
+    </div>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div class="intro">
+        <div class="kicker"><span></span> JobsIMKits / SDK</div>
+        <h1 data-word="headline">把聊天嵌进你的应用</h1>
+        <p data-word="sub">在订单页联系顾问，在项目里开个聊天室。你的应用决定谁能加入，消息由你部署的 JobsIM 服务传递。</p>
+        <div class="actions">
+          <a class="primary" href="#start"><span data-word="start">快速接入</span> ↓</a>
+          <a href="https://github.com/JobsKits/JobsIM/blob/main/JobsIMKits/README.md"><span data-word="docs">开发文档</span> ↗</a>
+        </div>
+      </div>
+      <div class="playground">
+        <div class="switch">
+          <button type="button" data-word="direct" aria-pressed="true" data-mode="direct">单聊</button>
+          <button type="button" data-word="group" aria-pressed="false" data-mode="group">聊天室</button>
+        </div>
+        <div class="chat">
+          <div class="heading"><span class="avatar">M</span><strong id="partner">Mia</strong>
+            <span class="sample" data-word="demo">本地演示</span>
+          </div>
+          <div class="messages" role="log" aria-live="polite" tabindex="0">
+            <div class="message">
+              <p data-word="question">这次的封面选哪张？</p>
+              <time datetime="09:40">09:40</time>
+            </div>
+            <div class="message outgoing">
+              <div class="mine picture"><img width="206" height="109" alt="" src="./postcard.svg"></div>
+              <time datetime="09:41">09:41</time>
+            </div>
+            <div class="message">
+              <p data-word="reply">就用这张，明天见！</p>
+              <time datetime="09:42">09:42</time>
+            </div>
+          </div>
+          <form autocomplete="off">
+            <input name="message" aria-label="试发一条消息" placeholder="试发一条消息" maxlength="500" required>
+            <button class="send" type="submit" aria-label="发送" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 3-7 18-4-7-7-4 18-7Zm0 0L10 14"/></svg>
+            </button>
+          </form>
+        </div>
+        <small data-word="local">消息仅留在当前页面，刷新即清空。</small>
+      </div>
+    </section>
+    <section id="start" class="wrap">
+      <div class="examples">
+        <h2 data-word="start">快速接入</h2>
+        <p data-word="guide">把 Web 目录放到应用的同源站点。切换上方聊天模式，查看对应的挂载代码。</p>
+        <div class="code">
+          <div><span id="filename">DirectChat.js</span><button type="button" id="copy" data-word="copy">复制</button></div>
+          <pre tabindex="0"><code>import { mountPanel } from "./Web/<b>DirectChat.js</b>";
+
+const chat = mountPanel(root, {
+  resolveTarget: <em>resolvePrivateChat</em>
+});
+
+function onLeave() {
+  chat.dispose();
+}</code></pre>
+        </div>
+        <p class="note" data-word="target">由应用实现目标解析函数，返回已授权的会话及读写方法。退出页面时调用 dispose()。</p>
+      </div>
+      <div class="platforms">
+        <h2 data-word="platforms">选择开发平台</h2>
+        <dl>
+          <div><dt>Web</dt><dd><a href="https://github.com/JobsKits/JobsIM/blob/main/JobsIMKits/README.md#web">JavaScript</a></dd></div>
+          <div><dt>iOS</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/JobsIMKits/iOS/Swift">Swift</a><a href="https://github.com/JobsKits/JobsIM/tree/main/JobsIMKits/iOS/ObjectiveC">Objective-C</a></dd></div>
+          <div><dt>Android</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/JobsIMKits/Android/Kotlin">Kotlin</a><a href="https://github.com/JobsKits/JobsIM/tree/main/JobsIMKits/Android/Java">Java</a></dd></div>
+          <div><dt>Flutter</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/JobsIMKits/Flutter/JobsIMHostChat">Dart</a></dd></div>
+          <div><dt>HarmonyOS</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/JobsIMKits/HarmonyOS/ArkTS">ArkTS</a><a href="https://github.com/JobsKits/JobsIM/tree/main/JobsIMKits/HarmonyOS/Cangjie">Cangjie</a></dd></div>
+        </dl>
+        <a href="#host-voice"><span data-word="voice">Web 单聊语音接入</span> ↓</a>
+      </div>
+    </section>
+    <section id="host-voice" class="wrap" aria-labelledby="voice-title">
+      <div>
+        <h2 id="voice-title" data-word="voice">Web 单聊语音接入</h2>
+        <ol>
+          <li data-word="voiceTarget">语音默认关闭。用 resolvePrivateChat 获取已授权的单聊会话，在 resolveTarget 返回的对象中加入 voiceCall。聊天室会忽略这项配置。</li>
+          <li data-word="voiceHost">应用实现 hostChat，随请求带上会话和业务对象标识。宿主后端每次核对双方身份、权限与通话时长，调用 /api/host-chat 并原样返回响应。服务凭据只保存在后端。</li>
+          <li data-word="voiceUse">双方用支持 WebRTC 的浏览器通过 HTTPS 打开同一会话，拨打或接听时允许使用麦克风。首次接听后连续计时，重拨沿用剩余时间。切换会话或离开时调用 chat.dispose()。</li>
+        </ol>
+      </div>
+      <div class="code">
+        <div><span>DirectChat.js · voiceCall</span><button type="button" data-word="copy">复制</button></div>
+        <pre tabindex="0"><code>import { mountPanel } from "./Web/<b>DirectChat.js</b>";
+
+async function resolveTarget({ signal }) {
+  const target = await resolvePrivateChat({ signal });
+  return {
+    ...target,
+    <em>voiceCall</em>: {
+      signal({ action, signal, ...fields }) {
+        return hostChat(action, fields, { signal });
+      }
+    }
+  };
+}
+
+const chat = mountPanel(root, { resolveTarget });</code></pre>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <span>JobsIMKits</span>
+    <a href="https://jobskits.github.io/JobsIM/">JobsIM ↗</a>
+    <a href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB ↗</a>
+    <a href="https://github.com/JobsKits/JobsIM/blob/main/JobsIMKits/LICENSE">Apache-2.0 ↗</a>
+  </footer>
+</body>
+</html>

@@ -30,17 +30,49 @@ UNDEPLOY = ROOT / "部署/MacOS/【MacOS】反部署.command/【MacOS】反部�
 def build_inputs():
     """只记录自有构建输入，排除缓存、生成物及第三方挂载。"""
     paths = [RUN, UNDEPLOY, ROOT / "部署/deploy-tools.lock.tsv"]
+    paths.extend(ROOT / "JobsMobileDB" / sample for sample in (
+        "Tests/Example.cpp", "Tests/Support.hpp", "Include/jmdb.h",
+    ))
     for directory in [
         ROOT / "代码/项目代码/后端/Go",
         ROOT / "代码/项目代码/项目代码/Web",
         ROOT / "代码/项目官网",
+        ROOT / "JobsIMKits/Site",
+        ROOT / "JobsMobileDB/Site/Src",
+        ROOT / "JobsMobileDB/Site/public",
         ROOT / "部署/公共组件/依赖版本",
         ROOT / "部署/公共组件/地址二维码",
     ]:
         for path in directory.rglob("*"):
-            if path.is_file() and not path.is_symlink() and not any(part in {"node_modules", "Dist", ".git", "第三方依赖", "vendor"} for part in path.relative_to(directory).parts) and path.suffix in {".go", ".mod", ".sum", ".ts", ".tsx", ".css", ".json", ".html", ".svg"}:
+            if (path.is_file() and not path.is_symlink()
+                    and not any(part in {"node_modules", "Dist", "Build", ".git", "第三方依赖", "vendor"}
+                                for part in path.relative_to(directory).parts)
+                    and path.suffix in {".go", ".mod", ".sum", ".ts", ".tsx", ".js", ".mjs", ".css", ".json", ".html", ".svg"}):
                 paths.append(path)
     return {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(set(paths))}
+
+
+def verify_web_entries(opener, origin, runtime):
+    """逐一校验网关返回的网页、脚本与公开示例，避免误用客户端首页兜底。"""
+    entries = {"/": "index.html", "/admin/": "index.html"}
+    for page in ("website/", "website/JobsIMKits/", "website/JobsMobileDB/"):
+        entries["/" + page] = page + "index.html"
+    for asset in (
+        "style.css", "earth.js", "JobsIMKits/site.js", "JobsIMKits/languages.js",
+        "JobsMobileDB/Results/latest.json", "JobsMobileDB/Dist/main.js",
+        "JobsMobileDB/Dist/layers.js", "JobsMobileDB/Dist/Example.cpp.txt",
+    ):
+        entries[f"/website/{asset}"] = f"website/{asset}"
+
+    verified = {}
+    for route, asset in entries.items():
+        with opener.open(origin + route, timeout=5) as response:
+            if route.endswith(".js") and response.headers.get_content_type() not in {"application/javascript", "text/javascript"}:
+                raise RuntimeError(f"官网脚本的响应类型不正确 {route}")
+            if response.status != 200 or response.geturl() != origin + route or response.read() != (runtime / asset).read_bytes():
+                raise RuntimeError(f"严格 HTTPS 页面与发布资源不同 {route}")
+            verified[route] = response.status
+    return verified
 
 
 def free_port():
@@ -210,20 +242,7 @@ def main():
         assets = re.findall(rb'(?:src|href)="(/assets/[^"?#]+)"', homepage)
         summary["servedAssets"] = []
         runtime = web_runtime()
-        summary["verifiedWebEntries"] = {}
-        for route, asset in [
-            ("/", "index.html"),
-            ("/admin/", "index.html"),
-            ("/website/", "website/index.html"),
-            ("/website/style.css", "website/style.css"),
-            ("/website/earth.js", "website/earth.js"),
-        ]:
-            with opener.open(f"{origin}{route}", timeout=5) as response:
-                if route == "/website/earth.js" and response.headers.get_content_type() not in {"application/javascript", "text/javascript"}:
-                    raise RuntimeError("官网地球脚本的响应类型不正确")
-                if response.status != 200 or response.read() != (runtime / asset).read_bytes():
-                    raise RuntimeError(f"严格 HTTPS 页面与发布资源不同 {route}")
-            summary["verifiedWebEntries"][route] = 200
+        summary["verifiedWebEntries"] = verify_web_entries(opener, origin, runtime)
         for asset in assets:
             route = asset.decode()
             with opener.open(f"{origin}{route}", timeout=5) as response:

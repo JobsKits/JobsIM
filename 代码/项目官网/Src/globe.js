@@ -3,7 +3,6 @@ import { feature } from "topojson-client";
 import world from "world-atlas/land-110m.json";
 
 const rad = Math.PI / 180;
-const tau = Math.PI * 2;
 export function position(lon, lat, radius = 1) {
   const parallel = radius * Math.cos(lat * rad);
   return new T.Vector3(parallel * Math.sin(lon * rad), radius * Math.sin(lat * rad), parallel * Math.cos(lon * rad));
@@ -215,6 +214,13 @@ export function orbit(scene, glow) {
     v.y += .205 * Math.pow(t, 10);
     return v;
   }));
+  // Close the visible trail through the parked plane and the far side of the turn.
+  const lap = new T.CatmullRomCurve3([
+    center, new T.Vector3(.92, .64, 1.18), new T.Vector3(1.26, .66, .68),
+    ...tail.points,
+  ], true);
+  const heading = Math.atan2(tip[1], tip[0]);
+  const tangent = new T.Vector3();
   const core = new T.Mesh(new T.TubeGeometry(tail, 192, .0033, 5, false), new T.MeshBasicMaterial({
     color: 0x9feeff, transparent: true, opacity: .9, depthWrite: false,
   }));
@@ -248,16 +254,19 @@ export function orbit(scene, glow) {
     };
   });
   return (t, flight) => {
-    paper.position.copy(center);
-    if (flight !== null) {
-      const a = flight * tau;
-      const cos = Math.cos(a), sin = Math.sin(a);
-      paper.position.set(center.x * cos + 1.46 * sin, center.y * cos + .77 * sin, center.z * cos - .62 * sin);
-      paper.rotation.y = -a;
-      paper.rotation.z = .09 * sin;
+    if (flight < 1) {
+      const progress = T.MathUtils.smoothstep(flight, 0, 1);
+      lap.getPointAt(progress, paper.position);
+      lap.getTangentAt(progress, tangent);
+      const turn = T.MathUtils.smoothstep(Math.min(progress, 1 - progress), 0, .12);
+      // Point along the projected track, banking without turning the wings edge-on.
+      const direction = Math.atan2(tangent.y, tangent.x) - heading;
+      paper.rotation.set(0, -.7 * tangent.z * turn, direction * turn, "ZYX");
+      paper.scale.setScalar(.26 + .74 * T.MathUtils.smoothstep(paper.position.z, .25, center.z));
     } else {
-      paper.position.y += .028 * Math.sin(t * 1.5);
-      paper.rotation.set(.09 * Math.sin(t * 1.24), .105 * Math.sin(t), -.04 + .04 * Math.cos(t * .8));
+      paper.position.copy(center);
+      paper.rotation.set(0, 0, 0);
+      paper.scale.setScalar(1);
     }
     glints.forEach(move => move(t));
   };

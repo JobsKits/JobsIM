@@ -1400,11 +1400,16 @@ resolve_web_source() {
 check_deployment_sources() {
     local web source platform website="$REPO/代码/项目官网"
     web="$(resolve_web_source)" || return $?
-    local -a sources=("$web/package-lock.json" "$web/vite.config.ts" "$REPO/代码/项目代码/后端/Go/go.mod"
+    local -a sources
+    sources=("$web/package-lock.json" "$web/vite.config.ts" "$REPO/代码/项目代码/后端/Go/go.mod"
         "$REPO/代码/项目代码/后端/Go/cmd/jobsimd/main.go" "$REPO/JobsIMKits/Web/JobsIMHostChat.js"
         "$website/index.html" "$website/style.css" "$website/space.css" "$website/website.js" "$website/translations.js"
         "$website/diagram-viewport.js" "$website/page-jump.css" "$website/page-jump.js"
-        "$website/Stars.svg" "$website/Layers.svg" "$website/Globe.svg" "$website/earth.js")
+        "$website/Stars.svg" "$website/Layers.svg" "$website/Globe.svg" "$website/earth.js" "$website/component-sites.mjs"
+        "$REPO/JobsIMKits/Site"/{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js}
+        "$REPO/JobsMobileDB/Site/public"/{index.html,site.css,Results/latest.json}
+        "$REPO/JobsMobileDB/Site/Src"/{main,layers,languages,measurement}.mjs
+        "$REPO/JobsMobileDB"/{Tests/Example.cpp,Tests/Support.hpp,Include/jmdb.h})
     for platform in MacOS Windows Ubuntu Debian RockyLinux AlibabaCloudLinux; do
         sources+=("$REPO/部署/$platform/README.md")
     done
@@ -1420,7 +1425,17 @@ check_deployment_sources() {
         printf '%s\n' "缺少可用的 Web Mermaid 依赖。请在 $web 按 package-lock.json 运行 npm ci，再重新部署。" >&2
         return 2
     fi
-    deploy_notice '32' '部署源码预检通过。'
+    # 允许复用数据库官网缓存，精确版本由 Vite 按 Web 清单核对。
+    local three
+    for three in "$web/node_modules/three" "$REPO/JobsMobileDB/Site/node_modules/three"; do
+        if [[ -f "$three/package.json" && -r "$three/package.json" && -s "$three/package.json" &&
+              -f "$three/LICENSE" && -r "$three/LICENSE" && -s "$three/LICENSE" ]]; then
+            deploy_notice '32' '部署源码预检通过。'
+            return 0
+        fi
+    done
+    printf '%s\n' "缺少可用的 Three.js 依赖。请在 $web 按 package-lock.json 运行 npm ci，再重新部署。" >&2
+    return 2
 }
 build_web() (
     local receipt="$1" ca="$2" candidate="$WEB_RUNTIME/.candidate" web
@@ -1430,8 +1445,12 @@ build_web() (
     local asset
     for asset in index.html website/{index.html,style.css,space.css,website.js,translations.js} \
         website/{diagram-viewport.js,page-jump.css,page-jump.js,Stars.svg,Layers.svg,Globe.svg,earth.js} \
-        website/{deployment-flowcharts.json,architecture-flowcharts.json,mermaid.min.js}; do
-        [[ -f "$candidate/$asset" && ! -L "$candidate/$asset" ]] || { print -u2 "Web运行资产不完整：$asset"; return 2; }
+        website/{deployment-flowcharts.json,architecture-flowcharts.json,mermaid.min.js} \
+        website/JobsIMKits/{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js} \
+        website/JobsMobileDB/{index.html,site.css,Results/latest.json} \
+        website/JobsMobileDB/Dist/{main.js,layers.js,THREE-LICENSE.txt,Example.cpp.txt,Support.hpp.txt,jmdb.h.txt}; do
+        assert_no_symlink_components "$candidate/$asset" || return $?
+        [[ -f "$candidate/$asset" && -r "$candidate/$asset" && -s "$candidate/$asset" ]] || { print -u2 "Web运行资产不完整：$asset"; return 2; }
     done
     [[ -f "$candidate/frontend-build.json" && ! -L "$candidate/frontend-build.json" ]] || return 2
     tar -czf "$RUN_DIR/.frontend-web.tar.gz" -C "$candidate" . &&
@@ -3150,10 +3169,12 @@ open_access_qr_page() {
 show_im_web_entries() {
     local route status format expected
     VERIFIED_WEB_ENTRY_ORIGIN=''
-    for route in / /admin/ /website/ /website/earth.js; do
+    for route in / /admin/ /website/ /website/earth.js \
+        /website/JobsIMKits/ /website/JobsMobileDB/ /website/JobsIMKits/site.js \
+        /website/JobsMobileDB/Dist/main.js /website/JobsMobileDB/Dist/layers.js; do
         format='%{http_code}'
         expected='^200$'
-        if [[ "$route" == /website/earth.js ]]; then
+        if [[ "$route" == *.js ]]; then
             format+=' %{content_type}'
             expected='^200 (text|application)/javascript([[:space:]]*;.*)?$'
         fi
@@ -3363,6 +3384,8 @@ print_summary_web_entries() {
             show_debug_admin_credentials || deploy_notice '1;33' "调试管理员初始化或核对未完成。诊断：$RUN_DIR/admin-bootstrap.log"
         fi
     done
+    deploy_notice '0' "JobsIMKits 官网：$PUBLIC_URL/website/JobsIMKits/"
+    deploy_notice '0' "JobsMobileDB 官网：$PUBLIC_URL/website/JobsMobileDB/"
     print_access_qr_path
 }
 # 汇总实际运行状态后再显示本轮三个网页入口。

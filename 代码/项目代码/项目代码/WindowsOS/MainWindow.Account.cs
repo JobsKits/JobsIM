@@ -45,7 +45,7 @@ public partial class MainWindow
         try
         {
             using var live = pendingLogin = NewLoginClient();
-            await live.Bootstrap();
+            await BootstrapLogin(live);
             if (closed) return;
             var ticket = WindowsVault.Read<AccountTicket>(AccountFile(live, name));
             if (ticket == null || ticket.Username != name || ticket.Scope != live.LoginScope)
@@ -200,7 +200,7 @@ public partial class MainWindow
                 feedback.Text = T(next.Password != again.Password ? "PasswordMismatch" : "NewLoginPassword");
                 return;
             }
-            if (!anonymous && action != codes && !CanDiscard()) return;
+            if (!anonymous && action != codes && accounts.Current?.HasUnsent == true && !Confirm(T("Discard"))) return;
             if (sender != check)
             {
                 string warning = sender == cancel ? T("SafetyCancelDelete") : sender == retry ? T("SafetyRetry") : detail.Text;

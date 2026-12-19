@@ -82,6 +82,37 @@ async function checkSyncConnectionPresentation(browser, webURL) {
   }
 }
 
+async function checkAdminEntry(browser, webURL) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    const fixture = await installChatFixture(page, { signedIn: false });
+    const entry = new URL("/admin/", webURL);
+    const dialog = page.getByRole("dialog", { name: "登录", exact: true });
+    if (entry.protocol === "https:") {
+      await page.route("**/api/auth/administrator-setup/status", route => route.fulfill({ status: 204 }));
+      await page.goto(entry.href + "#jobsim-setup=" + "a".repeat(43));
+      await page.locator(".production-admin-setup").waitFor();
+      assert.equal(await dialog.count(), 0, "first administrator setup takes precedence");
+      await page.goto("about:blank");
+    }
+    await page.goto(entry.href + "#admin-section-accounts");
+    await dialog.waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.locator(".admin-sidebar a[aria-current=page]").click();
+    await dialog.waitFor();
+    await page.reload();
+    await dialog.waitFor();
+    assert.equal(new URL(page.url()).hash, "#admin-section-accounts");
+    fixture.setSignedIn(true);
+    await page.reload();
+    await page.locator(".admin-entry-auth [role=status]").filter({ hasText: "没有管理员权限" }).waitFor();
+    assert.equal(await dialog.count(), 0, "an ordinary account must see the permission notice");
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
   const page = await browser.newPage();
   const attempts = [];
@@ -164,8 +195,9 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
   try {
     const checkWorkbench = await installWorkbench(page, out);
     await page.goto(new URL("/admin/", webURL).href);
-    await page.getByRole("button", { name: "登录", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "登录", exact: true });
+    await dialog.waitFor();
+    assert.equal(attempts.length, 0, "opening the login form must not submit it");
     const login = dialog.getByRole("button", { name: "登录", exact: true });
     const otp = dialog.locator('input[name="otp"]');
     const submit = async () => {
@@ -223,6 +255,9 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
       assert.deepEqual(capabilityRequests[4], capabilityRequests[2]);
       assert.equal(capabilityRequests[2].expectedVersion, "2");
       assert.equal(pinsVersion, 3);
+      await page.reload();
+      await page.locator(".admin-entry-logout").waitFor();
+      assert.equal(await dialog.count(), 0, "a restored administrator session must not prompt again");
       return;
     }
     await otp.waitFor();
@@ -268,6 +303,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
     const webURL = process.env.JOBSIM_WEB_URL || "http://127.0.0.1:5178";
     await checkChatWorkspace(b, webURL, out);
     await checkSyncConnectionPresentation(b, webURL);
+    await checkAdminEntry(b, webURL);
     await checkAdminAuthentication(b, webURL, true);
     await checkAdminAuthentication(b, webURL, false, out);
     await checkWebsiteContact(b, webURL, out);
@@ -277,7 +313,8 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
       const dialog = page.getByRole("dialog", { name: "登录", exact: true });
       const username = dialog.locator('input[name="username"]');
       const password = dialog.locator('input[name="password"]');
-      await signIn.click();
+      if (new URL(url).pathname === "/admin/") await dialog.waitFor();
+      else await signIn.click();
       await username.fill("fixture_login");
       await password.fill("fixture login password");
       await page.locator(".modal-overlay").click({ position: { x: 8, y: 8 } });
@@ -639,6 +676,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
         status: "passed",
         checks: [
           "signed-out entry and authenticated send through isolated HTTP fixture",
+          "admin login opens on anonymous entry and refresh, respects restored sessions and reopens from the sidebar",
           "admin and user sign-in retain fields and focus when clicking the backdrop",
           "admin login retries identical proof and completes sign-in in one click with a new authenticator code",
           "debug admin signs in and obtains a bound write authorization without an authenticator field",

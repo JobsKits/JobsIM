@@ -21,6 +21,7 @@
 | --- | --- |
 | [部署快捷入口](../【MacOS】双击部署（快捷入口）.command) | 从自身位置转交部署脚本，保留参数和退出码 |
 | [反部署快捷入口](../【MacOS】双击反部署（快捷入口）.command) | 从自身位置转交反部署脚本，默认undeploy |
+| [终端配色](../README.md#terminal-colors) | 无参数快捷入口仅给本轮设置默认彩色模式。两份实施脚本中的 `jobsim_display_color` 统一判断输出通道、宿主和配色开关。`jobs_intro_text` 和 `jobs_prompt_print` 分别用于自述和输入提示。`log_message` 通过 `jobsim_display_text` 处理网址与退出码，保留日志原文 |
 | [部署实现](../【MacOS】部署.command/【MacOS】部署.command) | `initialize`、`parse_arguments`、`dispatch_action`确定真实路径、模式及只读边界；`select_im_mode`、`prepare_im_tools`处理键盘选择与官方目标/能力核验 |
 | [工具缓存](../../公共组件/依赖版本/tool-cache-macos.sh) | `find_nats`、`select_native_node` 和 `read_cached_native_tool` 查找可复用工具。`install_cached_tool` 在安装锁内复查，优先使用匹配官方摘要的安装包。 |
 | [反部署实现](../【MacOS】反部署.command/【MacOS】反部署.command) | 独立内嵌相同生命周期，`undeploy_instance` 编排范围确认、共用归零和原点登记的运行资源撤回 |
@@ -31,6 +32,8 @@
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、服务、信任与退出 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 `prepare_clusters/prepare_databases/prepare_tls/start_nats/launch_im_backend`保留真实双PG、按域库、独立journal、NATS及TLS。`process_live/process_matches/nats_process_matches/check_cluster`区分实际活跃进程、已退出僵尸态及未知身份；`backup_instance`逐步传递错误并核解密目录，`require_host_space`按真实字节保留4GiB，不把估算当最低机器验证。
+
+`require_web_source` 在启动前核对三站源码与 Web 依赖，`build_web` 检查两个子站的发布文件。`show_im_web_entries` 探测五个页面和四个脚本后，`prepare_im_qr` 在原有三个入口下方列出[组件官网](../../../代码/项目官网/README.md#self-hosted-sites)地址。
 
 `select_im_mode` 区分同 Wi-Fi 局域网调试与公信 HTTPS 上线。`write_frontend_build_receipt` 在严格 HTTPS 健康后发布明确带端口的用户地址和当前实例公开收据。`start_im_tunnel` 取得域名后等待 cloudflared 注册连接，再由 `verify_public_origin` 限时探测公网 API 并比对本轮部署身份。公网探测共用 60 秒时限，`render_deploy_stage` 逐秒刷新，探测结束后输出总用时。`attempt_public_access` 与 `recover_private_after_tunnel` 处理业务入口切换和局域网恢复。等待超时由 `select_im_tunnel_timeout` 按进程状态提供继续等待、重建或回退。`prepare_server_tls` 与 `local_api_json` 核对正式 SAN、私钥和真实主机名。`print_im_deployment_summary` 在主日志集中输出部署资料，`prepare_im_qr` 生成带用途标记的离线访问页。首次回车打开官网和后台，`monitor_im_session` 与 `start_im_browser_menu` 管理运行菜单，`run_im_other_menu` 负责诊断和移动端补送。`start_session_guardian` 与 `cleanup` 按本轮归属关闭当前进程。
 

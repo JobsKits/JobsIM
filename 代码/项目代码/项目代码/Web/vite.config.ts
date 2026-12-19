@@ -1,16 +1,59 @@
 import { jobsMobileDB } from '@jobs/mobile-db/vite';
-import { defineConfig, type Plugin } from "vite";
+import { build, defineConfig, type Plugin } from "vite";
 import { X509Certificate } from "node:crypto";
 import { createRequire } from "node:module";
 import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { readFrontendBuildReceipt } from "./Scripts/FrontendBuildReceipt.mjs";
+import { componentSites, gatewayLinks } from "../../../项目官网/component-sites.mjs";
 
 function readMermaidSection(readme: URL, anchor: string) {
   const markdown = fs.readFileSync(readme, "utf8");
   const section = markdown.split(`id="${anchor}">`)[1]?.split(/^#{1,6} /m)[0] ?? "";
   return [...section.matchAll(/^```mermaid[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/gm)].map(([, diagram]) => diagram);
+}
+
+// 自托管只需 Web 的锁定依赖。直接从源码编译，不读取上次官网构建留下的 Dist。
+async function componentAssets() {
+  const root = fileURLToPath(new URL("../../../../", import.meta.url));
+  const database = path.join(root, "JobsMobileDB");
+  const site = path.join(database, "Site");
+  const web = fileURLToPath(new URL(".", import.meta.url));
+  const version = JSON.parse(fs.readFileSync(path.join(web, "package.json"), "utf8")).devDependencies.three;
+  // 保留使用旧 Web 依赖缓存的开发机，允许复用数据库官网完全相同的 Three.js。
+  const three = [web, site].map(dir => path.join(dir, "node_modules/three")).find(dir => {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+      return manifest.version === version && fs.statSync(path.join(dir, "LICENSE")).size > 0;
+    } catch {
+      return false;
+    }
+  });
+  if (!three) throw new Error("请按 Web 的 package-lock.json 准备 Three.js 依赖");
+
+  const bundle = new Map<string, string | Buffer>();
+  for (const entry of ["main", "layers"]) {
+    const output = await build({
+      root: site, configFile: false, envFile: false, publicDir: false, logLevel: "error",
+      resolve: { alias: { three } },
+      build: {
+        write: false, target: "es2022",
+        lib: { entry: path.join(site, "Src", entry + ".mjs"), name: "JobsMobileDB", formats: ["iife"] },
+      },
+    });
+    const result = Array.isArray(output) ? output[0] : output;
+    if (!result || !("output" in result)) throw new Error("Missing website bundle: " + entry);
+    const [script] = result.output;
+    if (result.output.length !== 1 || script.type !== "chunk") throw new Error("Unexpected website bundle: " + entry);
+    bundle.set(entry + ".js", script.code);
+  }
+  bundle.set("THREE-LICENSE.txt", fs.readFileSync(path.join(three, "LICENSE")));
+  for (const sample of ["Tests/Example.cpp", "Tests/Support.hpp", "Include/jmdb.h"]) {
+    bundle.set(path.basename(sample) + ".txt", fs.readFileSync(path.join(database, sample)));
+  }
+  return componentSites(root, (file: string) => bundle.get(file));
 }
 
 function websiteAssets(): Plugin {
@@ -22,7 +65,14 @@ function websiteAssets(): Plugin {
   return {
     name: "jobsim-website-assets",
     apply: "build",
-    generateBundle() {
+    async generateBundle() {
+      for (const [filename, data] of await componentAssets()) {
+        this.emitFile({
+          type: "asset",
+          fileName: "website/" + filename,
+          source: filename.endsWith("/index.html") ? gatewayLinks(data.toString("utf8")) : data,
+        });
+      }
       this.emitFile({
         type: "asset",
         fileName: "JobsIMHostChat.js",
@@ -36,7 +86,7 @@ function websiteAssets(): Plugin {
         this.emitFile({
           type: "asset",
           fileName: "website/" + filename,
-          source: fs.readFileSync(file),
+          source: filename === "index.html" ? gatewayLinks(fs.readFileSync(file, "utf8")) : fs.readFileSync(file),
         });
       }
       const diagrams = Object.fromEntries(platforms.map((platform) => {

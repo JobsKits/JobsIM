@@ -29,9 +29,8 @@ public partial class MainWindow
                 .ToDictionary(item => item.Key, item => item.Value.Text.Trim());
             if (patch.Count == 0) return;
             var result = await live.Profile(patch);
-            if (client != live) return;
-            Account.Text = live.Self!.Label + "   ·   " + live.Origin.Authority;
             if (!Active(live, revision)) return;
+            UpdateAccountLabel(accounts.Current!);
             original = result.Fields;
             foreach (var (key, field) in fields) field.Text = original[key];
             Result("profileUpdated");
@@ -164,7 +163,7 @@ public partial class MainWindow
             {
                 if (!Confirm("@" + peer.Username + "\n" + P("removeContactWarning"))) return;
                 await live.RemoveContact(peer.Id);
-                if (client != live) return;
+                if (!Active(live, revision)) return;
                 people.Remove(peer.Id);
                 var stars = preferences.Stars.ToHashSet();
                 if (stars.Remove(peer.Id)) StorePreferences(live, preferences with { Stars = stars });

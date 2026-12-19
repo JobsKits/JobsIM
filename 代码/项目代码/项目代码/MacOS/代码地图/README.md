@@ -25,6 +25,7 @@
 | 入口 | 职责 |
 | --- | --- |
 | [应用](../Sources/Desktop/JobsIMDesktopApp.swift) · [偏好](../Sources/Desktop/Preferences.swift) · [外观](../Sources/Desktop/Appearance.swift) | 窗口、语言、主题、图标和玻璃材质降级 |
+| [账号弹层](../Sources/Desktop/AccountSwitcher/AccountSwitcher.swift) · [多账号会话](../Sources/Desktop/DesktopAccounts/DesktopAccounts.swift) | 左上角头像、当前账号标记、添加其他账户、隐藏非当前条目及退出确认。按登录范围隔离进程内的工作区，切换前校验服务和本人身份，拒绝来源已变的结果 |
 | [登录](../Sources/Desktop/SignIn.swift) · [连接配置](../Sources/Desktop/LoginConnection.swift) · [服务器](../Sources/Desktop/ServerProfile.swift) | 登录、注册、恢复码或管理员重置凭据找回，调试折叠区、常规版登录设置及实例信任检查 |
 | [历史下拉](../Sources/Desktop/LoginSuggestions.swift) · [本机钥匙串](../Sources/JobsIMCore/IMClient/LoginHistory.swift) | 用户名筛选和高亮，按服务器、证书、实例与恢复轮次隔离已记住的密码 |
 | [自动注入](../Scripts/EmbedDeployment.rb) · [调试连接](../Sources/Desktop/DebugDeployment.swift) | 构建时校验公开收据和 CA，打开调试登录页时匹配同一实例，登录前验证部署 ID |

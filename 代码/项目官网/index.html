@@ -199,11 +199,11 @@
           <dd data-i18n="productServerBody">在自己的服务器上部署 JobsIM。</dd>
         </div>
         <div>
-          <dt><a href="#jobsim-kits">JobsIMKits</a></dt>
+          <dt><a href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></dt>
           <dd data-i18n="productKitsBody">给自己的应用接入单聊和聊天室。</dd>
         </div>
         <div>
-          <dt><a href="#jobs-mobile-db">JobsMobileDB</a></dt>
+          <dt><a href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></dt>
           <dd data-i18n="productDBBody">在本机保存消息和待发送的内容。</dd>
         </div>
       </dl>
@@ -426,15 +426,29 @@
       </div>
     </section>
     <section class="protocols" aria-labelledby="jobs-mobile-db">
-      <div class="shell protocol-layout">
+      <div class="shell protocol-layout mobile-db-layout">
         <div class="edition-heading">
-          <h2 id="jobs-mobile-db" tabindex="-1"><a class="term" href="https://github.com/JobsKits/JobsIM/blob/main/JobsMobileDB/README.md">JobsMobileDB</a></h2>
+          <h2 id="jobs-mobile-db" tabindex="-1"><a class="term" href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></h2>
           <p data-i18n="mobileDbIntro">跨端嵌入式数据库，让应用在断网时也能读写本地数据。无需部署 JobsIM 服务，即可运行 iOS、Android、Flutter、HarmonyOS 和 Web 示例。</p>
           <div class="mobile-db-links">
-            <a class="section-link" href="#jobs-mobile-db-architecture" data-i18n="mobileDbChart">查看架构图</a>
             <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/JobsMobileDB/Examples/README.md" data-i18n="mobileDbExamples">查看五端接入示例</a>
+            <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/JobsMobileDB/README.md">GitHub ↗</a>
           </div>
         </div>
+        <figure class="mobile-db-figure">
+          <figcaption>
+            <strong id="mobile-db-caption" data-i18n="architectureGraph">内部架构图</strong>
+            <a class="section-link" href="#jobs-mobile-db-architecture" data-i18n="mobileDbChart">查看大图</a>
+            <a class="section-link" id="mobile-db-readme" aria-labelledby="jobs-mobile-db mobile-db-readme" href="https://github.com/JobsKits/JobsIM/blob/main/README.md#jobs-mobile-db-architecture">README ↗</a>
+          </figcaption>
+          <div class="diagram-panel">
+            <div class="deployment-chart" id="mobile-db-chart" role="region" tabindex="0" aria-labelledby="jobs-mobile-db mobile-db-caption" aria-describedby="architecture-zoom-hint" aria-busy="true"></div>
+            <div class="diagram-status" id="mobile-db-chart-status">
+              <p role="status">图表尚未加载，可先查看上方 README。</p>
+              <button type="button" data-i18n="diagramRetry" hidden>重试加载图表</button>
+            </div>
+          </div>
+        </figure>
         <dl class="protocol-list">
           <div class="protocol">
             <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5V19A9 3 0 0 0 21 19V5"></path><path d="M3 12A9 3 0 0 0 21 12"></path></svg></span> <span data-i18n="mobileDbSave">离线保存</span></dt>
@@ -454,8 +468,9 @@
     <section class="protocols" aria-labelledby="jobsim-kits">
       <div class="shell protocol-layout">
         <div class="edition-heading">
-          <h2 id="jobsim-kits" tabindex="-1"><a class="term" href="https://github.com/JobsKits/JobsIM/blob/main/JobsIMKits/README.md">JobsIMKits</a></h2>
+          <h2 id="jobsim-kits" tabindex="-1"><a class="term" href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></h2>
           <p data-i18n="kitsBody">把单聊和聊天室加到自己的应用。按宿主平台和开发语言选择源码模块。</p>
+          <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/JobsIMKits/README.md">GitHub ↗</a>
         </div>
         <dl class="protocol-list">
           <div class="protocol">

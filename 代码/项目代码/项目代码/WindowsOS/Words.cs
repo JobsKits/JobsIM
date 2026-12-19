@@ -5,6 +5,14 @@ namespace JobsIM;
 static class Words
 {
     public static readonly string[][] All = """
+SwitchAccount|切换账号|切換帳號|ཐོ་ཁོངས་བརྗེ་བ།|Switch account|アカウントを切り替える|Changer de compte|Cambiar de cuenta|Konto wechseln|Сменить аккаунт|계정 전환
+CurrentAccount|当前账号|目前帳號|ད་ལྟའི་ཐོ་ཁོངས།|Current account|現在のアカウント|Compte actuel|Cuenta actual|Aktuelles Konto|Текущий аккаунт|현재 계정
+AccountSwitched|切换账户成功|切換帳戶成功|ཐོ་ཁོངས་བརྗེས་ཟིན།|Account switched|アカウントを切り替えました|Compte changé|Cuenta cambiada|Konto gewechselt|Аккаунт переключён|계정 전환 완료
+AddAccount|添加其他账户|加入其他帳戶|ཐོ་ཁོངས་གཞན་ཞིག་སྣོན།|Add another account|別のアカウントを追加|Ajouter un autre compte|Añadir otra cuenta|Weiteres Konto hinzufügen|Добавить другой аккаунт|다른 계정 추가
+ReturnToApp|返回应用|返回應用|ཉེར་སྤྱོད་ལ་ཕྱིར་ལོག|Back to app|アプリに戻る|Retour à l’application|Volver a la aplicación|Zurück zur App|Вернуться в приложение|앱으로 돌아가기
+HideAccount|从本机切换列表移除|從本機切換清單移除|འཕྲུལ་ཆས་འདིའི་ཐོ་ཁོངས་བརྗེ་ཐོ་ནས་འདོན།|Remove from this device’s switcher|この端末の切り替えリストから削除|Retirer du sélecteur de cet appareil|Quitar de la lista de este dispositivo|Aus der Kontoliste dieses Geräts entfernen|Убрать из списка на этом устройстве|이 기기의 계정 전환 목록에서 제거
+AlreadySignedIn|该账号已登录，请返回应用切换|此帳號已登入，請返回應用切換|ཐོ་ཁོངས་འདི་ལ་འཛུལ་ཟིན། ཉེར་སྤྱོད་ལ་ལོག་ནས་བརྗེ་རོགས།|Already signed in. Go back to switch accounts.|ログイン済みです。アプリに戻って切り替えてください。|Compte déjà connecté. Revenez à l’application pour le sélectionner.|Esta cuenta ya está abierta. Vuelve a la aplicación para cambiar de cuenta.|Schon angemeldet. Zum Wechseln zurück zur App.|Вы уже вошли. Вернитесь в приложение, чтобы сменить аккаунт.|이미 로그인한 계정입니다. 앱으로 돌아가 전환하세요.
+AccountExpired|此账号需要重新登录|此帳號需要重新登入|ཐོ་ཁོངས་འདི་ལ་བསྐྱར་དུ་འཛུལ་རོགས།|Sign in to this account again|このアカウントに再度ログインしてください|Reconnectez-vous à ce compte|Vuelve a iniciar sesión en esta cuenta|Melde dich erneut bei diesem Konto an|Войдите в этот аккаунт снова|이 계정에 다시 로그인하세요
 DebugServer|调试 · 服务器连接|偵錯 · 伺服器連線|ཚོད་ལྟ། · ཞབས་ཞུ་འཕྲུལ་ཆས།|Debug · Server connection|デバッグ · 接続先|Débogage · Serveur|Depuración · Servidor|Debug · Serververbindung|Отладка · Сервер|디버그 · 서버 연결
 LoginSettings|连接设置|連線設定|མཐུད་སྦྱོར་སྒྲིག་འགོད།|Connection settings|接続設定|Connexion|Conexión|Verbindung|Подключение|연결 설정
 ImportConnection|导入连接资料|匯入連線資料|མཐུད་སྦྱོར་ནང་འདྲེན།|Import connection|接続先を読み込む|Importer|Importar|Importieren|Импорт|연결 가져오기

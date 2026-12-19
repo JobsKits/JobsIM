@@ -714,7 +714,7 @@ const cases = [
     FZF_EXECUTABLE=/usr/bin/true
     confirm_action(){ return 0; }
     require_web_source(){ return 0; }
-    local_api_json(){ if [[ "$1" == /website/earth.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
+    local_api_json(){ if [[ "$1" == *.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
     configure_instance_paths(){ return 0; }
     prepare_selector(){ return 0; }
     pick_operation(){
@@ -1644,7 +1644,12 @@ FZF
     website="$REPO/代码/项目官网"
     mkdir -p "$current/Public" "$legacy/Public" "$2/工具" "$REPO/JobsIMKits/Web"
     mkdir -p "$website" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd"
+    mkdir -p "$REPO/JobsIMKits/Site" "$REPO/JobsMobileDB/"{Site/public/Results,Site/Src,Tests,Include}
     for source_file in "$current/package-lock.json" "$current/vite.config.ts" "$legacy/package-lock.json" "$legacy/vite.config.ts" \
+        "$website/component-sites.mjs" "$REPO/JobsIMKits/Site/"{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js} \
+        "$REPO/JobsMobileDB/Site/public/"{index.html,site.css,Results/latest.json} \
+        "$REPO/JobsMobileDB/Site/Src/"{main,layers,languages,measurement}.mjs \
+        "$REPO/JobsMobileDB/"{Tests/Example.cpp,Tests/Support.hpp,Include/jmdb.h} \
         "$REPO/代码/项目代码/后端/Go/go.mod" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd/main.go" \
         "$website/"{index.html,style.css,space.css,website.js,translations.js,diagram-viewport.js,page-jump.css,page-jump.js,Stars.svg,Layers.svg,Globe.svg,earth.js}; do
         print 'isolated source' > "$source_file"
@@ -1674,6 +1679,19 @@ FZF
     print 'isolated browser bundle' > "$2/依赖缓存/mermaid/dist/mermaid.min.js"
     ln -s "$2/依赖缓存" "$current/node_modules"
     ln -s "$2/依赖缓存" "$legacy/node_modules"
+    mv "$REPO/JobsIMKits/Site/index.html" "$2/kit-index"
+    if require_web_source 2>"$2/缺少组件官网"; then exit 47; fi
+    grep -Fq 'JobsIMKits/Site/index.html' "$2/缺少组件官网"
+    mv "$2/kit-index" "$REPO/JobsIMKits/Site/index.html"
+    if require_web_source 2>"$2/缺少三维依赖"; then exit 49; fi
+    grep -Fq 'Three.js' "$2/缺少三维依赖"
+    mkdir -p "$REPO/JobsMobileDB/Site/node_modules/three"
+    for file in package.json LICENSE; do
+        print 'isolated dependency' > "$REPO/JobsMobileDB/Site/node_modules/three/$file"
+    done
+    require_web_source
+    mv "$REPO/JobsMobileDB/Site/node_modules/three" "$2/依赖缓存/three"
+    require_web_source
     select_native_node ''
     [[ "$NODE_NATIVE_PATH" == "$JOBS_IM_NODE" ]]
     WEB_RUNTIME="$2/网页产物"; mkdir "$WEB_RUNTIME"
@@ -1681,11 +1699,21 @@ FZF
         [[ "$2" == "$current" && "$3" == node && "$4" == "$current/node_modules/"* ]] || return 41
         if [[ "$1" == '编译 Web 客户端' ]]; then
             local output="$7"
-            mkdir -p "$output/website"
+            mkdir -p "$output/website/"{JobsIMKits,JobsMobileDB/Dist,JobsMobileDB/Results}
+            touch "$output/website/JobsIMKits/"{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js}
+            touch "$output/website/JobsMobileDB/"{index.html,site.css,Results/latest.json}
+            touch "$output/website/JobsMobileDB/Dist/"{main.js,layers.js,THREE-LICENSE.txt,Example.cpp.txt,Support.hpp.txt,jmdb.h.txt}
+            if [[ "$missing_db" == yes ]]; then unlink "$output/website/JobsMobileDB/Dist/layers.js"; fi
             touch "$output/index.html" "$output/website/"{index.html,style.css,space.css,website.js,translations.js,diagram-viewport.js,page-jump.css,page-jump.js,Stars.svg,Layers.svg,Globe.svg,earth.js,deployment-flowcharts.json,architecture-flowcharts.json,mermaid.min.js}
         fi
     }
+    missing_db=yes
+    if build_web 2>"$2/子站缺件"; then exit 48; fi
+    grep -Fq 'JobsMobileDB/Dist/layers.js' "$2/子站缺件"
+    [[ ! -e "$WEB_RUNTIME/index.html" ]]
+    missing_db=no
     build_web
+    [[ -f "$WEB_RUNTIME/website/JobsIMKits/index.html" && -f "$WEB_RUNTIME/website/JobsMobileDB/index.html" ]]
     [[ -f "$WEB_RUNTIME/index.html" && -f "$WEB_RUNTIME/website/style.css" && -f "$WEB_RUNTIME/website/earth.js" ]]
 
     if typeset -f publish_host_chat_ready >/dev/null; then
@@ -1713,12 +1741,13 @@ FZF
     run_instance || code=$?
     [[ "$code" == 2 && ! -e "$mode_called" ]]
   `],
-  ['三个 Web 入口和官网地球脚本均返回 HTTPS 200 且脚本类型正确后才打印地址卡', String.raw`
-    PUBLIC_URL=''; JOBS_IM_PUBLIC_URL='https://fixture.invalid:443'; code=0; response=302
+  ['三站及其脚本的 HTTPS 校验失败时不发布地址', String.raw`
+    PUBLIC_URL=''; JOBS_IM_PUBLIC_URL='https://fixture.invalid:443'; code=0; response=302; missing_route=''
     DEPLOY_MODE=local; LOCAL_ACCESS=private; RUN_DIR="$2"; WEB_ENTRIES_ORIGIN='https://stale.invalid'
     local_api_json() {
         [[ "$2" == 5 && "$3" == --output && "$4" == /dev/null && "$5" == --write-out ]] || return 41
-        if [[ "$1" == /website/earth.js ]]; then
+        if [[ "$1" == "$missing_route" ]]; then printf 404; return; fi
+        if [[ "$1" == *.js ]]; then
             [[ "$6" == '%{http_code} %{content_type}' ]] || return 42
             printf '%s' "$response"
         else
@@ -1732,12 +1761,21 @@ FZF
     if show_im_web_entries > "$2/entries" 2> "$2/entry-errors"; then exit 43; fi
     [[ ! -s "$2/entries" && -z "$WEB_ENTRIES_ORIGIN" ]]
     response='200 text/javascript; charset=utf-8'
+    for missing_route in /website/JobsIMKits/ /website/JobsMobileDB/ /website/JobsIMKits/site.js \
+        /website/JobsMobileDB/Dist/main.js /website/JobsMobileDB/Dist/layers.js; do
+        if show_im_web_entries > "$2/entries" 2> "$2/entry-errors"; then exit 44; fi
+        [[ ! -s "$2/entries" && -z "$WEB_ENTRIES_ORIGIN" ]]
+        grep -Fq "$missing_route" "$2/entry-errors"
+    done
+    missing_route=''
     show_im_web_entries > "$2/entries"
     [[ ! -s "$2/entries" && "$WEB_ENTRIES_ORIGIN" == "$JOBS_IM_PUBLIC_URL" ]]
     prepare_im_qr > "$2/entries"
     grep -Fxq 'https://fixture.invalid:443/' "$2/entries"
     grep -Fxq 'https://fixture.invalid:443/admin/' "$2/entries"
     grep -Fxq 'https://fixture.invalid:443/website/' "$2/entries"
+    grep -Fxq 'JobsIMKits 官网：https://fixture.invalid:443/website/JobsIMKits/' "$2/entries"
+    grep -Fxq 'JobsMobileDB 官网：https://fixture.invalid:443/website/JobsMobileDB/' "$2/entries"
   `],
   ['系统信任未通过仍打开官网与后台，后台网址不携带预填令牌', String.raw`
     PUBLIC_URL=''; JOBS_IM_PUBLIC_URL='https://fixture.invalid:443'
@@ -1931,7 +1969,7 @@ FZF
     DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_HOST=192.168.50.77; JOBS_IM_PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"
     RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"
     CLOUDFLARED_EXECUTABLE=/usr/bin/false; PUBLIC_URL=''; TUNNEL_PID=''
-    local_api_json(){ if [[ "$1" == /website/earth.js ]]; then printf '200 application/javascript'; else printf 200; fi; }; tool_healthy(){ return 0; }; cloudflare_network_ready(){ return 0; }
+    local_api_json(){ if [[ "$1" == *.js ]]; then printf '200 application/javascript'; else printf 200; fi; }; tool_healthy(){ return 0; }; cloudflare_network_ready(){ return 0; }
     stop_browser_menu(){ return 0; }; expire_im_qr(){ return 0; }; stop_tunnel(){ return 0; }; stop_backend(){ return 0; }
     start_im_tunnel(){ PUBLIC_URL=https://synthetic.trycloudflare.com; TUNNEL_PID=999999999; return 7; }
     launch_im_backend(){ ACTUAL_ORIGIN="$1"; return 0; }; write_connection(){ [[ -z "$PUBLIC_URL" ]]; }; prepare_im_qr(){ return 0; }
@@ -2131,8 +2169,8 @@ const terminalDeployment = String.raw`
   log_phone_setup "$url" "$fingerprint" 1
   JOBS_IM_PUBLIC_URL="$url"
   if [[ "$6" == tunnel || "$5" == server ]]; then PUBLIC_URL=https://fixture-domain.trycloudflare.com; fi
-  public_origin_curl() { if [[ "$argv[-1]" == */website/earth.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
-  local_api_json() { if [[ "$1" == /website/earth.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
+  public_origin_curl() { if [[ "$argv[-1]" == *.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
+  local_api_json() { if [[ "$1" == *.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
   show_im_web_entries
   deployment_admin_receipt() {
     if [[ "$#" == 1 && "$1" == verify ]]; then print verified >> "$RUN_DIR/verified"; fi
@@ -2228,6 +2266,141 @@ const backendUpdateFixture = String.raw`
     cat "$RUN_DIR/decisions"
   fi
 `;
+
+// 快捷入口与原生入口均使用临时源码树，只到确认页；终端样式单独调用展示函数。
+function verifyTerminalColors(scriptIndex, script, library, env) {
+  const directory = path.join(base, scriptIndex + '-配色 终端');
+  const repo = path.join(directory, '仓库');
+  const target = path.join(repo, path.relative(root, script));
+  const shortcut = path.join(repo, '部署/MacOS', scriptIndex ?
+    '【MacOS】双击反部署（快捷入口）.command' : '【MacOS】双击部署（快捷入口）.command');
+  const roles = path.join(repo, '代码/项目代码/后端/Go/cmd/jobsimd/main.go');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.mkdirSync(path.dirname(roles), { recursive: true });
+  fs.copyFileSync(script, target);
+  fs.copyFileSync(path.join(root, path.relative(repo, shortcut)), shortcut);
+  fs.writeFileSync(roles, 'roles := []string{"sync","journal"}\n');
+  const action = scriptIndex ? 'undeploy' : 'run';
+  const state = path.join(directory, '隔离实例');
+  const config = { cwd: '/', encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...env, TERM_PROGRAM: 'Apple_Terminal', JOBS_IM_DEPLOY_STATE: state, HOME: directory } };
+  // 反部署仅在已有原点收据时才询问用户。此处只建空目录和收据，无服务进程。
+  if (scriptIndex) {
+    const prepare = spawnSync('/bin/zsh', ['-c', String.raw`
+      set -eu
+      umask 077
+      source "$1"
+      trap - EXIT
+      STATE="$2"; REPO="$3"; LOCK_HELD=0
+      prepare_state
+      release_lock
+    `, 'probe', library, state, repo], config);
+    if (prepare.status !== 0) throw new Error('无法创建反部署隔离收据：' + prepare.stderr);
+  }
+  const receipt = path.join(state, 'owner');
+  const receiptDigest = scriptIndex ? digest(receipt) : null;
+  const runner = path.join(directory, 'cancel.exp');
+  fs.writeFileSync(runner, String.raw`
+    set timeout 4
+    spawn -noecho {*}$argv
+    expect {
+      -exact "Ctrl+C" { after 100; send -- "\003" }
+      timeout { exit 90 }
+      eof { exit 91 }
+    }
+    expect {
+      timeout { exit 92 }
+      eof {}
+    }
+    exit [lindex [wait] 3]
+  `);
+  function record(label, passed, run) {
+    const name = '终端配色 ' + label;
+    results.push({ script: path.relative(root, script), name, exitCode: passed ? 0 : 1, error: run.error?.code ?? null });
+    fs.writeFileSync(path.join(report, scriptIndex + '-color-' + label + '.log'), (run.stdout ?? '') + (run.stderr ?? ''));
+    process.stdout.write(`${passed ? 'PASS' : 'FAIL'} ${scriptIndex} ${name}\n`);
+  }
+  for (const [label, entry, vars, color, args = []] of [
+    ['快捷确认取消', shortcut, {}, true],
+    ['原生确认取消', target, {}, true],
+    ['双击继承空禁色', shortcut, { NO_COLOR: '' }, true],
+    ['双击继承非空禁色', shortcut, { NO_COLOR: '1' }, true],
+    ['双击显式纯文本', shortcut, { JOBS_IM_DEPLOY_COLOR: 'never' }, false],
+    ['双击显式自动', shortcut, { JOBS_IM_DEPLOY_COLOR: 'auto', NO_COLOR: '' }, false],
+    ['带参快捷保留禁色', shortcut, { NO_COLOR: '1' }, false, [action]],
+    ['原生保留禁色', target, { NO_COLOR: '1' }, false]
+  ]) {
+    const run = spawnSync('/usr/bin/expect', [runner, entry, ...args],
+      { ...config, env: { ...config.env, ...vars } });
+    const output = run.stdout ?? '';
+    const unchanged = scriptIndex ? fs.existsSync(receipt) && digest(receipt) === receiptDigest &&
+      !fs.existsSync(path.join(state, 'Lock')) : !fs.existsSync(state);
+    record(label, run.status === 130 && output.includes('JobsIM MacOS · ' + action) &&
+      (color ? output.includes('\x1b[0;32mJobsIM部署') && output.includes('\x1b[1;31m按回车继续，Ctrl+C 取消。\x1b[0m')
+        : !output.includes('\x1b')) && !output.includes('本轮工具检查') && unchanged, run);
+  }
+  // 仅替换临时副本的业务入口。保留真实快捷脚本、展示函数与子进程参数，二维码编码器不联网。
+  fs.writeFileSync(path.join(directory, 'qr'), `#!/bin/zsh
+(( ! $+NO_COLOR )) || exit 2
+[[ "$1" == --terminal-entry && "$2" == https://192.168.50.77:19443/admin/ &&
+   "$3" == --terminal-width && "$4" == 180 && "$5" == --terminal-height && "$6" == 40 && "$7" == --ansi ]] || exit 2
+print SYNTHETIC-TERMINAL-QR
+`, { mode: 0o700 });
+  const display = String.raw`
+    set -eu
+    source "$COLOR_LIBRARY"
+    trap - EXIT
+    LOG_FILE="$COLOR_LOG"
+    show_script_intro
+    jobs_prompt_print '确认'
+    print
+    if [[ -t 0 ]]; then /bin/stty rows 40 cols 180; fi
+    QR_BINARY="$HOME/qr"
+    DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_URL=''
+    PUBLIC_HOST=192.168.50.77; HTTPS_PORT=19443
+    JOBS_IM_PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"; WEB_ENTRIES_ORIGIN="$JOBS_IM_PUBLIC_URL"
+    show_endpoint "$JOBS_IM_PUBLIC_URL/admin/"
+    render_im_entry_qr "$JOBS_IM_PUBLIC_URL" /admin/
+    jobs_download_route_notice CN https://mirror.example.org
+    log_message '1;33' '警告 https://example.org/a(b)，https://example.org/c?d=2。'
+    log_message '0;34' '退出码 0'
+    require_host_space 0 "$HOME"
+    run_deploy_stage '检查' "$HOME" true
+    require_host_space 99999999999999999 "$HOME" || exit $?
+  `;
+  fs.writeFileSync(target, '#!/bin/zsh\n' + display);
+  for (const [label, vars, color, entry = target, tty = true] of [
+    ['自动', { COLOR_FIXTURE: 'a\nSOURCETREE_FAKE=1' }, true],
+    ['禁色空值', { NO_COLOR: '' }, false], ['禁色', { NO_COLOR: '1' }, false],
+    ['本轮彩色', { NO_COLOR: '1', JOBS_IM_DEPLOY_COLOR: 'always' }, true],
+    ['本轮纯文本', { JOBS_IM_DEPLOY_COLOR: 'never' }, false],
+    ['纯文本', { PLAIN_OUTPUT: '1' }, false], ['宿主', { SOURCE_TREE_FIXTURE: '1' }, false],
+    ['无终端能力', { TERM: 'dumb', JOBS_IM_DEPLOY_COLOR: 'always' }, false],
+    ['重定向', { JOBS_IM_DEPLOY_COLOR: 'always' }, false, target, false],
+    ['双击空禁色与二维码', { NO_COLOR: '' }, true, shortcut],
+    ['双击非空禁色与二维码', { NO_COLOR: '1', JOBS_IM_DEPLOY_COLOR: '' }, true, shortcut],
+    ['双击主动禁色', { JOBS_IM_DEPLOY_COLOR: 'never' }, false, shortcut],
+    ['双击纯文本', { PLAIN_OUTPUT: '1' }, false, shortcut],
+    ['双击宿主', { SOURCE_TREE_FIXTURE: '1' }, false, shortcut],
+    ['双击无终端能力', { TERM: 'dumb' }, false, shortcut],
+    ['双击重定向', { NO_COLOR: '1' }, false, shortcut, false]
+  ]) {
+    const file = path.join(directory, label + '.log');
+    const run = spawnSync(tty ? '/usr/bin/script' : entry, tty ? ['-q', '/dev/null', entry] : [],
+      { ...config, env: { ...config.env, ...vars, COLOR_LIBRARY: library, COLOR_LOG: file } });
+    const output = (run.stdout ?? '') + (run.stderr ?? '');
+    const log = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    const styles = ['0;32mJobsIM部署', '1;31m确认', '32;4mhttps://192.168.50.77:19443/admin/',
+      '34;4mhttps://mirror.example.org', '32;4mhttps://example.org/a(b)',
+      '1;33m，', '32;4mhttps://example.org/c?d=2', '1;32m0', '0;32m磁盘门禁', '1;31m部署阶段｜检查｜开始',
+      '0;32m部署阶段｜检查｜完成', '1;31m磁盘可用容量不足'];
+    record(label, run.status === 2 && log.includes('退出码 0') && log.includes('磁盘可用容量不足') &&
+      log.includes('https://192.168.50.77:19443/admin/') && !log.includes('SYNTHETIC-TERMINAL-QR') &&
+      output.includes('SYNTHETIC-TERMINAL-QR') === color &&
+      !/[\x1b\r]/.test(log) && (color ? styles.every(text => output.includes('\x1b[' + text)) : !output.includes('\x1b')) &&
+      (!tty || !('NO_COLOR' in vars) || color || output.includes('已设置 NO_COLOR')), run);
+  }
+}
 
 function verifyBackendUpdatePrompt(scriptIndex, script, library, env) {
   const runner = path.join(base, scriptIndex + '-backend-update.exp');
@@ -2359,6 +2532,8 @@ for (const [scriptIndex, script] of files.entries()) {
   fs.mkdirSync(terminalDirectory);
   const env = { ...process.env, TERM: 'xterm-256color', PLAIN_OUTPUT: '0', IS_SOURCETREE_RUNTIME: '0' };
   delete env.NO_COLOR;
+  delete env.JOBS_IM_DEPLOY_COLOR;
+  verifyTerminalColors(scriptIndex, script, library, env);
   const tableName = '工具表按完整目录省略长路径，fzf 只用于菜单';
   const goPath = '/private/var/folders/r6/JobsIM-deploy-session.fixture/bootstrap-environment/工具目录/Go/go1.27.5/MacOS-arm64/go/bin/go';
   const cloudflaredPath = '/opt/homebrew/bin/cloudflared';

@@ -11,7 +11,11 @@ struct Workspace: View {
 
     @Bindable var session: ChatSession
     @Environment(\.scenePhase) private var phase
+    let account: DesktopAccounts.Entry
+    let accounts: DesktopAccounts
     let signedOut: (String?) -> Void
+    @State private var addingAccount = false
+    @State private var loginNotice: String?
     @State private var search = ""
     @State private var people = false
     @State private var newChat = false
@@ -48,8 +52,18 @@ struct Workspace: View {
                        maxHeight: .infinity)
             }
         }
-        .disabled(leaving)
+        .disabled(leaving || accounts.switching)
         .font(.system(size: 13 + CGFloat(fontScale)))
+        .sheet(isPresented: $addingAccount) {
+            SignIn(notice: $loginNotice,
+                   accounts: accounts,
+                   source: account) {
+                addingAccount = false
+            }
+            .frame(width: 435,
+                   height: 485)
+            .interactiveDismissDisabled()
+        }
         .sheet(isPresented: $settings) {
             DesktopSettings(session: session,
                             reminders: reminders) { notice in
@@ -93,12 +107,13 @@ struct Workspace: View {
             DesktopError.message(session.alert ?? "error")
         }
         .task {
-            if let instance = await session.client.instance {
+            if let instance = await session.client.instance, !Task.isCancelled,
+               accounts.current?.id == account.id, session.available {
                 reminders.configure(instance: instance,
                                     user: session.user)
                 session.incoming = reminders.show
+                await session.poll()
             }
-            await session.poll()
         }
         .onChange(of: session.expired) {
             if session.expired {
@@ -110,6 +125,8 @@ struct Workspace: View {
             session.setForeground(phase == .active)
         }
         .onDisappear {
+            session.incoming = nil
+            reminders.stop()
             session.setForeground(false)
         }
     }
@@ -118,19 +135,16 @@ struct Workspace: View {
         VStack(spacing: 0) {
             VStack(spacing: 12) {
                 HStack {
-                    PersonIcon(name: session.user.name,
-                               size: 36)
-                    VStack(alignment: .leading,
-                           spacing: 3) {
-                        Text(verbatim: session.user.name)
-                            .font(.headline)
-                            .lineLimit(1)
-                        Text(verbatim: "@" + session.user.username)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer()
+                    AccountSwitcher(account: account,
+                                    accounts: accounts,
+                                    add: {
+                                        loginNotice = nil
+                                        addingAccount = true
+                                    },
+                                    logout: {
+                                        confirmLogout = true
+                                    })
+                        .disabled(busy)
                     Button {
                         newChat = true
                     } label: {
@@ -453,6 +467,7 @@ struct Workspace: View {
             return
         }
         leaving = true
+        addingAccount = false
         reminders.stop()
         Task {
             let problem = await session.signOut()

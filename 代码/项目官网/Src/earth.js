@@ -25,14 +25,15 @@ function start(context) {
   globe.rotation.y = targetX;
   tilt.rotation.x = targetY;
   tilt.rotation.z = -.14;
-  let drag, frame, last = 0, time = 0, flight = null, visible = true, ready = true;
+  let drag, frame, last = 0, time = 0, launch = null, visible = true, ready = true;
 
   function resize() {
     if (stage.hidden) return;
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
     const density = Math.min(devicePixelRatio, 2, Math.sqrt(2200000 / (w * h)));
-    const radius = Math.min(w / 3.17, h / 2.62);
+    // Leave room for both wingtips as the canvas extends past the viewport.
+    const radius = Math.min(w / 3.28, h / 2.62);
     renderer.setPixelRatio(density);
     renderer.setSize(w, h, false);
     units.value = radius * density;
@@ -54,7 +55,9 @@ function start(context) {
       time += dt;
       if (!drag) targetX += .039 * dt;
     }
-    if (flight !== null && (reduce.matches || (flight += dt / 2.2) >= 1)) flight = null;
+    // Use elapsed time so a slow WebGL frame cannot stretch the lap.
+    const flight = launch === null || reduce.matches ? 1 : Math.max(0, (now - launch) / 2200);
+    if (flight >= 1) launch = null;
     const ease = !moving || drag ? 1 : 1 - Math.exp(-dt * 5.4);
     globe.rotation.y += (targetX - globe.rotation.y) * ease;
     tilt.rotation.x += (targetY - tilt.rotation.x) * ease;
@@ -62,7 +65,7 @@ function start(context) {
     plane(time, flight);
     renderer.render(scene, camera);
     const distance = Math.abs(targetX - globe.rotation.y) + Math.abs(targetY - tilt.rotation.x);
-    if (moving || flight !== null || distance > .0001) request();
+    if (moving || launch !== null || distance > .0001) request();
   }
   function reset() {
     [targetX, targetY] = rest[Number(hero.dataset.story) || 0];
@@ -71,7 +74,7 @@ function start(context) {
   }
   function send() {
     if (reduce.matches) targetX += Math.PI / 4;
-    else if (flight === null) flight = 0;
+    else if (launch === null) launch = performance.now();
     request();
   }
   function set3D(on) {
@@ -79,6 +82,10 @@ function start(context) {
     hero.classList.toggle("is-3d", on);
     if (on) resize();
   }
+  canvas.addEventListener("pointerenter", e => {
+    if (e.pointerType !== "mouse" || e.buttons || drag || reduce.matches || hero.hasAttribute("data-paused")) return;
+    send();
+  });
   canvas.addEventListener("pointerdown", e => {
     if (e.button || !e.isPrimary) return;
     canvas.setPointerCapture(e.pointerId);

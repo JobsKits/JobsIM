@@ -207,20 +207,52 @@ async function checkCharts(page) {
 async function checkMobileDb(page) {
   const topic = page.locator("#architecture-topic");
   const graph = page.locator('#architecture-chart[aria-busy="false"] svg[aria-label^="JobsMobileDB"]');
+  const embedded = page.locator('section[aria-labelledby="jobs-mobile-db"] #mobile-db-chart');
+  const inline = page.locator('#mobile-db-chart[aria-busy="false"] svg[aria-label^="JobsMobileDB"]');
+  const labels = svg => svg.locator(".nodeLabel, .edgeLabel").allTextContents();
+  const width = svg => svg.evaluate(node => node.getBoundingClientRect().width);
   await topic.selectOption("modules");
   await page.locator('.sections a[href="#jobs-mobile-db"]').click();
+  await inline.waitFor();
+  assert.equal(new URL(page.url()).hash, "#jobs-mobile-db");
+  assert.equal(await topic.inputValue(), "modules");
+  assert.equal(await inline.locator(".node").count(), 10);
+  assert.ok((await page.getAttribute("#mobile-db-readme", "href")).endsWith("/README.md#jobs-mobile-db-architecture"));
+  for (const size of [320, 390, 1440]) {
+    await page.setViewportSize({ width: size, height: 900 });
+    await page.locator("#jobs-mobile-db").evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
+    await page.waitForFunction(() => {
+      const chart = document.querySelector("#mobile-db-chart");
+      const box = chart.getBoundingClientRect();
+      const drawing = chart.querySelector("svg").getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight &&
+        drawing.width <= chart.clientWidth + 1 && drawing.height <= chart.clientHeight + 1;
+    });
+  }
   await page.locator('[data-i18n="mobileDbChart"]').click();
   await graph.waitFor();
   assert.equal(new URL(page.url()).hash, "#jobs-mobile-db-architecture");
   assert.equal(await page.getAttribute(".sections a[aria-current]", "href"), "#jobs-mobile-db");
+  assert.notEqual(await inline.getAttribute("id"), await graph.getAttribute("id"));
+  const original = await width(inline);
+  const full = await width(graph);
+  await embedded.press("=");
+  assert.ok(await width(inline) > original);
+  assert.equal(await width(graph), full);
+  await embedded.press("0");
+  assert.ok(Math.abs(await width(inline) - original) < 1);
   await page.setViewportSize({ width: 390, height: 840 });
   await page.reload();
   await graph.waitFor();
   assert.equal(await topic.inputValue(), "mobile-db");
+  await embedded.scrollIntoViewIfNeeded();
   for (const language of Object.keys(translations)) {
     await page.selectOption("#language-choice", language);
     await graph.waitFor();
-    const text = compact((await graph.locator(".nodeLabel, .edgeLabel").allTextContents()).join(""));
+    await inline.waitFor();
+    const graphLabels = await labels(graph);
+    assert.deepEqual(await labels(inline), graphLabels, language + " 板块图示与内部架构不一致");
+    const text = compact(graphLabels.join(""));
     for (const key of ["JobsMobileDB", "WebAssembly", "SQLite 事务", "业务记录", "待同步任务", "操作回执", "按操作 ID 核对"]) {
       const label = diagramLabels[language]?.[key] ?? key;
       assert.ok(text.includes(compact(label)), language + " · " + label);

@@ -30,13 +30,14 @@
 | [MainWindow.xaml.cs](../MainWindow.xaml.cs) | `ClearSession`、`RefreshAll` | 退出、计时刷新、丢弃旧会话响应、显示阶段错误 |
 | [连接设置](../MainWindow.Connection.cs) · [连接校验](../LoginConnection.cs) | `ConfigureLogin`、`SetConnection`、`Import` | 调试折叠、正式版连接页、部署文件和 CA 校验、服务器身份与信任作用域 |
 | [登录门](../MainWindow.Login.cs) · [认证接口](../LoginConnection.cs) | `SetAuthMode`、`SubmitCredentials`、`Recover` | 登录、注册、历史选择、双重验证、恢复码或管理员重置凭据找回密码 |
+| [切换账号](../MainWindow.Accounts.cs) · [内存账号与会话](../DesktopAccounts.cs) · [身份复核](../Client.cs) | `OpenAccountMenu`、`BeginAddAccount`、`CancelAddAccount`、`VerifyAccount`、`DesktopAccounts.Switch` | 左上角账号选择、保留来源账号、验证目标再切换、隐藏非当前条目、确认退出及各自草稿和待发记录 |
 | [凭据存储](../LoginHistory.cs) · [账号历史](../LoginEntries.cs) | `WindowsVault`、`LoginHistory`、`LoginEntries` | 当前用户 DPAPI 加密、按实例和恢复代际分文件、按地址与信任分别回填、取消记住、跨地址清除失效密码、移除本机记录 |
 | [设置](../MainWindow.Settings.cs) · [文案](../SettingsWords.cs) · [偏好](../MainWindow.Preferences.cs) | `ShowSettings`、`LoadPreferences`、`UpdatePresence` | 分栏导航、快捷键、字号、主题、语言、前后台在线状态、当前会话提醒与按账号保存的星标 |
 | [资料与隐私](../MainWindow.Profile.cs) · [接口](../Client.Settings.cs) | `EditProfile`、`PrivacyPreferences`、`DevicePreferences`、`MyReports` | 本人资料、系统定位、登录设备、举报、联系人与隐私读取和修改 |
 | [数据工具](../MainWindow.Data.cs) · [云草稿](../Client.Drafts.cs) | `DataTools`、`PrepareDraft`、`FinishDraft` | 账号摘要、已加载历史 JSON、独立文字草稿的原请求和冲突校验 |
 | [账号安全](../MainWindow.Account.cs) · [接口](../Client.Account.cs) · [文案](../AccountWords.cs) | `AccountSettings`、`CheckAccountProgress`、`AccountTicket`、`DeletionRights` | 修改密码、生成一次性恢复码、注销进度与宽限期内撤销。新申请绑定原会话，登录前可重新核对，证明仅用于指定操作 |
 | [个人导出](../MainWindow.Exports.cs) · [接口](../Client.Exports.cs) | `ExportTools`、`PersonalExport`、`DownloadExport`、`ValidateExport` | 加密记录申请号和取消号，核对导出状态，申请短票并流式校验 ZIP。切换账号或离开设置页会放弃未发布的下载 |
-| [MainWindow.xaml.cs](../MainWindow.xaml.cs) | `ThreadState`、`Select`、`Load`、`Earlier`、`Submit` | 每会话草稿、分页游标、选择版本、成员资格更新、待发送原单 |
+| [DesktopAccounts.cs](../DesktopAccounts.cs) · [MainWindow.xaml.cs](../MainWindow.xaml.cs) | `ThreadState`、`Select`、`Load`、`Earlier`、`Submit` | 每会话草稿、分页游标、选择版本、成员资格更新、待发送原单 |
 | [Client.cs](../Client.cs) | `ParseOrigin`、`Request`、`Call` | HTTPS 原点、证书信任、Bearer 凭据、串行访问与访问过期刷新 |
 | [Client.cs](../Client.cs) | `Find`、`Create`、`ValidatePage`、`Send`、`UploadDocument` | 用户查找、私聊群聊、历史校验、按原单核对与附件上传 |
 | [Appearance.cs](../Appearance.cs) · [Words.cs](../Words.cs) | `ConfigureAppearance`、`ApplyAppearance`、`Words.All` | 系统通知、DWM 材质和实色降级、十语资源、本机偏好 |
@@ -48,6 +49,8 @@
 
 - 登录和注册前探测 `bootstrap`。调试自动配置要求响应中的部署 ID 与构建资料一致，凭据仅在校验成功后发送。已登录请求串行执行，遇到 `ACCESS_EXPIRED` 才进入刷新。刷新结果未知时返回登录界面。会话对象、账号凭据不写入偏好文件。
 - `ServerChanged` 在地址修改后恢复系统信任。更换或清除根证书时 `ClearLoginSecrets` 同时清除密码、动态验证码及旧登录请求标识。选取历史账号前先验证实例，提交前再次核对自动回填凭据的作用域。
+- 切换账号和添加途中返回应用共用 `VerifyAndActivate`，先核对服务器的部署 ID、恢复代际及目标账号的 `me` 响应，激活前再次核对 `DesktopAccounts.Version` 和对应入口。断网可重试，来源会话确认失效时移除返回入口。
+- 旧连接释放在线状态并暂停轮询。每次更换前台账号递增 `DesktopAccounts.Version`，快速切回原账号也丢弃上次激活时的迟到响应。聊天草稿与发送原单只跟随所属的内存连接。退出当前账号和移除非当前行分别处理，重启后不恢复会话。见[多账号回归](../../../../../测试/前端/WindowsOS/README.md#multi-account)。
 - 会话切换以当前客户端对象与本次选中版本过滤延迟响应。选中会话或当前会话移出列表后，先隐藏正文与草稿，单独请求会话核实成员身份。成员代际变化后移除旧消息和待发送状态。
 - 历史从 `after=0&tail=true` 取最新页。增量刷新使用完整的 `epoch:sequence`，拒绝代际变化、序列倒退和跨会话正文。向前翻页独立维护 `EarlierEnd`，按事件序号确定上一页范围，防止去重和权限过滤使某页可见消息不足时误判已到末页。
 - 按用户名查找后打开私聊传 `viaUsername`。从联系人建群传 `contactSelection` 并为相同选择和群名保留尚未确认的请求 ID。发送前校验可写、成员代际、准入快照和 UTF-8 字节数。

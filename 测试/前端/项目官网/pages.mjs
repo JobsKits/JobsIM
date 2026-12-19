@@ -1,38 +1,79 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { readdirSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 
 const site = new URL("../../../代码/项目官网/", import.meta.url);
 const { chromium } = createRequire(new URL("package.json", site))("playwright-core");
-const root = new URL("Build/Pages/", site);
-const files = new Set(readdirSync(root));
-const origin = "https://jobskits.github.io/JobsIM/";
+const web = process.env.JOBSIM_TEST_WEB_DIST;
+const root = web ? resolve(web) : fileURLToPath(new URL("Build/Pages/", site));
+const files = new Set(readdirSync(root, { recursive: true, withFileTypes: true })
+  .filter(entry => entry.isFile())
+  .map(entry => relative(root, join(entry.parentPath, entry.name)).split(sep).join("/")));
+const origin = web ? "https://gateway.invalid/website/" : "https://jobskits.github.io/JobsIM/";
+const base = web ? "https://gateway.invalid/" : origin;
+const home = web ? "/website/" : origin;
+
+async function openComponent(source, selector, name) {
+  const original = source.url();
+  const link = source.locator(selector + ' a[href="' + home + name + '/"]');
+  assert.equal(await link.count(), 1);
+  assert.equal(await link.getAttribute("target"), "_blank");
+  assert.match(await link.getAttribute("rel"), /\bnoopener\b/);
+  const [tab] = await Promise.all([source.waitForEvent("popup"), link.click()]);
+  await tab.waitForURL(origin + name + "/");
+  assert.equal(await tab.evaluate(() => window.opener === null), true);
+  assert.match(await tab.title(), new RegExp(name));
+  assert.equal(source.url(), original);
+  return tab;
+}
+
+async function messageTimes(page, count) {
+  const times = await page.locator(".messages .message").evaluateAll(rows => rows.map(row => {
+    const time = row.querySelector("time");
+    return time?.dateTime && time.textContent.trim() && time.title && time.offsetWidth ? time.dateTime : null;
+  }));
+  assert.equal(times.length, count);
+  assert.ok(times.every(time => time && Number.isFinite(Date.parse(time))));
+  assert.deepEqual(times, [...times].sort());
+  return times;
+}
+
 const browser = await chromium.launch({
   ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : { channel: "chrome" }),
   args: ["--disable-webgl"],
 });
 try {
-  const page = await browser.newPage({ locale: "zh-CN", reducedMotion: "reduce" });
+  const context = await browser.newContext({ locale: "zh-CN", reducedMotion: "reduce" });
   const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
-  // 拦截所有请求，确保无论线上是否已发布，检查对象都是本轮构建。
-  await page.route("**/*", route => {
+  context.on("weberror", event => errors.push(event.error().message));
+  const page = await context.newPage();
+  // 新标签页的首个请求也必须来自本轮构建。
+  await context.route("**/*", route => {
     const url = route.request().url();
-    const file = url.slice(origin.length) || "index.html";
-    if (!url.startsWith(origin) || !files.has(file) || route.request().method() !== "GET") {
+    const path = url.slice(base.length);
+    if (web && url.startsWith(base) && ["", "admin/", "website/"].includes(path) && route.request().method() === "HEAD") {
+      const entry = path === "website/" ? "website/index.html" : "index.html";
+      return route.fulfill({ status: files.has(entry) ? 200 : 404, contentType: "text/html" });
+    }
+    if (web && /^website\/entry-qr\/(website|client|admin)\.svg$/.test(path)) {
+      return route.fulfill({ status: 404 });
+    }
+    const file = !path || path.endsWith("/") ? path + "index.html" : path;
+    if (!url.startsWith(base) || !files.has(file) || route.request().method() !== "GET") {
       errors.push(url);
       return route.abort();
     }
-    return route.fulfill({ path: fileURLToPath(new URL(file, root)) });
+    return route.fulfill({ path: join(root, file) });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin);
-  assert.equal(await page.locator(".hero-entries, .hero-qr-preview, [data-website-contact]").count(), 0);
+  assert.equal(await page.locator(".hero-entries, .hero-qr-preview, [data-website-contact]").count(), web ? 3 : 0);
   assert.equal(await page.locator("#products .product-platforms a").count(), 7);
   await page.locator('.sections a[href="#products"]').click();
   await page.waitForURL(origin + "#products");
-  for (const chart of ["deployment", "architecture"]) {
+  for (const chart of ["mobile-db", "deployment", "architecture"]) {
     await page.locator("#" + chart + "-chart").scrollIntoViewIfNeeded();
     await page.locator("#" + chart + '-chart[aria-busy="false"] svg').first().waitFor();
   }
@@ -55,8 +96,101 @@ try {
       }
     }
   }
+  const main = page;
+  await main.setViewportSize({ width: 1440, height: 900 });
+  for (const name of ["JobsIMKits", "JobsMobileDB"]) {
+    const titleTab = await openComponent(main, "h2", name);
+    await titleTab.close();
+    const page = await openComponent(main, ".product-tools", name);
+    await page.reload();
+    assert.match(await page.title(), new RegExp(name));
+    const other = name === "JobsIMKits" ? "JobsMobileDB" : "JobsIMKits";
+    for (const link of await page.locator('a[href^="https://github.com/JobsKits/JobsIM/"]').evaluateAll(nodes => nodes.map(a => a.href))) {
+      const [, type, file] = new URL(link).pathname.match(/^\/JobsKits\/JobsIM\/(blob|tree)\/main\/(.+)$/);
+      const source = statSync(new URL("../../" + file, site));
+      assert.ok(type === "blob" ? source.isFile() : source.isDirectory(), link);
+    }
+    if (name === "JobsIMKits") {
+      const message = page.locator("form input");
+      const sampleTimes = await messageTimes(page, 3);
+      await message.fill("local <img> test");
+      const before = Date.now();
+      await message.press("Enter");
+      assert.equal(await page.locator(".messages p.mine").textContent(), "local <img> test");
+      const directTimes = await messageTimes(page, 4);
+      assert.deepEqual(directTimes.slice(0, 3), sampleTimes);
+      assert.ok(Date.parse(directTimes[3]) >= before && Date.parse(directTimes[3]) <= Date.now());
+      await page.locator('[data-mode="group"]').click();
+      assert.equal(await page.locator(".messages p.mine").count(), 0);
+      assert.match(await page.locator("#start code").innerText(), /ChatRoom\.js/);
+      await messageTimes(page, 3);
+      await message.fill("room");
+      await message.press("Enter");
+      const groupTimes = await messageTimes(page, 4);
+      await message.fill("draft");
+      await page.locator('[data-mode="direct"]').click();
+      assert.equal(await message.inputValue(), "");
+      assert.equal(await page.locator(".messages p.mine").count(), 1);
+      assert.deepEqual(await messageTimes(page, 4), directTimes);
+      await page.locator('[data-mode="group"]').click();
+      assert.equal(await message.inputValue(), "draft");
+      await page.selectOption("#language", "en");
+      assert.deepEqual(await messageTimes(page, 4), groupTimes);
+      await page.locator('a[href="#host-voice"]').click();
+      await page.waitForURL(origin + name + "/#host-voice");
+      assert.equal(await page.locator('a[href*="github.com"][href$="#host-voice"]').count(), 0);
+      const voice = page.locator("#host-voice");
+      assert.equal(await voice.locator("li").count(), 3);
+      assert.match(await voice.locator("code").innerText(), /DirectChat\.js[\s\S]*voiceCall[\s\S]*hostChat\(/);
+      assert.equal(await message.inputValue(), "draft");
+      await page.reload();
+      assert.equal(await page.locator(".messages p.mine").count(), 0);
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 920 });
+        for (const locale of ["zh-Hans", "zh-Hant", "bo", "en", "ja", "fr", "es", "de", "ru", "ko"]) {
+          await page.selectOption("#language", locale);
+          assert.equal(await page.getAttribute("html", "lang"), locale);
+          assert.ok(await voice.locator("code").isVisible());
+          assert.ok(await voice.locator("li").evaluateAll(items => items.every(item => item.innerText.trim())));
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            "JobsIMKits overflow " + width + " " + locale);
+        }
+      }
+      await page.selectOption("#language", "zh-Hans");
+      for (const theme of ["light", "dark", "glass", "system"]) {
+        await page.selectOption("#theme", theme);
+        assert.equal(await page.getAttribute("html", "data-theme"), theme);
+      }
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.locator("html[data-dark]").waitFor();
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.locator("html:not([data-dark])").waitFor();
+    } else {
+      await page.locator(".refresh:enabled").waitFor();
+      assert.equal(await page.locator(".sources a").count(), 3);
+      await page.locator('[data-layer="2"]').click();
+      assert.equal(await page.getAttribute('[data-layer="2"]', "aria-pressed"), "true");
+    }
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 920 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + " overflow " + width);
+      if (process.env.SITE_PREVIEW && width !== 320) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.evaluate(() => document.fonts.ready.then(() => null));
+        await page.screenshot({
+          path: process.env.SITE_PREVIEW + "/" + name + "-" + width + ".png",
+          clip: { x: 0, y: 0, width, height: 820 },
+        });
+      }
+    }
+    const otherTab = await openComponent(page, "footer", other);
+    await otherTab.close();
+    await page.locator('footer a[href="' + home + '"]').click();
+    await page.waitForURL(origin);
+    await page.close();
+  }
   assert.deepEqual(errors, []);
-  console.log("Pages /JobsIM/ · 7 clients, 2 diagrams, 2 badges, 3 widths, no backend or external assets");
+  console.log(home + " · 3 sites, 6 new tabs, message times, inline voice example, 7 clients, 3 diagrams, 2 badges, 3 widths, no external assets");
 } finally {
   await browser.close();
 }

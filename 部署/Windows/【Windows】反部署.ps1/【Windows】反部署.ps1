@@ -1876,8 +1876,16 @@ function Assert-DeploymentSources {
         (Join-Path $Repo '代码/项目代码/后端/Go/cmd/jobsimd/main.go')
         (Join-Path $Repo 'JobsIMKits/Web/JobsIMHostChat.js')
         foreach ($leaf in @('index.html','style.css','space.css','website.js','translations.js','diagram-viewport.js','page-jump.css',
-            'page-jump.js','Stars.svg','Layers.svg','Globe.svg','earth.js')) {
+            'page-jump.js','Stars.svg','Layers.svg','Globe.svg','earth.js','component-sites.mjs')) {
             Join-Path $website $leaf
+        }
+        foreach ($leaf in @('index.html','kit.svg','postcard.svg','site.css','site.js','languages.js')) {
+            Join-Path $Repo "JobsIMKits/Site/$leaf"
+        }
+        foreach ($leaf in @('Site/public/index.html','Site/public/site.css','Site/public/Results/latest.json',
+            'Site/Src/main.mjs','Site/Src/layers.mjs','Site/Src/languages.mjs','Site/Src/measurement.mjs',
+            'Tests/Example.cpp','Tests/Support.hpp','Include/jmdb.h')) {
+            Join-Path $Repo "JobsMobileDB/$leaf"
         }
         foreach ($platform in @('MacOS','Windows','Ubuntu','Debian','RockyLinux','AlibabaCloudLinux')) {
             Join-Path $Repo "部署/$platform/README.md"
@@ -1893,7 +1901,17 @@ function Assert-DeploymentSources {
     if (!(Test-Path -LiteralPath $mermaid -PathType Leaf) -or (Get-Item -LiteralPath $mermaid).Length -eq 0) {
         throw "缺少可用的 Web Mermaid 依赖。请在 $web 按 package-lock.json 运行 npm ci，再重新部署。"
     }
-    Write-DeploymentUrls '部署源码预检通过。' -Style '32'
+    # 允许复用数据库官网缓存，精确版本由 Vite 按 Web 清单核对。
+    foreach ($base in @($web,(Join-Path $Repo 'JobsMobileDB/Site'))) {
+        $manifest=Join-Path $base 'node_modules/three/package.json'
+        $license=Join-Path $base 'node_modules/three/LICENSE'
+        if ((Test-Path -LiteralPath $manifest -PathType Leaf) -and (Get-Item -LiteralPath $manifest).Length -gt 0 -and
+            (Test-Path -LiteralPath $license -PathType Leaf) -and (Get-Item -LiteralPath $license).Length -gt 0) {
+            Write-DeploymentUrls '部署源码预检通过。' -Style '32'
+            return
+        }
+    }
+    throw "缺少可用的 Three.js 依赖。请在 $web 按 package-lock.json 运行 npm ci，再重新部署。"
 }
 # Compatibility comes from the modules built by this entry point.
 function Get-RequiredToolVersion([string]$ToolName) {
@@ -2305,10 +2323,17 @@ function Build-Web([string]$WebRoot,[string]$Runtime) {
     foreach ($leaf in @('index.html','frontend-build.json',
         'website/index.html','website/style.css','website/space.css','website/website.js','website/translations.js',
         'website/diagram-viewport.js','website/page-jump.css','website/page-jump.js','website/Stars.svg','website/Layers.svg',
-        'website/Globe.svg','website/earth.js','website/deployment-flowcharts.json','website/architecture-flowcharts.json','website/mermaid.min.js')) {
+        'website/Globe.svg','website/earth.js','website/deployment-flowcharts.json','website/architecture-flowcharts.json','website/mermaid.min.js',
+        'website/JobsIMKits/index.html','website/JobsIMKits/kit.svg','website/JobsIMKits/postcard.svg',
+        'website/JobsIMKits/site.css','website/JobsIMKits/site.js','website/JobsIMKits/languages.js',
+        'website/JobsMobileDB/index.html','website/JobsMobileDB/site.css','website/JobsMobileDB/Results/latest.json',
+        'website/JobsMobileDB/Dist/main.js','website/JobsMobileDB/Dist/layers.js','website/JobsMobileDB/Dist/THREE-LICENSE.txt',
+        'website/JobsMobileDB/Dist/Example.cpp.txt','website/JobsMobileDB/Dist/Support.hpp.txt','website/JobsMobileDB/Dist/jmdb.h.txt')) {
         $asset=Join-Path $candidate $leaf
         Assert-PlainPath $asset
-        if (!(Test-Path -LiteralPath $asset -PathType Leaf)) { throw 'Web 运行资产不完整。' }
+        if (!(Test-Path -LiteralPath $asset -PathType Leaf) -or (Get-Item -LiteralPath $asset).Length -eq 0) {
+            throw "Web 运行资产不完整：$leaf"
+        }
     }
     $archive=Join-Path $WebRoot 'frontend-web.tar.gz'
     $temporary=$archive+'.tmp'
@@ -2486,10 +2511,12 @@ function Write-PublishedWebEntries([switch]$Quiet) {
         $arguments+=@('--noproxy','*','--cacert',(Join-Path $State 'TLS/ca.crt'))+$script:HealthResolve
     }
     $entries=@(@{name='前端 Web';path='/'},@{name='后端管理';path='/admin/'},@{name='项目官网';path='/website/'})
-    foreach ($path in @($entries.path) + '/website/earth.js') {
+    $probes=@('/website/earth.js','/website/JobsIMKits/','/website/JobsMobileDB/','/website/JobsIMKits/site.js',
+        '/website/JobsMobileDB/Dist/main.js','/website/JobsMobileDB/Dist/layers.js')
+    foreach ($path in @($entries.path) + $probes) {
         $format='%{http_code}'
         $expected='^200$'
-        if ($path -ceq '/website/earth.js') {
+        if ($path.EndsWith('.js', [StringComparison]::Ordinal)) {
             $format+=' %{content_type}'
             $expected='^200 (text|application)/javascript(\s*;.*)?$'
         }
@@ -2719,6 +2746,8 @@ function Write-AccessSummaryCards {
             catch { Write-Warning '本轮调试管理员资料暂不可用。请核对实例日志。' }
         }
     }
+    Write-DeploymentUrls "JobsIMKits 官网：$script:PublicURL/website/JobsIMKits/"
+    Write-DeploymentUrls "JobsMobileDB 官网：$script:PublicURL/website/JobsMobileDB/"
     Write-AccessQRPath
 }
 function Write-FinalDeploymentResults {

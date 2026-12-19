@@ -1,5 +1,7 @@
 # JobsIMKits
 
+[JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/) · [JobsIM官网](https://jobskits.github.io/JobsIM/)
+
 ![Type Chat SDK](https://img.shields.io/badge/type-Chat%20SDK-475569)
 
 ![Jobs出品，必属精品](https://picsum.photos/1500/400)
@@ -29,12 +31,15 @@
 
 JobsIMKits 是 JobsIM 的宿主聊天组件包。整个目录可以拷贝或改名后交给其他项目，宿主按需挂载一对一单聊或群聊聊天室。组件随宿主运行，连接独立部署的 JobsIM 服务。
 
+<span id="site">**官网体验**</span>　[演示页面](./Site/index.html)可切换单聊和聊天室，体验发消息并复制对应的接入示例。文字、图片和试发消息旁显示本地时间，切换会话或语言时保留原发送时间。试发内容仅保留在当前页面，刷新即清空。点击「[Web 单聊语音接入](./Site/index.html#host-voice)」可在同一页查看接入步骤和复制示例代码。演示无需登录，也不连接聊天服务。官网随 [JobsIM 主站](../代码/项目官网/README.md#github-pages)一起发布。
+
 ## 一、<span id="structure">目录结构</span>
 
 ```text
 JobsIMKits/
 ├── LICENSE                 # 随包的 Apache-2.0 许可
 ├── jobsim-kits.json        # 接入版本和浏览器脚本 SHA-256
+├── Site/                   # 静态官网和本地体验，宿主接入时无需复制
 ├── Web/
 │   ├── DirectChat.js       # 单聊入口
 │   ├── ChatRoom.js         # 聊天室入口

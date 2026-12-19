@@ -24,6 +24,7 @@
 | [平台说明](../README.md) | 配置、路径、身份、能力与未验证边界 |
 | [官方版本](../../公共组件/依赖版本/README.md) | 仅版本／摘要解析与只读业务库报告，不接管生命周期 |
 | [离线二维码](../../公共组件/地址二维码/README.md) | 只在本机生成实际入口的HTML／SVG／PNG |
+| `check_deployment_sources`／`build_web`／`show_im_web_entries`／`print_summary_web_entries` | 按[组件清单](../../../代码/项目官网/component-sites.mjs)预检源码并核对两个子站的 15 项固定文件，验证 9 个 HTTPS 路径及脚本响应类型，在部署结果列出[组件官网](../README.md#component-sites) |
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">二、函数关系 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

@@ -17,27 +17,13 @@ public partial class MainWindow : Window
         public string Initial => Label.Length > 0 ? StringInfo.GetNextTextElement(Label) : "·";
     }
 
-    // 每一个会话只保留当前成员代际的可见正文、编辑草稿和一笔未决原单。
-    sealed class ThreadState(Room room)
-    {
-        public Room Room = room;
-        public string Draft = "";
-        public Intent? Pending;
-        public bool Sending, Verified, LoadingEarlier;
-        public int? LoadVersion;
-        public int VisibleCount = 300;
-        public bool Changed = true;
-        public string Cursor = "0";
-        public string? EarlierEnd;
-        public Dictionary<string, ChatLine> Lines = new();
-    }
-
     readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(4) };
-    readonly Dictionary<string, ThreadState> threads = new();
+    readonly DesktopAccounts accounts = new();
+    Dictionary<string, ThreadState> threads => accounts.Current!.Threads;
     readonly Dictionary<string, Person> people = new();
     readonly Dictionary<string, string> nicknames = new();
     ContactRequest[] requests = [];
-    Client? client;
+    Client? client => accounts.Current?.Connection;
     ThreadState? current;
     string? authId;
     bool contactsTab, rebuilding, closed, polling;
@@ -54,7 +40,7 @@ public partial class MainWindow : Window
         ConfigureLogin();
         ConfigureSettings();
         poll.Tick += (_, _) => _ = RefreshAll();
-        Closing += (_, e) => e.Cancel = !CanDiscard();
+        Closing += (_, e) => e.Cancel = accounts.HasUnsent && !Confirm(T("Discard"));
         Closed += (_, _) =>
         {
             closed = true;
@@ -62,8 +48,8 @@ public partial class MainWindow : Window
             AccountPopup.IsOpen = false;
             poll.Stop();
             SystemEvents.UserPreferenceChanged -= SystemChanged;
-            client?.Dispose();
-            client = null;
+            SwitchPopup.IsOpen = false;
+            accounts.Dispose();
         };
     }
 
@@ -101,41 +87,59 @@ public partial class MainWindow : Window
     bool Confirm(string question) => MessageBox.Show(this, question, Title, MessageBoxButton.OKCancel,
         MessageBoxImage.Question, MessageBoxResult.Cancel) == MessageBoxResult.OK;
 
-    bool CanDiscard() => !threads.Values.Any(t => t.Pending != null || t.Draft != "" || t.Sending) || Confirm(T("Discard"));
-
     void ClearSession(bool dispose = true)
     {
+        var outgoing = accounts.SignOut();
+        if (dispose) outgoing?.Connection.Dispose();
+        ResetWorkspace();
+        Username.Clear();
+        SetAuthMode(EntryMode.Login);
+        Welcome.Visibility = Visibility.Visible;
+    }
+
+    void ResetWorkspace()
+    {
         poll.Stop();
-        ResetSettings();
-        if (dispose) client?.Dispose();
-        client = null;
+        SwitchPopup.IsOpen = false;
+        SwitchRows.Children.Clear();
         current = null;
         selection++;
         tick = 0;
         polling = false;
+        editingDirectory = false;
+        DirectoryCommands.IsEnabled = true;
+        notice = null;
+        ResetSettings();
         people.Clear();
         nicknames.Clear();
         requests = [];
-        threads.Clear();
         createId = createSignature = authId = null;
-        Account.Text = GroupTitle.Text = Filter.Text = Composer.Text = RetryText.Text = RoomTitle.Text = "";
-        SetAuthMode(EntryMode.Login);
+        Account.Text = AccountInitial.Text = RetryText.Text = RoomTitle.Text = Status.Text = "";
+        foreach (var field in new[] { GroupTitle, Filter, Composer })
+        {
+            // 防止 Ctrl+Z 将前一个账号的文字带回输入框。
+            field.IsUndoEnabled = false;
+            field.Clear();
+            field.IsUndoEnabled = true;
+        }
         PendingContacts.Children.Clear();
         Rows.ItemsSource = null;
         Messages.Children.Clear();
         Workspace.Visibility = SignOut.Visibility = Chat.Visibility = Visibility.Collapsed;
-        EmptyRoom.Visibility = Welcome.Visibility = Visibility.Visible;
+        EmptyRoom.Visibility = Visibility.Visible;
     }
 
     async void LogOut(object sender, RoutedEventArgs e)
     {
-        if (client is not { } old) return;
-        if (!CanDiscard()) return;
+        if (accounts.Current is not { } account || switching) return;
+        var old = account.Connection;
+        if (!Confirm(T("Logout") + "  @" + account.Username + "?" + (account.HasUnsent ? "\n" + T("Discard") : "")) ||
+            accounts.Current != account) return;
         ClearSession(false);
         Welcome.IsEnabled = false;
         SetStatus("Logout");
-        try { await old.Logout(); ShowConnection(); }
-        catch { SetStatus("Logout", true, T("LocalOnly")); }
+        try { await old.Logout(); if (!closed) ShowConnection(); }
+        catch { if (!closed) SetStatus("Logout", true, T("LocalOnly")); }
         finally { Welcome.IsEnabled = true; }
     }
 
@@ -143,6 +147,7 @@ public partial class MainWindow : Window
     async Task RefreshAll(bool manual = false)
     {
         if (client is not { } live || polling) return;
+        int version = accounts.Version;
         if (IsActive && DateTimeOffset.UtcNow >= nextLease) _ = UpdatePresence();
         polling = true;
         string stage = "Chats";
@@ -154,22 +159,22 @@ public partial class MainWindow : Window
                 try
                 {
                     var book = await live.Contacts();
-                    if (live != client) return;
+                    if (accounts.Version != version) return;
                     requests = (book.Requests ?? []).Where(r => r.RecipientId == live.Self?.Id && r.State == "pending").ToArray();
                     people.Clear();
                     foreach (var peer in book.Items ?? []) people[peer.Id] = peer;
                     if (contactsTab) await ReadPresence(live);
-                    if (client != live) return;
+                    if (accounts.Version != version) return;
                 }
                 catch (Exception ex)
                 {
-                    if (live == client) ShowError(stage, ex);
-                    if (live != client) return;
+                    if (accounts.Version == version) ShowError(stage, ex);
+                    if (accounts.Version != version) return;
                 }
             }
             stage = "Chats";
             var rooms = await live.Rooms();
-            if (live != client) return;
+            if (accounts.Version != version) return;
             foreach (var room in rooms) UpdateThread(room);
             var visible = rooms.Select(r => r.Id).ToHashSet();
             foreach (var stale in threads.Values.Where(t => !visible.Contains(t.Room.Id)).ToList())
@@ -180,16 +185,20 @@ public partial class MainWindow : Window
                 else if (stale.Draft.Length == 0 && stale.Pending == null) threads.Remove(stale.Room.Id);
             }
             RenderList();
-            if (current == null && !contactsTab && rooms.Length > 0 && Filter.Text == "") Select(rooms[0].Id);
+            if (current == null && !contactsTab && rooms.Length > 0 && Filter.Text == "")
+            {
+                var saved = accounts.Current!.SelectedRoom;
+                Select(saved != null && visible.Contains(saved) ? saved : rooms[0].Id);
+            }
             else if (current != null) await Load(current, selection);
-            if (live == client && (notice == null || DateTime.Now >= noticeUntil))
+            if (accounts.Version == version && (notice == null || DateTime.Now >= noticeUntil))
             {
                 notice = null;
                 SetStatus("Connected", false, DateTime.Now.ToString("T"));
             }
         }
-        catch (Exception ex) { if (client == live) ShowError(stage, ex); }
-        finally { if (client == live) polling = false; }
+        catch (Exception ex) { if (accounts.Version == version) ShowError(stage, ex); }
+        finally { if (accounts.Version == version) polling = false; }
     }
 
     void UpdateThread(Room room)
@@ -290,8 +299,9 @@ public partial class MainWindow : Window
                 var button = new Button { Content = T(accept ? "Accept" : "Reject") };
                 button.Click += async (_, _) => await DirectoryCall(async live =>
                 {
+                    int version = accounts.Version;
                     await live.Answer(r.Id, accept);
-                    await RefreshAll(true);
+                    if (accounts.Version == version) await RefreshAll(true);
                 });
                 actions.Children.Add(button);
             }
@@ -304,22 +314,27 @@ public partial class MainWindow : Window
     async Task DirectoryCall(Func<Client, Task> action)
     {
         if (client is not { } live || editingDirectory) return;
+        int version = accounts.Version;
         editingDirectory = true;
         DirectoryCommands.IsEnabled = false;
         try { await action(live); }
-        catch (Exception ex) { if (live == client) ShowError("People", ex); }
-        finally { editingDirectory = false; DirectoryCommands.IsEnabled = true; }
+        catch (Exception ex) { if (accounts.Version == version) ShowError("People", ex); }
+        finally
+        {
+            if (accounts.Version == version) { editingDirectory = false; DirectoryCommands.IsEnabled = true; }
+        }
     }
 
     void FindPerson(object sender, RoutedEventArgs e) => _ = DirectoryCall(async live =>
     {
+        int version = accounts.Version;
         var person = await live.Find(Filter.Text.Trim());
-        if (live != client) return;
+        if (accounts.Version != version) return;
         if (people.ContainsKey(person.Id)) await Create(live, [person.Id], null, viaUsername: true);
         else if (Confirm($"{T("Invite")}\n{person.Label} · @{person.Username}"))
         {
             await live.Invite(person.Id);
-            if (client == live) SetStatus("Invited");
+            if (accounts.Version == version) SetStatus("Invited");
         }
     });
 
@@ -340,8 +355,9 @@ public partial class MainWindow : Window
     {
         var signature = string.Join(",", peers) + "|" + title;
         if (createSignature != signature) { createId = Client.Nonce(); createSignature = signature; }
+        int version = accounts.Version;
         var room = await live.Create(peers, title, createId!, viaUsername);
-        if (client != live) return;
+        if (accounts.Version != version) return;
         createSignature = createId = null;
         GroupTitle.Clear();
         UpdateThread(room);
@@ -366,7 +382,8 @@ public partial class MainWindow : Window
 
     void Select(string id)
     {
-        if (!threads.TryGetValue(id, out var next)) return;
+        if (accounts.Current is not { } account || !account.Threads.TryGetValue(id, out var next)) return;
+        account.SelectedRoom = id;
         next.Verified = false;
         current = next;
         selection++;
@@ -569,16 +586,17 @@ public partial class MainWindow : Window
     async Task SaveFile(string id)
     {
         if (client is not { } live) return;
+        int version = accounts.Version;
         var save = new SaveFileDialog { FileName = "JobsIM-" + Guid.NewGuid().ToString("N") + ".bin", OverwritePrompt = true };
         if (save.ShowDialog(this) != true) return;
         try
         {
             var bytes = await live.Download(id);
-            if (client != live) return;
+            if (accounts.Version != version) return;
             await System.IO.File.WriteAllBytesAsync(save.FileName, bytes);
-            if (client == live) SetStatus("Save");
+            if (accounts.Version == version) SetStatus("Save");
         }
-        catch (Exception error) { if (client == live) ShowError("File", error); }
+        catch (Exception error) { if (accounts.Version == version) ShowError("File", error); }
     }
 
     void ComposerKey(object sender, KeyEventArgs e)
@@ -602,21 +620,23 @@ public partial class MainWindow : Window
     {
         var pick = new OpenFileDialog { CheckFileExists = true, Multiselect = false };
         if (pick.ShowDialog(this) != true || current is not { } target || client is not { } live) return;
+        int version = accounts.Version;
         var file = new FileInfo(pick.FileName);
         try
         {
             if (file.Length > (64L << 20)) throw new GatewayError("64 MiB");
             if (!Confirm($"{T("Send")} · {Label(target.Room)}\n{file.Name}")) return;
             var bytes = await System.IO.File.ReadAllBytesAsync(file.FullName);
-            if (current == target && client == live) await Submit(new Document(file.Name, bytes, Client.Nonce()), false);
+            if (current == target && accounts.Version == version) await Submit(new Document(file.Name, bytes, Client.Nonce()), false);
         }
-        catch (Exception ex) { if (client == live) ShowError("File", ex); }
+        catch (Exception ex) { if (accounts.Version == version) ShowError("File", ex); }
     }
 
     async Task Submit(Document? file, bool retry)
     {
         if (client is not { } live || current is not { Verified: true } thread || !thread.Room.MaySend || thread.Sending ||
             retry != (thread.Pending != null)) return;
+        int version = accounts.Version;
         try
         {
             if (!retry)
@@ -627,14 +647,14 @@ public partial class MainWindow : Window
             thread.Sending = true;
             RenderChat(false);
             var result = await live.Send(thread.Pending!, retry);
-            if (client != live || threads.GetValueOrDefault(thread.Room.Id) != thread) return;
+            if (accounts.Version != version || threads.GetValueOrDefault(thread.Room.Id) != thread) return;
             thread.Lines[result.Id] = result;
             thread.Pending = null;
             SetStatus("Accepted");
         }
         catch (Exception ex)
         {
-            if (client != live) return;
+            if (accounts.Version != version) return;
             if ((ex is GatewayError { Status: 400 or 403 or 409 or 410 or 413 or 422 }
                  or GatewayError { Code: "SEND_ADMISSION_CHANGED" or "UNSUPPORTED_UPLOAD" }) && thread.Pending is { } failed)
             {
@@ -647,7 +667,7 @@ public partial class MainWindow : Window
         finally
         {
             thread.Sending = false;
-            if (live == client)
+            if (accounts.Version == version)
             {
                 if (current == thread) RenderChat(true);
                 RenderList();

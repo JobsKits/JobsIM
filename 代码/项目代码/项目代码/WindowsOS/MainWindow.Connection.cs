@@ -67,7 +67,20 @@ public partial class MainWindow
         ClearLoginSecrets();
     }
 
-    Client NewLoginClient() => new(Address.Text, authority: loginCA, deployment: expectedInstance);
+    Client NewLoginClient()
+    {
+        if (accounts.ReturnTo is not { } source)
+            return new(Address.Text, authority: loginCA, deployment: expectedInstance);
+        var connection = source.Connection.VerifiedConnection;
+        return new(connection.Url, authority: connection.Authority, deployment: connection.DeploymentId);
+    }
+
+    async Task<Instance> BootstrapLogin(Client candidate)
+    {
+        var info = await candidate.Bootstrap();
+        accounts.CheckConnection(candidate.LoginScope);
+        return info;
+    }
 
     void ShowConnection()
     {

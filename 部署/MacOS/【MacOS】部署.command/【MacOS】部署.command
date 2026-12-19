@@ -3,13 +3,9 @@
 # Created by Jobs on 2026年11月14日，星期六.
 DEFAULT_ACTION="run"
 typeset -A DEPLOYMENT_RESULT_VALUES
-# 初始化当前解释器、项目路径和实例参数。
-# Waiting prompts use red bold only in an interactive terminal.
+# 提示与日志按实际输出通道判色，进入输入状态前复位。
 jobs_prompt_print() {
-    if [ -t 0 ] && [ -t 1 ] && [ -z "${NO_COLOR+x}" ] &&
-       [ -n "${TERM:-}" ] && [ "${TERM:-}" != dumb ] &&
-       [ "${PLAIN_OUTPUT:-0}" != 1 ] && [ "${IS_SOURCETREE_RUNTIME:-0}" != 1 ] &&
-       ! env | LC_ALL=C grep -iE '^(SOURCETREE|SOURCE_TREE)' >/dev/null; then
+    if [[ -t 0 ]] && jobsim_display_color; then
         printf '\033[1;31m%s\033[0m' "$1"
     else
         printf '%s' "$1"
@@ -124,7 +120,12 @@ require_web_source() {
         "$REPO/JobsIMKits/Web/JobsIMHostChat.js" "$website/index.html" "$website/style.css"
         "$website/space.css" "$website/website.js" "$website/translations.js"
         "$website/diagram-viewport.js" "$website/page-jump.css" "$website/page-jump.js"
-        "$website/Stars.svg" "$website/Layers.svg" "$website/Globe.svg" "$website/earth.js")
+        "$website/Stars.svg" "$website/Layers.svg" "$website/Globe.svg" "$website/earth.js"
+        "$website/component-sites.mjs"
+        "$REPO/JobsIMKits/Site/"{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js}
+        "$REPO/JobsMobileDB/Site/public/"{index.html,site.css,Results/latest.json}
+        "$REPO/JobsMobileDB/Site/Src/"{main,layers,languages,measurement}.mjs
+        "$REPO/JobsMobileDB/"{Tests/Example.cpp,Tests/Support.hpp,Include/jmdb.h})
     for platform in MacOS Windows Ubuntu Debian RockyLinux AlibabaCloudLinux; do
         sources+=("$REPO/部署/$platform/README.md")
     done
@@ -138,6 +139,15 @@ require_web_source() {
         print -u2 "缺少可用的 Web Mermaid 依赖。请进入 $WEB_SOURCE，按 package-lock.json 刷新依赖：./Scripts/准备环境.command/准备环境.command 或 npm ci。"
         return 2
     fi
+    local three
+    for three in "$WEB_SOURCE/node_modules/three" "$REPO/JobsMobileDB/Site/node_modules/three"; do
+        if [[ -f "$three/package.json" && -r "$three/package.json" && -s "$three/package.json" &&
+              -f "$three/LICENSE" && -r "$three/LICENSE" && -s "$three/LICENSE" ]]; then
+            return 0
+        fi
+    done
+    print -u2 "缺少 JobsMobileDB 官网的 Three.js 依赖。请进入 $WEB_SOURCE，运行 ./Scripts/准备环境.command/准备环境.command 刷新 Web 依赖。"
+    return 2
 }
 # 从当前Go入口读取端口顺序；治理沿用既有identity数据库，journal保持独立集群。
 discover_roles() {
@@ -266,10 +276,26 @@ jobsim_display_text() {
       fflush()
     }'
 }
+# 每次重新检查输出描述符，避免把外层终端的样式带进管道或日志。
 jobsim_display_color() {
-    [[ -t 1 && -z "${NO_COLOR+x}" && -n "${TERM:-}" && "$TERM" != dumb &&
-       "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] &&
-       ! env | LC_ALL=C grep -qiE '^(SOURCETREE|SOURCE_TREE)'
+    setopt localoptions extendedglob
+    local key
+    JOBSIM_PLAIN_REASON=''
+    [[ -t 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]] || return 1
+    # 只匹配导出变量名。环境值中的换行、SOURCETREE 字样不表示由该程序启动。
+    for key in ${(k)parameters[(I)(#i)(sourcetree|source_tree)*]}; do
+        [[ "${parameters[$key]}" != *-export* ]] || return 1
+    done
+    if [[ -z "${TERM:-}" || "$TERM" == dumb ]]; then
+        JOBSIM_PLAIN_REASON='TERM 为空或 dumb'
+    elif [[ "${PLAIN_OUTPUT:-0}" == 1 ]]; then
+        JOBSIM_PLAIN_REASON='PLAIN_OUTPUT=1'
+    elif [[ "${JOBS_IM_DEPLOY_COLOR:-auto}" == never ]]; then
+        JOBSIM_PLAIN_REASON='JOBS_IM_DEPLOY_COLOR=never'
+    elif (( ${+NO_COLOR} )) && [[ "${JOBS_IM_DEPLOY_COLOR:-auto}" != always ]]; then
+        JOBSIM_PLAIN_REASON='已设置 NO_COLOR，空值也生效'
+    fi
+    [[ -z "$JOBSIM_PLAIN_REASON" ]]
 }
 show_endpoint() {
     log_message '0' "$1"
@@ -783,13 +809,13 @@ pick_operation() {
 # 最终回车只确认已显示的确切范围；yes、非空输入和EOF均不替代此确认。
 confirm_cleanup() {
     if [[ "$DATA_CHOICE" == preserve ]]; then
-        print "将撤回原点登记的程序与运行资料：$STATE"
+        log_message '1;33' "将撤回原点登记的程序与运行资料：$STATE"
         print '保留业务数据库与 Application 业务资料。确认范围后，可选择是否归零业务表。'
     else
-        print "将清理原点中本实例新建的程序、业务数据库和运行资料：$STATE"
+        log_message '1;31' "将清理原点中本实例新建的程序、业务数据库和运行资料：$STATE"
     fi
     print '保留：独立JournalDatabase、Application/instance.json、Secrets、TLS、归属审计、共享工具链、源码、外置备份和恢复钥。'
-    print "数据方式：$DATA_CHOICE；未知、复用或并发变化对象均保留并报告未完成。"
+    log_message '1;33' "数据方式：$DATA_CHOICE；未知、复用或并发变化对象均保留并报告未完成。"
     if [[ "${1:-0}" == 1 ]]; then
         jobs_config_read '按回车执行以上清理；输入任意文字或输入结束取消：' || return $?
         [[ -z "$JOBS_CONFIG_ANSWER" ]] || return 130
@@ -884,7 +910,7 @@ undeploy_delete_plan() {
     done < "$work/plan.tsv"
     remove_instance_reference
     print complete-protected-retained > "$work/phase"
-    print '反部署清理已完成所列可清资源；独立journal、匹配密钥及原点/复用资料仍保留，整体结果为partial。'
+    log_message '1;33' '反部署清理已完成所列可清资源；独立journal、匹配密钥及原点/复用资料仍保留，整体结果为partial。'
 }
 # 只移除与本次原点部署身份相同的本机引用。
 remove_instance_reference() {
@@ -924,7 +950,7 @@ undeploy_instance() {
                         RUN_ACTIVE=1
                         stop_backend || return $?; stop_tunnel || return $?; stop_nats || return $?; stop_clusters || return $?
                         RUN_ACTIVE=0; release_lock
-                        print '本实例已停止；数据及所有原点资源保留。'
+                        log_message '0;32' '本实例已停止；数据及所有原点资源保留。'
                         return 0
                         ;;
                     cleanup) ;;
@@ -1817,7 +1843,7 @@ prepare_session_context() {
     WB_FZF_BIN="${JOBS_IM_FZF_BIN:-}"
     WB_CLOUDFLARED_BIN="${JOBS_IM_CLOUDFLARED_BIN:-}"
     WB_DEPENDENCY_CHECK_TIMEOUT_SECONDS="${JOBS_IM_DEPENDENCY_CHECK_TIMEOUT_SECONDS:-}"
-    print "本轮工具检查与诊断：$RUN_DIR"
+    log_message '1;36' "本轮工具检查与诊断：$RUN_DIR"
 }
 # 选择器自动发现健康候选，缺失才按可验证锁引导到本轮目录。
 prepare_selector() {
@@ -1874,7 +1900,7 @@ select_im_mode() {
                         LOCAL_ACCESS=lan
                         PUBLIC_HOST="$(wifi_lan_ip)" || { print -u2 '未获取 Mac Wi-Fi 的私有 IPv4，请先让手机和 Mac 接入同一 Wi-Fi 网络。'; return 2; }
                         JOBS_IM_PUBLIC_URL="https://$PUBLIC_HOST:$HTTPS_PORT"
-                        log_message '0' '同一 Wi-Fi 真机调试只开放实例 HTTPS 网关。健康检查通过后显示手机设置。'
+                        log_message '0;34' '同一 Wi-Fi 真机调试只开放实例 HTTPS 网关。健康检查通过后显示手机设置。'
                         log_message '1;31' '本地调试访问方式｜请在菜单中用方向键选择，再按回车确认。'
                         page=delivery
                         ;;
@@ -1891,9 +1917,9 @@ select_im_mode() {
                         case "$SELECTED_OPERATION" in
                             quick)
                                 QUICK_REQUESTED=1
-                                log_message '0' '已选本地调试访问方式：局域网和 Cloudflare Tunnel。'
+                                log_message '0;32' '已选本地调试访问方式：局域网和 Cloudflare Tunnel。'
                                 ;;
-                            lan) log_message '0' '已选本地调试访问方式：仅局域网。' ;;
+                            lan) log_message '0;32' '已选本地调试访问方式：仅局域网。' ;;
                             *) return 2 ;;
                         esac
                         previous=delivery
@@ -1931,7 +1957,7 @@ select_im_mode() {
                         fi
                     fi
                 fi
-                log_message '0' "正式上线实例目录：$STATE"
+                log_message '1;36' "正式上线实例目录：$STATE"
                 print '服务器模式使用正式反向代理和证书，须核验外部 HTTPS 信任链及实例身份。'
                 page=reset
                 ;;
@@ -2023,15 +2049,15 @@ verify_native_tool_targets() {
         [[ "$tool" != postgres ]] || label=PostgreSQL
         [[ -n "$current" ]] || fail "无法核验当前 ${label} 版本。"
         if [[ "$tool" == postgres ]]; then
-            log_message '0' "PostgreSQL 官方最新=$latest；本机=$current；本实例要求 ${major}.x。"
+            log_message '0;34' "PostgreSQL 官方最新=$latest；本机=$current；本实例要求 ${major}.x。"
             [[ "${current%%.*}" == "$major" ]] || fail "请为 JobsIM 提供 PostgreSQL ${major}.x 配套工具。"
             if [[ "$major" == 18 ]]; then
-                log_message '0' '继续使用 PostgreSQL 18 管理现有实例。升级前须单独迁移和验证业务库与独立日志库。'
+                log_message '1;33' '继续使用 PostgreSQL 18 管理现有实例。升级前须单独迁移和验证业务库与独立日志库。'
                 continue
             fi
             [[ "${latest%%.*}" == "$major" ]] || continue
         fi
-        print "工具核验：$label；实际=$current；官方目标=$target；时间=$(date -u +%Y-%m-%dT%H:%M:%SZ)；位置=$candidate"
+        log_message '1;36' "工具核验：$label；实际=$current；官方目标=$target；时间=$(date -u +%Y-%m-%dT%H:%M:%SZ)；位置=$candidate"
         if tool_at_least "$current" "$target"; then
             if [[ "$tool" == node ]]; then export PATH="${candidate:h}:$PATH"; elif [[ "$tool" == nats-server ]]; then NATS_BIN="$candidate"; fi
             continue
@@ -2217,7 +2243,7 @@ render_im_admin_qr() {
     [[ "$height" == <-> && "$width" == <-> ]] || return 1
     prepare_im_qr_binary || return 1
     if jobsim_display_color; then display_options+=(--ansi); fi
-    print -r -- "$1" | "$QR_BINARY" --authenticator --terminal-width "$width" --terminal-height "$height" "${display_options[@]}"
+    print -r -- "$1" | /usr/bin/env -u NO_COLOR "$QR_BINARY" --authenticator --terminal-width "$width" --terminal-height "$height" "${display_options[@]}"
 }
 # 在已验证的调试 HTTPS 网址下显示终端二维码，失败时说明原因。
 render_im_entry_qr() {
@@ -2239,7 +2265,7 @@ render_im_entry_qr() {
          ! IFS=$' \t' read -r height width <<< "$size" ||
          [[ "$height" != <1-> || "$width" != <1-> ]]; then
         log_message '1;33' '未读到当前终端的行列数，请使用网页二维码。'
-    elif output="$("$QR_BINARY" --terminal-entry "$origin$route" --terminal-width "$width" --terminal-height "$height" --ansi 2>&1)" &&
+    elif output="$(/usr/bin/env -u NO_COLOR "$QR_BINARY" --terminal-entry "$origin$route" --terminal-width "$width" --terminal-height "$height" --ansi 2>&1)" &&
          [[ -n "$output" ]]; then
         printf '%s\n' "$output"
     else
@@ -2280,6 +2306,9 @@ prepare_im_qr() {
         render_im_entry_qr "$origin" "${routes[index]}"
         if (( index == 2 )); then show_im_debug_admin "$origin"; fi
     done
+    printf '\n'
+    log_message '0' "JobsIMKits 官网：$origin/website/JobsIMKits/"
+    log_message '0' "JobsMobileDB 官网：$origin/website/JobsMobileDB/"
     if [[ -n "${QR_PAGE:-}" ]]; then
         printf '\n'
         log_message '0' "网页二维码：$QR_PAGE"
@@ -2805,15 +2834,16 @@ open_im_web_entry() {
         return 1
     fi
 }
-# 四条 HTTPS 路由都匹配后才发布地址卡。
+# 三站和客户端入口、关键脚本均可访问后才显示地址。
 show_im_web_entries() {
     local origin="${PUBLIC_URL:-$JOBS_IM_PUBLIC_URL}" route http_status format expected
     WEB_ENTRIES_ORIGIN=''
     [[ "$origin" == https://* ]] || return 2
-    for route in / /admin/ /website/ /website/earth.js; do
+    for route in / /admin/ /website/ /website/earth.js /website/JobsIMKits/ /website/JobsMobileDB/ \
+        /website/JobsIMKits/site.js /website/JobsMobileDB/Dist/main.js /website/JobsMobileDB/Dist/layers.js; do
         format='%{http_code}'
         expected='^200$'
-        if [[ "$route" == /website/earth.js ]]; then
+        if [[ "$route" == *.js ]]; then
             format+=' %{content_type}'
             expected='^200 (text|application)/javascript([[:space:]]*;.*)?$'
         fi
@@ -3107,8 +3137,12 @@ require_host_space() {
     summary="$(printf '%s\n' "$available_bytes $reserve_bytes $additional" | LC_ALL=C awk '{
         printf "磁盘门禁（1 GB = 10^9 字节）：实际可用=%.2f GB；保留=%.2f GB；本步预算=%.2f GB", $1/1e9, $2/1e9, $3/1e9
     }')" || return $?
-    log_message '0' "$summary"
-    (( HOST_ALLOWANCE >= additional )) || { print -u2 '磁盘可用容量不足以满足保留容量和本步预算，已停止此步骤。'; return 2; }
+    if (( HOST_ALLOWANCE < additional )); then
+        log_message '1;31' "$summary"
+        log_message '1;31' '磁盘可用容量不足以满足保留容量和本步预算，已停止此步骤。' >&2
+        return 2
+    fi
+    log_message '0;32' "$summary"
 }
 # 僵尸态已释放句柄和监听端口；不能仅用kill -0误判为仍运行。
 process_live() {
@@ -3380,7 +3414,10 @@ build_web() {
     local asset
     for asset in index.html website/{index.html,style.css,space.css,website.js,translations.js} \
         website/{diagram-viewport.js,page-jump.css,page-jump.js,Stars.svg,Layers.svg,Globe.svg,earth.js} \
-        website/{deployment-flowcharts.json,architecture-flowcharts.json,mermaid.min.js}; do
+        website/{deployment-flowcharts.json,architecture-flowcharts.json,mermaid.min.js} \
+        website/JobsIMKits/{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js} \
+        website/JobsMobileDB/{index.html,site.css,Results/latest.json} \
+        website/JobsMobileDB/Dist/{main.js,layers.js,THREE-LICENSE.txt,Example.cpp.txt,Support.hpp.txt,jmdb.h.txt}; do
         [[ -f "$candidate/$asset" && ! -L "$candidate/$asset" ]] || { print -u2 "Web运行资产不完整：$asset"; return 2; }
     done
     if [[ -n "$receipt" ]]; then
@@ -3571,8 +3608,8 @@ backup_instance() {
     rm -- "$staging/broker-manifest.txt" || return $?
     rmdir "$staging" || return $?
     LAST_BACKUP_FILE="$file"
-    print "已生成并解密验真：$file"
-    print "恢复私钥独立保存于：$RECOVERY/key.pem；请另行离线保管。备份不包含这把解密私钥。"
+    LOG_FILE=/dev/null log_message '0;32' "已生成并解密验真：$file"
+    LOG_FILE=/dev/null log_message '1;33' "恢复私钥独立保存于：$RECOVERY/key.pem；请另行离线保管。备份不包含这把解密私钥。"
     print '归档含全部域dump、已停JetStream及配置/token；不自动回滚独立journal，归档验真不等于数据库恢复演练。'
 }
 # 密文与暂存目录同卷，放在 tar 输入之外。正式文件名最后发布。
@@ -4282,16 +4319,18 @@ TRAPTERM() { cleanup; exit 143; }
 TRAPHUP() { cleanup; exit 143; }
 # 展示入口能力；只读动作不需要交互，也不做任何初始化写入。
 jobs_intro_text() {
-  if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" &&
-        "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]]; then
-    printf '\033[0;32m%s\033[0m\n' "$@"
-  else
-    printf '%s\n' "$@"
-  fi
+    if jobsim_display_color; then
+        printf '\033[0;32m%s\033[0m\n' "$@"
+    else
+        printf '%s\n' "$@"
+    fi
 }
 show_script_intro() {
     jobs_intro_text 'JobsIM部署/反部署：本地同 Wi-Fi 调试／正式上线；undeploy仅按原点清理，独立journal/密钥默认保留；stop/backup为运维子动作。'
     jobs_intro_text '调试穿透成功后，尺寸足够的交互终端在各网址下显示二维码，并提供网页扫码页。'
+    if [[ -t 0 && -t 1 && -t 2 && -n "$JOBSIM_PLAIN_REASON" ]]; then
+        print -r -- "终端使用纯文本（$JOBSIM_PLAIN_REASON）。配色说明见部署/MacOS/README.md。"
+    fi
 }
 # 按已经解析的模式编排业务，未知归属始终保留。
 dispatch_action() {
@@ -4320,7 +4359,7 @@ dispatch_action() {
                 stop_backend || return $?
             fi
             stop_nats; stop_clusters; RUN_ACTIVE=0; release_lock
-            print '本实例已停止；数据库、对象、CA/私钥、独立journal与既有备份均保留。'
+            log_message '0;32' '本实例已停止；数据库、对象、CA/私钥、独立journal与既有备份均保留。'
             ;;
         help) print '用法：【MacOS】部署.command check|plan|status|run|host-run|undeploy|backup|stop|upgrade-postgresql|reset-database|sync-iphone [--state 绝对目录] [--yes] [--no-backup]；host-run 仅用于已确认的隔离宿主调试实例。' ;;
         *) print -u2 '未知动作；使用--help。'; return 2 ;;

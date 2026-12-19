@@ -14,3 +14,6 @@
 "accountArchive" = "Export account details (JSON)";
 "localArchive" = "Account details include contacts and the conversation list. Local history contains only text currently loaded on this device, without attachments. Store exported files securely.";
 "deletionDeadline" = "Cancellation deadline";
+"addOtherAccount" = "Add another account";
+"currentAccountAlreadyActive" = "This account is already active. Enter another username.";
+"removeAccountHere" = "Remove this account from the switcher on this Mac? Your sign-in history and other devices won’t change.";

@@ -35,7 +35,7 @@ swiftFlags=(-swift-version 6 -parse-as-library -warnings-as-errors -target "$(un
 xcrun swiftc "${swiftFlags[@]}" "$sources"/JobsIMCore/**/*.swift IMCoreTests.swift -o "$out/CoreTests"
 xcrun swiftc "${swiftFlags[@]}" "$sources"/JobsIMCore/**/*.swift IMLoginTests.swift -o "$out/LoginTests"
 xcrun swiftc "${swiftFlags[@]}" "$sources"/JobsIMCore/**/*.swift \
-  "$sources"/Desktop/{ChatSession,DesktopError,ServerProfile}.swift IMDesktopTests.swift -o "$out/DesktopTests"
+  "$sources"/Desktop/{ChatSession,DesktopError,ServerProfile,DesktopAccounts/DesktopAccounts}.swift IMDesktopTests.swift -o "$out/DesktopTests"
 env -u JOBS_IM_TEST_ORIGIN -u JOBS_IM_TEST_CA "$out/CoreTests"
 env -u JOBS_IM_TEST_ORIGIN -u JOBS_IM_TEST_CA "$out/LoginTests"
 ```
@@ -57,6 +57,7 @@ JOBS_IM_TEST_ORIGIN="$origin" JOBS_IM_TEST_CA="$ca" "$out/DesktopTests"
 - 网络层核对实例身份、证书拒绝、登录和注册重试、令牌刷新、三账号私聊与群聊、重复请求、跨页历史和旧消息撤回、附件上传与下载、退出重登。
 - 登录核对钥匙串范围、账号 ID 匹配、记住及取消保存、凭据发送前的实例身份检查、恢复码签发、拒绝错误码、有效找回、原请求重试和重新登录。
 - 桌面会话核对双账号好友申请、前后台上线与释放、非好友和拉黑可见范围、本机星标、解除拉黑及删除好友。另验发送权限、超长输入保留、切换会话时的草稿归属、收件去重、撤回和退出清理。
+- [多账号](../../../代码/项目代码/项目代码/MacOS/README.md#accounts)另建三个随机账号。核对添加失败保留、信任配置变更拒绝、切换后的待发回包、草稿与提醒回调隔离，确认原账号释放在线租约。隐藏非当前账号后重新登录，验证去重与原工作区保留。由第二台模拟设备撤销目标会话，验证原账号仍有效。退出当前账号后检查没有自动切换。
 - 结果分开记录。未设置测试变量时，网络层会提示跳过联调，桌面会话用例返回失败。
 
 ## 三、<span id="deployment">调试注入与纸飞机</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
@@ -79,6 +80,8 @@ xcrun swiftc -swift-version 6 -D DEBUG -warnings-as-errors -parse-as-library \
 
 ### <span id="jobs-toc-heading-6" data-jobs-toc="v2">登录与联系人核验</span><!-- jobs-toc:heading-end -->
 
+2026-12-19 的多账号检查在 MacOS 使用独立 HTTPS 回环实例和临时账号，网络、登录、桌面会话及部署资料检查均通过。登录及找回密码在信任范围不符时拒绝发送凭据。左上角入口、账号弹层和添加表单在浅深色下以 AppKit 离屏渲染，十种语言的新增资源随两种包完成核验。真实窗口连贯点击、弹层焦点、通知权限和 Intel 设备仍待实测。
+
 2026-12-19 在本机打开 Debug 和 Release 窗口。Debug 初始收起「调试连接」，展开后可见自动注入的 HTTPS 地址和 `ca.crt`，收起后切换注册再返回登录，分组仍收起。「记住密码」默认未勾选。点「忘记密码」可进入账号恢复码表单，显示新密码与确认密码，返回后恢复登录页。Release 可打开和取消独立登录设置，登录表单不显示调试分组。这次窗口检查未提交账号或修改密码。
 
 | 操作 | 预期 |
@@ -87,6 +90,9 @@ xcrun swiftc -swift-version 6 -D DEBUG -warnings-as-errors -parse-as-library \
 | 打开常规版 | 登录页没有调试分组，首次通过登录设置配置可信连接。更换地址或证书后旧密码不再回填 |
 | 勾选记住密码并成功登录，再退出 | 点击用户名可下拉筛选。选择记录只回填，不提交。取消勾选后再次选择只有账号，密码为空 |
 | 用恢复码找回密码 | 错误码显示失败，有效码返回登录，旧密码清除。管理员重置凭据单独验证 |
+| 左上角点头像 → 添加其他账户 | 末项可达，原账号有选中标记。登录卡片的「返回应用」及 Esc 保留原工作区。切至注册或找回密码再回登录仍可返回 |
+| 切换有不同草稿的两个账号 | 先核验目标身份，成功后只显示目标会话。断网和目标凭据失效时原账号仍可操作。切回后原草稿和发送状态保留 |
+| 分别取消、确认移除条目及退出当前 | 取消不改变列表或会话。确认移除非当前条目只隐藏该行。确认退出当前回到登录页，即使还有其他账号也不自动切入 |
 | 开关星标、拉黑与解除，取消删除 | 联系人分组更新。聊天设置可再次解除拉黑。取消删除不会改变好友关系 |
 | 双方切换前后台 | 前台联系人能看到对方状态。关闭工作区后释放租约，看不到的状态保持空白 |
 

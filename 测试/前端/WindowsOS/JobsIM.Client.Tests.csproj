@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.cs" Link="Client.cs" />
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/DesktopAccounts.cs" Link="DesktopAccounts.cs" />
     <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.Settings.cs" Link="Client.Settings.cs" />
     <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.Drafts.cs" Link="Client.Drafts.cs" />
     <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/SettingsWords.cs" Link="SettingsWords.cs" />

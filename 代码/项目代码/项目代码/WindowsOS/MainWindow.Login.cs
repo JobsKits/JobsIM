@@ -29,7 +29,14 @@ public partial class MainWindow
         RecoveryFields.Visibility = BackLogin.Visibility = recover ? Visibility.Visible : Visibility.Collapsed;
         LoginTab.SetResourceReference(BackgroundProperty, login ? "Tint" : "Soft");
         RegisterTab.SetResourceReference(BackgroundProperty, login ? "Soft" : "Tint");
-        AuthTitle.SetResourceReference(TextBlock.TextProperty, recover ? "ForgotPassword" : "Welcome");
+        var adding = accounts.ReturnTo != null;
+        ReturnApplication.Visibility = adding && login ? Visibility.Visible : Visibility.Collapsed;
+#if DEBUG
+        DebugConnection.Visibility = adding ? Visibility.Collapsed : Visibility.Visible;
+#else
+        ConnectionButton.Visibility = adding ? Visibility.Collapsed : Visibility.Visible;
+#endif
+        AuthTitle.SetResourceReference(TextBlock.TextProperty, recover ? "ForgotPassword" : adding ? "AddAccount" : "Welcome");
         PasswordLabel.SetResourceReference(TextBlock.TextProperty, recover ? "NewLoginPassword" : "Password");
         SubmitLogin.SetResourceReference(ContentProperty, recover ? "RecoverLogin" : login ? "Login" : "Register");
         UseGrant.IsChecked = false;
@@ -91,7 +98,7 @@ public partial class MainWindow
             if (loginHistory == null)
             {
                 using var candidate = pendingLogin = NewLoginClient();
-                await candidate.Bootstrap();
+                await BootstrapLogin(candidate);
                 if (closed) return;
                 loginHistory = LoginHistory.For(candidate);
             }
@@ -130,7 +137,7 @@ public partial class MainWindow
         try
         {
             using var candidate = NewLoginClient();
-            await candidate.Bootstrap();
+            await BootstrapLogin(candidate);
             if (version != historyVersion || closed || !Username.IsKeyboardFocusWithin && !HistoryButton.IsKeyboardFocusWithin) return;
             var history = LoginHistory.For(candidate);
             if (filledScope != null && history.Scope != filledScope) ClearLoginSecrets();
@@ -198,6 +205,7 @@ public partial class MainWindow
         if (client != null || !Welcome.IsEnabled || !HasServer()) return;
         CloseHistory();
         bool register = entryMode == EntryMode.Register, recover = entryMode == EntryMode.Recover;
+        bool adding = accounts.ReturnTo != null;
         string username = Username.Text.Trim();
         if ((register || recover) && Password.Password != PasswordAgain.Password)
         {
@@ -211,7 +219,7 @@ public partial class MainWindow
         {
             SetStatus("Connecting");
             var candidate = pendingLogin = NewLoginClient();
-            var info = await candidate.Bootstrap();
+            var info = await BootstrapLogin(candidate);
             if (closed) return;
             if (filledScope != null && candidate.LoginScope != filledScope)
             {
@@ -235,6 +243,7 @@ public partial class MainWindow
                 await candidate.Recover(username, Proof.Password.Trim(), Password.Password, UseGrant.IsChecked == true,
                     authId ??= Client.Nonce());
                 if (closed) return;
+                accounts.Invalidate(candidate.LoginScope, username);
                 SetAuthMode(EntryMode.Login);
                 try
                 {
@@ -244,31 +253,38 @@ public partial class MainWindow
                 catch { SetStatus("VaultError", true); }
                 return;
             }
+            accounts.CheckLogin(candidate.LoginScope, username);
             await candidate.Authenticate(register, username, Password.Password, Otp.Password, authId ??= Client.Nonce());
             if (closed) return;
-            client = candidate;
+            var account = new DesktopAccount(candidate);
+            var previous = accounts.Existing(account);
+            if (previous != null && (adding && !previous.Hidden ||
+                previous.HasUnsent && !Confirm("@" + previous.Username + "\n" + T("Discard"))))
+            {
+                authId = null;
+                await candidate.Logout();
+                if (!closed && adding && !previous.Hidden) SetStatus("AlreadySignedIn", true);
+                return;
+            }
+            accounts.SignIn(account);
             pendingLogin = null;
-            Account.Text = $"{client.Self!.Label}   ·   {client.Origin.Authority}";
             bool stored = true;
             try
             {
-                LoginHistory.For(client).Record(client.Self, !register && Remember.IsChecked == true ? Password.Password : null);
+                LoginHistory.For(candidate).Record(candidate.Self!, !register && Remember.IsChecked == true ? Password.Password : null);
             }
             catch { stored = false; }
-            ClearLoginSecrets();
-            Welcome.Visibility = Visibility.Collapsed;
-            Workspace.Visibility = SignOut.Visibility = Visibility.Visible;
-            LoadPreferences(client);
-            notice = null;
-            SwitchList(false);
-            SetStatus("Connected");
-            poll.Start();
-            await RefreshAll(true);
+            EnterAccount(adding);
             if (!stored && client == candidate) SetStatus("VaultError", true);
         }
         catch (Exception ex)
         {
             if (closed) return;
+            if (ex is GatewayError { Code: "ACCOUNT_ALREADY_ACTIVE" })
+            {
+                SetStatus("AlreadySignedIn", true);
+                return;
+            }
             if (ex is GatewayError { Code: "MFA_REQUIRED" or "MFA_INVALID" or "MFA_REPLAY" })
                 OtpPanel.IsExpanded = true;
             ShowError(stage, ex);
@@ -278,6 +294,8 @@ public partial class MainWindow
             pendingLogin?.Dispose();
             pendingLogin = null;
             Welcome.IsEnabled = true;
+            if (!closed && adding && client == null && accounts.ReturnTo == null)
+                SetAuthMode(entryMode);
         }
     }
 }

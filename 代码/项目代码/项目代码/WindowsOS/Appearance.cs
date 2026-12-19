@@ -111,7 +111,13 @@ public partial class MainWindow
             foreach (string key in new[] { "Ink", "Secondary", "Accent", "Line", "Danger" }) Resources[key] = SystemColors.WindowTextBrush;
             Resources["Tint"] = SystemColors.ControlBrush;
         }
-        if (client != null) { RenderList(); RenderChat(false, true); }
+        if (accounts.Current is { } account)
+        {
+            UpdateAccountLabel(account);
+            RenderList();
+            RenderChat(false, true);
+        }
+        else if (accounts.ReturnTo is { } source) SetStatus("AddAccount", false, source.Connection.Origin.Authority);
         else ShowConnection();
         configuring = false;
     }

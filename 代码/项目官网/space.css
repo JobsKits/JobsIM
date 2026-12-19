@@ -146,6 +146,10 @@ button:focus-visible, a:focus-visible, #earth:focus-visible { outline:2px solid 
 .hero-entries a { background:#0d2547ed; font-size:12px; }
 .hero-entries a:hover, .hero-entries a:focus-visible { background:#1056ac; }
 .hero-entries img { border-radius:6px; }
+.hero-entries a:focus-visible img { transform:scale(1.08); }
+@media (hover:hover) and (pointer:fine) {
+  .hero-entries a:hover img { transform:scale(1.08); }
+}
 .page-jump { inset-inline-end:max(20px, env(safe-area-inset-right)); top:calc(var(--page-jump-header-height) + 20px); }
 .page-jump a { background:#0c1f3a99; backdrop-filter:blur(12px); border-color:#ffffff96; box-shadow:none; font:400 20px system-ui; width:38px; height:38px; }
 .page-jump a:hover, .page-jump a:focus-visible { background:#235caa; }
@@ -169,6 +173,15 @@ button:focus-visible, a:focus-visible, #earth:focus-visible { outline:2px solid 
 .term { text-decoration:none; }
 .edition-layout, .protocol-layout { grid-template-columns:minmax(0,1fr) minmax(0,1.8fr); }
 .edition-layout > .edition-heading, .protocol-layout > .edition-heading { position:sticky; top:calc(var(--header-height) + 52px); align-self:start; }
+.mobile-db-layout { row-gap:20px; }
+.mobile-db-layout > .edition-heading { position:static; }
+.mobile-db-figure { grid-column:2; grid-row:1 / 3; align-self:start; margin:0; margin-inline-end:max(0px,calc(80px - var(--gutter))); }
+.mobile-db-figure figcaption { display:flex; align-items:center; flex-wrap:wrap; gap:0 18px; margin-bottom:10px; }
+.mobile-db-figure strong { margin-inline-end:auto; font-size:1.2rem; }
+#mobile-db-chart { --diagram-viewport-height:clamp(350px,42vw,620px); block-size:var(--diagram-viewport-height); }
+:is(#mobile-db-chart,#architecture-chart[data-topic="mobile-db"]) .node > :is(rect,path) { filter:none !important; }
+:is(#mobile-db-chart,#architecture-chart[data-topic="mobile-db"]) .nodeLabel p { color:var(--ink); line-height:inherit; }
+:is(#mobile-db-chart,#architecture-chart[data-topic="mobile-db"]) .edgeLabel rect { fill:var(--edition-bg) !important; opacity:1 !important; }
 .edition, .protocol { padding-block:30px; }
 .edition { grid-template-columns:minmax(min(14rem,42%),1fr) minmax(0,2fr); }
 .edition h3 { font-size:clamp(20px,1.65vw,29px); gap:4px; flex-wrap:wrap; }
@@ -300,6 +313,7 @@ button:focus-visible, a:focus-visible, #earth:focus-visible { outline:2px solid 
   .hero-entries { position:absolute; }
   .edition-layout, .protocol-layout { grid-template-columns:minmax(0,1fr); gap:32px; }
   .edition-layout > .edition-heading, .protocol-layout > .edition-heading { position:static; }
+  .mobile-db-figure { grid-column:auto; grid-row:auto; }
   .edition-heading p { max-width:48em; }
   .edition-layout .edition-heading::after { display:none; }
 }
@@ -343,12 +357,14 @@ button:focus-visible, a:focus-visible, #earth:focus-visible { outline:2px solid 
   .characteristics article { padding-block:23px; }
   .characteristics p { font-size:15px; }
   .edition-layout,.protocol-layout,.deployment .shell { padding-right:14px; }
-  :is([aria-labelledby="jobs-mobile-db"], [aria-labelledby="jobsim-kits"], [aria-labelledby="services"]) .protocol-list {
+  .mobile-db-figure, :is([aria-labelledby="jobs-mobile-db"], [aria-labelledby="jobsim-kits"], [aria-labelledby="services"]) .protocol-list {
     margin-inline-end:max(0px,calc(50px - var(--gutter)));
   }
   .deployment-controls { gap:8px; }
   .deployment .deployment-readme { justify-content:flex-end; min-height:36px; }
-  #architecture-chart[data-topic="mobile-db"] { --diagram-viewport-height:clamp(260px,94vw,64vh); }
+  #mobile-db-chart, #architecture-chart[data-topic="mobile-db"] { --diagram-viewport-height:clamp(260px,94vw,64vh); }
+  .mobile-db-figure figcaption { column-gap:12px; }
+  .mobile-db-figure strong { font-size:1rem; }
   .protocol, .edition { padding-block:22px; }
   .footer { padding-block:32px; gap:16px; }
 }
@@ -373,6 +389,7 @@ button:focus-visible, a:focus-visible, #earth:focus-visible { outline:2px solid 
 }
 @media (prefers-reduced-motion:no-preference) {
   html { scroll-behavior:smooth; }
+  .hero-entries img { transition:transform .16s ease-out; }
 }
 @media (prefers-reduced-motion:reduce) {
   .actions a { transition:none; }

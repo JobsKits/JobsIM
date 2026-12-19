@@ -11,7 +11,7 @@ enum DesktopError {
 
     static func message(_ key: String) -> Text {
         let custom = ["requestInterrupted", "requestCertificateFailure", "requestInvalidResponse", "fileAccessFailed",
-                      "recoveryRejected", "recoveryPasswordHelp", "loginStorageFailure"]
+                      "recoveryRejected", "recoveryPasswordHelp", "loginStorageFailure", "currentAccountAlreadyActive"]
         return Text(LocalizedStringKey(key),
                     tableName: custom.contains(key) ? "Desktop" : nil)
     }
@@ -62,6 +62,10 @@ enum DesktopError {
             return "fileAccessFailed"
         case "SEND_ADMISSION_CHANGED", "IDEMPOTENCY_CONFLICT", "FILE_CHANGED":
             return "sendAdmissionPaused"
+        /// 失效的目标账号不改变当前账号状态。
+        case "ACCOUNT_SIGN_IN_REQUIRED":
+            return "savedAccountReauthenticationRequired"
+        /// 当前身份已过期。
         case "AUTH_REQUIRED", "AUTH_CONTEXT_CHANGED", "REFRESH_REAUTH_REQUIRED":
             return "deviceRevokeRequiresSignIn"
         default:

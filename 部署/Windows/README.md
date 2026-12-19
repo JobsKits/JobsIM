@@ -69,6 +69,8 @@ $debugState = Join-Path $env:LOCALAPPDATA 'JobsIM\AcademicDebug\local'
 
 磁盘门禁使用 GB，工具版本和采用路径使用紧凑的蓝色边框表格。已有本机受管调试实例可用回车保留数据，从归零方式菜单选「返回」或按 ← 可重新选择。[终端预检](../README.md#terminal-preflight) · [数据库归零](../README.md#database-reset)
 
+<span id="component-sites">**组件官网**</span>　部署结果提供本实例的 `/website/JobsIMKits/` 和 `/website/JobsMobileDB/` 直达链接。两个子站与主站一起构建，沿用原来三个二维码和浏览器打开顺序。若缺少 [**Three.js**](https://threejs.org/) 依赖，请在 [Web 源码目录](../../代码/项目代码/项目代码/Web/) 按锁文件执行 `npm ci`。构建也可复用 `JobsMobileDB/Site` 内版本一致的依赖。
+
 ### 1.2、<span id="deployment-flow">部署流程图</span>
 
 [部署包流程图](./【Windows】部署.ps1/README.md#deployment-flow) · [反部署包流程图](./【Windows】反部署.ps1/README.md#undeployment-flow)

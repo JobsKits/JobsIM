@@ -78,6 +78,8 @@ zsh ./NATS专项.command/NATS专项.command --yes
 
 ## <span id="jobs-toc-heading-5" data-jobs-toc="v2">成对反部署的当前入口</span><!-- jobs-toc:heading-end -->
 
+[终端配色专项](./反部署安全.mjs/README.md#terminal-colors)使用独立伪终端和临时源码树，验证无参双击继承 `NO_COLOR` 时的彩色提示与二维码开关，并对照带参调用、原生入口、显式禁色、取消、各阶段样式和纯文本日志。终端设置见[配色与无色排查](../../../部署/MacOS/README.md#terminal-colors)。
+
 [安全夹具](./反部署安全.mjs/README.md)读取两份正式MacOS源码，验证真实文件系统清理与协议注入反例；[原生集成](./成对原生集成.py/README.md)独立验证真实双PG/NATS、严格TLS、双账户、保留数据库和业务文件的反部署。失败与后续审计单独保留，不改历史SHA，不凭退出0或旧summary追认缺项归档。
 
 [菜单缩放专项](./菜单缩放.py/README.md)只运行真实PTY／fzf和临时假服务，覆盖备用屏尺寸变化、选择／收起／重开及控制器中断，不为菜单验证重启真实部署。

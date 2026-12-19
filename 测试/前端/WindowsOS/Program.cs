@@ -33,6 +33,7 @@ using (var view = new StreamReader(Assembly.GetExecutingAssembly().GetManifestRe
     Check(Regex.IsMatch(xaml, "<TextBox x:Name=\"Address\"[^>]+TextChanged=\"ServerChanged\""),
         "address changes wired separately from ordinary credential edits");
     LoginTests.Offline(xaml, Check);
+    await AccountSwitchTests.Offline(xaml, Check);
 }
 var editable = new Room("room", "group", "", [], "stamp", false, "1", DateTimeOffset.UtcNow);
 Check(editable.MaySend && !(editable with { ReadOnly = true }).MaySend &&
@@ -60,6 +61,11 @@ Check(body.GetProperty("clientMsgId").GetString() == frozen.ClientId &&
       body.GetProperty("text").GetString() == frozen.Text, "frozen retry body");
 ExportTests.ValidateArchive(Check);
 if (args.Length == 0) return;
+if (args.Length == 3 && args[0] == "--multi-account")
+{
+    await AccountSwitchTests.Run(args[1], args[2], Check);
+    return;
+}
 if (args.Length == 3 && args[0] == "--settings")
 {
     await SettingsTests.Run(args[1], args[2], Check);

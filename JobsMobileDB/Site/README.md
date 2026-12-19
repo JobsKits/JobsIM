@@ -21,7 +21,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-[首页](./public/index.html)用离线保存笔记说明同一事务里的三份记录，提供[接入样例](./public/index.html#start)、[数据库与版本](./public/index.html#databases)及[压测对比](./public/index.html#results)。当前是 0.1.0-dev 的本地预览。正式结果为空。[主机实验](../项目相关报告/压测/README.md)保留在库内，无真机成绩或公开排名。
+[首页](./public/index.html)用离线保存笔记说明同一事务里的三份记录，提供[接入样例](./public/index.html#start)、[数据库与版本](./public/index.html#databases)及[压测对比](./public/index.html#results)。[官网](https://jobskits.github.io/JobsIM/JobsMobileDB/)随 [JobsIM 主站](../../代码/项目官网/README.md#github-pages)一起构建和发布。当前展示 0.1.0-dev 原型。正式结果为空。[主机实验](../项目相关报告/压测/README.md)保留在库内，无真机成绩或公开排名。
 
 [**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/) 的 arm64 模拟器用例通过，[**HarmonyOS**](https://developer.huawei.com/consumer/cn/harmonyos/) 完成 arm64 交叉编译。[**Chrome**](https://www.google.com/chrome/) 159 已验证同源 [**WebAssembly**](https://webassembly.org/) 核心通过 [**Worker**](https://developer.mozilla.org/en-US/docs/Web/API/Worker) [实现](../Bridges/Web/Worker.mjs) 在 [**OPFS**](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) 上[跨标签页互斥及重开](../Bridges/Web/Test.mjs)。原生使用 [**WAL**](https://www.sqlite.org/wal.html)，浏览器使用 DELETE，两者为 FULL。能力核对与正式性能对比分开。
 

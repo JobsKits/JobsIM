@@ -190,6 +190,22 @@ Test-Case 'deployment source preflight rejects missing website assets without wr
         'page-jump.js','Stars.svg','Layers.svg','Globe.svg','earth.js')) {
         [IO.File]::WriteAllText((Join-Path $website $leaf), 'isolated asset')
     }
+    $errorMessage=try { Assert-DeploymentSources } catch { $_.Exception.Message }
+    Assert-True ($errorMessage.Contains('component-sites.mjs')) 'Missing site manifest was accepted.'
+    [IO.File]::WriteAllText((Join-Path $website 'component-sites.mjs'), 'isolated manifest')
+    foreach ($leaf in @('JobsIMKits/Site/index.html','JobsIMKits/Site/kit.svg','JobsIMKits/Site/postcard.svg',
+        'JobsIMKits/Site/site.css','JobsIMKits/Site/site.js','JobsIMKits/Site/languages.js',
+        'JobsMobileDB/Site/public/index.html','JobsMobileDB/Site/public/site.css','JobsMobileDB/Site/public/Results/latest.json',
+        'JobsMobileDB/Site/Src/main.mjs','JobsMobileDB/Site/Src/layers.mjs','JobsMobileDB/Site/Src/languages.mjs',
+        'JobsMobileDB/Site/Src/measurement.mjs','JobsMobileDB/Tests/Example.cpp','JobsMobileDB/Tests/Support.hpp','JobsMobileDB/Include/jmdb.h')) {
+        $file=Join-Path $Repo $leaf
+        if ($leaf.EndsWith('/index.html')) {
+            $errorMessage=try { Assert-DeploymentSources } catch { $_.Exception.Message }
+            Assert-True ($errorMessage.Contains($file) -and !(Test-Path -LiteralPath $State)) "Missing site was accepted: $leaf"
+        }
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file)) | Out-Null
+        [IO.File]::WriteAllText($file, 'isolated asset')
+    }
     foreach ($platform in @('MacOS','Windows','Ubuntu','RockyLinux','AlibabaCloudLinux')) {
         $folder=Join-Path $Repo "部署/$platform"
         [IO.Directory]::CreateDirectory($folder) | Out-Null
@@ -205,9 +221,59 @@ Test-Case 'deployment source preflight rejects missing website assets without wr
     $package=Join-Path $web 'node_modules/mermaid/dist'
     [IO.Directory]::CreateDirectory($package) | Out-Null
     [IO.File]::WriteAllText((Join-Path $package 'mermaid.min.js'), 'isolated browser bundle')
+    $errorMessage=try { Assert-DeploymentSources } catch { $_.Exception.Message }
+    Assert-True ($errorMessage.Contains('Three.js') -and !(Test-Path -LiteralPath $State)) 'Missing Three.js dependency was accepted.'
+    $three=Join-Path $Repo 'JobsMobileDB/Site/node_modules/three'
+    [IO.Directory]::CreateDirectory($three) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $three 'package.json'), 'isolated manifest')
+    [IO.File]::WriteAllText((Join-Path $three 'LICENSE'), 'isolated license')
+    Assert-DeploymentSources
+    [IO.Directory]::Move($three,(Join-Path $web 'node_modules/three'))
     Assert-DeploymentSources
     Assert-True (!(Test-Path -LiteralPath $State)) 'Passed preflight created instance state.'
 }
+Test-Case 'Web archive requires both component websites before publication' {
+    New-FixtureState 'web-archive'
+    $webRoot=Join-Path $State 'build'
+    $runtime=Join-Path $State 'site'
+    $candidate=Join-Path $webRoot 'candidate'
+    $Node=Join-Path $webRoot 'node.exe'
+    $Tar='fixture-tar'
+    foreach ($leaf in @('index.html','frontend-build.json','website/index.html','website/style.css','website/space.css',
+        'website/website.js','website/translations.js','website/diagram-viewport.js','website/page-jump.css','website/page-jump.js',
+        'website/Stars.svg','website/Layers.svg','website/Globe.svg','website/earth.js','website/deployment-flowcharts.json',
+        'website/architecture-flowcharts.json','website/mermaid.min.js','website/JobsIMKits/index.html','website/JobsIMKits/kit.svg',
+        'website/JobsIMKits/postcard.svg','website/JobsIMKits/site.css','website/JobsIMKits/site.js','website/JobsIMKits/languages.js',
+        'website/JobsMobileDB/index.html','website/JobsMobileDB/site.css','website/JobsMobileDB/Results/latest.json',
+        'website/JobsMobileDB/Dist/main.js','website/JobsMobileDB/Dist/layers.js','website/JobsMobileDB/Dist/THREE-LICENSE.txt',
+        'website/JobsMobileDB/Dist/Example.cpp.txt','website/JobsMobileDB/Dist/Support.hpp.txt','website/JobsMobileDB/Dist/jmdb.h.txt')) {
+        $file=Join-Path $candidate $leaf
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file)) | Out-Null
+        [IO.File]::WriteAllText($file,'isolated asset')
+    }
+    $npm=Join-Path $webRoot 'node_modules/npm/bin'
+    [IO.Directory]::CreateDirectory($npm) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $npm 'npm-cli.js'),'isolated npm')
+    [IO.Directory]::CreateDirectory((Join-Path $State 'Logs')) | Out-Null
+    function Set-DeploymentPhase {}
+    function Resolve-WebSource { return $webRoot }
+    function Invoke-Tool([string]$Exe,[string[]]$Arguments) {
+        if ($Exe -ceq $Tar) { [IO.File]::WriteAllText($Arguments[1], 'isolated archive') }
+        else { Assert-True ($Exe -ceq $Node) 'Unexpected Web compiler.' }
+    }
+    $archive=Join-Path $webRoot 'frontend-web.tar.gz'
+    foreach ($leaf in @('website/JobsIMKits/site.js','website/JobsMobileDB/Results/latest.json','website/JobsMobileDB/Dist/layers.js')) {
+        $file=Join-Path $candidate $leaf
+        [IO.File]::WriteAllText($file,'')
+        $errorMessage=try { Build-Web $webRoot $runtime } catch { $_.Exception.Message }
+        Assert-True ($errorMessage.Contains($leaf) -and !(Test-Path -LiteralPath $archive) -and !(Test-Path -LiteralPath $runtime)) "Invalid archive accepted: $leaf"
+        [IO.File]::WriteAllText($file,'restored asset')
+    }
+    Build-Web $webRoot $runtime
+    Assert-True ((Test-Path -LiteralPath $archive) -and (Test-Path -LiteralPath (Join-Path $runtime 'website/JobsMobileDB/Dist/main.js'))) 'Valid archive was not published.'
+}
+$webProbePaths=@('/','/admin/','/website/','/website/earth.js','/website/JobsIMKits/','/website/JobsMobileDB/',
+    '/website/JobsIMKits/site.js','/website/JobsMobileDB/Dist/main.js','/website/JobsMobileDB/Dist/layers.js')
 Test-Case 'verified Web page URLs are published together only after every strict probe' {
     New-FixtureState 'web-page-probes'
     $script:PublicURL='https://fixture.example:9443'
@@ -217,6 +283,7 @@ Test-Case 'verified Web page URLs are published together only after every strict
     $routes=[Collections.Generic.List[string]]::new()
     $display=[Collections.Generic.List[string]]::new()
     $scriptResponse='302 text/html'
+    $badRoute='/website/earth.js'
     $logs=Join-Path $State 'Logs'
     [IO.Directory]::CreateDirectory($logs)|Out-Null
     $log=Join-Path $logs 'frontend-build.log'
@@ -229,24 +296,30 @@ Test-Case 'verified Web page URLs are published together only after every strict
             $Arguments -contains (Join-Path $State 'TLS/ca.crt') -and $Arguments[-3] -ceq '--write-out' -and
             $Arguments -notcontains '--insecure') 'Web page probe dropped strict TLS or status handling.'
         $routes.Add($Arguments[-1])
-        if ($Arguments[-1].EndsWith('/website/earth.js')) {
+        if ($Arguments[-1].EndsWith('.js')) {
             Assert-True ($Arguments[-2] -ceq '%{http_code} %{content_type}') 'The script probe must check the returned media type.'
-            return $scriptResponse
+            if ($Arguments[-1].EndsWith($badRoute)) { return $scriptResponse }
+            return '200 application/javascript'
         }
         Assert-True ($Arguments[-2] -ceq '%{http_code}') 'Page status probe changed.'
+        if ($Arguments[-1] -ceq ($PublicURL + $badRoute)) { return '404' }
         return '200'
     }
     Assert-Rejected { Write-PublishedWebEntries }
     Assert-True (!(Test-Path -LiteralPath $log) -and $routes.Count -eq 4 -and $display.Count -eq 0) 'A partial set of URLs was published.'
-    $routes.Clear()
     $scriptResponse='200 text/html; charset=utf-8'
-    Assert-Rejected { Write-PublishedWebEntries }
-    Assert-True (!(Test-Path -LiteralPath $log) -and $display.Count -eq 0) 'A fallback page was accepted as a script.'
+    foreach ($badRoute in $webProbePaths[3..8]) {
+        $routes.Clear()
+        Assert-Rejected { Write-PublishedWebEntries }
+        Assert-True (!(Test-Path -LiteralPath $log) -and $display.Count -eq 0 -and
+            $routes[-1] -ceq ($PublicURL + $badRoute)) "Unexpected publication or probe order: $badRoute"
+    }
     $routes.Clear()
     $scriptResponse='200 text/javascript; charset=utf-8'
     Write-PublishedWebEntries
     $actual=@(Get-Content -LiteralPath $log)
-    Assert-True (($routes -join ',') -ceq "$PublicURL/,$PublicURL/admin/,$PublicURL/website/,$PublicURL/website/earth.js" -and
+    $expectedRoutes=$webProbePaths | ForEach-Object { $PublicURL + $_ }
+    Assert-True (($routes -join ',') -ceq ($expectedRoutes -join ',') -and
         ($actual -join ',') -ceq "前端 Web：$PublicURL/,后端管理：$PublicURL/admin/,项目官网：$PublicURL/website/" -and
         ($display -join ',') -ceq ($actual -join ',')) 'Verified routes were not printed once with the correct labels.'
 }
@@ -980,7 +1053,7 @@ Test-Case 'Quick start failure and late exit recover strict local origin while e
     [IO.Directory]::CreateDirectory($script:LanHandoffDirectory)|Out-Null
     Write-PrivateJson (Get-LanHandoffFile) @{url=$PublicURL;caSha256=$CaFingerprint}
     function Invoke-Tool([string]$Exe,[string[]]$Arguments,[hashtable]$Environment=@{},[switch]$CaptureUtf8) {
-        Assert-True ($Exe -ceq $Curl -and $CaptureUtf8 -and $Arguments[-1] -in @("$PublicURL/","$PublicURL/admin/","$PublicURL/website/","$PublicURL/website/earth.js")) 'Unexpected transport call during access recovery.'
+        Assert-True ($Exe -ceq $Curl -and $CaptureUtf8 -and $Arguments[-1] -cin @($webProbePaths | ForEach-Object { $PublicURL + $_ })) 'Unexpected transport call during access recovery.'
         if ($AccessMode -eq 'quick' -and $script:rejectPublicPage) {
             $stateFile=Join-Path $State 'connection.json'
             if (Test-Path -LiteralPath $stateFile) {
@@ -989,7 +1062,7 @@ Test-Case 'Quick start failure and late exit recover strict local origin while e
             }
             return '502'
         }
-        if ($Arguments[-1].EndsWith('/website/earth.js')) { return '200 application/javascript' }
+        if ($Arguments[-1].EndsWith('.js')) { return '200 application/javascript' }
         return '200'
     }
     function Start-BackendProcess([string[]]$Arguments,[hashtable]$Environment){Write-PrivateJson (Join-Path $State 'bootstrap.json') @{deploymentId='fixture-deployment';protocolVersion='1'};return [pscustomobject]@{HasExited=$false;ExitCode=0}}
@@ -1269,7 +1342,8 @@ Test-Case 'Windows verified Quick and LAN summaries render the exact URL beneath
         }
         $calls.Clear()
         $output=@(Write-AccessSummaryCards 6>&1)
-        $expected=@('offline') + @(foreach ($path in '/website/','/admin/','/') { "url:$PublicURL$path"; "qr:$PublicURL$path" }) + 'offline-path-if-ready'
+        $expected=@('offline') + @(foreach ($path in '/website/','/admin/','/') { "url:$PublicURL$path"; "qr:$PublicURL$path" }) +
+            @("url:JobsIMKits 官网：$PublicURL/website/JobsIMKits/","url:JobsMobileDB 官网：$PublicURL/website/JobsMobileDB/",'offline-path-if-ready')
         Assert-True (($calls -join ',') -ceq ($expected -join ',') -and
             $output.Count -eq 3 -and ($output -join ' ') -notmatch 'suppressed encoder error') 'Terminal QR was out of order, leaked encoder/administrator data, or omitted the fallback.'
     }

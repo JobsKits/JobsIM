@@ -14,3 +14,6 @@
 "accountArchive" = "Kontodaten exportieren (JSON)";
 "localArchive" = "Kontodaten umfassen Kontakte und die Chatliste. Der lokale Verlauf enthält nur aktuell geladene Nachrichtentexte ohne Anhänge. Bewahre exportierte Dateien sicher auf.";
 "deletionDeadline" = "Widerruf bis";
+"addOtherAccount" = "Weiteres Konto hinzufügen";
+"currentAccountAlreadyActive" = "Dieses Konto ist bereits aktiv. Gib einen anderen Benutzernamen ein.";
+"removeAccountHere" = "Dieses Konto auf diesem Mac aus der Kontoliste entfernen? Der Anmeldeverlauf und andere Geräte bleiben unverändert.";

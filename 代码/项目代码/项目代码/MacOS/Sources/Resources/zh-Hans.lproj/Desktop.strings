@@ -14,3 +14,6 @@
 "accountArchive" = "导出账号资料（JSON）";
 "localArchive" = "账号资料含联系人与会话目录。本地历史仅含本机当前已载入的消息文字，不含附件原件。请妥善保管导出的文件。";
 "deletionDeadline" = "撤销截止时间";
+"addOtherAccount" = "添加其他账户";
+"currentAccountAlreadyActive" = "已在使用这个账户，请输入其他用户名。";
+"removeAccountHere" = "要从这台 Mac 的切换列表中移除这个账户吗？登录历史和其他设备不受影响。";

@@ -14,3 +14,6 @@
 "accountArchive" = "匯出帳號資料（JSON）";
 "localArchive" = "帳號資料含聯絡人與對話清單。本機歷史只含目前載入的訊息文字，不含附件原件。請妥善保管匯出的檔案。";
 "deletionDeadline" = "撤銷截止時間";
+"addOtherAccount" = "加入其他帳號";
+"currentAccountAlreadyActive" = "目前正在使用此帳號，請輸入其他使用者名稱。";
+"removeAccountHere" = "要從這台 Mac 的切換清單移除此帳號嗎？登入記錄和其他裝置不受影響。";

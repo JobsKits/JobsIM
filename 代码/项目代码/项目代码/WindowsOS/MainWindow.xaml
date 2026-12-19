@@ -14,6 +14,7 @@
     </Style>
     <Style TargetType="Button">
       <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="Padding" Value="13,8"/>
       <Setter Property="Background" Value="{DynamicResource Soft}"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -21,7 +22,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="Face" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="8">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".78"/></Trigger>
@@ -93,7 +94,41 @@
         </StackPanel>
         <Image Source="JobsIM.ico" Width="34" Height="34"/>
         <TextBlock Text="JobsIM" FontSize="21" FontWeight="Bold" Margin="10,0,16,0"/>
-        <TextBlock x:Name="Account" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        <Grid Visibility="{Binding Visibility, ElementName=SignOut}">
+          <Button x:Name="SwitchAccounts" Click="OpenAccountMenu" HorizontalAlignment="Left" HorizontalContentAlignment="Stretch"
+                  AutomationProperties.Name="{DynamicResource SwitchAccount}" ToolTip="{DynamicResource SwitchAccount}" Padding="8,4">
+            <DockPanel>
+              <TextBlock Text="⌄" DockPanel.Dock="Right" Margin="8,0,2,4" Foreground="{DynamicResource Accent}"/>
+              <Border Width="30" Height="30" CornerRadius="15" Background="{DynamicResource Tint}" Margin="0,0,8,0">
+                <TextBlock x:Name="AccountInitial" FontWeight="Bold" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
+              </Border>
+              <StackPanel>
+                <TextBlock x:Name="Account" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                <TextBlock Text="{DynamicResource SwitchAccount}" FontSize="12" Foreground="{DynamicResource Accent}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </DockPanel>
+          </Button>
+          <Popup x:Name="SwitchPopup" PlacementTarget="{Binding ElementName=SwitchAccounts}" Placement="Bottom"
+                 StaysOpen="False" AllowsTransparency="True" VerticalOffset="6">
+            <Border Width="374" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
+                    BorderThickness="1" CornerRadius="12" Padding="10" PreviewKeyDown="AccountMenuKey"
+                    KeyboardNavigation.TabNavigation="Cycle">
+              <StackPanel>
+                <TextBlock Text="{DynamicResource SwitchAccount}" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" Margin="8,4,8,8"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="320">
+                  <StackPanel x:Name="SwitchRows"/>
+                </ScrollViewer>
+                <Button x:Name="AddOtherAccount" Click="BeginAddAccount" Margin="0,8,0,0" HorizontalContentAlignment="Left"
+                        Foreground="{DynamicResource Accent}" Background="{DynamicResource Tint}">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="＋" Margin="0,0,10,0"/>
+                    <TextBlock Text="{DynamicResource AddAccount}" FontWeight="SemiBold" MaxWidth="272"/>
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Border>
+          </Popup>
+        </Grid>
       </DockPanel>
     </Border>
 
@@ -191,6 +226,13 @@
                 <PasswordBox x:Name="Otp" MaxLength="8" Margin="0,7" PasswordChanged="ResetRequest" AutomationProperties.Name="{DynamicResource Otp}"/>
               </Expander>
               <Button x:Name="SubmitLogin" Content="{DynamicResource Login}" Margin="0,14,0,2" Style="{StaticResource Action}" IsDefault="True" Click="SubmitCredentials"/>
+              <Button x:Name="ReturnApplication" Click="CancelAddAccount" Visibility="Collapsed" Margin="0,8,0,0"
+                      Foreground="{DynamicResource Accent}" Background="Transparent">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="←" Margin="0,0,7,0"/>
+                  <TextBlock Text="{DynamicResource ReturnToApp}"/>
+                </StackPanel>
+              </Button>
               <Button x:Name="AccountProgress" Content="{DynamicResource SafetyStatus}" HorizontalAlignment="Center" Padding="9,5"
                       Margin="0,8,0,0" Foreground="{DynamicResource Accent}" Background="Transparent" Click="CheckAccountProgress"/>
               <Button x:Name="BackLogin" Content="{DynamicResource BackLogin}" Margin="0,8,0,0" Visibility="Collapsed" Click="ChooseLogin"/>

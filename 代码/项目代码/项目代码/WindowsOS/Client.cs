@@ -159,7 +159,9 @@ sealed partial class Client : IDisposable
         return await response.Content.ReadFromJsonAsync<T>(json, lifetime.Token) ?? throw new GatewayError("INVALID_RESPONSE");
     }
 
-    public async Task<Instance> Bootstrap()
+    public async Task<Instance> Bootstrap() => server = await ReadInstance();
+
+    async Task<Instance> ReadInstance()
     {
         var bootstrap = await Request<Instance>("bootstrap", null, null);
         if (expectedDeployment.HasValue &&
@@ -168,7 +170,19 @@ sealed partial class Client : IDisposable
         if (bootstrap.ProtocolVersion != "1" || !Guid.TryParseExact(bootstrap.DeploymentId, "D", out var id) || id == Guid.Empty ||
             !ulong.TryParse(bootstrap.RestoreEpoch, NumberStyles.None, CultureInfo.InvariantCulture, out _) || bootstrap.Features == null)
             throw new GatewayError("UNSUPPORTED_SERVER");
-        return server = bootstrap;
+        return bootstrap;
+    }
+
+    // 先无凭据核验当前服务，再用目标会话核对本人。失败时不改写原连接的身份。
+    public async Task VerifyAccount(string scope, string userId)
+    {
+        var instance = await ReadInstance();
+        if (LoginScope != scope || instance.DeploymentId != server!.DeploymentId ||
+            instance.RestoreEpoch != server.RestoreEpoch)
+            throw new GatewayError("DEPLOYMENT_CHANGED");
+        if (session?.User.Id != userId) throw new GatewayError("REAUTH_REQUIRED", 401);
+        var profile = await Profile();
+        if (profile.Id != userId || session?.User.Id != userId) throw new GatewayError("PROFILE_CONFLICT");
     }
 
     public async Task Authenticate(bool register, string username, string password, string otp, string requestId)

@@ -291,6 +291,21 @@ RESET_FIXTURE
   for leaf in space.css website.js translations.js diagram-viewport.js page-jump.css page-jump.js Stars.svg Layers.svg Globe.svg earth.js; do
     printf 'isolated fixture\n' > "$website/$leaf"
   done
+  if run_instance 2>"$WORK/missing-manifest"; then exit 78; else [[ "$?" == 2 ]]; fi
+  grep -Fq '/component-sites.mjs' "$WORK/missing-manifest"
+  printf 'isolated manifest\n' > "$website/component-sites.mjs"
+  for leaf in JobsIMKits/Site/{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js} \
+      JobsMobileDB/Site/public/{index.html,site.css,Results/latest.json} \
+      JobsMobileDB/Site/Src/{main,layers,languages,measurement}.mjs \
+      JobsMobileDB/{Tests/Example.cpp,Tests/Support.hpp,Include/jmdb.h}; do
+    if [[ "$leaf" == */index.html ]]; then
+      if run_instance 2>"$WORK/missing-site"; then exit 78; else [[ "$?" == 2 ]]; fi
+      grep -Fq "$leaf" "$WORK/missing-site"
+      [[ ! -e "$TRACE" && ! -e "$STATE" ]]
+    fi
+    mkdir -p "$(dirname "$REPO/$leaf")"
+    printf 'isolated fixture\n' > "$REPO/$leaf"
+  done
   for platform in MacOS Windows Ubuntu RockyLinux AlibabaCloudLinux; do
     mkdir -p "$REPO/部署/$platform"
     printf 'isolated chart source\n' > "$REPO/部署/$platform/README.md"
@@ -306,6 +321,15 @@ RESET_FIXTURE
   mkdir -p "$WORK/npm-cache/mermaid/dist"
   printf 'isolated browser bundle\n' > "$WORK/npm-cache/mermaid/dist/mermaid.min.js"
   ln -s "$WORK/npm-cache" "$web/node_modules"
+  if run_instance 2>"$WORK/missing-three"; then exit 78; else [[ "$?" == 2 ]]; fi
+  grep -Fq 'Three.js' "$WORK/missing-three"
+  [[ ! -e "$TRACE" && ! -e "$STATE" ]]
+  three="$REPO/JobsMobileDB/Site/node_modules/three"
+  mkdir -p "$three"
+  printf 'isolated manifest\n' > "$three/package.json"
+  printf 'isolated license\n' > "$three/LICENSE"
+  check_deployment_sources
+  mv "$three" "$WORK/npm-cache/three"
   if run_instance; then exit 78; else [[ "$?" == 47 ]]; fi
   [[ "$(cat "$TRACE")" == $'confirm\nreset\ncapture\nprepare' ]]
   : > "$TRACE"
@@ -377,6 +401,34 @@ RESET_FIXTURE
   ! grep -Fq $'\033' "$LOG_FILE"
   release_lock
 `],
+['frontend-both-sites-required-before-archive',String.raw`
+  WEB_RUNTIME="$WORK/case-$CASE/web"
+  RUN_DIR="$WORK/case-$CASE/session"
+  candidate="$WEB_RUNTIME/.candidate"
+  mkdir -p "$candidate" "$RUN_DIR"
+  resolve_web_source() { printf '%s\n' "$WORK"; }
+  run_deploy_stage() { :; }
+  for asset in index.html frontend-build.json website/{index.html,style.css,space.css,website.js,translations.js} \
+      website/{diagram-viewport.js,page-jump.css,page-jump.js,Stars.svg,Layers.svg,Globe.svg,earth.js} \
+      website/{deployment-flowcharts.json,architecture-flowcharts.json,mermaid.min.js} \
+      website/JobsIMKits/{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js} \
+      website/JobsMobileDB/{index.html,site.css,Results/latest.json} \
+      website/JobsMobileDB/Dist/{main.js,layers.js,THREE-LICENSE.txt,Example.cpp.txt,Support.hpp.txt,jmdb.h.txt}; do
+    mkdir -p "$(dirname "$candidate/$asset")"
+    printf 'isolated asset\n' > "$candidate/$asset"
+  done
+  for asset in website/JobsIMKits/site.js website/JobsMobileDB/Results/latest.json website/JobsMobileDB/Dist/layers.js; do
+    : > "$candidate/$asset"
+    if build_web fixture fixture 2>"$WORK/missing-asset"; then exit 71; else [[ "$?" == 2 ]]; fi
+    grep -Fq "$asset" "$WORK/missing-asset"
+    [[ ! -e "$RUN_DIR/frontend-web.tar.gz" && ! -e "$WEB_RUNTIME/site" ]]
+    printf 'restored asset\n' > "$candidate/$asset"
+  done
+  build_web fixture fixture
+  tar -tzf "$RUN_DIR/frontend-web.tar.gz" > "$WORK/archive-list"
+  grep -Fq 'website/JobsIMKits/site.js' "$WORK/archive-list"
+  grep -Fq 'website/JobsMobileDB/Dist/layers.js' "$WORK/archive-list"
+`],
 ['frontend-entry-probes-complete-before-printing',String.raw`
   PUBLIC_URL=https://example.test; LOCAL_ACCESS=lan
   output="$WORK/web-routes-$CASE"
@@ -385,25 +437,30 @@ RESET_FIXTURE
     [[ "$2" == 5 && "$3" == --output && "$4" == /dev/null &&
        "$5" == --write-out ]] || return 71
     printf '%s\n' "$1" >> "$route_trace"
-    if [[ "$1" == /website/earth.js ]]; then
+    if [[ "$1" == *.js ]]; then
       [[ "$6" == '%{http_code} %{content_type}' ]] || return 71
-      printf '%s' "$SCRIPT_RESPONSE"
+      if [[ "$1" == "$bad_route" ]]; then printf '%s' "$SCRIPT_RESPONSE"; else printf '200 application/javascript'; fi
     else
       [[ "$6" == '%{http_code}' ]] || return 71
-      printf 200
+      if [[ "$1" == "$bad_route" ]]; then printf 404; else printf 200; fi
     fi
   }
+  bad_route=/website/earth.js
   SCRIPT_RESPONSE='302 text/html'
   if show_im_web_entries > "$output"; then exit 72; else [[ "$?" == 2 ]]; fi
   [[ ! -s "$output" && "$(cat "$route_trace")" == $'/\n/admin/\n/website/\n/website/earth.js' ]]
-  : > "$route_trace"
   SCRIPT_RESPONSE='200 text/html; charset=utf-8'
-  if show_im_web_entries > "$output"; then exit 73; else [[ "$?" == 2 ]]; fi
-  [[ ! -s "$output" && -z "$VERIFIED_WEB_ENTRY_ORIGIN" ]]
+  for bad_route in /website/earth.js /website/JobsIMKits/ /website/JobsMobileDB/ \
+      /website/JobsIMKits/site.js /website/JobsMobileDB/Dist/main.js /website/JobsMobileDB/Dist/layers.js; do
+    : > "$route_trace"
+    if show_im_web_entries > "$output"; then exit 73; else [[ "$?" == 2 ]]; fi
+    [[ ! -s "$output" && -z "$VERIFIED_WEB_ENTRY_ORIGIN" && "$(tail -1 "$route_trace")" == "$bad_route" ]]
+  done
   : > "$route_trace"
   SCRIPT_RESPONSE='200 text/javascript; charset=utf-8'
   show_im_web_entries > "$output"
-  [[ "$(cat "$route_trace")" == $'/\n/admin/\n/website/\n/website/earth.js' ]]
+  [[ "$(cat "$route_trace")" == $'/\n/admin/\n/website/\n/website/earth.js\n/website/JobsIMKits/\n/website/JobsMobileDB/\n/website/JobsIMKits/site.js\n/website/JobsMobileDB/Dist/main.js\n/website/JobsMobileDB/Dist/layers.js' ]]
+  [[ "$(wc -l < "$output")" -eq 3 ]]
   grep -Fxq '前端 Web：https://example.test/' "$output"
   grep -Fxq '后端管理：https://example.test/admin/' "$output"
   grep -Fxq '项目官网：https://example.test/website/' "$output"
@@ -824,7 +881,7 @@ write_connection() { printf '{"url":"%s"}\n' "$PUBLIC_URL" > "$STATE/connection.
 stop_parent_guardian() { :; }; start_parent_guardian() { printf 'guardian\n' >> "$TRACE"; }
 stop_nats() { return 89; }; stop_clusters() { return 89; }
 local_api_json() {
-    if [[ "$1" == /website/earth.js ]]; then printf '200 application/javascript'
+    if [[ "$1" == /website/*.js ]]; then printf '200 application/javascript'
     elif [[ "$1" != /api/health ]]; then printf 200; fi
 }
 `;
@@ -1080,7 +1137,10 @@ grep -Fq '公开 CA 证书下载：https://192.168.50.7:9443/api/deployment/ca.c
 [[ "$(grep -E '^https://192\.168\.50\.7:9443(/website/|/admin/|/)$|^matrix-|^fixture-debug-admin$' "$RUN_DIR/summary")" == \
     $'https://192.168.50.7:9443/website/\nhttps://192.168.50.7:9443/admin/\nfixture-debug-admin\nhttps://192.168.50.7:9443/' ]]
 [[ "$(grep -cFx "网页二维码：$QR_PAGE" "$RUN_DIR/summary")" == 1 ]]
-[[ "$(grep -cF 'https://192.168.50.7:9443/website/' "$RUN_DIR/summary")" == 1 ]]
+[[ "$(grep -cFx 'https://192.168.50.7:9443/website/' "$RUN_DIR/summary")" == 1 ]]
+for site in JobsIMKits JobsMobileDB; do
+    [[ "$(grep -cFx "$site 官网：$PUBLIC_URL/website/$site/" "$RUN_DIR/summary")" == 1 ]]
+done
 [[ "$(grep -cF 'https://192.168.50.7:9443/admin/' "$RUN_DIR/summary")" == 1 ]]
 ! grep -Fq 'JobsIM HTTPS 网关：' "$RUN_DIR/summary"
 prepare_access_qr(){ QR_PAGE=''; }
@@ -1400,7 +1460,7 @@ prepare_access_qr() {
 deployment_admin_receipt() { printf '%s\n' '{"status":"ready","username":"qr-fixture-admin","password":"QrF_57"}'; }
 confirm_enter(){ return 0; }; prepare_quick_tool(){ return 0; }; cloudflare_network_ready(){ return 0; }
 start_quick_tunnel(){ PUBLIC_URL="$fixture_origin"; LOCAL_ACCESS=quick; }
-public_origin_curl(){ if [[ "$*" == */website/earth.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
+public_origin_curl(){ if [[ "$*" == */website/*.js ]]; then printf '200 application/javascript'; else printf 200; fi; }
 unset NO_COLOR PLAIN_OUTPUT IS_SOURCETREE_RUNTIME
 stty rows 60 cols 120
 export TERM=xterm-256color
@@ -1467,6 +1527,8 @@ for mode, origin in (
     expected = [origin+suffix for suffix in ('/website/', '/admin/', '/')]
     displayed = section(mode).splitlines()
     assert [line for line in displayed if line.startswith('https://')] == expected, displayed
+    for site in ('JobsIMKits', 'JobsMobileDB'):
+        assert displayed.count(site+' 官网：'+origin+'/website/'+site+'/') == 1, displayed
     assert sum(line.startswith('网页二维码：') for line in displayed) == 1, displayed
     assert all(displayed[displayed.index(url)+1] == 'matrix for '+url for url in expected), displayed
     admin = displayed.index(expected[1])

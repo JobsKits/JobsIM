@@ -20,6 +20,8 @@
 
 静态核对三个快捷入口使用的动作标记。部署和数据库归零通过 `deployment.entry` 定位部署脚本，反部署通过 `undeployment.entry` 定位反部署脚本。每个入口只能匹配一个同名脚本包。
 
+[组件官网](../../../../部署/Windows/README.md#component-sites)用例模拟双站源码缺失、Web 或数据库官网缓存提供依赖、构建产物为空、入口 404 和脚本收到 HTML。构建及归档工具使用替身，核对无效产物不会发布。检查九个 HTTPS 路径的顺序、两个直达链接、原三个二维码与浏览器打开顺序。
+
 [数据库归零](../../../../部署/README.md#database-reset)用例检查默认目录缺失时跳过 CLI [**SQLite**](https://sqlite.org/) 清理，普通文件或链接占位、缺少 [**Go**](https://go.dev/) 时停止。工具替身核对实例参数与离线配置，并验证取消、预检或备份失败均不清理，业务库失败不删本地数据，CLI 清理失败保留断点，重试成功才撤销断点。
 
 独立窗口用例检查[**命令提示符（CMD）**](https://learn.microsoft.com/zh-cn/windows-server/administration/windows-commands/cmd) 的启动参数和独立控制台标志。用窗口替身核对连续启动、公开 CA 的使用范围、`interactive` 参数、[**fzf**](https://formulae.brew.sh/formula/fzf) 路径的传递与缺省、异常参数和失败提示。客户端交互不占用部署控制台。目标系统的窗口显示和关闭行为另验。

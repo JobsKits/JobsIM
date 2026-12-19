@@ -13,14 +13,16 @@ const heroCopy = hero.querySelector(".hero-copy");
 const heroEntries = hero.querySelector(".hero-entries");
 const slideInterval = 6500;
 const diagramLoadTimeout = 45_000;
+const diagramSources = new Map();
 const chartViews = [
   { name: "deployment", selector: "#deployment-system", label: "deploymentGraph" },
   { name: "architecture", selector: "#architecture-topic", label: "architectureGraph" },
-].map(({ name, selector, label }) => {
+  { name: "mobile-db", source: "architecture", label: "architectureGraph", hash: "#jobs-mobile-db" },
+].map(({ name, selector, label, source = name, hash = "#" + name }) => {
   const status = document.querySelector(`#${name}-chart-status`);
   return {
-    name,
-    menu: document.querySelector(selector),
+    name, source, hash,
+    menu: selector ? document.querySelector(selector) : null,
     node: document.querySelector(`#${name}-chart`),
     status,
     message: status.querySelector("[role=status]"),
@@ -470,29 +472,39 @@ function renderVisibleCharts() {
   }
 }
 
+// The embedded database diagram and the topic selector read one set of charts.
+function loadDiagrams(source) {
+  const embedded = window.JobsIMPreviewCharts?.[source];
+  if (embedded) return embedded;
+  if (!diagramSources.has(source)) {
+    const request = fetch(`./${source}-flowcharts.json`, { signal: AbortSignal.timeout(diagramLoadTimeout) })
+      .then((response) => {
+        if (!response.ok) throw new Error(`${source} chart data is unavailable`);
+        return response.json();
+      }).catch((error) => {
+        diagramSources.delete(source);
+        throw error;
+      });
+    diagramSources.set(source, request);
+  }
+  return diagramSources.get(source);
+}
+
 async function renderChart(view) {
-  const { node, menu, name, label } = view;
+  const { node, menu, name, label, source } = view;
   const version = ++view.version;
-  const selected = menu.value;
+  const selected = menu?.value ?? name;
   node.setAttribute("aria-busy", "true");
   setDiagramStatus(view, "diagramLoading");
   if (name === "deployment") {
     deploymentReadme.href = new URL(`部署/${selected}/README.md#deployment-flow`, sourceRoot);
-  } else {
+  } else if (name === "architecture") {
     node.dataset.topic = selected;
     const anchor = selected === "mobile-db" ? mobileDbHash : "#flows";
     architectureReadme.href = new URL("README.md" + anchor, sourceRoot);
   }
   try {
-    view.diagrams ??= window.JobsIMPreviewCharts?.[name] ?? fetch(`./${name}-flowcharts.json`, { signal: AbortSignal.timeout(diagramLoadTimeout) })
-      .then((response) => {
-        if (!response.ok) throw new Error(`${name} chart data is unavailable`);
-        return response.json();
-      }).catch((error) => {
-        view.diagrams = undefined;
-        throw error;
-      });
-    const [diagrams, mermaid] = await Promise.all([view.diagrams, loadMermaid()]);
+    const [diagrams, mermaid] = await Promise.all([loadDiagrams(source), loadMermaid()]);
     // Mermaid configuration is shared, so overlapping theme changes and chart renders run in order.
     const rendering = diagramRenderQueue.then(() => {
       if (version !== view.version) return;
@@ -514,7 +526,8 @@ async function renderChart(view) {
     if (!svg) throw new Error(`${name} chart did not produce an SVG`);
     view.cleanup?.();
     node.innerHTML = svg;
-    node.firstElementChild.setAttribute("aria-label", `${menu.selectedOptions[0].textContent} · ${translate(label)}`);
+    const title = menu?.selectedOptions[0].textContent ?? "JobsMobileDB";
+    node.firstElementChild.setAttribute("aria-label", `${title} · ${translate(label)}`);
     // Read the opening steps of tall deployment graphs at a useful size.
     view.cleanup = window.JobsDiagramViewport?.mount(node, { initialZoom: name === "deployment" ? 2.35 : 1 });
     setDiagramStatus(view, "");
@@ -522,7 +535,7 @@ async function renderChart(view) {
     if (version !== view.version) return;
     view.cleanup?.();
     view.cleanup = undefined;
-    view.diagrams = undefined;
+    diagramSources.delete(source);
     node.replaceChildren();
     setDiagramStatus(view, "deploymentUnavailable");
     console.error(`JobsIM ${name} chart`, error);
@@ -599,11 +612,11 @@ for (const view of chartViews) {
     if (view.name === "architecture" && location.hash === mobileDbHash) {
       view.menu.value = "mobile-db";
       render();
-    } else if (!view.visible && location.hash === `#${view.name}`) {
+    } else if (!view.visible && location.hash === view.hash) {
       render();
     }
   };
-  view.menu.addEventListener("change", () => {
+  view.menu?.addEventListener("change", () => {
     if (view.name === "architecture") {
       if (view.menu.value === "mobile-db") {
         history.replaceState(history.state, "", mobileDbHash);

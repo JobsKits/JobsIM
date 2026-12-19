@@ -1,13 +1,47 @@
 package jobsim
 
 import (
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
+
+func isWebsiteTextAsset(path string) bool {
+	switch path {
+	case "/website/JobsMobileDB/Dist/THREE-LICENSE.txt", "/website/JobsMobileDB/Dist/Example.cpp.txt",
+		"/website/JobsMobileDB/Dist/Support.hpp.txt", "/website/JobsMobileDB/Dist/jmdb.h.txt":
+		return true
+	}
+	return false
+}
+
+// 部署目录即使残留其他批次，也只公开本次构建索引指向的测评。
+func isPublishedMobileDBReport(root, path string) bool {
+	const results = "website/JobsMobileDB/Results/"
+	file, ok := strings.CutPrefix(path, "/"+results)
+	if !ok || !strings.HasSuffix(file, ".json") {
+		return false
+	}
+	batch, err := strconv.ParseUint(strings.TrimSuffix(file, ".json"), 10, 53)
+	if err != nil || batch == 0 || file != strconv.FormatUint(batch, 10)+".json" {
+		return false
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return false
+	}
+	defer dir.Close()
+	data, err := dir.ReadFile(results + "latest.json")
+	var index struct {
+		Batch uint64 `json:"batch"`
+	}
+	return err == nil && json.Unmarshal(data, &index) == nil && index.Batch == batch
+}
 
 func isWebsiteAsset(path string) bool {
 	switch path {
@@ -15,10 +49,14 @@ func isWebsiteAsset(path string) bool {
 		"/website/style.css", "/website/website.js", "/website/translations.js",
 		"/website/diagram-viewport.js", "/website/page-jump.css", "/website/page-jump.js",
 		"/website/Globe.svg",
+		"/website/JobsIMKits/kit.svg", "/website/JobsIMKits/postcard.svg", "/website/JobsIMKits/site.css",
+		"/website/JobsIMKits/site.js", "/website/JobsIMKits/languages.js",
+		"/website/JobsMobileDB/site.css", "/website/JobsMobileDB/Results/latest.json",
+		"/website/JobsMobileDB/Dist/main.js", "/website/JobsMobileDB/Dist/layers.js",
 		"/website/deployment-flowcharts.json", "/website/architecture-flowcharts.json", "/website/mermaid.min.js":
 		return true
 	default:
-		return false
+		return isWebsiteTextAsset(path)
 	}
 }
 
@@ -62,17 +100,19 @@ func (a *App) webHandler() http.Handler {
 			return
 		}
 		asset := strings.TrimPrefix(r.URL.Path, "/")
-		switch {
-		case r.URL.Path == "/admin" || r.URL.Path == "/admin/":
+		switch r.URL.Path {
+		case "/admin", "/admin/":
 			asset = "index.html"
-		case r.URL.Path == "/website":
-			http.Redirect(w, r, "/website/", http.StatusPermanentRedirect)
+		case "/website", "/website/JobsIMKits", "/website/JobsMobileDB":
+			http.Redirect(w, r, r.URL.Path+"/", http.StatusPermanentRedirect)
 			return
-		case r.URL.Path == "/website/":
-			asset = "website/index.html"
-		case strings.HasPrefix(r.URL.Path, "/website/") && !isWebsiteAsset(r.URL.Path):
-			http.NotFound(w, r)
-			return
+		case "/website/", "/website/JobsIMKits/", "/website/JobsMobileDB/":
+			asset += "index.html"
+		default:
+			if strings.HasPrefix(r.URL.Path, "/website/") && !isWebsiteAsset(r.URL.Path) && !isPublishedMobileDBReport(root, r.URL.Path) {
+				http.NotFound(w, r)
+				return
+			}
 		}
 		name := filepath.Join(root, filepath.FromSlash(asset))
 		info, e := os.Stat(name)
@@ -96,7 +136,7 @@ func (a *App) webHandler() http.Handler {
 			return
 		}
 		real, e := filepath.EvalSymlinks(name)
-		if e != nil {
+		if e != nil || (strings.HasPrefix(r.URL.Path, "/website/") && real != name) {
 			http.NotFound(w, r)
 			return
 		}
@@ -106,7 +146,9 @@ func (a *App) webHandler() http.Handler {
 			return
 		}
 		allowed := map[string]bool{".html": true, ".js": true, ".css": true, ".json": true, ".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".svg": true, ".ico": true, ".woff": true, ".woff2": true, ".ttf": true}
-		if !allowed[strings.ToLower(filepath.Ext(real))] {
+		if isWebsiteTextAsset(r.URL.Path) {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		} else if !allowed[strings.ToLower(filepath.Ext(real))] {
 			http.NotFound(w, r)
 			return
 		}

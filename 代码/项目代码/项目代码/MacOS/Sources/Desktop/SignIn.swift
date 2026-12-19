@@ -29,7 +29,9 @@ struct SignIn: View {
     }
 
     @Binding var notice: String?
-    let success: (ChatSession) -> Void
+    let accounts: DesktopAccounts
+    var source: DesktopAccounts.Entry? = nil
+    var returnToApp: (() -> Void)? = nil
     @State private var server = ServerProfile()
     @State private var username = ""
     @State private var password = ""
@@ -62,7 +64,9 @@ struct SignIn: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            branding
+            if source == nil {
+                branding
+            }
             GeometryReader { bounds in
                 ScrollView {
                     form
@@ -133,6 +137,15 @@ struct SignIn: View {
     private var form: some View {
         VStack(alignment: .leading,
                spacing: 17) {
+            if source != nil {
+                Label {
+                    Text("addOtherAccount",
+                         tableName: "Desktop")
+                } icon: {
+                    Image(systemName: "person.badge.plus")
+                }
+                .font(.title2.bold())
+            }
             HStack {
                 if mode == .recover {
                     Button {
@@ -154,35 +167,39 @@ struct SignIn: View {
                     .pickerStyle(.segmented)
                 }
                 #if !DEBUG
-                Spacer()
-                Button {
-                    configuring = true
-                } label: {
-                    Label("authSettings",
-                          systemImage: "gearshape")
+                if source == nil {
+                    Spacer()
+                    Button {
+                        configuring = true
+                    } label: {
+                        Label("authSettings",
+                              systemImage: "gearshape")
+                    }
+                    .controlSize(.regular)
+                    .accessibilityIdentifier("login.settings")
                 }
-                .controlSize(.regular)
-                .accessibilityIdentifier("login.settings")
                 #endif
             }
             #if DEBUG
-            DisclosureGroup(isExpanded: $expanded) {
-                LoginConnection(server: $server,
-                                manual: $manual,
-                                importing: $importing,
-                                notice: $notice,
-                                injected: injected)
-                    .padding(.top, 8)
-            } label: {
-                Label {
-                    Text("debugConnection",
-                         tableName: "Desktop")
-                } icon: {
-                    Image(systemName: "hammer")
+            if source == nil {
+                DisclosureGroup(isExpanded: $expanded) {
+                    LoginConnection(server: $server,
+                                    manual: $manual,
+                                    importing: $importing,
+                                    notice: $notice,
+                                    injected: injected)
+                        .padding(.top, 8)
+                } label: {
+                    Label {
+                        Text("debugConnection",
+                             tableName: "Desktop")
+                    } icon: {
+                        Image(systemName: "hammer")
+                    }
+                    .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("debug.connection")
             }
-            .accessibilityIdentifier("debug.connection")
             #endif
             credentials
                 .zIndex(1)
@@ -209,7 +226,20 @@ struct SignIn: View {
             .buttonStyle(.borderedProminent)
             .disabled(!canSubmit)
             .keyboardShortcut(.defaultAction)
-            if mode == .login {
+            if mode == .login, let source, source.session.available, let returnToApp {
+                Button {
+                    clearSecrets()
+                    returnToApp()
+                } label: {
+                    Label("authReturnToApp",
+                          systemImage: "arrow.uturn.backward")
+                }
+                .keyboardShortcut(.cancelAction)
+                .buttonStyle(.link)
+                .controlSize(.regular)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("accountSwitch.return")
+            } else if mode == .login, source == nil {
                 Button("accountDeletion") {
                     focus = nil
                     clearSecrets()
@@ -230,6 +260,10 @@ struct SignIn: View {
     }
 
     private func prepareConnection() {
+        if let source {
+            server = source.server
+            return
+        }
         #if DEBUG
         guard !manual else {
             return
@@ -414,6 +448,9 @@ struct SignIn: View {
                 _ = try await client.bootstrap()
             }
             let scope = try await client.loginScope()
+            guard source == nil || source?.scope == scope else {
+                throw IMClientError("DEPLOYMENT_CHANGED")
+            }
             let current = try await LoginHistory.shared.usernames(in: scope)
             guard !Task.isCancelled, lookupProfile == profile else {
                 return
@@ -422,7 +459,9 @@ struct SignIn: View {
                 clearSecrets()
             }
             historyScope = scope
-            names = current
+            names = current.filter {
+                $0 != source?.session.user.username
+            }
         } catch {
             guard !Task.isCancelled, lookupProfile == profile else {
                 return
@@ -467,7 +506,7 @@ struct SignIn: View {
             return
         }
         let name = accountName
-        let knownScope = historyScope
+        let knownScope = source?.scope ?? historyScope
         let profile = server
         if selectedScope != nil {
             password = ""
@@ -516,6 +555,10 @@ struct SignIn: View {
         guard canSubmit else {
             return
         }
+        if source?.session.user.username == accountName {
+            notice = "currentAccountAlreadyActive"
+            return
+        }
         if mode != .login && confirm != password {
             notice = "authPasswordMismatch"
             return
@@ -529,12 +572,14 @@ struct SignIn: View {
             }
             do {
                 let client = try await server.connect()
+                try accounts.requireSource(source)
                 if mode == .recover {
                     try await client.recoverPassword(username: accountName,
                                                      proof: proof.trimmingCharacters(in: .whitespacesAndNewlines),
                                                      isGrant: isGrant,
                                                      password: password,
-                                                     requestID: requestID)
+                                                     requestID: requestID,
+                                                     expectedScope: source?.scope)
                     let scope = try await client.loginScope()
                     mode = .login
                     clearSecrets()
@@ -549,10 +594,18 @@ struct SignIn: View {
                                                          password: password,
                                                          register: mode == .register,
                                                          otp: useOTP ? otp : "",
-                                                         expectedScope: selectedScope,
+                                                         expectedScope: source?.scope ?? selectedScope,
                                                          requestID: requestID)
                 let session = ChatSession(client: client,
                                           user: user)
+                do {
+                    try await accounts.install(session,
+                                               server: server,
+                                               from: source)
+                } catch {
+                    _ = await session.signOut()
+                    throw error
+                }
                 do {
                     if mode == .login {
                         try await LoginHistory.shared.record(in: client.loginScope(),
@@ -564,7 +617,6 @@ struct SignIn: View {
                 }
                 lastServer = server.origin
                 clearSecrets()
-                success(session)
             } catch {
                 notice = DesktopError.key(error)
                 guard let issue = error as? IMClientError else {

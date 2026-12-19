@@ -123,7 +123,8 @@ actor IMClient {
         proof: String,
         isGrant: Bool,
         password: String,
-        requestID: String
+        requestID: String,
+        expectedScope: LoginScope? = nil
     ) async throws {
         guard !changingLogin, credentials == nil else {
             throw IMClientError("REQUEST_IN_PROGRESS")
@@ -133,6 +134,9 @@ actor IMClient {
             changingLogin = false
         }
         _ = try await bootstrap()
+        if let expectedScope, try loginScope() != expectedScope {
+            throw IMClientError("DEPLOYMENT_CHANGED")
+        }
         let secret = password.precomposedStringWithCanonicalMapping
         guard (15...128).contains(secret.unicodeScalars.count), secret.utf8.count <= 512 else {
             throw IMClientError("RECOVERY_PASSWORD")

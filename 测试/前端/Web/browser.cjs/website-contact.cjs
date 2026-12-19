@@ -127,7 +127,6 @@ async function setup(page, webURL, { admin, enabled, canWrite = true, attachment
   });
 
   await page.goto(new URL("/admin/#admin-section-website-contact", webURL).href);
-  await page.getByRole("button", { name: "登录", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "登录", exact: true });
   await dialog.locator('input[name="username"]').fill("inbox_fixture");
   await dialog.locator('input[name="password"]').fill("ABc_12");

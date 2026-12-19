@@ -23,13 +23,17 @@
 
 <span id="github-pages">**GitHub Pages 自动发布**</span>
 
-[静态官网](https://jobskits.github.io/JobsIM/)使用项目路径 `/JobsIM/`。[发布工作流](../../.github/workflows/jobsim-pages.yml)在推送 `main` 后自动运行。首次推送需包含工作流、官网源码及产品线链接指向的各端说明文件。可在 [JobsIM website 运行记录](https://github.com/JobsKits/JobsIM/actions/workflows/jobsim-pages.yml)按提交核对构建和部署两个任务，也可在主分支手动重跑。仓库 Pages 发布源设为 GitHub Actions。其他分支不发布。
+[静态官网](https://jobskits.github.io/JobsIM/)使用项目路径 `/JobsIM/`。[发布工作流](../../.github/workflows/jobsim-pages.yml)在推送 `main` 后自动运行。主站产品线与组件介绍直达 [JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/)和 [JobsMobileDB 官网](https://jobskits.github.io/JobsIM/JobsMobileDB/)，两个子站可独立访问或返回主站。可在 [JobsIM website 运行记录](https://github.com/JobsKits/JobsIM/actions/workflows/jobsim-pages.yml)按提交核对构建和部署两个任务，也可在主分支手动重跑。仓库 Pages 发布源设为 GitHub Actions。其他分支不发布。
 
-[官网构建脚本](./build.mjs)的 `--pages` 模式把图表源、地球和静态依赖打进 `Build/Pages/`。上传前检查限定的 14 项文件、相对资源路径和产品线、技术徽标。缺少资源、额外文件或链接会中止构建。发布包不含管理端、登录端、部署收据和证书。部署二维码与访客咨询只在自托管站点提供。
+[官网构建脚本](./build.mjs)的 `--pages` 模式把图表源、地球和静态依赖打进 `Build/Pages/`。同时收录 [JobsIMKits 的静态页面](../../JobsIMKits/README.md#site)和 [JobsMobileDB 的构建产物](../../JobsMobileDB/Site/README.md#start)。当前共 29 个文件。若数据库官网公布新测评，仅附带索引指定且通过校验的批次。上传前检查路径、三站互链、产品线与技术徽标，缺件、额外文件或文件链接会中止构建。发布包不含管理端、登录端、部署收据和证书。部署二维码与访客咨询只在自托管站点提供。
 
-在本目录运行 `npm run build:pages` 可生成发布目录。[子路径回归](../../测试/前端/项目官网/pages.mjs)拦截浏览器请求并用本地目录响应，验证结果与当前线上版本无关。
+本地复核时先准备 [Web 依赖](../项目代码/项目代码/Web/README.md)。在本目录分别运行 `npm ci --ignore-scripts` 和 `npm --prefix ../../JobsMobileDB/Site ci --ignore-scripts`，再执行 `npm run build:pages`。[子路径回归](../../测试/前端/项目官网/pages.mjs)拦截浏览器请求并用本地目录响应，验证结果与当前线上版本无关。
 
-首页使用 [**Three.js**](https://threejs.org/) 绘制地球、通信连线和纸飞机。拖动地球可旋转视角，点击可放飞纸飞机。键盘聚焦地球后，可用方向键旋转、按 Home 复位、按回车或空格放飞。动画仅在当前页面播放。启用减少动态效果时，点击改为调整视角。首屏不显示左下角轮播控件和地球下方的操作提示。页头、站点图标及咨询面板使用统一的[蓝色气泡纸飞机](../项目代码/项目代码/Web/Public/Logo.svg)。
+<span id="self-hosted-sites">**随部署脚本发布三站**</span>　从部署结果打开 `/website/`，点击产品线或组件标题进入 `/website/JobsIMKits/` 或 `/website/JobsMobileDB/`，也可以直接打开终端列出的子站地址。从主站打开子站或从一个子站页脚前往另一个子站时，浏览器会新开标签页。页内目录仍定位到当前页面的对应板块。所有页面共用本次 HTTPS 网关和证书，无需等待 GitHub Pages 更新。
+
+[Web 构建](../项目代码/项目代码/Web/vite.config.ts)和 [Pages 构建](./build.mjs)共用[组件文件清单](./component-sites.mjs)。Web 从源码构建数据库图示和示例，三站链接指向当前网关。Pages 保留 `/JobsIM/` 下的公开链接。[测试说明](../../测试/前端/项目官网/README.md#self-hosted-sites)覆盖两种路径。
+
+首页使用 [**Three.js**](https://threejs.org/) 绘制地球、通信连线和纸飞机。鼠标移入地球区域，纸飞机沿发光轨迹绕行一圈，约 2.2 秒后停回原位。停留时不重复，移出再进入可重播。暂停轮播或启用减少动态效果时，悬停不触发飞行。拖动地球可旋转视角，点击可放飞纸飞机。键盘聚焦地球后，可用方向键旋转、按 Home 复位、按回车或空格放飞。动画仅在当前页面播放。启用减少动态效果时，点击改为调整视角。首屏不显示左下角轮播控件和地球下方的操作提示。页头、站点图标及咨询面板使用统一的[蓝色气泡纸飞机](../项目代码/项目代码/Web/Public/Logo.svg)。
 
 首张标题为「让沟通回归最原始的纯粹」。自托管、团队沟通和多端接续三组文案每 6.5 秒循环切换。鼠标按住或触屏横向拖动文案时暂停计时，松手时只要有横向主导的位移，即使只移动 1 个 CSS 像素，也按方向切换一组。点击、垂直滚动和取消手势保留当前内容。松开或取消后重新计时。键盘聚焦文案时，按左右键切换，空格暂停或恢复动效。轮播离屏、页面隐藏、旋转地球或键盘聚焦文案时暂停自动切换。系统启用减少动态效果时，用户手动切换。
 
@@ -37,7 +41,7 @@ WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)
 
 页头提供章节导航，窄屏收起到菜单。主题和语言靠右排列，部署入口位于 Banner。首次访问默认深色，另有浅色、跟随系统和液态玻璃。液态玻璃跟随系统明暗。语言支持十种语言和跟随浏览器偏好。选择保存在本机浏览器，切换时保留当前页面及已选择的操作系统和架构图。页面内容超过当前浏览器视口时，锚点固定在右上角页头下方。白色描边的圆形按钮内只显示方向箭头，读屏名称跟随语言设置。页首只显示下箭头，页中显示两个方向，页尾只显示上箭头。视口变化或内容收起后会重新判定。
 
-首屏 Banner 在本实例的官网、后端管理和用户端三个 HTTPS 入口及其二维码均可用后，才一起显示三张码与标签。轮播时入口固定在 Banner 右下角，窄屏排列在横排文案下方并靠右。切到其他应用或标签页后保留已经校验的二维码，返回时后台复检。悬停或用键盘聚焦任一二维码可放大查看，按 Esc 可关闭。缩略图和预览使用同一张由网关按当前 HTTPS 地址生成的品牌二维码，不含认证参数。地址过期、页面不可用或任一码加载失败时隐藏整组和预览，健康恢复后重新确认。[官网扫码入口要求](../../需求/IM需求明细表.md/IM需求明细表.md#website-deployment-qr)
+首屏 Banner 在本实例的官网、后端管理和用户端三个 HTTPS 入口及其二维码均可用后，才一起显示三张码与标签。轮播时入口固定在 Banner 右下角，窄屏排列在横排文案下方并靠右。切到其他应用或标签页后保留已经校验的二维码，返回时后台复检。鼠标悬停或键盘聚焦时，当前二维码放大 8% 并显示大图，标签和相邻二维码保持原位。移开鼠标或移走焦点后恢复，按 Esc 可关闭预览。缩略图和预览使用同一张由网关按当前 HTTPS 地址生成的品牌二维码，不含认证参数。地址过期、页面不可用或任一码加载失败时隐藏整组和预览，健康恢复后重新确认。[官网扫码入口要求](../../需求/IM需求明细表.md/IM需求明细表.md#website-deployment-qr)
 
 <span id="products">**产品线**</span>。选择页头「产品线」或「多端接续 → 查看产品线」进入 `/website/#products`。移动端包括 iOS、Android 和 HarmonyOS，桌面端提供 MacOS 和 WindowsOS 两个原生试用版，另有浏览器 Web 和命令行 CLI。平台名称分别链接到对应工程的使用说明。下方可继续查看[管理工作台](../项目代码/项目代码/Web/README.md#admin-workbench)、自托管部署、JobsIMKits 和 JobsMobileDB。注册用户查询只在认证后的后台开放。产品线和版本规划分列，查阅无需登录，静态中文可在未启用脚本时阅读。
 
@@ -45,7 +49,7 @@ WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)
 
 `/website/#deployment` 的「后端部署流程一览」提供六个后端系统的部署流程。操作系统选择框随当前名称缩放，箭头留在边框内。图表上方右侧的「查看部署 README」打开当前系统的部署流程小节，初始为 MacOS。构建从各系统部署 README 的 `deployment-flow` 区块提取 [**Mermaid**](https://mermaid.js.org/) 源码。脚本流程改变时更新对应 README，并核对[图表翻译](./translations.js)。[各系统部署说明](../../部署/README.md#systems)
 
-`/website/#architecture` 默认展示模块拓扑，可切换到消息发送与恢复、转发引用生命周期或 [JobsMobileDB 跨端架构](../../README.md#jobs-mobile-db-architecture)。「查看图示」与下拉框靠左，「查看 README 原图」与上一节的「查看部署 README」右对齐，窄屏换行后仍靠右。图源来自根 README 的[模块与核心流程](../../README.md#flows)。两处图表接近可视范围或通过锚点打开时按需加载本地渲染器。图表容器在首次加载和绘制期间显示加载状态，失败时可直接重试或打开 README 原图。浅色和深色主题均使用绿色矩形表示步骤、琥珀色菱形表示判断、蓝色圆柱表示存储，连线标签直接显示在画布上。部署流程默认从开头以便于阅读的比例展示，架构图默认展示全图。图表操作说明供辅助技术朗读。鼠标滚轮、中键上下拖动、双指捏合或聚焦后按 `+`、`-` 均可缩放，按 `0` 恢复初始视图。放大后在图内拖动查看细节。两处图表独立保存当前页面上的缩放状态，换图后复位。[共用视图](./diagram-viewport.js)
+`/website/#architecture` 默认展示模块拓扑，可切换到消息发送与恢复、转发引用生命周期或 [JobsMobileDB 跨端架构](../../README.md#jobs-mobile-db-architecture)。「查看图示」与下拉框靠左，「查看 README 原图」与上一节的「查看部署 README」右对齐，窄屏换行后仍靠右。图源来自根 README 的[模块与核心流程](../../README.md#flows)。三处图表接近可视范围或通过锚点打开时按需加载本地渲染器。图表容器在首次加载和绘制期间显示加载状态，失败时可直接重试或打开 README 原图。浅色和深色主题均使用绿色矩形表示步骤、琥珀色菱形表示判断、蓝色圆柱表示存储，连线标签直接显示在画布上。部署流程默认从开头以便于阅读的比例展示，架构图默认展示全图。图表操作说明供辅助技术朗读。鼠标滚轮、中键上下拖动、双指捏合或聚焦后按 `+`、`-` 均可缩放，按 `0` 恢复初始视图。放大后在图内拖动查看细节。三处图表独立保存当前页面上的缩放状态，换图后复位。[共用视图](./diagram-viewport.js)
 
 右下角默认显示 [JobsIMKits 蓝底白色耳麦](../../JobsIMKits/README.md#web)。悬停时耳麦图标向左滑，右侧露出当前语言的「联系我们」。移开鼠标收起，键盘聚焦也可展开，触屏可直接点圆形按钮。点击图标或展开文字均打开同一个 JobsIMKits 单聊面板，面板标题前显示 JobsIM Logo。访客可发文字或文件，在同一浏览器查看回复并下载附件。单条消息最多 9 个文件。访客附件从首块上传时计入当前来源，同一来源累计最多 1 GB。点击面板外、将焦点移出面板或按 Esc 可收起，重新打开恢复当前网页的未发送草稿。刷新清空草稿，已发送历史由服务端根据浏览器 Cookie 恢复。后台在「官网咨询」独立收件，由已认证管理员回复并处理附件。双方连续 7 天没有发送消息，系统清理会话、记录和文件。浏览器 Cookie 只对本实例的咨询接口生效。未连接 HTTPS 实例时显示暂不可用。[官网咨询要求](../../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits) · [服务接口](../项目代码/后端/Go/接口契约/README.md#website-contact-implementation)
 
@@ -55,7 +59,7 @@ WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)
 
 `/website/#jobs-mobile-db` 用离线笔记介绍 [JobsMobileDB](../../JobsMobileDB/README.md)。应用在一次 [**SQLite**](https://sqlite.org/) 事务中保存笔记、待同步任务和操作回执。重启后可按原操作 ID 核对提交结果。当前开发版只用明文样例做隔离测试，JobsIM 不使用 JobsMobileDB 保存聊天记录。[五端接入示例](../../JobsMobileDB/Examples/README.md)可独立运行。
 
-点击「查看架构图」或访问 `/website/#jobs-mobile-db-architecture`，直接查看原生桥接和 [**WebAssembly**](https://webassembly.org/) 如何共用数据库核心。在「内部架构」中选择 JobsMobileDB 后，可复制地址分享这张图。切换语言或主题会保留选图。「查看 README 原图」指向[对应的图源](../../README.md#jobs-mobile-db-architecture)。
+JobsMobileDB 板块直接展示原生桥接和 [**WebAssembly**](https://webassembly.org/) 如何共用数据库核心。桌面端图示在介绍右侧，窄屏下紧接简介。板块与「内部架构」共用[同一张图](../../README.md#jobs-mobile-db-architecture)，各自独立缩放。点击「查看大图」或访问 `/website/#jobs-mobile-db-architecture` 可在「内部架构」中打开并分享。切换语言或主题会保留选图，板块内始终显示 JobsMobileDB。
 
 <span id="jobsim-kits"></span>
 

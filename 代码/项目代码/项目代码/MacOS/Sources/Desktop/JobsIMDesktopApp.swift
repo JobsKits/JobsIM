@@ -10,7 +10,7 @@ import SwiftUI
 @main
 struct JobsIMDesktopApp: App {
 
-    @State private var session: ChatSession?
+    @State private var accounts = DesktopAccounts()
     @State private var loginNotice: String?
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("language") private var language = "system"
@@ -21,15 +21,20 @@ struct JobsIMDesktopApp: App {
                id: "main") {
             ZStack {
                 Color.workspace
-                if let session {
-                    Workspace(session: session,
-                              signedOut: endSession)
-                        .id(session.id)
-                } else {
-                    SignIn(notice: $loginNotice) { account in
-                        loginNotice = nil
-                        session = account
+                if let account = accounts.current {
+                    Workspace(session: account.session,
+                              account: account,
+                              accounts: accounts) { notice in
+                        guard accounts.current?.id == account.id else {
+                            return
+                        }
+                        loginNotice = notice
+                        accounts.finishLogout(account)
                     }
+                    .id(account.id)
+                } else {
+                    SignIn(notice: $loginNotice,
+                           accounts: accounts)
                 }
             }
             .frame(minWidth: 830,
@@ -53,8 +58,4 @@ struct JobsIMDesktopApp: App {
         }
     }
 
-    private func endSession(_ notice: String?) {
-        loginNotice = notice
-        session = nil
-    }
 }
