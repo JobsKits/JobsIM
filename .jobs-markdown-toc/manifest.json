@@ -1,6 +1,9 @@
 {
   "version": 1,
   "files": [
+    ".agents/context/DESIGN.md",
+    ".github/Distribution/README.md",
+    ".impeccable/README.md",
     "README.md",
     "TODO/02-远程控制/00-总体架构设计/README.md",
     "TODO/02-远程控制/01-验证与验收/README.md",

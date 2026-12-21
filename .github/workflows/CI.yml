@@ -1,0 +1,132 @@
+name: JobsIM distribution CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  jobsim:
+    name: JobsIM · server, databases and Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      business:
+        image: postgres:18
+        env:
+          POSTGRES_USER: jobsim_ci
+          POSTGRES_PASSWORD: jobsim_ci_fixture
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd "pg_isready -U jobsim_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      journal:
+        image: postgres:18
+        env:
+          POSTGRES_USER: jobsim_ci
+          POSTGRES_PASSWORD: jobsim_ci_fixture
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd "pg_isready -U jobsim_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: '代码/项目代码/项目代码/Web/package-lock.json'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: '代码/项目代码/后端/Go/go.sum'
+      - name: Validate tooling and package rules
+        run: |
+          node -v
+          go version
+          python3 --version
+          node --test .github/Distribution/package.test.mjs .github/Distribution/release.test.mjs
+      - name: Verify locked Go modules and run vet
+        working-directory: '代码/项目代码/后端/Go'
+        run: |
+          go mod download
+          go mod verify
+          go vet -mod=readonly ./...
+          git diff --exit-code -- go.mod go.sum
+      - name: Backend regression, fresh two-cluster migration and repeated concurrent publication
+        env:
+          BUSINESS_PORT: ${{ job.services.business.ports['5432'] }}
+          JOURNAL_PORT: ${{ job.services.journal.ports['5432'] }}
+        run: node .github/Distribution/verify.mjs backend
+      - name: Build the unconfigured Web client with no source maps
+        working-directory: '代码/项目代码/项目代码/Web'
+        env:
+          JOBS_IM_ALLOW_UNCONFIGURED_BUILD: '1'
+        run: |
+          if [[ -L node_modules ]]; then unlink node_modules; fi
+          npm ci --no-audit --no-fund
+          npm run build -- --sourcemap false
+          git diff --exit-code -- package.json package-lock.json
+      - name: Build and inspect both binaries for five targets
+        run: node .github/Distribution/package.mjs JobsIM "$RUNNER_TEMP/packages-JobsIM"
+      - name: Unpack and run both Linux x86_64 commands in help mode
+        run: node .github/Distribution/verify.mjs JobsIM "$RUNNER_TEMP/packages-JobsIM/JobsIM-Linux-x86_64.tar.gz"
+      - name: Hand off the five server and Web archives
+        if: inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-JobsIM
+          path: ${{ runner.temp }}/packages-JobsIM/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  sdk:
+    name: ${{ matrix.product }} · check the copy shipped with JobsIM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        product: [JobsIMKits, JobsMobileDB]
+    env:
+      PRODUCT: ${{ matrix.product }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: 代码/项目依赖/JobsMobileDB/代码/接入示例/Web/package-lock.json
+      - name: Check Node, browser and native toolchain
+        run: |
+          node -v
+          google-chrome --version
+          cmake --version
+          c++ --version
+      - name: Install locked browser test driver
+        if: matrix.product == 'JobsIMKits'
+        working-directory: 代码/项目依赖/JobsMobileDB/代码/接入示例/Web
+        run: npm ci --no-audit --no-fund
+      - name: Test the dependency in this checkout
+        run: |
+          CHROME_BIN="$(command -v google-chrome)"
+          export CHROME_BIN
+          node .github/Distribution/verify.mjs "$PRODUCT"

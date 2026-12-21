@@ -1,0 +1,8 @@
+self-hosted-runner:
+  labels:
+    - jobsim-ios
+paths:
+  .github/workflows/jobsim-frontend.yml:
+    ignore:
+      # The GitHub-hosted runner is available before actionlint's built-in list is updated.
+      - '^label "xcode-27" is unknown\.'
