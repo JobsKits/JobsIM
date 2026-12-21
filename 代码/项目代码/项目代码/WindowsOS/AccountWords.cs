@@ -1,0 +1,35 @@
+// Created by Jobs on 2026年12月19日，星期六.
+namespace JobsIM;
+
+static class AccountWords
+{
+    public static readonly string[][] All = """
+SafetyTitle|账号安全|帳號安全|རྩིས་ཐོའི་བདེ་འཇགས།|Account security|アカウントの安全|Sécurité du compte|Seguridad de la cuenta|Kontosicherheit|Безопасность аккаунта|계정 보안
+SafetyStatus|查询改密或注销进度|查詢改密或註銷進度|གསང་གྲངས་བརྗེ་བའམ་རྩིས་ཐོ་སུབ་པའི་གནས་ཚུལ།|Check password change or deletion|パスワード変更・退会の状況|Suivre une modification ou suppression|Consultar cambio de clave o baja|Passwortänderung oder Löschung prüfen|Статус смены пароля или удаления|비밀번호 변경 또는 탈퇴 진행 확인
+SafetyReview|请重新登录，或在登录页查询进度|請重新登入，或在登入頁查詢進度|ཡང་བསྐྱར་ནང་འཛུལ་བྱེད་པའམ་གནས་ཚུལ་བཤེར།|Sign in again or check the request on the sign-in page.|再ログインするか、ログイン画面で状況をご確認ください|Reconnectez-vous ou consultez le suivi sur la page de connexion|Vuelve a entrar o consulta la solicitud al iniciar sesión|Erneut anmelden oder Anfrage auf der Anmeldeseite prüfen|Войдите снова или проверьте запрос на странице входа|다시 로그인하거나 로그인 화면에서 진행 상황을 확인하세요
+SafetyEmpty|本机没有该账号的请求记录|本機沒有此帳號的請求紀錄|འཕྲུལ་ཆས་འདིར་ཞུ་ཡིག་མེད།|No request for this account on this device|この端末に該当する申請はありません|Aucune demande locale pour ce compte|No hay solicitudes locales para esta cuenta|Keine lokale Anfrage für dieses Konto|На устройстве нет запроса для этого аккаунта|이 기기에 해당 계정의 요청 기록이 없습니다
+SafetyPassword|修改密码|修改密碼|གསང་གྲངས་བརྗེ།|Change password|パスワード変更|Changer le mot de passe|Cambiar contraseña|Passwort ändern|Сменить пароль|비밀번호 변경
+SafetyCodes|生成恢复码|產生復原碼|སླར་གསོའི་ཨང་བཟོ།|Generate codes|復旧コード発行|Générer des codes|Generar códigos|Codes erstellen|Создать коды|복구 코드 생성
+SafetyDelete|注销账号|註銷帳號|རྩིས་ཐོ་སུབ།|Delete account|アカウント削除|Supprimer le compte|Eliminar cuenta|Konto löschen|Удалить аккаунт|회원 탈퇴
+SafetyCheck|查询进度|查詢進度|གནས་ཚུལ་བཤེར།|Check status|状況を確認|Vérifier l’état|Consultar estado|Status prüfen|Проверить статус|진행 확인
+SafetyRetry|重试原请求|重試原請求|ཞུ་ཡིག་སྔ་མ་བསྐྱར་ཚོད།|Retry original request|元の申請を再試行|Réessayer la demande initiale|Reintentar solicitud original|Anfrage erneut versuchen|Повторить исходный запрос|기존 요청 재시도
+SafetyCancelDelete|撤销注销申请|撤銷註銷申請|རྩིས་ཐོ་སུབ་པ་ཕྱིར་འཐེན།|Cancel account deletion|削除申請を取り消す|Annuler la suppression|Cancelar eliminación|Löschung widerrufen|Отменить удаление|탈퇴 신청 취소
+SafetyClose|关闭|關閉|སྒོ་རྒྱག|Close|閉じる|Fermer|Cerrar|Schließen|Закрыть|닫기
+SafetyCodesHint|请输入当前密码。生成后旧恢复码全部失效。|請輸入目前密碼。產生後舊復原碼全部失效。|ད་ལྟའི་གསང་གྲངས་འཇུག སླར་གསོའི་ཨང་རྙིང་པ་ནུས་མེད་འགྱུར།|Enter your current password. New codes invalidate all previous codes.|現在のパスワードを入力してください。古い復旧コードはすべて無効になります。|Saisissez votre mot de passe actuel. Tous les anciens codes seront invalidés.|Introduce la contraseña actual. Todos los códigos anteriores dejarán de funcionar.|Aktuelles Passwort eingeben. Alle bisherigen Codes werden ungültig.|Введите текущий пароль. Все старые коды станут недействительными.|현재 비밀번호를 입력하세요. 기존 복구 코드는 모두 무효화됩니다.
+SafetyChangeHint|请输入当前密码和新密码。修改成功后需重新登录。|請輸入目前密碼與新密碼。修改後需重新登入。|ད་ལྟའི་གསང་གྲངས་དང་གསར་པ་འཇུག ཡང་བསྐྱར་ནང་འཛུལ་དགོས།|Enter your current and new passwords. You’ll need to sign in again.|現在と新しいパスワードを入力してください。変更後は再ログインが必要です。|Saisissez les deux mots de passe. Vous devrez vous reconnecter.|Introduce la contraseña actual y la nueva. Tendrás que volver a entrar.|Aktuelles und neues Passwort eingeben. Danach erneut anmelden.|Введите старый и новый пароли. Затем войдите снова.|현재 비밀번호와 새 비밀번호를 입력하세요. 변경 후 다시 로그인해야 합니다.
+SafetyDeleteHint|申请注销将退出所有设备。宽限期内可在登录页撤销，完成后无法恢复。|申請註銷將登出所有裝置。寬限期內可在登入頁撤銷，完成後無法復原。|འཕྲུལ་ཆས་ཚང་མ་ནས་ཕྱིར་འཐོན། དུས་བཅད་ནང་ཕྱིར་འཐེན་ཆོག རྗེས་སུ་སླར་གསོ་མི་ཐུབ།|All devices will be signed out. Cancel on the sign-in page before the deadline. Completed deletion is permanent.|すべての端末からログアウトします。期限内はログイン画面から取り消せます。削除後は元に戻せません。|Tous les appareils seront déconnectés. Annulez sur la page de connexion avant l’échéance. La suppression sera définitive.|Se cerrarán todas las sesiones. Puedes cancelar en el acceso antes del plazo. Una vez completada, la baja es irreversible.|Alle Geräte werden abgemeldet. Auf der Anmeldeseite fristgerecht widerrufen. Die Löschung ist endgültig.|Все сеансы завершатся. До истечения срока отмените запрос на странице входа. Удаление необратимо.|모든 기기에서 로그아웃합니다. 기한 내 로그인 화면에서 취소할 수 있습니다. 탈퇴 후 복구할 수 없습니다.
+SafetyDeadline|可撤销至|可撤銷至|ཕྱིར་འཐེན་དུས་བཅད།|Cancel by|取消期限|Annulation avant le|Cancelar antes de|Widerruf bis|Отменить до|취소 기한
+SafetyOriginal|请重新输入原请求的凭据|請重新輸入原請求的憑證|ཞུ་ཡིག་སྔ་མའི་དཔང་ཡིག་བསྐྱར་འཇུག|Re-enter the credentials for this request|元の申請の認証情報を再入力|Saisissez les identifiants initiaux|Introduce las credenciales de la solicitud|Ursprüngliche Zugangsdaten erneut eingeben|Введите данные исходного запроса|기존 요청의 인증 정보를 다시 입력하세요
+SafetyCodesOnce|请立即安全保存。离开此窗口后不再显示。|請立即安全儲存。離開此視窗後不再顯示。|ད་ལྟ་བདེ་འཇགས་ངང་ཉར་རོགས། སྒེའུ་ཁུང་ནས་ཕྱིར་བུད་རྗེས་སྟོན་མི་ཐུབ།|Save these codes securely now. They disappear when you leave this window.|今すぐ安全に保存してください。画面を離れると表示が消えます。|Conservez-les en lieu sûr. Ils disparaîtront en quittant la fenêtre.|Guárdalos ahora. Se ocultan al salir de esta ventana.|Jetzt sicher speichern. Beim Verlassen des Fensters verschwinden die Codes.|Сохраните коды сейчас. При переходе в другое окно они исчезнут.|지금 안전하게 저장하세요. 창을 벗어나면 사라집니다.
+SafetyUnknown|未能确认结果，请先查询进度|未能確認結果，請先查詢進度|འབྲས་བུ་ངེས་མེད། གནས་ཚུལ་བཤེར་རོགས།|Result unconfirmed. Check the request first.|結果は未確認です。状況をご確認ください。|Résultat inconnu. Vérifiez l’état.|Resultado incierto. Consulta el estado.|Ergebnis offen. Status prüfen.|Результат неизвестен. Проверьте статус.|결과가 불분명합니다. 진행 상황을 확인하세요.
+Safety_unknown|待核对|待核對|བཤེར་དགོས།|Unconfirmed|未確認|À vérifier|Por confirmar|Unbestätigt|Не подтверждено|미확인
+Safety_requested|注销申请已受理|註銷申請已受理|སུབ་པའི་ཞུ་ཡིག་དང་ལེན།|Deletion requested|削除申請受付済み|Suppression demandée|Eliminación solicitada|Löschung beantragt|Удаление запрошено|탈퇴 신청 접수
+Safety_cancel_pending|正在撤销注销申请|正在撤銷註銷申請|ཕྱིར་འཐེན་བྱེད་བཞིན།|Cancellation pending|取消処理中|Annulation en cours|Cancelación en curso|Widerruf läuft|Выполняется отмена|취소 처리 중
+Safety_changed|密码已修改|密碼已修改|གསང་གྲངས་བརྗེས་ཟིན།|Password changed|変更済み|Mot de passe modifié|Contraseña modificada|Passwort geändert|Пароль изменён|변경 완료
+Safety_pending|待处理|待處理|ཐག་གཅོད་སྒུག་བཞིན།|Pending|保留中|En attente|Pendiente|Ausstehend|Ожидание|대기 중
+Safety_retired|原请求已失效|原請求已失效|ཞུ་ཡིག་རྙིང་པ་ནུས་མེད།|Request expired|失効済み|Demande expirée|Solicitud caducada|Anfrage abgelaufen|Запрос истёк|요청 만료
+Safety_cancelled|注销已撤销|註銷已撤銷|སུབ་པ་ཕྱིར་འཐེན་ཟིན།|Deletion cancelled|削除取消済み|Suppression annulée|Eliminación cancelada|Löschung widerrufen|Удаление отменено|탈퇴 취소됨
+Safety_completed|账号已注销|帳號已註銷|རྩིས་ཐོ་བསུབས་ཟིན།|Account deleted|削除完了|Compte supprimé|Cuenta eliminada|Konto gelöscht|Аккаунт удалён|탈퇴 완료
+Safety_processing|正在注销|正在註銷|རྩིས་ཐོ་སུབ་བཞིན།|Deleting account|削除中|Suppression en cours|Eliminando cuenta|Löschung läuft|Выполняется удаление|탈퇴 처리 중
+""".Split('\n').Select(row => row.TrimEnd('\r').Split('|')).ToArray();
+}

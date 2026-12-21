@@ -1,0 +1,34 @@
+# JobsRelayKits · Windows 反部署
+
+![Jobs出品，必属精品](https://picsum.photos/1500/400)
+
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+
+</details>
+<!-- jobs-toc:end -->
+
+---
+
+## 🔥 <span id="前言">前言</span>
+
+> 当前总行数：11（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+使用 [【Windows】双击反部署（快捷入口）.cmd](../【Windows】双击反部署（快捷入口）.cmd) 或直接运行 [Undeploy.ps1](./Undeploy.ps1)。请保留分发目录层级，快捷入口只转交参数。
+
+```powershell
+pwsh -NoProfile -File "./Undeploy.ps1" --debug --stop
+```
+
+命令只停止当前用户本机实例。`--remove` 另需输入 YES，先做备份再移出，保留历史文件。
+
+[同机多节点](../../README.md#nodes)通过 `--instance=alpha` 指定目标。保持部署时的名称、运行根和模式。停止不释放已登记端口。
+
+默认交互用空回车继续，fzf 用上下键选择、回车确认。Esc 或 Ctrl+C 取消。详见[系统流程与依赖](../README.md)和[命令表](../../README.md#commands)。
+已检查脚本语法，尚未在本系统实机复验。
+
+<a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

@@ -1,0 +1,18 @@
+platform :ios, '16.0'
+use_frameworks! :linkage => :static
+install! 'cocoapods', :warn_for_unused_master_specs_repo => false
+
+target 'JobsMobileDBExample' do
+  eval(File.read(File.join(__dir__, 'Podfile.deps')), binding, 'Podfile.deps')
+end
+
+# 将真实依赖清单与 Podfile 一起展示，避免它参与编译。
+post_install do |installer|
+  project = installer.pods_project
+  group = project.main_group
+  ['Podfile', 'Podfile.deps'].each do |name|
+    path = "../#{name}"
+    ref = group.files.find { |file| file.path == path } || group.new_file(path)
+    ref.explicit_file_type = 'text.script.ruby'
+  end
+end

@@ -1,0 +1,8 @@
+# JobsMobileDB Android 示例忽略编译缓存和构建产物。
+.gradle/
+.kotlin/
+build/
+# 本机 SDK 路径与 IDE 工程设置因开发机而异。
+local.properties
+.idea/
+*.iml

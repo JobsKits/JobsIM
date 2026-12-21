@@ -1,0 +1,17 @@
+plugins {
+    id 'com.android.application' version '9.5.3' apply false
+    id 'com.android.library' version '9.5.3' apply false
+}
+
+def sdkPackageFile = 'gradle/android-sdk-packages.txt'
+def sdkPackages = providers.fileContents(layout.projectDirectory.file(sdkPackageFile)).asText.getOrElse('').readLines()
+def platform = sdkPackages.find { it ==~ /platforms;android-[1-9][0-9]*(?:\.(0|[1-9][0-9]*))?/ }
+def buildTools = sdkPackages.find { it ==~ /build-tools;[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)/ }
+if (sdkPackages.size() != 2 || platform == null || buildTools == null) {
+    throw new GradleException("${sdkPackageFile} must contain one stable Android platform and one stable Build Tools package.")
+}
+
+def api = platform.substring('platforms;android-'.length()).split(/\./)
+ext.androidCompileSdkMajor = api[0].toInteger()
+ext.androidCompileSdkMinor = api.length == 2 ? api[1].toInteger() : 0
+ext.androidBuildToolsVersion = buildTools.substring('build-tools;'.length())

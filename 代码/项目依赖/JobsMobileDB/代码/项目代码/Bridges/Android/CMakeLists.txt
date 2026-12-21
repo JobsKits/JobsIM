@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.21)
+project(JobsMobileDBAndroid LANGUAGES C CXX)
+if(NOT TARGET jmdb)
+    add_subdirectory(../.. Core)
+endif()
+add_library(jmdb_jni SHARED JNI.cpp)
+target_link_libraries(jmdb_jni PRIVATE jmdb)
+target_link_options(jmdb_jni PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,--no-undefined")

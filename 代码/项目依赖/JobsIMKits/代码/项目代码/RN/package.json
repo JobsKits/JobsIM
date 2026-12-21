@@ -1,0 +1,13 @@
+{
+  "name": "@jobs/im-kits",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.tsx",
+  "types": "index.tsx",
+  "files": ["index.tsx", "session.ts"],
+  "peerDependencies": {
+    "react": ">=18",
+    "react-native": ">=0.73"
+  }
+}

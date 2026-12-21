@@ -1,0 +1,66 @@
+# Development Pods · Jobs 自研与封装
+pod 'BRPickerViewSwift',        :path => File.join(JOBS_PODS_PATH, 'BRPickerViewSwift@Pods')
+pod 'JobsAvatarHistory',        :path => File.join(JOBS_PODS_PATH, 'JobsAvatarHistory@Pods')
+pod 'JobsAvatarInitials',       :path => File.join(JOBS_PODS_PATH, 'JobsAvatarInitials@Pods'), :testspecs => ['Stability']
+pod 'JobsCountdownButton',      :path => File.join(JOBS_PODS_PATH, 'JobsCountdownButton@Pods')
+pod 'JobsPhotoSourceSheet',     :path => File.join(JOBS_PODS_PATH, 'JobsPhotoSourceSheet@Pods')
+pod 'JobsMediaGrid',            :path => File.join(JOBS_PODS_PATH, 'JobsMediaGrid@Pods'),      :testspecs => ['Stability']
+pod 'JobsVoicePlayback',        :path => File.join(JOBS_PODS_PATH, 'JobsVoicePlayback@Pods')
+pod 'JobsByPhotosUI',           :path => File.join(JOBS_PODS_PATH, 'JobsByPhotosUI@Pods')
+pod 'JobsByQuartzCore',         :path => File.join(JOBS_PODS_PATH, 'JobsByQuartzCore@Pods')
+pod 'JobsByUIKit',              :path => File.join(JOBS_PODS_PATH, 'JobsByUIKit@Pods')
+pod 'JobsByWebKit',             :path => File.join(JOBS_PODS_PATH, 'JobsByWebKit@Pods')
+pod 'JobsGetWindow',            :path => File.join(JOBS_PODS_PATH, 'JobsGetWindow@Pods')
+pod 'JobsImageTools',           :path => File.join(JOBS_PODS_PATH, 'JobsImageTools@Pods')
+pod 'JobsInheritance',          :path => File.join(JOBS_PODS_PATH, 'JobsInheritance@Pods')
+pod 'JobsNavBar',               :path => File.join(JOBS_PODS_PATH, 'JobsNavBar@Pods')
+pod 'JobsNetworking',           :path => File.join(JOBS_PODS_PATH, 'JobsNetworking@Pods')
+pod 'JobsScale',                :path => File.join(JOBS_PODS_PATH, 'JobsScale@Pods')
+pod 'JobsSwiftBaseDefines',     :path => File.join(JOBS_PODS_PATH, 'JobsSwiftBaseDefines@Pods')
+pod 'JobsSwiftBlock',           :path => File.join(JOBS_PODS_PATH, 'JobsSwiftBlock@Pods')
+pod 'JobsSwiftCountryCodeCtrl', :path => File.join(JOBS_PODS_PATH, 'JobsSwiftCountryCodeCtrl@Pods')
+pod 'JobsSwiftDSL',             :path => File.join(JOBS_PODS_PATH, 'JobsSwiftDSL@Pods')
+pod 'JobsSwiftDebugTools',      :path => File.join(JOBS_PODS_PATH, 'JobsSwiftDebugTools@Pods')
+pod 'JobsSwiftFoundation',      :path => File.join(JOBS_PODS_PATH, 'JobsSwiftFoundation@Pods')
+pod 'JobsSwiftOpen',            :path => File.join(JOBS_PODS_PATH, 'JobsSwiftOpen@Pods')
+pod 'JobsSwiftSearcher',        :path => File.join(JOBS_PODS_PATH, 'JobsSwiftSearcher@Pods')
+pod 'JobsSwiftSplash',          :path => File.join(JOBS_PODS_PATH, 'JobsSwiftSplash@Pods')
+pod 'JobsSwiftStandardLibrary', :path => File.join(JOBS_PODS_PATH, 'JobsSwiftStandardLibrary@Pods')
+pod 'JobsSwiftTimer',           :path => File.join(JOBS_PODS_PATH, 'JobsSwiftTimer@Pods')
+pod 'JobsSwiftTools/Core',      :path => File.join(JOBS_PODS_PATH, 'JobsSwiftTools@Pods')
+pod 'JobsTextTools',            :path => File.join(JOBS_PODS_PATH, 'JobsTextTools@Pods')
+pod 'JobsToast',                :path => File.join(JOBS_PODS_PATH, 'JobsToast@Pods')
+pod 'JobsViewPush',             :path => File.join(JOBS_PODS_PATH, 'JobsViewPush@Pods')
+pod 'Jobsl10n',                 :path => File.join(JOBS_PODS_PATH, 'Jobsl10n@Pods')
+pod 'JobsNetworking/Async',     :path => File.join(JOBS_PODS_PATH, 'JobsNetworking@Pods')
+
+pod 'JobsIMCore',               :path => 'JobsByPods/JobsIMCore',                              :testspecs => ['Stability']
+pod 'JobsIMStorage',            :path => 'JobsByPods/JobsIMStorage',                           :testspecs => ['Stability']
+pod 'JobsIMTransport',          :path => 'JobsByPods/JobsIMTransport',                         :testspecs => ['Stability']
+pod 'JobsMobileDB',             :path => 'JobsByPods/JobsMobileDB@Pods',                       :testspecs => ['Stability']
+
+# Pods · 第三方依赖
+pod 'Alamofire'
+pod 'BMPlayer'
+pod 'CocoaLumberjack'
+pod 'ESPullToRefresh'
+pod 'FSPopoverView'
+pod 'GKNavigationBarSwift'
+pod 'JXSegmentedView'
+pod 'Kingfisher'
+pod 'Moya'
+pod 'NVActivityIndicatorView'
+pod 'PromiseKit'
+pod 'ReactiveSwift'
+pod 'RxCocoa'
+pod 'RxRelay'
+pod 'RxSwift'
+pod 'SDWebImage'
+pod 'SVGKit'
+pod 'SkeletonView'
+pod 'SnapKit'
+pod 'SwiftMessages'
+pod 'lottie-ios'
+
+# trunk 仅发布到 6.24.1，7.x 使用官方标签归档并校验摘要。
+pod 'GRDB.swift', :http => GRDB_SOURCE.fetch('archiveURL'), :type => 'tgz', :sha256 => GRDB_SOURCE.fetch('archiveSHA256')

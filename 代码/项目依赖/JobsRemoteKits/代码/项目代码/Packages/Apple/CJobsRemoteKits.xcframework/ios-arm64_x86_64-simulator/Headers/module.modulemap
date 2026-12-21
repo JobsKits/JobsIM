@@ -1,0 +1,4 @@
+module CJobsRemoteKits {
+    header "JobsRemoteKits.h"
+    export *
+}

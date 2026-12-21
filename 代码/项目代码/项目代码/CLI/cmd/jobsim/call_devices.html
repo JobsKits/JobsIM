@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JobsIM</title>
+  <link rel="icon" href="data:,">
+  <style>
+    #devices { color-scheme:light dark; color:CanvasText; background:Canvas; position:fixed; inset:0;
+      display:grid; place-items:center; text-align:center; font:1.1rem/1.6 system-ui,sans-serif; overflow:auto }
+    #devices section { max-width:30rem; padding:2rem }
+    #devices h1 { font-size:1.6rem; margin:0 }
+    #devices button { border:1px solid; border-radius:.65rem; padding:.65rem 1rem; margin:.25rem;
+      font:inherit; cursor:pointer; color:CanvasText; background:Canvas }
+    #devices #check { background:#11684e; color:white; border-color:#11684e }
+    #devices #check:disabled { opacity:.6; cursor:progress }
+  </style>
+  <script src="/devices.js" defer></script>
+</head>
+<body>
+  <main id="devices">
+    <section>
+      <h1>JobsIM</h1>
+      <p role="status" aria-live="polite">…</p>
+      <button type="button" id="check" hidden></button>
+      <button type="button" id="cancel" hidden></button>
+    </section>
+  </main>
+  <div id="root"></div>
+</body>
+</html>

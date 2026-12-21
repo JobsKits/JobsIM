@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "0.1.0",
+  "description": "JobsIM ArkUI application",
+  "main": "",
+  "dependencies": {
+    "jobs_media_grid": "file:../JobsByHarmonyPackages/jobs_media_grid",
+    "jobs_media_source_sheet": "file:../JobsByHarmonyPackages/jobs_media_source_sheet",
+    "jobs_mobile_db": "file:../JobsByHarmonyPackages/JobsMobileDB"
+  }
+}

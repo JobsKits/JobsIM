@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobsIMKits · 浏览器接入</title>
+<style>
+  :root { color-scheme: light dark; font: 16px system-ui; }
+  body { margin: 3vh auto; max-width: 680px; padding-inline: 16px; }
+  nav { display: flex; gap: 8px; margin-bottom: 16px; }
+  nav button { font: inherit; padding: 8px 16px; cursor: pointer; border-radius: 8px; border: 1px solid; }
+  nav [aria-pressed=true] { background: #09675e; color: white; }
+  main { height: 72vh; }
+</style>
+<h1>JobsIMKits</h1>
+<nav><button data-kind="direct">单聊</button><button data-kind="group">聊天室</button></nav>
+<main></main>
+<script src="../../项目代码/Web/JobsIMHostChat.js"></script>
+<script>
+  const sessions = {
+    direct: { kit: JobsIMDirectChat, title: '顾问', greeting: '你好，有什么可以帮你？' },
+    group: { kit: JobsIMChatRoom, title: '项目组', greeting: '欢迎加入项目组' }
+  }
+  let panel
+  function openChat(kind) {
+    panel?.dispose()
+    const session = sessions[kind]
+    const rows = session.history ??= new Map([
+      ['welcome', {id: 'hello', text: session.greeting, own: false, senderName: '小林'}]
+    ])
+    panel = session.kit.mountPanel(document.querySelector('main'), {
+      textOnly: true,
+      resolveTarget: async () => ({
+        kind, conversationId: 'sample-' + kind, title: session.title,
+        listMessages: async () => [...rows.values()],
+        sendText: async ({text, clientId}) => {
+          if (!rows.has(clientId)) rows.set(clientId, {id: 'sent-' + clientId, text, own: true, clientId})
+          return rows.get(clientId)
+        }
+      })
+    })
+    for (const button of document.querySelectorAll('[data-kind]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.kind === kind))
+    }
+  }
+  for (const button of document.querySelectorAll('[data-kind]')) {
+    button.onclick = () => openChat(button.dataset.kind)
+  }
+  openChat('direct')
+</script>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双端演练 · JobsRemoteKits</title>
+<link rel="stylesheet" href="/sdk/View.css">
+<link rel="icon" href="/kits/Mark.svg">
+<script type="module" src="./Demo.mjs"></script></head>
+<body><header><a href="/kits/"><img src="/kits/Mark.svg" width="32" height="32" alt="">JobsRemoteKits</a><a href="/app/">发起协作 ↗</a></header><main>
+<div class="bar"><h1>同一条画面，两种权限</h1><button id="start">开始双端演练</button></div>
+<p>这台设备同时扮演双方。右侧申请控制，左侧同意后，在接收的画面上点一下。收回权限后，画面会继续传输。</p>
+<div class="grid">
+<section><div class="bar"><h2>共享端</h2><span class="tag" id="host">待启动</span></div>
+<canvas width="960" height="540" aria-label="练习桌面"></canvas>
+<div class="actions"><button id="grant" hidden>允许 30 秒</button><button id="deny" class="alt" hidden>拒绝</button><button id="revoke" hidden>收回控制</button><button id="stop" class="danger" disabled>停止共享</button></div></section>
+<section><div class="bar"><h2>观看端</h2><span class="tag" id="viewer">等待画面</span></div>
+<video aria-label="接收的画面，获准后点击移动光标" autoplay muted playsinline></video>
+<div class="actions"><button id="ask" disabled>申请控制</button><button id="test" class="alt" disabled>测试一次输入</button></div></section>
+</div>
+<aside id="status" role="status">WebRTC 本机直连 · 仅练习画布，无需录屏权限</aside>
+<ol id="history"></ol>
+<nav><a href="/offline/">打开离线授权练习 ↗</a><a href="/kits/#results">查看回归与压测 ↗</a></nav>
+</main></body></html>

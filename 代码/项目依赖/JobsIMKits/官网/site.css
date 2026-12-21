@@ -1,0 +1,186 @@
+:root {
+  --paper:#f8faff; --surface:#fff; --ink:#112444; --sub:#526583; --line:#d6e0f1;
+  --blue:#1557cf; --fill:#e9f1ff; --dot:#b6ccf4; --teal:#00685f; --teal-bg:#d8f6ee;
+  --shadow:0 28px 60px -28px #1d459646, 0 4px 14px #1834580c;
+  color-scheme:light;
+  scroll-padding-top:24px;
+}
+:root[data-dark] {
+  --paper:#0a152a; --surface:#122340; --ink:#f2f6ff; --sub:#b0c3dd; --line:#2f4264;
+  --blue:#92beff; --fill:#213858; --dot:#375884; --teal:#90e9d6; --teal-bg:#143e42;
+  --shadow:0 24px 64px -26px #000b;
+  color-scheme:dark;
+}
+* { box-sizing:border-box }
+body { margin:0; font:16px/1.6 system-ui, "PingFang SC", Kailasa, sans-serif; background:var(--paper); color:var(--ink); overflow-wrap:anywhere }
+a { color:inherit; text-decoration:none }
+a:hover { color:var(--blue); text-decoration:underline; text-underline-offset:.3em }
+button,select,input { color:inherit; background:transparent; border:0; padding:0; font:inherit }
+button,select { cursor:pointer }
+button { min-height:42px }
+:focus-visible, label:focus-within { outline:3px solid var(--blue); outline-offset:3px }
+svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.85; stroke-linecap:round; stroke-linejoin:round }
+.wrap { width:min(1152px,90%); margin-inline:auto }
+header,nav,.logo,.preferences,label,.actions,.switch,.heading,.sample,.send,form,.code div,dd,footer { display:flex; align-items:center }
+header { padding-block:22px; border-bottom:1px solid var(--line); gap:30px }
+.logo { margin-right:auto; font-size:23px; font-weight:790; letter-spacing:-.035em; gap:10px }
+nav,footer { gap:28px; font-weight:580; font-size:15px }
+.preferences { gap:6px }
+label { position:relative; width:52px; height:44px; border-radius:8px; justify-content:center; gap:6px }
+label:after { content:""; width:6px; height:6px; transform:rotate(45deg); border:solid currentColor; border-width:0 1.6px 1.6px 0; margin-top:-3px }
+label:hover, .switch { background:var(--fill) }
+select { position:absolute; inset:0; opacity:0; width:100%; height:100% }
+option { color:var(--ink); background:var(--surface) }
+.hero, #start, #host-voice { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8%; align-items:center; padding-block:clamp(50px,6vw,96px) }
+.kicker { font:650 14px/1.4 ui-monospace,monospace; color:var(--blue); display:flex; align-items:center; gap:12px }
+.kicker span { height:3px; width:38px; background:currentColor }
+h1,h2,p,dl,dd,pre { margin:0 }
+h1 { font-weight:790; font-size:clamp(52px,5.6vw,86px); letter-spacing:-.055em; line-height:1.18; margin:26px 0 22px; text-wrap:balance }
+:lang(zh) h1, :lang(ko) h1, :lang(ja) h1 { max-width:6.3em; line-height:1.22; letter-spacing:-.03em }
+:lang(bo) h1, :lang(bo) h2 { letter-spacing:0; line-height:1.75 }
+.intro p { font-size:clamp(17px,1.4vw,20px); max-width:25em; line-height:1.85; color:var(--sub) }
+.actions { gap:24px; margin-top:36px; font-weight:650; flex-wrap:wrap }
+.primary, .send, .messages .mine { background:#195dde; color:white }
+.primary { border-radius:10px; padding:13px 24px }
+.primary:hover, .send:enabled:hover { background:#104ec1; color:white; text-decoration:none }
+.playground { display:grid; justify-items:center; position:relative; padding:10px 0; gap:16px; isolation:isolate }
+.playground:before { content:""; position:absolute; inset:0 -5%; background:radial-gradient(var(--dot) 1px, transparent 1.2px) 0 0 / 15px 15px; mask-image:linear-gradient(transparent,#000 18% 82%,transparent); z-index:-1 }
+.switch { border-radius:28px; padding:4px; max-width:100%; border:1px solid var(--line) }
+.switch button { font-size:15px; font-weight:620; padding:5px 24px; border-radius:24px; min-width:90px; color:var(--sub) }
+.switch [aria-pressed=true] { color:var(--blue); background:var(--surface); box-shadow:0 2px 6px #12294819 }
+.chat { background:var(--surface); width:min(100%,424px); min-width:0; border:1px solid var(--line); border-radius:22px; box-shadow:var(--shadow); overflow:hidden }
+[data-theme=glass] .chat { background:color-mix(in srgb,var(--surface) 85%,transparent); backdrop-filter:blur(16px) }
+.heading { gap:12px; padding:18px 22px; border-bottom:1px solid var(--line) }
+.avatar { display:grid; place-items:center; font-size:17px; background:#ffe5bf; color:#7a4200; font-weight:700; width:38px; height:38px; border-radius:50%; flex:none }
+[data-chat=group] .avatar { color:#432b88; background:#e3ddff }
+.sample { margin-left:auto; color:var(--teal); font-weight:600; font-size:12px; gap:6px }
+.sample:before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor }
+.messages { height:318px; overflow:auto; padding:20px 22px; display:flex; flex-direction:column; gap:12px; font-size:15px }
+.message { display:flex; flex:none; align-items:end; gap:8px }
+.message.outgoing { flex-direction:row-reverse }
+.message time { flex:none; color:var(--sub); font-size:12px; font-variant-numeric:tabular-nums; padding-bottom:2px }
+.message p { padding:10px 14px; border-radius:16px 16px 16px 4px; background:var(--fill); min-width:0; white-space:pre-wrap }
+.messages .mine { border-radius:16px 16px 4px 16px }
+.messages .picture { overflow:hidden; width:min(230px,78%); min-width:0; background:transparent }
+.picture img { display:block; width:100%; height:auto }
+.messages p[data-author]:before { display:block; content:attr(data-author); font-size:12px; font-weight:700; color:var(--blue) }
+form { margin:0 16px 16px; border:1px solid var(--line); border-radius:14px; padding:5px 6px 5px 12px; gap:10px }
+form:focus-within { border-color:var(--blue) }
+input { min-width:0; width:100%; outline:none!important }
+input::placeholder { color:var(--sub) }
+.send { width:42px; flex:none; border-radius:10px; justify-content:center }
+.send:disabled { background:var(--fill); color:var(--sub); cursor:default }
+small { color:var(--sub); font-size:14px; text-align:center }
+#start, #host-voice { align-items:start; border-block-start:1px solid var(--line) }
+#host-voice { border-block-end:1px solid var(--line) }
+#host-voice ol { margin:0; padding-inline-start:1.4em; color:var(--sub) }
+#host-voice li { padding-inline-start:.4em }
+#host-voice li + li { margin-top:16px }
+#host-voice li::marker { color:var(--blue); font-weight:700 }
+#host-voice .code { margin:0 }
+h2 { font-size:clamp(27px,3vw,40px); letter-spacing:-.035em; line-height:1.3; margin-bottom:24px }
+.examples p,footer { color:var(--sub) }
+.code { margin-block:20px 12px; background:#10213e; color:#eff6ff; border-radius:16px; font:14px/1.75 ui-monospace,monospace; overflow:hidden }
+.code div { justify-content:space-between; gap:12px; padding:4px 20px; border-bottom:1px solid #324562; color:#aec9ee }
+.code button { flex:none; white-space:nowrap; font:600 14px system-ui; color:#fff }
+pre { padding:22px 20px; white-space:pre-wrap; overflow-wrap:anywhere }
+code b, code em { color:#80e4d6; font-style:normal; font-weight:500 }
+.note { font-size:14px }
+dl { margin-bottom:24px }
+dl div { display:flex; gap:12px; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); padding:18px 0 }
+dt { font-weight:680 }
+dd { justify-content:end; flex-wrap:wrap; gap:10px 20px }
+.platforms a { color:var(--blue); font-weight:550 }
+dd a:after { content:" ↗"; font-size:.82em }
+footer { flex-wrap:wrap; padding-block:32px }
+footer span { margin-right:auto }
+#test-report { border-top:1px solid var(--line); padding-block:clamp(42px,6vw,88px) }
+#test-report h2 { margin-top:12px }
+#test-report table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
+#test-report :is(th,td) { text-align:left; border-bottom:1px solid var(--line); padding:14px 8px }
+#test-report tr > :first-child { padding-left:0 }
+#test-report tr > :last-child { text-align:right; padding-right:0; width:22% }
+#test-report thead th:last-child { text-wrap: balance }
+#test-report:lang(zh) thead th:last-child { white-space: nowrap }
+#test-report tbody th { white-space:nowrap }
+#test-report td:last-child { color:var(--teal); white-space:nowrap; font-weight:700 }
+#test-report p, #test-report thead { color:var(--sub); font-size:.92rem; margin:22px 0 8px }
+#test-report a { color:var(--blue); font-weight:600 }
+@media(max-width:580px) {
+  #test-report table { font-size:.86rem }
+  #test-report :is(th,td) { padding:12px 4px }
+}
+@media(max-width:860px) {
+  .hero,#start,#host-voice { grid-template-columns:minmax(0,1fr); gap:48px }
+  #host-voice { gap:24px }
+  .wrap { width:min(600px,90%) }
+  .hero { padding-top:46px }
+  .intro p { max-width:none }
+  h1 { font-size:clamp(42px,9vw,64px) }
+  nav { gap:15px }
+  header { gap:12px }
+  .playground { grid-template-columns:minmax(0,1fr) }
+  .playground:before { inset:0 -3% }
+}
+@media(max-width:580px) {
+  header { flex-wrap:wrap; padding:14px 0 }
+  .logo { font-size:20px; gap:6px }
+  .logo img { width:30px; height:30px }
+  nav { order:3; width:100%; gap:24px; font-size:14px }
+  label { width:44px }
+  .actions { margin-top:24px; gap:16px; font-size:15px }
+  .primary { padding:12px 18px }
+  .switch button { padding:6px 16px }
+  .heading { padding:14px 16px }
+  .messages { padding:16px }
+  dl div { flex-wrap:wrap }
+  footer { font-size:14px; gap:18px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  html { scroll-behavior:smooth }
+  .message:last-child { animation:arrive .22s ease-out }
+  @keyframes arrive { from { opacity:0; transform:translateY(5px) } }
+}
+
+#test-report button[data-help] {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  margin-inline-start: 3px;
+  vertical-align: .12em;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: #2364cf padding-box;
+  color: white;
+  font: 700 8px/1 Arial, sans-serif;
+  cursor: help;
+  touch-action: manipulation;
+}
+#test-report button[data-help]:is(:hover, [aria-expanded=true]) { background-color: #104ba5 }
+#test-report button[data-help]:focus-visible { outline: 2px solid #609dff; outline-offset: 1px }
+/* Expand only the hit area on touchscreens. Keep the visible mark secondary. */
+@media (any-pointer: coarse) {
+  #test-report { padding-inline-end: 10px }
+  #test-report button[data-help]::after { content: ""; position: absolute; inset: -12px }
+}
+.report-tip {
+  position: fixed;
+  z-index: 100;
+  width: min(325px, 100vw - 20px);
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel, var(--surface));
+  color: var(--ink);
+  box-shadow: 0 8px 32px #00133330;
+  font: 450 15px/1.65 system-ui, "PingFang SC", sans-serif;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+#conversation { width:min(100%, 360px); aspect-ratio:28/9; height:auto; cursor:grab; touch-action:pan-y; margin-bottom:14px }
+#conversation:active { cursor:grabbing }

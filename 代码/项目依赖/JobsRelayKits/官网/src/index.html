@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="了解 JobsRelayKits 的标准中继、设备私网、接入架构与三方评测。">
+  <title>JobsRelayKits · 标准中继与私有组网</title>
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="./STYLE_CSS">
+  <script type="module" src="./APP_JS"></script>
+</head>
+<body id="top">
+<a class="skip" href="#reports">跳至评测</a>
+<div class="cover">
+  <header class="bound">
+    <a class="brand" href="#top"><img src="./icon.svg" width="34" height="34" alt="">JobsRelayKits</a>
+    <nav aria-label="页面导航"><a href="#demo">连接演示</a><a href="#reports">三方评测</a><a href="#architecture">接入架构</a><a href="#versions">数据库与版本</a></nav>
+  </header>
+  <div id="demo" class="bound hero">
+    <div class="intro">
+      <div class="scenario" role="group" aria-label="连接场景">
+        <button type="button" data-scene="0" aria-pressed="true">临时协助</button>
+        <button type="button" data-scene="1" aria-pressed="false">长期私网</button>
+      </div>
+      <h1 id="headline">直连受阻，<br><em>就走中继。</em></h1>
+      <p id="intro">临时协助时，访客通过浏览器接入。长期互访时，把设备加入私网，按身份分配访问权限。</p>
+      <div class="actions"><a class="primary" href="#reports">查看三方评测</a><a href="#architecture">了解接入方式</a></div>
+    </div>
+    <section class="visual" aria-label="网络路径交互示意">
+      <div id="viewport">
+        <div class="fallback" aria-hidden="true"><span id="route-icon">端点 A　⇄　中继　⇄　端点 B</span></div>
+        <canvas tabindex="0" aria-label="网络路径示意图，左右键选择路径，拖动旋转"></canvas>
+        <span class="visual-tag">连接示意</span>
+        <button id="motion" hidden type="button">暂停动画</button>
+      </div>
+      <div id="paths" role="group" aria-label="选择连接状态">
+        <button data-route="0" aria-pressed="false">直连</button>
+        <button data-route="1" aria-pressed="true">中继</button>
+        <button data-route="2" aria-pressed="false">恢复直连</button>
+        <button data-route="3" aria-pressed="false">拒绝访问</button>
+      </div>
+      <p class="caption" aria-live="polite">两端无法直连，获准的流量由中继节点转发。</p>
+    </section>
+  </div>
+</div>
+<main>
+  <section class="bound panel" id="reports">
+    <div class="section-heading">
+      <h2>三方评测</h2>
+      <div class="toolbar"><select id="version" aria-label="选择报告版本"></select><button id="copy">复制报告链接</button></div>
+    </div>
+    <p id="copy-status" role="status"></p>
+    <p class="hint" id="readiness">这里的分数衡量功能匹配程度。生产成熟度另按核心功能、网络可靠性、安全与权限、跨平台、性能与稳定性、独立部署与维护六项评估。2026 年 12 月 20 日的内部工程估分为 78／100，目标为 95 分以上。仍待跨公网、移动换网、多系统原生运行和长期负载验证。</p>
+    <div id="report" aria-live="polite">正在读取评测报告…</div>
+    <noscript>启用 JavaScript 可读取逐项证据并切换演示路径。</noscript>
+    <details class="method">
+      <summary>分数怎么算？</summary>
+      <p>规则 1.0 衡量与本项目两种场景的匹配程度。每个维度含五项，每项 5 分。通过得满分，失败为零。范围外也记零分，单列为产品定位差异，不计作质量缺陷。</p>
+      <p>覆盖率为已判定项占比。未测、受限和冲突项均不计分，每项给可能上限保留 5 分。适用点通过率只计算通过和失败两类。没有可判定项时不出分。完整结论需要同版证据，关键安全项失败时不推荐上线。</p>
+      <p>公开文档用于确认能力归属。性能需在获准的相同环境另行验证。这里不比较价格，也不把浏览器、宿主或外部节点提供的能力归给被测组件。</p>
+    </details>
+  </section>
+  <section class="bound panel" id="architecture">
+    <h2>接入架构</h2>
+    <p>浏览器通过 WebRTC 接入，受管设备通过代理加入私网。是否允许看屏幕或远程操作，仍由业务应用决定。</p>
+    <details class="method">
+      <summary>连接中断后，浏览器会怎样处理？</summary>
+      <p>本机调试示例在原会话内重启 ICE。恢复前后检查授权，重新收到画面和双向消息才确认成功。授权撤销、过期、无法确认或恢复超时时，示例停止连接。</p>
+      <p>已在本机独立测试端口模拟短时和持续断流，实际传输结果见三方评测的 A3。公网切换、移动真机和双机接入仍需单独验证。</p>
+    </details>
+    <details class="method" id="pool-evidence">
+      <summary>中继节点停机，视频还能继续吗？</summary>
+      <p>在双节点调试示例中，主节点停机后，浏览器在原会话内向备用节点重新协商。两路视频会短暂中断。只有两端都选中备用入口、解码帧和消息继续增加，才确认接管成功。</p>
+      <p>2026 年 12 月 20 日，Chrome 159 在同一台 Mac 上连接两个独立的中继进程。停止首个进程后，UDP 和 TCP 分别用了 2,000 和 2,006 毫秒完成备用节点的第二次有效采样。另一次保持节点在线，只丢弃 320 个测试数据报，恢复到同一采样条件用了 6,669 毫秒。</p>
+      <p>后续 14 项浏览器回归通过。UDP 和 TCP 分别在原会话连续接管 3 次，到期时间保持不变。六次从停机到第二次有效采样各用 2.32 至 3.87 秒。短暂抖动恢复时保留当前连接，接管次数耗尽时停止。</p>
+      <p>调度进程意外退出时，旧会话会结束。三轮同机测试每轮建立 40 个会话，重启调度进程后逐一核实 80 份旧授权已清除，重复创建和过时代次切换均被拒绝。这项测试只覆盖会话管理。</p>
+      <p>备用节点不可用时连接停止。撤销授权或手动结束后，即使接管应答迟到，浏览器也不会应用新配置。以上是单机回环样本，不能据此预估公网恢复时间，未计入跨网切换成绩。</p>
+    </details>
+    <details class="method" id="load-evidence">
+      <summary>一条连接发送过快，其他人还能用吗？</summary>
+      <p>节点给控制请求预留处理能力，已授权的数据按连接轮流转发。队列装满或等待超过 100 毫秒时会丢弃数据。单个调度池按租户与设备限制名额，切换节点不会重复占用。临时令牌只允许业务服务管理自己的租户。</p>
+      <p>2026 年 12 月 20 日单机回环复验。旧版 32 对连接同时突发时全部超时。新版分别用 32 对和 64 对连接，每对连续往返 1,000 次，UDP、TCP、TLS 三种入口共完成 288,000 次，节点未记录丢弃。</p>
+      <p>另做过载实验。一轮未触发队列溢出，未通过。单独重跑 5 轮，过载连接出现丢弃，旁边的正常连接完成 400 次往返。结果只覆盖同机调试场景，不能推算公网带宽上限或承诺任意负载下都能送达。</p>
+      <p>生产成熟度估分采用六项权重。核心功能 22／25，网络可靠性 15／20，安全与权限 13／15，跨平台 7／15，性能与稳定性 13／15，独立部署与维护 8／10。工程判断只针对本组件，与三方功能分分开记录。</p>
+    </details>
+    <details class="method">
+      <summary>私网与现有设备如何互通？</summary>
+      <p>本地实测使用 BoringTun 0.7.1 与独立 wireguard-go 用户态客户端。两端完成 WireGuard 握手和 IPv4 UDP 业务回执。官方客户端版本为 v0.0.0-20261024220952-b3bc704ef0ee。</p>
+      <p>本机隔离环境中，Headscale 0.29.8 管理的两个 Tailscale 1.106.7 客户端通过直连完成双向 TCP 回显。设备到期后，观察期内未再收到业务数据。测试使用已有客户端，未验证自研代理直接注册、跨机网络或 DERP 中继。</p>
+      <p>设备代理可通过受保护的本地文件通道获取短期签名授权。授权更新和设备续租分别处理，管理端停机不会自动延长访问期限。按时续租且权限连续时会话可以保持。断线过期后必须重新授权，旧许可不能恢复访问。</p>
+    </details>
+    <div class="diagram-head">
+      <select id="chart" aria-label="选择流程图">DIAGRAM_OPTIONS</select>
+      <a id="source" download href="./diagram-0.mmd">下载图源</a>
+      <div class="zoom"><button aria-label="缩小" id="minus">−</button><button aria-label="重置适屏" id="reset">100%</button><button aria-label="放大" id="plus">+</button></div>
+    </div>
+    <div class="graphs" tabindex="0" role="group" aria-label="架构图，可使用加减键缩放、方向键平移、数字零复位">DIAGRAM_BODY</div>
+    <p class="hint">滚轮、按住中键上下拖动或双指捏合可缩放。拖动或按方向键平移，按 0 复位。</p>
+  </section>
+  <section class="bound panel" id="versions">
+    <h2>数据库与版本</h2>
+    <dl>
+      <dt>标准中继 <small>jobs-relay 0.1.0</small></dt><dd>Rust 处理协议与策略，C++17 检查网络收发帧。配置保存在服务端本地 JSON，密钥须单独保护。分配、临时授权、权限、通道及统计保存在内存，服务重启后需重新建连。</dd>
+      <dt>多节点调度 <small>jobs-relay pool 0.1.0</small></dt><dd>调度服务另用 SQLite 3.51.3 持久化会话占用、租户与主体配额记录和回收结果，未能联系旧节点时可重试回收。数据库不保存 ICE 凭据。调度进程重启后清理旧分配，原会话需重新建立。</dd>
+      <dt>设备私网 <small>jobs-mesh 0.1.0</small></dt><dd>rusqlite 0.39.0 通过 libsqlite3-sys 0.37.0 捆绑 SQLite 3.51.3，保存设备公钥、路由、策略、地址、吊销信息和单次邀请摘要。本机演示使用内存数据库。设备自行保管私钥。隧道组件使用 BoringTun 0.7.1。</dd>
+      <dt>官网 <small>Three.js 0.187.0</small></dt><dd>路径演示只在本机运行。浏览器读取公开评测文件，报告版本和章节可通过网址分享。页面不采集设备身份，不连接中继服务，也没有独立业务数据库。</dd>
+    </dl>
+    <p class="hint">依据为当前开发版的依赖锁和存储实现。网站依赖的许可见<a href="./licenses.txt">第三方许可</a>。</p>
+  </section>
+</main>
+<footer id="end"><div class="bound"><a class="brand" href="#top"><img src="./icon.svg" width="30" height="30" alt="">JobsRelayKits</a><span>标准中继与私有组网</span></div></footer>
+<nav class="jumps" aria-label="快速定位" hidden><a href="#top" aria-label="回到顶部">↑</a><a href="#end" aria-label="到底部">↓</a></nav>
+</body>
+</html>

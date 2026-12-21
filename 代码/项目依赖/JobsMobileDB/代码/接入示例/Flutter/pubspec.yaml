@@ -1,0 +1,17 @@
+name: jobs_mobile_db_example
+description: JobsMobileDB offline outbox.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  jobs_mobile_db:
+    path: ../../项目代码/Packages/Flutter
+  material_ui: ^1.11.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

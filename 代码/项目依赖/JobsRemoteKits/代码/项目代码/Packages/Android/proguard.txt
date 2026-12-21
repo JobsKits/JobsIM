@@ -1,0 +1,1 @@
+-keep class com.jobskits.remote.Session { native <methods>; }

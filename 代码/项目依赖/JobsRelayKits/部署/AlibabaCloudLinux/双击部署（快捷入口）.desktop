@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=JobsRelayKits AlibabaCloudLinux 部署（快捷入口）
+Comment=运行当前系统同名脚本包
+TryExec=bash
+Exec=bash -c "case \\"\\$1\\" in /*) ;; *) exit 1;; esac; root=\\$(cd -P -- \\"\\$(dirname -- \\"\\$1\\")\\" && pwd -P) || exit 1; dir=\\"\\$root/【AlibabaCloudLinux】部署.sh\\"; target=\\"\\$dir/【AlibabaCloudLinux】部署.sh\\"; [[ -d \\"\\$dir\\" && ! -L \\"\\$dir\\" && -f \\"\\$target\\" && ! -L \\"\\$target\\" ]] || { echo \\"入口不可用 \\$target\\" >&2; exit 1; }; exec bash \\"\\$target\\"" jobsrelay %k
+Terminal=true
+Categories=Development;

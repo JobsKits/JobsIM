@@ -1,0 +1,11 @@
+import {readFile, writeFile, mkdir} from 'node:fs/promises'
+const file = name => new URL(name, import.meta.url)
+const base = file(process.argv[2] || '../../项目代码/')
+const code = await readFile(new URL('Packages/Web/Session.mjs', base), 'utf8')
+const wasm = await readFile(new URL('Core/Dist/remote.wasm', base))
+const page = await readFile(file('./Source/Offline.html'), 'utf8')
+const result = page.replace('/* SESSION */', () => code.replace('export class', 'class'))
+                   .replace('WASM_PAYLOAD', wasm.toString('base64'))
+await mkdir(file('./Embedded/'), {recursive:true})
+await writeFile(file('./Embedded/index.html'), result)
+console.log('JobsRemoteKits · 离线示例', Buffer.byteLength(result), 'bytes')

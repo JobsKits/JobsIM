@@ -1,0 +1,2 @@
+pod 'JobsMobileDB',        :path => '../../../项目代码/Packages/CocoaPods'
+pod 'JobsMobileDBExample', :path => '.'

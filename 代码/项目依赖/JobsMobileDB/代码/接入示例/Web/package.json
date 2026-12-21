@@ -1,0 +1,14 @@
+{
+  "name": "jobs-mobile-db-example",
+  "version": "0.1.0-dev",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "test": "npm run build && node --test Tests/*.test.mjs"
+  },
+  "dependencies": { "@jobs/mobile-db": "file:../../项目代码/Packages/Web" },
+  "devDependencies": { "playwright-core": "1.56.1", "vite": "8.4.0" },
+  "engines": { "node": ">=22.12.0" }
+}

@@ -1,0 +1,14 @@
+name: jobsim_example
+publish_to: none
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  jobsim_host_chat:
+    path: ../../项目代码/Flutter/JobsIMHostChat
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true

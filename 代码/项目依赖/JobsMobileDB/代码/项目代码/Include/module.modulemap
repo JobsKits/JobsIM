@@ -1,0 +1,4 @@
+module CJobsMobileDB {
+    header "jmdb.h"
+    export *
+}

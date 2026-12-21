@@ -1,0 +1,7 @@
+# JobsMobileDB 鸿蒙包忽略本机构建结果、Hvigor 缓存和 ohpm 依赖。
+build/
+.hvigor/
+oh_modules/
+# 本模块安装依赖或构建时写入锁文件和构建配置。
+oh-package-lock.json5
+/BuildProfile.ets

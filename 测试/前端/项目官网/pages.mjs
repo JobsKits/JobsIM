@@ -1,0 +1,244 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { readdirSync, statSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
+
+const site = new URL("../../../官网/", import.meta.url);
+const { chromium } = createRequire(new URL("package.json", site))("playwright-core");
+const web = process.env.JOBSIM_TEST_WEB_DIST;
+const root = web ? resolve(web) : fileURLToPath(new URL("Build/Pages/", site));
+const files = new Set(readdirSync(root, { recursive: true, withFileTypes: true })
+  .filter(entry => entry.isFile())
+  .map(entry => relative(root, join(entry.parentPath, entry.name)).split(sep).join("/")));
+const origin = web ? "https://gateway.invalid/website/" : "https://jobskits.github.io/JobsIM/";
+const base = web ? "https://gateway.invalid/" : origin;
+const home = web ? "/website/" : origin;
+
+async function openComponent(source, selector, name) {
+  const original = source.url();
+  const link = source.locator(selector + ' a[href="' + home + name + '/"]');
+  assert.equal(await link.count(), 1);
+  assert.equal(await link.getAttribute("target"), "_blank");
+  assert.match(await link.getAttribute("rel"), /\bnoopener\b/);
+  const [tab] = await Promise.all([source.waitForEvent("popup"), link.click()]);
+  await tab.waitForURL(origin + name + "/");
+  assert.equal(await tab.evaluate(() => window.opener === null), true);
+  assert.match(await tab.title(), new RegExp(name));
+  assert.equal(source.url(), original);
+  return tab;
+}
+
+async function messageTimes(page, count) {
+  const times = await page.locator(".messages .message").evaluateAll(rows => rows.map(row => {
+    const time = row.querySelector("time");
+    return time?.dateTime && time.textContent.trim() && time.title && time.offsetWidth ? time.dateTime : null;
+  }));
+  assert.equal(times.length, count);
+  assert.ok(times.every(time => time && Number.isFinite(Date.parse(time))));
+  assert.deepEqual(times, [...times].sort());
+  return times;
+}
+
+const browser = await chromium.launch({
+  ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : { channel: "chrome" }),
+  args: ["--disable-webgl"],
+});
+try {
+  const context = await browser.newContext({ locale: "zh-CN", reducedMotion: "reduce" });
+  const errors = [];
+  context.on("weberror", event => errors.push(event.error().message));
+  const page = await context.newPage();
+  // 新标签页的首个请求也必须来自本轮构建。
+  await context.route("**/*", route => {
+    const url = route.request().url();
+    const path = url.slice(base.length);
+    if (web && url.startsWith(base) && ["", "admin/", "website/"].includes(path) && route.request().method() === "HEAD") {
+      const entry = path === "website/" ? "website/index.html" : "index.html";
+      return route.fulfill({ status: files.has(entry) ? 200 : 404, contentType: "text/html" });
+    }
+    if (web && /^website\/entry-qr\/(website|client|admin)\.svg$/.test(path)) {
+      return route.fulfill({ status: 404 });
+    }
+    const file = !path || path.endsWith("/") ? path + "index.html" : path;
+    if (!url.startsWith(base) || !files.has(file) || route.request().method() !== "GET") {
+      errors.push(url);
+      return route.abort();
+    }
+    return route.fulfill({ path: join(root, file) });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(origin);
+  assert.equal(await page.locator(".hero-entries, .hero-qr-preview, [data-website-contact]").count(), web ? 3 : 0);
+  assert.equal(await page.locator("#products .product-platforms a").count(), 7);
+  await page.locator('.sections a[href="#products"]').click();
+  await page.waitForURL(origin + "#products");
+  for (const chart of ["mobile-db", "deployment", "architecture"]) {
+    await page.locator("#" + chart + "-chart").scrollIntoViewIfNeeded();
+    await page.locator("#" + chart + '-chart[aria-busy="false"] svg').first().waitFor();
+  }
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const lang of ["zh-CN", "en", "bo"]) {
+      await page.selectOption("#language-choice", lang);
+      assert.equal(await page.getAttribute("html", "lang"), lang);
+      const badges = page.locator(".desktop-badges li");
+      assert.deepEqual(await badges.locator("strong").allTextContents().then(a => a.map(s => s.trim())), ["MacOS 14+", "WindowsOS"]);
+      assert.ok(await badges.evaluateAll(items => items.every(item => {
+        const bounds = item.getBoundingClientRect();
+        const value = item.querySelector("span");
+        return bounds.left >= 0 && bounds.right <= innerWidth && item.scrollWidth <= item.clientWidth + 1 &&
+          value.scrollWidth <= value.clientWidth + 1 &&
+          getComputedStyle(item).backgroundColor !== getComputedStyle(value).backgroundColor;
+      })), "徽标超宽或缺少双色分段 " + width + " " + lang);
+      if (process.env.BADGE_PREVIEW && lang === "zh-CN" && width === 1440) {
+        await page.locator(".databases .edition-heading").screenshot({ path: process.env.BADGE_PREVIEW });
+      }
+    }
+  }
+  const main = page;
+  await main.setViewportSize({ width: 1440, height: 900 });
+  for (const name of ["JobsIMKits", "JobsMobileDB"]) {
+    const titleTab = await openComponent(main, "h2", name);
+    await titleTab.close();
+    const page = await openComponent(main, ".product-tools", name);
+    await page.reload();
+    assert.match(await page.title(), new RegExp(name));
+    const regression = page.locator("#test-report");
+    assert.ok(await regression.isVisible(), name + " regression report");
+    assert.match(await regression.locator("time").getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(await regression.locator("tbody tr").count() >= 4);
+    assert.equal(await page.locator('a[href="#test-report"]').count(), 1);
+    assert.equal(await regression.locator('a[href*="/README.md"]').count(), 1);
+    assert.doesNotMatch(await regression.innerText(), /升级前|升级后|0\.1\.0-dev/);
+    assert.doesNotMatch(await page.locator("body").innerText(), /0\.1\.0-dev/);
+    const help = regression.locator("button[data-help]");
+    assert.ok(await help.count() >= await regression.locator("tbody tr").count());
+    assert.ok(await help.evaluateAll(buttons => buttons.every(button => {
+      const tip = document.getElementById(button.getAttribute("aria-describedby"));
+      return button.textContent === "?" && button.getAttribute("aria-label") &&
+        tip?.getAttribute("role") === "tooltip" && tip.textContent.trim().length > 4;
+    })));
+    const topics = name === "JobsMobileDB"
+      ? ["normalHelp", "continuousHelp", "commitHelp", "largeScanHelp", "retryOpenHelp", "overloadHelp", "deadlineHelp",
+         "phoneP50Help", "phoneSmallHelp", "phoneSmallTimeoutHelp", "phoneSmallLateHelp",
+         "probeTasksHelp", "probeOnTimeHelp", "probeLateHelp", "probeTimeoutHelp"]
+      : ["testServerHelp", "testHostHelp"];
+    for (const key of topics) {
+      assert.equal(await regression.locator('[data-help="' + key + '"]').count(), 1, key);
+    }
+    const topic = name === "JobsIMKits" ? "testStatusHelp" : "parallelHelp";
+    const explain = regression.locator('[data-help="' + topic + '"]');
+    const tip = page.locator('[role="tooltip"]:visible');
+    await explain.hover();
+    await tip.waitFor();
+    assert.ok(await explain.evaluate(node => {
+      const style = getComputedStyle(node);
+      return node.offsetWidth - 2 * parseFloat(style.borderWidth) <= 12;
+    }), "Keep the blue indicator smaller than the text");
+    if (name === "JobsMobileDB") assert.match(await tip.textContent(), /32.*64/);
+    await explain.click();
+    await page.mouse.move(2, 2);
+    await tip.waitFor({state: "hidden", timeout: 1500});
+    await explain.hover();
+    await tip.waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await tip.count(), 0);
+    // Keep the pointer off the table while Tab scrolls the next control into view.
+    await page.mouse.move(2, 2);
+    await explain.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await tip.count(), 1);
+    assert.equal(await explain.getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Escape");
+    assert.equal(await tip.count(), 0);
+    const other = name === "JobsIMKits" ? "JobsMobileDB" : "JobsIMKits";
+    for (const link of await page.locator('a[href^="https://github.com/JobsKits/JobsIM/"]').evaluateAll(nodes => nodes.map(a => a.href))) {
+      const [, type, file] = new URL(link).pathname.match(/^\/JobsKits\/JobsIM\/(blob|tree)\/main\/(.+)$/);
+      const source = statSync(new URL("../" + file, site));
+      assert.ok(type === "blob" ? source.isFile() : source.isDirectory(), link);
+    }
+    if (name === "JobsIMKits") {
+      const message = page.locator("form input");
+      const sampleTimes = await messageTimes(page, 3);
+      await message.fill("local <img> test");
+      const before = Date.now();
+      await message.press("Enter");
+      assert.equal(await page.locator(".messages p.mine").textContent(), "local <img> test");
+      const directTimes = await messageTimes(page, 4);
+      assert.deepEqual(directTimes.slice(0, 3), sampleTimes);
+      assert.ok(Date.parse(directTimes[3]) >= before && Date.parse(directTimes[3]) <= Date.now());
+      await page.locator('[data-mode="group"]').click();
+      assert.equal(await page.locator(".messages p.mine").count(), 0);
+      assert.match(await page.locator("#start code").innerText(), /ChatRoom\.js/);
+      await messageTimes(page, 3);
+      await message.fill("room");
+      await message.press("Enter");
+      const groupTimes = await messageTimes(page, 4);
+      await message.fill("draft");
+      await page.locator('[data-mode="direct"]').click();
+      assert.equal(await message.inputValue(), "");
+      assert.equal(await page.locator(".messages p.mine").count(), 1);
+      assert.deepEqual(await messageTimes(page, 4), directTimes);
+      await page.locator('[data-mode="group"]').click();
+      assert.equal(await message.inputValue(), "draft");
+      await page.selectOption("#language", "en");
+      assert.deepEqual(await messageTimes(page, 4), groupTimes);
+      await page.locator('a[href="#host-voice"]').click();
+      await page.waitForURL(origin + name + "/#host-voice");
+      assert.equal(await page.locator('a[href*="github.com"][href$="#host-voice"]').count(), 0);
+      const voice = page.locator("#host-voice");
+      assert.equal(await voice.locator("li").count(), 3);
+      assert.match(await voice.locator("code").innerText(), /DirectChat\.js[\s\S]*voiceCall[\s\S]*hostChat\(/);
+      assert.equal(await message.inputValue(), "draft");
+      await page.reload();
+      assert.equal(await page.locator(".messages p.mine").count(), 0);
+      for (const width of [1440, 390, 320]) {
+        await page.setViewportSize({ width, height: 920 });
+        for (const locale of ["zh-Hans", "zh-Hant", "bo", "en", "ja", "fr", "es", "de", "ru", "ko"]) {
+          await page.selectOption("#language", locale);
+          assert.equal(await page.getAttribute("html", "lang"), locale);
+          assert.ok(await voice.locator("code").isVisible());
+          assert.ok(await voice.locator("li").evaluateAll(items => items.every(item => item.innerText.trim())));
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+            "JobsIMKits overflow " + width + " " + locale);
+        }
+      }
+      await page.selectOption("#language", "zh-Hans");
+      for (const theme of ["light", "dark", "glass", "system"]) {
+        await page.selectOption("#theme", theme);
+        assert.equal(await page.getAttribute("html", "data-theme"), theme);
+      }
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.locator("html[data-dark]").waitFor();
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.locator("html:not([data-dark])").waitFor();
+    } else {
+      await page.locator(".refresh:enabled").waitFor();
+      assert.equal(await page.locator(".sources a").count(), 3);
+      await page.locator('[data-layer="2"]').click();
+      assert.equal(await page.getAttribute('[data-layer="2"]', "aria-pressed"), "true");
+    }
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 920 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + " overflow " + width);
+      if (process.env.SITE_PREVIEW && width !== 320) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.evaluate(() => document.fonts.ready.then(() => null));
+        await page.screenshot({
+          path: process.env.SITE_PREVIEW + "/" + name + "-" + width + ".png",
+          clip: { x: 0, y: 0, width, height: 820 },
+        });
+      }
+    }
+    const otherTab = await openComponent(page, "footer", other);
+    await otherTab.close();
+    await page.locator('footer a[href="' + home + '"]').click();
+    await page.waitForURL(origin);
+    await page.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log(home + " · 3 sites, 6 new tabs, message times, inline voice example, 7 clients, 3 diagrams, 2 badges, 3 widths, no external assets");
+} finally {
+  await browser.close();
+}

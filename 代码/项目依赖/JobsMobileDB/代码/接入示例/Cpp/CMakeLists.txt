@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.21)
+project(JobsMobileDBDemoHost LANGUAGES C CXX)
+include(Prepare.cmake)
+set(stage "${CMAKE_CURRENT_BINARY_DIR}/source")
+jmdb_prepare_demo("${stage}")
+enable_testing()
+add_subdirectory("${stage}/Demo" Native)

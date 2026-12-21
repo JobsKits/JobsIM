@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="同一条屏幕流，观看与控制分开授权。在浏览器中体验双端交互，再选择宿主需要的能力。">
+<title>JobsRemoteKits · 远程协作组件库</title>
+<link rel="icon" href="./Mark.svg"><link rel="stylesheet" href="./Style.css">
+<script src="./App.js" defer></script>
+</head>
+<body id="top" class="kit">
+<header><div class="wrap row">
+<a class="logo" href="#top"><img width="36" height="36" alt="" src="./Mark.svg">JobsRemoteKits</a>
+<nav><a href="#steps">接入顺序</a><a href="#quick">能力边界</a><a href="#architecture">技术说明</a><a href="#results">测试报告</a></nav>
+<a class="peer" href="/">JobsRemote <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a>
+</div></header>
+<main>
+<section class="hero"><div class="wrap">
+  <div class="intro">
+    <h1>在你的应用里<br>加入远程协助。</h1><p>同一条屏幕流，观看与控制分开授权。在浏览器中体验双端交互，再选择宿主需要的能力。</p>
+    <div class="actions"><a class="cta" href="/demo/">运行独立 Demo <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a><a class="secondary" href="#quick">能力边界</a></div>
+    <small>独立示例可在本机体验，无需接入 JobsIM。</small>
+  </div>
+  <div class="model">
+    <div class="stage" role="group" tabindex="0" aria-label="三维示意图，拖动或方向键旋转，Home 复位，空格切换">
+      <div class="fallback" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+    <div class="picker" role="group" aria-label="切换示意图"><button aria-pressed="true">浏览器</button><button aria-pressed="false">会话授权</button><button aria-pressed="false">坐标映射</button></div>
+    <small id="status" role="status">静态示意图</small>
+  </div>
+</div></section>
+<section id="steps"><div class="wrap">
+  <h2>先验证一次完整的授权与撤销</h2><p>以售后支持为例。坐席需要看见问题，客户始终可以收回练习桌面的操作权。</p>
+  <ol><li><span>01</span><h3>运行双端演示</h3><p>在独立 Demo 中建立本机的两个 WebRTC 端点。先观察练习桌面，确认只看时无法操作。</p></li><li><span>02</span><h3>单独授权控制</h3><p>在观看端申请操作，在共享端允许。点击练习画布，观察坐标对应的位置。真实屏幕仍然只读。</p></li><li><span>03</span><h3>撤销，再停止</h3><p>先收回控制，检查画面继续、输入失效。再停掉共享，检查关闭后的旧会话不能继续操作。</p></li></ol>
+</div></section>
+<section id="quick"><div class="wrap columns">
+  <div><h2>能力边界</h2><p>面向产品选型与开发集成。</p><a class="cta" href="/demo/">运行独立 Demo <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a></div>
+  <div><details open><summary>能只接入屏幕共享吗？</summary><p>可以按只看场景评估组件。宿主提供业务身份和邀请上下文，控制必须另行申请。接入正式业务前应验证成员资格、离开与过期行为。</p></details><details><summary>Rust、C++ 和 WebRTC 如何分工？</summary><p>Rust 核心负责会话与授权状态，C++ 负责输入坐标映射，浏览器 WebRTC 负责媒体和数据传输。浏览器可通过 WebAssembly 使用核心，原生端接入仍需分别验证。</p></details><details><summary>能接管系统鼠标和键盘吗？</summary><p>独立演练只操作练习画布。另有 MacOS 演示助手，针对指定 PDF 提供翻页和滚动，每次须在共享者的 Mac 上确认。通用键鼠和其他平台尚未开放。</p></details><details><summary>哪些工作由宿主负责？</summary><p>宿主核实业务身份与设备，处理邀请、离开和账号变更。上线前应分别验证中继配置、隐私告知、断网回收和业务授权撤销。</p></details>
+  <h3>原生端规划</h3><p>iOS、Android、鸿蒙<br>WindowsOS、MacOS、Debian、AlibabaCloudLinux、RockyLinux、Ubuntu</p></div>
+</div></section>
+<section id="architecture"><div class="wrap columns">
+  <div><h2>技术说明</h2><p>这张图展示中间件的职责。宿主决定哪些设备可以进入会话。控制必须依附有效共享，坐标只有通过授权校验才可用于交互。</p><a href="#databases">数据库与版本</a></div>
+  <div><div class="figure"><h3>组件职责</h3>
+    <div class="view" tabindex="0" role="group" aria-label="组件职责，加减键缩放，方向键平移，Home 复位">
+      <div class="flow"><b>宿主应用</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b>会话授权 · Rust</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b>坐标映射 · C++</b></div>
+    </div><div class="tools"><button aria-label="缩小">−</button><button>适屏</button><button aria-label="放大">＋</button></div></div>
+  <div class="figure"><h3>本地运行</h3>
+    <div class="view" tabindex="0" role="group" aria-label="本地运行，加减键缩放，方向键平移，Home 复位">
+      <div class="flow"><b>启动服务</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b>打开官网</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b>独立 Demo</b></div>
+    </div><div class="tools"><button aria-label="缩小">−</button><button>适屏</button><button aria-label="放大">＋</button></div></div>
+  <p>在 JobsRemote 根目录运行 <code>node 部署/Serve.mjs</code>，使用终端显示的本机地址。跨设备分享屏幕需另行配置可信 HTTPS 和网络访问。</p>
+  </div>
+</div></section>
+<section id="results"><div class="wrap columns"><h2>测试报告</h2><div id="report" role="status"><p>当前未加载回归或压测数据。请先运行测试并生成结果。</p></div></div></section>
+<section id="databases"><div class="wrap columns">
+  <h2>数据库与版本</h2><div>
+    <h3>浏览器与服务端</h3>
+    <p>官网静态展示，无需账号或业务数据库。体验版信令只在服务内存中短期保存，不持久化邀请。画面和输入不交给信令服务保存。调试指标仅在内存中。</p>
+    <h3>依赖与适用范围</h3>
+    <p>官网三维模型使用 <a href="./THREE.txt">Three.js 0.180.0</a>。WebRTC 引擎版本由浏览器决定。原生移动端与桌面端的存储、版本和权限随各端另行验证。</p>
+  </div>
+</div></section>
+</main>
+<footer id="bottom"><div class="wrap row"><a class="logo" href="#top"><img width="36" height="36" alt="" src="./Mark.svg">JobsRemoteKits</a><a href="/">JobsRemote</a><a href="/demo/">运行独立 Demo</a></div></footer>
+<aside aria-label="页面定位" hidden><a href="#top" aria-label="回到顶部"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a><a href="#bottom" aria-label="到底部"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a></aside>
+</body></html>

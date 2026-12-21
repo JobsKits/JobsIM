@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "JobsMobileDB",
+    "slug": "jobs-mobile-db-demo",
+    "version": "1.0.0",
+    "ios": { "bundleIdentifier": "com.jobs.mobiledb.expoexample" },
+    "android": { "package": "com.jobs.mobiledb.expoexample" }
+  }
+}

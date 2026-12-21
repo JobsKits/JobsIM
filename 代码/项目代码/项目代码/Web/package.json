@@ -1,0 +1,29 @@
+{
+  "name": "jobsim-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "node Scripts/FrontendBuildReceipt.mjs && tsc --noEmit && vite build",
+    "build:mobile-db": "npm run build -- --mode mobile-db --outDir Build/MobileDB",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@jobs/mobile-db": "file:../../../项目依赖/JobsMobileDB/代码/项目代码/Packages/Web",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "1.73.0"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "mermaid": "12.4.1",
+    "three": "0.180.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

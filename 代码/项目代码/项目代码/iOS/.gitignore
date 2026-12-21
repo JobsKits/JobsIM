@@ -1,0 +1,9 @@
+# JobsIM iOS 客户端忽略本地安装的依赖和构建输出。
+Pods/
+build/
+# 本机准备的供应商目录和下载归档。
+Vendor/*/
+Vendor/*.tar.gz
+# Xcode 窗口、断点等个人工作区状态。
+*.xcuserstate
+xcuserdata/

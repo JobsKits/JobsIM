@@ -1,0 +1,331 @@
+{
+  "id": "2026-12-20",
+  "rules": "1.0",
+  "date": "2026-12-20",
+  "expires": "2027-03-20",
+  "products": [
+    {
+      "name": "JobsRelayKits",
+      "version": "0.1.0 开发版",
+      "environment": "macOS 27.3，arm64，同机回环。仅核验列出的功能，不代表异地或公网表现。",
+      "summary": "浏览器中继和设备私网可分开使用。两类能力已分别开展本地验证，公网运行仍需单独评估。",
+      "default": "unknown",
+      "reason": "本项未取得可复验的完整结果。",
+      "sources": [
+        {
+          "title": "TURN 协议",
+          "url": "https://www.rfc-editor.org/rfc/rfc8656.html"
+        }
+      ],
+      "results": [
+        {
+          "id": "A1",
+          "state": "pass",
+          "note": "测试端逐轮探测直连 UDP 和自有 TURN ChannelData。",
+          "evidence": "路径联调程序的两个 BoringTun 端点在同一设备回环测试，向中继探测注入 20 ms 延迟。共 6 次有效回执，序列为直连、TURN、TURN、TURN、直连、直连。未测公网换网。",
+          "owner": "jobs-mesh 与 jobs-relay 路径联调",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "A2",
+          "state": "pass",
+          "note": "直连端口变化后旧路径超时，改经 TURN 仍收到回执。",
+          "evidence": "路径联调程序的两个 BoringTun 端点在同一设备回环测试，向中继探测注入 20 ms 延迟。共 6 次有效回执，序列为直连、TURN、TURN、TURN、直连、直连。未测公网换网。",
+          "owner": "jobs-mesh 与 jobs-relay 路径联调",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "A3",
+          "state": "pass",
+          "note": "同一 WireGuard 隧道在直连失效后切到中继，撤销时旧流量停止。",
+          "evidence": "路径联调程序的两个 BoringTun 端点在同一设备回环测试，向中继探测注入 20 ms 延迟。共 6 次有效回执，序列为直连、TURN、TURN、TURN、直连、直连。未测公网换网。 Chrome 159 本机实测将自有 UDP 中继测试流量临时丢弃 163 包，3,980 ms 后检测断流。在原两个端点重启 ICE，解码帧由 11 增至 15，双向消息由 2 增至 8。持续丢包时超时关闭，分配和授权均清空。未增加签发次数。",
+          "owner": "jobs-mesh 与 jobs-relay 路径联调、浏览器调试示例",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "A4",
+          "state": "pass",
+          "note": "恢复后经历 2 秒冷却和 3 次连续优势采样再切回直连。",
+          "evidence": "路径联调程序的两个 BoringTun 端点在同一设备回环测试，向中继探测注入 20 ms 延迟。共 6 次有效回执，序列为直连、TURN、TURN、TURN、直连、直连。未测公网换网。",
+          "owner": "jobs-mesh 与 jobs-relay 路径联调",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "A5",
+          "state": "pass",
+          "note": "逐次记录路径选择、探测结果与切换原因。",
+          "evidence": "测试/路径联调。初次直连与中继探测分别为 0 和 22 ms。旧端口超时后使用中继，冷却期后连续三次满足改善条件再切回。仅本机回环，中继探测人为增加 20 ms。",
+          "owner": "jobs-mesh 与 jobs-relay 路径联调",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "B1",
+          "state": "pass",
+          "note": "标准 Binding 请求返回映射地址。",
+          "evidence": "jobs-relay check 分别验证 UDP、TCP、TLS/TCP 入口。",
+          "owner": "JobsRelayKits",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "B2",
+          "state": "pass",
+          "note": "浏览器无需加入私网即可收发。",
+          "evidence": "Chrome 159.0.8154.113 在同页建立两个独立端点。强制中继，UDP 与 TCP 分别验证两端均选中 relay，解码帧增加且双向消息均由 2 增至至少 3 条。未核验浏览器信任自签 TLS。",
+          "owner": "JobsRelayKits",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "B3",
+          "state": "pass",
+          "note": "完成鉴权、分配、权限创建和两种数据转发。",
+          "evidence": "jobs-relay check 复核 401 挑战、Allocate、CreatePermission、Send/Data、ChannelBind 及 997 字节双向 ChannelData。",
+          "owner": "JobsRelayKits",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "B4",
+          "state": "pass",
+          "note": "三种客户端入口分别完成转发。",
+          "evidence": "jobs-relay check 验证 UDP、TCP、TLS/TCP 到服务端的连接与双向业务收发。对端流量使用 UDP。",
+          "owner": "JobsRelayKits",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "B5",
+          "state": "pass",
+          "note": "限时授权到期后，存量分配与临时凭据均回到零。",
+          "evidence": "cargo test --locked credential_deadline -- --ignored 实际等待 32 秒。两项 30 秒授权到期后，已建连接不能继续发送，续租也被拒绝。",
+          "owner": "JobsRelayKits",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "C1",
+          "state": "pass",
+          "note": "未批设备和已撤销设备均不可继续访问。",
+          "evidence": "jobs-mesh demo 以四个逻辑设备验证入网审批、一次邀请拒绝重复登记、设备吊销及再次访问被拒。",
+          "owner": "jobs-mesh",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "C2",
+          "state": "pass",
+          "note": "用户态主机地址在续租和换钥后保持稳定。",
+          "evidence": "jobs-mesh 的 policy 测试核对了续租及换钥后地址，吊销后隔离旧地址，再验证回收与地址池耗尽。",
+          "owner": "jobs-mesh",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "C3",
+          "state": "pass",
+          "note": "用户态主机路由必须完成发布、审批和安装。",
+          "evidence": "policy 用例拒绝未审批安装和前缀冲突。另一个管理连接撤回路由后，旧授权立即被拒。不涉及操作系统默认路由。",
+          "owner": "jobs-mesh",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "C4",
+          "state": "pass",
+          "note": "两张私网按来源、方向和目标端口隔离。",
+          "evidence": "jobs-mesh demo 仅放行指定服务。反向请求、同网未授权设备、跨网设备与其他端口均被拒绝。收紧策略后已建流量停止。",
+          "owner": "jobs-mesh",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "C5",
+          "state": "unknown",
+          "note": "本地端点已切换，尚未验证真实网络之间切换时身份和旧权限的完整变化。",
+          "evidence": "wireguard-go v0.0.0-20261024220952-b3bc704ef0ee 与 BoringTun 0.7.1 在隔离用户态网卡之间完成实际握手及双向 IPv4 UDP 回执。",
+          "owner": "jobs-mesh",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "D1",
+          "state": "pass",
+          "note": "单独运行中继服务，未加载远控或聊天宿主。",
+          "evidence": "jobs-relay 本地启动后接受独立测试客户端的分配和转发请求。",
+          "owner": "JobsRelayKits",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "D2",
+          "state": "pass",
+          "note": "管理与签发接口版本为 v1。",
+          "evidence": "核对 jobs-relay 0.1.0 路由。/v1/ice、/v1/revoke 和 /v1/status 按调用角色鉴权，管理操作单列。本机调试入口不作为线上接口。",
+          "owner": "jobs-relay",
+          "reviewer": "本地回归复核",
+          "level": "源码核对"
+        },
+        {
+          "id": "D3",
+          "state": "pass",
+          "note": "同一测试客户端可切换使用两种中继实现。",
+          "evidence": "jobs-relay check 和 compare 分别连接自有节点与 coturn，复用同一组双向测试。仅验证新会话切换。",
+          "owner": "JobsRelayKits",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "D4",
+          "state": "pass",
+          "note": "不依赖宿主即可查询运行计数。",
+          "evidence": "jobs-relay status 记录分配 6 次、释放 6 次、双向各 6,240 字节、存量 0。",
+          "owner": "JobsRelayKits",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "D5",
+          "state": "pass",
+          "note": "macOS 本机隔离部署可回滚，移除时保留备份。",
+          "evidence": "两次 --debug --offline 后执行 --rollback，核对上一发布位置与切回后的目标一致。--status 验证 UDP、TCP 双向转发。--remove 后确认实例已移出。仅代表 macOS 调试流程。",
+          "owner": "macOS 部署脚本",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        }
+      ]
+    },
+    {
+      "name": "Tailscale",
+      "version": "设备管理 API v2 文档",
+      "environment": "2026-12-20 公开资料核对，未使用托管服务进行对比试验",
+      "summary": "只核对了公开设备接口这一项。其余 19 项受限，未运行托管服务测试。适用于已入网的受管设备。",
+      "default": "limited",
+      "reason": "未取得托管服务对比试验许可，不以其他环境代替。",
+      "sources": [
+        {
+          "title": "连接机制",
+          "url": "https://tailscale.com/docs/reference/connection-types"
+        },
+        {
+          "title": "服务条款",
+          "url": "https://tailscale.com/legal/terms"
+        },
+        {
+          "title": "设备接口 v2",
+          "url": "https://github.com/tailscale/tailscale-skill/blob/main/skills/tailscale/references/api.md"
+        }
+      ],
+      "results": [
+        {
+          "id": "D2",
+          "state": "pass",
+          "note": "设备管理 API 具有公开的版本路径。",
+          "evidence": "官方 API 参考列出 /api/v2 及设备清单、审批与过期操作。限公开接口定义，不表示已运行验证。",
+          "owner": "Tailscale API",
+          "reviewer": "本地回归复核",
+          "level": "官方说明",
+          "source": 2
+        }
+      ]
+    },
+    {
+      "name": "coturn",
+      "version": "4.19.2 独立服务",
+      "environment": "macOS 27.3，arm64，同机回环。仅核验列出的功能，不代表异地或公网表现。",
+      "summary": "适合为已有 WebRTC 应用提供标准中继。实际选路由通信端负责。",
+      "default": "unknown",
+      "reason": "公开资料只用于核对定位，没有满足本项判据的完整实测记录。",
+      "sources": [
+        {
+          "title": "coturn 项目文档",
+          "url": "https://github.com/coturn/coturn"
+        },
+        {
+          "title": "TURN 协议",
+          "url": "https://www.rfc-editor.org/rfc/rfc8656.html"
+        }
+      ],
+      "results": [
+        {
+          "id": "B1",
+          "state": "pass",
+          "note": "标准 Binding 请求返回映射地址。",
+          "evidence": "jobs-relay compare 分别验证 UDP、TCP、TLS/TCP 入口。",
+          "owner": "coturn",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "B2",
+          "state": "pass",
+          "note": "浏览器无需加入私网即可收发。",
+          "evidence": "Chrome 159.0.8154.113 在同页建立两个独立端点。强制中继，UDP 与 TCP 分别验证两端均选中 relay，解码帧增加且双向消息均由 2 增至至少 3 条。未核验浏览器信任自签 TLS。",
+          "owner": "coturn",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "B3",
+          "state": "pass",
+          "note": "完成鉴权、分配、权限创建和两种数据转发。",
+          "evidence": "jobs-relay compare 复核 401 挑战、Allocate、CreatePermission、Send/Data、ChannelBind 及 997 字节双向 ChannelData。",
+          "owner": "coturn",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "B4",
+          "state": "pass",
+          "note": "三种客户端入口分别完成转发。",
+          "evidence": "jobs-relay compare 验证 UDP、TCP、TLS/TCP 到服务端的连接与双向业务收发。对端流量使用 UDP。",
+          "owner": "coturn",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "B5",
+          "state": "unknown",
+          "note": "续租与释放已验证，尚未完整核验过期行为。",
+          "evidence": "jobs-relay compare 核对 Refresh 续租和显式释放。",
+          "owner": "coturn",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "D1",
+          "state": "pass",
+          "note": "在本机独立启动 coturn，接入标准客户端。",
+          "evidence": "独立进程完成 Binding、分配、权限、通道、转发与释放。无需 JobsRelayKits 的中继节点。",
+          "owner": "coturn",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        },
+        {
+          "id": "D2",
+          "state": "pass",
+          "note": "官方文档清楚标明 TURN 接口及标准演进。",
+          "evidence": "项目列明 RFC 8656 和原 RFC 5766 的关系及扩展支持。此项仅核对 TURN 公开协议边界。",
+          "owner": "coturn",
+          "reviewer": "本地回归复核",
+          "level": "官方说明",
+          "source": 0
+        },
+        {
+          "id": "D3",
+          "state": "pass",
+          "note": "同一客户端可双向替换中继。",
+          "evidence": "4、16、32 三档负载下交替验证两种独立中继实现，18 组请求均完成。仅覆盖新会话切换。",
+          "owner": "coturn",
+          "reviewer": "本地回归复核",
+          "level": "隔离实测"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+# JobsRelayKits · Windows 部署
+
+![Jobs出品，必属精品](https://picsum.photos/1500/400)
+
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#%E5%89%8D%E8%A8%80)
+
+</details>
+<!-- jobs-toc:end -->
+
+---
+
+## 🔥 <span id="前言">前言</span>
+
+> 当前总行数：11（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+使用 [【Windows】双击部署（快捷入口）.cmd](../【Windows】双击部署（快捷入口）.cmd) 或直接运行 [Deploy.ps1](./Deploy.ps1)。请保留分发目录层级，快捷入口只转交参数。
+
+```powershell
+pwsh -NoProfile -File "./Deploy.ps1" --check --offline
+```
+
+只读检查系统、锁与工具。通过后加 `--debug` 启动本机服务。`--production` 另需确认线上范围。
+
+[同机多节点](../../README.md#nodes)通过 `--instance=alpha` 指定目标。首次部署设置独立的 `JR_PORT_BASE`。`--status`、`--restart`、`--restore` 沿用原节点名称与模式。
+
+默认交互用空回车继续，fzf 用上下键选择、回车确认。Esc 或 Ctrl+C 取消。详见[系统流程与依赖](../README.md)和[命令表](../../README.md#commands)。
+已检查脚本语法，尚未在本系统实机复验。
+
+<a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

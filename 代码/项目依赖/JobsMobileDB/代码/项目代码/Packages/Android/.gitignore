@@ -1,0 +1,5 @@
+# JobsMobileDB Android 包的构建输出、Gradle、Kotlin 和原生 CMake 缓存可重新生成。
+build/
+.gradle/
+.kotlin/
+.cxx/

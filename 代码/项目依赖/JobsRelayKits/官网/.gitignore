@@ -1,0 +1,4 @@
+# JobsRelayKits 官网的 npm 依赖、静态构建结果和访达元数据不随源码提交。
+node_modules/
+dist/
+.DS_Store

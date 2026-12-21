@@ -1,0 +1,12 @@
+<resources>
+    <color name="surface">#111C1D</color>
+    <color name="panel">#173C36</color>
+    <color name="accent">#86E0C8</color>
+    <color name="primary">#F1F9F8</color>
+    <color name="secondary">#B1C9CA</color>
+    <style name="ExampleTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

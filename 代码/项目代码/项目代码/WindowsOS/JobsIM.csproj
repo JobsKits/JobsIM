@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SelfContained>true</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DebugType>none</DebugType>
+    <DisableFastUpToDateCheck Condition="'$(Configuration)' == 'Debug'">true</DisableFastUpToDateCheck>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>JobsIM.ico</ApplicationIcon>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Dist/**;BuildSupport/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup><Resource Include="JobsIM.ico" /></ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Compile Remove="DebugDeployment.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <ProjectReference Include="BuildSupport/DeploymentBuilder.csproj" ReferenceOutputAssembly="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" Private="false"
+                      OutputItemType="DeploymentBuilder" />
+    <EmbeddedResource Include="$(BaseIntermediateOutputPath)Debug/JobsIM.deployment.json" LogicalName="JobsIM.DebugDeployment" />
+  </ItemGroup>
+  <Target Name="PrepareJobsIMDeployment" BeforeTargets="PrepareResourceNames" DependsOnTargets="ResolveProjectReferences"
+          Condition="'$(Configuration)' == 'Debug' and '$(DesignTimeBuild)' != 'true' and '$(MSBuildProjectName)' == 'JobsIM'">
+    <Exec Command="dotnet &quot;@(DeploymentBuilder)&quot; &quot;$(BaseIntermediateOutputPath)Debug/JobsIM.deployment.json&quot;"
+          WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+</Project>

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-Hans" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>JobsMobileDB</title>
+  <link rel="stylesheet" href="site.css">
+  <script defer src="report-help.js"></script>
+  <script defer src="Dist/main.js"></script>
+  <script defer src="Dist/layers.js"></script>
+</head>
+<body id="top">
+  <header class="wrap">
+    <a class="wordmark" href="#top"><span class="mark" aria-hidden="true"></span>JobsMobileDB</a>
+    <nav>
+      <a href="#start" data-i="quick">快速接入</a>
+      <a href="#databases" data-i="versions">数据库与版本</a>
+      <a href="#test-report" data-i="localTest">本机测试报告</a>
+      <a href="#results" data-i="results">同设备数据库测评</a>
+    </nav>
+    <div class="preferences">
+      <button type="button" id="theme" aria-controls="choices" aria-expanded="false" data-label="theme">◐</button>
+      <button type="button" id="language" aria-controls="choices" aria-expanded="false" data-label="language">文/A</button>
+      <div id="choices" hidden></div>
+    </div>
+  </header>
+  <main>
+    <section class="hero wrap" aria-labelledby="headline">
+      <div class="intro">
+        <p class="eyebrow"><span data-i="product">跨端移动数据库原型</span></p>
+        <h1 id="headline"><span data-i="one">一次提交</span><br><em data-i="three">三份记录</em></h1>
+        <p data-i="summary">离线保存笔记时，把正文、待同步任务和回执写入同一个 SQLite 事务。重开后，用原操作 ID 核对结果。</p>
+        <a class="primary" href="#start"><span data-i="quick">快速接入</span><span aria-hidden="true">↘</span></a>
+      </div>
+      <figure>
+        <button type="button" class="model" data-label="model">
+          <span class="stack" aria-hidden="true"><i></i><i></i><i></i></span>
+          <canvas aria-hidden="true"></canvas>
+        </button>
+        <figcaption>
+          <button type="button" data-layer="0" aria-pressed="true" data-i="note">笔记</button>
+          <button type="button" data-layer="1" aria-pressed="false" data-i="job">待同步任务</button>
+          <button type="button" data-layer="2" aria-pressed="false" data-i="receipt">回执</button>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="wrap line two" id="start">
+      <div>
+        <h2 data-i="quick">快速接入</h2>
+        <p data-i="steps">通过 C ABI 传入 UTF-8 请求。先打开测试库，再提交批次。每次调用都要检查结果并释放返回值，最后关闭库。</p>
+        <div class="sources">
+          <a href="Dist/Example.cpp.txt" class="link">Example.cpp ↗</a>
+          <a href="Dist/Support.hpp.txt" class="link">Support.hpp ↗</a>
+          <a href="Dist/jmdb.h.txt" class="link">jmdb.h ↗</a>
+        </div>
+      </div>
+      <div class="code">
+        <div><span>C++ &nbsp; / &nbsp; ABI 1</span><button type="button" id="copy" aria-live="polite" data-i="copy">复制</button></div>
+        <pre tabindex="0"><code><b>jmdb_result</b> r = <wbr><strong>jmdb_call</strong>(1, json, size);
+<span data-i="comment">// 检查并复制结果</span>
+<strong>jmdb_free</strong>(r);</code></pre>
+        <div class="ops">open → write → close → open → resolve → write → read → close</div>
+      </div>
+    </section>
+
+    <section class="wrap line" id="databases">
+      <h2 data-i="versions">数据库与版本</h2>
+      <p data-i="limits">原型使用明文测试库。请勿写入真实用户数据。</p>
+      <dl class="spec">
+        <div><dt data-i="core">共享核心</dt><dd>JobsMobileDB</dd></div>
+        <div><dt data-i="engine">随包引擎</dt><dd>SQLite 3.53.0 · FULL</dd></div>
+        <div><dt data-i="format">库格式</dt><dd>1 · Example.cpp (user_version = 1)</dd></div>
+      </dl>
+      <table>
+        <thead><tr><th data-i="platform">平台</th><th data-i="bridge">桥接</th><th data-i="state">验证范围</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">MacOS</th><td>C ABI 1 · WAL</td><td data-i="local">本地原型</td></tr>
+          <tr><th scope="row">iOS</th><td>Swift / Objective-C · ABI 1 · WAL</td><td><span data-i="sim">arm64 模拟器通过</span><br>iPhone 13 · <span data-i="phoneRun">真机压测</span></td></tr>
+          <tr><th scope="row">Android</th><td>JNI · ABI 1 · WAL</td><td><span data-i="sim">arm64 模拟器通过</span><br><span data-i="pending">真机待验证</span></td></tr>
+          <tr><th scope="row">HarmonyOS</th><td>N-API · ABI 1 · WAL</td><td><span data-i="compile">arm64 交叉编译通过</span><br><span data-i="pending">真机待验证</span></td></tr>
+          <tr><th scope="row">Web</th><td>WASM · Worker · OPFS · DELETE</td><td data-i="tabs">Chrome 159 跨标签页通过</td></tr>
+        </tbody>
+      </table>
+      <p class="compact" data-i="site">本站只保存主题和语言偏好，读取公开测评文件。无聊天库访问。</p>
+    </section>
+
+    <section class="wrap line" id="test-report" aria-labelledby="local-title">
+      <div class="heading">
+        <h2 id="local-title" data-i="localTest">本机测试报告</h2>
+        <time datetime="2026-12-20">2026-12-20</time>
+      </div>
+      <p data-i="localScope">用模拟消息测本地数据库。耗时越短越好，不含网络传输和界面绘制。</p>
+      <h3 id="device-title">iPhone 13 · iOS 27.4</h3>
+      <p class="compact">SQLite 3.53.0</p>
+      <dl class="report-measures" aria-labelledby="device-title">
+        <div><dt data-i="phoneRate">32 路每秒写入</dt><dd>4,502<button type="button" data-help="phoneRateHelp">?</button></dd></div>
+        <div><dt data-i="phoneP50">32 路保存 P50</dt><dd>5.952 ms<button type="button" data-help="phoneP50Help">?</button></dd></div>
+        <div><dt data-i="phoneP95">32 路保存 P95</dt><dd>11.987 ms<button type="button" data-help="phoneP95Help">?</button></dd></div>
+        <div><dt data-i="phoneP99">32 路保存 P99</dt><dd>15.870 ms<button type="button" data-help="phoneP99Help">?</button></dd></div>
+        <div><dt data-i="phoneAll">5 秒内首次成功</dt><dd>76,816 / 76,816<button type="button" data-help="phoneAllHelp">?</button></dd></div>
+        <div><dt data-i="phoneChecked">重开补交后核对</dt><dd>120,864 / 120,864<button type="button" data-help="phoneCheckedHelp">?</button></dd></div>
+        <div><dt data-i="phoneSmall">普通消息 20 毫秒内成功</dt><dd>43,852 / 44,032<button type="button" data-help="phoneSmallHelp">?</button></dd></div>
+        <div><dt data-i="phoneSmallTimeout">普通消息首次超时</dt><dd>0 / 44,032<button type="button" data-help="phoneSmallTimeoutHelp">?</button></dd></div>
+        <div><dt data-i="phoneSmallLate">普通消息晚到成功</dt><dd>180 / 44,032<button type="button" data-help="phoneSmallLateHelp">?</button></dd></div>
+        <div><dt data-i="phoneOnTime">大消息 20 毫秒内成功</dt><dd>2 / 16<button type="button" data-help="phoneOnTimeHelp">?</button></dd></div>
+        <div><dt data-i="phoneTimeout">大消息首次超时</dt><dd>6 / 16<button type="button" data-help="phoneTimeoutHelp">?</button></dd></div>
+        <div><dt data-i="phoneLate">大消息晚到成功</dt><dd>8 / 16<button type="button" data-help="phoneLateHelp">?</button></dd></div>
+      </dl>
+      <h4 id="diagnostic-title" data-i="probeTitle">大消息专项 · 每条 1 MB</h4>
+      <p class="compact" data-i="probeScope">另测 4 种并发数，每行 64 笔。只统计首次写入，每笔限时 20 毫秒。</p>
+      <table id="phone-diagnostic" aria-labelledby="diagnostic-title">
+        <thead>
+          <tr>
+            <th scope="col"><span data-i="probeTasks">并发数</span><button type="button" data-help="probeTasksHelp">?</button></th>
+            <th scope="col"><span data-i="probeOnTime">按时成功</span><button type="button" data-help="probeOnTimeHelp">?</button></th>
+            <th scope="col"><span data-i="probeLate">晚到成功</span><button type="button" data-help="probeLateHelp">?</button></th>
+            <th scope="col"><span data-i="probeTimeout">超时错误</span><button type="button" data-help="probeTimeoutHelp">?</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">1</th><td data-result="on-time">48</td><td data-result="late">16</td><td data-result="timeout">0</td></tr>
+          <tr><th scope="row">2</th><td data-result="on-time">38</td><td data-result="late">25</td><td data-result="timeout">1</td></tr>
+          <tr><th scope="row">4</th><td data-result="on-time">14</td><td data-result="late">41</td><td data-result="timeout">9</td></tr>
+          <tr><th scope="row">8</th><td data-result="on-time">6</td><td data-result="late">23</td><td data-result="timeout">35</td></tr>
+        </tbody>
+      </table>
+      <h3 id="mac-title">Apple M5 · macOS 27.3</h3>
+      <p class="compact">SQLite 3.53.0</p>
+      <table aria-labelledby="mac-title">
+        <thead>
+          <tr>
+            <th scope="col"><span data-i="scenario">测试场景</span> (ms)<button type="button" data-help="unitHelp">?</button></th>
+            <th scope="col">P50<button type="button" data-help="p50Help">?</button></th>
+            <th scope="col">P95<button type="button" data-help="p95Help">?</button></th>
+            <th scope="col">P99<button type="button" data-help="p99Help">?</button></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row"><span data-i="singleWrite">逐条保存消息</span><button type="button" data-help="singleHelp">?</button></th><td>10.189</td><td>30.348</td><td>49.127</td></tr>
+          <tr><th scope="row"><span data-i="parallel">32 路同时保存</span><button type="button" data-help="parallelHelp">?</button></th><td>14.138</td><td>45.301</td><td>70.520</td></tr>
+          <tr><th scope="row"><span data-i="continuousWrite">持续写入 100 万笔</span><button type="button" data-help="continuousHelp">?</button></th><td>10.175</td><td>27.034</td><td>46.132</td></tr>
+          <tr><th scope="row"><span data-i="commitTime">百万笔中的提交耗时</span><button type="button" data-help="commitHelp">?</button></th><td>7.652</td><td>18.422</td><td>32.552</td></tr>
+          <tr><th scope="row"><span data-i="millionRead">百万条中读最近 50 条</span><button type="button" data-help="millionHelp">?</button></th><td>0.474</td><td>19.737</td><td>29.230</td></tr>
+          <tr><th scope="row"><span data-i="millionSend">百万条中发送消息</span><button type="button" data-help="sendHelp">?</button></th><td>12.856</td><td>31.891</td><td>56.916</td></tr>
+          <tr><th scope="row"><span data-i="scanning">后台搜索时读最近 50 条</span><button type="button" data-help="scanHelp">?</button></th><td>0.314</td><td>0.486</td><td>0.998</td></tr>
+        </tbody>
+      </table>
+      <dl class="report-measures">
+        <div><dt data-i="backupWrite">备份时保存消息</dt><dd>P50 · 9.177 ms<button type="button" data-help="copyHelp">?</button></dd></div>
+        <div><dt data-i="backupTime">完成一次备份</dt><dd>P50 · 235.177 ms<button type="button" data-help="backupHelp">?</button></dd></div>
+        <div><dt data-i="normalWrites">32 路常规写入</dt><dd>3,072 / 3,072<button type="button" data-help="normalHelp">?</button></dd></div>
+        <div><dt data-i="timeouts">短时限下超时</dt><dd>1,248 / 12,288<button type="button" data-help="deadlineHelp">?</button></dd></div>
+        <div><dt data-i="rejections">高峰时暂未接收</dt><dd>96 / 288<button type="button" data-help="capacityHelp">?</button></dd></div>
+        <div><dt data-i="retryOpen">首次建库受阻后重试</dt><dd>10 / 10<button type="button" data-help="retryOpenHelp">?</button></dd></div>
+        <div><dt data-i="browserProbe">浏览器重开核对</dt><dd>192 / 192<button type="button" data-help="browserHelp">?</button></dd></div>
+        <div><dt data-i="largeScan">浏览器大消息扫描</dt><dd>24 / 24<button type="button" data-help="largeScanHelp">?</button></dd></div>
+        <div><dt data-i="overload">浏览器大消息首次超时</dt><dd>0 / 192<button type="button" data-help="overloadHelp">?</button></dd></div>
+      </dl>
+      <a href="https://github.com/JobsKits/JobsIM/blob/main/项目相关报告/测试/回归/20261220-普通消息与提交/README.md#db"><span data-i="samples">查看样本与测试方法</span> ↗</a>
+    </section>
+
+    <div class="report-end">
+      <aside class="jumps" hidden>
+        <a href="#top" data-label="top">↑</a>
+        <a href="#bottom" data-label="bottom">↓</a>
+      </aside>
+    </div>
+
+    <section class="wrap line" id="results">
+      <div class="heading">
+        <h2 data-i="results">同设备数据库测评</h2>
+        <button type="button" class="refresh" data-i="refresh">检查更新</button>
+      </div>
+      <p class="compact" id="notice" role="status" aria-live="polite"></p>
+      <div id="batch"></div>
+      <p class="compact" data-i="scope">首屏与补拉时入队耗时越低越好，持续写入吞吐量越高越好。只比较同一设备和配置下的结果。</p>
+    </section>
+  </main>
+  <footer id="bottom" class="wrap line">
+    <a class="wordmark" href="#top"><span class="mark" aria-hidden="true"></span>JobsMobileDB</a>
+    <a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsMobileDB">GitHub ↗</a>
+    <a href="https://jobskits.github.io/JobsIM/">JobsIM ↗</a>
+    <a href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits ↗</a>
+    <a href="Dist/THREE-LICENSE.txt">Three.js · MIT ↗</a>
+  </footer>
+</body>
+</html>

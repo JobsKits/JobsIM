@@ -1,0 +1,14 @@
+install! 'cocoapods', :integrate_targets => false
+use_frameworks! :linkage => :static
+
+target 'ConsentiOS' do
+  platform :ios, '15.0'
+  pod 'JobsRemoteKits',        :path => '../../../项目代码/Packages/Apple'
+  pod 'JobsRemoteKitsExample', :path => '.'
+end
+
+target 'ConsentMacOS' do
+  platform :osx, '12.0'
+  pod 'JobsRemoteKits',        :path => '../../../项目代码/Packages/Apple'
+  pod 'JobsRemoteKitsExample', :path => '.'
+end

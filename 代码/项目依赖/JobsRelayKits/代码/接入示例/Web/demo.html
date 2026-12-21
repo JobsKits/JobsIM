@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双端连接实测 · JobsRelayKits</title>
+<style>
+:root{color-scheme:light dark;--paper:#f0f5fd;--tile:#fff;--ink:#0f2248;--muted:#485f84;--line:#c7d4e8;--accent:#234aca;--ok:#06705a;--fail:#af3030}
+@media(prefers-color-scheme:dark){:root{--paper:#0b183a;--tile:#11254a;--ink:#f0f6ff;--muted:#bbceef;--line:#42567a;--accent:#8aabff;--ok:#59e4bd;--fail:#ff9696}}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;margin:0}
+main{margin:auto;width:min(94%,1100px);padding:4vh 0}
+nav,.controls,.stats{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+nav{justify-content:space-between;font-size:18px;font-weight:600}a{color:var(--accent)}
+p,small{color:var(--muted)}h1{margin-bottom:0;font-size:clamp(27px,4vw,44px)}
+h1+p{margin-top:5px}
+.controls{align-items:flex-end;margin:28px 0 20px}
+label{flex:1 1 142px;font-size:14px;color:var(--muted)}
+button,select{border-radius:9px;height:45px;border:1px solid var(--line);background:var(--tile);color:var(--ink);padding:0 13px;font:inherit;font-size:15px;cursor:pointer}
+select{display:block;width:100%;margin-top:6px}
+#run{background:#274dbd;color:white;border-color:#274dbd;min-width:125px}
+button:disabled,select:disabled{opacity:.65;cursor:default}
+:focus-visible{outline:3px solid #e77b00}
+.feeds{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+figure{margin:0;min-width:0}canvas,video{display:block;aspect-ratio:16/9;width:100%;border-radius:14px;background:#0c1d43}
+figcaption{margin:10px 0;color:var(--muted)}
+.results{background:var(--tile);border:1px solid var(--line);border-radius:14px;margin-top:20px;padding:18px}
+.stats{gap:16px;margin-top:16px}.stats>div{flex:1 1 125px}
+b{display:block;font-size:18px}#recovery{font-size:14px;color:var(--muted);margin-top:16px}
+#status{display:block;font-weight:bold}
+[data-state=passed]{color:var(--ok)}[data-state=failed]{color:var(--fail)}
+@media(max-width:630px){.feeds{grid-template-columns:1fr;gap:4px}.controls{gap:8px}button{flex:auto}}
+</style>
+</head>
+<body><main>
+<nav><span>JobsRelayKits</span><a href="/">管理入口</a></nav>
+<h1>双端连接实测</h1>
+<p>同一浏览器内的两个 WebRTC 端点。使用合成画面和双向消息，测试不会读取你的屏幕、摄像头或麦克风。</p>
+<div class="controls">
+<label>中继后端<select id="provider"><option value="native">JobsRelayKits</option><option value="coturn">coturn</option></select></label>
+<label>入口协议<select id="transport"><option value="udp">UDP</option><option value="tcp">TCP</option><option value="tls">TLS/TCP</option><option value="all">全部入口</option></select></label>
+<label>连接策略<select id="policy"><option value="relay">仅中继</option><option value="auto">自动选路</option><option value="direct">仅直连</option></select></label>
+<button type="button" id="run">开始实测</button><button type="button" id="restart" disabled>重启 ICE</button><button type="button" id="stop" disabled>结束并撤销</button>
+</div>
+<section class="feeds" aria-label="双端画面">
+<figure><canvas width="640" height="360" aria-label="动态合成时钟"></canvas><figcaption>A 端发送的合成画面</figcaption></figure>
+<figure><video autoplay playsinline muted aria-label="解码收到的视频"></video><figcaption>B 端实际收到的视频</figcaption></figure>
+</section>
+<section class="results">
+<output id="status" data-state="ready">选择连接策略后开始。仅中继模式要求两端实际选中中继候选。</output>
+<div class="stats">
+<div><small>A 端本地候选</small><b id="left">等待</b></div>
+<div><small>B 端本地候选</small><b id="right">等待</b></div>
+<div><small>B 端解码帧</small><b id="frames">0</b></div>
+<div><small>A 到 B 消息</small><b id="ab">0</b></div>
+<div><small>B 到 A 消息</small><b id="ba">0</b></div>
+</div>
+<div id="recovery" role="status">当前会话内重启连接，不重新申请权限。</div>
+<p id="close" role="status"></p>
+</section>
+<p>本机调试专用。断流时尝试在本轮连接内恢复。会话过期、撤销或无法核实授权时停止。TLS 入口需要浏览器信任服务证书。结束后保留最后一次采样，关闭媒体并请求撤销。外部中继可能仍有有效授权。</p>
+</main>
+<script type="module">
+const $=s=>document.querySelector(s)
+const canvas=$('canvas'),ctx=canvas.getContext('2d')
+const fields=['left','right','frames','ab','ba']
+let current
+function draw(n){
+  ctx.fillStyle='#122859'
+  ctx.fillRect(0,0,640,360)
+  ctx.font='bold 25px sans-serif'
+  ctx.fillStyle='#8faaff'
+  ctx.fillText('JobsRelayKits',38,66)
+  ctx.font='bold 74px monospace'
+  ctx.fillStyle='white'
+  ctx.fillText('FRAME '+String(n).padStart(4,'0'),35,205)
+  ctx.fillStyle='#365692'
+  ctx.fillRect(40,274,560,6)
+  ctx.fillStyle='#64f6d9'
+  ctx.beginPath()
+  ctx.arc(40+(n%61)*560/60,277,15,0,Math.PI*2)
+  ctx.fill()
+}
+draw(0)
+function state(name,text){
+  $('#status').dataset.state=name
+  $('#status').textContent=text
+}
+function controls(){
+  const busy=!!current
+  $('#run').disabled=busy
+  $('#stop').disabled=!busy||current.closing
+  $('#restart').disabled=!current?.ready||current.closing||current.attempts>=3
+  $('#policy').disabled=busy
+  $('#transport').disabled=$('#provider').disabled=busy||$('#policy').value==='direct'
+}
+$('#policy').onchange=controls
+
+async function call(path,job,body){
+  const res=await fetch('/v1/'+path,{
+    method:body?'POST':'GET',
+    headers:body?{Authorization:'Bearer '+job.token,'Content-Type':'application/json'}:{'X-Jobs-Debug':'local'},
+    cache:'no-store',credentials:'omit',redirect:'error',keepalive:path==='revoke',
+    signal:path==='ice'?job.issueSignal:AbortSignal.timeout(path==='session'?3500:6000),
+    body:JSON.stringify(body)
+  })
+  if(!res.ok)throw Error(path+' 请求被拒绝（HTTP '+res.status+'）')
+  return res.json()
+}
+
+function live(job){
+  return current===job&&!job.closing
+}
+
+async function end(job,error='',leaving=false){
+  if(!live(job))return
+  job.closing=true
+  controls()
+  clearInterval(job.paint)
+  clearInterval(job.tick)
+  clearTimeout(job.timeout)
+  clearTimeout(job.expiry)
+  clearTimeout(job.poll)
+  if(leaving)job.abort.abort()
+  for(const p of job.peers)p.close()
+  job.stream?.getTracks().forEach(t=>t.stop())
+  $('video').srcObject=null
+  state(error?'failed':'closed',error||'已结束，保留下方最后一次采样。')
+  $('#close').textContent='正在撤销临时授权…'
+  try {
+    // 正常停止要等两次签发均结束，避免较晚完成的签发残留。
+    if(job.pending&&!leaving)await Promise.allSettled(job.pending)
+    if(!job.token){
+      $('#close').textContent='没有取得本地凭据。'
+      return
+    }
+    const result=await call('revoke',job,job.key)
+    if(!Number.isSafeInteger(result.closed)||result.closed<0)throw Error()
+    $('#close').textContent='撤销请求已确认，本次回收 '+result.closed+' 项分配。'+(result.externalMayRemain?'外部节点授权可能仍有效。':'')
+    $('#close').dataset.revoked='true'
+  }catch{
+    $('#close').textContent='本轮通道已关闭，服务端撤销未确认。请检查节点状态。'
+    $('#close').dataset.revoked='false'
+  }finally{
+    job.token=null
+    current=null
+    controls()
+  }
+}
+
+async function authorized(job){
+  if(!live(job))return false
+  try {
+    if(Date.now()>=job.expires||(await call('session',job,job.key)).active!==true){
+      end(job,'本轮授权已撤销或过期，连接已停止。')
+      return false
+    }
+    return live(job)
+  }catch{
+    end(job,'无法核实会话授权，连接已停止。')
+    return false
+  }
+}
+
+function monitor(job){
+  job.poll=setTimeout(async()=>{
+    if(await authorized(job))monitor(job)
+  },1500)
+}
+
+async function evidence(peer){
+  const stats=await peer.getStats()
+  let type='等待',frames=0,via=''
+  for(const s of stats.values()){
+    if(s.type==='transport'&&s.selectedCandidatePairId){
+      const pair=stats.get(s.selectedCandidatePairId)
+      const local=stats.get(pair?.localCandidateId)
+      if(local&&pair.state==='succeeded'){
+        type=local.candidateType
+        via=local.relayProtocol||''
+      }
+    }
+    if(s.type==='inbound-rtp'&&s.kind==='video')frames+=s.framesDecoded||0
+  }
+  return {type,frames,via}
+}
+
+// 仅把同一协商代次的候选交给对端，不让旧候选复活。
+function fragment(sdp){
+  return sdp?.match(/^a=ice-ufrag:([^\r\n]+)/m)?.[1]
+}
+function receive(job,peer,candidate){
+  if(!live(job)||!candidate)return
+  const round=job.round,expected=fragment(peer.remoteDescription?.sdp)
+  if(!round.accepts.has(peer)){
+    round.queue.get(peer).push(candidate)
+    return
+  }
+  if(candidate.usernameFragment&&candidate.usernameFragment!==expected)return
+  if(job.attempts&&!candidate.usernameFragment)return
+  peer.addIceCandidate(candidate).catch(()=>{
+    if(job.round===round)end(job,'无法应用本轮连接候选。')
+  })
+}
+async function negotiate(job,restart){
+  const [a,b]=job.peers
+  const round={
+    queue:new Map([[a,[]],[b,[]]]),accepts:new Set(),sent:0,ab:0,ba:0,lastAck:0,negotiated:false
+  }
+  job.round=round
+  if(restart)a.restartIce()
+  for(const [from,to] of [[a,b],[b,a]]){
+    if(!live(job))return
+    const previous=fragment(from.localDescription?.sdp)
+    const description=from===a?await from.createOffer({iceRestart:restart}):await from.createAnswer()
+    const next=fragment(description.sdp)
+    if(!next||(restart&&next===previous))throw Error('ICE 协商代次没有更新。')
+    await from.setLocalDescription(description)
+    await to.setRemoteDescription(description)
+    round.accepts.add(to)
+    for(const c of round.queue.get(to))receive(job,to,c)
+    round.queue.delete(to)
+  }
+  if(!await authorized(job))return
+  round.frames=(await evidence(b)).frames
+  round.negotiated=true
+}
+
+async function restart(job,reason){
+  if(!job||!live(job)||!job.ready)return
+  if(job.attempts>=3){
+    end(job,'本轮恢复次数已用尽，连接已停止。')
+    return
+  }
+  job.ready=false
+  job.attempts++
+  job.round.negotiated=false
+  job.reason=reason
+  controls()
+  state('recovering','正在核实授权并重启 ICE，等待新一轮画面和回执。')
+  $('#recovery').textContent=reason+'，本会话第 '+job.attempts+' 次重启。'
+  job.timeout=setTimeout(()=>end(job,'重启超时，连接已停止。'),16000)
+  if(!await authorized(job))return
+  try {
+    await negotiate(job,true)
+  }catch{
+    end(job,'ICE 重启未完成，连接已停止。')
+  }
+}
+
+async function check(job){
+  const round=job.round
+  if(job.checking||!live(job)||!round.negotiated)return
+  job.checking=true
+  try{
+    if(job.channel.readyState==='open'&&job.channel.bufferedAmount<16384)
+      job.channel.send(job.attempts+'-'+(++round.sent))
+    const [l,r]=await Promise.all(job.peers.map(evidence))
+    if(!live(job)||job.round!==round||!round.negotiated)return
+    const name=c=>c.type+(c.via?' / '+c.via:'')
+    for(const [k,v] of Object.entries({left:name(l),right:name(r),frames:r.frames,ab:job.ab,ba:job.ba}))$('#'+k).textContent=v
+    const valid=[l,r].every(c=>c.type!=='等待'&&(job.policy==='auto'||(c.type==='relay')===(job.policy==='relay')))
+    const connected=job.peers.every(p=>p.connectionState==='connected'&&['connected','completed'].includes(p.iceConnectionState))
+    const moving=job.channel.readyState==='open'&&round.ba>round.lastAck&&round.ba>=2&&round.sent-round.ba<=2
+    if(valid&&connected&&moving&&r.frames>round.frames){
+      round.lastAck=round.ba
+      job.lastAdvance=performance.now()
+      round.frames=r.frames
+      if(!job.ready){
+        if(!await authorized(job))return
+        clearTimeout(job.timeout)
+        job.ready=true
+        state('passed',job.attempts?'同一会话已恢复，新一轮视频和双向消息均已验证。':'实测通过。两端已选定路径，解码帧和双向消息持续到达。')
+        $('#recovery').dataset.completed=String(job.attempts)
+        $('#recovery').textContent=(job.attempts?job.reason+'。':'')+'本会话重启成功 '+job.attempts+' 次，最多 3 次。'
+        controls()
+      }
+    }else if(job.ready&&performance.now()-job.lastAdvance>4000){
+      restart(job,'画面或双向回执已中断')
+    }
+  }catch{
+    end(job,'无法读取本次连接的统计信息。')
+  }finally{
+    job.checking=false
+  }
+}
+async function begin(){
+  if(current)return
+  const policy=$('#policy').value,transport=$('#transport').value,provider=$('#provider').value
+  const job={
+    key:{tenant:'lab',session:crypto.randomUUID()},policy,peers:[],closing:false,
+    attempts:0,ready:false,ab:0,ba:0,abort:new AbortController()
+  }
+  current=job
+  controls()
+  for(const key of fields)$('#'+key).textContent=['left','right'].includes(key)?'等待':'0'
+  $('#close').textContent=''
+  $('#close').dataset.revoked=''
+  $('#recovery').dataset.completed='0'
+  $('#recovery').textContent='检测到断流时自动尝试恢复，撤销后不重新申请权限。'
+  state('connecting','正在分别签发两端的连接参数…')
+  job.timeout=setTimeout(()=>end(job,'建连超时。请检查中继配置、证书与网络条件。'),30000)
+  try{
+    const {token}=await call('debug',job)
+    if(!live(job))return
+    if(!token)throw Error()
+    job.token=token
+    job.issueSignal=AbortSignal.any([AbortSignal.timeout(8000),job.abort.signal])
+    job.pending=['A','B'].map(subject=>call('ice',job,{...job.key,subject,policy,transport,provider}))
+    const configs=await Promise.all(job.pending)
+    job.pending=null
+    if(!live(job))return
+    if(configs.some(c=>c.policy!==policy||!Number.isSafeInteger(c.expires)||
+        (policy==='relay'&&c.iceTransportPolicy!=='relay')||
+        (policy==='direct'&&c.iceServers.length!==0)))throw Error('服务端返回的参数与本次策略不符。')
+    job.expires=1000*Math.min(...configs.map(c=>c.expires))
+    job.expiry=setTimeout(()=>end(job,'本轮授权已过期，连接已停止。'),Math.max(0,job.expires-Date.now()))
+    if(!await authorized(job))return
+    monitor(job)
+    for(const c of configs)job.peers.push(new RTCPeerConnection(c))
+    const [a,b]=job.peers
+    for(const [peer,other] of [[a,b],[b,a]]){
+      peer.onicecandidate=e=>receive(job,other,e.candidate)
+      peer.oniceconnectionstatechange=()=>{
+        if(['failed','disconnected'].includes(peer.iceConnectionState))restart(job,'ICE 路径中断')
+      }
+    }
+    let n=0
+    job.paint=setInterval(()=>draw(++n),100)
+    job.stream=canvas.captureStream(10)
+    a.addTrack(job.stream.getVideoTracks()[0],job.stream)
+    b.ontrack=e=>{if(live(job))$('video').srcObject=e.streams[0]}
+    job.channel=a.createDataChannel('test')
+    job.channel.onmessage=e=>{
+      const round=job.round
+      if(live(job)&&round.negotiated&&e.data===job.attempts+'-'+(round.ba+1)){
+        round.ba++
+        job.ba++
+      }
+    }
+    b.ondatachannel=({channel:reply})=>{
+      reply.onmessage=e=>{
+        const round=job.round
+        if(live(job)&&round.negotiated&&e.data===job.attempts+'-'+(round.ab+1)&&reply.readyState==='open'){
+          reply.send(e.data)
+          round.ab++
+          job.ab++
+        }
+      }
+    }
+    state('connecting','正在交换候选并核对媒体流和双向回执…')
+    await negotiate(job,false)
+    if(live(job))job.tick=setInterval(()=>check(job),400)
+  }catch(e){
+    if(live(job))end(job,/^(ice |debug |服务端)/.test(e.message)?e.message:'浏览器建连失败。请检查接口、入口配置和 WebRTC 支持。')
+  }
+}
+$('#run').onclick=begin
+$('#restart').onclick=()=>restart(current,'手动验证')
+$('#stop').onclick=()=>{if(current)end(current)}
+addEventListener('pagehide',()=>{if(current)end(current,'',true)})
+</script>
+</body>
+</html>

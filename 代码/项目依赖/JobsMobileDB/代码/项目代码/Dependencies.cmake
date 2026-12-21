@@ -1,0 +1,46 @@
+set(JMDB_DEPS_DIR "" CACHE PATH "Offline source directory, verified against the same hashes")
+if(JMDB_DEPS_DIR)
+    set(deps "${JMDB_DEPS_DIR}")
+else()
+    set(deps "${CMAKE_CURRENT_BINARY_DIR}/_deps")
+    file(MAKE_DIRECTORY "${deps}")
+endif()
+
+function(locked_file filename digest url)
+    set(dest "${deps}/${filename}")
+    if(NOT EXISTS "${dest}" AND NOT JMDB_DEPS_DIR AND url)
+        file(DOWNLOAD "${url}" "${dest}.part" TLS_VERIFY ON TIMEOUT 300
+             EXPECTED_HASH "SHA256=${digest}" SHOW_PROGRESS)
+        file(RENAME "${dest}.part" "${dest}")
+    endif()
+    file(SHA256 "${dest}" actual)
+    if(NOT actual STREQUAL digest)
+        message(FATAL_ERROR "Wrong SHA-256 for ${filename}")
+    endif()
+endfunction()
+
+set(amalgamation sqlite-amalgamation-3530000)
+if(NOT JMDB_DEPS_DIR AND NOT EXISTS "${deps}/${amalgamation}/sqlite3.c")
+    locked_file(sqlite.zip bf3733d7c71b3ab0f6fd8a9ea0052ad87fa037d94333e14ce09878ba3492c3b0
+                "https://www.sqlite.org/2026/${amalgamation}.zip")
+    file(ARCHIVE_EXTRACT INPUT "${deps}/sqlite.zip" DESTINATION "${deps}")
+endif()
+locked_file("${amalgamation}/sqlite3.c" c94657c2a08ed5f3f61a25f0018eb2f64ec42fd053da26d741db9e52e6ffaa77 "")
+locked_file("${amalgamation}/sqlite3.h" 8e43a79982422f4720685f62839718f0e41410c1b71355aa32af3615ccd9e31d "")
+locked_file(json.hpp aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63
+            https://cdn.jsdelivr.net/gh/nlohmann/json@v3.12.0/single_include/nlohmann/json.hpp)
+locked_file(picosha2.h b13c180161ffac8d0adc81e033e493c409457c4d1258ab9781ac80579ba3bdd8
+            https://cdn.jsdelivr.net/gh/okdshin/PicoSHA2@v1.0.1/picosha2.h)
+
+# 给静态链接也隔离符号，宿主仍可使用自己的系统 SQLite。
+set(sqlite "${deps}/${amalgamation}")
+file(READ "${sqlite}/sqlite3.h" header)
+string(REGEX MATCHALL "sqlite3_[a-zA-Z0-9_]+[(]" api "${header}")
+list(APPEND api "sqlite3_temp_directory(" "sqlite3_data_directory(" "sqlite3_version(")
+list(REMOVE_DUPLICATES api)
+set(prefix "")
+foreach(entry IN LISTS api)
+    string(REPLACE "(" "" symbol "${entry}")
+    string(APPEND prefix "#define ${symbol} jmdb_${symbol}\n")
+endforeach()
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Prefix.h" CONTENT "@prefix@" @ONLY)

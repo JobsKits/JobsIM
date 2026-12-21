@@ -1,0 +1,7 @@
+{
+  "name": "jobs_media_grid",
+  "version": "1.0.0",
+  "description": "Editable and read-only ArkUI media grid",
+  "main": "Index.ets",
+  "dependencies": {}
+}

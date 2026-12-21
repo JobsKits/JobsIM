@@ -1,0 +1,27 @@
+// Test the exact numeric adapter locally using Node-API. Device ABI is tested separately.
+const assert = require('node:assert/strict')
+const k = require(require('node:path').resolve(process.argv[2]))
+const id = k.jr_new()
+assert(id > 0)
+try {
+    assert.throws(() => k.jr_start(id + 0.5), RangeError)
+    assert.throws(() => k.jr_grant(id, Infinity, 1), RangeError)
+    assert.throws(() => k.jr_start('1'), TypeError)
+    assert.throws(() => k.jr_free(id, 1), TypeError)
+    assert.equal(k.jr_start(id), 1)
+    assert.equal(k.jr_request(id), 1)
+    assert.equal(k.jr_deny(id), 1)
+    assert.equal(k.jr_request(id), 1)
+    const allowed = k.jr_grant(id, 0, 500)
+    assert(allowed > 0)
+    assert.equal(k.jr_state(id, 1), 3)
+    assert.equal(k.jr_accept(id, allowed, 1, 30), 1)
+    assert.equal(k.jr_accept(id, allowed, 1, 50), 0)
+    assert.equal(k.jr_revoke(id), 1)
+    assert.equal(k.jr_accept(id, allowed, 2, 60), 0)
+    assert.equal(k.jr_pixel(k.jr_map(50, 100), 960), 480)
+    assert.equal(k.jr_stop(id), 1)
+} finally {
+    assert.equal(k.jr_free(id), 1)
+}
+console.log('PASS Node-API 12 exports')

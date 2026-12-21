@@ -1,0 +1,6 @@
+# JobsIM Android 客户端忽略 Gradle 和 Kotlin 缓存、构建产物及本机 SDK 路径。
+.gradle/
+.kotlin/
+**/build/
+Dist/
+local.properties

@@ -1,0 +1,22 @@
+PODS:
+  - JobsMobileDB (0.1.0-dev)
+  - JobsMobileDBExample (0.1.0-dev):
+    - JobsMobileDB
+
+DEPENDENCIES:
+  - "JobsMobileDB (from `../../../项目代码/Packages/CocoaPods`)"
+  - JobsMobileDBExample (from `.`)
+
+EXTERNAL SOURCES:
+  JobsMobileDB:
+    :path: "../../../项目代码/Packages/CocoaPods"
+  JobsMobileDBExample:
+    :path: "."
+
+SPEC CHECKSUMS:
+  JobsMobileDB: ed816d5f781cb3fb418f970b3a80c6688732a4d3
+  JobsMobileDBExample: 8dcf27ca7edc3ff237858565eef302ddecb03866
+
+PODFILE CHECKSUM: 680eb74d02277ee697ae06858262e1adbf67ca72
+
+COCOAPODS: 1.17.0

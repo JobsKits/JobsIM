@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.21)
+project(JobsMobileDBPackage LANGUAGES C CXX)
+if(NOT ANDROID)
+    message(FATAL_ERROR "Select an Android NDK toolchain")
+endif()
+# Both JNI entry points must share exactly one SQLite engine and handle registry.
+# Archive entries use fixed timestamps. A different source bundle must invalidate Ninja objects.
+set(archive "${CMAKE_CURRENT_LIST_DIR}/Source.tar.gz")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${archive}")
+file(SHA256 "${archive}" revision)
+set(source "${CMAKE_CURRENT_BINARY_DIR}/source-${revision}")
+file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${source}")
+add_subdirectory("${source}/Demo" package)
+target_sources(jmdb_demo PRIVATE JNI.cpp)
+set_target_properties(jmdb_demo PROPERTIES OUTPUT_NAME jmdb_jni)

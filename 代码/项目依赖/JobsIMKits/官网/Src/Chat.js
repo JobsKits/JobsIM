@@ -1,0 +1,169 @@
+"use strict";
+const $ = selector => document.querySelector(selector);
+const page = document.documentElement;
+const language = $("#language");
+const theme = $("#theme");
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const input = $("input");
+const messages = $(".messages");
+// Anchor the sample conversation once so switching languages never changes when it happened.
+const openedAt = Date.now();
+const samples = [...messages.querySelectorAll("time")];
+const threads = {
+  direct: { draft: "", sent: [] },
+  group: { draft: "", sent: [] }
+};
+let current = "direct";
+let words;
+let clock;
+let fullTime;
+
+function preferred() {
+  for (const tag of navigator.languages) {
+    const { language, script, region } = new Intl.Locale(tag);
+    if (language === "zh") {
+      const traditional = script ? script === "Hant" : ["TW","HK","MO"].includes(region);
+      return traditional ? "zh-Hant" : "zh-Hans";
+    }
+    if (Object.hasOwn(languages, language)) return language;
+  }
+  return "en";
+}
+function appearance() {
+  page.dataset.theme = theme.value;
+  page.toggleAttribute("data-dark", theme.value === "dark" || (theme.value !== "light" && dark.matches));
+  if (words) theme.title = words.theme + " · " + theme.selectedOptions[0].text;
+}
+function recall(control, entries) {
+  for (const key of entries) control.add(new Option(key, key));
+  try {
+    const saved = localStorage.getItem("JobsIMKits." + control.id);
+    if (entries.includes(saved)) control.value = saved;
+  } catch {}
+  control.onchange = () => {
+    try { localStorage.setItem("JobsIMKits." + control.id, control.value); } catch {}
+    if (control === theme) appearance();
+    else translate();
+  };
+}
+function translate() {
+  const locale = language.value === "system" ? preferred() : language.value;
+  const row = phrases[locale].join("|").split("|");
+  if (row.length !== labels.length || row.some(value => !value)) throw Error("Incomplete language: " + locale);
+  words = Object.fromEntries(labels.map((label, i) => [label, row[i]]));
+  page.lang = locale;
+  clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  fullTime = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" });
+  samples.forEach((node, i) => showTime(node, openedAt - (samples.length - i) * 60000));
+  document.title = "JobsIMKits · " + words.headline;
+  $('meta[name="description"]').content = words.sub;
+  for (const control of [theme, language]) {
+    control.setAttribute("aria-label", words[control.id]);
+    for (const option of control.options) option.text = languages[option.value] || words[option.value];
+    control.title = words[control.id] + " · " + control.selectedOptions[0].text;
+  }
+  for (const el of document.querySelectorAll("[data-word]")) el.textContent = words[el.dataset.word];
+  window.translateReportHelp(words);
+  input.placeholder = words.type;
+  input.setAttribute("aria-label", words.type);
+  $(".send").setAttribute("aria-label", words.send);
+  showChat();
+}
+
+function showTime(node, sentAt) {
+  node.dateTime = new Date(sentAt).toISOString();
+  node.textContent = clock.format(sentAt);
+  node.title = fullTime.format(sentAt);
+}
+function bubble({ text, sentAt }) {
+  const row = document.createElement("div");
+  row.className = "message outgoing sent";
+  const item = document.createElement("p");
+  item.className = "mine";
+  item.dir = "auto";
+  item.textContent = text;
+  const time = document.createElement("time");
+  showTime(time, sentAt);
+  row.append(item, time);
+  messages.append(row);
+}
+function showChat() {
+  const group = current === "group";
+  page.dataset.chat = current;
+  for (const button of document.querySelectorAll("[data-mode]")) {
+    button.setAttribute("aria-pressed", button.dataset.mode === current);
+  }
+  $("#partner").textContent = group ? words.team : "Mia";
+  $(".avatar").textContent = group ? "MT" : "M";
+  const question = $('[data-word="question"]');
+  const reply = $('[data-word="reply"]');
+  question.textContent = group ? words.ask : words.question;
+  reply.textContent = group ? words.agree : words.reply;
+  if (group) {
+    question.dataset.author = "Mia";
+    reply.dataset.author = "Theo";
+  } else {
+    delete question.dataset.author;
+    delete reply.dataset.author;
+  }
+  const file = group ? "ChatRoom.js" : "DirectChat.js";
+  $("#filename").textContent = $("#start code b").textContent = file;
+  $("#start code em").textContent = group ? "resolveGroupChat" : "resolvePrivateChat";
+  $("#copy").textContent = words.copy;
+  for (const item of messages.querySelectorAll(".sent")) item.remove();
+  threads[current].sent.forEach(bubble);
+  messages.scrollTop = threads[current].sent.length ? messages.scrollHeight : 0;
+  input.value = threads[current].draft;
+  $(".send").disabled = !input.value.trim();
+}
+for (const button of document.querySelectorAll("[data-mode]")) {
+  button.onclick = () => {
+    current = button.dataset.mode;
+    showChat();
+  };
+}
+input.oninput = () => {
+  threads[current].draft = input.value;
+  $(".send").disabled = !input.value.trim();
+};
+input.onkeydown = event => {
+  if (event.key === "Enter" && event.isComposing) event.preventDefault();
+};
+$("form").onsubmit = event => {
+  event.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  const message = { text, sentAt: Date.now() };
+  threads[current].sent.push(message);
+  threads[current].draft = input.value = "";
+  $(".send").disabled = true;
+  bubble(message);
+  messages.scrollTop = messages.scrollHeight;
+  input.focus();
+};
+for (const block of document.querySelectorAll(".code")) {
+  const button = block.querySelector("button");
+  const code = block.querySelector("code");
+  let reset;
+  button.onclick = async () => {
+    const text = code.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (text !== code.textContent) return;
+      button.textContent = words.copied;
+      clearTimeout(reset);
+      reset = setTimeout(() => { button.textContent = words.copy; }, 1800);
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+    }
+  };
+}
+recall(theme, ["system", "light", "dark", "glass"]);
+recall(language, ["system", ...Object.keys(languages)]);
+dark.addEventListener("change", appearance);
+window.addEventListener("languagechange", translate);
+appearance();
+translate();

@@ -1,0 +1,60 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Offline outbox"
+    },
+    {
+      "name": "summary",
+      "value": "Send one sample, reopen the database, then confirm twice. Only one message should be sent."
+    },
+    {
+      "name": "pending",
+      "value": "Pending"
+    },
+    {
+      "name": "sent",
+      "value": "Sent"
+    },
+    {
+      "name": "send",
+      "value": "Send one offline"
+    },
+    {
+      "name": "reopen",
+      "value": "Reopen database"
+    },
+    {
+      "name": "ack",
+      "value": "Confirm twice"
+    },
+    {
+      "name": "reset",
+      "value": "Reset example"
+    },
+    {
+      "name": "confirm",
+      "value": "Clear the local example and its pending messages?"
+    },
+    {
+      "name": "cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "verified",
+      "value": "Verified"
+    },
+    {
+      "name": "working",
+      "value": "Checking…"
+    },
+    {
+      "name": "failed",
+      "value": "Could not verify. Reopen to check."
+    },
+    {
+      "name": "note",
+      "value": "The first send creates 1,000 history rows. All data stays on this device."
+    }
+  ]
+}

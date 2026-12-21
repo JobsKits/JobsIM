@@ -1,0 +1,6 @@
+# JobsMobileDB 的 Expo 示例忽略预构建的原生工程与本机 Expo 状态。
+/ios/
+/android/
+/.expo/
+# 本地接入的模块副本由示例准备流程提供。
+/modules/jobs-mobile-db

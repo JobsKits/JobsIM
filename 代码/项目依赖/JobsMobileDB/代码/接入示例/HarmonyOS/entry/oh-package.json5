@@ -1,0 +1,7 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "dependencies": {
+    "jobs_mobile_db": "file:../../../项目代码/Packages/HarmonyOS"
+  }
+}

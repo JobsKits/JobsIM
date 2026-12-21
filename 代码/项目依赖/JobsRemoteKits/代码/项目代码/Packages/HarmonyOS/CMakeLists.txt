@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(JobsRemoteKits LANGUAGES CXX)
+set(CORE "${CMAKE_CURRENT_LIST_DIR}/../../Core")
+add_library(jobs_remote_kits SHARED Bridge.cpp)
+target_compile_features(jobs_remote_kits PRIVATE cxx_std_17)
+target_include_directories(jobs_remote_kits PRIVATE "${CORE}/Include")
+target_link_libraries(jobs_remote_kits PRIVATE "${CORE}/Dist/aarch64-unknown-linux-ohos/libJobsRemoteKits.a" libace_napi.z.so)

@@ -1,0 +1,115 @@
+# <span id="前言">JobsIM 项目官网</span>
+
+![Platform Web](https://img.shields.io/badge/platform-Web-2563eb) ![Type Website](https://img.shields.io/badge/type-Website-475569)
+
+![Jobs出品，必属精品](https://picsum.photos/1500/400)
+
+<!-- jobs-toc:start -->
+<!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
+<details>
+<summary>📚 目录（点击展开 / 收起）</summary>
+
+- [🔥 前言](#jobs-toc-heading-1)
+- [一、构建与访问](#deployment)
+- [二、数据库与版本](#databases)
+
+</details>
+<!-- jobs-toc:end -->
+
+---
+
+## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
+
+> 当前总行数：53（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+## 一、<span id="deployment">构建与访问</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+介绍页说明三个版本的主要能力。每次改动先维护[现行版本需求](../需求/IM需求明细表.md/IM需求明细表.md#edition-profiles)，在同一任务核对官网版本标题与功能范围，并同步受影响的文案。网页随 JobsIM Web 一起打包，由同一 HTTPS 网关在 `/website/` 发布。Web 客户端使用 `/`，管理端使用 `/admin/`。
+
+<span id="github-pages">**GitHub Pages 自动发布**</span>
+
+[静态官网](https://jobskits.github.io/JobsIM/)使用项目路径 `/JobsIM/`。[发布工作流](../.github/workflows/jobsim-pages.yml)在推送 `main` 后自动运行。主站产品线与组件介绍直达 [JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/)和 [JobsMobileDB 官网](https://jobskits.github.io/JobsIM/JobsMobileDB/)，两个子站可独立访问或返回主站。可在 [JobsIM website 运行记录](https://github.com/JobsKits/JobsIM/actions/workflows/jobsim-pages.yml)按提交核对构建和部署两个任务，也可在主分支手动重跑。仓库 Pages 发布源设为 GitHub Actions。其他分支不发布。
+
+[官网构建脚本](./build.mjs)的 `--pages` 模式把图表源、地球和静态依赖打进 `Build/Pages/`。同时收录 [JobsIMKits 的静态页面](../代码/项目依赖/JobsIMKits/README.md#site)和 [JobsMobileDB 的构建产物](../代码/项目依赖/JobsMobileDB/官网/README.md#start)。当前共 29 个文件。若数据库官网公布新测评，仅附带索引指定且通过校验的批次。上传前检查路径、三站互链、产品线与技术徽标，缺件、额外文件或文件链接会中止构建。发布包不含管理端、登录端、部署收据和证书。部署二维码与访客咨询只在自托管站点提供。
+
+本地复核时先准备 [Web 依赖](../代码/项目代码/项目代码/Web/README.md)。在本目录分别运行 `npm ci --ignore-scripts` 和 `npm --prefix ../代码/项目依赖/JobsMobileDB/官网 ci --ignore-scripts`，再执行 `npm run build:pages`。[子路径回归](../测试/前端/项目官网/pages.mjs)拦截浏览器请求并用本地目录响应，验证结果与当前线上版本无关。
+
+<span id="self-hosted-sites">**随部署脚本发布三站**</span>　从部署结果打开 `/website/`，点击产品线或组件标题进入 `/website/JobsIMKits/` 或 `/website/JobsMobileDB/`，也可以直接打开终端列出的子站地址。从主站打开子站或从一个子站页脚前往另一个子站时，浏览器会新开标签页。页内目录仍定位到当前页面的对应板块。所有页面共用本次 HTTPS 网关和证书，无需等待 GitHub Pages 更新。
+
+[Web 构建](../代码/项目代码/项目代码/Web/vite.config.ts)和 [Pages 构建](./build.mjs)共用[组件文件清单](./component-sites.mjs)。Web 从源码构建数据库图示和示例，三站链接指向当前网关。Pages 保留 `/JobsIM/` 下的公开链接。[测试说明](../测试/前端/项目官网/README.md#self-hosted-sites)覆盖两种路径。
+
+[两站测试报告](../项目相关报告/测试/回归/20261220-普通消息与提交/README.md#sites)只列当期数据。普通消息显示中位耗时与时限内外笔数。数据库真机专项按 1、2、4、8 路展示 1 MB 消息，分开统计按时、晚到和超时。两站各带一份 report-help.js，构建时核对内容一致。小蓝圈白问号在桌面悬停时显示说明，触屏轻点展开或收起，支持键盘聚焦。
+
+首页使用 [**Three.js**](https://threejs.org/) 绘制地球、通信连线和纸飞机。鼠标移入地球区域，纸飞机沿发光轨迹绕行一圈，约 2.2 秒后停回原位。停留时不重复，移出再进入可重播。暂停轮播或启用减少动态效果时，悬停不触发飞行。拖动地球可旋转视角，点击可放飞纸飞机。键盘聚焦地球后，可用方向键旋转、按 Home 复位、按回车或空格放飞。动画仅在当前页面播放。启用减少动态效果时，点击改为调整视角。首屏不显示左下角轮播控件和地球下方的操作提示。页头、站点图标及咨询面板使用统一的[蓝色气泡纸飞机](../代码/项目代码/项目代码/Web/Public/Logo.svg)。
+
+首张标题为「让沟通回归最原始的纯粹」。自托管、团队沟通和多端接续三组文案每 6.5 秒循环切换。鼠标按住或触屏横向拖动文案时暂停计时，松手时只要有横向主导的位移，即使只移动 1 个 CSS 像素，也按方向切换一组。点击、垂直滚动和取消手势保留当前内容。松开或取消后重新计时。键盘聚焦文案时，按左右键切换，空格暂停或恢复动效。轮播离屏、页面隐藏、旋转地球或键盘聚焦文案时暂停自动切换。系统启用减少动态效果时，用户手动切换。
+
+WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)，文案仍可切换。上下文恢复后重新显示交互场景。
+
+页头提供章节导航，窄屏收起到菜单。主题和语言靠右排列，部署入口位于 Banner。首次访问默认深色，另有浅色、跟随系统和液态玻璃。液态玻璃跟随系统明暗。语言支持十种语言和跟随浏览器偏好。选择保存在本机浏览器，切换时保留当前页面及已选择的操作系统和架构图。页面内容超过当前浏览器视口时，锚点固定在右上角页头下方。白色描边的圆形按钮内只显示方向箭头，读屏名称跟随语言设置。页首只显示下箭头，页中显示两个方向，页尾只显示上箭头。视口变化或内容收起后会重新判定。
+
+首屏 Banner 在本实例的官网、后端管理和用户端三个 HTTPS 入口及其二维码均可用后，才一起显示三张码与标签。轮播时入口固定在 Banner 右下角，窄屏排列在横排文案下方并靠右。切到其他应用或标签页后保留已经校验的二维码，返回时后台复检。鼠标悬停或键盘聚焦时，当前二维码放大 8% 并显示大图，标签和相邻二维码保持原位。移开鼠标或移走焦点后恢复，按 Esc 可关闭预览。缩略图和预览使用同一张由网关按当前 HTTPS 地址生成的品牌二维码，不含认证参数。地址过期、页面不可用或任一码加载失败时隐藏整组和预览，健康恢复后重新确认。[官网扫码入口要求](../需求/IM需求明细表.md/IM需求明细表.md#website-deployment-qr)
+
+<span id="products">**产品线**</span>。选择页头「产品线」或「多端接续 → 查看产品线」进入 `/website/#products`。移动端包括 iOS、Android 和 HarmonyOS，桌面端提供 MacOS 和 WindowsOS 两个原生试用版，另有浏览器 Web 和命令行 CLI。平台名称分别链接到对应工程的使用说明。下方可继续查看[管理工作台](../代码/项目代码/项目代码/Web/README.md#admin-workbench)、自托管部署、JobsIMKits 和 JobsMobileDB。注册用户查询只在认证后的后台开放。产品线和版本规划分列，查阅无需登录，静态中文可在未启用脚本时阅读。
+
+项目特色包括自托管、日常沟通、多端接续和独立宿主嵌入。版本页逐项列出三个版本的能力。基础版名称右上贴近显示带金色 `HOT` 字样的小火焰。标准版与进阶版名称右上贴近显示蓝色「规划中...」文字，文案跟随官网语言。部署监控、推荐码和限时管理授权列在标准版。此规划保留管理权限未激活时的聊天访问。点击「👉点我了解通信协议与弱网恢复」后，在 `/website/#communication` 查阅协议说明。四项通信协议的图标使用紧凑圆角底框，标题可打开[通信协议词条](https://baike.baidu.com/item/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE)。三色 `FAQ` 在 `/website/#faq`，解释消息恢复、原单去重以及基础版一对一视频通话的 WebRTC 选型。网页标明已验端、私有 CA 信任与按实例配置的 TURN 条件。详细说明见[仓库 FAQ](../需求/FAQ.md/FAQ.md)和[现行需求](../需求/IM需求明细表.md/IM需求明细表.md#single-node-sync-webrtc)。
+
+**版本文案规划**　按[II-07 需求](../需求/IM需求明细表.md/IM需求明细表.md#standard-remote-desktop)，标准版分别说明「屏幕共享」和「远程控制」，注明观看不等于获准操作。进阶版继承两者，另列会议专项与增强加密。此处记录文案要求，两项均未交付。
+
+`/website/#deployment` 的「后端部署流程一览」提供六个后端系统的部署流程。操作系统选择框随当前名称缩放，箭头留在边框内。图表上方右侧的「查看部署 README」打开当前系统的部署流程小节，初始为 MacOS。构建从各系统部署 README 的 `deployment-flow` 区块提取 [**Mermaid**](https://mermaid.js.org/) 源码。脚本流程改变时更新对应 README，并核对[图表翻译](./translations.js)。[各系统部署说明](../部署/README.md#systems)
+
+`/website/#architecture` 默认展示模块拓扑，可切换到消息发送与恢复、转发引用生命周期或 [JobsMobileDB 跨端架构](../README.md#jobs-mobile-db-architecture)。「查看图示」与下拉框靠左，「查看 README 原图」与上一节的「查看部署 README」右对齐，窄屏换行后仍靠右。图源来自根 README 的[模块与核心流程](../README.md#flows)。三处图表接近可视范围或通过锚点打开时按需加载本地渲染器。图表容器在首次加载和绘制期间显示加载状态，失败时可直接重试或打开 README 原图。浅色和深色主题均使用绿色矩形表示步骤、琥珀色菱形表示判断、蓝色圆柱表示存储，连线标签直接显示在画布上。部署流程默认从开头以便于阅读的比例展示，架构图默认展示全图。图表操作说明供辅助技术朗读。鼠标滚轮、中键上下拖动、双指捏合或聚焦后按 `+`、`-` 均可缩放，按 `0` 恢复初始视图。放大后在图内拖动查看细节。三处图表独立保存当前页面上的缩放状态，换图后复位。[共用视图](./diagram-viewport.js)
+
+右下角默认显示 [JobsIMKits 蓝底白色耳麦](../代码/项目依赖/JobsIMKits/README.md#web)。悬停时耳麦图标向左滑，右侧露出当前语言的「联系我们」。移开鼠标收起，键盘聚焦也可展开，触屏可直接点圆形按钮。点击图标或展开文字均打开同一个 JobsIMKits 单聊面板，面板标题前显示 JobsIM Logo。访客可发文字或文件，在同一浏览器查看回复并下载附件。单条消息最多 9 个文件。访客附件从首块上传时计入当前来源，同一来源累计最多 1 GB。点击面板外、将焦点移出面板或按 Esc 可收起，重新打开恢复当前网页的未发送草稿。刷新清空草稿，已发送历史由服务端根据浏览器 Cookie 恢复。后台在「官网咨询」独立收件，由已认证管理员回复并处理附件。双方连续 7 天没有发送消息，系统清理会话、记录和文件。浏览器 Cookie 只对本实例的咨询接口生效。未连接 HTTPS 实例时显示暂不可用。[官网咨询要求](../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits) · [服务接口](../代码/项目代码/后端/Go/接口契约/README.md#website-contact-implementation)
+
+<span id="services">**后端微服务**</span>。从「项目特色 → 自己部署 → 后端微服务」或 `/website/#services` 查看十个角色的名称与职责。正文和[管理工作台](../代码/项目代码/项目代码/Web/README.md#admin-workbench)共用[十语服务目录](./translations.js)。官网不请求监控接口，也不显示端口、内网地址或实例状态。
+
+<span id="jobs-mobile-db"></span>
+
+`/website/#jobs-mobile-db` 用离线笔记介绍 [JobsMobileDB](../代码/项目依赖/JobsMobileDB/README.md)。应用在一次 [**SQLite**](https://sqlite.org/) 事务中保存笔记、待同步任务和操作回执。重启后可按原操作 ID 核对提交结果。当前开发版只用明文样例做隔离测试，JobsIM 不使用 JobsMobileDB 保存聊天记录。[五端接入示例](../代码/项目依赖/JobsMobileDB/代码/接入示例/README.md)可独立运行。
+
+JobsMobileDB 板块直接展示原生桥接和 [**WebAssembly**](https://webassembly.org/) 如何共用数据库核心。桌面端图示在介绍右侧，窄屏下紧接简介。板块与「内部架构」共用[同一张图](../README.md#jobs-mobile-db-architecture)，各自独立缩放。点击「查看大图」或访问 `/website/#jobs-mobile-db-architecture` 可在「内部架构」中打开并分享。切换语言或主题会保留选图，板块内始终显示 JobsMobileDB。
+
+<span id="jobsim-kits"></span>
+
+`/website/#jobsim-kits` 介绍[单聊与聊天室接入](../代码/项目依赖/JobsIMKits/README.md#native)。宿主应用管理权限与导航，可按订单或预约的有效期限制聊天使用时长。独立的 JobsIM 服务处理消息、附件和同步。
+
+以[网页单聊语音](../代码/项目依赖/JobsIMKits/README.md#host-voice)为例，宿主可为一次咨询授权 15 分钟。计时从首次接听开始，挂断后继续，重拨时沿用剩余时间，到期自动挂断。实际时长由宿主授权决定。
+
+使用 Node.js 22.12.0 或更高版本。先按 [Web 环境准备](../代码/项目代码/项目代码/Web/Scripts/准备环境.command/README.md)安装 Mermaid。工程使用缓存软链接时，直接在 Web 目录执行 `npm ci` 会清理其目标目录。在本目录执行以下命令。
+
+```sh
+npm ci
+npm run build
+```
+
+[构建脚本](./build.mjs)将[地球交互](./Src/earth.js)与[地球模型](./Src/globe.js)打包到 `earth.js`。正式站由 [Web 的 Vite 构建](../代码/项目代码/项目代码/Web/vite.config.ts)收录场景包、[官网脚本](./website.js)、[翻译](./translations.js)、样式和静态资源。新增资源时同步核对[网关公开清单](../代码/项目代码/后端/Go/web.go)。改动场景源码后先重新打包，再构建 Web。
+
+离线预览请打开 `Dist/index.html`，移动时保留整个 `Dist/`。该目录包含图标、三维场景、图表数据及依赖许可。修改官网或图表源后需重新生成。离线预览隐藏部署入口码，咨询面板显示服务暂不可用。[浏览器回归](../测试/前端/项目官网/README.md) · [资产与验证范围](../项目相关报告/资产盘点/README.md#website-2)
+
+测试与正式环境均使用 HTTPS。默认浏览器打开前检查实际网址及本机信任。首次调试请从可信终端核对并导入本实例公开 CA，再用终端菜单重新打开。[部署说明](../部署/README.md#local-browser-trust)
+
+## 二、<span id="databases">数据库与版本</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+桌面技术栈用[双色徽标](../项目相关报告/测试/前端/项目官网/桌面技术徽标.png)展示，左侧为平台名与图标，右侧为技术栈和架构。文字可选取，图形直接写入页面。
+
+首页「自己部署」下点击「查看各端数据库与版本」，也可直接访问 `/website/#databases`。Web、移动端和命令行在本地数据库保存消息、待发队列和同步进度。JobsIMKits 由宿主选择本地存储。官网静态展示这些信息，无需登录或连接用户数据库。
+
+首屏轮播和「多端接续」用十种语言介绍[两个独立的原生桌面试用版](../需求/IM需求明细表.md/IM需求明细表.md#native-desktop)。两端均可保存偏好，登录会话仅保存在内存中，尚未接入本地业务数据库。官网单列说明桌面版的存储范围与技术选型。
+
+- [MacOS 14+](../代码/项目代码/项目代码/MacOS/JobsIM.xcodeproj/project.pbxproj) 使用 SwiftUI 和 AppKit。
+- [WindowsOS](../代码/项目代码/项目代码/WindowsOS/JobsIM.csproj) 使用 C#、.NET 11 和 WPF，发布目标为 `win-x64`。
+
+| 平台 | 数据库 | 版本依据 |
+| --- | --- | --- |
+| Web／H5 | 浏览器提供的 [**IndexedDB**](https://developer.mozilla.org/zh-CN/docs/Web/API/IDBFactory/open) | [JobsIM 库结构版本 1](../代码/项目代码/项目代码/Web/Src/StorageDatabase.ts)，与浏览器实现版本分开 |
+| iOS | 系统 [**SQLite**](https://www.sqlite.org/) 3，具体版本随系统变化 | [GRDB.swift 7.11.1](../代码/项目代码/项目代码/iOS/Podfile.lock) 负责访问和[迁移](../代码/项目代码/项目代码/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift) |
+| Android | 内嵌 [SQLite 3.50.1](https://www.sqlite.org/releaselog/3_50_1.html) | [Room 2.8.5、AndroidX sqlite-bundled 2.7.1](../代码/项目代码/项目代码/Android/app/build.gradle.kts)，[库结构版本 9](../代码/项目代码/项目代码/Android/app/src/main/java/com/jobs/im/Store.kt) |
+| HarmonyOS | 系统 [**RDB**](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V3/database-relational-overview-0000001333640877-V3/) 使用 SQLite，具体版本随系统变化 | [本地库入口](../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/Store.ets)，[最低兼容 API 12、目标 API 24](../代码/项目代码/项目代码/HarmonyOS/build-profile.json5) |
+| JobsMobileDB 0.1.0-dev · 隔离验证 | 随包 [**SQLite**](https://www.sqlite.org/) 3.53.0 | [各端独立样例](../代码/项目依赖/JobsMobileDB/项目相关报告/独立示例/README.md)，不作为默认会话库 |
+| 命令行 | 内嵌 SQLite 3.54.1 | [modernc.org/sqlite v1.62.0](../代码/项目代码/项目代码/CLI/go.mod)，[库结构版本 4](../代码/项目代码/项目代码/CLI/cmd/jobsim/store.go) |
+| 服务端 | 新部署使用 [**PostgreSQL**](https://www.postgresql.org/) 19.x，已有 18.x 实例可沿用原版本 | [业务库和恢复日志库分别存放，主版本一致](../部署/公共组件/依赖版本/postgres.sh) |
+
+升级依赖或调整库结构时，同步[官网正文](./index.html#databases)与[翻译](./translations.js)，重新执行[官网回归](../测试/前端/Web/browser.cjs/website-databases.cjs)。Android 更新驱动后核对各架构 `libsqliteJni.so` 的 SQLite 源码标识，命令行更新驱动后核对锁定模块的 `lib/sqlite.go` 中的 `SQLITE_VERSION`。
+
+<a id="🔚" href="#前言">返回前言</a>

@@ -1,0 +1,3 @@
+# JobsIM Windows 工程的 .NET 编译输出和 obj 中间文件可重新生成。
+bin/
+obj/

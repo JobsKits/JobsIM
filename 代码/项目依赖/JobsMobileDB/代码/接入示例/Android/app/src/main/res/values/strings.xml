@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">JobsMobileDB</string>
+    <string name="title">Offline outbox</string>
+    <string name="overview">Send one test message. Reopen the database, then confirm twice. You should see just one sent message.</string>
+    <string name="counts">%1$d pending  ·  %2$d sent</string>
+    <string name="total">%1$d messages  ·  SQLite %2$s</string>
+    <string name="send">Send one offline</string>
+    <string name="reopen">Reopen database</string>
+    <string name="ack">Confirm twice</string>
+    <string name="reset">Reset example</string>
+    <string name="confirm_reset">Clear sample messages and the local outbox?</string>
+    <string name="working">Checking the local database…</string>
+    <string name="failed">Could not verify the result. Try reopening the database.</string>
+    <string name="checked">Verified · %1$s</string>
+    <string name="status">Read local state</string>
+    <string name="footnote">Sample data only. The first send creates 1,000 history rows. Nothing leaves this device.</string>
+</resources>

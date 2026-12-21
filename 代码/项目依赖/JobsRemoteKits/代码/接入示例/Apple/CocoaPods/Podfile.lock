@@ -1,0 +1,22 @@
+PODS:
+  - JobsRemoteKits (0.1.0-dev)
+  - JobsRemoteKitsExample (0.1.0-dev):
+    - JobsRemoteKits
+
+DEPENDENCIES:
+  - "JobsRemoteKits (from `../../../项目代码/Packages/Apple`)"
+  - JobsRemoteKitsExample (from `.`)
+
+EXTERNAL SOURCES:
+  JobsRemoteKits:
+    :path: "../../../项目代码/Packages/Apple"
+  JobsRemoteKitsExample:
+    :path: "."
+
+SPEC CHECKSUMS:
+  JobsRemoteKits: 201468228044db037e7d7f0845c6d4d2f7a4e5ec
+  JobsRemoteKitsExample: 4d7650fd6ddc508543c5273edb3527c8e386a3a5
+
+PODFILE CHECKSUM: 0e252c80af2744fb336fabccb3a8cd4d0d0f575c
+
+COCOAPODS: 1.17.0

@@ -1,0 +1,13 @@
+[package]
+name = "jobs-route-lab"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+anyhow = "1"
+jobs-mesh = {path="../../代码/项目代码/mesh"}
+jobs-relay = {path="../../代码/项目代码/relay"}
+tokio = {version="1",features=["full"]}
+serde_json="1"

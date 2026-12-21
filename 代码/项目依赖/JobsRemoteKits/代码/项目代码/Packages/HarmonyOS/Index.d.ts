@@ -1,0 +1,12 @@
+export const jr_new: () => number
+export const jr_free: (session: number) => number
+export const jr_start: (session: number) => number
+export const jr_request: (session: number) => number
+export const jr_deny: (session: number) => number
+export const jr_grant: (session: number, nowMs: number, ttlMs: number) => number
+export const jr_revoke: (session: number) => number
+export const jr_stop: (session: number) => number
+export const jr_state: (session: number, nowMs: number) => number
+export const jr_accept: (session: number, grant: number, sequence: number, nowMs: number) => number
+export const jr_map: (offset: number, extent: number) => number
+export const jr_pixel: (ratio: number, size: number) => number

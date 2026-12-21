@@ -1,0 +1,5 @@
+# JobsIMKits Android 库忽略构建目录、Gradle 与 Kotlin 缓存及本机 SDK 路径。
+build/
+.gradle/
+.kotlin/
+local.properties

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>节点管理 · JobsRelayKits</title>
+<style>
+:root{--paper:#f3f6f7;--card:white;--ink:#102832;--low:#516873;--line:#d9e2e6;--brand:#076f60;--warn:#9a4207;--wash:#e1f6ee;--focus:#1467cf}
+@media(prefers-color-scheme:dark){:root{--paper:#101b21;--card:#162832;--ink:#eaf1f2;--low:#afbfca;--line:#31505e;--brand:#67e4be;--warn:#ffb972;--wash:#1a443b;--focus:#81b8ff}}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);margin:0;font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main,header>div{width:min(100% - 40px,1030px);margin:auto}
+header,section{background:var(--card);border-bottom:1px solid var(--line)}
+header>div,nav,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header>div{min-height:72px;justify-content:space-between;padding-block:12px}
+header strong{display:flex;align-items:center;gap:12px;letter-spacing:-.5px;font-size:20px}
+svg{color:var(--brand)}
+button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);padding:10px 15px;border-radius:8px}
+button,a{cursor:pointer}button:hover{background:var(--wash)}button:disabled{opacity:.6;cursor:wait}
+.primary{background:var(--ink);color:var(--card)}.primary:hover{background:var(--brand)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+a{color:var(--brand);text-underline-offset:5px}
+main{padding:clamp(32px,6vh,72px) 0}h1{font-size:clamp(30px,5vw,46px);line-height:1.18;letter-spacing:-1.6px;margin:0 0 16px}
+h2{font-size:20px;margin:0 0 16px}p,small,dt,label{color:var(--low)}p{margin:8px 0 20px}
+section{border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,32px);margin-top:24px}
+#login{max-width:480px;margin:6vh auto 0}input{display:block;width:100%;margin:6px 0 20px}
+#notice{color:var(--warn);font-weight:600}#notice:empty{display:none}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:24px;margin:0}
+dt{font-size:.92rem}dd{font:600 clamp(25px,4vw,34px)/1.4 ui-monospace,monospace;letter-spacing:-1px;margin:4px 0 0;overflow-wrap:anywhere}
+#detail dd,#queue dd{font-size:22px}
+#queue{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+#pressure{font-size:.9rem;margin:0 0 12px}
+#pressure[data-level=warn]{color:var(--warn);font-weight:600}
+#capacity{display:block;margin-top:6px}
+#limits{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:.875rem}
+@media(max-width:760px){#detail,#traffic,#queue{grid-template-columns:repeat(2,minmax(0,1fr))}#queue dd,#detail dd{font-size:18px}#traffic dd{font-size:21px}#stamp{font-size:14px}#stamp span{display:block;margin-top:4px}}
+mark{padding:5px 10px;border-radius:6px;background:var(--wash);color:var(--brand)}
+meter{display:block;width:100%;margin-top:18px;height:12px;accent-color:var(--brand)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div>
+<strong><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3.2"><path d="M9 10h13a6 6 0 0 1 0 12H11m0 0 5-5m-5 5 5 5"/><circle cx="6" cy="10" r="3"/><circle cx="29" cy="27" r="3"/></svg> JobsRelayKits</strong>
+<nav><a id="demo" href="/demo" hidden>双端实测</a><a id="site" href="/site/" hidden>产品官网</a><button id="logout" hidden>退出管理</button></nav>
+</div></header>
+<main>
+<div id="notice" role="alert"></div>
+<section id="login">
+<h1>节点管理</h1><p id="hint">使用本机配置中的访问令牌登录。令牌只在本页内存中使用。</p>
+<form id="access"><label>账号<input name="user" autocomplete="username" required placeholder="admin 或 observer"></label>
+<label>访问令牌<input name="password" type="password" autocomplete="off" required></label>
+<button class="primary" type="submit">登录节点</button></form>
+</section>
+<div id="dashboard" hidden>
+<div class="row"><h1>中继节点</h1><mark id="state"></mark></div>
+<p id="stamp"></p>
+<section><h2>实时负载</h2><dl id="traffic"></dl><meter aria-label="分配容量" id="fill" min="0"></meter><small id="capacity"></small></section>
+<section aria-labelledby="queue-title">
+<h2 id="queue-title">转发队列</h2>
+<p id="pressure" role="status"></p>
+<dl id="queue"></dl>
+<p id="limits"></p>
+</section>
+<section><h2>累计事件</h2><dl id="detail"></dl></section>
+<section id="ops"><h2>接入管理</h2>
+<p>排空会暂停新分配，让已建立的连接自然结束。轮换签发密钥只影响本次运行中新发的凭据。</p>
+<div class="row"><button id="switch"></button><button id="rotate">轮换签发密钥</button></div>
+</section>
+</div>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const form=el('access')
+let credential='',timer,epoch=0,paused=false,previous=null
+async function call(op,post=false){
+ const r=await fetch('/v1/'+op,{headers:{Authorization:'Bearer '+credential},method:post?'POST':'GET',signal:AbortSignal.timeout(4500)})
+ if(!r.ok)throw Error(r.status===403||r.status===401?'身份验证失败或权限不足':'本次请求未完成')
+ return r.json()
+}
+function render(target,values){
+ const list=document.createDocumentFragment()
+ for(const [name,value] of Object.entries(values)){
+  const group=document.createElement('div')
+  for(const [tag,text] of [['dt',name],['dd',value]]){
+   const item=document.createElement(tag); item.textContent=text; group.append(item)
+  }
+  list.append(group)
+ }
+ el(target).replaceChildren(list)
+}
+const bytes=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':(n/1048576).toFixed(1)+' MiB'
+function renderQueue(d){
+  const q=d.queue
+  const s=d.stats
+  if(!q||!Number.isFinite(q.frames)||!(q.maxFrames>0)||!Number.isFinite(s.drops))throw Error('缺少队列采样')
+  const same=previous?.instance===d.instance
+  const delta=same?s.drops-previous.drops:0
+  const warning=delta>0||q.frames>=q.maxFrames*.8||q.bytes>=q.maxBytes*.8
+  const status=el('pressure')
+  status.dataset.level=warning?'warn':'ok'
+  status.textContent=delta>0?'本次采样间隔内新增 '+delta+' 次丢弃，请核对累计事件。'
+    :warning?'队列占用已达到 80%，请关注等待时间。'
+    :!same?'已读取当前进程数据，等待下一次采样。':'本次采样间隔内没有新增丢弃。'
+  previous={instance:d.instance,drops:s.drops}
+  render('queue',{
+    '当前排队帧数':q.frames+' / '+q.maxFrames,
+    '当前占用':bytes(q.bytes),
+    '峰值帧数':q.peakFrames,
+    '最长等待':(s.queue_max_wait_us/1000).toFixed(2)+' ms',
+    '累计入队':s.media_queued,
+    '队满丢弃':s.queue_overflow,
+    '超时丢弃':s.queue_expired,
+    '授权或通道失效':s.queue_cancelled
+  })
+  el('limits').textContent='每秒最多处理 '+q.totalPerSec.toLocaleString('zh-CN')+' 次，控制请求占 '+q.controlPerSec.toLocaleString('zh-CN')+' 次。单条连接至多等待 '+q.perFlow+' 帧，超过 '+q.maxWaitMs+' 毫秒丢弃。峰值和累计值从本次进程启动开始统计。'
+}
+function clearSample(){
+  previous=null
+  for(const id of ['traffic','detail','queue','stamp','pressure','limits','capacity'])el(id).replaceChildren()
+  el('fill').value=0
+  el('ops').hidden=true
+  el('state').textContent='未知'
+}
+async function update(){
+ clearTimeout(timer)
+ const run=++epoch
+ try{
+  const d=await call('status')
+  if(run!==epoch)return
+  const role=form.elements.user.value
+  if(role!==d.role)throw Error('账号与访问令牌不匹配')
+  if(!Number.isFinite(d.sampleAt)||Math.abs(Math.floor(Date.now()/1000)-d.sampleAt)>5)throw Error('采样已过期')
+  const s=d.stats
+  const occupied=d.active+d.reserved
+  if(!Number.isSafeInteger(occupied)||occupied<0||occupied>d.capacity||!d.instance)throw Error('无效的容量信息')
+  renderQueue(d)
+  paused=d.draining
+  el('notice').textContent=''
+  el('state').textContent=paused?'正在排空':occupied>=d.capacity?'容量已满':'接收新连接'
+  el('stamp').textContent=[d.production?'服务器线上':'本机调试','v'+d.version,d.tls?'TLS 已配置':'未启用 TLS',].join('　/　')
+  const sampled=document.createElement('span')
+  sampled.textContent='　最近采样 '+new Date(d.sampleAt*1000).toLocaleTimeString()
+  el('stamp').append(sampled)
+  render('traffic',{'活动分配':d.active+' / '+d.capacity,'有效授权':d.grants,'发往对端':bytes(s.to_peer),'来自对端':bytes(s.from_peer)})
+  render('detail',{'地址发现':s.bindings,'创建分配':s.allocated,'续租':s.refreshes,'主动释放':s.released,'过期':s.expired,'撤销':s.revoked,'授予对端权限':s.permission_grants,'通道绑定':s.channel_binds,'鉴权拒绝':s.auth_denied,'受限对端':s.denied_peers,'超出配额':s.quota_denied,'入口限流':s.ingress_limited,'新连接限流':s.admission_limited,'控制限流':s.control_limited,'无效帧':s.invalid,'丢弃':s.drops,'收发异常':s.io_errors})
+  el('fill').max=d.capacity;el('fill').value=occupied
+  el('capacity').textContent='已预留 '+d.reserved+' 个端口，剩余 '+(d.capacity-occupied)+' 个可分配名额。'
+  el('site').hidden=!d.site;el('demo').hidden=d.production
+  el('switch').textContent=paused?'恢复接入':'排空节点'
+  el('ops').hidden=d.role!=='admin';el('login').hidden=true
+  el('dashboard').hidden=el('logout').hidden=false
+  form.elements.password.value=''
+ }catch(e){
+  if(run!==epoch)return
+  el('notice').textContent=el('login').hidden?'节点状态未知，上一份采样已失效。正在重新连接。':e.message
+  if(el('login').hidden)clearSample()
+ }
+ if(run===epoch&&el('login').hidden)timer=setTimeout(update,3000)
+}
+async function command(op,description){
+ if(!confirm(description))return
+ try{await call(op,true);await update()}catch(e){el('notice').textContent=e.message}
+}
+el('switch').onclick=()=>command(paused?'resume':'drain',paused?'恢复本节点接入？':'暂停本节点的新分配？')
+el('rotate').onclick=()=>command('rotate','确认轮换本次运行的签发密钥？')
+form.onsubmit=event=>{event.preventDefault();credential=form.elements.password.value;update()}
+el('logout').onclick=()=>{credential='';epoch++;clearTimeout(timer);location.reload()}
+fetch('/v1/debug',{headers:{'X-Jobs-Debug':'local'}}).then(async r=>{
+ if(r.ok&&!credential){
+ const info=await r.json()
+ form.elements.user.value='admin';form.elements.password.value=info.token
+ el('hint').textContent='本机调试已填入临时管理账号和令牌。点击登录，查看真实转发与授权状态。'
+ el('demo').hidden=false
+ }
+}).catch(()=>{})
+</script>
+</body></html>

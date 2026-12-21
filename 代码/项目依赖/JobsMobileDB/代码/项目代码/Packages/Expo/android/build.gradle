@@ -1,0 +1,11 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.jobs.mobiledb'
+version = '0.1.0-dev'
+
+android {
+  namespace 'com.jobs.mobiledb'
+}

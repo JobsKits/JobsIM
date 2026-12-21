@@ -1,0 +1,60 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "离线待发箱"
+    },
+    {
+      "name": "summary",
+      "value": "发送一条样例消息，重开数据库，再重复确认。已发送应只有一条。"
+    },
+    {
+      "name": "pending",
+      "value": "待发送"
+    },
+    {
+      "name": "sent",
+      "value": "已发送"
+    },
+    {
+      "name": "send",
+      "value": "离线发送一条"
+    },
+    {
+      "name": "reopen",
+      "value": "重开数据库"
+    },
+    {
+      "name": "ack",
+      "value": "重复确认两次"
+    },
+    {
+      "name": "reset",
+      "value": "重置示例"
+    },
+    {
+      "name": "confirm",
+      "value": "清空样例消息与本地待发队列？"
+    },
+    {
+      "name": "cancel",
+      "value": "取消"
+    },
+    {
+      "name": "verified",
+      "value": "核对通过"
+    },
+    {
+      "name": "working",
+      "value": "正在核对…"
+    },
+    {
+      "name": "failed",
+      "value": "未能核对，请重开数据库。"
+    },
+    {
+      "name": "note",
+      "value": "首次发送会生成 1,000 条历史消息。仅使用本地测试数据。"
+    }
+  ]
+}

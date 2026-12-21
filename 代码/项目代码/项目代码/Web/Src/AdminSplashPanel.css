@@ -1,0 +1,69 @@
+.admin-splash p {
+  color: var(--muted);
+  font-size: calc(13px * var(--font-scale));
+}
+
+.admin-splash-previews {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.admin-splash-previews figure {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 220px;
+  margin: 0;
+}
+
+.admin-splash-previews img {
+  display: block;
+  width: 100%;
+  height: clamp(140px, 28vw, 220px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+  object-fit: contain;
+}
+
+.admin-splash-previews figcaption {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: calc(12px * var(--font-scale));
+  overflow-wrap: anywhere;
+}
+
+.admin-splash-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-splash-file {
+  position: relative;
+  cursor: pointer;
+}
+
+.admin-splash-file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.admin-splash-file:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.admin-splash-file:has(input:disabled) {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.admin-splash-confirm {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}

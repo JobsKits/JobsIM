@@ -1,0 +1,9 @@
+# JobsIM 鸿蒙客户端的编译缓存、依赖、分发输出和本机 SDK 配置不入库。
+.hvigor/
+oh_modules/
+**/build/
+Dist/
+local.properties
+# 签名证书与授权文件由本机提供。
+*.p12
+*.p7b

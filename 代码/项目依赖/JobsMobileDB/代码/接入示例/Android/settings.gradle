@@ -1,0 +1,19 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'JobsMobileDBExample'
+include ':app', ':jobsmobiledb'
+project(':jobsmobiledb').projectDir = new File(settingsDir, '../../项目代码/Packages/Android')

@@ -1,0 +1,5 @@
+# JobsRelayKits 私有组网服务忽略 Rust 编译结果。
+/target/
+# 节点数据库及其辅助文件、私钥只保存在部署环境。
+*.sqlite*
+*.key

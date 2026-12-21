@@ -1,0 +1,27 @@
+platform :ios, '15.0'
+use_frameworks! :linkage => :static
+install! 'cocoapods', :integrate_targets => false, :warn_for_unused_master_specs_repo => false
+
+target 'JobsMobileDBExample' do
+  eval(File.read(File.join(__dir__, 'Podfile.deps')), binding, 'Podfile.deps')
+end
+
+# 将真实依赖清单与 Podfile 一起展示，避免它参与编译。
+post_install do |installer|
+  project = installer.pods_project
+  # 独立演示桥仍声明 iOS 13，示例统一按当前工具链支持的 iOS 15 起编译。
+  project.targets.each do |target|
+    next unless target.name == 'JobsMobileDB'
+    target.build_configurations.each do |config|
+      settings = config.build_settings
+      current = settings['IPHONEOS_DEPLOYMENT_TARGET']
+      settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0' if current && Gem::Version.new(current) < Gem::Version.new('15.0')
+    end
+  end
+  group = project.main_group
+  ['Podfile', 'Podfile.deps'].each do |name|
+    path = "../#{name}"
+    ref = group.files.find { |file| file.path == path } || group.new_file(path)
+    ref.explicit_file_type = 'text.script.ruby'
+  end
+end

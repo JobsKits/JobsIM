@@ -1,0 +1,504 @@
+PODS:
+  - Alamofire (5.12.2)
+  - BMPlayer (1.3.2):
+    - BMPlayer/Full (= 1.3.2)
+  - BMPlayer/Core (1.3.2)
+  - BMPlayer/Full (1.3.2):
+    - BMPlayer/Core
+    - NVActivityIndicatorView (~> 4.7.0)
+    - SnapKit (~> 5.0.0)
+  - BRPickerViewSwift (0.0.1):
+    - JobsByUIKit
+    - JobsSwiftDSL
+    - SnapKit
+  - CocoaLumberjack (3.10.0):
+    - CocoaLumberjack/Core (= 3.10.0)
+  - CocoaLumberjack/Core (3.10.0)
+  - ESPullToRefresh (2.9.3)
+  - FSPopoverView (3.1.6)
+  - GKNavigationBarSwift (1.7.3)
+  - GRDB.swift (7.11.1):
+    - GRDB.swift/standard (= 7.11.1)
+  - GRDB.swift/standard (7.11.1)
+  - JobsAvatarHistory (0.0.1):
+    - BMPlayer
+    - JobsByUIKit
+    - JobsPhotoSourceSheet
+    - JobsSwiftDSL
+    - JobsSwiftTimer
+    - SnapKit
+  - JobsAvatarInitials (0.1.0)
+  - JobsAvatarInitials/Stability (0.1.0)
+  - JobsByPhotosUI (0.0.1):
+    - JobsSwiftDSL
+  - JobsByQuartzCore (0.0.1):
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDSL
+  - JobsByUIKit (0.0.1):
+    - ESPullToRefresh
+    - GKNavigationBarSwift
+    - JobsByQuartzCore
+    - JobsGetWindow
+    - JobsImageTools
+    - Jobsl10n
+    - JobsNavBar
+    - JobsScale
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDSL
+    - JobsSwiftTimer
+    - JobsTextTools
+    - JobsViewPush
+    - Kingfisher
+    - lottie-ios
+    - "NSObject+Rx"
+    - RxCocoa
+    - RxRelay
+    - RxSwift
+    - SkeletonView
+    - SnapKit
+    - SVGKit
+  - JobsByWebKit (0.0.1):
+    - JobsByUIKit
+    - JobsSwiftDSL
+  - JobsCountdownButton (0.0.1):
+    - JobsByUIKit
+    - JobsSwiftBaseDefines
+    - JobsSwiftDSL
+    - JobsSwiftTimer
+  - JobsGetWindow (0.1.14)
+  - JobsImageTools (0.1.14):
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDSL
+    - Kingfisher
+    - SDWebImage
+  - JobsIMCore (0.1.0)
+  - JobsIMCore/Stability (0.1.0)
+  - JobsIMStorage (0.1.0):
+    - GRDB.swift
+    - JobsIMCore
+  - JobsIMStorage/Stability (0.1.0):
+    - GRDB.swift
+    - JobsIMCore
+  - JobsIMTransport (0.1.0):
+    - Alamofire
+    - JobsIMCore
+    - JobsNetworking/Core
+  - JobsIMTransport/Stability (0.1.0):
+    - Alamofire
+    - JobsIMCore
+    - JobsNetworking/Core
+  - JobsInheritance (0.0.1):
+    - GKNavigationBarSwift
+    - JobsByUIKit
+    - JobsByWebKit
+    - JobsNavBar
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDebugTools
+    - JobsSwiftDSL
+    - JobsSwiftFoundation
+    - JobsSwiftStandardLibrary
+    - JobsToast
+    - SnapKit
+  - Jobsl10n (0.1.14)
+  - JobsMediaGrid (0.1.0):
+    - JobsPhotoSourceSheet
+    - JobsSwiftDSL
+    - SDWebImage
+  - JobsMediaGrid/Stability (0.1.0):
+    - JobsPhotoSourceSheet
+    - JobsSwiftDSL
+    - SDWebImage
+  - JobsMobileDB (0.1.0-dev)
+  - JobsMobileDB/Stability (0.1.0-dev)
+  - JobsNavBar (0.1.14):
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDSL
+    - SnapKit
+    - SwiftMessages
+  - JobsNetworking (1.0.1):
+    - JobsNetworking/Core (= 1.0.1)
+  - JobsNetworking/Async (1.0.1):
+    - JobsNetworking/Core
+  - JobsNetworking/Core (1.0.1):
+    - Alamofire
+    - JobsSwiftDSL
+  - JobsPhotoSourceSheet (0.0.1)
+  - JobsScale (0.1.14):
+    - JobsGetWindow
+  - JobsSwiftBaseDefines (0.1.6):
+    - JobsSwiftBlock
+    - JobsTextTools
+  - JobsSwiftBlock (0.1.0):
+    - JobsSwiftBlock/Core (= 0.1.0)
+    - Kingfisher
+    - Moya
+    - SnapKit
+  - JobsSwiftBlock/Core (0.1.0):
+    - Kingfisher
+    - Moya
+    - SnapKit
+  - JobsSwiftCountryCodeCtrl (0.0.1):
+    - JobsByUIKit
+    - Jobsl10n
+    - JobsSwiftBaseDefines
+    - JobsSwiftDSL
+    - SnapKit
+  - JobsSwiftDebugTools (0.0.1):
+    - JobsByUIKit
+    - JobsSwiftBaseDefines
+    - JobsToast
+  - JobsSwiftDSL (0.1.0):
+    - BMPlayer
+    - GKNavigationBarSwift
+    - JobsGetWindow
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDSL/Core (= 0.1.0)
+    - JobsTextTools
+    - RxCocoa
+    - RxSwift
+    - SnapKit
+  - JobsSwiftDSL/Core (0.1.0):
+    - BMPlayer
+    - GKNavigationBarSwift
+    - JobsGetWindow
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsTextTools
+    - RxCocoa
+    - RxSwift
+    - SnapKit
+  - JobsSwiftFoundation (0.1.1):
+    - JobsByUIKit
+    - JobsSwiftDSL
+  - JobsSwiftOpen (0.0.1):
+    - GKNavigationBarSwift
+    - JobsByUIKit
+    - JobsInheritance
+    - SnapKit
+  - JobsSwiftSearcher (0.0.1):
+    - JobsByUIKit
+    - Jobsl10n
+    - JobsSwiftBaseDefines
+    - JobsSwiftDSL
+    - SnapKit
+  - JobsSwiftSplash (0.0.1):
+    - JobsByUIKit
+    - JobsCountdownButton
+    - JobsInheritance
+    - JobsSwiftBaseDefines
+    - JobsSwiftDSL
+    - JobsSwiftOpen
+    - SnapKit
+  - JobsSwiftStandardLibrary (0.0.1):
+    - JobsSwiftBaseDefines
+  - JobsSwiftTimer (0.1.0)
+  - JobsSwiftTools/Core (0.1.1):
+    - JobsByPhotosUI
+    - JobsByUIKit
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDSL
+    - JobsToast
+  - JobsTextTools (0.1.14)
+  - JobsToast (0.1.14):
+    - JobsByUIKit
+    - JobsSwiftBaseDefines
+    - JobsSwiftBlock
+    - JobsSwiftDSL
+    - SnapKit
+  - JobsViewPush (0.0.1):
+    - JobsSwiftBaseDefines
+    - JobsSwiftDSL
+  - JobsVoicePlayback (0.0.1):
+    - JobsByUIKit
+    - JobsSwiftDSL
+    - SnapKit
+  - JXSegmentedView (1.4.1)
+  - Kingfisher (8.14.0)
+  - lottie-ios (4.6.1)
+  - Moya (15.0.0):
+    - Moya/Core (= 15.0.0)
+  - Moya/Core (15.0.0):
+    - Alamofire (~> 5.0)
+  - "NSObject+Rx (5.2.2)":
+    - RxSwift (~> 6.2)
+  - NVActivityIndicatorView (4.7.0):
+    - NVActivityIndicatorView/Presenter (= 4.7.0)
+  - NVActivityIndicatorView/Presenter (4.7.0)
+  - PromiseKit (8.2.0):
+    - PromiseKit/CorePromise (= 8.2.0)
+    - PromiseKit/Foundation (= 8.2.0)
+    - PromiseKit/UIKit (= 8.2.0)
+  - PromiseKit/CorePromise (8.2.0)
+  - PromiseKit/Foundation (8.2.0):
+    - PromiseKit/CorePromise
+  - PromiseKit/UIKit (8.2.0):
+    - PromiseKit/CorePromise
+  - ReactiveSwift (7.2.1)
+  - RxCocoa (6.9.0):
+    - RxRelay (= 6.9.0)
+    - RxSwift (= 6.9.0)
+  - RxRelay (6.9.0):
+    - RxSwift (= 6.9.0)
+  - RxSwift (6.9.0)
+  - SDWebImage (5.21.7):
+    - SDWebImage/Core (= 5.21.7)
+  - SDWebImage/Core (5.21.7)
+  - SkeletonView (1.30.4)
+  - SnapKit (5.0.1)
+  - SVGKit (3.0.0):
+    - CocoaLumberjack (~> 3.0)
+  - SwiftMessages (10.0.2):
+    - SwiftMessages/App (= 10.0.2)
+  - SwiftMessages/App (10.0.2)
+
+DEPENDENCIES:
+  - Alamofire
+  - BMPlayer
+  - "BRPickerViewSwift (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/BRPickerViewSwift@Pods`)"
+  - CocoaLumberjack
+  - ESPullToRefresh
+  - FSPopoverView
+  - GKNavigationBarSwift
+  - "GRDB.swift (from `{http: \"https://codeload.github.com/groue/GRDB.swift/tar.gz/refs/tags/v7.11.1\", type: \"tgz\", sha256: \"8a32c2c6c1c60e13799052ab73aea5c5ea888596a1cf2a660fe5b295bb4dda99\"}`)"
+  - "JobsAvatarHistory (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarHistory@Pods`)"
+  - "JobsAvatarInitials (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarInitials@Pods`)"
+  - "JobsAvatarInitials/Stability (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarInitials@Pods`)"
+  - "JobsByPhotosUI (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByPhotosUI@Pods`)"
+  - "JobsByQuartzCore (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByQuartzCore@Pods`)"
+  - "JobsByUIKit (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByUIKit@Pods`)"
+  - "JobsByWebKit (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByWebKit@Pods`)"
+  - "JobsCountdownButton (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsCountdownButton@Pods`)"
+  - "JobsGetWindow (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsGetWindow@Pods`)"
+  - "JobsImageTools (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsImageTools@Pods`)"
+  - JobsIMCore (from `JobsByPods/JobsIMCore`)
+  - JobsIMCore/Stability (from `JobsByPods/JobsIMCore`)
+  - JobsIMStorage (from `JobsByPods/JobsIMStorage`)
+  - JobsIMStorage/Stability (from `JobsByPods/JobsIMStorage`)
+  - JobsIMTransport (from `JobsByPods/JobsIMTransport`)
+  - JobsIMTransport/Stability (from `JobsByPods/JobsIMTransport`)
+  - "JobsInheritance (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsInheritance@Pods`)"
+  - "Jobsl10n (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/Jobsl10n@Pods`)"
+  - "JobsMediaGrid (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsMediaGrid@Pods`)"
+  - "JobsMediaGrid/Stability (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsMediaGrid@Pods`)"
+  - "JobsMobileDB (from `JobsByPods/JobsMobileDB@Pods`)"
+  - "JobsMobileDB/Stability (from `JobsByPods/JobsMobileDB@Pods`)"
+  - "JobsNavBar (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNavBar@Pods`)"
+  - "JobsNetworking (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNetworking@Pods`)"
+  - "JobsNetworking/Async (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNetworking@Pods`)"
+  - "JobsPhotoSourceSheet (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsPhotoSourceSheet@Pods`)"
+  - "JobsScale (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsScale@Pods`)"
+  - "JobsSwiftBaseDefines (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBaseDefines@Pods`)"
+  - "JobsSwiftBlock (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBlock@Pods`)"
+  - "JobsSwiftCountryCodeCtrl (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftCountryCodeCtrl@Pods`)"
+  - "JobsSwiftDebugTools (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDebugTools@Pods`)"
+  - "JobsSwiftDSL (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDSL@Pods`)"
+  - "JobsSwiftFoundation (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftFoundation@Pods`)"
+  - "JobsSwiftOpen (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftOpen@Pods`)"
+  - "JobsSwiftSearcher (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftSearcher@Pods`)"
+  - "JobsSwiftSplash (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftSplash@Pods`)"
+  - "JobsSwiftStandardLibrary (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftStandardLibrary@Pods`)"
+  - "JobsSwiftTimer (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTimer@Pods`)"
+  - "JobsSwiftTools/Core (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTools@Pods`)"
+  - "JobsTextTools (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsTextTools@Pods`)"
+  - "JobsToast (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsToast@Pods`)"
+  - "JobsViewPush (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsViewPush@Pods`)"
+  - "JobsVoicePlayback (from `../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsVoicePlayback@Pods`)"
+  - JXSegmentedView
+  - Kingfisher
+  - lottie-ios
+  - Moya
+  - NVActivityIndicatorView
+  - PromiseKit
+  - ReactiveSwift
+  - RxCocoa
+  - RxRelay
+  - RxSwift
+  - SDWebImage
+  - SkeletonView
+  - SnapKit
+  - SVGKit
+  - SwiftMessages
+
+SPEC REPOS:
+  trunk:
+    - Alamofire
+    - BMPlayer
+    - CocoaLumberjack
+    - ESPullToRefresh
+    - FSPopoverView
+    - GKNavigationBarSwift
+    - JXSegmentedView
+    - Kingfisher
+    - lottie-ios
+    - Moya
+    - "NSObject+Rx"
+    - NVActivityIndicatorView
+    - PromiseKit
+    - ReactiveSwift
+    - RxCocoa
+    - RxRelay
+    - RxSwift
+    - SDWebImage
+    - SkeletonView
+    - SnapKit
+    - SVGKit
+    - SwiftMessages
+
+EXTERNAL SOURCES:
+  BRPickerViewSwift:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/BRPickerViewSwift@Pods"
+  GRDB.swift:
+    :http: https://codeload.github.com/groue/GRDB.swift/tar.gz/refs/tags/v7.11.1
+    :sha256: 8a32c2c6c1c60e13799052ab73aea5c5ea888596a1cf2a660fe5b295bb4dda99
+    :type: tgz
+  JobsAvatarHistory:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarHistory@Pods"
+  JobsAvatarInitials:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarInitials@Pods"
+  JobsByPhotosUI:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByPhotosUI@Pods"
+  JobsByQuartzCore:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByQuartzCore@Pods"
+  JobsByUIKit:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByUIKit@Pods"
+  JobsByWebKit:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByWebKit@Pods"
+  JobsCountdownButton:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsCountdownButton@Pods"
+  JobsGetWindow:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsGetWindow@Pods"
+  JobsImageTools:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsImageTools@Pods"
+  JobsIMCore:
+    :path: JobsByPods/JobsIMCore
+  JobsIMStorage:
+    :path: JobsByPods/JobsIMStorage
+  JobsIMTransport:
+    :path: JobsByPods/JobsIMTransport
+  JobsInheritance:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsInheritance@Pods"
+  Jobsl10n:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/Jobsl10n@Pods"
+  JobsMediaGrid:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsMediaGrid@Pods"
+  JobsMobileDB:
+    :path: "JobsByPods/JobsMobileDB@Pods"
+  JobsNavBar:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNavBar@Pods"
+  JobsNetworking:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNetworking@Pods"
+  JobsPhotoSourceSheet:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsPhotoSourceSheet@Pods"
+  JobsScale:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsScale@Pods"
+  JobsSwiftBaseDefines:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBaseDefines@Pods"
+  JobsSwiftBlock:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBlock@Pods"
+  JobsSwiftCountryCodeCtrl:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftCountryCodeCtrl@Pods"
+  JobsSwiftDebugTools:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDebugTools@Pods"
+  JobsSwiftDSL:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDSL@Pods"
+  JobsSwiftFoundation:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftFoundation@Pods"
+  JobsSwiftOpen:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftOpen@Pods"
+  JobsSwiftSearcher:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftSearcher@Pods"
+  JobsSwiftSplash:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftSplash@Pods"
+  JobsSwiftStandardLibrary:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftStandardLibrary@Pods"
+  JobsSwiftTimer:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTimer@Pods"
+  JobsSwiftTools:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTools@Pods"
+  JobsTextTools:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsTextTools@Pods"
+  JobsToast:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsToast@Pods"
+  JobsViewPush:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsViewPush@Pods"
+  JobsVoicePlayback:
+    :path: "../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsVoicePlayback@Pods"
+
+CHECKOUT OPTIONS:
+  GRDB.swift:
+    :http: https://codeload.github.com/groue/GRDB.swift/tar.gz/refs/tags/v7.11.1
+    :sha256: 8a32c2c6c1c60e13799052ab73aea5c5ea888596a1cf2a660fe5b295bb4dda99
+    :type: tgz
+
+SPEC CHECKSUMS:
+  Alamofire: c5f37d8f438dc1d7fd3ff767f2f80fd01ca381d7
+  BMPlayer: e4b241bd088644d7b89d991a1a65d1b1615d19b3
+  BRPickerViewSwift: 9c8103f2989ab713b54eaa3745d14906268102bc
+  CocoaLumberjack: 12545b2899dcaeec69b82c27b174042259c1ec27
+  ESPullToRefresh: 0d68daa602b343c81753a1b95e09fd0bfcddfd40
+  FSPopoverView: 632d6e3dcd1ba41f941e81a5a0601e51003d01c3
+  GKNavigationBarSwift: a7815e2f2b25a3f19b6f6baa49e47a39aa1b2ebd
+  GRDB.swift: 182a9022de5d725adfa2a46ad4d7cde0efa25ca3
+  JobsAvatarHistory: b20a59b9cebe5015aef6071cacd9b3e9fdfef09f
+  JobsAvatarInitials: 0c7daba3acc2a18c4acb3b1cafdd14b6cae7e2fd
+  JobsByPhotosUI: 59eac168f8cc9ea267461114e4617cecb4233b86
+  JobsByQuartzCore: 41493f659577e1ddff651abbd43bd8e64e240e1c
+  JobsByUIKit: 437e436309baa3e43b7729ef16f5179bd1e38745
+  JobsByWebKit: 78551d0e427142cf3d575e808236bd6985742956
+  JobsCountdownButton: 4ed384b44bb192305fa311b0c08869381b2472d5
+  JobsGetWindow: fd200c6cbccc169499d95f7da8b989c445505fa9
+  JobsImageTools: 644082e165132e36efe6e0001c300eb08be6f371
+  JobsIMCore: 9c21029dae2efa7cf5f479a469abbe92cc321321
+  JobsIMStorage: d2c9184da76109a8a0c46424d9fe6b1b6b1797a8
+  JobsIMTransport: 9792e3ad3a3b0a2a9f692d85e2b2553ee18f0c92
+  JobsInheritance: 8af4fa90b2883de5cbb11544f4458caaafaee461
+  Jobsl10n: d0cb22fba9c020945b44dd7cf98c670f76370938
+  JobsMediaGrid: f90687a52572e20398b0dc0b103fb576cc5fedad
+  JobsMobileDB: 4f54554f415412e78131cd5b906772b554030ef3
+  JobsNavBar: 861b1018460a8fd3138cb28c39ab5ff1888a85fd
+  JobsNetworking: 55b64fa4aabce03f99d08332233d46caee324751
+  JobsPhotoSourceSheet: 46efd74afbeecef8cb0e9f00870fe87fc02ef7e3
+  JobsScale: 567a4bbb9bd49508083335fe459eb45456f88402
+  JobsSwiftBaseDefines: 6bfc48b7367103752ef22918fc21aca78dde307e
+  JobsSwiftBlock: 3b9714b6b31ef101733b95bd1676318e8e314406
+  JobsSwiftCountryCodeCtrl: 800af81c1abb015754e8b1c696662884384692df
+  JobsSwiftDebugTools: 7203364a684746f154eb73b717439ce6e7f7aa71
+  JobsSwiftDSL: 1c16adb57597ef5497c23c673a10ae9a2c767dce
+  JobsSwiftFoundation: 2a12060ff7d66a298a9fa9665301ed79d98748c3
+  JobsSwiftOpen: 35aefb9f4248a61b29bfe31530854123f762fd5a
+  JobsSwiftSearcher: e0bca3a175a00fa1aa3a74fcad11caaa1ae2b255
+  JobsSwiftSplash: bb0e6ed05cfbcbc0ec257e15ea475505b07ccf7c
+  JobsSwiftStandardLibrary: 80715f23333fa252d016a9199f5b1d5a708ae50f
+  JobsSwiftTimer: b3343e98d21355b52717f6a3ccef9a96a725fa12
+  JobsSwiftTools: c67ce41c8440b2ac63a19f69eab5b1be8125e9c3
+  JobsTextTools: aef23b11dfa4b227f56b1fe9265f52d84f419219
+  JobsToast: f37b8872999c3b2bc56b87b983389e6ffdebeae5
+  JobsViewPush: 67bd876b5d8edce0851c470bc23addc8a8311c4b
+  JobsVoicePlayback: ae52351e235feefb4b273c7a6f97e33fd0997eb2
+  JXSegmentedView: cd73555ce2134d1656db2cb383ba9c2f36fb5078
+  Kingfisher: 0bc3e46cbca95dcfb48dedfe8607bdd76ae216d9
+  lottie-ios: 6467ca7035120c5b0e0acee58bb679cf15875686
+  Moya: 138f0573e53411fb3dc17016add0b748dfbd78ee
+  "NSObject+Rx": 61cf1f7306a73dcef8b36649198af0813ec18dfd
+  NVActivityIndicatorView: b19ddab2576f805cbe0fb2306cba3476e09a1dea
+  PromiseKit: 74e6ab5894856b4762fef547055c809bca91d440
+  ReactiveSwift: 4dfa83fbdc2392d1112050411641705412c0c705
+  RxCocoa: ac16414696ae706516be3e1ab00fcce5bdc9be8a
+  RxRelay: 6b0c930e5cef57d5fe2032571e5e65b78e3cbdb1
+  RxSwift: 31649ace6aceeb422e16ff71c60804f9c3281ed9
+  SDWebImage: e9fc87c1aab89a8ab1bbd74eba378c6f53be8abf
+  SkeletonView: 5a050f6411e697abd4cda0a8d767013399dccd69
+  SnapKit: 97b92857e3df3a0c71833cce143274bf6ef8e5eb
+  SVGKit: 1ad7513f8c74d9652f94ed64ddecda1a23864dea
+  SwiftMessages: bfefe945bc05ce7cd328303d53d0d1849e29109d
+
+PODFILE CHECKSUM: 9163087c409b46eaba94e33c37544608b39ab695
+
+COCOAPODS: 1.17.0

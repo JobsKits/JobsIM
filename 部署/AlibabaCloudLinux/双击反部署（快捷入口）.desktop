@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=JobsIM AlibabaCloudLinux 反部署（快捷入口）
+Comment=打开终端并调用同名脚本包内的唯一反部署实现
+TryExec=bash
+Exec=bash -c "case \\"\\${1-}\\" in /*) ;; *) echo \\"Open this shortcut from its local folder, or run the packaged undeployment script in a terminal.\\" >&2; exit 1;; esac; shortcut_dir=\\$(CDPATH= cd -- \\"\\$(dirname -- \\"\\$1\\")\\" && pwd -P) || exit 1; shortcut_target=\\"\\$shortcut_dir/【AlibabaCloudLinux】反部署.sh/【AlibabaCloudLinux】反部署.sh\\"; [ -f \\"\\$shortcut_target\\" ] || { echo \\"Missing 【AlibabaCloudLinux】反部署.sh next to this shortcut.\\" >&2; exit 1; }; exec bash \\"\\$shortcut_target\\"" jobsim-undeploy-shortcut %k
+Terminal=true
+Categories=Development;
