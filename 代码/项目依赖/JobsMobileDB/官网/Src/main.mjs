@@ -104,22 +104,39 @@ for (const event of ['focusin', 'pointerdown']) {
 dark.addEventListener('change', appearance)
 window.addEventListener('languagechange', translate)
 const jumps = $('.jumps')
-// Leave the figures and touch targets unobstructed on narrow screens.
-const visibleReports = new Set()
-const reportObserver = new IntersectionObserver(entries => {
-  for (const {target, isIntersecting} of entries) {
-    if (isIntersecting) visibleReports.add(target)
-    else visibleReports.delete(target)
-  }
-  jumps.classList.toggle('at-report-end', visibleReports.size > 0)
-})
-reportObserver.observe($('#test-report'))
-reportObserver.observe($('#engineering-score'))
-function layout() {
-  jumps.hidden = root.scrollHeight <= root.clientHeight + 1
+const [up, down] = jumps.querySelectorAll('a')
+const scroller = document.scrollingElement
+const header = document.querySelector('header')
+
+function updateJumps() {
+  const end = scroller.scrollHeight - scroller.clientHeight
+  const focused = document.activeElement
+  jumps.hidden = end <= 1
+  up.hidden = scroller.scrollTop <= 1
+  down.hidden = scroller.scrollTop >= end - 1
+  if (jumps.hidden) return
+  if (focused === up && up.hidden) down.focus({ preventScroll: true })
+  if (focused === down && down.hidden) up.focus({ preventScroll: true })
 }
-new ResizeObserver(layout).observe(document.body)
+
+function layout() {
+  document.documentElement.style.setProperty('--bar-height', header.offsetHeight + 'px')
+  updateJumps()
+}
+
+jumps.addEventListener('click', event => {
+  const link = event.target.closest('a')
+  if (!link || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  event.preventDefault()
+  window.scrollTo({ top: link === up ? 0 : scroller.scrollHeight, behavior: 'instant' })
+  updateJumps()
+})
+const resize = new ResizeObserver(layout)
+resize.observe(header)
+resize.observe(document.body)
 window.addEventListener('resize', layout)
+window.addEventListener('scroll', updateJumps, { passive: true })
+layout()
 let copyTimer
 $('#copy').onclick = async () => {
   clearTimeout(copyTimer)

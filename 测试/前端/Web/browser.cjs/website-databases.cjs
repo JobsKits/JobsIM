@@ -36,7 +36,7 @@ async function verify(browser, url) {
   await page.goto(url.href);
   const translations = await page.evaluate(async () => (await import("./translations.js")).translations);
   assert.equal(Object.keys(translations).length, 10);
-  const section = page.locator('section[aria-labelledby="databases"]');
+  const section = page.locator('section#databases');
   const link = page.locator('.characteristics a[href="#databases"]');
   const copyOf = locator => locator.locator("[data-i18n]").evaluateAll(nodes =>
     nodes.map(el => [el.dataset.i18n, el.textContent]));

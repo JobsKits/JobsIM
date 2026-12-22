@@ -20,7 +20,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：49（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：51（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 [验证工程](./JobsIM.Client.Tests.csproj) 直接链接[原生客户端](../../../代码/项目代码/项目代码/WindowsOS/README.md)使用的 [Client.cs](../../../代码/项目代码/项目代码/WindowsOS/Client.cs)、文案和窗口资源。[测试入口](./Program.cs) 支持无服务的离线检查和显式开启的本地 HTTPS 联调。需要 [**.NET 11 SDK**](https://dotnet.microsoft.com/download)，本目录执行。
 
@@ -31,6 +31,10 @@ dotnet run --project JobsIM.Client.Tests.csproj
 ```
 
 默认不连接任何 JobsIM 服务。首次构建可能还原 SDK 依赖。离线断言覆盖 HTTPS 原点限制、十语文案完整与唯一、窗口动态资源映射、地址修改事件接线、发信准入、UTF-8 字节上限、历史分页边界、完整游标与回退拒绝、原单字段。[登录检查](./LoginTests.cs)另验调试分组默认收起、历史入口、连接导入、指纹不符拒绝、实例和代际隔离、勾选与取消密码、改名和用户名重新分配。失败返回非零。
+
+2026-12-22 在 MacOS ARM64 上用 .NET SDK 11.0.101 交叉构建自包含的 `win-x64` Release。核对可执行文件为 x86-64，离线检查 37 项全部通过。测试程序直接引用客户端源码和窗口资源，未在此步骤启动 WPF 窗口。
+
+<span id="vmware">**VMware Fusion · Windows 11 ARM64**</span>　已确认虚拟机桌面和 PowerShell 可见。前台输入发生冲突，随后 PowerShell 显示「未响应」。未取得 JobsIM 窗口交互或 [CLI 系统凭据库诊断](../../CLI/auth_https_test.go)的运行结果。两项均待验。[Windows x64 目标机检查](#windows)单独记录。
 
 ## 二、<span id="live">隔离实例联调</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

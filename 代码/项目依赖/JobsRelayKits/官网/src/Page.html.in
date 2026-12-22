@@ -12,11 +12,11 @@
 </head>
 <body id="top">
 <a class="skip" href="#reports">跳至评测</a>
-<div class="cover">
-  <header class="bound">
+<header class="bound">
     <a class="brand" href="#top"><img src="./icon.svg" width="34" height="34" alt="">JobsRelayKits</a>
     <nav aria-label="页面导航"><a href="#demo">连接演示</a><a href="#reports">三方评测</a><a href="#engineering-score">工程评分</a><a href="#architecture">接入架构</a><a href="#versions">数据库与版本</a></nav>
-  </header>
+</header>
+<div class="cover">
   <div id="demo" class="bound hero">
     <div class="intro">
       <div class="scenario" role="group" aria-label="连接场景">
@@ -67,10 +67,10 @@
   <section class="bound panel" id="engineering-score" aria-labelledby="engineering-title">
     <div class="section-heading">
       <h2 id="engineering-title">工程评分</h2>
-      <strong class="total">78 / 100</strong>
+      <strong class="total">79 / 100</strong>
     </div>
-    <p><time datetime="2026-12-20">2026-12-20</time> · JobsRelayKits 0.1.0 开发版 · MacOS arm64 单机回环</p>
-    <p>本次只评估 JobsRelayKits 的生产成熟度。六项得分相加，距 95 分目标还差 17 分。<a href="#reports">三方功能评测</a>单独计分。</p>
+    <p><time datetime="2026-12-22">2026-12-22</time> · JobsRelayKits 0.1.0 开发版 · MacOS、iPhone 真机与 VMware 核验</p>
+    <p>六项得分相加，估算 JobsRelayKits 的生产成熟度，距 95 分目标还差 16 分。<a href="#reports">三方功能评测</a>单独计分。</p>
     <dl>
       <dt>核心功能 <strong>22 / 25</strong></dt>
       <dd>已验证租户临时授权、跨节点计量及设备续租。<mark class="score-gap">仍缺系统虚拟网卡、完整路由接管和跨机授权分发。</mark></dd>
@@ -78,14 +78,15 @@
       <dd>同一会话连续切换三次，短时抖动后保留原连接。<mark class="score-gap">跨运营商 NAT、真机换网、跨区域接管和调度进程冗余仍待验证。</mark></dd>
       <dt>安全与权限 <strong>13 / 15</strong></dt>
       <dd>越权请求和离线过期的旧许可均被拒绝。重启后仍保留未结额度。<mark class="score-gap">尚无独立审查，网络分区时无法保证立即撤权。</mark></dd>
-      <dt>跨平台 <strong>7 / 15</strong></dt>
-      <dd>已提供目标主机验收程序。仅 Apple 芯片 Mac 完成原生实测，Intel 版通过转译运行，<mark class="score-gap">其他系统和移动设备缺少原生验证。</mark></dd>
+      <dt>跨平台 <strong>8 / 15</strong></dt>
+      <dd>MacOS 通过 11 项验收，iPhone 13 真机通过两轮中继和组网回环测试。<mark class="score-gap">Windows ARM64 已构建，客户机运行结果待核。Intel Mac、Linux 和 Android 仍待原生验证。</mark></dd>
       <dt>性能与稳定性 <strong>13 / 15</strong></dt>
       <dd>两批突发各完成 288,000 次往返，另测过载隔离、21 分钟持续刷新和 90 秒会话轮换。<mark class="score-gap">仍缺多日运行、异地弱网和容量极限测试。</mark></dd>
       <dt>独立部署与维护 <strong>8 / 10</strong></dt>
       <dd>已验证本机部署回退和构建产物。<mark class="score-gap">仍需在实际托管机上部署，演练可信证书轮换与长期告警。</mark></dd>
     </dl>
     <div class="refs">
+      <a href="#platform-evidence">跨平台实测</a>
       <a href="#pool-evidence">双节点接管实测</a>
       <a href="#load-evidence">负载与权限实测</a>
       <a href="#mesh-evidence">设备私网互通</a>
@@ -97,7 +98,15 @@
     <details class="method">
       <summary>连接中断后，<span>浏览器会怎样处理？</span></summary>
       <p>本机调试示例在原会话内重启 ICE。恢复前后检查授权，重新收到画面和双向消息才确认成功。授权撤销、过期、无法确认或恢复超时时，示例停止连接。</p>
-      <p>已在本机独立测试端口模拟短时和持续断流，实际传输结果见三方评测的 A3。公网切换、移动真机和双机接入仍需单独验证。</p>
+      <p>已在本机独立测试端口模拟短时和持续断流，实际传输结果见三方评测的 A3。手机浏览器的媒体恢复、双机视频和公网切换仍需单独验证。</p>
+    </details>
+    <details class="method" id="platform-evidence">
+      <summary>iPhone 和 Windows 各验证了哪些功能？</summary>
+      <p><strong>iPhone 13 · iOS 27.4</strong>　真机连续通过两轮。每轮 TURN 的 UDP 和 TCP 各有 4 对连接，每对完成 120 次往返。两秒续租测试中，4 份分配全部释放，丢弃和 I/O 错误均为 0。</p>
+      <p>每轮私网测试完成 9 次回显，其中 6 次直连、3 次经本机转发，重放被拒，撤权生效。两端均在手机内运行，测试程序模拟路径变化，未切换 Wi-Fi 和蜂窝网络。</p>
+      <p><strong>VMware · Windows 11 ARM64</strong>　已核对客户机，完成两个 ARM64 程序的交叉编译和文件校验。尚未取得客户机内的验收结果。</p>
+      <p><strong>MacOS 27.3 · Apple 芯片</strong>　11 项回环验收全部通过，覆盖双向转发、续租、40 个会话接管和租户隔离。Intel 版仅在转译环境中运行。</p>
+      <p>本轮跨平台估分从 7 分调至 8 分。iPhone 原生中继和组网验证增加 1 分，其他五项沿用 12 月 20 日的评估。仅连接设备或完成编译不加分。</p>
     </details>
     <details class="method" id="pool-evidence">
       <summary>中继节点停机，<span>视频还能继续吗？</span></summary>

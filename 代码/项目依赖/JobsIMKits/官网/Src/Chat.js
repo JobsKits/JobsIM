@@ -219,6 +219,13 @@ function setupNavigation() {
     if (focused === up && up.hidden) down.focus({ preventScroll: true });
     if (focused === down && down.hidden) up.focus({ preventScroll: true });
   }
+  jumps.addEventListener("click", event => {
+    const link = event.target.closest("a");
+    if (!link || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    window.scrollTo({ top: link === up ? 0 : scroll.scrollHeight, behavior: "instant" });
+    directions();
+  });
   function layout() {
     page.style.setProperty("--bar-height", header.offsetHeight + "px");
     directions();

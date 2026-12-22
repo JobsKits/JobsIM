@@ -205,7 +205,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visib
   padding-block: clamp(37px, 5vw, 65px);
 }
 .characteristics article { padding-inline: clamp(12px, 3vw, 42px); }
-.characteristics article:first-child { padding-inline-start: 0; }
+.characteristics article:first-of-type { padding-inline-start: 0; }
 .characteristics article + article { border-inline-start: 1px solid var(--line); }
 .characteristics h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; color: var(--accent); font-size: 1.1rem; }
 .feature-icon, .protocol-icon {
@@ -218,7 +218,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visib
   font-size: 1rem;
 }
 .feature-icon { flex: none; }
-[aria-labelledby="communication"] .protocol-icon {
+#communication .protocol-icon {
   inline-size: 25px;
   block-size: 25px;
   border-radius: 7px;
@@ -301,8 +301,7 @@ a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visib
 
 .protocols, .faq { padding-block: clamp(48px, 6vw, 86px); }
 .faq, .databases { background: var(--edition-bg); }
-#communication, #databases, #jobs-mobile-db, #jobsim-kits, #deployment, #architecture, #faq { scroll-margin-block-start: calc(var(--header-height) + 20px); }
-[aria-labelledby="jobsim-kits"] { border-block-start: 1px solid var(--line); }
+#jobsim-kits { border-block-start: 1px solid var(--line); }
 .protocol-list { margin: 0; }
 .protocol, .faq-list details { border-block-start: 1px solid var(--line); }
 .protocol:last-child, .faq-list details:last-child { border-block-end: 1px solid var(--line); }
@@ -559,8 +558,8 @@ a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visib
 @media (min-width: 561px) and (max-width: 960px) {
   .characteristics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .characteristics article { padding-block: 16px; }
-  .characteristics article:nth-child(odd) { border-inline-start: 0; padding-inline-start: 0; }
-  .characteristics article:nth-child(n + 3) { border-block-start: 1px solid var(--line); }
+  .characteristics article:nth-of-type(odd) { border-inline-start: 0; padding-inline-start: 0; }
+  .characteristics article:nth-of-type(n + 3) { border-block-start: 1px solid var(--line); }
 }
 
 @media (max-width: 60rem) {

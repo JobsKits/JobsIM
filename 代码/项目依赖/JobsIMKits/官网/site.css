@@ -39,7 +39,7 @@ header {
 .menu-toggle { display:none }
 .page-jump {
   position:fixed; inset-inline-end:max(10px,env(safe-area-inset-right));
-  top:calc(var(--bar-height,84px) + 12px); display:grid; gap:8px;
+  bottom:max(16px,env(safe-area-inset-bottom)); display:grid; gap:8px;
 }
 .page-jump a {
   display:grid; place-items:center; width:44px; height:44px;
@@ -245,7 +245,7 @@ mark.score-gap {
 @media(max-width:1120px) {
   .site-bar {
     display:grid; grid-template-columns:minmax(0,1fr) auto;
-    grid-template-areas:"brand prefs" "menu jumps";
+    grid-template-areas:"brand prefs" "menu menu";
     width:min(94%,960px); padding:8px 0 4px; gap:2px 8px;
   }
   .logo { grid-area:brand }
@@ -254,8 +254,8 @@ mark.score-gap {
     grid-area:menu; justify-self:start; display:flex; align-items:center; gap:8px;
     font-weight:600; color:var(--blue); min-height:44px; font-size:15px;
   }
-  .page-jump { grid-area:jumps; position:static; display:flex; justify-content:end }
-  .page-jump a { box-shadow:none; background:var(--fill); border:0 }
+  .page-jump { inset-inline-end:max(5px,env(safe-area-inset-right)) }
+  .page-jump a { width:36px; height:36px }
   #sections {
     display:none; position:absolute; inset:100% 0 auto; padding:8px 5% 14px;
     max-height:calc(100dvh - var(--bar-height,110px)); overflow-y:auto;
@@ -266,6 +266,22 @@ mark.score-gap {
   #sections a[aria-current] { background:var(--fill) }
   #sections a[aria-current]::after { display:none }
   #sections a[href^="https:"] { display:inline-flex; font-size:14px }
+}
+/* 两栏并排时各自吸顶，切换单列后让标题跟随整组。 */
+@media screen {
+  main h2 {
+    position:sticky; top:var(--bar-height,81px); z-index:4;
+    background:var(--paper); padding-block:6px;
+  }
+  #host-voice > div:first-child, .score-summary { align-self:stretch }
+}
+@media screen and (max-width:860px) {
+  #host-voice, #engineering-score { display:block }
+  #host-voice > div:first-child, .score-summary { display:contents }
+  #host-voice .code, .score-rows { margin-top:28px }
+}
+@media (max-width:700px) {
+  #test-report, #engineering-score { padding-inline-end:30px }
 }
 @media print {
   header { position:static }

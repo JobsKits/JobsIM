@@ -40,7 +40,7 @@ JobsIMKits 提供一对一单聊和群聊聊天室，可嵌入宿主应用。
 - **鸿蒙验证**　[ArkTS 组件](./代码/项目代码/HarmonyOS/ArkTS/README.md)已编译。[仓颉版](./代码/项目代码/HarmonyOS/Cangjie/README.md)仅完成会话核心交叉编译，完整界面待构建。两者均待真机验证。
 - **跨端框架**　[Flutter](#flutter) 和 [React Native](./代码/项目代码/RN/README.md) 均有[接入示例](./代码/接入示例/README.md)，后者仅支持文本会话。
 
-<span id="site">组件演示</span>　打开 [JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/)或[离线首页](./官网/index.html)。顶部导航直达快速接入、[选择开发平台](./官网/index.html#platforms)、Web 单聊语音接入、回归测试报告和[工程评分](./官网/index.html#engineering-score)。窄屏展开「页面导航」可查看全部分组，右侧箭头直达页首或页尾。拖动三维气泡或按左右方向键旋转，按 Home 复位。切换群聊会显示第三个参与者。在 `官网/Src` 执行 `npm ci` 和 `npm run build` 可从[场景源码](./官网/Src/Scene.js)重建离线脚本。查看[回归测试](./官网/index.html#test-report)，可切换单聊和聊天室、试发消息并复制接入代码。文字、图片和试发消息旁显示本地时间，切换会话或语言时保留原发送时间。演示无需登录，也不连接聊天服务，刷新页面会清空试发内容。[Web 单聊语音接入示例](./官网/index.html#host-voice)可在同一页查看。报告只列当期数据，蓝色小问号说明每项如何计数、测了什么。电脑悬停查看，移开即收起。手机轻点查看，再点或点空白处收起。
+<span id="site">组件演示</span>　打开 [JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/)或[离线首页](./官网/index.html)。顶部导航直达快速接入、[选择开发平台](./官网/index.html#platforms)、Web 单聊语音接入、回归测试报告和[工程评分](./官网/index.html#engineering-score)。窄屏展开「页面导航」可查看全部分组，滚动时顶栏常驻，当前组名停在顶栏下方，读完本组后移出。右下角只显示可用的方向，点击即到页首或页尾。拖动三维气泡或按左右方向键旋转，按 Home 复位。切换群聊会显示第三个参与者。在 `官网/Src` 执行 `npm ci` 和 `npm run build` 可从[场景源码](./官网/Src/Scene.js)重建离线脚本。查看[回归测试](./官网/index.html#test-report)，可切换单聊和聊天室、试发消息并复制接入代码。文字、图片和试发消息旁显示本地时间，切换会话或语言时保留原发送时间。演示无需登录，也不连接聊天服务，刷新页面会清空试发内容。[Web 单聊语音接入示例](./官网/index.html#host-voice)可在同一页查看。报告只列当期数据，蓝色小问号说明每项如何计数、测了什么。电脑悬停查看，移开即收起。手机轻点查看，再点或点空白处收起。
 
 **组件交付**　在 JobsIMKits 独立项目中，CI 验收 `JobsIMKits-SDK.tar.gz`，Release 按版本标签创建草稿。构建说明见独立项目的 `.github/Distribution/README.md`。JobsIM 内嵌副本由宿主另行验收。本地编译、调试与离线接入文件放入 `发布包/`，由 Git 忽略。
 

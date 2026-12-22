@@ -38,8 +38,15 @@ button:disabled { cursor: wait }
 .line { border-top: 1px solid var(--line) }
 header, footer, .wordmark, nav, .preferences, .heading, .jumps a, figcaption, .primary { display: flex; align-items: center }
 header, footer, .heading { justify-content: space-between; gap: 16px; flex-wrap: wrap }
-header { min-height: 96px; padding-block: 20px }
-header::after { content: ""; position: absolute; height: 1px; background: var(--line); inset-inline: 0; top: 95px; z-index: -1 }
+html { scroll-padding-top: var(--bar-height, 96px) }
+header {
+  position: sticky; top: 0; z-index: 8; min-height: 96px; padding-block: 20px;
+  background: var(--paper); border-bottom: 1px solid var(--line)
+}
+header::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  box-shadow: 0 0 0 100vw var(--paper); clip-path: inset(0 -100vw)
+}
 .wordmark { font-weight: 760; letter-spacing: -.045em; font-size: 1.25rem; gap: 12px }
 .mark { width: 26px; height: 26px; background: var(--accent); clip-path: polygon(50% 0,100% 22%,50% 44%,0 22%,50% 0,0 38%,50% 60%,100% 38%,100% 52%,50% 74%,0 52%,0 67%,50% 89%,100% 67%,100% 80%,50% 100%,0 80%,0 22%) }
 nav { font-size: .925rem; font-weight: 550; gap: clamp(18px, 3vw, 40px); color: var(--muted) }
@@ -126,9 +133,9 @@ thead { background: var(--soft) }
 #notice:empty { margin: 0 }
 #notice[data-ok] { color: var(--muted) }
 #notice[data-empty] { max-width: none; padding-block: 38px; text-align: center; border-block: 1px dashed var(--line); font-weight: 600; font-size: 1.05rem }
-.jumps { position: fixed; right: max(env(safe-area-inset-right), 10px); bottom: max(env(safe-area-inset-bottom), 24px); border-radius: 12px; background: var(--panel); border: 1px solid var(--line) }
+.jumps { position: fixed; z-index: 6; right: max(env(safe-area-inset-right), 10px); bottom: max(env(safe-area-inset-bottom), 24px); border-radius: 12px; background: var(--panel); border: 1px solid var(--line) }
 .jumps a { width: 44px; height: 46px; justify-content: center; font-size: 1.32rem; font-weight: 650 }
-.jumps a + a { border-top: 1px solid var(--line) }
+.jumps a:not([hidden]) + a { border-top: 1px solid var(--line) }
 footer { padding-block: 40px; font-size: .9rem; color: var(--muted) }
 @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
   [data-theme=glass] :is(#choices,.jumps,.code) { background: color-mix(in srgb,var(--panel),transparent 22%); backdrop-filter: blur(22px) saturate(140%) }
@@ -138,8 +145,8 @@ footer { padding-block: 40px; font-size: .9rem; color: var(--muted) }
   .wrap { width: calc(100% - 120px) }
   .hero { min-height: initial }
   nav { order: 2; width: 100%; gap: 8px 22px; flex-wrap: wrap; justify-content: center }
-  header { gap: 8px; padding-bottom: 0 }
-  header::after { display: none }
+  header { gap: 4px; padding-block: 8px 4px }
+  nav a { padding-block: 6px }
   .two { grid-template-columns: minmax(0, 1fr); gap: 30px }
 }
 @media (max-width: 760px) {
@@ -149,11 +156,12 @@ footer { padding-block: 40px; font-size: .9rem; color: var(--muted) }
   section.line { padding-block: 36px }
   .wordmark { font-size: 1.07rem; gap: 9px }
   nav { justify-content: flex-start; font-size: .88rem; gap: 0 15px }
-  .jumps { bottom: max(env(safe-area-inset-bottom), 8px); right: 6px; display: flex; box-shadow: 0 3px 10px #001b1720 }
-  .report-end { position: relative }
-  .jumps.at-report-end { position: absolute; bottom: -24px; right: max(env(safe-area-inset-right), 22px) }
-  .jumps a + a { border-top: none; border-left: 1px solid var(--line) }
-  body { padding-bottom: 64px; scroll-padding-bottom: 64px }
+  .jumps { bottom: max(env(safe-area-inset-bottom), 12px); right: max(env(safe-area-inset-right), 4px); box-shadow: 0 3px 10px #001b1720 }
+  .jumps a { width: 36px; height: 38px }
+  body { padding-bottom: 64px }
+  /* 给浮动箭头留出独立空间，问号始终可点。 */
+  .line:not(footer) { padding-inline-end: 26px }
+  #test-report.wrap, #engineering-score.wrap { padding-inline-end: 36px }
   table { font-size: .9rem }
   #databases table { font-size: .85rem; table-layout: fixed }
   td, th { padding: 12px 4px }
@@ -162,6 +170,13 @@ footer { padding-block: 40px; font-size: .9rem; color: var(--muted) }
   pre { font-size: .85rem }
   .intro>p:not(.eyebrow) { font-size: 1.03rem }
   figcaption button { padding-inline: 9px }
+}
+@media (max-width: 540px), (max-height: 480px) {
+  header nav { max-height: 5.3rem; overflow-y: auto; align-content: start }
+  header nav a:focus-visible { outline-offset: -2px }
+  .line > .heading { gap: 4px 12px }
+  .line > .heading time { font-size: .82rem }
+  .line h2 { font-size: 1.45rem }
 }
 @media (max-width: 360px) {
   .wrap { width: calc(100% - 28px) }
@@ -226,6 +241,23 @@ footer { padding-block: 40px; font-size: .9rem; color: var(--muted) }
 @media (any-pointer: coarse) {
   :is(#test-report, #engineering-score) { padding-inline-end: 10px }
   :is(#test-report, #engineering-score) button[data-help]::after { content: ""; position: absolute; inset: -12px }
+}
+@media screen {
+  .line > h2, .line > .heading, #start h2, #engineering-title {
+    position: sticky; top: var(--bar-height, 96px); z-index: 4;
+    padding-block: 6px; background: var(--paper)
+  }
+  #start > div:first-child, #engineering-score > div:first-child { align-self: stretch }
+}
+@media screen and (max-width: 1020px) {
+  #start { display: block }
+  #start > div:first-child { display: contents }
+  #start .code { margin-top: 30px }
+}
+@media screen and (max-width: 860px) {
+  #engineering-score { display: block }
+  #engineering-score > div:first-child { display: contents }
+  .score-rows { margin-top: 32px }
 }
 .report-tip {
   position: fixed;

@@ -60,6 +60,35 @@ async function verifyNavigation(page) {
   assert(sections.length && sections.every(({id, title}) => id && title))
   assert.deepEqual(links, sections.map(section => ({...section, visible: true, targets: 1})))
 }
+async function verifyScroll(page) {
+  const result = await page.evaluate(async () => {
+    const header = document.querySelector('header')
+    const columns = document.querySelector('#quick .columns')
+    const title = columns.querySelector('h2')
+    const [up, down] = document.querySelectorAll('aside a')
+    const rect = node => node.getBoundingClientRect()
+    const move = async y => {
+      scrollBy({top:y, behavior:'instant'})
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    }
+    // 在右栏仍有内容时检查左栏标题，随后跨过本组末尾。
+    await move(rect(columns).top + columns.offsetHeight / 2 - header.offsetHeight)
+    const bar = rect(header)
+    const buttons = rect(up.parentElement)
+    const pinned = Math.abs(bar.top) < 1 && Math.abs(rect(title).top - bar.bottom) <= 1
+    const middle = up.offsetWidth > 0 && down.offsetWidth > 0 &&
+      buttons.right >= innerWidth - 40 && buttons.bottom >= innerHeight - 40
+    await move(rect(columns).bottom - bar.bottom)
+    const released = rect(title).bottom <= bar.bottom + 1
+    down.click()
+    const atEnd = Math.abs(scrollY + innerHeight - document.scrollingElement.scrollHeight) <= 1 &&
+      down.hidden && !up.hidden
+    up.click()
+    return { pinned, middle, released, atEnd, atStart: scrollY === 0 && up.hidden && !down.hidden }
+  })
+  assert.deepEqual(result, {pinned:true, middle:true, released:true, atEnd:true, atStart:true})
+}
+
 async function verifySteps(page) {
   const section = page.locator('#architecture')
   assert.equal(await section.locator('.view, .tools, button, [tabindex]').count(), 0)
@@ -166,6 +195,19 @@ async function verifyScore(page, site, offline = false) {
   assert.equal(await score.locator('strong').innerText(), '通过 ' + total/5 + ' 项 · 待验 ' + (20-total/5) + ' 项')
   if (kit && offline) await page.locator('#report strong').first().waitFor({state:'visible'})
   await score.screenshot({path:resolve(out,site+(offline?'-score-phone.png':'-score.png'))})
+  if (!kit) {
+    const client = score.locator('details').filter({ hasText: '客户端覆盖' })
+    const summary = client.locator('summary')
+    if (offline) await summary.tap()
+    else await summary.press('Enter')
+    const note = client.locator('p')
+    assert(await note.isVisible())
+    assert.match(await note.innerText(), /iPhone 13.*Safari.*20 项.*探针.*24 项.*VMware.*Windows 11/)
+    assert.match(await client.locator('li').filter({ hasText: '真机会话' }).innerText(), /^待验/)
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await summary.press('Space')
+    assert(!await note.isVisible())
+  }
   const detail = score.locator('details').last()
   const toggle = detail.locator('summary')
   if (offline) await toggle.tap()
@@ -212,12 +254,14 @@ try {
     if (site === 'kit') await verifySteps(page)
     else await verifyInteractiveDiagrams(page)
     await verifyScore(page,site)
+    await verifyScroll(page)
     await page.locator('aside a').last().click()
     await page.waitForFunction(()=>window.innerHeight+window.scrollY>=document.body.scrollHeight-2)
     await page.locator('aside a').first().click()
     for(const width of [320,390,768,900,1100]){
       await page.setViewportSize({width,height:860})
       await verifyNavigation(page)
+      await verifyScroll(page)
       if (site === 'kit') await verifySteps(page)
       const scroll=await page.evaluate(()=>document.documentElement.scrollWidth)
       assert(scroll<=width,site+' width '+width+' overflow '+scroll)

@@ -1,17 +1,27 @@
+body {
+  --jump-inset: clamp(6px, 1.4vw, 20px);
+  --jump-size: 44px;
+}
+
 .page-jump {
   position: fixed;
   z-index: 5;
-  inset-inline-end: max(12px, env(safe-area-inset-right));
-  inset-block-start: calc(max(var(--page-jump-header-height, var(--header-height, 70px)), env(safe-area-inset-top)) + 12px);
+  right: max(var(--jump-inset), env(safe-area-inset-right));
+  bottom: max(var(--jump-inset), env(safe-area-inset-bottom));
   display: grid;
   gap: 8px;
+}
+
+/* Pages 构建移除了客服，只有带客服的版本需要让出右下角。 */
+body:has([data-website-contact]:not([hidden])) .page-jump {
+  inset: calc(var(--nav-height, var(--header-height)) + 10px) auto auto max(var(--jump-inset), env(safe-area-inset-left));
 }
 
 .page-jump a {
   display: grid;
   place-items: center;
-  inline-size: 44px;
-  block-size: 44px;
+  inline-size: var(--jump-size);
+  block-size: var(--jump-size);
   border: 1px solid #fff;
   border-radius: 50%;
   background: #16382e;

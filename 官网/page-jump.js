@@ -2,10 +2,9 @@ const pageJump = document.querySelector(".page-jump");
 
 if (pageJump) {
   const scroller = document.scrollingElement;
-  const masthead = document.querySelector(".masthead");
+  const featuresTitle = document.querySelector(".features-title");
   const topLink = pageJump.querySelector('a[href="#page-top"]');
   const bottomLink = pageJump.querySelector('a[href="#page-bottom"]');
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const updateDirections = () => {
     const end = scroller.scrollHeight - scroller.clientHeight;
     const position = scroller.scrollTop;
@@ -20,13 +19,14 @@ if (pageJump) {
     }
   };
   const updateLayout = () => {
-    if (masthead) pageJump.style.setProperty("--page-jump-header-height", `${masthead.offsetHeight}px`);
+    // 项目特色下的四个子标题跟随翻译后的实际行高。
+    featuresTitle.parentElement.style.setProperty("--features-height", `${featuresTitle.offsetHeight}px`);
     updateDirections();
   };
   const observer = new ResizeObserver(updateLayout);
   observer.observe(document.documentElement);
   observer.observe(document.body);
-  if (masthead) observer.observe(masthead);
+  observer.observe(featuresTitle);
   window.addEventListener("resize", updateLayout);
   window.addEventListener("scroll", updateDirections, { passive: true });
   pageJump.addEventListener("click", (event) => {
@@ -35,8 +35,9 @@ if (pageJump) {
     event.preventDefault();
     window.scrollTo({
       top: target.hash === "#page-top" ? 0 : scroller.scrollHeight,
-      behavior: reducedMotion.matches ? "instant" : "smooth",
+      behavior: "instant",
     });
+    updateDirections();
   });
   updateLayout();
 }

@@ -41,6 +41,30 @@ async function messageTimes(page, count) {
   return times;
 }
 
+async function checkPageJumps(page) {
+  const jumps = page.locator(".page-jump");
+  const up = jumps.locator('[href="#page-top"]');
+  const down = jumps.locator('[href="#page-bottom"]');
+  await page.evaluate(() => window.scrollTo({ top: innerHeight, behavior: "instant" }));
+  await up.waitFor();
+  await down.waitFor();
+  const box = await jumps.boundingBox();
+  const viewport = page.viewportSize();
+  if (web) {
+    const header = await page.locator(".masthead").boundingBox();
+    assert.ok(box.x < 28 && box.y >= header.height && box.y < header.height + 20);
+    assert.ok(await page.locator("[data-website-contact]").isVisible());
+  } else {
+    assert.ok(viewport.width - box.x - box.width < 28 && viewport.height - box.y - box.height < 28);
+  }
+  await down.press("Enter");
+  assert.ok(await page.evaluate(() => Math.abs(scrollY + innerHeight - document.scrollingElement.scrollHeight) <= 1));
+  assert.ok(await down.isHidden() && await up.isVisible());
+  await up.click();
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  assert.ok(await up.isHidden() && await down.isVisible());
+}
+
 async function checkKitNavigation(page) {
   const menu = page.locator(".menu-toggle");
   const links = page.locator('#sections a[href^="#"]');
@@ -122,6 +146,9 @@ try {
   }
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await checkPageJumps(page);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     for (const lang of ["zh-CN", "en", "bo"]) {
       await page.selectOption("#language-choice", lang);
       assert.equal(await page.getAttribute("html", "lang"), lang);

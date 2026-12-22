@@ -50,7 +50,7 @@ guard let session = RemoteSession(),
 
 ## 二、<span id="checks">验证与更新</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-在本目录运行 `swift test`，或选择 `JobsRemoteKits` 方案与目标模拟器后运行测试。[三项用例](./Tests/JobsRemoteKitsTests/RemoteSessionTests.swift)检查授权隔离、拒绝与过期、坐标边界和 1,024 次释放重建。已在 MacOS arm64 与 iOS 27.3 模拟器 arm64 上通过。真机目标编译通过，尚未在真机及 Intel 设备上运行。
+在本目录运行 `swift test`，或选择 `JobsRemoteKits` 方案与目标模拟器后运行测试。[三项用例](./Tests/JobsRemoteKitsTests/RemoteSessionTests.swift)检查授权隔离、拒绝与过期、坐标边界和 1,024 次释放重建。已在 MacOS arm64 与 iOS 27.3 模拟器 arm64 上通过。这三项用例尚未在真机及 Intel 设备上运行。2026-12-22，独立探针在 iPhone 13（iOS 27.4）上两次启动，每轮通过 13 项原生会话、3 项坐标映射与 8 项离线网页检查。结果见 JobsRemote 仓库 `测试/iOS真机/DeviceResult.json`，未覆盖跨设备会话。
 
 [核心更新](../../Core/README.md)后，重新打包同一批次的五份静态库。以下命令在本目录执行，生成临时副本。比对头文件、各架构和测试结果后再替换仓库内的同名目录。
 

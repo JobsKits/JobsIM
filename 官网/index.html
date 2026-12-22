@@ -119,6 +119,7 @@
       <img alt="" width="256" height="256" draggable="false">
     </div>
     <section class="shell characteristics" aria-label="项目特色" data-i18n-aria="features" id="features">
+      <div class="features-title" data-i18n="features" aria-hidden="true">项目特色</div>
       <article id="feature-deploy">
         <h2><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg></span><span data-i18n="featureDeploy">自己部署</span></h2>
         <p data-i18n="featureDeployBody">在自己的环境运行服务，由部署者管理账号、访问权限与备份。</p>
@@ -208,25 +209,25 @@
             <dd data-i18n="productCLIBody">在终端里查找联系人、查看会话，用 chat 命令进入聊天。</dd>
           </div>
         </dl>
+        <dl class="product-tools">
+          <div>
+            <dt><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/Web/README.md#admin-workbench" data-i18n="admin" target="_blank" rel="noopener">后端管理</a></dt>
+            <dd data-i18n="productAdminBody">查询注册用户、在线人数和服务告警。</dd>
+          </div>
+          <div>
+            <dt><a href="#deployment" data-i18n="deploy">部署指南</a></dt>
+            <dd data-i18n="productServerBody">在自己的服务器上部署 JobsIM。</dd>
+          </div>
+          <div>
+            <dt><a href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></dt>
+            <dd data-i18n="productKitsBody">给自己的应用接入单聊和聊天室。</dd>
+          </div>
+          <div>
+            <dt><a href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></dt>
+            <dd data-i18n="productDBBody">在本机保存消息和待发送的内容。</dd>
+          </div>
+        </dl>
       </div>
-      <dl class="shell product-tools">
-        <div>
-          <dt><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/Web/README.md#admin-workbench" data-i18n="admin" target="_blank" rel="noopener">后端管理</a></dt>
-          <dd data-i18n="productAdminBody">查询注册用户、在线人数和服务告警。</dd>
-        </div>
-        <div>
-          <dt><a href="#deployment" data-i18n="deploy">部署指南</a></dt>
-          <dd data-i18n="productServerBody">在自己的服务器上部署 JobsIM。</dd>
-        </div>
-        <div>
-          <dt><a href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></dt>
-          <dd data-i18n="productKitsBody">给自己的应用接入单聊和聊天室。</dd>
-        </div>
-        <div>
-          <dt><a href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></dt>
-          <dd data-i18n="productDBBody">在本机保存消息和待发送的内容。</dd>
-        </div>
-      </dl>
     </section>
     <section class="editions" aria-labelledby="editions-title" id="editions">
       <div class="shell edition-layout">
@@ -328,7 +329,7 @@
               <li><b>+5</b><span data-i18n="scorePassword">iOS 通过 HTTPS 修改密码</span></li>
               <li><b>+5</b><span data-i18n="scoreDrafts">Mac 切换账号时隔离草稿</span></li>
               <li><b>+5</b><span data-i18n="scoreServer">Windows 切换地址时清除密码</span></li>
-              <li class="pending"><b>0</b><span><mark class="score-gap" data-i18n="scoreStore">待验 CLI 在各系统的凭据存储</mark></span></li>
+              <li class="pending"><b>0</b><span><mark class="score-gap" data-i18n="scoreStore">待验 CLI 在 Windows、macOS 和 Linux 上的凭据存储</mark></span></li>
             </ul>
           </details>
           <details>
@@ -365,18 +366,18 @@
             </summary>
             <ul>
               <li><b>+5</b><span data-i18n="scoreWindow">在 Mac 实机操作登录窗口</span></li>
-              <li><b>+5</b><span data-i18n="scoreWindowsBuild">交叉构建 Windows x64 应用包</span></li>
-              <li class="pending"><b>0</b><span><mark class="score-gap" data-i18n="scoreWindowsUI">待验 Windows 实机窗口交互</mark></span></li>
+              <li><b>+5</b><span data-i18n="scoreWindowsBuild">Windows x64 交叉构建和 37 项离线检查通过</span></li>
+              <li class="pending"><b>0</b><span><mark class="score-gap" data-i18n="scoreWindowsUI">待验 Windows x64 物理机上的窗口交互</mark><br><span data-i18n="scoreWindowsVM">VMware 已启动 Windows 11 ARM64，尚未验证 JobsIM 窗口。</span></span></li>
               <li class="pending"><b>0</b><span><mark class="score-gap" data-i18n="scoreInterop">待验同一版本的七端互通</mark></span></li>
             </ul>
           </details>
         </div>
       </div>
     </section>
-    <section class="protocols" aria-labelledby="communication">
+    <section class="protocols" id="communication" aria-labelledby="communication-title" tabindex="-1">
       <div class="shell protocol-layout">
         <div class="edition-heading">
-          <h2 id="communication" tabindex="-1"><a class="term" href="https://baike.baidu.com/item/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE" data-i18n="communication" target="_blank" rel="noopener">通信协议</a></h2>
+          <h2 id="communication-title"><a class="term" href="https://baike.baidu.com/item/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE" data-i18n="communication" target="_blank" rel="noopener">通信协议</a></h2>
           <p data-i18n="communicationBody">发送结果可以查询，连接恢复后可以补收离线期间的消息。</p>
           <div class="protocol-links">
             <a class="section-link" href="#faq" data-i18n="seeFAQ">查看 FAQ</a>
@@ -402,10 +403,10 @@
         </dl>
       </div>
     </section>
-    <section class="protocols" aria-labelledby="services">
+    <section class="protocols" id="services" aria-labelledby="services-title" tabindex="-1">
       <div class="shell protocol-layout">
         <div class="edition-heading">
-          <h2 id="services" tabindex="-1" data-i18n="backendServices">后端微服务</h2>
+          <h2 id="services-title" data-i18n="backendServices">后端微服务</h2>
           <p data-i18n="backendServicesIntro">从登录到消息送达，十个服务角色分工协作。</p>
         </div>
         <dl class="protocol-list service-catalog">
@@ -452,10 +453,10 @@
         </dl>
       </div>
     </section>
-    <section class="protocols databases" aria-labelledby="databases">
+    <section class="protocols databases" id="databases" aria-labelledby="databases-title" tabindex="-1">
       <div class="shell protocol-layout">
         <div class="edition-heading">
-          <h2 id="databases" tabindex="-1" data-i18n="databases">数据库与版本</h2>
+          <h2 id="databases-title" data-i18n="databases">数据库与版本</h2>
           <p data-i18n="databasesIntro">Web、移动端和命令行在本机保存消息、待发队列和同步进度，网络恢复后可继续同步。</p>
           <p data-i18n="databasesKits">嵌入 JobsIMKits 时，本地存储由宿主应用选择。</p>
           <p data-i18n="databaseDesktop">原生桌面试用版可保存偏好。登录会话仅保存在内存中，未使用本地业务数据库。</p>
@@ -526,10 +527,10 @@
         </dl>
       </div>
     </section>
-    <section class="protocols" aria-labelledby="jobs-mobile-db">
+    <section class="protocols" id="jobs-mobile-db" aria-labelledby="jobs-mobile-db-title" tabindex="-1">
       <div class="shell protocol-layout mobile-db-layout">
         <div class="edition-heading">
-          <h2 id="jobs-mobile-db" tabindex="-1"><a class="term" href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></h2>
+          <h2 id="jobs-mobile-db-title"><a class="term" href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></h2>
           <p data-i18n="mobileDbIntro">跨端嵌入式数据库，让应用在断网时也能读写本地数据。无需部署 JobsIM 服务，即可运行 iOS、Android、Flutter、HarmonyOS 和 Web 示例。</p>
           <div class="mobile-db-links">
             <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsMobileDB/代码/接入示例/README.md" data-i18n="mobileDbExamples" target="_blank" rel="noopener">查看五端接入示例</a>
@@ -540,10 +541,10 @@
           <figcaption>
             <strong id="mobile-db-caption" data-i18n="architectureGraph">内部架构图</strong>
             <a class="section-link" href="#jobs-mobile-db-architecture" data-i18n="mobileDbChart">查看大图</a>
-            <a class="section-link" id="mobile-db-readme" aria-labelledby="jobs-mobile-db mobile-db-readme" href="https://github.com/JobsKits/JobsIM/blob/main/README.md#jobs-mobile-db-architecture" target="_blank" rel="noopener">README ↗</a>
+            <a class="section-link" id="mobile-db-readme" aria-labelledby="jobs-mobile-db-title mobile-db-readme" href="https://github.com/JobsKits/JobsIM/blob/main/README.md#jobs-mobile-db-architecture" target="_blank" rel="noopener">README ↗</a>
           </figcaption>
           <div class="diagram-panel">
-            <div class="deployment-chart" id="mobile-db-chart" role="region" tabindex="0" aria-labelledby="jobs-mobile-db mobile-db-caption" aria-describedby="architecture-zoom-hint" aria-busy="true"></div>
+            <div class="deployment-chart" id="mobile-db-chart" role="region" tabindex="0" aria-labelledby="jobs-mobile-db-title mobile-db-caption" aria-describedby="architecture-zoom-hint" aria-busy="true"></div>
             <div class="diagram-status" id="mobile-db-chart-status">
               <p role="status">图表尚未加载，可先查看上方 README。</p>
               <button type="button" data-i18n="diagramRetry" hidden>重试加载图表</button>
@@ -566,10 +567,10 @@
         </dl>
       </div>
     </section>
-    <section class="protocols" aria-labelledby="jobsim-kits">
+    <section class="protocols" id="jobsim-kits" aria-labelledby="jobsim-kits-title" tabindex="-1">
       <div class="shell protocol-layout">
         <div class="edition-heading">
-          <h2 id="jobsim-kits" tabindex="-1"><a class="term" href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></h2>
+          <h2 id="jobsim-kits-title"><a class="term" href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></h2>
           <p data-i18n="kitsBody">把单聊和聊天室加到自己的应用。按宿主平台和开发语言选择源码模块。</p>
           <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsIMKits/README.md" target="_blank" rel="noopener">GitHub ↗</a>
         </div>
@@ -597,10 +598,10 @@
         </dl>
       </div>
     </section>
-    <section class="deployment" aria-labelledby="deployment">
+    <section class="deployment" id="deployment" aria-labelledby="deployment-title" tabindex="-1">
       <div class="shell">
         <div class="edition-heading">
-          <h2 id="deployment" tabindex="-1"> <span data-i18n="deployment">后端部署流程一览</span></h2>
+          <h2 id="deployment-title"> <span data-i18n="deployment">后端部署流程一览</span></h2>
           <p data-i18n="deploymentIntro">按运行 JobsIM 后端的操作系统查看流程，从启动脚本到部署结果。</p>
         </div>
         <div class="deployment-controls">
@@ -627,10 +628,10 @@
         </div>
       </div>
     </section>
-    <section class="deployment" aria-labelledby="architecture">
-      <div class="shell">
-        <div class="edition-heading" id="jobs-mobile-db-architecture" tabindex="-1">
-          <h2 id="architecture" tabindex="-1" data-i18n="architecture">内部架构</h2>
+    <section class="deployment" id="architecture" aria-labelledby="architecture-title" tabindex="-1">
+      <div class="shell" id="jobs-mobile-db-architecture" tabindex="-1">
+        <div class="edition-heading">
+          <h2 id="architecture-title" data-i18n="architecture">内部架构</h2>
           <p data-i18n="architectureIntro">查看客户端与网关的连接、消息发送与恢复、转发引用的变化，以及 JobsMobileDB 如何在本地保存数据。</p>
         </div>
         <div class="deployment-controls">
@@ -655,10 +656,10 @@
         </div>
       </div>
     </section>
-    <section class="faq" aria-labelledby="faq">
+    <section class="faq" id="faq" aria-labelledby="faq-title" tabindex="-1">
       <div class="shell protocol-layout">
         <div class="edition-heading">
-          <h2 id="faq" tabindex="-1" class="faq-title" aria-label="FAQ"><span aria-hidden="true">F</span><span aria-hidden="true">A</span><span aria-hidden="true">Q</span></h2>
+          <h2 id="faq-title" class="faq-title" aria-label="FAQ"><span aria-hidden="true">F</span><span aria-hidden="true">A</span><span aria-hidden="true">Q</span></h2>
         </div>
         <div class="faq-list">
           <details>

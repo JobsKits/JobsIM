@@ -40,8 +40,39 @@ const jumps=$('.jumps')
 for(const link of document.querySelectorAll('#engineering-score .refs a')){
   link.addEventListener('click',()=>{ document.getElementById(link.hash.slice(1)).open=true })
 }
-new ResizeObserver(()=>{jumps.hidden=document.body.scrollHeight<=innerHeight+1}).observe(document.body)
-addEventListener('resize',()=>{jumps.hidden=document.body.scrollHeight<=innerHeight+1})
+const [up, down] = jumps.querySelectorAll('a')
+const scroller = document.scrollingElement
+const header = document.querySelector('header')
+
+function updateJumps() {
+  const end = scroller.scrollHeight - scroller.clientHeight
+  const focused = document.activeElement
+  jumps.hidden = end <= 1
+  up.hidden = scroller.scrollTop <= 1
+  down.hidden = scroller.scrollTop >= end - 1
+  if (jumps.hidden) return
+  if (focused === up && up.hidden) down.focus({ preventScroll: true })
+  if (focused === down && down.hidden) up.focus({ preventScroll: true })
+}
+
+function layout() {
+  document.documentElement.style.setProperty('--bar-height', header.offsetHeight + 'px')
+  updateJumps()
+}
+
+jumps.addEventListener('click', event => {
+  const link = event.target.closest('a')
+  if (!link || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  event.preventDefault()
+  window.scrollTo({ top: link === up ? 0 : scroller.scrollHeight, behavior: 'instant' })
+  updateJumps()
+})
+const resize = new ResizeObserver(layout)
+resize.observe(header)
+resize.observe(document.body)
+window.addEventListener('resize', layout)
+window.addEventListener('scroll', updateJumps, { passive: true })
+layout()
 
 function el(tag,text='',className=''){
   const n=document.createElement(tag)
@@ -169,6 +200,8 @@ $('#copy').onclick=async()=>{
   catch{$('#copy-status').textContent=url}
 }
 load(new URL(location.href).searchParams.get('report')??reports[0]?.id).then(()=>{
-  // 报告异步插入后，评分区的实际位置才确定。
-  if(location.hash==='#engineering-score') $('#engineering-score').scrollIntoView()
+  // 评测表异步插入后，再定位从说明文档直达的评分和实测详情。
+  const target=document.getElementById(location.hash.slice(1))
+  if(target?.matches('details.method'))target.open=true
+  if(target?.matches('#engineering-score,details.method'))target.scrollIntoView()
 })

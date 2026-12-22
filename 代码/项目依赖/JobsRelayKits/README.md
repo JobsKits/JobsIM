@@ -37,7 +37,7 @@ JobsRelayKits 为开发者提供独立的 WebRTC 中继节点和设备私网，�
 - [真实路径联调](./测试/路径联调/README.md)将同一条加密会话从直连切换到 TURN，再恢复直连。
 - [Three.js 官网](./官网/README.md#run)和[离线首页](./官网/index.html)展示路径演示、架构图及[三方逐项评测](./官网/README.md#score)。
 
-**0.1.0 开发版已在 MacOS 本机回归。** 最新[负载与权限回归](./.项目相关报告/负载与权限回归/README.md)覆盖突发压测、连续接管、租户配额与设备续租。提供[本机与异构平台验收工具](./测试/平台验收/README.md)。此前见[多节点回归与生产缺口](./.项目相关报告/多节点回归/README.md)。生产成熟度目标为 95 分以上，另按六项核对。官网 19／20 仅适用于给定功能检查点。 [生产准备实测](./.项目相关报告/生产准备/README.md)、[首轮原始计数](./.项目相关报告/首轮实测/README.md)与[未验收清单](./TODO/TODO.md#release)分别维护。尚未完成异地公网、真实换网及各系统原生部署验收。JobsRemote 和 JobsIM 保持独立。
+**0.1.0 开发版**通过 MacOS arm64 全部 11 项平台验收和 iPhone 13 真机两轮中继、组网回环测试。Windows ARM64 已交叉编译，客户机内验收待核。详见[跨平台实测](./官网/index.html#platform-evidence)。[负载与权限回归](./.项目相关报告/负载与权限回归/README.md)覆盖突发压测、连续接管、租户配额与设备续租。提供[本机与异构平台验收工具](./测试/平台验收/README.md)。此前见[多节点回归与生产缺口](./.项目相关报告/多节点回归/README.md)。[生产成熟度估分](./官网/index.html#engineering-score)为 79／100，目标为 95 分以上。官网 19／20 仅适用于给定功能检查点。 [生产准备实测](./.项目相关报告/生产准备/README.md)、[首轮原始计数](./.项目相关报告/首轮实测/README.md)与[未验收清单](./TODO/TODO.md#release)分别维护。尚未完成异地公网、真实换网及各系统原生部署验收。JobsRemote 和 JobsIM 保持独立。
 
 ## 二、<span id="architecture">模块与核心流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

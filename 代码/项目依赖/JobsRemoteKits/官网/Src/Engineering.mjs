@@ -34,12 +34,13 @@ const product = [
     name: '客户端覆盖',
     passed: [
       'MacOS ARM64 的 Qt 客户端完成协作页加载与退出清理。',
-      'iOS 27.3 模拟器完成安装、启动、明暗切换和退出。'
+      'iOS 27.3 模拟器完成安装、启动、明暗切换和退出。临时签名版在 iPhone 13 上两次启动成功。'
     ],
     pending: [
-      'iOS、Android 和鸿蒙原生应用尚未完成真机会话。',
-      'WindowsOS 和四款 Linux 发行版尚未在目标系统启动。'
+      'iOS、Android 和鸿蒙应用的跨设备真机会话待验。',
+      'Windows 和四款 Linux 发行版的 Qt 客户端仍待启动验证。'
     ],
+    note: 'iPhone 13（iOS 27.4）的 Safari 通过 20 项检查，独立原生探针两轮各通过 24 项。VMware 已运行 Windows 11 Pro（ARM），尚未验证客户端会话。',
     source: '测试/README.md · 十端入口与应用验证'
   },
   {
@@ -80,7 +81,7 @@ const sdk = [
   {
     name: '平台接入',
     passed: [
-      'Apple 组件在 MacOS 和 iOS 模拟器各通过 3 项 Swift 用例。',
+      'Apple 组件在 MacOS 和 iOS 模拟器各通过 3 项 Swift 用例。iPhone 13 真机两轮各通过 16 项原生检查。',
       'Android API 36 模拟器通过 JNI 调用，Java 完成 1,000 次会话。',
       'iPhone 13 Safari 通过 8 项离线 WebAssembly 检查。'
     ],
@@ -117,7 +118,7 @@ function gap(text) {
   return `<mark class="score-gap">${text}</mark>`
 }
 
-function breakdown({ name, passed, pending, source }) {
+function breakdown({ name, passed, pending, note, source }) {
   if (passed.length + pending.length !== 4) throw new Error(name + ' 需要 4 个验收点')
   const points = `${passed.length * weight}/20`
   const rows = [
@@ -127,7 +128,7 @@ function breakdown({ name, passed, pending, source }) {
   const marks = '<i class="met"></i>'.repeat(passed.length) + '<i></i>'.repeat(pending.length)
   return `<details>
     <summary>${name}<span class="score-bar" aria-hidden="true">${marks}</span><span class="score-points">${pending.length ? gap(points) : points}</span></summary>
-    <ul>${rows}</ul><small>依据 · ${source}</small>
+    <ul>${rows}</ul>${note ? `<p>${note}</p>` : ''}<small>依据 · ${source}</small>
   </details>`
 }
 
@@ -143,7 +144,7 @@ export function engineeringScore(kit) {
       <div class="score-total">${passed * weight}<span>/100</span></div>
       <strong>通过 ${passed} 项 · ${passed < 20 ? gap(`待验 ${20 - passed} 项`) : '待验 0 项'}</strong>
       <p>${scope}</p>
-      <small>项目自评 · <time datetime="2026-12-22">2026-12-22</time> 复核<br>依据 12 月 20 至 21 日的验证记录</small>
+      <small>项目自评 · <time datetime="2026-12-22">2026-12-22</time> 复核<br>依据 12 月 20 至 22 日的验证记录</small>
     </div>
     <div class="score-list">
       <small>每个分项含 4 个验收点。通过得 5 分，待验得 0 分。展开查看依据。</small>

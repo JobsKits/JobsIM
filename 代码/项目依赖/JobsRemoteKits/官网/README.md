@@ -43,16 +43,16 @@ node verify.mjs
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、源码、交互与验证 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-- [页面和图源](./Src/Page.mjs)与[样式](./Src/Style.css)生成本页。顶栏按正文顺序直达六个分组，末项为[数据库与版本](./index.html#databases)。仅展示简体中文。产品页跟随系统明暗，组件页保留暗色技术插图风格。
+- [页面和图源](./Src/Page.mjs)与[样式](./Src/Style.css)生成本页。顶栏按正文顺序直达六个分组，末项为[数据库与版本](./index.html#databases)。顶栏始终置顶，组名滚到顶栏下沿后保持可见，随本组末尾移出。右下角箭头立即跳到页首或页尾。页首只显示向下，页尾只显示向上，页中双向可用，整页可见时隐藏两键。仅展示简体中文。产品页跟随系统明暗，组件页保留暗色技术插图风格。
 - [场景](./Src/Scene.js)用 [**Three.js**](https://threejs.org/) 0.180.0 与自绘模型，授权见 [MIT 文本](./THREE.txt)。浏览器窗口、授权盾牌和坐标网格分别对应画面交互、会话校验和落点映射。两块画布共用同一对归一化坐标，左上角为原点。拖动、方向键旋转，Home 复位，空格、点按或按钮切换示意状态。离屏和后台停绘，减少动态效果时只按交互绘制，失去图形上下文后保留静态示意。示意不申请录屏与控制授权。
-- [技术说明](./index.html#architecture)中的「组件职责」和「本地运行」为静态三步图，随可用宽度横排或竖排，滚轮和触控照常滚动页面。[页面脚本](./Src/App.js)在测试报告延迟加载时保持下方锚点位置。
+- [技术说明](./index.html#architecture)中的「组件职责」和「本地运行」为静态三步图，随可用宽度横排或竖排，滚轮和触控照常滚动页面。[页面脚本](./Src/App.js)在测试报告延迟加载时保持下方锚点位置。箭头状态随滚动和页面高度变化重算，不写入浏览器偏好。本机 Chrome 已验桌面、窄屏和横屏的吸顶、组末退出及首尾跳转，手机真机和线上新版待验。
 - [回归](./verify.mjs)使用本机 Chrome 和 Playwright Core 1.56.1，自动临时启动本机静态服务并关闭。可改用 `node verify.mjs http://127.0.0.1:4280` 核对已启动的整站。截图位置由命令输出。已验证本机静态服务、320 至 1440 像素视口、模拟触控、鼠标、键盘、分组跳转与刷新、图形上下文丢失。正式站和手机真机另验。
 
 ## 三、<span id="engineering-score">工程评分</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-[组件官网](./index.html#engineering-score)按 2026-12-20 至 21 日的开发版记录自评 **80/100**。授权规则 20、核心回归 20、平台接入 15、示例宿主 15、桌面兼容 10。每个分项有四个验收点，每点通过得 5 分。鸿蒙真机、React Native 原生交互、WindowsOS 和四款 Linux 发行版的本机回归共四点待验，均计 0 分。
+[组件官网](./index.html#engineering-score)按 2026-12-20 至 22 日的开发版记录自评 **80/100**。授权规则 20、核心回归 20、平台接入 15、示例宿主 15、桌面兼容 10。每个分项有四个验收点，每点通过得 5 分。鸿蒙真机、React Native 原生交互、WindowsOS 和四款 Linux 发行版的本机回归共四点待验，均计 0 分。
 
-[核心与合成输入](../代码/项目代码/Core/README.md#results)、[Apple](../代码/项目代码/Packages/Apple/README.md#checks)、[Android](../代码/项目代码/Packages/Android/README.md)、[鸿蒙](../代码/项目代码/Packages/HarmonyOS/README.md#build)、[桌面](../代码/项目代码/Packages/Desktop/README.md#evidence)与[宿主测试摘要](./index.html#results)分别记录验证条件。合成输入只覆盖授权与会话状态，终端翻译运行仅证明调用约定。各宿主的交互范围另见 JobsRemote 产品仓库 `测试/README.md` 的「宿主与原生包」。
+[核心与合成输入](../代码/项目代码/Core/README.md#results)、[Apple](../代码/项目代码/Packages/Apple/README.md#checks)、[Android](../代码/项目代码/Packages/Android/README.md)、[鸿蒙](../代码/项目代码/Packages/HarmonyOS/README.md#build)、[桌面](../代码/项目代码/Packages/Desktop/README.md#evidence)与[宿主测试摘要](./index.html#results)分别记录验证条件。iPhone 13 的独立探针两轮各通过 16 项原生检查和 8 项离线网页检查，真机记录见 JobsRemote 仓库 `测试/iOS真机/DeviceResult.json`。合成输入只覆盖授权与会话状态，终端翻译运行仅证明调用约定。各宿主的交互范围另见 JobsRemote 产品仓库 `测试/README.md` 的「宿主与原生包」。
 
 2026-12-22 复核。分值从[验收点清单](./Src/Engineering.mjs)计算并写入静态 HTML。待验数量和失分项的分数以黄底红色粗体显示，展开可查同样标记的待验原因。[官网回归](./verify.mjs)核对每行通过数、四段刻度、分项分数与总分，并检查 HTTP 键盘展开和断网双击 HTML 的触控展开。测试报告和评分各有取值来源，替换结果文件时需据实复核清单、更新回归预期并重新构建。
 

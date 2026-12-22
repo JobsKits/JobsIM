@@ -2,10 +2,40 @@ import bundledResults from '../Results.json'
 import { mount } from './Scene.js'
 
 const one = s => document.querySelector(s)
-const jump = () => one('aside').hidden = document.documentElement.scrollHeight <= window.innerHeight + 1
-new ResizeObserver(jump).observe(document.body)
-window.addEventListener('resize', jump)
-jump()
+const jumps = one('aside')
+const [up, down] = jumps.querySelectorAll('a')
+const scroller = document.scrollingElement
+const header = document.querySelector('header')
+
+function updateJumps() {
+  const end = scroller.scrollHeight - scroller.clientHeight
+  const focused = document.activeElement
+  jumps.hidden = end <= 1
+  up.hidden = scroller.scrollTop <= 1
+  down.hidden = scroller.scrollTop >= end - 1
+  if (jumps.hidden) return
+  if (focused === up && up.hidden) down.focus({ preventScroll: true })
+  if (focused === down && down.hidden) up.focus({ preventScroll: true })
+}
+
+function layout() {
+  document.documentElement.style.setProperty('--bar-height', header.offsetHeight + 'px')
+  updateJumps()
+}
+
+jumps.addEventListener('click', event => {
+  const link = event.target.closest('a')
+  if (!link || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+  event.preventDefault()
+  window.scrollTo({ top: link === up ? 0 : scroller.scrollHeight, behavior: 'instant' })
+  updateJumps()
+})
+const resize = new ResizeObserver(layout)
+resize.observe(header)
+resize.observe(document.body)
+window.addEventListener('resize', layout)
+window.addEventListener('scroll', updateJumps, { passive: true })
+layout()
 
 if (__KIT__) {
   // 双击首页时没有服务端路由，复用随组件分发的离线练习。

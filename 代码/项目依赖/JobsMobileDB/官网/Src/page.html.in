@@ -163,13 +163,6 @@
       <a href="https://github.com/JobsKits/JobsMobileDB/blob/main/测试/README.md" target="_blank" rel="noopener"><span data-i="samples">测试与压测命令</span> ↗</a>
     </section>
 
-    <div class="report-end">
-      <aside class="jumps" hidden>
-        <a href="#top" data-label="top">↑</a>
-        <a href="#bottom" data-label="bottom">↓</a>
-      </aside>
-    </div>
-
     <section class="wrap line" id="engineering-score" aria-labelledby="engineering-title">
       <div>
         <p class="eyebrow"><time datetime="2026-12-20">2026-12-20</time></p>
@@ -217,6 +210,10 @@
       <p class="compact" data-i="scope">首屏与补拉时入队耗时越低越好，持续写入吞吐量越高越好。只比较同一设备和配置下的结果。</p>
     </section>
   </main>
+  <aside class="jumps" hidden>
+    <a href="#top" data-label="top">↑</a>
+    <a href="#bottom" data-label="bottom">↓</a>
+  </aside>
   <footer id="bottom" class="wrap line">
     <a class="wordmark" href="#top"><span class="mark" aria-hidden="true"></span>JobsMobileDB</a>
     <a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsMobileDB" target="_blank" rel="noopener">GitHub ↗</a>

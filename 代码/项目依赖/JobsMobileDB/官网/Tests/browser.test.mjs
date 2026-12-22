@@ -74,7 +74,9 @@ test('local HTTPS preview, live reports, preferences, WebGL and mobile', {timeou
       await links.nth(index).click()
       await target.waitForFunction(anchor => {
         const box = document.querySelector(anchor + ' h2').getBoundingClientRect()
-        return location.hash === anchor && box.top >= 0 && box.bottom <= innerHeight
+        const header = document.querySelector('header').getBoundingClientRect()
+        return location.hash === anchor && Math.abs(header.top) < 1 &&
+          box.top >= header.bottom - 1 && box.bottom <= innerHeight
       }, hash)
     }
     await target.locator('header .wordmark').click()
@@ -152,9 +154,11 @@ test('local HTTPS preview, live reports, preferences, WebGL and mobile', {timeou
   await page.evaluate(() => window.testGL.restoreContext())
   await page.waitForSelector('.stack[hidden]', {state: 'attached'})
   await page.locator('a[href="#bottom"]').click()
-  await page.waitForFunction(() => window.scrollY > 500)
+  assert.ok(await page.evaluate(() => Math.abs(scrollY + innerHeight - document.scrollingElement.scrollHeight) <= 1))
+  assert.equal(await page.locator('.jumps a[href="#bottom"]').isVisible(), false)
   await page.locator('.jumps a[href="#top"]').click()
-  await page.waitForFunction(() => window.scrollY === 0)
+  assert.equal(await page.evaluate(() => scrollY), 0)
+  assert.equal(await page.locator('.jumps a[href="#top"]').isVisible(), false)
   // Fit the entire report even when new measurements add rows.
   const fullHeight = await page.evaluate(() => document.documentElement.scrollHeight)
   await page.setViewportSize({width: 1360, height: fullHeight})
@@ -292,10 +296,12 @@ test('local HTTPS preview, live reports, preferences, WebGL and mobile', {timeou
   }
   const overload = phone.locator('[data-help="overloadHelp"]')
   await overload.evaluate(node => node.scrollIntoView({block:'center'}))
-  await phone.locator('.jumps.at-report-end').waitFor()
+  await phone.locator('.jumps a:visible').first().waitFor()
   const bar = await phone.locator('.jumps').boundingBox()
   const lastValue = await overload.boundingBox()
-  assert.ok(bar.y > lastValue.y + lastValue.height)
+  const viewport = phone.viewportSize()
+  assert.ok(bar.x + bar.width > viewport.width - 16 && bar.y + bar.height > viewport.height - 24)
+  assert.ok(bar.x > lastValue.x + lastValue.width || bar.y > lastValue.y + lastValue.height)
   await overload.tap()
   assert.equal(await explanation.innerText(), zh.overloadHelp)
   await overload.tap()

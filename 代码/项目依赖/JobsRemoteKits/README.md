@@ -31,7 +31,7 @@ JobsRemoteKits 帮助宿主应用把共享画面的观看、控制申请和撤�
 ## 一、<span id="product-capabilities">会话授权与浏览器演练</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 - **支持平台**　Web 已实测浏览器共享与观看。[**MacOS**](https://www.apple.com/macos/) 已实测原生会话授权与撤销。
-- **移动端组件**　[**iOS**](https://developer.apple.com/ios/) 15+ 和 [**Android**](https://developer.android.com/) ARM64（API 24+）已通过模拟器测试，[**HarmonyOS**](https://developer.huawei.com/consumer/cn/) ARM64 原生桥已编译。三端原生组件均待真机验证。
+- **移动端组件**　[**iOS**](https://developer.apple.com/ios/) 15+ 和 [**Android**](https://developer.android.com/) ARM64（API 24+）已通过模拟器测试，[**HarmonyOS**](https://developer.huawei.com/consumer/cn/) ARM64 原生桥已编译。iPhone 13 上的[原生会话与坐标检查](./代码/项目代码/Packages/Apple/README.md#checks)已通过。Android 与鸿蒙原生组件待真机验证。
 - **桌面组件**　[**WindowsOS**](https://www.microsoft.com/windows/)（MinGW）、[**Ubuntu**](https://ubuntu.com/)、[**Debian**](https://www.debian.org/)、[**Rocky Linux**](https://rockylinux.org/) 和 [**Alibaba Cloud Linux**](https://www.alibabacloud.com/en/product/alibaba-cloud-linux) 的 x86_64 库已通过交叉链接，待在各系统运行。
 
 - 用[浏览器演练](./代码/接入示例/Web/README.md)在一台电脑上验证共享与收回控制。
@@ -63,7 +63,7 @@ node 代码/接入示例/Web/BuildEmbedded.mjs
 | 消费端 | 可用入口 | 已验证的范围 |
 | --- | --- | --- |
 | 浏览器 | [媒体、会话与画布](./代码/项目代码/Packages/Web/README.md) | Chrome 直连与本机 TURN 转发，iPhone 13 Safari 同机双端回归。普通选屏只看 |
-| Apple · [**iOS**](https://developer.apple.com/ios/) | [本地包](./代码/接入示例/Apple/iOS/Package.swift) · [授权调用](./代码/接入示例/Apple/iOS/Consent.swift) | 模拟器编译，组件模拟器会话测试与设备目标编译 |
+| Apple · [**iOS**](https://developer.apple.com/ios/) | [本地包](./代码/接入示例/Apple/iOS/Package.swift) · [授权调用](./代码/接入示例/Apple/iOS/Consent.swift) | 模拟器编译与会话测试通过，iPhone 13 原生探针两轮各通过 16 项原生检查 |
 | Apple · [**MacOS**](https://www.apple.com/macos/) | [终端示例](./代码/接入示例/Apple/MacOS/Package.swift) · [演示助手](./代码/项目代码/Packages/MacOS/README.md) | 本机授权、去重与撤销通过 |
 | Apple · [**CocoaPods**](https://cocoapods.org/) | [组件规格](./代码/项目代码/Packages/Apple/JobsRemoteKits.podspec) · [示例与安装](./代码/接入示例/Apple/CocoaPods/README.md) | Mac arm64 运行通过，移动端 arm64 模拟器和设备目标均已链接，未在设备上运行 |
 | 跨平台 C | [C11 调用](./代码/接入示例/C/Consent.c) | 本机链接静态库，验证授权与撤销 |

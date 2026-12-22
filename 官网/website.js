@@ -897,13 +897,10 @@ matchMedia("(max-width:1270px)").addEventListener("change", event => {
   if (!event.matches) expand(false);
 });
 const links = [...document.querySelectorAll(".sections a")];
-// Sticky headings move within their section. Use the section boundary for scroll tracking.
-const targets = links.map(link => {
-  const target = get(link.hash);
-  return target.matches("h2") ? target.closest("section") : target;
-});
+// 目录始终定位到组的静态起点，吸顶后的标题不再代表原始位置。
+const targets = links.map(link => get(link.hash));
 const architectureTopic = get("#architecture-topic");
-const architectureSection = get('section[aria-labelledby="architecture"]');
+const architectureSection = get("#architecture");
 const mobileDbLink = get('.sections a[href="#jobs-mobile-db"]');
 const masthead = get(".masthead");
 function scrollSpy() {

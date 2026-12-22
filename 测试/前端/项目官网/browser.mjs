@@ -27,8 +27,8 @@ async function checkContent(page) {
   }
   for (const [selector, count] of [
     [".characteristics article", 4], [".edition", 3], [".edition-badge-planned", 2],
-    ['[aria-labelledby="communication"] .protocol', 4], [".database-list .protocol", 6],
-    ['[aria-labelledby="jobs-mobile-db"] .protocol', 3], ['[aria-labelledby="jobsim-kits"] .protocol', 5],
+    ['#communication .protocol', 4], [".database-list .protocol", 6],
+    ['#jobs-mobile-db .protocol', 3], ['#jobsim-kits .protocol', 5],
     [".hero-entries a", 3],
   ]) assert.equal(await page.locator(selector).count(), count, selector);
   assert.equal(compact(await page.locator(".database-list").textContent()), compact(source(".database-list").text()));
@@ -158,6 +158,36 @@ async function checkPreferences(page) {
   assert.equal(await page.getAttribute("html", "lang"), "zh-CN");
 }
 
+async function checkStickyTitles(page) {
+  const failures = await page.evaluate(() => {
+    const masthead = document.querySelector(".masthead");
+    const features = document.querySelector(".features-title");
+    const jumps = document.querySelector(".page-jump");
+    const failures = [];
+    const move = top => window.scrollTo({ top, behavior: "instant" });
+    const limit = document.scrollingElement.scrollHeight - innerHeight;
+    for (const title of document.querySelectorAll(".features-title, main h2")) {
+      move(0);
+      const group = title.closest("section, article");
+      const inset = masthead.offsetHeight + (group.matches("article") ? features.offsetHeight : 0);
+      const start = title.getBoundingClientRect().top - inset;
+      const end = group.getBoundingClientRect().bottom - inset;
+      // 最后一组有时整组就能看完，只有可滚动到的位置才检查吸顶。
+      if (limit <= start + 1) continue;
+      move(Math.min(start + 60, limit));
+      const rect = title.getBoundingClientRect();
+      if (Math.abs(masthead.getBoundingClientRect().top) > 1 || Math.abs(rect.top - inset) > 2 ||
+          rect.left < jumps.getBoundingClientRect().right) failures.push(group.id + " 吸顶或避让");
+      if (end > limit) continue;
+      move(end);
+      if (title.getBoundingClientRect().bottom > inset + 2) failures.push(group.id + " 组末退出");
+    }
+    move(0);
+    return failures;
+  });
+  assert.deepEqual(failures, []);
+}
+
 async function checkNavigation(page) {
   const nav = page.locator("#main-sections");
   const links = nav.locator('a:not([href="#page-top"])');
@@ -187,6 +217,7 @@ async function checkNavigation(page) {
           rect.top >= document.querySelector(".masthead").offsetHeight - 1 && rect.bottom <= innerHeight;
       }, hash, { timeout: 5000 });
     }
+    await checkStickyTitles(page);
   }
   await page.goto(entry.href + "#communication");
   await page.reload();
@@ -278,7 +309,7 @@ async function checkCharts(page) {
 async function checkMobileDb(page) {
   const topic = page.locator("#architecture-topic");
   const graph = page.locator('#architecture-chart[aria-busy="false"] svg[aria-label^="JobsMobileDB"]');
-  const embedded = page.locator('section[aria-labelledby="jobs-mobile-db"] #mobile-db-chart');
+  const embedded = page.locator('section#jobs-mobile-db #mobile-db-chart');
   const inline = page.locator('#mobile-db-chart[aria-busy="false"] svg[aria-label^="JobsMobileDB"]');
   const labels = svg => svg.locator(".nodeLabel, .edgeLabel").allTextContents();
   const width = svg => svg.evaluate(node => node.getBoundingClientRect().width);
@@ -375,7 +406,7 @@ try {
     assert.ok(await question.locator("p").first().isVisible());
   }
   assert.deepEqual(errors, []);
-  console.log(`通过 · ${keys.size} 项正文翻译键、工程自评逐项计分与合计、七端产品线、顶栏分组逐项跳转、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语四主题、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
+  console.log(`通过 · ${keys.size} 项正文翻译键、工程自评逐项计分与合计、七端产品线、顶栏分组逐项跳转、分组吸顶与组末退出、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语四主题、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
 } finally {
   await browser.close();
 }

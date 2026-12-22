@@ -249,14 +249,13 @@ if (!args.local && !args.product) {
     problems.push('JobsBaseConfig membership changed. Review all hosts before syncing.')
   }
   const report = '.项目相关报告/JobsMobileDB'
-  const dotted = '项目相关报告.md/JobsMobileDB'
   for (const name of ['JavaScript', 'Vue3', 'UniApp']) {
     mirror(repo(name), 'Web', 'Packages/JobsMobileDB', report)
     contains(repo(name), 'package.json', '"@jobs/mobile-db": "file:Packages/JobsMobileDB"')
     contains(repo(name), 'package-lock.json', 'node_modules/@jobs/mobile-db', 'Packages/JobsMobileDB')
   }
   for (const name of ['Swift', 'SwiftUI']) {
-    swiftPod(repo(name), 'Jobs' + name + 'BaseConfigDemo', name === 'Swift' ? dotted : report)
+    swiftPod(repo(name), 'Jobs' + name + 'BaseConfigDemo', report)
   }
   for (const name of ['AndroidJava', 'AndroidKotlin']) {
     mirror(repo(name), 'Android', 'jobsmobiledb', report)
@@ -271,7 +270,7 @@ if (!args.local && !args.product) {
   contains(repo('Flutter'), 'pubspec.yaml', 'jobs_mobile_db:', 'JobsByPubs/JobsMobileDBByPub')
   mirror(repo('RN'), 'Expo', 'modules/jobs-mobile-db', report)
   contains(repo('RN'), 'modules/jobs-mobile-db/expo-module.config.json', 'JobsMobileDBModule')
-  mirror(pods, 'CocoaPods', 'JobsByPods/JobsMobileDB@Pods', dotted)
+  mirror(pods, 'CocoaPods', 'JobsByPods/JobsMobileDB@Pods', report)
   contains(pods, 'Podfile.deps', "pod 'JobsMobileDB'", 'JobsByPods/JobsMobileDB@Pods')
 
   // The legacy Objective-C target is the only consumer without a package manager.

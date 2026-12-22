@@ -33,10 +33,19 @@ async function verifySectionLinks(page){
     await links.nth(index).click()
     await page.waitForFunction(expected=>{
       const title=document.querySelector(expected+' h2').getBoundingClientRect()
-      return location.hash===expected && title.top>=0 && title.bottom<=innerHeight
+      const bar=document.querySelector('header').getBoundingClientRect()
+      return location.hash===expected && Math.abs(bar.top)<1 && title.top>=bar.bottom-1 && title.bottom<=innerHeight
     },hash)
   }
   await page.locator('header .brand').click()
+  await page.waitForFunction(()=>scrollY===0)
+  const arrows=page.locator('.jumps a')
+  await arrows.first().waitFor({state:'hidden',timeout:1500})
+  await arrows.last().click()
+  assert.ok(await page.evaluate(()=>Math.abs(scrollY+innerHeight-document.scrollingElement.scrollHeight)<=1))
+  assert.equal(await arrows.last().isVisible(),false)
+  await arrows.first().click()
+  assert.equal(await page.evaluate(()=>scrollY),0)
 }
 async function verifyControls(page){
   const pickers=page.locator('#chart,#version')
@@ -49,7 +58,7 @@ async function verifyControls(page){
       arrow.pointerEvents==='none' && arrow.display!=='none'
   })))
   const questions=page.locator('.method > summary')
-  assert.equal(await page.locator('#architecture .method').count(),4)
+  assert.equal(await page.locator('#architecture .method').count(),5)
   for(const question of await questions.all()){
     assert.ok(await question.evaluate(el=>{
       const dot=getComputedStyle(el,'::before')
@@ -65,9 +74,12 @@ async function verifyEngineeringScore(page){
   const section=page.locator('#engineering-score')
   const rows=await section.locator('dt strong:visible').allInnerTexts()
   const parts=rows.map(text=>text.split('/').map(Number))
-  assert.deepEqual(parts,[[22,25],[15,20],[13,15],[7,15],[13,15],[8,10]])
+  assert.deepEqual(parts,[[22,25],[15,20],[13,15],[8,15],[13,15],[8,10]])
   const sum=i=>parts.reduce((total,row)=>total+row[i],0)
   assert.equal(await section.locator('.total:visible').innerText(),sum(0)+' / '+sum(1))
+  assert.ok((await section.innerText()).includes('距 95 分目标还差 '+(95-sum(0))+' 分'))
+  assert.equal(await section.locator('time').getAttribute('datetime'),'2026-12-22')
+  assert.match(await section.locator('dd').nth(3).innerText(),/iPhone 13 真机/)
   assert.equal(await section.locator('dd:visible').count(),6)
   assert.match(await section.innerText(),/生产成熟度/)
   assert.ok(await section.locator('dd').evaluateAll(rows=>rows.every(row=>{
@@ -77,6 +89,18 @@ async function verifyEngineeringScore(page){
     return style.fontWeight==='700' && style.color==='rgb(155, 23, 23)' &&
       style.backgroundColor==='rgb(255, 235, 131)' && style.boxDecorationBreak==='clone'
   })))
+}
+async function verifyPlatformEvidence(page){
+  const evidence=page.locator('#platform-evidence')
+  await page.locator('#engineering-score a[href="#platform-evidence"]').press('Enter')
+  assert.ok(await evidence.evaluate(node=>node.open))
+  const text=await evidence.innerText()
+  assert.match(text,/iPhone 13 · iOS 27\.4/)
+  assert.match(text,/每对完成 120 次往返/)
+  assert.match(text,/6 次直连、3 次经本机转发/)
+  assert.match(text,/未切换 Wi-Fi 和蜂窝网络/)
+  assert.match(text,/VMware · Windows 11 ARM64/)
+  await evidence.locator('summary').click()
 }
 try{
   const context=await browser.newContext({viewport:{width:1350,height:900},hasTouch:true,serviceWorkers:'block',colorScheme:'light'})
@@ -141,6 +165,7 @@ try{
   assert.match(await page.innerText('#readiness'),/生产成熟度另按/)
   await page.click('#readiness a')
   await verifyEngineeringScore(page)
+  await verifyPlatformEvidence(page)
   await page.locator('#engineering-score a[href="#pool-evidence"]').press('Enter')
   const pool=page.locator('#pool-evidence')
   assert.ok(await pool.evaluate(node=>node.open))
@@ -155,7 +180,6 @@ try{
   assert.match(await loadEvidence.innerText(),/288,000 次/)
   assert.match(await loadEvidence.innerText(),/过载连接出现丢弃/)
   assert.match(await loadEvidence.innerText(),/400 次往返/)
-  assert.match(await page.innerText('#engineering-score'),/距 95 分目标还差 17 分/)
   await loadEvidence.locator('summary').click()
   const graph=page.locator('.graphs')
   await graph.scrollIntoViewIfNeeded()
@@ -238,6 +262,7 @@ try{
   await offline.click('#load-evidence summary')
   assert.match(await offline.innerText('#load-evidence'),/未触发队列溢出，未通过/)
   await verifyEngineeringScore(offline)
+  await verifyPlatformEvidence(offline)
   await offline.click('#pool-evidence summary')
   assert.match(await offline.innerText('#pool-evidence'),/接管应答迟到/)
   await offline.click('[data-route="3"]')
@@ -254,6 +279,13 @@ try{
   assert.match(await offline.innerText('.caption'),/恢复/)
   await offline.selectOption('#chart','1')
   assert.ok((await offline.getAttribute('#source','href')).startsWith('blob:'))
+  await offline.goto(entry+'#platform-evidence')
+  await offline.reload()
+  await offline.locator('#platform-evidence[open] p').first().waitFor()
+  assert.ok(await offline.locator('#platform-evidence summary').evaluate(summary=>{
+    const rect=summary.getBoundingClientRect()
+    return rect.top>=0 && rect.bottom<=innerHeight
+  }))
   await offline.close()
   assert.deepEqual(errors,[])
   console.log('浏览器通过',browser.version(),'布局、三维、主题、交互、图表、报告校验、回退及离线预览')
