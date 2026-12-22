@@ -35,6 +35,6 @@ node 测试/前端/Web/audio-rules.cjs/audio-rules.cjs
 
 22组直接执行生产录音控制器、播放白名单／版本转换和十语。录音端口为显式fake，覆盖未点击零许可、重复开始、迟到stream、取消／身份变化、许可拒绝、短录／设备中断／意外停止、最终dataavailable、时长／字节上限；续点覆盖精确身份绑定、global白名单、首次新版本save、迟到旧版本／不同摘要、heard及时间不回退、完成归零和256条界限。
 
-这是实际规则执行，不证明MediaRecorder、麦克风、IndexedDB、UI、真实API或生产构建；原生浏览器证据见[音频报告](../../../../项目相关报告/测试/前端/Web/20261117-Web基础音频/README.md)。
+这是实际规则执行，不证明MediaRecorder、麦克风、IndexedDB、UI、真实API或生产构建；原生浏览器证据见[音频报告](../../../../.项目相关报告/测试/前端/Web/20261117-Web基础音频/README.md)。
 
 <a id="🔚" href="#前言">回到首页</a>

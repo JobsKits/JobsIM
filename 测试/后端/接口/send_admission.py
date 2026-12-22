@@ -70,7 +70,7 @@ try:
  finally:
   if blocker.poll() is None:blocker.stdin.close();blocker.wait(timeout=5)
  report={'status':'passed','httpAssertions':checks,'strictHTTPS':True,'legacyCommittedDigestReplay':True,'missingSnapshotCannotCreate':True,'peerTokenCannotBorrow':True,'directDeleteAndBlockRotateGrant':True,'groupRejoinKeepsOldQueueIneligible':True,'originalReadACLBeforeReplay':True,'revocationWaitsForActualCommit':True,'scope':'single-host common-state-dir OS fence; independent-domain PG transactions; throughput and cross-host distribution not accepted'}
- destination=pathlib.Path(__file__).resolve().parents[3]/'项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '发送准入代际实测.json';destination.parent.mkdir(parents=True,exist_ok=True);destination.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');print(json.dumps(report))
+ destination=pathlib.Path(__file__).resolve().parents[3]/'.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '发送准入代际实测.json';destination.parent.mkdir(parents=True,exist_ok=True);destination.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');print(json.dumps(report))
 finally:
  for token in tokens:
   try:call('POST','/api/auth/logout',{},token)

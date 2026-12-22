@@ -63,6 +63,11 @@ function translate() {
     control.title = words[control.id] + " · " + control.selectedOptions[0].text;
   }
   for (const el of document.querySelectorAll("[data-word]")) el.textContent = words[el.dataset.word];
+  for (const el of document.querySelectorAll("[data-label]")) {
+    const label = words[el.dataset.label];
+    el.setAttribute("aria-label", label);
+    if (el.matches("a")) el.title = label;
+  }
   window.translateReportHelp(words);
   input.placeholder = words.type;
   input.setAttribute("aria-label", words.type);
@@ -167,3 +172,65 @@ dark.addEventListener("change", appearance);
 window.addEventListener("languagechange", translate);
 appearance();
 translate();
+
+function setupNavigation() {
+  const header = $("header");
+  const menu = $(".menu-toggle");
+  const sections = $("#sections");
+  const links = [...sections.querySelectorAll('a[href^="#"]')];
+  const jumps = $(".page-jump");
+  const up = jumps.querySelector('[href="#top"]');
+  const down = jumps.querySelector('[href="#bottom"]');
+  const scroll = document.scrollingElement;
+  const compact = matchMedia("(max-width:1120px)");
+  const isOpen = () => menu.getAttribute("aria-expanded") === "true";
+  const close = () => menu.setAttribute("aria-expanded", "false");
+  menu.addEventListener("click", () => menu.setAttribute("aria-expanded", String(!isOpen())));
+  sections.addEventListener("click", event => {
+    if (event.target.closest("a")) close();
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !isOpen()) return;
+    close();
+    menu.focus();
+  });
+  for (const type of ["pointerdown", "focusin"]) {
+    document.addEventListener(type, event => {
+      if (!sections.contains(event.target) && !menu.contains(event.target)) close();
+    });
+  }
+  compact.addEventListener("change", () => {
+    if (!compact.matches) close();
+  });
+
+  function currentSection() {
+    for (const link of links) {
+      if (link.hash === location.hash) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    }
+  }
+  function directions() {
+    const end = scroll.scrollHeight - scroll.clientHeight;
+    const focused = document.activeElement;
+    jumps.hidden = end <= 1;
+    up.hidden = scroll.scrollTop <= 1;
+    down.hidden = scroll.scrollTop >= end - 1;
+    if (jumps.hidden) return;
+    if (focused === up && up.hidden) down.focus({ preventScroll: true });
+    if (focused === down && down.hidden) up.focus({ preventScroll: true });
+  }
+  function layout() {
+    page.style.setProperty("--bar-height", header.offsetHeight + "px");
+    directions();
+  }
+  const resize = new ResizeObserver(layout);
+  resize.observe(header);
+  resize.observe(document.body);
+  window.addEventListener("resize", layout);
+  window.addEventListener("scroll", directions, { passive: true });
+  window.addEventListener("hashchange", currentSection);
+  currentSection();
+  layout();
+}
+
+setupNavigation();

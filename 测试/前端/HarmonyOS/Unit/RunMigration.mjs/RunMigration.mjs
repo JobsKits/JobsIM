@@ -12,7 +12,7 @@ const root = path.resolve(here, '../../../../..');
 if (fs.statfsSync(root).bavail * fs.statfsSync(root).bsize < 4 * 1024 ** 3) throw Error('4 GiB disk gate');
 const clt = process.env.JOBS_IM_HARMONY_CLT_HOME || path.join(os.homedir(), 'Library/Application Support/JobsIM/Toolchains/HarmonyMirror/ArkTS-6.1.1.280/command-line-tools');
 const ts = createRequire(import.meta.url)(path.join(clt, 'sdk/default/openharmony/ets/build-tools/ets-loader/node_modules/typescript'));
-const reports = path.join(root, '项目相关报告/实现进度/20261116-剩余能力闭环/普通迁移两端证据'); fs.mkdirSync(reports, { recursive: true });
+const reports = path.join(root, '.项目相关报告/实现进度/20261116-剩余能力闭环/普通迁移两端证据'); fs.mkdirSync(reports, { recursive: true });
 const work = fs.mkdtempSync(path.join(reports, 'HarmonyHost-')); const hashes = {};
 for (const name of ['NativeStorageBudget', 'Models', 'SyncProtocol', 'SelfProtocol', 'PasswordChange', 'PasswordText', 'Deletion', 'DeletionText', 'MigrationProtocol', 'MigrationStore', 'MigrationService', 'MigrationText', 'ReceiptProtocol']) {
  const file = path.join(root, '代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data', name + '.ets'); const text = fs.readFileSync(file, 'utf8');

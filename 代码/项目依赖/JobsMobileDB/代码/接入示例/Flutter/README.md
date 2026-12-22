@@ -33,6 +33,6 @@ flutter run
 
 - **接入**　[应用清单](./pubspec.yaml)通过 `../../项目代码/Packages/Flutter` 引用[本地包](../../项目代码/Packages/Flutter/README.md)。[页面入口](./lib/main.dart)导入 `package:jobs_mobile_db/jobs_mobile_db.dart`，把 `JobsMobileDB().run` 传给页面。启动只读，关闭后保留账号 A 的明文样例。
 - **运行**　选择 [**Android**](https://developer.android.com/) 设备或安装 [**CocoaPods**](https://cocoapods.org/) 后选择 [**iOS**](https://developer.apple.com/ios/) 模拟器。浏览器可执行 `flutter run -d chrome`，需要 [**JSPI**](https://v8.dev/blog/jspi) 和 [**OPFS**](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system)。
-- **检查**　用 `flutter test` 运行[按钮顺序、分页前置检查与重试测试](./test/outbox_test.dart)。真实数据库的回读记录与未验范围见[资产盘点](./项目相关报告/资产盘点.md)。
+- **检查**　用 `flutter test` 运行[按钮顺序、分页前置检查与重试测试](./test/outbox_test.dart)。真实数据库的回读记录与未验范围见[资产盘点](./.项目相关报告/资产盘点.md)。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

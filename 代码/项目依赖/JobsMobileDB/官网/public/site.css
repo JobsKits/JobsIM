@@ -185,7 +185,25 @@ footer { padding-block: 40px; font-size: .9rem; color: var(--muted) }
   #databases th, #databases td { padding-inline: 2px; overflow-wrap: anywhere }
 }
 
-#test-report button[data-help] {
+#engineering-score { display: grid; grid-template-columns: 32% minmax(0, 1fr); gap: 7%; align-items: start }
+#engineering-score .eyebrow { margin-bottom: 14px }
+#engineering-score a { color: var(--accent); font-weight: 650; text-decoration: underline; text-underline-offset: 4px }
+.earnings { margin-top: 16px; color: var(--muted); font-size: 1.25rem; font-weight: 600; white-space: nowrap }
+.score-total { color: var(--accent); font-size: clamp(60px, 6vw, 86px); letter-spacing: -.055em; line-height: 1.05 }
+.score-rows { margin: 0 }
+.score-rows > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: baseline; padding-block: 18px; border-bottom: 1px solid var(--line) }
+.score-rows > div:first-child { padding-top: 0 }
+.score-rows > div:last-child { border: 0; padding-bottom: 0 }
+.score-rows dt { font-size: 1.1rem; color: var(--ink); font-weight: 650 }
+.score-points { color: var(--accent); white-space: nowrap }
+.score-rows dd:last-child { grid-column: 1 / -1; color: var(--muted); font: inherit; font-size: .94rem }
+@media (min-width: 1021px) {
+  header nav { flex: 1; flex-wrap: wrap; justify-content: center; gap: 0 clamp(14px, 2vw, 32px) }
+}
+@media (max-width: 860px) {
+  #engineering-score { grid-template-columns: minmax(0, 1fr); gap: 32px }
+}
+:is(#test-report, #engineering-score) button[data-help] {
   position: relative;
   display: inline-grid;
   place-items: center;
@@ -202,12 +220,12 @@ footer { padding-block: 40px; font-size: .9rem; color: var(--muted) }
   cursor: help;
   touch-action: manipulation;
 }
-#test-report button[data-help]:is(:hover, [aria-expanded=true]) { background-color: #104ba5 }
-#test-report button[data-help]:focus-visible { outline: 2px solid #609dff; outline-offset: 1px }
+:is(#test-report, #engineering-score) button[data-help]:is(:hover, [aria-expanded=true]) { background-color: #104ba5 }
+:is(#test-report, #engineering-score) button[data-help]:focus-visible { outline: 2px solid #609dff; outline-offset: 1px }
 /* Expand only the hit area on touchscreens. Keep the visible mark secondary. */
 @media (any-pointer: coarse) {
-  #test-report { padding-inline-end: 10px }
-  #test-report button[data-help]::after { content: ""; position: absolute; inset: -12px }
+  :is(#test-report, #engineering-score) { padding-inline-end: 10px }
+  :is(#test-report, #engineering-score) button[data-help]::after { content: ""; position: absolute; inset: -12px }
 }
 .report-tip {
   position: fixed;
@@ -224,4 +242,12 @@ footer { padding-block: 40px; font-size: .9rem; color: var(--muted) }
   font: 450 15px/1.65 system-ui, "PingFang SC", sans-serif;
   overflow-wrap: anywhere;
   text-align: start;
+}
+
+mark.score-gap {
+  background:#ffeb83;
+  color:#9b1717;
+  font-weight:700;
+  -webkit-box-decoration-break:clone;
+  box-decoration-break:clone;
 }

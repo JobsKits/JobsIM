@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { diagramLabels, serviceCatalog, translations } from "../../../官网/translations.js";
 
@@ -11,7 +11,11 @@ const source = load(readFileSync(new URL("index.html", site), "utf8"));
 const values = (selector, attribute) => source(selector).map((_, el) => source(el).attr(attribute)).get();
 const keys = new Set(values("main [data-i18n]", "data-i18n"));
 const compact = text => text.replace(/\s+/gu, "");
-const entry = new URL("Dist/index.html", site);
+const entry = new URL("index.html", site);
+
+for (const old of ["Dist", "Build/Pages"]) {
+  assert.ok(!existsSync(new URL(old, site)), "官网不应存放构建目录 " + old);
+}
 
 async function checkContent(page) {
   const links = await page.locator("a[href]").evaluateAll(nodes => nodes.map(a => a.getAttribute("href")));
@@ -84,6 +88,38 @@ async function checkContent(page) {
   }
 }
 
+async function checkEngineeringScore(page) {
+  const score = page.locator("#engineering-score");
+  await page.locator('#features a[href="#engineering-score"]').click();
+  assert.equal(new URL(page.url()).hash, "#engineering-score");
+  const sections = await score.locator("details").all();
+  assert.equal(sections.length, 5);
+  const subtotals = [];
+  for (const section of sections) {
+    const summary = section.locator("summary");
+    const list = section.locator("ul");
+    const opened = await list.isVisible();
+    await summary.press("Enter");
+    assert.equal(await list.isVisible(), !opened);
+    if (opened) await summary.press("Space");
+    assert.ok(await list.isVisible());
+    const values = (await list.locator("li b").allTextContents()).map(Number);
+    assert.equal(values.length, 4);
+    assert.ok(values.every(value => value === 0 || value === 5));
+    const subtotal = values.reduce((sum, value) => sum + value, 0);
+    assert.equal(await section.locator(".score-value").textContent(), subtotal + "/20");
+    assert.equal(await section.locator(".score-bars i:not(.pending)").count(), subtotal / 5);
+    assert.equal(await section.locator("summary mark.score-gap").count(), Number(subtotal < 20));
+    assert.equal(await list.locator("mark.score-gap").count(), values.filter(value => !value).length);
+    assert.equal(await list.locator("li:not(.pending) mark").count(), 0);
+    subtotals.push(subtotal);
+  }
+  const total = subtotals.reduce((sum, points) => sum + points, 0);
+  assert.equal(await score.locator(".score-total").textContent(), total + "/100");
+  assert.equal(await score.locator(".score-formula").textContent(), subtotals.join(" + ") + " = " + total);
+  assert.ok((await page.locator('#features a[href="#engineering-score"]').textContent()).endsWith(total + "/100"));
+}
+
 async function checkPreferences(page) {
   for (const theme of ["light", "dark", "system", "glass"]) {
     await page.selectOption("#theme-choice", theme);
@@ -120,6 +156,41 @@ async function checkPreferences(page) {
   assert.equal(await page.inputValue("#theme-choice"), "glass");
   await page.selectOption("#language-choice", "system");
   assert.equal(await page.getAttribute("html", "lang"), "zh-CN");
+}
+
+async function checkNavigation(page) {
+  const nav = page.locator("#main-sections");
+  const links = nav.locator('a:not([href="#page-top"])');
+  const groups = page.locator("main > section[aria-label], main h2");
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    for (const language of Object.keys(translations)) {
+      await page.selectOption("#language-choice", language);
+      const expected = await groups.evaluateAll(nodes => nodes.map(node => [
+        "#" + (node.closest("article[id],section[id]")?.id ?? node.id),
+        node.getAttribute("aria-label") ?? node.textContent.trim(),
+      ]));
+      assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => [a.hash, a.textContent])), expected,
+        width + "px · " + language + " 标题、顺序或目标与导航不一致");
+    }
+    await page.selectOption("#language-choice", "system");
+    for (const link of await links.all()) {
+      const hash = await link.getAttribute("href");
+      if (width < 1271) await page.locator(".menu-toggle").click();
+      if (hash.startsWith("#feature-")) await nav.locator(".feature-parent button").click();
+      await link.click();
+      await page.waitForURL(url => url.hash === hash);
+      await page.waitForFunction(hash => {
+        const target = document.querySelector(hash);
+        const rect = (target.querySelector("h2") ?? target).getBoundingClientRect();
+        return document.querySelector("#main-sections [aria-current]")?.hash === hash &&
+          rect.top >= document.querySelector(".masthead").offsetHeight - 1 && rect.bottom <= innerHeight;
+      }, hash, { timeout: 5000 });
+    }
+  }
+  await page.goto(entry.href + "#communication");
+  await page.reload();
+  await nav.locator('a[href="#communication"][aria-current]').waitFor({ state: "attached" });
 }
 
 async function checkProducts(page) {
@@ -268,7 +339,7 @@ async function checkStaticCopy(browser) {
   const page = await browser.newPage({ javaScriptEnabled: false, offline: true });
   await page.goto(entry.href);
   for (const key of keys) {
-    if (!/^(product|seeProducts|basicOperations|mobileDb|kitsTimeLimit|featureKitsBody|featureClientsBody|databasesIntro|databaseDesktop|architectureIntro)/.test(key)) continue;
+    if (!/^(score|product|seeProducts|basicOperations|mobileDb|kitsTimeLimit|featureKitsBody|featureClientsBody|databasesIntro|databaseDesktop|architectureIntro)/.test(key)) continue;
     for (const text of await page.locator('[data-i18n="' + key + '"]').allTextContents()) {
       assert.equal(text, translations["zh-CN"][key], key);
     }
@@ -289,7 +360,9 @@ try {
   assert.equal(await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), false);
   assert.equal(await page.locator(".stage").isVisible(), false);
   await checkContent(page);
+  await checkEngineeringScore(page);
   await checkPreferences(page);
+  await checkNavigation(page);
   await checkProducts(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await checkCharts(page);
@@ -302,7 +375,7 @@ try {
     assert.ok(await question.locator("p").first().isVisible());
   }
   assert.deepEqual(errors, []);
-  console.log(`通过 · ${keys.size} 项正文翻译键、七端产品线与导航、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语四主题、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
+  console.log(`通过 · ${keys.size} 项正文翻译键、工程自评逐项计分与合计、七端产品线、顶栏分组逐项跳转、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语四主题、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
 } finally {
   await browser.close();
 }

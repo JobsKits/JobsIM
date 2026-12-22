@@ -20,7 +20,7 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、范围与执行</span><!-- jobs-toc:heading-end -->
 
-[business-global.cjs](./business-global.cjs) 在真实Chrome／IndexedDB中加载业务API模块，响应明确由测试函数模拟，全部真实`/api/**`网络阻断。本轮9组通过，见[原始结果](../../../../项目相关报告/测试/前端/Web/执行记录/business-global-1794771094464-11141/业务终态结果.json)，不作为真实服务或App界面完整验收。
+[business-global.cjs](./business-global.cjs) 在真实Chrome／IndexedDB中加载业务API模块，响应明确由测试函数模拟，全部真实`/api/**`网络阻断。本轮9组通过，见[原始结果](../../../../.项目相关报告/测试/前端/Web/执行记录/business-global-1794771094464-11141/业务终态结果.json)，不作为真实服务或App界面完整验收。
 
 覆盖原消息／会话／过滤条件及原写入client ID绑定、已知global不能被更高版本复活、原队列不改、迟到forward及附件拒绝、共享ledger重读、Set副本、重复事实不反复失效。注入一次IDB写失败，确认先通知当前持有者失效、失败不冒充已持久化，恢复后才完成原事实重试。
 

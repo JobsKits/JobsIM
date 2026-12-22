@@ -416,7 +416,7 @@ def main():
         report['testedAtUTC'] = datetime.now(timezone.utc).isoformat()
         report['binarySHA256'] = hashlib.sha256(Path(environment['binary']).read_bytes()).hexdigest()
         report['scriptSHA256'] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-        destination = args.report or Path(__file__).resolve().parents[4] / '项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '登录刷新家族真实实测.json'
+        destination = args.report or Path(__file__).resolve().parents[4] / '.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '登录刷新家族真实实测.json'
         data = (json.dumps(report, ensure_ascii=False, indent=2) + '\n').encode()
         destination.write_bytes(data)
         destination.with_suffix('.json.sha256').write_text(hashlib.sha256(data).hexdigest() + '  ' + destination.name + '\n')

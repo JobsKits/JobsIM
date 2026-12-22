@@ -116,7 +116,7 @@ function noProof(value) {
       'completed announcement facts survive process reopen without storing source body',
       'source membership round trip rejects old selected result, clears paging session'
     ] };
-    const reportDirectory = process.env.JOBSIM_CLI_REPORT_DIR || path.resolve(__dirname, '../../../项目相关报告/测试/CLI/执行记录/collaboration-' + Date.now() + '-' + process.pid); fs.mkdirSync(reportDirectory, { recursive: true }); fs.writeFileSync(path.join(reportDirectory, 'CollaborationHTTPS结果.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report));
+    const reportDirectory = process.env.JOBSIM_CLI_REPORT_DIR || path.resolve(__dirname, '../../../.项目相关报告/测试/CLI/执行记录/collaboration-' + Date.now() + '-' + process.pid); fs.mkdirSync(reportDirectory, { recursive: true }); fs.writeFileSync(path.join(reportDirectory, 'CollaborationHTTPS结果.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report));
   } finally {
     for (const cli of clients) { try { await cli.stop(); } catch { cli.process.kill('SIGTERM'); } }
     if (self) await api('/auth/logout', 'POST', {}, self.token).catch(() => {});

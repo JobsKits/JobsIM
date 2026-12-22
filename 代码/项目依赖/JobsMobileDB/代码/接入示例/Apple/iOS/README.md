@@ -53,6 +53,6 @@ xcodebuild -workspace JobsMobileDBExample.xcworkspace \
 
 按页面组件统计共 1 页，无弹窗和子路由。[单页界面](./Example/OutboxView.swift)跟随系统语言和外观。首次启动没有消息，数据保存在示例应用沙盒的 `Application Support/example.db`。确认仅模拟本地回执，不联网。数据库未加密，只写本例生成的随机编号和状态。
 
-在只复制本示例的独立目录中，按锁安装、[两项组件测试](./JobsByPods/JobsMobileDB@Pods/Tests/JobsMobileDBStabilityTests/JobsMobileDBStabilityTests.swift)和[界面测试](./ExampleUITests/ExampleUITests.swift)已通过。设备版本仅验证了未签名编译和链接，真机运行待验。详见[本地验证记录](./项目相关报告/Apple.json)。
+在只复制本示例的独立目录中，按锁安装、[两项组件测试](./JobsByPods/JobsMobileDB@Pods/Tests/JobsMobileDBStabilityTests/JobsMobileDBStabilityTests.swift)和[界面测试](./ExampleUITests/ExampleUITests.swift)已通过。设备版本仅验证了未签名编译和链接，真机运行待验。详见[本地验证记录](./.项目相关报告/Apple.json)。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

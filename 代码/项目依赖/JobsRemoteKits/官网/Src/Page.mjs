@@ -1,9 +1,11 @@
+import { engineeringScore } from './Engineering.mjs'
+
 const app = {
   brand: 'JobsRemote',
   title: '共享你的屏幕，<br>由你决定何时停。',
   intro: '教家人改设置，或与同事一起排查问题。选好窗口，发出邀请，确认对方身份后再分享。',
   action: '打开网页体验版', route: '/app/', peer: 'JobsRemoteKits', peerRoute: '/kits/',
-  nav: '使用方法', quick: '能做什么', start: '从邀请到看见，只需三步',
+  quick: '能做什么', start: '从邀请到看见，只需三步',
   lead: '先用练习桌面试一次，不必展示自己的文件。',
   modes: ['共享画面', '练习控制', '收回控制'],
   steps: [
@@ -25,7 +27,7 @@ const sdk = {
   title: '在你的应用里<br>加入远程协助。',
   intro: '同一条屏幕流，观看与控制分开授权。在浏览器中体验双端交互，再选择宿主需要的能力。',
   action: '运行独立 Demo', route: '/demo/', peer: 'JobsRemote', peerRoute: '/',
-  nav: '接入顺序', quick: '能力边界', start: '先验证一次完整的授权与撤销',
+  quick: '能力边界', start: '先验证一次完整的授权与撤销',
   lead: '以售后支持为例。坐席需要看见问题，客户始终可以收回练习桌面的操作权。',
   modes: ['浏览器', '会话授权', '坐标映射'],
   steps: [
@@ -47,7 +49,11 @@ export function mark(kit) {
 }
 
 const arrow = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg>'
-function diagram(title, items) {
+function stepsDiagram(title, items) {
+  return `<div class="figure"><h3>${title}</h3>
+    <div class="flow" role="list" aria-label="${title}">${items.map(name => `<b role="listitem">${name}</b>`).join(arrow)}</div></div>`
+}
+function interactiveDiagram(title, items) {
   return `<div class="figure"><h3>${title}</h3>
     <div class="view" tabindex="0" role="group" aria-label="${title}，加减键缩放，方向键平移，Home 复位">
       <div class="flow">${items.map(name => `<b>${name}</b>`).join(arrow)}</div>
@@ -55,6 +61,7 @@ function diagram(title, items) {
 }
 export function page(kit) {
   const p = kit ? sdk : app
+  const diagram = kit ? stepsDiagram : interactiveDiagram
   const link = `<a class="cta" href="${p.route}">${p.action} ${arrow}</a>`
   const logo = `<a class="logo" href="#top"><img width="36" height="36" alt="" src="./Mark.svg">${p.brand}</a>`
   return `<!doctype html>
@@ -70,8 +77,14 @@ export function page(kit) {
 <body id="top" class="${kit?'kit':'product'}">
 <header><div class="wrap row">
 ${logo}
-<nav><a href="#steps">${p.nav}</a><a href="#quick">${p.quick}</a><a href="#architecture">技术说明</a>${kit?'<a href="#results">测试报告</a>':''}</nav>
-<a class="peer" href="${p.peerRoute}">${p.peer} ${arrow}</a>
+<nav aria-label="主要导航">
+  <a href="#steps">${p.start}</a>
+  <a href="#quick">${p.quick}</a>
+  <a href="#architecture">技术说明</a>
+  <a href="#engineering-score">工程评分</a>${kit ? '\n  <a href="#results">测试报告</a>' : ''}
+  <a href="#databases">数据库与版本</a>
+</nav>
+<a class="peer" href="${p.peerRoute}" target="_blank" rel="noopener">${p.peer} ${arrow}</a>
 </div></header>
 <main>
 <section class="hero"><div class="wrap">
@@ -104,6 +117,7 @@ ${logo}
   <p>在 JobsRemote 根目录运行 <code>node 部署/Serve.mjs</code>，使用终端显示的本机地址。跨设备分享屏幕需另行配置可信 HTTPS 和网络访问。</p>
   </div>
 </div></section>
+${engineeringScore(kit)}
 ${kit?`<section id="results"><div class="wrap columns"><h2>测试报告</h2><div id="report" role="status"><p>当前未加载回归或压测数据。请先运行测试并生成结果。</p></div></div></section>`:''}
 <section id="databases"><div class="wrap columns">
   <h2>数据库与版本</h2><div>
@@ -114,7 +128,7 @@ ${kit?`<section id="results"><div class="wrap columns"><h2>测试报告</h2><div
   </div>
 </div></section>
 </main>
-<footer id="bottom"><div class="wrap row">${logo}<a href="${p.peerRoute}">${p.peer}</a><a href="${p.route}">${p.action}</a></div></footer>
+<footer id="bottom"><div class="wrap row">${logo}<a href="${p.peerRoute}" target="_blank" rel="noopener">${p.peer}</a><a href="${p.route}">${p.action}</a></div></footer>
 <aside aria-label="页面定位" hidden><a href="#top" aria-label="回到顶部">${arrow}</a><a href="#bottom" aria-label="到底部">${arrow}</a></aside>
 </body></html>\n`
 }

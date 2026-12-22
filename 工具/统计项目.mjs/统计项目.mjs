@@ -20,7 +20,7 @@ const excluded = new Set([
   ".hvigor",
   "oh_modules",
   "报告",
-  "项目相关报告",
+  ".项目相关报告",
   "Resource",
   "resources",
   "res",
@@ -129,7 +129,7 @@ const result = {
   totalLines,
   files,
 };
-const output = path.join(root, "项目相关报告/项目统计/报告.json");
+const output = path.join(root, ".项目相关报告/项目统计/报告.json");
 fs.mkdirSync(path.dirname(output), { recursive: true });
 fs.writeFileSync(
   output,

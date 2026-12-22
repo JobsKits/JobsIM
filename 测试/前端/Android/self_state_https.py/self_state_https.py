@@ -59,7 +59,7 @@ def main():
     product_sha = options.required_product_sha
     if not re.fullmatch(r"[0-9a-f]{64}", product_sha):
         raise ValueError("EXACT_VERIFIED_PRODUCT_SHA_REQUIRED")
-    report = ROOT / "项目相关报告/测试/前端/Android/20261116-S2本人状态" / (datetime.now().strftime("HTTPS-%Y%m%d-%H%M%S-") + str(os.getpid()) + "-" + uuid.uuid4().hex[:6])
+    report = ROOT / ".项目相关报告/测试/前端/Android/20261116-S2本人状态" / (datetime.now().strftime("HTTPS-%Y%m%d-%H%M%S-") + str(os.getpid()) + "-" + uuid.uuid4().hex[:6])
     report.mkdir(parents=True)
     shutil.copy2(Path(__file__), report / "self_state_https.py")
     runtime_root = Path.home() / "Library/Application Support/JobsIM/Build/Android"

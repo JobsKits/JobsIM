@@ -122,7 +122,7 @@ async fn exercise(c: &Config) -> Result<()> {
 async fn transfer_limits_revocation_recovery_and_expiry() -> Result<()> {
     let mut cfg = fresh()?;
     let dir = std::env::temp_dir().join(token());
-    let mut builder = fs::DirBuilder::new();
+    let builder = &mut fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;

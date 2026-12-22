@@ -117,9 +117,9 @@ previousRequest尚未创建时，已验证的**现有账号**也可先持久退�
 
 identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的AEAD密封替换Argon2id哈希，再写独立最小`auth.invalidate_user` intent、跨owner源排空，最后在本域事务中推进凭据／安全代际、撤销全部旧family、RT、BFF与初始凭据交付，停用旧恢复码批次及重置凭证；不解封或记录原密码。提交后清除替换密文，journal result／导出清理完成才标`completed`。后台按有界批次续原责任，不要求再持有密码；旧epoch／已被其他安全操作取代则退休原责任，不能安装旧哈希、解除封禁或降低安全floor。客户端只持久非秘密原nonce与身份上下文，密码对／OTP留内存，重启后由本人重新输入原证明；不得持久无钥密码摘要或把unknown当失败换ID。
 
-源码与4组纯规则／真实PG专项的实际范围见[改密检查点](../../../../../项目相关报告/测试/后端/20261116-本人主动改密/README.md)。各端产品入口、真实HTTPS、独立双集群恢复另验，不能借当前后端切片称全部账号功能完成。
+源码与4组纯规则／真实PG专项的实际范围见[改密检查点](../../../../../.项目相关报告/测试/后端/20261116-本人主动改密/README.md)。各端产品入口、真实HTTPS、独立双集群恢复另验，不能借当前后端切片称全部账号功能完成。
 
-普通认证及恢复路径还要求`deletion_state='none'`；requested／processing／completed都不能新发登录、旋转RT、解析BFF、恢复密码或授正式导出principal。已准备未提交的主动改密在注销状态出现后退休，已完成原单仍可核历史但current=false。原[门禁增量](../../../../../项目相关报告/测试/后端/20261116-注销普通准入门禁/README.md)仅证明普通准入；后续完整注销协议见[本人注销与受限数据权利](#own-account-deletion)，实际端侧和执行证据单独登记。
+普通认证及恢复路径还要求`deletion_state='none'`；requested／processing／completed都不能新发登录、旋转RT、解析BFF、恢复密码或授正式导出principal。已准备未提交的主动改密在注销状态出现后退休，已完成原单仍可核历史但current=false。原[门禁增量](../../../../../.项目相关报告/测试/后端/20261116-注销普通准入门禁/README.md)仅证明普通准入；后续完整注销协议见[本人注销与受限数据权利](#own-account-deletion)，实际端侧和执行证据单独登记。
 
 ### 2.4、<span id="own-account-deletion">本人注销与受限数据权利</span>
 
@@ -135,9 +135,9 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 - processing后各owner只凭Governance当前原版本与已到数据库截止执行：message复用持久global擦除队列、源／转发／草稿／导出排空与删除引用；media按精确owner及原UUID对象删除附件、未提交上传和头像字节并fsync；directory清资料与私人偏好、移除联系人；conversation退出成员，失效群主转owner_unavailable只读而不阻塞本人注销；sync清本人快照／流／本地库注册／view／read／草稿；governance仅保最小审计事实。全部owner确认后再清当前密码／MFA秘密和短期交付，保用户名占用键及最小安全记录。
 - 请求、取消结果和owner擦除均有typed最小journal事实；取消intent不能降闸，completed不能恢复。Identity／Governance后台按持久last_attempt_at公平选择有界续跑批次，永久失败的早期责任保留原deadline／状态并让出后续批次，不阻塞其它申请。隔离恢复先重放门禁／内容floor，再删除已保护owner的精确恢复媒体文件、退休旧群治理grant，最后才开放新epoch。客户端仍须分别执行本地数据与global回归，服务端完成不代表已擦除关机设备或历史离线备份。
 
-源码为 `account_deletion*.go`，外置真实PG用例为 `测试/后端/接口/account_deletion_pg_test.go`；最终10项真实隔离PG方法全部通过，含33消息／33头像分页、恢复字节重清及未知责任续跑；RPC为进程内生产handler，journal在隔离测试PG独立schema，不称真实HTTPS或独立双集群恢复。证据见[注销后端报告](../../../../../项目相关报告/实现进度/20261116-剩余能力闭环/注销后端.md)。
+源码为 `account_deletion*.go`，外置真实PG用例为 `测试/后端/接口/account_deletion_pg_test.go`；最终10项真实隔离PG方法全部通过，含33消息／33头像分页、恢复字节重清及未知责任续跑；RPC为进程内生产handler，journal在隔离测试PG独立schema，不称真实HTTPS或独立双集群恢复。证据见[注销后端报告](../../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/注销后端.md)。
 
-2026-11-17追加[公平续跑与完成回执回归](../../../../../项目相关报告/测试/后端/20261117-注销续跑公平性/README.md)：新增3反例修前全部失败，冻结修后输入19项注销相关方法全部通过／无跳过，包含准入、原PG用例、末页拒读及新增反例；不与前序轮次累计。独立新PG已停止，未连接用户实例；角色间RPC仍是进程内生产handler。
+2026-11-17追加[公平续跑与完成回执回归](../../../../../.项目相关报告/测试/后端/20261117-注销续跑公平性/README.md)：新增3反例修前全部失败，冻结修后输入19项注销相关方法全部通过／无跳过，包含准入、原PG用例、末页拒读及新增反例；不与前序轮次累计。独立新PG已停止，未连接用户实例；角色间RPC仍是进程内生产handler。
 
 ### 2.5、<span id="host-chat-implementation">宿主聊天服务接口</span>
 
@@ -274,7 +274,7 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 - `PUT /api/media/contact-verification/{id}/poster` 由视频材料所有者保存首帧 JPEG，JSON 使用 Base64 字段 `jpeg`，最长边为 360 像素，原始 JPEG 不超过 128 KiB。同一视频保留首次成功保存的首帧。`GET /api/media/contact-verification/{id}/poster` 沿用好友申请附件的读取授权，旧材料没有首帧时返回 404，原件接口仍可独立使用。
 - `PUT|DELETE /api/blocks/{userId}`：拉黑保留双方friend／联系人列表，任一方block均拒绝双向direct新消息和媒体绑定；共同群成员／获权历史继续按既有ACL，不补投旧未提交队列。已有好友可打开或创建direct进入设置，阻断期间sendAdmission为空。block/unblock都退休旧通信代际；解除后当前仍为friend且另一方未阻断，才重新取得新sendAdmission。删除后解除block不恢复好友。原成功消息核对／合法历史与新投递分别处理。
 - `POST /api/contacts/{peerId}/reopen` `{requestId}`保留旧客户端兼容返回，不能恢复好友或旧申请。当前新申请不以reopen为前置门，UI不再显示“允许此人新好友申请”；relationship的inboundGate／inboundReopened仅兼容旧策略元数据，不授予通信／恢复关系。
-- <span id="stable-media-upload">稳定媒体上传</span>：`POST /api/media` 保留 multipart `file`，可选稳定原请求；`GET /api/media/capabilities` 返回 `stable-upload-v1` 能力与大小边界，`POST /api/media/upload-results` 只查原责任，404不建单、prepared不发布文件。同原身份／原metadata／真实bytes SHA的明确重试固定objectId，旧无nonce调用继续兼容但不具幂等保证；`GET /api/media/{id}`仍经当前权威授权，不公开对象目录。唯一完整DTO、错误与两端恢复语义见[稳定上传合同](../../../../../测试/后端/接口/media_upload/README.md)，实际范围见[稳定上传验证](../../../../../项目相关报告/测试/后端/20261117-稳定媒体上传/README.md)。
+- <span id="stable-media-upload">稳定媒体上传</span>：`POST /api/media` 保留 multipart `file`，可选稳定原请求；`GET /api/media/capabilities` 返回 `stable-upload-v1` 能力与大小边界，`POST /api/media/upload-results` 只查原责任，404不建单、prepared不发布文件。同原身份／原metadata／真实bytes SHA的明确重试固定objectId，旧无nonce调用继续兼容但不具幂等保证；`GET /api/media/{id}`仍经当前权威授权，不公开对象目录。唯一完整DTO、错误与两端恢复语义见[稳定上传合同](../../../../../测试/后端/接口/media_upload/README.md)，实际范围见[稳定上传验证](../../../../../.项目相关报告/测试/后端/20261117-稳定媒体上传/README.md)。
 
 <span id="chat-album-video-upload">聊天相册视频分片上传</span>
 
@@ -342,7 +342,7 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 - 详情evidence URL为`/api/reports/evidence/<objectId>?reportId=<reportId>`；选中聊天附件的管理端URL为`/api/admin/reports/<reportId>/messages/<messageId>/attachment`，本人路径为`/api/reports/...`。必须带当前鉴权／同源BFF读取字节，不能裸用公开图片地址；当前管理员／举报单关联、原举报者当前源权限、精确contentVersion、撤回／焚毁／删除／保留期及media floor在每次读取重新验证。失败401/403/404/410，private,no-store；临时来源依赖未知也只展示unavailable，不回退缓存。文件缺失／软链／非原对象不能宣称可用。
 - 管理员`PATCH /api/admin/reports/{id}` `{state:'reviewed'|'dismissed'|'action_required',reason,expectedVersion,requestId,stepUpId}`与`GET /api/admin/report-operations/{requestId}`保持既有MFA／原操作／CAS语义；材料查看不授予处置权。
 
-联系人／改名／举报材料的新增8个顶层用例已按当前源码实际通过，含2项纯规则、6项隔离PG生产角色处理器；补验17项既有上传／保留期／用户名／准入锁及2项锁复制夹具，共27个不同顶层方法通过，完整外置overlay和生产包go vet均通过。原附件首次下载失败及修正、原vet失败、环境skip与固定SHA原件补验分别保留在[恢复窗口证据](../../../../../项目相关报告/测试/前端/iOS/20261118-UI整改/Backend/Resume/20261118T062611Z/summary.json)，不将重复执行累加为新方法数。PG用例为每例随机专属数据库、角色同库各schema及进程内RPC，不代表真实HTTPS／NATS／双PG灾备／原生UI；3份已同步断言的HTTP脚本及跨端接线仍待真实环境验证。此前[低磁盘源码阶段](../../../../../项目相关报告/测试/前端/iOS/20261118-UI整改/Backend/summary.json)原件冻结保留。申诉、群头像和完整I验收仍不在本切片结论内。
+联系人／改名／举报材料的新增8个顶层用例已按当前源码实际通过，含2项纯规则、6项隔离PG生产角色处理器；补验17项既有上传／保留期／用户名／准入锁及2项锁复制夹具，共27个不同顶层方法通过，完整外置overlay和生产包go vet均通过。原附件首次下载失败及修正、原vet失败、环境skip与固定SHA原件补验分别保留在[恢复窗口证据](../../../../../.项目相关报告/测试/前端/iOS/20261118-UI整改/Backend/Resume/20261118T062611Z/summary.json)，不将重复执行累加为新方法数。PG用例为每例随机专属数据库、角色同库各schema及进程内RPC，不代表真实HTTPS／NATS／双PG灾备／原生UI；3份已同步断言的HTTP脚本及跨端接线仍待真实环境验证。此前[低磁盘源码阶段](../../../../../.项目相关报告/测试/前端/iOS/20261118-UI整改/Backend/summary.json)原件冻结保留。申诉、群头像和完整I验收仍不在本切片结论内。
 
 ## <span id="jobs-toc-heading-17" data-jobs-toc="v2">八、受控导出实验</span><!-- jobs-toc:heading-end -->
 
@@ -426,7 +426,7 @@ schema1实际覆盖本人公开账号／设备元数据／本人profile、本人
 
 ### 9.5、<span id="sync-self-state">schema2本人读进度、会话视图与字号偏好</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-这是当前候选的后端限定切片，已在独立双物理PG／真实HTTPS／JetStream域完成[8组定向验证](../../../../../项目相关报告/测试/后端/2026-11-16-S2双PG与真实同步/README.md)，不表示五端已接线、完整I通过或固定57服务已升级。该8组报告执行时云草稿尚未挂；当前基础文本云草稿闭环见[9.6](#cloud-text-drafts)，不追认历史输入已验证新功能；`after_receipt`继续false。
+这是当前候选的后端限定切片，已在独立双物理PG／真实HTTPS／JetStream域完成[8组定向验证](../../../../../.项目相关报告/测试/后端/2026-11-16-S2双PG与真实同步/README.md)，不表示五端已接线、完整I通过或固定57服务已升级。该8组报告执行时云草稿尚未挂；当前基础文本云草稿闭环见[9.6](#cloud-text-drafts)，不追认历史输入已验证新功能；`after_receipt`继续false。
 
 **协商只选择同步协议。** 注册可增加`schemaVersion:'2'`；context／changes／classifications以`?schemaVersion=2`选择该注册，snapshot body同样冻结`schemaVersion:'2'`。省略或`'1'`沿旧schema1；其注册响应和签名cursor不强塞新的schema字段，coverage及事件过滤保持原范围。S2与S1是同user／source／epoch下的不同stream；物理`scope/source/user/device/restoreEpoch/storeGeneration`绑定独立于schema，不能以升级schema绕过空库409，也不改变可信连接profile、聊天namespace或认证device。旧cursor不能补字段伪装新schema。
 
@@ -454,7 +454,7 @@ S2新增`preferences`（directory owner）、`conversation_view/read_state/read_
 
 ### 9.6、<span id="cloud-text-drafts">基础文本云草稿与回复引用</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-当前只同步本人独立输入的UTF-8文本（≤16384字节）及同会话回复引用，附件待上传字节／本地队列仍留本端，不伪装为云端可迁移文件。当前来源只有认证派生的personal；不接受body自报user/source。`features.cloud_drafts`在当前实现配置自托管NATS后为true，不由管理员改写；配置标记不替代真实NATS就绪或端侧存储资格。实际验证见[云草稿报告](../../../../../项目相关报告/测试/后端/20261116-云草稿/README.md)。
+当前只同步本人独立输入的UTF-8文本（≤16384字节）及同会话回复引用，附件待上传字节／本地队列仍留本端，不伪装为云端可迁移文件。当前来源只有认证派生的personal；不接受body自报user/source。`features.cloud_drafts`在当前实现配置自托管NATS后为true，不由管理员改写；配置标记不替代真实NATS就绪或端侧存储资格。实际验证见[云草稿报告](../../../../../.项目相关报告/测试/后端/20261116-云草稿/README.md)。
 
 - `GET /api/conversations/{id}/draft`返回`{id,scopeId,sourceContextId,userId,conversationId,revisionEpoch,version,contentState:'empty|owned|unavailable',ownedText:string|null,replyState:'none|available|unavailable',reply:null|{messageId,sourceVersion},draftAdmission,writable,pendingOperationId?,recovery?:{operationId,ownedText}}`。默认无记录为v0／empty，不写库。draft版本与会话view版本独立，所有epoch/version保持规范十进制字符串。
 - 新PUT的完整原body为`{requestId,revisionEpoch,expectedVersion,draftAdmission,ownedText,reply:null|{messageId,sourceVersion,replyAdmission}}`；`ownedText`必须显式字符串（允许空字符串），不能缺省或null。PUT是完整替换而非字段补丁；sourceVersion取Message.contentVersion，replyAdmission取当前精确GET消息的`Message.replyAdmission`（dr1），不得用forwardAdmission代替。回复只保存ID／版本／原资格及holder，不保存quote正文。
@@ -486,7 +486,7 @@ S2新增`preferences`（directory owner）、`conversation_view/read_state/read_
 
 结果的`storageQualifiedAtCommit:true`仅表示提交时部署批准项相符；`contentVersion/restoreEpoch/bodyDigest`是原内容事实，后续编辑不会改写。旧结果不确认新版或新设备，策略撤销不撤回已记录的历史事实。未提交旧epoch、换库／device、旧qualification、旧内容、权限ABA及过期挑战分别明确拒绝；调用方保留原意图，不自动补新proof或换nonce。
 
-以上正文回执保持`objectComplete:false,targetRangeComplete:false,deletionEligible:false`，不能确认附件完整字节。原4组纯规则／3组真SQL证据见[正文检查点](../../../../../项目相关报告/测试/后端/20261116-收讫与草稿实现/README.md)；当前CLI正文receipt_outbox的67本地验证另见[端侧报告](../../../../../项目相关报告/测试/CLI/20261116-正文收讫/README.md)，不追认原后端轮次已测试该客户端。冻结目标、累计确认、编辑代际与保留worker已接入；单次receipt原结果中的false不冒充整范围完成。启用门槛与本轮证据见[当前收讫清理](../../../../../项目相关报告/实现进度/20261116-剩余能力闭环/收讫清理.md)。
+以上正文回执保持`objectComplete:false,targetRangeComplete:false,deletionEligible:false`，不能确认附件完整字节。原4组纯规则／3组真SQL证据见[正文检查点](../../../../../.项目相关报告/测试/后端/20261116-收讫与草稿实现/README.md)；当前CLI正文receipt_outbox的67本地验证另见[端侧报告](../../../../../.项目相关报告/测试/CLI/20261116-正文收讫/README.md)，不追认原后端轮次已测试该客户端。冻结目标、累计确认、编辑代际与保留worker已接入；单次receipt原结果中的false不冒充整范围完成。启用门槛与本轮证据见[当前收讫清理](../../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/收讫清理.md)。
 
 ### 10.1、<span id="durable-object-receipts">独立完整对象收讫</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -498,11 +498,11 @@ S2新增`preferences`（directory owner）、`conversation_view/read_state/read_
 | `POST /api/sync/object-receipts` | `{requestId,storeGeneration,revisionEpoch,qualificationId,kind:'object_received',parentReceiptId,challenge,objectId,sizeBytes,objectDigest}`。客户端必须完整下载原件并校字节数／SHA、文件及目录fsync后，以FULL本地事务保存对象描述及原receipt_outbox，再提交原body。URL、预览和旧rc1不能代替ro1；转发引用暂拒 |
 | `POST /api/sync/object-receipt-results` | 同上一行完整原body，只查既成结果；未知404 `OBJECT_RECEIPT_OPERATION_NOT_FOUND`，异参409 `IDEMPOTENCY_CONFLICT`，不创建事实。已成结果在proof过期／批准撤销后仍按原版本返回；未知意图不能自动换nonce／proof重建 |
 
-对象结果的`objectComplete:true`只指该设备、物理库及资格对该原件的历史确认，`targetRangeComplete/deletionEligible:false`。提交前再次检查原时限，等待本域行锁跨过截止不能确认。正文、对象字节与原证明不复制入服务端事件或回执结果；原件GET／HEAD完整响应持SH，源变更EX需等待流排空。源码及实际输入／通过／磁盘中断边界见[对象收讫检查点](../../../../../项目相关报告/测试/后端/20261116-完整对象收讫/README.md)，不外推真实端落盘、HTTPS或删除策略完成。
+对象结果的`objectComplete:true`只指该设备、物理库及资格对该原件的历史确认，`targetRangeComplete/deletionEligible:false`。提交前再次检查原时限，等待本域行锁跨过截止不能确认。正文、对象字节与原证明不复制入服务端事件或回执结果；原件GET／HEAD完整响应持SH，源变更EX需等待流排空。源码及实际输入／通过／磁盘中断边界见[对象收讫检查点](../../../../../.项目相关报告/测试/后端/20261116-完整对象收讫/README.md)，不外推真实端落盘、HTTPS或删除策略完成。
 
 ## 十一、<span id="personal-data-export">正式本人数据导出</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-当前后端已通过独立真实验证，`features.chat_export=true`为只读实现能力；与五条旧实验入口及`--experimental-exports`分别管理。只支持认证派生的当前本人／实例／personal来源，不接受请求自报其他owner或source。证据、原失败和精确输入见[正式导出报告](../../../../../项目相关报告/测试/后端/20261116-正式本人导出/README.md)，不外推五端入口、全I或243项验收。
+当前后端已通过独立真实验证，`features.chat_export=true`为只读实现能力；与五条旧实验入口及`--experimental-exports`分别管理。只支持认证派生的当前本人／实例／personal来源，不接受请求自报其他owner或source。证据、原失败和精确输入见[正式导出报告](../../../../../.项目相关报告/测试/后端/20261116-正式本人导出/README.md)，不外推五端入口、全I或243项验收。
 
 | 入口 | 原意图与结果 |
 | --- | --- |
@@ -527,7 +527,7 @@ ZIP内有`account-export.json`、`manifest.json`、`Data/<owner>/<kind>/<id>.jso
 
 ## <span id="jobs-toc-heading-28" data-jobs-toc="v2">十一、普通个人端侧迁移</span><!-- jobs-toc:heading-end -->
 
-独立同实例／同账号／personal迁移采用配对、加密capsule、另一次已认证HTTPS重新认证取钥和目标整批联网validate；不会新建服务器消息或迁移凭据／Outbox／qualified ACK。源撤权、原版本变化、global、截止与恢复均退旧交付，失败保源。完整请求、公开manifest原字节信封及AES-GCM格式见[普通迁移合同](./普通迁移/README.md)，当前源码与实际验证边界见[实现报告](../../../../../项目相关报告/实现进度/20261116-剩余能力闭环/普通端侧迁移.md)。
+独立同实例／同账号／personal迁移采用配对、加密capsule、另一次已认证HTTPS重新认证取钥和目标整批联网validate；不会新建服务器消息或迁移凭据／Outbox／qualified ACK。源撤权、原版本变化、global、截止与恢复均退旧交付，失败保源。完整请求、公开manifest原字节信封及AES-GCM格式见[普通迁移合同](./普通迁移/README.md)，当前源码与实际验证边界见[实现报告](../../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/普通端侧迁移.md)。
 
 ## <span id="jobs-toc-heading-29" data-jobs-toc="v2">十二、本人资料二维码与群成员确认</span><!-- jobs-toc:heading-end -->
 

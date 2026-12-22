@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../../..');
-const report=process.env.JOBSIM_LINUX_REPORT||path.join(root,'项目相关报告/测试/部署/20261118-成对部署反部署/Linux','Run-'+Date.now());fs.mkdirSync(report,{recursive:true});
+const report=process.env.JOBSIM_LINUX_REPORT||path.join(root,'.项目相关报告/测试/部署/20261118-成对部署反部署/Linux','Run-'+Date.now());fs.mkdirSync(report,{recursive:true});
 const work = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'JobsIM-Linux-'));
 const platforms = ['Ubuntu', 'Debian', 'RockyLinux', 'AlibabaCloudLinux'];
 const actions = ['部署', '反部署'];
@@ -295,10 +295,11 @@ RESET_FIXTURE
   grep -Fq '/component-sites.mjs' "$WORK/missing-manifest"
   printf 'isolated manifest\n' > "$website/component-sites.mjs"
   for leaf in 代码/项目依赖/JobsIMKits/官网/{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js,report-help.js} \
-      代码/项目依赖/JobsMobileDB/官网/public/{index.html,site.css,report-help.js,Results/latest.json} \
+      代码/项目依赖/JobsMobileDB/官网/Src/page.html.in \
+      代码/项目依赖/JobsMobileDB/官网/public/{site.css,report-help.js,Results/latest.json} \
       代码/项目依赖/JobsMobileDB/官网/Src/{main,layers,languages,measurement}.mjs \
       代码/项目依赖/JobsMobileDB/代码/项目代码/{Tests/Example.cpp,Tests/Support.hpp,Include/jmdb.h}; do
-    if [[ "$leaf" == */index.html ]]; then
+    if [[ "$leaf" == */index.html || "$leaf" == */JobsMobileDB/官网/Src/page.html.in ]]; then
       if run_instance 2>"$WORK/missing-site"; then exit 78; else [[ "$?" == 2 ]]; fi
       grep -Fq "$leaf" "$WORK/missing-site"
       [[ ! -e "$TRACE" && ! -e "$STATE" ]]

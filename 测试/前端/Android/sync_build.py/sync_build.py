@@ -94,7 +94,7 @@ def main():
     print("JobsIM：复用现有JBR/SDK/Gradle；单worker、600秒以内、4GiB硬门禁；只写本轮报告与编译中间产物。", flush=True)
     if not options.execute:
         return 0
-    report_root = options.report_root or Path("项目相关报告/测试/前端/Android/20261116-权威同步")
+    report_root = options.report_root or Path(".项目相关报告/测试/前端/Android/20261116-权威同步")
     report_root = report_root if report_root.is_absolute() else ROOT / report_root
     report = report_root / (datetime.now().strftime("Build-%Y%m%d-%H%M%S-") + str(os.getpid()) + "-" + uuid.uuid4().hex[:6])
     report.mkdir(parents=True)

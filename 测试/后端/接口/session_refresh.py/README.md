@@ -31,7 +31,7 @@
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、已执行范围</span><!-- jobs-toc:heading-end -->
 
-[真实实测报告](../../../../项目相关报告/测试/后端/登录刷新家族真实实测.json)记录86次HTTP／43语义断言：旧7天token明确撤销而不变RT、访问过期／单代旋转、旧digest重用撤本family而另一独立设备有效、并发两次只有一代成功、真实TLS socket不读取成功响应后经本人验证受控reauth、初始认证unknown且密文清后由previousRequestId定位撤旧、迟到已退休原认证不建孤立family、退休前序不能分叉，以及不存在账号不能借reauth造号。
+[真实实测报告](../../../../.项目相关报告/测试/后端/登录刷新家族真实实测.json)记录86次HTTP／43语义断言：旧7天token明确撤销而不变RT、访问过期／单代旋转、旧digest重用撤本family而另一独立设备有效、并发两次只有一代成功、真实TLS socket不读取成功响应后经本人验证受控reauth、初始认证unknown且密文清后由previousRequestId定位撤旧、迟到已退休原认证不建孤立family、退休前序不能分叉，以及不存在账号不能借reauth造号。
 
 Web使用真实CookieJar核上游AT／RT不入JSON、Cookie不是RT、服务端密封BFF、access过期后的CSRF／Origin刷新、同family旧generation拒借新密文、同CookieJar模拟两标签Alice／Bob的读写／logout围栏及BFF进程重启。它不是两个真实浏览器页面；真实双页验证由Web端另附。
 
@@ -39,7 +39,7 @@ Web使用真实CookieJar核上游AT／RT不入JSON、Cookie不是RT、服务端�
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、独立补证与状态</span><!-- jobs-toc:heading-end -->
 
-[Go并发测试](../session_refresh_test.go)在私密`JOBS_IM_REFRESH_TEST_ENV`下连接真实PG与TLS，测试中刻意直接调用当前refresh事务，不走外层OS文件锁，证明user／session事务锁仍保证一消费、一reuse，独立设备继续授权；普通运行器无显式环境时跳过联网。[结构化证据](../../../../项目相关报告/测试/后端/刷新数据库并发单消费实测.json)及[原始日志](../../../../项目相关报告/测试/后端/刷新数据库并发原始日志.txt)不含凭据。
+[Go并发测试](../session_refresh_test.go)在私密`JOBS_IM_REFRESH_TEST_ENV`下连接真实PG与TLS，测试中刻意直接调用当前refresh事务，不走外层OS文件锁，证明user／session事务锁仍保证一消费、一reuse，独立设备继续授权；普通运行器无显式环境时跳过联网。[结构化证据](../../../../.项目相关报告/测试/后端/刷新数据库并发单消费实测.json)及[原始日志](../../../../.项目相关报告/测试/后端/刷新数据库并发原始日志.txt)不含凭据。
 
 [真实隔离恢复](../session_refresh_restore.py/README.md)证明旧AT／RT／Cookie拒绝、BFF密文清理及备份后退休事实从独立journal重放。各报告绑定实际执行时binary／脚本摘要，不能外推至后来修改。
 
@@ -47,6 +47,6 @@ Web使用真实CookieJar核上游AT／RT不入JSON、Cookie不是RT、服务端�
 
 根任务后确认用户清理脚本清空Caches。新工具／运行状态改在用户Application Support/JobsIM，备份在Documents/JobsIMBackups，恢复key分离；新CA／身份／两套物理PG18.7集群均独立创建，没有恢复原账号。官方Postgres.app工具经发行SHA256、磁盘镜像、签名与Gatekeeper核验，Go官方工具链由根任务核验。
 
-新[持久环境与完整退休链报告](../../../../项目相关报告/测试/后端/登录刷新持久环境与完整退休链实测.json)记录102 HTTP／48语义：含原300秒认证未知、R0实际提交却不读响应→R1从未发送→R2完整闭包回收、迟到R1拒建、已有R0→R1边保留、缺后继拒分叉、foreign owner不影响原family。只读auth_retirement_chain区别旧仅auth_refresh服务；vector冻结在新显式意图中，不补旧body。另[新Go日志](../../../../项目相关报告/测试/后端/刷新持久环境Go原始日志.txt)包含backend／CLI测试、无外层OS锁的真实PG并发及独立空库中的legacy SQL行撤旧；后者只是形状夹具，不是真实旧binary迁移。[新恢复证据](../../../../项目相关报告/测试/后端/登录刷新持久环境恢复拒旧实测.json)另记22 HTTP／9语义。历史86／43及旧报告原样保留。
+新[持久环境与完整退休链报告](../../../../.项目相关报告/测试/后端/登录刷新持久环境与完整退休链实测.json)记录102 HTTP／48语义：含原300秒认证未知、R0实际提交却不读响应→R1从未发送→R2完整闭包回收、迟到R1拒建、已有R0→R1边保留、缺后继拒分叉、foreign owner不影响原family。只读auth_retirement_chain区别旧仅auth_refresh服务；vector冻结在新显式意图中，不补旧body。另[新Go日志](../../../../.项目相关报告/测试/后端/刷新持久环境Go原始日志.txt)包含backend／CLI测试、无外层OS锁的真实PG并发及独立空库中的legacy SQL行撤旧；后者只是形状夹具，不是真实旧binary迁移。[新恢复证据](../../../../.项目相关报告/测试/后端/登录刷新持久环境恢复拒旧实测.json)另记22 HTTP／9语义。历史86／43及旧报告原样保留。
 
-默认报告现直接写入工程根 `项目相关报告/测试/后端/执行记录/本轮唯一目录/`，Node 使用时间与 PID，Python 使用 UUID，避免覆盖迁入的历史固定文件。原有显式报告参数／环境变量优先；请选择新目录。本轮只核对独立执行目录表达式和脚本语法，没有重新运行业务测试或真实接口。
+默认报告现直接写入工程根 `.项目相关报告/测试/后端/执行记录/本轮唯一目录/`，Node 使用时间与 PID，Python 使用 UUID，避免覆盖迁入的历史固定文件。原有显式报告参数／环境变量优先；请选择新目录。本轮只核对独立执行目录表达式和脚本语法，没有重新运行业务测试或真实接口。

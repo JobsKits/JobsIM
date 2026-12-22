@@ -4,7 +4,11 @@
 
 ## 🔥 前言
 
-> 当前总行数：44（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：45（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+本地组件为苹果端宿主提供离线写入和重开核对能力。
+
+## 一、<span id="本地组件与测试">本地组件与测试</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 将本目录放入宿主的 `JobsByPods/JobsMobileDB@Pods`。在应用目标的 `Podfile.deps` 声明[本地组件](./JobsMobileDB.podspec)，由 `Podfile` 加载该清单。使用 [**CocoaPods**](https://cocoapods.org/) 执行 `pod install`，再用 [**Xcode**](https://developer.apple.com/xcode) 打开宿主的 `.xcworkspace`。组件将连接和样例接口统一导出为 `JobsMobileDBKit`，宿主无需另行链接静态库。
 
@@ -13,6 +17,8 @@ pod 'JobsMobileDB', :path => 'JobsByPods/JobsMobileDB@Pods', :testspecs => ['Sta
 ```
 
 [组件测试](./Tests/JobsMobileDBStabilityTests/JobsMobileDBStabilityTests.swift)验证重开、重复提交和无效请求。只运行应用时不会执行测试。
+
+## 二、<span id="写入、重开与适用范围">写入、重开与适用范围</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **写入与重开**　在 <u>[**Swift**](https://www.swift.org/)</u> 应用中，把新的沙盒文件 URL 交给下面的函数。重复执行同一写入会返回已有回执。
 

@@ -10,13 +10,14 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
-- [一、目录结构](#structure)
-- [二、Web 挂载](#web)
-  - [2.1、宿主控制的一对一语音](#host-voice)
-- [三、Flutter 挂载](#flutter)
-- [四、原生宿主接入](#native)
-  - [4.1、宿主传输](#native-transport)
-- [五、复制后验证](#verification)
+- [一、组件演示与交付](#product-capabilities)
+- [二、目录结构](#structure)
+- [三、Web 挂载](#web)
+  - [3.1、宿主控制的一对一语音](#host-voice)
+- [四、Flutter 挂载](#flutter)
+- [五、原生宿主接入](#native)
+  - [5.1、宿主传输](#native-transport)
+- [六、复制后验证](#verification)
 
 </details>
 <!-- jobs-toc:end -->
@@ -25,19 +26,25 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：86（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：88（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-**组件交付**　在 JobsIMKits 独立项目中，CI 验收 `JobsIMKits-SDK.tar.gz`，Release 按版本标签创建草稿。构建说明见独立项目的 `.github/Distribution/README.md`。JobsIM 内嵌副本由宿主另行验收。本地编译、调试与离线接入文件放入 `发布包/`，由 Git 忽略。
+JobsIMKits 提供一对一单聊和群聊聊天室，可嵌入宿主应用。
 
-JobsIMKits 提供一对一单聊和群聊聊天室，可嵌入宿主应用。组件展示会话，处理消息输入和失败重试。宿主负责登录和授权，并提供消息收发接口。组件包可以整体复制或改名，也可以按[平台清单](./代码/项目代码/README.md)选用所需模块。开发包保留 `代码/项目代码` 层级，官网及[测试入口](./测试/README.md)随源码提供。
+**支持平台**　支持 Web、iOS、Android，提供 Flutter 与 React Native 示例。鸿蒙组件的编译范围和真机验证状态见下文。
+
+## 一、<span id="product-capabilities">组件演示与交付</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+组件展示会话，处理消息输入和失败重试。宿主负责登录和授权，并提供消息收发接口。组件包可以整体复制或改名，也可以按[平台清单](./代码/项目代码/README.md)选用所需模块。开发包保留 `代码/项目代码` 层级，官网及[测试入口](./测试/README.md)随源码提供。
 
 - **支持平台**　[Web 浏览器](#web)及[原生应用](#native)，包括 [**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/) 和 [**HarmonyOS**](https://developer.huawei.com/consumer/cn/harmonyos/)。
 - **鸿蒙验证**　[ArkTS 组件](./代码/项目代码/HarmonyOS/ArkTS/README.md)已编译。[仓颉版](./代码/项目代码/HarmonyOS/Cangjie/README.md)仅完成会话核心交叉编译，完整界面待构建。两者均待真机验证。
 - **跨端框架**　[Flutter](#flutter) 和 [React Native](./代码/项目代码/RN/README.md) 均有[接入示例](./代码/接入示例/README.md)，后者仅支持文本会话。
 
-<span id="site">组件演示</span>　打开 [JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/)或[源码演示页](./官网/index.html)，拖动三维气泡或按左右方向键旋转，按 Home 复位。切换群聊会显示第三个参与者。在 `官网/Src` 执行 `npm ci` 和 `npm run build` 可从[场景源码](./官网/Src/Scene.js)重建离线脚本。查看[回归测试](./官网/index.html#test-report)，可切换单聊和聊天室、试发消息并复制接入代码。文字、图片和试发消息旁显示本地时间，切换会话或语言时保留原发送时间。演示无需登录，也不连接聊天服务，刷新页面会清空试发内容。[Web 单聊语音接入示例](./官网/index.html#host-voice)可在同一页查看。报告只列当期数据，蓝色小问号说明每项如何计数、测了什么。电脑悬停查看，移开即收起。手机轻点查看，再点或点空白处收起。
+<span id="site">组件演示</span>　打开 [JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/)或[离线首页](./官网/index.html)。顶部导航直达快速接入、[选择开发平台](./官网/index.html#platforms)、Web 单聊语音接入、回归测试报告和[工程评分](./官网/index.html#engineering-score)。窄屏展开「页面导航」可查看全部分组，右侧箭头直达页首或页尾。拖动三维气泡或按左右方向键旋转，按 Home 复位。切换群聊会显示第三个参与者。在 `官网/Src` 执行 `npm ci` 和 `npm run build` 可从[场景源码](./官网/Src/Scene.js)重建离线脚本。查看[回归测试](./官网/index.html#test-report)，可切换单聊和聊天室、试发消息并复制接入代码。文字、图片和试发消息旁显示本地时间，切换会话或语言时保留原发送时间。演示无需登录，也不连接聊天服务，刷新页面会清空试发内容。[Web 单聊语音接入示例](./官网/index.html#host-voice)可在同一页查看。报告只列当期数据，蓝色小问号说明每项如何计数、测了什么。电脑悬停查看，移开即收起。手机轻点查看，再点或点空白处收起。
 
-## 一、<span id="structure">目录结构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+**组件交付**　在 JobsIMKits 独立项目中，CI 验收 `JobsIMKits-SDK.tar.gz`，Release 按版本标签创建草稿。构建说明见独立项目的 `.github/Distribution/README.md`。JobsIM 内嵌副本由宿主另行验收。本地编译、调试与离线接入文件放入 `发布包/`，由 Git 忽略。
+
+## 二、<span id="structure">目录结构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 ```text
 JobsIMKits/
@@ -62,7 +69,7 @@ JobsIMKits/
 └── 测试/                         # 源码测试入口
 ```
 
-## 二、<span id="web">Web 挂载</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 三、<span id="web">Web 挂载</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 将 `代码/项目代码/Web/` 整体复制到宿主的可信同源静态目录。单聊从 [DirectChat.js](./代码/项目代码/Web/DirectChat.js) 导入，聊天室从 [ChatRoom.js](./代码/项目代码/Web/ChatRoom.js) 导入。也可通过经典脚本加载 [JobsIMHostChat.js](./代码/项目代码/Web/JobsIMHostChat.js)，访问 `JobsIMDirectChat` 或 `JobsIMChatRoom`。两个入口分别要求目标声明 `kind: "direct"` 或 `kind: "group"`，目标类型由宿主后端根据真实会话确认。
 
@@ -96,7 +103,7 @@ function disposeChats() {
 
 启用 `fileAttachments` 时，通过 `maxCount` 和 `maxBytes` 限制附件数量与总大小，宿主提供 `sendFiles` 和 `attachmentURL(id)`。重发时保留原附件编号及分片进度。只收发文字时可设置 `textOnly: true`。宿主还可用 `maxLength`、`labels` 和 `embedded` 调整输入长度、文案和嵌入样式。
 
-### 2.1、<span id="host-voice">宿主控制的一对一语音</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 3.1、<span id="host-voice">宿主控制的一对一语音</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 Web 单聊默认关闭语音。双方打开同一授权会话后，宿主在 `resolveTarget` 返回的单聊目标 `target` 上设置 `voiceCall`。示例的 `chat` 是宿主请求方法，由宿主附带当前会话和业务对象标识。聊天室忽略这项配置。语音不可用时，原有文字留言与图片仍能独立使用。
 
@@ -112,7 +119,7 @@ target.voiceCall = {
 
 双方在前台的安全来源中使用支持 [**WebRTC**](https://www.w3.org/TR/webrtc/) 的浏览器。点「语音通话」或「接听」后再申请麦克风，默认使用网关下发的 ICE 服务，也可用 `voiceCall.iceServers` 指定。跨网络通话按实际网络部署 STUN 或 TURN。接听方提交应答后开始连续倒计时，重拨沿用剩余时间。最后 5 秒播放三声提示音，受系统音量和浏览器音频策略影响。计时结束、撤权响应、挂断或卸载时释放媒体。服务端校验信令和时限，浏览器组件负责断开点对点连接，双方自行修改客户端绕过断开逻辑的场景需要另行部署可控媒体中继。
 
-## 三、<span id="flutter">Flutter 挂载</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 四、<span id="flutter">Flutter 挂载</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 将[随包组件](./代码/项目代码/Flutter/JobsIMHostChat/README.md)复制到 [**Flutter**](https://flutter.dev/) 宿主的 `Packages/JobsIMHostChat`，在宿主的 `pubspec.yaml` 声明本地依赖。
 
@@ -127,7 +134,7 @@ dependencies:
 
 两个适配器都实现 `JobsIMTransport`，并由宿主提供翻译、主题、相册选择和页面导航。宿主退出账号、切换会话或离开页面时应释放前一界面。
 
-## 四、<span id="native">原生宿主接入</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 五、<span id="native">原生宿主接入</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 > 按宿主的平台和语言选择一个模块，每个模块都提供单聊、聊天室和接入示例。
 
@@ -141,7 +148,7 @@ dependencies:
 | [**HarmonyOS**](https://developer.huawei.com/consumer/cn/) | ArkTS | 在 DevEco 工程导入 [ArkTS 组件](./代码/项目代码/HarmonyOS/ArkTS/README.md) |
 | HarmonyOS | 仓颉 | 在仓颉应用模块导入 [仓颉组件](./代码/项目代码/HarmonyOS/Cangjie/README.md) |
 
-### 4.1、<span id="native-transport">宿主传输</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 5.1、<span id="native-transport">宿主传输</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 宿主为每个组件绑定当前授权账号、会话 ID、会话类型和传输对象。传输按实例校验 HTTPS，服务端核验单聊双方或群成员权限。切换账号、实例或会话时，释放旧组件或绑定一个新目标，旧请求的响应只属于旧目标。宿主可按本平台导航把组件嵌在页面内或打开新页。
 
@@ -151,7 +158,7 @@ dependencies:
 
 直接调用 JobsIM 消息接口时，发送适配器从当前授权会话取得发送准入和恢复代际，重试时保留原请求的完整载荷。使用只读的 `message-results` 查询发送结果。旧授权失效时，停止重发原请求。
 
-## 五、<span id="verification">复制后验证</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 六、<span id="verification">复制后验证</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 - 将组件包复制到带空格的新目录并改名，确认 Web 导入路径、Flutter 本地依赖或原生模块引用都指向这份副本。
 - 核对 [Web 共享脚本](./代码/项目代码/Web/JobsIMHostChat.js)的 SHA-256 与[组件清单](./代码/项目代码/jobsim-kits.json)中的 `webSHA256` 一致。修改脚本时同步更新摘要。

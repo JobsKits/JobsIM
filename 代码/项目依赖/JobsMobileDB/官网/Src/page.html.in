@@ -18,6 +18,7 @@
       <a href="#start" data-i="quick">快速接入</a>
       <a href="#databases" data-i="versions">数据库与版本</a>
       <a href="#test-report" data-i="localTest">本机测试报告</a>
+      <a href="#engineering-score" data-i="engineering">工程评分</a>
       <a href="#results" data-i="results">同设备数据库测评</a>
     </nav>
     <div class="preferences">
@@ -159,7 +160,7 @@
         <div><dt data-i="largeScan">浏览器大消息扫描</dt><dd>24 / 24<button type="button" data-help="largeScanHelp">?</button></dd></div>
         <div><dt data-i="overload">浏览器大消息首次超时</dt><dd>0 / 192<button type="button" data-help="overloadHelp">?</button></dd></div>
       </dl>
-      <a href="https://github.com/JobsKits/JobsIM/blob/main/项目相关报告/测试/回归/20261220-普通消息与提交/README.md#db"><span data-i="samples">查看样本与测试方法</span> ↗</a>
+      <a href="https://github.com/JobsKits/JobsMobileDB/blob/main/测试/README.md" target="_blank" rel="noopener"><span data-i="samples">测试与压测命令</span> ↗</a>
     </section>
 
     <div class="report-end">
@@ -168,6 +169,43 @@
         <a href="#bottom" data-label="bottom">↓</a>
       </aside>
     </div>
+
+    <section class="wrap line" id="engineering-score" aria-labelledby="engineering-title">
+      <div>
+        <p class="eyebrow"><time datetime="2026-12-20">2026-12-20</time></p>
+        <h2 id="engineering-title" data-i="engineering">工程评分</h2>
+        <div class="earnings"><strong class="score-total">96.5</strong> / 100 <button type="button" data-help="totalHelp">?</button></div>
+        <p data-i="engineeringScope">五项内部验收覆盖 iPhone 13、Mac 本地读写与跨端构建。分数不能换算为线上可用率。</p>
+        <a href="#test-report"><span data-i="localTest">本机测试报告</span> ↑</a>
+      </div>
+      <dl class="score-rows">
+        <div>
+          <dt data-i="correctness">功能正确性</dt>
+          <dd class="score-points">30 / 30<button type="button" data-help="correctnessHelp">?</button></dd>
+          <dd data-i="correctnessNote">消息、待发项、回执、重放、取消和备份均通过核对。两版交替开库，数据增至 30,000 行。</dd>
+        </div>
+        <div>
+          <dt data-i="recovery">异常与恢复</dt>
+          <dd class="score-points">25 / 25<button type="button" data-help="recoveryHelp">?</button></dd>
+          <dd data-i="recoveryNote">首次迁移或校验失败、独占访问被拒、磁盘写满、异常终止及恢复重开均通过测试。</dd>
+        </div>
+        <div>
+          <dt data-i="performance">性能与资源</dt>
+          <dd class="score-points">18 / 20<button type="button" data-help="performanceHelp">?</button></dd>
+          <dd><span data-i="performanceNote">普通消息 44,032 笔均未返回超时，</span> <mark class="score-gap" data-i="deadlineGap">仍有 180 笔晚到。短时限下的超时与晚到扣 1 分，</mark> <mark class="score-gap" data-i="latencyGap">混合读写的 P95 未稳定达到首屏 2 毫秒、发送 20 毫秒的目标，再扣 1 分。</mark></dd>
+        </div>
+        <div>
+          <dt data-i="delivery">跨端交付</dt>
+          <dd class="score-points">13.5 / 15<button type="button" data-help="deliveryHelp">?</button></dd>
+          <dd><span data-i="deliveryNote">五个独立示例均完成构建。</span> <mark class="score-gap" data-i="toolchainGap">缺少完整的仓颉应用工具链，扣 1 分。</mark> <mark class="score-gap" data-i="powerGap">未实测真机断电，扣 0.5 分。</mark></dd>
+        </div>
+        <div>
+          <dt data-i="repeatability">维护与复现</dt>
+          <dd class="score-points">10 / 10<button type="button" data-help="repeatabilityHelp">?</button></dd>
+          <dd data-i="repeatabilityNote">逐笔记录、调度用例、写回计时、交替复测、宿主链接和官网数字均可复核。</dd>
+        </div>
+      </dl>
+    </section>
 
     <section class="wrap line" id="results">
       <div class="heading">
@@ -181,8 +219,8 @@
   </main>
   <footer id="bottom" class="wrap line">
     <a class="wordmark" href="#top"><span class="mark" aria-hidden="true"></span>JobsMobileDB</a>
-    <a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsMobileDB">GitHub ↗</a>
-    <a href="https://jobskits.github.io/JobsIM/">JobsIM ↗</a>
+    <a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsMobileDB" target="_blank" rel="noopener">GitHub ↗</a>
+    <a href="https://jobskits.github.io/JobsIM/" target="_blank" rel="noopener">JobsIM ↗</a>
     <a href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits ↗</a>
     <a href="Dist/THREE-LICENSE.txt">Three.js · MIT ↗</a>
   </footer>

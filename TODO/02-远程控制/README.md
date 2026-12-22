@@ -8,13 +8,14 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
-- [一、已确认的产品边界](#scope)
-- [二、先共享，再按需授权控制](#stories)
-  - [2.1、独立共享、通话与房间](#sharing)
-  - [2.2、一对一远程协助](#assistance)
-- [三、平台优先级建议](#platforms)
-- [四、先评审哪些决定](#decisions)
-- [五、原始需求](#source)
+- [一、使用场景与需求入口](#%E4%BD%BF%E7%94%A8%E5%9C%BA%E6%99%AF%E4%B8%8E%E9%9C%80%E6%B1%82%E5%85%A5%E5%8F%A3)
+- [二、已确认的产品边界](#scope)
+- [三、先共享，再按需授权控制](#stories)
+  - [3.1、独立共享、通话与房间](#sharing)
+  - [3.2、一对一远程协助](#assistance)
+- [四、平台优先级建议](#platforms)
+- [五、先评审哪些决定](#decisions)
+- [六、原始需求](#source)
 
 </details>
 <!-- jobs-toc:end -->
@@ -27,6 +28,8 @@
 
 **II-07 · 需求评审中，尚未开发。** 标准版将屏幕共享和远程控制封装在同一个独立组件中。共享可以单独使用，一对一远控在共享画面上增加经授权的键鼠操作。JobsIM 是其中一个宿主。
 
+## 一、<span id="使用场景与需求入口">使用场景与需求入口</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 - **只做演示**　小陈在通话中分享屏幕。小李只看画面，无需安装控制模块。小陈停止共享后，两人继续通话。
 
 - **在 JobsIM 里求助**　小陈在私聊里邀请小李看自己的桌面。小李指出问题后，小陈可以临时允许操作，再收回键鼠、继续分享画面，最后停止共享。
@@ -34,7 +37,7 @@
 
 [标准版需求原址](../../需求/IM需求明细表.md/IM需求明细表.md#standard-remote-desktop) · [组件总体架构](./00-总体架构设计/README.md) · [选型、成本与验收](./01-验证与验收/README.md) · [工作排期](../TODO.md#remote-desktop)
 
-## 一、<span id="scope">已确认的产品边界</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 二、<span id="scope">已确认的产品边界</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 | 需求 | 决定 | 如何核对 |
 | --- | --- | --- |
@@ -45,9 +48,9 @@
 
 [**TailRemote**](https://github.com/LewisOrton/tailremote) 是评估对象。组件名称、实现语言、依赖、发布方式和排期均未锁定。以下为**首期建议**，确认后再把确定的行为和验收条件写回现行需求。
 
-## 二、<span id="stories">先共享，再按需授权控制</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 三、<span id="stories">先共享，再按需授权控制</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-### 2.1、<span id="sharing">独立共享、通话与房间</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 3.1、<span id="sharing">独立共享、通话与房间</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **建议入口**　私聊可直接选择「共享屏幕」，或在已接通的通话中点击同名操作。共享者先核对观看对象、所选屏幕与预览，再在本机点击「开始共享」。状态栏持续显示共享范围、观看对象或房间及「停止共享」。收到有效画面后，观看端才从「正在连接」转为「正在观看」。
 
@@ -59,7 +62,7 @@
 
 拒绝录屏、取消选择或启动失败时不发送画面，原通话照常继续。更换屏幕时先停旧画面和控制，明确选择新的共享范围后再发布。屏幕共享不包含录制、字幕、转写、系统声音或剪贴板权限。
 
-### 2.2、<span id="assistance">一对一远程协助</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 3.2、<span id="assistance">一对一远程协助</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 同一业务会话内，同一对设备间已有有效的一对一共享且双方支持控制时，复用当前画面和会话，直接进入 RC-06 的控制申请。没有共享时，两种邀请均先经过 RC-04 和 RC-05。
 
@@ -76,7 +79,7 @@
 - **RC-07 终止与结果**　双方均可结束。本地停止优先于联网通知。切换账号或实例、退出登录、锁屏、共享权限失效、关系失效、会话过期或宿主销毁时，终止受影响的协助。仅失去控制许可按 RC-06 回到只看。只留下必要的结果与时长，结果重试不重复生成记录，历史记录不能重新连接。
 - **RC-08 网络与异常**　支持异地协助，使用者无需预先加入同一私网。中继不可用、共享目标消失、主控设备离线等场景分别说明原因和可执行的下一步。断线后不恢复旧控制权限。网络策略与回收顺序见[会话设计](./00-总体架构设计/README.md#lifecycle)。
 
-## 三、<span id="platforms">平台优先级建议</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 四、<span id="platforms">平台优先级建议</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 > 下表按远控方向列出候选平台。每个平台另行核实屏幕发布和观看能力，能看画面并不代表可以控制，能发布也不代表可以被控。均未实测。
 
@@ -90,7 +93,7 @@
 
 两款桌面应用沿用[独立原生客户端约定](../../需求/IM需求明细表.md/IM需求明细表.md#native-desktop)。浏览器验证通过后，桌面应用仍须分别验收。各端应能用键盘或辅助功能找到本机停止入口，在全屏、窗口缩放、主题或语言切换时保持可见。
 
-## 四、<span id="decisions">先评审哪些决定</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 五、<span id="decisions">先评审哪些决定</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 - <span style="color:#d32f2f;">【不确定 RC-Q01】“远程桌面”是否还包括同账号控制自己的另一台电脑？</span> 建议首期只做好友一对一、有人值守。自有设备、无人值守、开机常驻、远程解锁、提权及虚拟显示器会改变身份和系统权限边界，单独立项评估。
 - <span style="color:#d32f2f;">【不确定 RC-Q02】首期需要哪些主控到被控组合？</span> 建议先验证浏览器到 MacOS，再扩到 Windows 和两款原生主控。移动端、手机浏览器和桌面浏览器分别验收。
@@ -99,7 +102,7 @@
 
 评审结论需明确首期范围、独立交付物、授权撤销规则、网络资源与验收指标。已确定的部分更新至[II-07](../../需求/IM需求明细表.md/IM需求明细表.md#standard-remote-desktop)，未定项留在本专题，避免形成两份互相冲突的规格。
 
-## 五、<span id="source">原始需求</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 六、<span id="source">原始需求</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 > JobsIM标准版，要支持远程桌面，我发现一个不错的开源远程桌面[https://github.com/LewisOrton/tailremote](https://github.com/LewisOrton/tailremote) 你觉得怎么样？你评估下融入JobsIM代价大不大？合理吗？
 

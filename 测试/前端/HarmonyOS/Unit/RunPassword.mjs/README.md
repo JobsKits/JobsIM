@@ -34,7 +34,7 @@ node 测试/前端/HarmonyOS/Unit/RunPassword.mjs/RunPassword.mjs
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-当前15项主机反例通过；RDB 用系统 SQLite 适配，原生应用／测试 HAP 及设备行为分别验证。实际结果见[改密实现报告](../../../../../项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS改密.md)，其他主机入口见[上级说明](../README.md)。
+当前15项主机反例通过；RDB 用系统 SQLite 适配，原生应用／测试 HAP 及设备行为分别验证。实际结果见[改密实现报告](../../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS改密.md)，其他主机入口见[上级说明](../README.md)。
 
 
 

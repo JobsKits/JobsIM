@@ -2,7 +2,7 @@
   "exclude": [
     ".git/",
     ".codegraph/",
-    "项目相关报告/",
+    ".项目相关报告/",
     "**/node_modules/",
     "**/Pods/",
     "**/PodsManual/",

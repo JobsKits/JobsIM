@@ -71,4 +71,4 @@
 
 申请列表每页先关数据库rows，再向identity owner请求本页公开profiles；项目仅返回`username/displayName/accountState`，保留申请自己的`state`和`createdAt`。不会下放identity密码、凭据或未知额外字段；已抹除／不可用账号显示占位。UI主显姓名／账号，申请态和时间次级，不用opaque UUID作为批准对象的主文案。
 
-Web实现与限定验证见[群Web闭环报告](../../../../../../项目相关报告/实现进度/20261116-剩余能力闭环/Web群治理.md)。独立恢复后的operator grants须重新审阅，历史备份不携带当前治理授权。
+Web实现与限定验证见[群Web闭环报告](../../../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/Web群治理.md)。独立恢复后的operator grants须重新审阅，历史备份不携带当前治理授权。

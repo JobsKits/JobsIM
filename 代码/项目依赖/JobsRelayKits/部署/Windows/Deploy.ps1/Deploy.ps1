@@ -14,7 +14,15 @@ $Site = $false
 $Offline = $false
 $Prepare = $false
 $Reconfigure = $false
-$CanColor = ![Console]::IsOutputRedirected -and !(Test-Path Env:NO_COLOR) -and $env:TERM -ne 'dumb'
+function Test-RelayConsoleColor {
+    return $Host.Name -eq 'ConsoleHost' -and
+        ($env:OS -eq 'Windows_NT' -or $env:TERM) -and $env:TERM -ne 'dumb' -and
+        $null -eq [Environment]::GetEnvironmentVariable('NO_COLOR', 'Process') -and
+        $env:PLAIN_OUTPUT -ne '1' -and $env:IS_SOURCETREE_RUNTIME -ne '1' -and
+        !([Environment]::GetEnvironmentVariables('Process').Keys -match '^(SOURCETREE|SOURCE_TREE)')
+}
+
+$CanColor = ![Console]::IsOutputRedirected -and (Test-RelayConsoleColor)
 $ServiceTouched = $false
 $OldRunning = $false
 $WasDraining = $false
@@ -28,6 +36,23 @@ $PortLock = $null
 $SavedPorts = @{}
 foreach ($key in 'JR_PORT','JR_API_PORT','JR_TLS_PORT','JR_MIN_PORT','JR_MAX_PORT') {
     $SavedPorts[$key] = [Environment]::GetEnvironmentVariable($key)
+}
+
+# 仅在最终输出处标记数字，日志和抛出的异常保留原文。
+function Format-JobsExitCode([string]$Text, [switch]$ToError) {
+    if ($Text -notmatch '退出码' -or !(Test-RelayConsoleColor) -or
+        ($ToError -and [Console]::IsErrorRedirected) -or
+        !$Host.UI.SupportsVirtualTerminal -or
+        ($PSVersionTable.PSVersion -ge [version]'7.2' -and $PSStyle.OutputRendering -eq 'PlainText')) {
+        return $Text
+    }
+    $esc = [string][char]27
+    return [regex]::Replace($Text, '(退出码[\s：:=为]*)(-?[0-9]+)', {
+        param($item)
+        $number = $item.Groups[2].Value
+        $tone = if ($number -match '^-?0+$') { '32' } else { '31' }
+        $item.Groups[1].Value + $esc + '[1;' + $tone + 'm' + $number + $esc + '[0m'
+    })
 }
 
 function Show-Complete([string]$Message) {
@@ -442,14 +467,16 @@ function New-Revision {
         $web = Join-Path $Project '官网'
         $scratch = Join-Path $Base "cache/web/$([Guid]::NewGuid().ToString('N'))"
         $null = New-Item -ItemType Directory -Path $scratch
+        $siteSource = Join-Path $scratch '官网'
+        $null = New-Item -ItemType Directory -Path $siteSource
         Get-ChildItem -LiteralPath $web -Force | Where-Object { $_.Name -notin 'dist','node_modules','.git' } |
-            Copy-Item -Destination $scratch -Recurse
-        Push-Location -LiteralPath $scratch
+            Copy-Item -Destination $siteSource -Recurse
+        Push-Location -LiteralPath $siteSource
         try {
             Invoke-Checked npm.cmd (@('ci','--no-audit','--no-fund')+$flags) | Out-Host
             Invoke-Checked npm.cmd @('run','build') | Out-Host
         } finally { Pop-Location }
-        Copy-Item -LiteralPath "$scratch/dist" -Recurse -Destination "$revision/site"
+        Copy-Item -LiteralPath "$scratch/Build/Website" -Recurse -Destination "$revision/site"
         if (!(Test-Path -LiteralPath "$revision/site/index.html")) { throw '缺少官网产物' }
         Remove-Item -LiteralPath $scratch -Recurse -Force
     }
@@ -729,7 +756,7 @@ try {
     Select-Node $instanceArg $instanceSet
     Invoke-Deployment
 } catch {
-    [Console]::Error.WriteLine($_.Exception.Message)
+    [Console]::Error.WriteLine((Format-JobsExitCode $_.Exception.Message -ToError))
     exit 1
 } finally {
     try {

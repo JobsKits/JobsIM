@@ -89,7 +89,7 @@ async function forwardVerified(request) {
   });
 }
 (async () => {
-  const reportDirectory = path.join(__dirname, "../../../../项目相关报告/测试/前端/Web/执行记录", reportRun);
+  const reportDirectory = path.join(__dirname, "../../../../.项目相关报告/测试/前端/Web/执行记录", reportRun);
   fs.mkdirSync(reportDirectory, { recursive: true });
   const stamp = Date.now().toString(36),
     a = "web_a_" + stamp,

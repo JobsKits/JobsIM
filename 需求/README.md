@@ -33,7 +33,9 @@
 
 **JobsIM：围绕消息通信，打造免费、完整源码公开、可快速自托管的通用 IM。** IM 即即时通信，核心是把消息可靠地发出去、收下来，并让同一账号的多个终端保持一致；核心代码稳定后再建设面向其他产品的 SDK 与宿主接入能力。
 
-**已按用户授权开始第一阶段编码；243 个主验收项仍全部未验收。** 本目录保留编码前全部需求、配套架构、数据库设计、通信图解和验收台账，只维护一套现行需求。工程与实测证据分别见[代码](../代码/项目代码/README.md)、[测试](../测试/README.md)和[实现进度](../项目相关报告/实现进度/README.md)；[部署交付](./IM需求明细表.md/IM需求明细表.md#guided-installation)明确以李林哲工程现行六系统目录、双击部署／反部署及完整交互为基准；当前原生路线、模式、原点回退、受保护journal及逐系统证据与[部署架构](./IM后端架构表.md/IM后端架构表.md#guided-deployment)和T-44～46／ARCH-33同源核对。工程交付包含项目根`.codegraph`机器索引、可交互终端可见二维码，以及Xcode与磁盘一致的蓝色同步文件夹和有效真机签名；目录显示、源码索引、编译与设备安装分别验收。以下完整能力仍是实施目标，SDK 留到核心代码稳定后，不以文档检查或编译成功代替业务验收。
+## 一、<span id="product-editions">产品全貌与实施标段</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+**已按用户授权开始第一阶段编码；243 个主验收项仍全部未验收。** 本目录保留编码前全部需求、配套架构、数据库设计、通信图解和验收台账，只维护一套现行需求。工程与实测证据分别见[代码](../代码/项目代码/README.md)、[测试](../测试/README.md)和[实现进度](../.项目相关报告/实现进度/README.md)；[部署交付](./IM需求明细表.md/IM需求明细表.md#guided-installation)明确以李林哲工程现行六系统目录、双击部署／反部署及完整交互为基准；当前原生路线、模式、原点回退、受保护journal及逐系统证据与[部署架构](./IM后端架构表.md/IM后端架构表.md#guided-deployment)和T-44～46／ARCH-33同源核对。工程交付包含项目根`.codegraph`机器索引、可交互终端可见二维码，以及Xcode与磁盘一致的蓝色同步文件夹和有效真机签名；目录显示、源码索引、编译与设备安装分别验收。以下完整能力仍是实施目标，SDK 留到核心代码稳定后，不以文档检查或编译成功代替业务验收。
 
 - **看产品** · [官网产品线](./IM需求明细表.md/IM需求明细表.md#website-products) · [后台注册明细](./IM需求明细表.md/IM需求明细表.md#admin-registrations) · [当前功能与标段](#product-editions) · [完整需求](./IM需求明细表.md/IM需求明细表.md#前言) · [竞品优势吸收](./IM需求明细表.md/IM需求明细表.md#competitive-requirements)
 - **看单机同步和视频通话** · [同步热路径、离线一致性、WSS 与基础版 WebRTC](./IM需求明细表.md/IM需求明细表.md#single-node-sync-webrtc)
@@ -52,8 +54,6 @@
 - **看调试数据库归零** · [六系统入口与备份及续跑边界](./IM需求明细表.md/IM需求明细表.md#deployment-database-reset)
 - **看工程持续集成** · [前后端工作流要求](./IM需求明细表.md/IM需求明细表.md#jobsim-ci)
 - **看头像和聊天分享** · [JobsIM iOS](./IM需求明细表.md/IM需求明细表.md#ios-avatar-chat-sharing-20261128) · [头像轮播与联系人索引组件](./IM需求明细表.md/IM需求明细表.md#avatar-contact-index-component-parity-20261128)
-
-## 一、<span id="product-editions">产品全貌与实施标段</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 一套中性的后端，面向 [**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/)、[**鸿蒙**](https://developer.huawei.com/consumer/cn/)、[**Web**](https://developer.mozilla.org/zh-CN/docs/Web)、CLI（终端／命令行）和 [MacOS、WindowsOS 原生桌面客户端](./IM需求明细表.md/IM需求明细表.md#native-desktop)。原五端保留各自的验收基线，两款桌面客户端分别记录实现和实测范围。用户端负责聊天操作，管理后台负责配置与治理，后台服务负责可靠传递和数据保护。
 
@@ -127,7 +127,7 @@ CLI 可以先打通最小消息链路，**单端试用不代表五端基础全�
 
 另起新工程，从零实现 IM 业务；旧项目仅提取有价值的工程经验。iOS 使用 <u>[**Swift**](https://www.swift.org/)</u>，承接本人模板的 `JobsByPods`、依赖解耦、安装／构建挂载和 DSL 点语法＋链式语法，具体见[前端工程合同](./IM前端架构表.md/IM前端架构表.md#ios-template)。技术选择服从稳定、受支持与可维护，AI 是主要实现工具，工程决策和验证由 [**Codex**](https://openai.com/codex) 承担。
 
-[一键部署与反部署](./IM需求明细表.md/IM需求明细表.md#guided-installation)从基础标段交付，学习陈泉羽／李林哲项目的少输入启动、依赖体检、生命周期、扫码入口、原点保护和备份恢复。默认基本自托管，只处理本实例并保留数据；选择清理时先备份验证或明确确认清零。III-02 的跨故障域 A／D／B／C／E／F、自动 HA 与实测 RPO/RTO 另按强保护合同准入。本机体验与正式生产有不同资源和运行成本，第一阶段工程与部署入口已开始落盘，具体完成范围及真实验证证据见[实现进度](../项目相关报告/实现进度/README.md)，不据此宣称全量基础验收通过。
+[一键部署与反部署](./IM需求明细表.md/IM需求明细表.md#guided-installation)从基础标段交付，学习陈泉羽／李林哲项目的少输入启动、依赖体检、生命周期、扫码入口、原点保护和备份恢复。默认基本自托管，只处理本实例并保留数据；选择清理时先备份验证或明确确认清零。III-02 的跨故障域 A／D／B／C／E／F、自动 HA 与实测 RPO/RTO 另按强保护合同准入。本机体验与正式生产有不同资源和运行成本，第一阶段工程与部署入口已开始落盘，具体完成范围及真实验证证据见[实现进度](../.项目相关报告/实现进度/README.md)，不据此宣称全量基础验收通过。
 
 基础交付包含正式客户端的固定单入口连接设置。部署终端提供不含秘密的 URL／连接描述，用户核对 `deploymentId`、协议与证书／CA 指纹后再登录；公网使用公有信任 HTTPS，无域名局域网按受控本地 CA、正确 SAN 和平台信任流程接入。原生／CLI 的新增信任限于该实例；Web 未建立目标系统／浏览器信任时明确阻断，不能绕过证书警告或关闭 TLS 校验。连接描述不携带账号、恢复码或令牌，部署记录须能引导清理本实例归属的配置与信任，详见[首次连接](./IM需求明细表.md/IM需求明细表.md#instance-connection-contract)。
 

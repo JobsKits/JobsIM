@@ -30,13 +30,13 @@ JOBSIM_AUDIO_BROWSER_REPORT=/本轮未使用目录 \
 node 测试/前端/Web/audio-browser.cjs/audio-browser.cjs
 ```
 
-入口启动前检查4GiB；持续磁盘检查、180秒上限和单worker由本轮[外层运行器](../../../../项目相关报告/测试/前端/Web/20261117-Web基础音频/运行器.cjs)提供，只关闭本次浏览器／Vite与子进程组。报告目录拒绝覆盖，输入摘要前后核齐；不会重启或替换既有服务。
+入口启动前检查4GiB；持续磁盘检查、180秒上限和单worker由本轮[外层运行器](../../../../.项目相关报告/测试/前端/Web/20261117-Web基础音频/运行器.cjs)提供，只关闭本次浏览器／Vite与子进程组。报告目录拒绝覆盖，输入摘要前后核齐；不会重启或替换既有服务。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、真实与夹具边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
 使用真实React、IndexedDB严格事务、原生MediaRecorder和HTMLMediaElement事件。AudioContext的合成音轨替代`getUserMedia`返回值，不访问真实麦克风；原始合成音轨可导出到本轮证据，记录容器MIME／大小并在报告封存SHA。[测试接口夹具](../会话接口夹具.cjs)提供认证、媒体上传及原消息响应，浏览器走实际录音、试听、发送和同步入口。
 
-19组覆盖显式开始／停止预览／明确发送、失败保留与同音频重试、迟到stream关闭、许可失败／隐藏中断、原生play-pause鉴权重放顺序、倍速、严格IDB续点／重挂载、403清理、持续播放换auth撤URL、未挂载namespace与archive的global事务清理／其它scope隔离、global迟到save、旧CV／摘要CAS和藏文窄屏。原始403失败及修复后新输入见[报告](../../../../项目相关报告/测试/前端/Web/20261117-Web基础音频/README.md)。
+19组覆盖显式开始／停止预览／明确发送、失败保留与同音频重试、迟到stream关闭、许可失败／隐藏中断、原生play-pause鉴权重放顺序、倍速、严格IDB续点／重挂载、403清理、持续播放换auth撤URL、未挂载namespace与archive的global事务清理／其它scope隔离、global迟到save、旧CV／摘要CAS和藏文窄屏。原始403失败及修复后新输入见[报告](../../../../.项目相关报告/测试/前端/Web/20261117-Web基础音频/README.md)。
 
 不证明真实麦克风、系统电话／耳机路由、真实HTTPS、媒体上传幂等、Blob点击发送前耐久或断电恢复；这些须独立合同与目标环境验收。本机heard不是服务端已读／收讫资格。
 

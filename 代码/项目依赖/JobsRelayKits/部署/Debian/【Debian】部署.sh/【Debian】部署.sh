@@ -530,14 +530,15 @@ build_release() {
             local site_build="$WORK/web-$MODE"
             mkdir -p "$site_build" || fail '官网临时目录不可用'
             site_build=$(mktemp -d "$site_build/src.XXXXXXXX") || fail '无法隔离官网源码'
+            mkdir "$site_build/官网" || fail '无法建立官网源码目录'
             (cd "$WEB" && tar --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - .) |
-                (cd "$site_build" && tar -xf -) || fail '官网源码缺失'
+                (cd "$site_build/官网" && tar -xf -) || fail '官网源码缺失'
             local original="$PWD"
-            cd "$site_build" || fail '无法进入官网临时目录'
+            cd "$site_build/官网" || fail '无法进入官网临时目录'
             run_stage '准备官网依赖' npm ci --no-audit --no-fund ${flags[@]+"${flags[@]}"}
             run_stage '构建官网' env JOBS_RELAY_ROOT="$PROJECT" npm run build
             cd "$original" || fail '无法返回原目录'
-            [[ -s "$site_build/dist/index.html" ]] && cp -R "$site_build/dist" "$STAGE/site" || fail '官网构建产物缺失'
+            [[ -s "$site_build/Build/Website/index.html" ]] && cp -R "$site_build/Build/Website" "$STAGE/site" || fail '官网构建产物缺失'
             find "$site_build" -depth -delete || fail '无法清理本轮官网临时目录'
         fi
     fi

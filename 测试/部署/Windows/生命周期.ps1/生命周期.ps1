@@ -195,11 +195,11 @@ Test-Case 'deployment source preflight rejects missing website assets without wr
     [IO.File]::WriteAllText((Join-Path $website 'component-sites.mjs'), 'isolated manifest')
     foreach ($leaf in @('代码/项目依赖/JobsIMKits/官网/index.html','代码/项目依赖/JobsIMKits/官网/kit.svg','代码/项目依赖/JobsIMKits/官网/postcard.svg',
         '代码/项目依赖/JobsIMKits/官网/site.css','代码/项目依赖/JobsIMKits/官网/site.js','代码/项目依赖/JobsIMKits/官网/languages.js','代码/项目依赖/JobsIMKits/官网/report-help.js',
-        '代码/项目依赖/JobsMobileDB/官网/public/index.html','代码/项目依赖/JobsMobileDB/官网/public/site.css','代码/项目依赖/JobsMobileDB/官网/public/report-help.js','代码/项目依赖/JobsMobileDB/官网/public/Results/latest.json',
+        '代码/项目依赖/JobsMobileDB/官网/Src/page.html.in','代码/项目依赖/JobsMobileDB/官网/public/site.css','代码/项目依赖/JobsMobileDB/官网/public/report-help.js','代码/项目依赖/JobsMobileDB/官网/public/Results/latest.json',
         '代码/项目依赖/JobsMobileDB/官网/Src/main.mjs','代码/项目依赖/JobsMobileDB/官网/Src/layers.mjs','代码/项目依赖/JobsMobileDB/官网/Src/languages.mjs',
         '代码/项目依赖/JobsMobileDB/官网/Src/measurement.mjs','代码/项目依赖/JobsMobileDB/代码/项目代码/Tests/Example.cpp','代码/项目依赖/JobsMobileDB/代码/项目代码/Tests/Support.hpp','代码/项目依赖/JobsMobileDB/代码/项目代码/Include/jmdb.h')) {
         $file=Join-Path $Repo $leaf
-        if ($leaf.EndsWith('/index.html')) {
+        if ($leaf.EndsWith('/index.html') -or $leaf.EndsWith('/JobsMobileDB/官网/Src/page.html.in')) {
             $errorMessage=try { Assert-DeploymentSources } catch { $_.Exception.Message }
             Assert-True ($errorMessage.Contains($file) -and !(Test-Path -LiteralPath $State)) "Missing site was accepted: $leaf"
         }

@@ -188,7 +188,7 @@ NATS 秘密仅在实例 `Secrets/`，只通过配置路径启动；JetStream 位
 
 ## 七、<span id="verification">验证边界</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-[Windows宿主隔离证据](../../项目相关报告/测试/部署/20261118-成对部署反部署/WindowsOS/summary.json)按实际输入记录：PowerShell解析、两实现一致性、C#桥编译、原点逐文件逆操作、取消、未知／后改／链接、独占锁、失败／中断续行、journal及恢复材料保留、Quick严格origin参数、真实OpenSSL加解密和服务器SAN／密钥校验。宿主夹具明确替换SID／ACL及进程探针，PG dump在相应用例中为注入，不伪装真实Windows数据库。
+[Windows宿主隔离证据](../../.项目相关报告/测试/部署/20261118-成对部署反部署/WindowsOS/summary.json)按实际输入记录：PowerShell解析、两实现一致性、C#桥编译、原点逐文件逆操作、取消、未知／后改／链接、独占锁、失败／中断续行、journal及恢复材料保留、Quick严格origin参数、真实OpenSSL加解密和服务器SAN／密钥校验。宿主夹具明确替换SID／ACL及进程探针，PG dump在相应用例中为注入，不伪装真实Windows数据库。
 
 Windows原生下载／架构与版本探针、ACL、双PG初始化／SQL、控制台／Job／关窗、真实备份恢复、双击菜单、Quick公网及手机读写均待目标环境验收。没有可控Windows目标时，不对用户实例执行部署／反部署来替代验证。
 

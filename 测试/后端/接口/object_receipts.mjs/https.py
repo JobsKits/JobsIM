@@ -125,7 +125,7 @@ def main():
     if actual != " ".join(environment["serverCommand"]):
         raise RuntimeError("Owned application PID/argv no longer matches")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(3)
-    report = REALM.ROOT / "项目相关报告/测试/后端/20261116-完整对象收讫/真实HTTPS" / stamp
+    report = REALM.ROOT / ".项目相关报告/测试/后端/20261116-完整对象收讫/真实HTTPS" / stamp
     report.mkdir(parents=True)
     suite = ObjectSuite(environment, Path(environment["runDir"]) / "Secrets" / ("protocol-" + stamp + ".json"))
     began = time.monotonic()

@@ -22,6 +22,8 @@
 
 [部署快捷入口](./双击部署（快捷入口）.desktop) · [反部署快捷入口](./双击反部署（快捷入口）.desktop) · [命令与排障](../README.md#commands) · [隔离回归](./【AlibabaCloudLinux】部署回归.sh/README.md)
 
+## 一、<span id="setup">运行条件与操作</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 在 AlibabaCloudLinux 的 Bash 终端进入本目录。先体检，再启动本机临时实例。保留运行终端，从另一个终端执行最后一行停机。
 
 ```shell
@@ -29,8 +31,6 @@ bash "./【AlibabaCloudLinux】部署.sh/【AlibabaCloudLinux】部署.sh" --che
 bash "./【AlibabaCloudLinux】部署.sh/【AlibabaCloudLinux】部署.sh" --debug
 bash "./【AlibabaCloudLinux】反部署.sh/【AlibabaCloudLinux】反部署.sh" --debug --stop
 ```
-
-## 一、<span id="setup">运行条件与操作</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 - 使用 gcc-c++、openssl、ca-certificates 与 systemd、[**Rust**](https://www.rust-lang.org/) 1.89+、Cargo 和 C++17。按需准备 [**Node.js**](https://nodejs.org/) 20+、npm 及 [**fzf**](https://github.com/junegunn/fzf)。交互界面空回车继续，方向键选择，回车提交，Esc 或 Ctrl+C 退出。
 - [部署脚本](./【AlibabaCloudLinux】部署.sh/【AlibabaCloudLinux】部署.sh)无参数进入交互。`--prepare` 获取用户级 Rust 工具链，`--site` 同时构建官网。构建缓存与运行版本分开，`--offline` 要求本机缓存完整。

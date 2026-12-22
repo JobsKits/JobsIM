@@ -115,7 +115,7 @@ CLI 在默认目录按连接建立归属记录，换地址后仍可核对同一�
 
 群治理还提供`group-policy 会话ID`、`group-change 会话ID 群版本 本人成员代际 本人角色代际 settings|mute|role|dissolve | JSON_CHANGES`，以及`group-invites`／`group-applications`分页、`create-invite`／`revoke-invite`／`group-approve`／`group-reject`。`invite-code 会话ID 邀请ID`只在终端显示当前邀请码，`join-group 原邀请码`固定原部署及邀请；邀请token、OTP和step-up证明仅RAM，不入SQLite。`group-recover 会话ID 现有继任者ID 群版本 目标成员代际`要求独立本地运营授权与本次真实MFA，不借普通群主转让权限。
 
-`group_intents`先耐久保存原nonce／route／完整body／family，再发写请求；`group-operations`列原责任，`group-check 原操作ID`只查原结果，`group-retry 原操作ID`显式沿原单续跑。后继family和缺family的legacy记录不创建旧操作，回执必须匹配类型化目标。当前[group_governance_test.go](../../../../测试/CLI/group_governance_test.go)5个顶层专项均包含在[完整135 PASS／0 FAIL／2环境SKIP](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/逐store收讫证据/CLI-升级门禁最终-20261117-142600/完整本地结果.json)内，覆盖恢复MFA仅RAM、原许可／nonce纯查、邀请码不落库、SQL失败零写及后继family／错误typed目标拒绝。HTTP为注入，真实群治理HTTPS／管理员MFA及目标系统秘密库另验。
+`group_intents`先耐久保存原nonce／route／完整body／family，再发写请求；`group-operations`列原责任，`group-check 原操作ID`只查原结果，`group-retry 原操作ID`显式沿原单续跑。后继family和缺family的legacy记录不创建旧操作，回执必须匹配类型化目标。当前[group_governance_test.go](../../../../测试/CLI/group_governance_test.go)5个顶层专项均包含在[完整135 PASS／0 FAIL／2环境SKIP](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/逐store收讫证据/CLI-升级门禁最终-20261117-142600/完整本地结果.json)内，覆盖恢复MFA仅RAM、原许可／nonce纯查、邀请码不落库、SQL失败零写及后继family／错误typed目标拒绝。HTTP为注入，真实群治理HTTPS／管理员MFA及目标系统秘密库另验。
 
 当前源码将 `reconcile 原clientMsgId` 统一接到原会话路由的只读 `message-results`，始终发送原完整 body，核对完整 Message、本人的 sender／clientMsgId／conversationId，并在 SQLite 事务内重比原 payload_hash 后确认。同步流或历史里的相同 clientMsgId 不确认 Outbox。404、409、网络未知或坏 200 保留原行；冻结消息不重建、不补最新资格。治理旧报告的历史分页查找仅证明当时固定 binary，不能追认为本轮源码已实跑。
 
@@ -127,14 +127,14 @@ CLI 在默认目录按连接建立归属记录，换地址后仍可核对同一�
 
 旧JSONL文件不会自动删除或重发；核实来源确属当前服务器后，可用 `import-outbox 原路径 | 当前deploymentId` 原子迁入，校验用户/部署/载荷及源摘要，重复迁入或损坏整批拒绝，原文件保留。普通数据目录默认为用户配置目录，可用 `--data-dir`显式指定。第三方原始许可和摘要见[清单](./第三方许可/清单.json)。
 
-搜索协作切片的 21 组 SQLite／故障与 HTTPS 限定证据见[搜索协作报告](../../../../项目相关报告/测试/CLI/20261115-搜索协作/README.md)，此前普通转发 17 组与治理链各保留原范围；本轮当前计数见下述刷新报告，不跨轮加算。完整测试入口见[CLI测试](../../../../测试/CLI/README.md)。当前网络失败按原身份保留未知；未提供前端完整本地演示回退，真实API失败不假报发送成功。CLI是终端客户端，不提供图形主题／播放器／摄像头UI。权威快照已完成本地及固定57专项，合格收讫回执、二维码及全部I范围仍须单独验收。
+搜索协作切片的 21 组 SQLite／故障与 HTTPS 限定证据见[搜索协作报告](../../../../.项目相关报告/测试/CLI/20261115-搜索协作/README.md)，此前普通转发 17 组与治理链各保留原范围；本轮当前计数见下述刷新报告，不跨轮加算。完整测试入口见[CLI测试](../../../../测试/CLI/README.md)。当前网络失败按原身份保留未知；未提供前端完整本地演示回退，真实API失败不假报发送成功。CLI是终端客户端，不提供图形主题／播放器／摄像头UI。权威快照已完成本地及固定57专项，合格收讫回执、二维码及全部I范围仍须单独验收。
 
 附件可 `upload 文件路径` → `send-media 会话ID image|audio|video|file 对象ID 说明`；`download 对象ID | 目标路径`鉴权下载，拒绝覆盖已有文件。`reply 会话ID 源消息ID 内容`、`message 源消息ID`核对内容版本后，`forward 会话ID 源消息ID 源内容版本`遵守服务端能力开关；`unpin`／`unfavorite`／`block`／`unblock`／`sessions`／`revoke`完成对应操作。`recover`在登录前输入恢复码及新密码且不自动登录；登录后`recovery-codes`要求当前密码，只在当次终端显示一次。管理员若收到MFA挑战再输入验证器验证码，验证码不进入普通配置或数据库。
 
 每条新消息在严格入队前取得当前会话的 `sendAdmission` 不透明快照，之后重试／重开／显式原ID对账均使用原值；无快照的旧记录不从最新资格补齐。服务端返回 `SEND_ADMISSION_CHANGED` 后持久冻结，普通retry不再发，显式reconcile也不能换资格创建旧消息。每次发送／对账先核对当前实例的 `send_admission:true` 能力，旧服务不接收POST。资格读取失败时保留草稿，不把无法取得资格的新消息标为已入队。
 
 
-[普通转发限定验证](../../../../项目相关报告/测试/CLI/20261115-普通转发/README.md)覆盖原引用入队、两类未知结果、原proof冻结和转发缓存无正文。`download-forward 消息ID | 目标路径`每次重新鉴权下载；普通展示去除临时proof，转发离线缓存保持占位。明确下载的本机文件不承诺远程撤销。
+[普通转发限定验证](../../../../.项目相关报告/测试/CLI/20261115-普通转发/README.md)覆盖原引用入队、两类未知结果、原proof冻结和转发缓存无正文。`download-forward 消息ID | 目标路径`每次重新鉴权下载；普通展示去除临时proof，转发离线缓存保持占位。明确下载的本机文件不承诺远程撤销。
 
 ## 四、<span id="schema2本人状态与云草稿">schema2本人状态与云草稿</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
@@ -158,7 +158,7 @@ CLI 在默认目录按连接建立归属记录，换地址后仍可核对同一�
 
 `resume-self`使用客户端原`requestId`（`self-operations`的id）；read／draft的服务端`operationId`是独立UUID，不能互相替代。结果显示两者，原body和摘要保持。已完成的显式恢复也只读重核当前标记，404不重建，不能把旧缓存的`current:true`当成当前状态。普通显示与消息缓存剔除fa1／dr1／da1，待完成原操作仍保存其不可替换的原proof。
 
-当前15a4c053候选的同输入本地55组通过（旧45＋新10），0失败，主机轮真实HTTPS／OS vault两项按范围跳过；MacOS arm64构建及独立真实S2 TTY 13／13通过，包含已完成原操作只读重核current=false。前两失败、587de旧13和最终新13各保原输入，见[独立本轮记录](../../../../项目相关报告/测试/CLI/20261116-S2本人状态/README.md)。未跑Linux／Windows新源码或OS安全库正向；旧S1真实服务和交叉编译不追认为此增量。qualifiedACK／after_receipt仍没有实现。
+当前15a4c053候选的同输入本地55组通过（旧45＋新10），0失败，主机轮真实HTTPS／OS vault两项按范围跳过；MacOS arm64构建及独立真实S2 TTY 13／13通过，包含已完成原操作只读重核current=false。前两失败、587de旧13和最终新13各保原输入，见[独立本轮记录](../../../../.项目相关报告/测试/CLI/20261116-S2本人状态/README.md)。未跑Linux／Windows新源码或OS安全库正向；旧S1真实服务和交叉编译不追认为此增量。qualifiedACK／after_receipt仍没有实现。
 
 | 局部资产入口 | 代码位置／持久化差异 | 当前验证 |
 | --- | --- | --- |
@@ -192,11 +192,11 @@ CLI 在默认目录按连接建立归属记录，换地址后仍可核对同一�
 
 同家族只协调一次刷新，先耐久unknown再发原RT，安全库替换及非秘密交接完成后才释放请求；仅明确ACCESS_EXPIRED可触发一次，upload／download也用同一协调器。未知／解析失败／安全库写失败保持停止，不复用旧RT、不借初始300秒交付；晚到响应不能进入另一family。初始请求ID在HTTP前保存，默认沿原意图续；需要当前密码／新OTP时显式启动`reauthenticate`，新意图冻结完整旧→新previousRequestIds且实时检查auth_retirement_chain。未知注册不能因本地超时推断账号已建，须原register ID或服务器明确DELIVERY_EXPIRED后受控恢复。
 
-quit／logout立即停本端，尽力删除该安全存储会话条目并撤原family；临时会话没有写入OS条目，只停其运行内存与服务器家族。离线或响应未知保留非秘密待撤销，重启本人新证明先退休旧family。普通SQLite写失败也不能短路安全库删除和在线撤销。当前[刷新报告](../../../../项目相关报告/测试/CLI/20261115-刷新家族/README.md)分别记录31组本机测试、真实HTTPS协调器和实际TTY限程会话；Mac系统库正向写未通过，Win／Linux仅amd64跨编译。正式签名／应用授权与目标系统服务仍须分别验证，不把构建或受限模式写成三系统／全I验收。
+quit／logout立即停本端，尽力删除该安全存储会话条目并撤原family；临时会话没有写入OS条目，只停其运行内存与服务器家族。离线或响应未知保留非秘密待撤销，重启本人新证明先退休旧family。普通SQLite写失败也不能短路安全库删除和在线撤销。当前[刷新报告](../../../../.项目相关报告/测试/CLI/20261115-刷新家族/README.md)分别记录31组本机测试、真实HTTPS协调器和实际TTY限程会话；Mac系统库正向写未通过，Win／Linux仅amd64跨编译。正式签名／应用授权与目标系统服务仍须分别验证，不把构建或受限模式写成三系统／全I验收。
 
 ## 七、<span id="authoritative-sync">权威快照与增量</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-最初的[源码检查点](../../../../项目相关报告/测试/CLI/20261116-权威同步/README.md)原样保留。资源恢复后的[本地编译回归](../../../../项目相关报告/测试/CLI/20261116-权威同步编译回归/20261116-113743-192d48/README.md)已完成 MacOS arm64 Go 构建及正式 overlay 运行器：45 个顶层本地测试通过（旧 31＋新 sync 14），0 失败，真实 HTTPS／原生凭据库 2 项按本轮范围跳过。仅新隔离 binary，不更新旧发行产物；该本地轮未执行真实服务；后续固定57专项见本节末尾，跨系统原生仍未验证。
+最初的[源码检查点](../../../../.项目相关报告/测试/CLI/20261116-权威同步/README.md)原样保留。资源恢复后的[本地编译回归](../../../../.项目相关报告/测试/CLI/20261116-权威同步编译回归/20261116-113743-192d48/README.md)已完成 MacOS arm64 Go 构建及正式 overlay 运行器：45 个顶层本地测试通过（旧 31＋新 sync 14），0 失败，真实 HTTPS／原生凭据库 2 项按本轮范围跳过。仅新隔离 binary，不更新旧发行产物；该本地轮未执行真实服务；后续固定57专项见本节末尾，跨系统原生仍未验证。
 
 `sync` 当前按实时能力安全选择schema2，未支持S2且尚无S2责任时保持schema1；已有S2不降级。`sync-status`只读本机元数据，`sync 会话ID`／`history 会话ID`展示已安装的权威历史。不承担责任时先核实时authoritative_sync／sync_jetstream；旧服务拒绝本次同步，不写新责任。首次持久承担后，能力关闭、缺页或未知不得退回旧轮询。原profile installation 32hex、Auth MessageStore、namespace文件名保持不变；同步另在每个SQLite保存独立canonical UUID physical generation，登记后缺失不能以新UUID绕过原设备围栏。
 
@@ -208,9 +208,9 @@ quit／logout立即停本端，尽力删除该安全存储会话条目并撤原f
 
 本地回归补强：旧行缺少原 sendAdmission 时，查单 404 也只冻结，绝不首次消息 POST；原 body／hash 不改。旧测试夹具按完整真实 DTO（UUID 主体、contentVersion、deleted、type）、只读查单路由和 schema4 更新，保留首轮失败日志，不放宽生产校验。运行器默认 Go 测试超时 120 秒，可用 `JOBSIM_CLI_TEST_TIMEOUT` 选择明确时长；真实 HTTPS／系统库仍需显式授权环境。
 
-[固定57真实 HTTPS／TTY 专项](../../../../项目相关报告/测试/CLI/20261116-权威同步HTTPS/20261116-120401-3cbd4e/README.md)另通过 10 项限定检查：双向消息／权威同步、本人未提交原意图与 peer 真同 CID 成功分离、global 不消其他原队列、新 device／旧库清理、退群云读拒绝而普通合法本地副本保留，以及后续 global 清历史 holder。坏媒体实际为 403 OBJECT_NOT_OWNED，明确拒绝不标未知。两账号用真实终端明确选择 process-only，不证明 OS 安全库正向；未拦截 CLI HTTP 计数，不宣称零创建 POST。本轮固定服务、原账号、PG／配置均未改。
+[固定57真实 HTTPS／TTY 专项](../../../../.项目相关报告/测试/CLI/20261116-权威同步HTTPS/20261116-120401-3cbd4e/README.md)另通过 10 项限定检查：双向消息／权威同步、本人未提交原意图与 peer 真同 CID 成功分离、global 不消其他原队列、新 device／旧库清理、退群云读拒绝而普通合法本地副本保留，以及后续 global 清历史 holder。坏媒体实际为 403 OBJECT_NOT_OWNED，明确拒绝不标未知。两账号用真实终端明确选择 process-only，不证明 OS 安全库正向；未拦截 CLI HTTP 计数，不宣称零创建 POST。本轮固定服务、原账号、PG／配置均未改。
 
-同一权威同步候选另完成[Linux／Windows amd64 离线交叉编译](../../../../项目相关报告/测试/CLI/20261116-权威同步交叉编译/20261116-123709-093a23/README.md)，CGO=0；19 项 Go／模块输入与上述 MacOS／HTTPS binary 相同，无源码改动。只验证 ELF／PE 产物及编译兼容，未运行目标系统程序或凭据库，不能称 Windows／Linux 原生通过。
+同一权威同步候选另完成[Linux／Windows amd64 离线交叉编译](../../../../.项目相关报告/测试/CLI/20261116-权威同步交叉编译/20261116-123709-093a23/README.md)，CGO=0；19 项 Go／模块输入与上述 MacOS／HTTPS binary 相同，无源码改动。只验证 ELF／PE 产物及编译兼容，未运行目标系统程序或凭据库，不能称 Windows／Linux 原生通过。
 
 ## 八、<span id="content-receipts">独立正文收讫</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -244,9 +244,9 @@ quit／logout立即停本端，尽力删除该安全存储会话条目并撤原f
 
 正文rc1与原件ro1保留并成对核验`deliveryGeneration/manifestDigest`，原件必须沿父正文的同一目标tuple；原结果缺失或更换该对值保留pending。旧无manifest证明允许空对，不给旧消息补目标。原bodyEnvelope和原摘要在同一正文／receipt意图FULL事务独立存入receipt_bodies，global同事务删除，注销清整个本人库；outbox不增加第二份正文。它只为合法cloud_only普通迁移保留精确旧字节，不重编码猜原SHA，也不继承源资格。迁移先纯查原content／object结果，按原QID历史查询与messageCurrent核DG-MG；批准后来撤回不抹原qualifiedAtCommit，无原目标不补进清理范围，legacy无DG还须原完整permission及fresh明确cloud_only，原始字节未保留的旧记录不能反造。
 
-当前[逐store收讫报告](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/逐store合格收讫.md)已封52输入、候选测试二进制与完整本地135 PASS／0 FAIL／2环境SKIP，含新增12方法及普通迁移10方法；实际darwin/arm64可执行候选及--help另验，.test与产品SHA分记；本机SQLite／fsync真实，HTTP明确为注入。后端同轮独立双PG／JetStream正反另通过3方法及59相关PG，不冒充CLI已连接该服务或目标系统／断电证明。首轮global夹具133／1／2原证据保留，修夹具未改生产删除逻辑或放松断言。未给生产a4配置任何批准项。
+当前[逐store收讫报告](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/逐store合格收讫.md)已封52输入、候选测试二进制与完整本地135 PASS／0 FAIL／2环境SKIP，含新增12方法及普通迁移10方法；实际darwin/arm64可执行候选及--help另验，.test与产品SHA分记；本机SQLite／fsync真实，HTTP明确为注入。后端同轮独立双PG／JetStream正反另通过3方法及59相关PG，不冒充CLI已连接该服务或目标系统／断电证明。首轮global夹具133／1／2原证据保留，修夹具未改生产删除逻辑或放松断言。未给生产a4配置任何批准项。
 
-本轮67顶层本地PASS／0FAIL／2项显式环境跳过（含新增12组SQLite／注入HTTP）及MacOS arm64新候选构建见[正文收讫证据](../../../../项目相关报告/测试/CLI/20261116-正文收讫/README.md)。未连接真实收讫服务／E2、未实际配置部署批准策略、未做目标OS或设备断电测试；15a4历史55＋13和旧binary不覆盖。
+本轮67顶层本地PASS／0FAIL／2项显式环境跳过（含新增12组SQLite／注入HTTP）及MacOS arm64新候选构建见[正文收讫证据](../../../../.项目相关报告/测试/CLI/20261116-正文收讫/README.md)。未连接真实收讫服务／E2、未实际配置部署批准策略、未做目标OS或设备断电测试；15a4历史55＋13和旧binary不覆盖。
 
 | 局部资产入口 | 默认／代码位置／生命周期 | 当前验证与差异 |
 | --- | --- | --- |
@@ -270,7 +270,7 @@ quit／logout立即停本端，尽力删除该安全存储会话条目并撤原f
 
 重启保原body和文件落点，查询404／503／坏200不当成功；文件缺失、同长改写、替换或symlink时不重发ACK，也不补下载／新挑战。仍可纯查历史已成收据。未知和普通合法retained只隔离云访问并保既有文件；已知global在同SQL事务留下文件清理意图并冻结未成对象收据，启动／同步drain精确删除私有托管副本并fsync目录，失败保清理责任。跨可信旧device库沿原scope身份核验处理，未知旧库不猜归属；用户显式外部下载和导入源文件不承诺远程删除。
 
-对象收据成功只表示独立原对象历史事实，可以是`objectComplete:true`；targetRangeComplete／deletionEligible／after_receipt仍false，不确认消息Outbox／累计位置／已阅。当前preparation修订13对象组＋旧集完整80 PASS／0FAIL／2环境跳过及MacOS候选eb42a9e1见[附件证据](../../../../项目相关报告/测试/CLI/20261116-附件收讫/README.md)。原79／39506f及source-only检查点原样保留；没有真实API／PG、目标OS或断电证明，不追认旧67及15a4历史。
+对象收据成功只表示独立原对象历史事实，可以是`objectComplete:true`；targetRangeComplete／deletionEligible／after_receipt仍false，不确认消息Outbox／累计位置／已阅。当前preparation修订13对象组＋旧集完整80 PASS／0FAIL／2环境跳过及MacOS候选eb42a9e1见[附件证据](../../../../.项目相关报告/测试/CLI/20261116-附件收讫/README.md)。原79／39506f及source-only检查点原样保留；没有真实API／PG、目标OS或断电证明，不追认旧67及15a4历史。
 
 | 局部资产 | 默认／持久化／生命周期 | 本轮差异与验证 |
 | --- | --- | --- |
@@ -306,7 +306,7 @@ ZIP流写目标目录0600私有`.part`，完整count／SHA、ZIP结束记录及�
 | 原单／状态／取消 | data_export.go；data_exports先耐久原body和family，unknown纯查，显式同体续跑 | 新8组实际SQLite／注入HTTP，原单重开／SQL失败／cap撤回／身份反例 |
 | 下载 | data_export_file.go＋auth.go；RAM票据拒redirect，ZIP／fsync／不覆盖发布，失败清本次part | 完整ZIP、MIME／截断／源撤权／晚family／目标竞争；未连接实际API或目标OS |
 
-[本轮报告](../../../../项目相关报告/测试/CLI/20261116-正式本人导出/README.md)已保首类型失败、最终同输入88 PASS／0FAIL／2环境跳过及MacOS arm64新候选13cd2438；不借后端／Web真矩阵追认CLI真实HTTPS，原80／79／67候选及历史均保原件。
+[本轮报告](../../../../.项目相关报告/测试/CLI/20261116-正式本人导出/README.md)已保首类型失败、最终同输入88 PASS／0FAIL／2环境跳过及MacOS arm64新候选13cd2438；不借后端／Web真矩阵追认CLI真实HTTPS，原80／79／67候选及历史均保原件。
 
 ## 十一、<span id="own-password-change">本人主动改密</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -324,7 +324,7 @@ ZIP流写目标目录0600私有`.part`，完整count／SHA、ZIP结束记录及�
 
 成功或已安全提交需新登录：只停匹配原family的本地凭据，删除安全库前核其中仍是该原family，并仅退休同原identity／physical的消息空间。旧结果不清后来登录的family、vault项或新namespace；服务端不发AT／RT，客户端不自动代登录。`pending`不当作全部完成，`current:false`不回滚当前账号状态。
 
-[本轮记录](../../../../项目相关报告/测试/CLI/20261116-本人主动改密/README.md)：最终源码注册99顶层方法，与原raw唯一PASS／SKIP名称集合完全一致，实际97 PASS／0FAIL／2环境跳过，Go退出0；MacOS arm64新候选71500985构建通过。旧提示与Go PASS粘行导致计数器少报，原95／96 JSON及旧7f98不改，另有计数复核。无真实改密HTTPS、真实TTY交互或OS安全库正向，两个跳过不由旧证据补齐。
+[本轮记录](../../../../.项目相关报告/测试/CLI/20261116-本人主动改密/README.md)：最终源码注册99顶层方法，与原raw唯一PASS／SKIP名称集合完全一致，实际97 PASS／0FAIL／2环境跳过，Go退出0；MacOS arm64新候选71500985构建通过。旧提示与Go PASS粘行导致计数器少报，原95／96 JSON及旧7f98不改，另有计数复核。无真实改密HTTPS、真实TTY交互或OS安全库正向，两个跳过不由旧证据补齐。
 
 | 本端资产 | 默认／持久化／生命周期 | 验证范围 |
 | --- | --- | --- |
@@ -332,18 +332,18 @@ ZIP流写目标目录0600私有`.part`，完整count／SHA、ZIP结束记录及�
 | 显式原单重试 | 先匿名纯查；仅原family／token／device／epoch／profile／namespace／physical仍匹配才首次授权，OTP后再核 | pre-delivery丢请求后原家族首建、后继家族无AT、OTP期间换family／cap拒写 |
 | 停旧凭据／restore gate | unknown先停普通业务；只删除原family安全库项／退休原物理namespace，旧结果不碰后继 | 真SQLite交接与fake vault反例，不冒充真实系统库或设备验证 |
 
-当前[完整本地回归](../../../../项目相关报告/测试/回归/20261116-全项目回归/Web-CLI.md)重新执行11份外置测试、99个顶层方法：97 PASS／0 FAIL／2环境SKIP，方法集合与源码逐项相等。真实HTTPS协调器与原生安全库诊断仍未运行；本地重跑不扩大正式导出、主动改密或对象收讫的真实服务验证范围。
+当前[完整本地回归](../../../../.项目相关报告/测试/回归/20261116-全项目回归/Web-CLI.md)重新执行11份外置测试、99个顶层方法：97 PASS／0 FAIL／2环境SKIP，方法集合与源码逐项相等。真实HTTPS协调器与原生安全库诊断仍未运行；本地重跑不扩大正式导出、主动改密或对象收讫的真实服务验证范围。
 
 
 ## 十二、<span id="own-account-deletion">本人注销</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 登录后`account-delete`确认申请；`account-deletions`、`deletion-reconcile REQUEST_ID`、`deletion-retry REQUEST_ID`、`deletion-query REQUEST_ID`、`deletion-cancel REQUEST_ID`和`deletion-cancel-retry REQUEST_ID`也可从启动参数进入本机原任务。口令／恢复码／OTP只经TTY读取，禁止秘密参数；原nonce／family／物理库／epoch和cancel版本公开责任WAL／FULL耐久。未知先查，明确续原单；受限proof只RAM，completed精确清原本人所有本机store及托管ReceiptObjects，其他profile／user和外部文件保留。
 
-最后实跑全runner115通过／0失败／2环境跳过、注销11方法通过（含一次恢复码unknown取消），host二进制已构建；其后main.go仅将未保存默认URL改为9443，此默认值增量未重编。当前磁盘4GiB门禁不运行新测试／编译。详见[独立限定报告](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/CLI注销.md)，不把HTTP／vault适配当真实HTTPS／安全库或TTY操作通过。
+最后实跑全runner115通过／0失败／2环境跳过、注销11方法通过（含一次恢复码unknown取消），host二进制已构建；其后main.go仅将未保存默认URL改为9443，此默认值增量未重编。当前磁盘4GiB门禁不运行新测试／编译。详见[独立限定报告](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/CLI注销.md)，不把HTTP／vault适配当真实HTTPS／安全库或TTY操作通过。
 
 
 ## 十三、<span id="personal-migration">普通端侧迁移增量</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-新增`migration-*`配对、创建、目标导入、原单查询／显式重试／取消、独立历史及完整原件保存入口；选择文件只列原ID／contentVersion／objectMode。密码／OTP／proof／key只留本次RAM，默认保源且不授予合格ACK，失败不换原nonce。原件和JSON原片段经长度／SHA／GCM核验，目标FULL整批发布不改游标／Outbox，global优先清stage和独立副本。当前仅候选编译，7个新增方法尚未执行，真实双设备和新成品待验；[入口、边界与验证](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/CLI普通迁移.md)。
+新增`migration-*`配对、创建、目标导入、原单查询／显式重试／取消、独立历史及完整原件保存入口；选择文件只列原ID／contentVersion／objectMode。密码／OTP／proof／key只留本次RAM，默认保源且不授予合格ACK，失败不换原nonce。原件和JSON原片段经长度／SHA／GCM核验，目标FULL整批发布不改游标／Outbox，global优先清stage和独立副本。当前仅候选编译，7个新增方法尚未执行，真实双设备和新成品待验；[入口、边界与验证](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/CLI普通迁移.md)。
 
 <a id="🔚" href="#前言">返回首页</a>

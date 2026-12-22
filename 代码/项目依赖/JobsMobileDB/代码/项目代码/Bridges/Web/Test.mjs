@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import {runInNewContext} from 'node:vm'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {setTimeout as delay} from 'node:timers/promises'
 const {chromium} = createRequire(new URL('../../../../官网/package.json', import.meta.url))('playwright-core')
 
 test('OPFS sequential reads respect short reads, writes, truncation and I/O errors', async () => {
@@ -41,6 +42,38 @@ test('OPFS sequential reads respect short reads, writes, truncation and I/O erro
   assert.equal(file.read(page,{at:12289}),0)
   fail = true
   assert.throws(() => file.read(page,{at:16384}),/unreadable/)
+})
+
+// Page closure can finish before Chrome releases the old worker's Web Lock.
+// Only retry the read-only admission failure after tearing down a known owner.
+async function reopenAfterExit(client, schema, wait = delay) {
+  for (let attempt = 1; attempt <= 30; ++attempt) {
+    const result = await client.call(schema)
+    if (result.error !== 'busy') return result
+    if (attempt === 30) assert.fail('Web Lock still held after 30 opens: ' + schema.path)
+    await wait(50)
+  }
+}
+
+test('post-exit reopen retries only transient busy and fails on persistent contention', async () => {
+  const schema = {op:'open',path:'restart.db'}
+  const busy = {ok:false,error:'busy'}
+  const denied = {ok:false,error:'permission'}
+  const ready = {ok:true,handle:'new'}
+  let calls = 0
+  const responses = [busy,busy,ready,denied]
+  const client = {call: async input => {
+    assert.equal(input,schema)
+    ++calls
+    return responses.shift() ?? busy
+  }}
+  const tick = async ms => assert.equal(ms,50)
+  assert.deepEqual(await reopenAfterExit(client,schema,tick),ready)
+  assert.equal(calls,3)
+  assert.deepEqual(await reopenAfterExit(client,schema,tick),denied)
+  assert.equal(calls,4)
+  await assert.rejects(reopenAfterExit(client,schema,tick),/Web Lock still held.*restart\.db/)
+  assert.equal(calls,34)
 })
 
 // Test doubles run only in their own dedicated worker, before installing the bridge.
@@ -157,12 +190,7 @@ test('JobsMobileDB OPFS owner, restart, exact IDs and replay', {timeout: 90000},
   assert.equal((await a.call({...write,steps:[step,step],handle:info.handle})).error,'constraint')
   assert.equal((await a.call({...write,handle:info.handle})).replay,false)
   await a.page.close()
-  let second
-  for (let i=0; i<30; ++i) {
-    second = await b.call(open)
-    if (second.error !== 'busy') break
-    await new Promise(r => setTimeout(r, 50))
-  }
+  const second = await reopenAfterExit(b,open)
   assert.equal(second.ok,true,JSON.stringify(second))
   const handle = second.handle
   assert.notEqual(handle, info.handle)
@@ -183,7 +211,7 @@ test('JobsMobileDB OPFS owner, restart, exact IDs and replay', {timeout: 90000},
   await session.send('Storage.overrideQuotaForOrigin',{origin})
   await b.page.close()
   const c = await client()
-  const recovered = await c.call(open)
+  const recovered = await reopenAfterExit(c,open)
   assert.equal(recovered.ok,true, JSON.stringify(recovered))
   assert.equal((await c.call({op:'resolve',id:'quota',handle:recovered.handle})).found, false)
   assert.deepEqual((await c.call({op:'read',stmt:'get',values:[],handle:recovered.handle})).rows,[row])
@@ -523,7 +551,7 @@ test('JobsMobileDB OPFS owner, restart, exact IDs and replay', {timeout: 90000},
     assert.equal(failed.sqlite,1034) // SQLITE_IOERR_FSYNC
     console.log('flush failure',failed)
     await faulty.page.close()
-    const restored = await c.call(schema)
+    const restored = await reopenAfterExit(c,schema)
     assert.equal(restored.ok,true,JSON.stringify(restored))
     assert.equal((await c.call({op:'resolve',id:'failed-sync',handle:restored.handle})).found,false)
     assert.deepEqual((await c.call({op:'read',stmt:'get',values:[],handle:restored.handle})).rows,[row])

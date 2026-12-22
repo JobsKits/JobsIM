@@ -180,7 +180,7 @@ def main():
         raise RuntimeError("Owned candidate failed readiness; preserve private startup logs and original new databases")
     environment.update({"status": "ready", "deploymentId": bootstrap["deploymentId"], "restoreEpoch": bootstrap["restoreEpoch"]})
     save(seed, environment)
-    report = ROOT / "项目相关报告/测试/后端/20261116-完整对象收讫/独立HTTPS域"
+    report = ROOT / ".项目相关报告/测试/后端/20261116-完整对象收讫/独立HTTPS域"
     report.mkdir(parents=True, exist_ok=True)
     save(report / "启动结果.json", {"serverURL": environment["serverURL"], "deploymentId": environment["deploymentId"], "restoreEpoch": environment["restoreEpoch"], "binarySHA256": args.binary_sha256, "physicalClusters": identities, "bootstrap": bootstrap, "existingBusinessDatabasesTouched": False, "oldServicesRestarted": False, "serverProcess": "all: 9 owners and gateway / 10 listeners"})
     print(json.dumps({"environmentFile": str(seed), "status": "ready"}, ensure_ascii=False))

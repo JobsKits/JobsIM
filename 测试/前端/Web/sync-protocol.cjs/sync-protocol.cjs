@@ -106,7 +106,7 @@ const envelope = value => {
     const unknown = { ...event, projection: { ref, state: "unknown", revisionMatch: false } };
     await expectFailure(() => protocol.parseSyncChanges({ ...delta, items: [unknown], position: "11", head: "11" }, "10", "1", wire.permissionGeneration), "SYNC_PROJECTION_UNKNOWN");
   });
-  const out = process.env.JOBSIM_SYNC_REPORT || path.join(root, "项目相关报告/测试/前端/Web/执行记录", "sync-protocol-" + Date.now() + "-" + process.pid);
+  const out = process.env.JOBSIM_SYNC_REPORT || path.join(root, ".项目相关报告/测试/前端/Web/执行记录", "sync-protocol-" + Date.now() + "-" + process.pid);
   fs.mkdirSync(out, { recursive: true });
   const result = { runtime: "Node WebCrypto and TypeScript transpile; no browser, API or device", checks, errors: [], sourceSHA256: hash(source), date: new Date().toISOString() };
   fs.writeFileSync(path.join(out, "协议结果.json"), JSON.stringify(result, null, 2));

@@ -8,13 +8,17 @@
 
 **先读[总体架构设计](./00-总体架构设计/README.md)**　从离线保存一条笔记到重启核对，理解共享核心、平台桥接与应用的分工。本文保留建设原因和各项工作入口。
 
-**当前实现**　[JobsMobileDB](../../代码/项目依赖/JobsMobileDB/README.md) 位于本仓独立目录，不依赖 JobsIM。对照 [**Rust**](https://www.rust-lang.org/) 与 [**C++**](https://isocpp.org/) [原生探针](../../代码/项目依赖/JobsMobileDB/项目相关报告/原生平台/README.md)后选定 C++17 和随包引擎。三端桥接、浏览器实测和未验边界见[资产盘点](../../代码/项目依赖/JobsMobileDB/项目相关报告/README.md)。
+## 一、<span id="现状与建设原因">现状与建设原因</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+**当前实现**　[JobsMobileDB](../../代码/项目依赖/JobsMobileDB/README.md) 位于本仓独立目录，不依赖 JobsIM。对照 [**Rust**](https://www.rust-lang.org/) 与 [**C++**](https://isocpp.org/) [原生探针](../../代码/项目依赖/JobsMobileDB/.项目相关报告/原生平台/README.md)后选定 C++17 和随包引擎。三端桥接、浏览器实测和未验边界见[资产盘点](../../代码/项目依赖/JobsMobileDB/.项目相关报告/README.md)。
 
 **建设原因**
 
 三端都有整段读取会话的路径。iOS 的 [`JobsIMStorage`](../../代码/项目代码/项目代码/iOS/JobsByPods/JobsIMStorage/JobsIMStorage.podspec) 是本地 Pod，[实际使用的 `DatabaseQueue`](../../代码/项目代码/项目代码/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift) 与[架构文档中的连接池](../../需求/IM前端架构表.md/IM前端架构表.md#storage-selection) 有差异，主线程可能等待查询和解码。[Android 的会话查询](../../代码/项目代码/项目代码/Android/app/src/main/java/com/jobs/im/Store.kt) 没有分页限制。[鸿蒙的列表读取与待发入队](../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/Store.ets) 共用串行队列。
 
 本机 10 万条模拟数据的内存库实验中，原查询即使只取 50 条仍需临时排序。增加匹配排序的联合索引后，执行计划省去了临时排序，最近 50 条与原结果一致。实验仅验证查询计划，尚无真机证据证明 [**SQLite**](https://www.sqlite.org/) 已达到写入上限。
+
+## 二、<span id="共享职责与实施顺序">共享职责与实施顺序</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **共享到哪一层**
 

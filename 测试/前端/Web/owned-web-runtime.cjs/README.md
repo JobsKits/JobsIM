@@ -8,6 +8,7 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、启动参数与实例保护](#%E5%90%AF%E5%8A%A8%E5%8F%82%E6%95%B0%E4%B8%8E%E5%AE%9E%E4%BE%8B%E4%BF%9D%E6%8A%A4)
 
 </details>
 <!-- jobs-toc:end -->
@@ -19,6 +20,8 @@
 > 当前总行数：12（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 这个测试工具只短暂停启显式选定的 `54443` 隔离域 App，用固定后端运行另一个已构建 Web 目录。当前是 `--service=all` 单 App 的十个 listeners，不存在可单独停启 gateway 的 PID。PG、NATS、数据库、证书与实例身份保留。
+
+## 一、<span id="启动参数与实例保护">启动参数与实例保护</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 入口为 `node owned-web-runtime.cjs`，必须同时显式提供：
 

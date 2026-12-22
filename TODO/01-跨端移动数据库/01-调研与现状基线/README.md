@@ -6,7 +6,9 @@
 
 <img src="../../../代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
-**当前证据（2026-12-15）**　[主机与模拟器基线报告](../../../项目相关报告/跨端移动数据库/基线/README.md)记录 108 轮主机重放和 18 轮模拟器驱动测试。[重放入口](../../../测试/跨端移动数据库/基线/README.md)可重复生成隔离数据。原有业务库保持不变，鸿蒙端内、三端真机、主线程和首屏渲染仍待验证。
+**当前证据（2026-12-15）**　[主机与模拟器基线报告](../../../.项目相关报告/跨端移动数据库/基线/README.md)记录 108 轮主机重放和 18 轮模拟器驱动测试。[重放入口](../../../测试/跨端移动数据库/基线/README.md)可重复生成隔离数据。原有业务库保持不变，鸿蒙端内、三端真机、主线程和首屏渲染仍待验证。
+
+## 一、<span id="现状对照与上游研究">现状对照与上游研究</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **先建立对照。** 用同一份可重复生成的模拟聊天记录，在[三端当前版本](../../../官网/README.md#databases)分别测原实现、仅增加分页与排序索引、再调整读写调度三组。记录版本、执行计划、首屏时间、主线程等待、发送入队耗时和写入量。对会话删除、相同时间戳、重复消息和跨账号切换逐条核对结果。
 
@@ -20,9 +22,11 @@
 | [**GRDB**](https://github.com/groue/GRDB.swift/blob/v7.11.1/GRDB/Documentation.docc/Concurrency.md) | 串行队列与单写多读连接池分别适合哪些负载？如何保证一次读取看到同一份快照？ |
 | [**Room**](https://developer.android.com/training/data-storage/room) 与 [**ObjectBox**](https://docs.objectbox.io/) | 对比关系型访问层和对象数据库的接入、迁移与查询成本，先对齐可观察结果与持久性。 |
 
+## 二、<span id="问题复现与交付">问题复现与交付</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 **把 [WCDB Issues](https://github.com/Tencent/wcdb/issues) 变成测试**
 
-2026-12-15 复核下列五篇原帖，页面均显示 Open，Development 栏未列关联分支或合并请求。已对 JobsMobileDB 完成[五组隔离回归](../../../代码/项目依赖/JobsMobileDB/项目相关报告/上游回归/README.md)，未复现 WCDB 本身或加密依赖的故障。每次选型或升级都复查原帖、关联修复及实际打包版本。按发生条件和后果排序，保留已解决问题的回归用例。
+2026-12-15 复核下列五篇原帖，页面均显示 Open，Development 栏未列关联分支或合并请求。已对 JobsMobileDB 完成[五组隔离回归](../../../代码/项目依赖/JobsMobileDB/.项目相关报告/上游回归/README.md)，未复现 WCDB 本身或加密依赖的故障。每次选型或升级都复查原帖、关联修复及实际打包版本。按发生条件和后果排序，保留已解决问题的回归用例。
 
 | 用例与原帖 | 报告现象 | 隔离环境中的验证方法与通过条件 |
 | --- | --- | --- |

@@ -10,9 +10,10 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
-- [一、按平台接入](#packages)
-- [二、模块与核心流程](#api)
-- [三、依赖与运行条件](#requirements)
+- [一、会话授权与浏览器演练](#product-capabilities)
+- [二、按平台接入](#packages)
+- [三、模块与核心流程](#api)
+- [四、依赖与运行条件](#requirements)
 
 </details>
 <!-- jobs-toc:end -->
@@ -21,13 +22,18 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：94（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：95（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 JobsRemoteKits 帮助宿主应用把共享画面的观看、控制申请和撤销分开处理。
+
+**支持平台**　Web 与 MacOS 已实测。iOS、Android 已通过模拟器测试，鸿蒙已编译。Windows、Ubuntu、Debian、Rocky Linux 与 Alibaba Cloud Linux 已交叉链接，待上机验证。
+
+## 一、<span id="product-capabilities">会话授权与浏览器演练</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 - **支持平台**　Web 已实测浏览器共享与观看。[**MacOS**](https://www.apple.com/macos/) 已实测原生会话授权与撤销。
 - **移动端组件**　[**iOS**](https://developer.apple.com/ios/) 15+ 和 [**Android**](https://developer.android.com/) ARM64（API 24+）已通过模拟器测试，[**HarmonyOS**](https://developer.huawei.com/consumer/cn/) ARM64 原生桥已编译。三端原生组件均待真机验证。
 - **桌面组件**　[**WindowsOS**](https://www.microsoft.com/windows/)（MinGW）、[**Ubuntu**](https://ubuntu.com/)、[**Debian**](https://www.debian.org/)、[**Rocky Linux**](https://rockylinux.org/) 和 [**Alibaba Cloud Linux**](https://www.alibabacloud.com/en/product/alibaba-cloud-linux) 的 x86_64 库已通过交叉链接，待在各系统运行。
+
 - 用[浏览器演练](./代码/接入示例/Web/README.md)在一台电脑上验证共享与收回控制。
 - 通过[原生会话](./代码/项目代码/Packages/Apple/README.md)检查授权是否有效、输入是否重复，并将画面坐标换算成像素。
 - 开发者可在[本地 Pod 示例](./代码/接入示例/Apple/CocoaPods/README.md)一次验证两种移动端目标与 Mac 宿主。
@@ -52,7 +58,7 @@ node 代码/接入示例/Web/BuildEmbedded.mjs
 - **先验拒绝。** 未授权时尝试输入，确认拦截。再获准、输入、收回、重试。预期画面继续，旧操作被拒绝。
 - **只看集成要点。** [浏览器双端演练](./代码/接入示例/Web/README.md) · [开发者官网](./官网/README.md) · [回归与压测](./代码/项目代码/Core/README.md#results)。
 
-## 一、<span id="packages">按平台接入</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 二、<span id="packages">按平台接入</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 | 消费端 | 可用入口 | 已验证的范围 |
 | --- | --- | --- |
@@ -130,7 +136,7 @@ flowchart TD
 
 </details>
 
-## 二、<span id="api">模块与核心流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 三、<span id="api">模块与核心流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 组件本身不提供独立业务后端。身份验证与系统操作由宿主管理，原生绑定和浏览器模块都在本机处理会话。
 
@@ -153,7 +159,7 @@ flowchart TD
 
 [构建入口](./代码/项目代码/Core/Build.mjs)输出九个目标的静态库与一份 WebAssembly。先运行 `node 代码/项目代码/Core/Build.mjs` 构建本机库，再用 `node 代码/项目代码/Core/Verify.mjs` 验证原生与浏览器模块，更新后重建[内嵌示例](./代码/接入示例/Web/BuildEmbedded.mjs)和相应原生包。
 
-## 三、<span id="requirements">依赖与运行条件</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 四、<span id="requirements">依赖与运行条件</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 | 用途 | 工具与条件 | 声明 |
 | --- | --- | --- |

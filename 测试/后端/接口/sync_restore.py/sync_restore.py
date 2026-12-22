@@ -475,7 +475,7 @@ def main():
     if seed_path.parent != Path(seed['runDir']) or seed.get('serverURL') != 'https://127.0.0.1:44443':
         raise AssertionError('Explicit existing 44443 baseline seed required as read-only tool source')
     for output in (args.report, args.raw_log):
-        if (output.exists() and not args.resume_owned_environment) or not output.parent.is_dir() or not output.resolve().is_relative_to(ROOT / '项目相关报告'):
+        if (output.exists() and not args.resume_owned_environment) or not output.parent.is_dir() or not output.resolve().is_relative_to(ROOT / '.项目相关报告'):
             raise AssertionError('New central report/log files required; existing evidence is never overwritten')
     openssl = shutil.which('openssl')
     if not openssl or not all(Path(seed[key]).is_file() for key in ('binary', 'opsBinary', 'natsBinary', 'pgPassFile')):

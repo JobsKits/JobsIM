@@ -74,7 +74,7 @@ try:
  sql("UPDATE directory.contacts SET request_generation=9007199254740993,request_gate='denied' WHERE owner_id='"+aid+"' AND peer_id='"+bid+"'")
  large=relationship(a,bid);assert large['generation']=='9007199254740993' and not large['inboundReopened'];assert relationship(b,aid)==b_private
  report={'status':'passed','httpAssertions':checks,'ownerOnlyMetadata':True,'noPeerPrivateGateProjection':True,'blockedByMeIsOwnerScoped':True,'queryOwnerOverrideIgnored':True,'defaultReadCreatesNoRows':True,'currentReopenGenerationOnly':True,'largeGenerationStaysDecimalString':True,'avatarACLUnchanged':True,'blockKeepsFriend':True,'newRoundsNeedNoReopen':True,'deleteRequiresNewAcceptance':True,'scope':'real HTTPS/two-account PostgreSQL relationship metadata; no full I acceptance'}
- destination=pathlib.Path(__file__).resolve().parents[3]/'项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '本人关系只读接口实测.json';destination.parent.mkdir(parents=True,exist_ok=True);destination.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');print(json.dumps(report))
+ destination=pathlib.Path(__file__).resolve().parents[3]/'.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '本人关系只读接口实测.json';destination.parent.mkdir(parents=True,exist_ok=True);destination.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');print(json.dumps(report))
 finally:
  for token in tokens:
   try:call('POST','/api/auth/logout',{},token)

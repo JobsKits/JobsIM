@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
-const report = path.resolve(process.env.JOBSIM_UNDEPLOY_REPORT ?? path.join(root, '项目相关报告/测试/部署/20261118-成对部署反部署/MacOS/安全夹具-' + Date.now()));
+const report = path.resolve(process.env.JOBSIM_UNDEPLOY_REPORT ?? path.join(root, '.项目相关报告/测试/部署/20261118-成对部署反部署/MacOS/安全夹具-' + Date.now()));
 fs.mkdirSync(report, { recursive: true });
 const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'JobsIM-反部署 空格.')));
 const files = ['【MacOS】部署.command', '【MacOS】反部署.command']
@@ -1647,7 +1647,8 @@ FZF
     mkdir -p "$REPO/代码/项目依赖/JobsIMKits/官网" "$REPO/代码/项目依赖/JobsMobileDB/"{官网/public/Results,官网/Src,代码/项目代码/Tests,代码/项目代码/Include}
     for source_file in "$current/package-lock.json" "$current/vite.config.ts" "$legacy/package-lock.json" "$legacy/vite.config.ts" \
         "$website/component-sites.mjs" "$REPO/代码/项目依赖/JobsIMKits/官网/"{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js,report-help.js} \
-        "$REPO/代码/项目依赖/JobsMobileDB/官网/public/"{index.html,site.css,report-help.js,Results/latest.json} \
+        "$REPO/代码/项目依赖/JobsMobileDB/官网/Src/page.html.in" \
+        "$REPO/代码/项目依赖/JobsMobileDB/官网/public/"{site.css,report-help.js,Results/latest.json} \
         "$REPO/代码/项目依赖/JobsMobileDB/官网/Src/"{main,layers,languages,measurement}.mjs \
         "$REPO/代码/项目依赖/JobsMobileDB/代码/项目代码/"{Tests/Example.cpp,Tests/Support.hpp,Include/jmdb.h} \
         "$REPO/代码/项目代码/后端/Go/go.mod" "$REPO/代码/项目代码/后端/Go/cmd/jobsimd/main.go" \

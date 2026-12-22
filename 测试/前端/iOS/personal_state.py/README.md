@@ -41,9 +41,9 @@ python3 测试/前端/iOS/personal_state.py/personal_state.py \
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、隔离与证据</span><!-- jobs-toc:heading-end -->
 
-产物使用工程外 `Application Support/JobsIM/Build/iOS/PersonalStateUI`，保留此前 SelfState 及 S1 产品。中央 `项目相关报告/测试/前端/iOS/20261116-S2原生界面/` 每轮唯一目录保存原始日志、资源采样、Jobs 自有源原件／SHA、单worker编译器审计、原测试配置及当前 App 包。失败不覆盖。
+产物使用工程外 `Application Support/JobsIM/Build/iOS/PersonalStateUI`，保留此前 SelfState 及 S1 产品。中央 `.项目相关报告/测试/前端/iOS/20261116-S2原生界面/` 每轮唯一目录保存原始日志、资源采样、Jobs 自有源原件／SHA、单worker编译器审计、原测试配置及当前 App 包。失败不覆盖。
 
-每次build的物理产物改为`PersonalStateUI/Products/<本轮Build名>/Debug-iphonesimulator`，不覆盖旧Products。`--report-parent`可显式选择本项目中央iOS目录下的切片，例如`项目相关报告/测试/前端/iOS/20261116-正式本人导出`；入口拒绝工程外报告目录。后续test只沿指定Build记录的原xctestrun／原包SHA运行，不以新的默认目录寻找旧包。build时`--only`只记录拟执行分组，build-for-testing不表示这些方法已执行。
+每次build的物理产物改为`PersonalStateUI/Products/<本轮Build名>/Debug-iphonesimulator`，不覆盖旧Products。`--report-parent`可显式选择本项目中央iOS目录下的切片，例如`.项目相关报告/测试/前端/iOS/20261116-正式本人导出`；入口拒绝工程外报告目录。后续test只沿指定Build记录的原xctestrun／原包SHA运行，不以新的默认目录寻找旧包。build时`--only`只记录拟执行分组，build-for-testing不表示这些方法已执行。
 
 本地测试复制实际构建的 xctestrun，仅在测试host环境加 `JOBS_IM_SYNC_INJECTED_TESTS=1`，并固定原测试根；该 DEBUG 标记隔离共享 IMSession 恢复／verifyRestoreEpoch，不是 IMAPIClient 全局 HTTP 阻断。入口拒绝 Integration 类，真实 HTTPS 必须另行协调并使用新 fixture。本入口的 exit0 只表示 Xcode 此步成功，具体方法数、跳过与实际断言以原 xcresult 为准，不称完整 I 或真机通过。
 
@@ -63,6 +63,6 @@ python3 测试/前端/iOS/personal_state.py/personal_state.py \
 
 后续精确方法分别为`testPrepareNativeUIFixture`、`JobsIMUITests/IMSelfStateUITests/testNativeSelfStateViewsCloudDraftAndExplicitAdoption`和`testVerifyNativeUIFixtureClosed`。本轮公开ID journal在App Documents按run原子保存；最后原AT401及六条关闭事实经逐项校验才复制到报告。任何未知或失败不猜已关闭；旧失败／截图／中间包均保留。每方法成功／失败／跳过均逐名解析，Xcode exit0不单独当作全部方法通过。
 
-初始认证前，原公开nonce／身份journal须已由host逐字节fsync并回同SHA确认；密码、AT／RT不进该journal。S2界面档案另外使用Documents中固定`s2-UUID`的原子plist，包含公开实例CA、用户DTO、档案标识与UI设置，App在读取共享Session前导入。host也保留原plist与SHA；Keychain整对与GRDB认证责任仍是实际恢复来源。旧UserDefaults快照只保留既有夹具兼容，不作为跨XCTest阶段的唯一交接。该交接修补已随[后续导出切片](../../../../项目相关报告/测试/前端/iOS/20261116-正式本人导出/README.md)完整编译；31原S2＋10导出共41在同冻结包已原生本地通过，完整跨进程UI仍待复验，不追认此前30项结果。
+初始认证前，原公开nonce／身份journal须已由host逐字节fsync并回同SHA确认；密码、AT／RT不进该journal。S2界面档案另外使用Documents中固定`s2-UUID`的原子plist，包含公开实例CA、用户DTO、档案标识与UI设置，App在读取共享Session前导入。host也保留原plist与SHA；Keychain整对与GRDB认证责任仍是实际恢复来源。旧UserDefaults快照只保留既有夹具兼容，不作为跨XCTest阶段的唯一交接。该交接修补已随[后续导出切片](../../../../.项目相关报告/测试/前端/iOS/20261116-正式本人导出/README.md)完整编译；31原S2＋10导出共41在同冻结包已原生本地通过，完整跨进程UI仍待复验，不追认此前30项结果。
 
 <a id="🔚" href="#前言">返回前言</a>

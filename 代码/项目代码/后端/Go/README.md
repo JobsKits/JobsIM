@@ -10,11 +10,12 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
-- [一、构建与运行](#run)
-- [二、角色与数据所有权](#roles)
-- [三、接口与当前范围](#interfaces)
-- [四、备份与隔离恢复](#operations)
-- [五、验证与剩余I缺口](#verification)
+- [一、消息收讫、账号与媒体能力](#%E6%B6%88%E6%81%AF%E6%94%B6%E8%AE%AB%E3%80%81%E8%B4%A6%E5%8F%B7%E4%B8%8E%E5%AA%92%E4%BD%93%E8%83%BD%E5%8A%9B)
+- [二、构建与运行](#run)
+- [三、角色与数据所有权](#roles)
+- [四、接口与当前范围](#interfaces)
+- [五、备份与隔离恢复](#operations)
+- [六、验证与剩余I缺口](#verification)
 
 </details>
 <!-- jobs-toc:end -->
@@ -27,19 +28,21 @@
 
 本工程是[现行需求](../../../../需求/IM需求明细表.md/IM需求明细表.md)的首批可执行实现。使用[**Go**](https://go.dev/)及真实[**PostgreSQL**](https://www.postgresql.org/)，没有内存或SQLite服务端替代。它提供独立角色启动和开发联调；当前未达到完整I验收或强保护生产准入。
 
-收讫链路当前区分正文描述和完整原件：[对象协议](./接口契约/README.md#durable-object-receipts)需新的文件耐久批准、同物理库既成正文事实及独立原件字节证明。实现／固定输入／待验证项见[中央检查点](../../../../项目相关报告/测试/后端/20261116-完整对象收讫/README.md)；发送时冻结目标、累计ACK、编辑代际与云清理worker已实现，启用值由实际物理库批准、JetStream和独立删除事实就绪派生；未满足时仍关闭。当前验证及边界见[收讫清理](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/收讫清理.md)及[媒体物理清理](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/媒体收讫清理.md)。旧件只读白名单不补造期限；既成global按原job/event独立事实清理。正式本人导出已有独立后端验证，五端入口仍须接线，不能与收讫能力合并宣称基础版完成。
+## 一、<span id="消息收讫、账号与媒体能力">消息收讫、账号与媒体能力</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-[逐store合格协商](./接口契约/合格收讫/README.md)使用独立`receipt-context/profiles/targets`和声明原单`storage-results`，不再借永恒false的旧`after_receipt`开关阻断实际资格。运行保护核当前message／journal的真实PG system identifier、fsync／full_page_writes／同步提交、相同epoch和JetStream发布／消费连接；同PG两库不能冒充独立journal。正文与原件分别批准，策略仅当前actor原store与相应实时保护齐备才能新建，已成原nonce仍先查原结果。rc1／ro1及结果沿原DG／manifest绑定，旧传输接口保持兼容false。源码和当前验证边界见[新协商报告](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/逐store合格收讫.md)，不自动批准任何生产端。
+收讫链路当前区分正文描述和完整原件：[对象协议](./接口契约/README.md#durable-object-receipts)需新的文件耐久批准、同物理库既成正文事实及独立原件字节证明。实现／固定输入／待验证项见[中央检查点](../../../../.项目相关报告/测试/后端/20261116-完整对象收讫/README.md)；发送时冻结目标、累计ACK、编辑代际与云清理worker已实现，启用值由实际物理库批准、JetStream和独立删除事实就绪派生；未满足时仍关闭。当前验证及边界见[收讫清理](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/收讫清理.md)及[媒体物理清理](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/媒体收讫清理.md)。旧件只读白名单不补造期限；既成global按原job/event独立事实清理。正式本人导出已有独立后端验证，五端入口仍须接线，不能与收讫能力合并宣称基础版完成。
 
-本人[主动改密](./接口契约/README.md#own-password-change)后端已接两条入口、原责任恢复和全family撤销，4纯／12真实PG及生产构建通过；[实际边界](../../../../项目相关报告/测试/后端/20261116-本人主动改密/README.md)保留原Cookie反例失败及源冻结。五端产品入口、真实HTTPS与新改密独立恢复仍待验。
+[逐store合格协商](./接口契约/合格收讫/README.md)使用独立`receipt-context/profiles/targets`和声明原单`storage-results`，不再借永恒false的旧`after_receipt`开关阻断实际资格。运行保护核当前message／journal的真实PG system identifier、fsync／full_page_writes／同步提交、相同epoch和JetStream发布／消费连接；同PG两库不能冒充独立journal。正文与原件分别批准，策略仅当前actor原store与相应实时保护齐备才能新建，已成原nonce仍先查原结果。rc1／ro1及结果沿原DG／manifest绑定，旧传输接口保持兼容false。源码和当前验证边界见[新协商报告](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/逐store合格收讫.md)，不自动批准任何生产端。
 
-[稳定媒体上传](./接口契约/README.md#stable-media-upload)提供能力查询、固定nonce／原身份／真实SHA绑定、纯查原结果与明确重试，旧无nonce上传继续兼容。prepared原体、no-replace发布、owner有界擦除与恢复拒复活已接通；[本批验证](../../../../项目相关报告/测试/后端/20261117-稳定媒体上传/README.md)覆盖真实浏览器容器的实际分类与进程内上传、隔离数据库反例及双cmd构建，真实HTTPS与两端持久队列重启仍另验，不与前序注销数量累计。
+本人[主动改密](./接口契约/README.md#own-password-change)后端已接两条入口、原责任恢复和全family撤销，4纯／12真实PG及生产构建通过；[实际边界](../../../../.项目相关报告/测试/后端/20261116-本人主动改密/README.md)保留原Cookie反例失败及源冻结。五端产品入口、真实HTTPS与新改密独立恢复仍待验。
 
-## 一、<span id="run">构建与运行</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+[稳定媒体上传](./接口契约/README.md#stable-media-upload)提供能力查询、固定nonce／原身份／真实SHA绑定、纯查原结果与明确重试，旧无nonce上传继续兼容。prepared原体、no-replace发布、owner有界擦除与恢复拒复活已接通；[本批验证](../../../../.项目相关报告/测试/后端/20261117-稳定媒体上传/README.md)覆盖真实浏览器容器的实际分类与进程内上传、隔离数据库反例及双cmd构建，真实HTTPS与两端持久队列重启仍另验，不与前序注销数量累计。
+
+## 二、<span id="run">构建与运行</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 构建采用Go 1.27.4；依赖锁在`go.mod`和`go.sum`，公共SDK与模块缓存放在项目外。5个直接模块的版本、许可原文和来源见[第三方依赖清单](./第三方依赖/README.md)；x/sys由Windows文件锁直接使用，nats.go用于自托管JetStream指针事件。依赖选取核验入口：[Go发行](https://go.dev/dl/)、[pgx v5.13.0](https://github.com/jackc/pgx/releases/tag/v5.13.0)、[x/crypto](https://pkg.go.dev/golang.org/x/crypto@v0.59.0)、[x/text](https://pkg.go.dev/golang.org/x/text@v0.44.0)、[nats.go v1.55.0](https://github.com/nats-io/nats.go/releases/tag/v1.55.0)。版本锁表示本次采用，不代表以后无需复检。
 
-恢复与普通迁移构建均保留实例4GiB磁盘余量。[**MacOS**](https://www.apple.com/macos/)／[**Linux**](https://www.kernel.org/)容量探针使用系统`/bin/df`，不依赖`PATH`中可能同名的用户命令；Windows沿用系统磁盘接口查询。容量无法确认、预算为负、余量不足或请求取消时保持拒绝，不以探针失败放宽门禁。验证入口与限定范围见[本轮回归](../../../../项目相关报告/测试/回归/20261118-全项目回归/README.md)。
+恢复与普通迁移构建均保留实例4GiB磁盘余量。[**MacOS**](https://www.apple.com/macos/)／[**Linux**](https://www.kernel.org/)容量探针使用系统`/bin/df`，不依赖`PATH`中可能同名的用户命令；Windows沿用系统磁盘接口查询。容量无法确认、预算为负、余量不足或请求取消时保持拒绝，不以探针失败放宽门禁。验证入口与限定范围见[本轮回归](../../../../.项目相关报告/测试/回归/20261118-全项目回归/README.md)。
 
 ```shell
 go build -o /选择的外置目录/jobsimd ./cmd/jobsimd
@@ -77,7 +80,7 @@ export JOBS_IM_NATS_URL=nats://127.0.0.1:4222
 export JOBS_IM_NATS_TOKEN_FILE=/本实例私有目录/nats-token
 ```
 
-## 二、<span id="roles">角色与数据所有权</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 三、<span id="roles">角色与数据所有权</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 | 角色 | 数据归属 | 默认内部端口 |
 | --- | --- | --- |
@@ -98,7 +101,7 @@ export JOBS_IM_NATS_TOKEN_FILE=/本实例私有目录/nats-token
 
 发送准入围栏要求全部角色在同一主机共用同一个规范化本地StateDir；启动验证回环角色地址及OS文件锁竞争能力，关键内部RPC校验同路径证明，错目录拒绝。发信持共享锁至PG事务提交和结果读取，关系／成员撤权及新授予持排他锁；该锁跨同机角色的不同PG连接／数据库生效，没有借用跨数据库不共享的advisory锁。单一全局锁的吞吐、Linux／Windows原生行为及跨主机分布部署尚未验收，不支持静默切换到远程角色或无共享状态目录。
 
-## 三、<span id="interfaces">接口与当前范围</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 四、<span id="interfaces">接口与当前范围</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 当前实例开屏图由 control 角色存储。公开 `GET /api/splash` 返回实例标识与完整图像，可用 `knownDigest` 跳过已下载的版本。管理员以 `PUT /api/admin/splash` 发布 JPEG／PNG，以 `DELETE /api/admin/splash` 撤下。校验文件通过后才替换原图。私有 HTTPS 调试实例另可显式启用在线归零接口。[部署选项与归零范围](../../../../部署/README.md#app-debug-data-reset)
 
@@ -106,17 +109,17 @@ export JOBS_IM_NATS_TOKEN_FILE=/本实例私有目录/nats-token
 
 有覆盖清单的权威快照与增量由独立sync owner实现。owner事务锁行clock／纯引用Outbox、真实JetStream PubAck后推进、消费落盘origin后Ack；HTTP只补偿持久原指针，冲突／中段缺行拒绝推进。快照跨owner双采集证明共同cut，分页只存引用密文及固定manifest，正文逐次当前ACL／版本重投影；原字节envelope分别校refs、事件和动态body。设备／本地库绑定、完整页检查、final validate、原边界衔接、权限ABA及恢复epoch均分开，不把GET或canInstall当本地存储证明。固定schema1覆盖外的read／云草稿／偏好／完整peer资料流、qualified ACK、导出／迁移／注销继续按实际切片追踪；安装端仍需真实原子事务及即时权限重验。具体流程和错误见[同步契约](./接口契约/README.md#authoritative-sync)，测试方式见[同步测试](../../../../测试/后端/接口/sync_snapshot.py/README.md)。
 
-候选schema2增加本人read／稀疏观察／会话view和字号偏好，保持原device/store与S1独立stream；原body只读查单、真实message创建tuple和精确当前未读、独立manualUnread代际均有[20组PG验证](../../../../项目相关报告/测试/后端/2026-11-16-S2真PG定向/README.md)及[8组双PG／HTTPS／JetStream验证](../../../../项目相关报告/测试/后端/2026-11-16-S2双PG与真实同步/README.md)。实际125项JSON HTTP检查／334语义／17页，另3条零读取丢响应写及1条CAS预期冲突分列，不相加为产品项。69份生产源未因该验证改动；固定57和7ef域未升级，候选测试域已按精确身份停止，端侧schema2接入仍未验证。该8组证据当时尚未挂草稿；当前基础文本云草稿另按下一段与9.6的限定闭环验证，不将原候选解释为全I交付。字段见[9.5契约](./接口契约/README.md#sync-self-state)，复现见[S2测试](../../../../测试/后端/接口/self_state_sync.py/README.md)。
+候选schema2增加本人read／稀疏观察／会话view和字号偏好，保持原device/store与S1独立stream；原body只读查单、真实message创建tuple和精确当前未读、独立manualUnread代际均有[20组PG验证](../../../../.项目相关报告/测试/后端/2026-11-16-S2真PG定向/README.md)及[8组双PG／HTTPS／JetStream验证](../../../../.项目相关报告/测试/后端/2026-11-16-S2双PG与真实同步/README.md)。实际125项JSON HTTP检查／334语义／17页，另3条零读取丢响应写及1条CAS预期冲突分列，不相加为产品项。69份生产源未因该验证改动；固定57和7ef域未升级，候选测试域已按精确身份停止，端侧schema2接入仍未验证。该8组证据当时尚未挂草稿；当前基础文本云草稿另按下一段与9.6的限定闭环验证，不将原候选解释为全I交付。字段见[9.5契约](./接口契约/README.md#sync-self-state)，复现见[S2测试](../../../../测试/后端/接口/self_state_sync.py/README.md)。
 
-基础文本云草稿已接公开GET／PUT／DELETE／原完整body只读查单、独立CAS及加密prepared intent、无正文journal floor、message holder与源／成员／账号／forward后代清理worker，并纳入S2指针同步。源失效只撤reply，不误删本人独立text；未发布退休text经显式recovery，不自动改正式Outbox。真实[草稿验证](../../../../项目相关报告/测试/后端/20261116-云草稿/README.md)另含新加密backup／offline restore、旧clear／digest／reply floor拒复活和新epoch快照；final只比已验候选增加cloud_drafts能力标记，原矩阵与窄重验分列。字段见[9.6](./接口契约/README.md#cloud-text-drafts)，测试见[草稿测试](../../../../测试/后端/接口/cloud_drafts.py/README.md)。云附件上传队列、正式导出、注销、普通迁移、qualified ACK及全I仍未因此完成。
+基础文本云草稿已接公开GET／PUT／DELETE／原完整body只读查单、独立CAS及加密prepared intent、无正文journal floor、message holder与源／成员／账号／forward后代清理worker，并纳入S2指针同步。源失效只撤reply，不误删本人独立text；未发布退休text经显式recovery，不自动改正式Outbox。真实[草稿验证](../../../../.项目相关报告/测试/后端/20261116-云草稿/README.md)另含新加密backup／offline restore、旧clear／digest／reply floor拒复活和新epoch快照；final只比已验候选增加cloud_drafts能力标记，原矩阵与窄重验分列。字段见[9.6](./接口契约/README.md#cloud-text-drafts)，测试见[草稿测试](../../../../测试/后端/接口/cloud_drafts.py/README.md)。云附件上传队列、正式导出、注销、普通迁移、qualified ACK及全I仍未因此完成。
 
 `GET /api/contacts/{peerId}/relationship`只返回本人的拉黑／好友／入站门禁与当前重开代际元数据，供界面从服务端恢复真实状态；不读取或返回对方私人策略，不改变资料／头像／通信授权，也不创建默认关系行。
 
 搜索先从conversation owner取本人完整有效读取范围／群加入下界，在message owner过滤后分页；不会先取全库100条再删掉他人命中。本人收藏由独立`GET /api/favorites`读取当前可见源引用，空列表200，不借空搜索词。两者返回`items/cursor/hasMore`，签名游标绑定本人／epoch／条件；逐条返回前重验源ACL。`GET /api/conversations/{id}`与`GET /api/messages/{id}`支持精确定位较老来源并再次鉴权，不能从旧列表直接恢复已失权正文。当前为PostgreSQL子串搜索，全文索引、拼音与大容量性能未验。
 
-群角色授权另持roleGeneration：群主转出再转回会推进两位参与者各自角色代际，sendAdmission绑定该原代际，不能借后来返回的owner资格首次发送旧@all。公告新请求也冻结原roleGeneration，缺失／旧值拒绝未建操作；已完成旧摘要先查事实，不补旧body。bootstrap只读role_admission用于区分旧send_admission-only服务；旧无字段队列只读查原结果，新写需新意图。见[角色专项证据](../../../../项目相关报告/测试/后端/角色准入代际实测.json)。
+群角色授权另持roleGeneration：群主转出再转回会推进两位参与者各自角色代际，sendAdmission绑定该原代际，不能借后来返回的owner资格首次发送旧@all。公告新请求也冻结原roleGeneration，缺失／旧值拒绝未建操作；已完成旧摘要先查事实，不补旧body。bootstrap只读role_admission用于区分旧send_admission-only服务；旧无字段队列只读查原结果，新写需新意图。见[角色专项证据](../../../../.项目相关报告/测试/后端/角色准入代际实测.json)。
 
-结构化提及仅来自已选成员ID，保存发送时目标资格代际，当前blocks抑制定向提醒而不删除共同群正文；群主@all有独立限频。群公告仅保存本群消息／内容版本／到期引用，当前源失效或失权时只回占位。`Message.contentVersion`独立于反应／置顶／个人收藏的展示版本，互动不会打掉群公告。bootstrap的mentions／announcements为只读实现标志，新发布仍复查父能力与群权限。冻结消息通过只读`POST .../message-results`核对原事实，未知404绝不首次创建；字段与默认配置见[接口契约](./接口契约/README.md)，实际范围见[提及公告报告](../../../../项目相关报告/测试/后端/提及与公告实测.json)。
+结构化提及仅来自已选成员ID，保存发送时目标资格代际，当前blocks抑制定向提醒而不删除共同群正文；群主@all有独立限频。群公告仅保存本群消息／内容版本／到期引用，当前源失效或失权时只回占位。`Message.contentVersion`独立于反应／置顶／个人收藏的展示版本，互动不会打掉群公告。bootstrap的mentions／announcements为只读实现标志，新发布仍复查父能力与群权限。冻结消息通过只读`POST .../message-results`核对原事实，未知404绝不首次创建；字段与默认配置见[接口契约](./接口契约/README.md)，实际范围见[提及公告报告](../../../../.项目相关报告/测试/后端/提及与公告实测.json)。
 
 普通转发采用纯引用新分支，覆盖文本、图片／动图、音频、视频、文件及最多8层链；forwarding只读开启，旧text_forward保持false。Outbox冻结源读者proof＋contentVersion和目标原sendAdmission，未存／失效证明不借后来资格补齐；未知先查原body，用户明确重试才沿同ID／body重投。目标无需源群资格，服务端逐层核原转发者成员／安全／恢复代际，媒体经目标消息代理原字节而不下放源对象ID。编辑／撤回／源成员退出／账号安全撤权持久失效后代，message后台分批恢复pending，不能按超时租约假报排空完成。公共JSON及媒体流的共享围栏保持到响应结束，源内容写排他等待排空；同机范围与单全局锁吞吐限制不变。
 
@@ -142,11 +145,11 @@ Web已激活请求必须X-JobsIM-Auth-Family绑定原标签身份，Cookie被其
 
 聊天图片原件限20MiB、文件总上传限64MiB。检查图片像素、GIF帧／时长／累计像素，MPEG4按真实音轨handler区分AAC/M4A与视频，不按扩展名或客户端MIME放行。头像当前仅静态标准JPEG/PNG≤2MiB／16MP，重编码512／128 JPEG并剥元数据，使用中头像不套聊天附件保留期；当前好友／共同有效会话可见且blocks优先拒绝，普通media接口不能旁路。消息 E2EE、收讫删除、群组通话、邮件、厂商推送及强保护不能被能力接口冒充开启。
 
-正式本人数据导出后端已接`/api/me/data-exports`六条入口，最终候选`chat_export=true`：当前本人公开资料／设备元数据、静态头像、关系、获权会话／成员、本人view／read／已应用文本草稿／字号偏好、本人举报理由与公开状态及当前普通消息／附件；forward只出占位。服务端私有加密制品完整认证后经TLS交付可用ZIP，普通客户端不接收解密key；原完整body只读查单、源版本holder／独立journal、24小时／60秒期限、同步源排空与持久清理、恢复拒旧均有[独立真实证据](../../../../项目相关报告/测试/后端/20261116-正式本人导出/README.md)。具体DTO与范围见[正式导出契约](./接口契约/README.md#personal-data-export)。五端正式导出入口仍需接线，不能据后端切片宣称完整I。
+正式本人数据导出后端已接`/api/me/data-exports`六条入口，最终候选`chat_export=true`：当前本人公开资料／设备元数据、静态头像、关系、获权会话／成员、本人view／read／已应用文本草稿／字号偏好、本人举报理由与公开状态及当前普通消息／附件；forward只出占位。服务端私有加密制品完整认证后经TLS交付可用ZIP，普通客户端不接收解密key；原完整body只读查单、源版本holder／独立journal、24小时／60秒期限、同步源排空与持久清理、恢复拒旧均有[独立真实证据](../../../../.项目相关报告/测试/后端/20261116-正式本人导出/README.md)。具体DTO与范围见[正式导出契约](./接口契约/README.md#personal-data-export)。五端正式导出入口仍需接线，不能据后端切片宣称完整I。
 
 `--experimental-exports`继续单独控制旧受控聊天包协议，默认不注册五条实验入口，不由`chat_export`代替。实验只支持普通获权聊天与附件，包含forward明确失败；正式包的forward占位不表示链级源正文导出已交付。正式与实验purpose、任务原nonce、key交付和下载入口互相隔离；关闭实验仍保留旧责任清理。
 
-## 四、<span id="operations">备份与隔离恢复</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 五、<span id="operations">备份与隔离恢复</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 `jobsimops`是显式授权的离线维护入口，使用维护权限；不能把其全库备份／分owner恢复权限授予普通运行角色。备份使用真实pg_dump一致性快照，登记owner覆盖、快照LSN及独立日志through／chain anchor，核对私有对象字节、实例秘密与TLS材料，输出分块AES-GCM认证加密归档；LSN是记录的快照信息，不冒充已交付PITR链。独立日志及恢复密钥不打回旧备份。TLS目录必须有server.pem／server.key，实例专用ca.pem／ca.key存在时才纳入，不要求持有公信CA私钥。恢复密钥必须另存，不进入备份目录。失败不覆盖既有成功集。
 
@@ -167,7 +170,7 @@ jobsimops --mode restore --offline --operation-id 原稳定维护操作ID \
   --file /备份目录/本次.jimbackup --key-file /单独保管目录/recovery.key
 ```
 
-## 五、<span id="verification">验证与剩余I缺口</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 六、<span id="verification">验证与剩余I缺口</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 测试入口与证据见[后端测试](../../../../测试/后端/README.md)。已有真实HTTPS／PG核心55、管理员与群墓碑49、重置凭证20、头像／最小举报51、备份／恢复27项HTTP断言及外置Go安全／新库迁移／CLI测试；导出另有91项公开实验生命周期和21项私有协议／文件栅栏证据。各报告范围不同且包含重复，不能相加为产品验收数，不能据此宣称完整I或243主项通过。
 
@@ -182,6 +185,6 @@ jobsimops --mode restore --offline --operation-id 原稳定维护操作ID \
 
 <a id="🔚" href="#前言">返回首页</a>
 
-原生八域CMS协调恢复提供 `deployment-restore-plan/deployment-restore`，保持current ledger一次epoch交接、原source拒普通启动与原单续作。隔离八域及最新事实恢复、目标规范Mac入口真实启动／原CA严格HTTPS、旧凭据／旧epoch拒绝、原媒体字节及停止保留已完成一轮主路径验证；不外推断点恢复、真实第二跳或Linux／Windows原生验证，详[恢复与精确证据](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/服务端恢复.md)。
+原生八域CMS协调恢复提供 `deployment-restore-plan/deployment-restore`，保持current ledger一次epoch交接、原source拒普通启动与原单续作。隔离八域及最新事实恢复、目标规范Mac入口真实启动／原CA严格HTTPS、旧凭据／旧epoch拒绝、原媒体字节及停止保留已完成一轮主路径验证；不外推断点恢复、真实第二跳或Linux／Windows原生验证，详[恢复与精确证据](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/服务端恢复.md)。
 
-普通个人端侧迁移使用独立 `sync_migration*.go/message_migration.go/migration_identity.go/migration_interest.go/migration_invalidation.go`：同scope/user/personal的源目标原device/store配对、服务端核原历史及原件、AES-GCM包与独立HTTPS重新认证取钥、目标整批validate和安装报告，源保留、无新消息／无Outbox／无资格继承。独立owner失效队列接源撤交付、媒体清理与恢复退休；迁移13＋注销／改密／媒体关联共26方法同轮全过，原parent冻结退派生转发包另1方法通过。poison仍503保原责任，但公平批次已证明后续合法holder可清理。字段见[普通迁移合同](./接口契约/普通迁移/README.md)，精确输入／已验／候验分列[普通迁移报告](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/普通端侧迁移.md)，不借后端测试证明五端本地耐久或全I完成。
+普通个人端侧迁移使用独立 `sync_migration*.go/message_migration.go/migration_identity.go/migration_interest.go/migration_invalidation.go`：同scope/user/personal的源目标原device/store配对、服务端核原历史及原件、AES-GCM包与独立HTTPS重新认证取钥、目标整批validate和安装报告，源保留、无新消息／无Outbox／无资格继承。独立owner失效队列接源撤交付、媒体清理与恢复退休；迁移13＋注销／改密／媒体关联共26方法同轮全过，原parent冻结退派生转发包另1方法通过。poison仍503保原责任，但公平批次已证明后续合法holder可清理。字段见[普通迁移合同](./接口契约/普通迁移/README.md)，精确输入／已验／候验分列[普通迁移报告](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/普通端侧迁移.md)，不借后端测试证明五端本地耐久或全I完成。

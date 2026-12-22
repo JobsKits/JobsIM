@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { gatewayHome } from "../../../官网/component-sites.mjs";
 
 const site = new URL("../../../官网/", import.meta.url);
 const require = createRequire(new URL("package.json", site));
@@ -12,7 +14,7 @@ const browser = await chromium.launch({
 });
 
 async function checkGlobe(page) {
-  await page.goto(new URL("Dist/index.html", site).href);
+  await page.goto(new URL("index.html", site).href);
   const earth = page.locator("#earth");
   const copy = page.locator(".hero-copy");
   await earth.waitFor({ timeout: 6000 });
@@ -71,7 +73,7 @@ async function checkOrbit() {
   try {
     await page.clock.install({ time: new Date("2026-01-01T10:00:00Z") });
     await page.clock.pauseAt(new Date("2026-01-01T10:01:00Z"));
-    await page.goto(new URL("Dist/index.html", site).href);
+    await page.goto(new URL("index.html", site).href);
     await page.clock.runFor(32);
     const { x, y, width, height } = await page.locator("#earth").boundingBox();
     // Sample the opaque wing only. The globe beneath it keeps turning after landing.
@@ -105,10 +107,19 @@ async function checkHost(page) {
     if (url.origin !== "https://jobsim.test") return route.abort();
     if (path.startsWith("/website/entry-qr/")) {
       requests.add(path);
-      return route.fulfill({ path: fileURLToPath(new URL("Dist/Logo.svg", site)), contentType: "image/svg+xml" });
+      return route.fulfill({ path: fileURLToPath(new URL("Logo.svg", site)), contentType: "image/svg+xml" });
     }
-    if (path === "/Logo.svg" || /^\/website\/[\w.-]+$/.test(path)) {
-      return route.fulfill({ path: fileURLToPath(new URL("Dist/" + path.split("/").at(-1), site)) });
+    if (path === "/website/index.html") {
+      const html = readFileSync(new URL("index.html", site), "utf8");
+      return route.fulfill({ body: gatewayHome(html), contentType: "text/html" });
+    }
+    if (path === "/Logo.svg") return route.fulfill({ path: fileURLToPath(new URL("Logo.svg", site)) });
+    if (path === "/JobsIMHostChat.js") {
+      const widget = new URL("../代码/项目依赖/JobsIMKits/代码/项目代码/Web/JobsIMHostChat.js", site);
+      return route.fulfill({ path: fileURLToPath(widget) });
+    }
+    if (/^\/website\/[\w.-]+$/.test(path)) {
+      return route.fulfill({ path: fileURLToPath(new URL(path.slice("/website/".length), site)) });
     }
     if (["/","/admin/","/website/"].includes(path)) return route.fulfill({ contentType:"text/html", body:"" });
     if (path === "/api/website-contact") return route.fulfill({ json: { id: "example" } });

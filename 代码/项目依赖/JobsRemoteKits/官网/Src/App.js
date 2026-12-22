@@ -1,3 +1,4 @@
+import bundledResults from '../Results.json'
 import { mount } from './Scene.js'
 
 const one = s => document.querySelector(s)
@@ -7,18 +8,44 @@ window.addEventListener('resize', jump)
 jump()
 
 if (__KIT__) {
-  fetch('./Results.json', { cache:'no-store' }).then(r => r.ok ? r.json() : null).then(data => {
+  // 双击首页时没有服务端路由，复用随组件分发的离线练习。
+  if (location.protocol === 'file:') {
+    for (const link of document.querySelectorAll('a[href="/demo/"]')) {
+      link.href = '../代码/接入示例/Web/Embedded/index.html'
+      link.title = '在本机练习申请、允许和收回控制'
+    }
+    for (const link of document.querySelectorAll('a[href="/"]')) {
+      link.href = 'https://jobskits.github.io/JobsRemote/'
+    }
+  }
+
+  const results = location.protocol === 'file:'
+    ? Promise.resolve(bundledResults)
+    : fetch('./Results.json', { cache:'no-store' }).then(r => r.ok ? r.json() : null)
+  results.then(data => {
     if (!Array.isArray(data?.items) || !data.items.length) return
     const report = one('#report')
+    // 在线报告晚到时保住下方锚点的位置，读者已离开该区域则不干预。
+    const anchor = one('#databases:target, #bottom:target')
+    const top = anchor?.getBoundingClientRect().top
     const el = (tag,text) => Object.assign(document.createElement(tag), { textContent:text })
     report.replaceChildren(el('h3',data.title || '最新记录'))
     for (const { name, value, detail } of data.items) {
       report.append(el('strong', name+' · '+value), el('p',detail||''))
     }
+    if (top >= -1 && top < innerHeight) {
+      const shift = anchor.getBoundingClientRect().top - top
+      if (shift > 0) window.scrollBy({ top:shift, behavior:'instant' })
+    }
   }).catch(() => { /* 静态说明在离线时保留。 */ })
+} else if (location.protocol === 'file:') {
+  for (const link of document.querySelectorAll('a[href="/kits/"]')) {
+    link.href = 'https://jobskits.github.io/JobsRemoteKits/'
+  }
 }
 
-for (const view of document.querySelectorAll('.view')) {
+if (!__KIT__) document.querySelectorAll('.view').forEach(setupDiagram)
+function setupDiagram(view) {
   const flow = view.firstElementChild
   const fingers = new Map()
   let x = 0, y = 0, zoom = 1

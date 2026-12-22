@@ -58,7 +58,7 @@ CLI 的 Linux 实现固定使用 `/usr/bin/secret-tool` 的 `store`／`lookup`�
 
 ## 四、<span id="validation">验证与运行前提</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-2026-11-15已用系统Swift6.4.2、明确macOS27.2 SDK／macosx13目标及-j1编译助手，使用现有本人开发身份严格验签。一个旧身份实际报CSSMERR_TP_CERT_REVOKED，已排除；另一个严格验签通过，但未虚构应用授权时独立非秘密条目read=not_found、write/delete=unavailable，未通过系统库正向回环。[独立状态码](../../../../../../项目相关报告/测试/CLI/20261115-刷新家族/Mac系统库独立状态码.json)确认写／删=-34018，等于errSecMissingEntitlement；准确结果见[本轮诊断](../../../../../../项目相关报告/测试/CLI/20261115-刷新家族/Mac系统库诊断.json)。启动因此实际写／删探测，不把“读不到条目”误当“可写”；不可用时仅明确TTY临时模式，默认无人值守在认证HTTP前失败，见[终端证据](../../../../../../项目相关报告/测试/CLI/20261115-刷新家族/README.md)。
+2026-11-15已用系统Swift6.4.2、明确macOS27.2 SDK／macosx13目标及-j1编译助手，使用现有本人开发身份严格验签。一个旧身份实际报CSSMERR_TP_CERT_REVOKED，已排除；另一个严格验签通过，但未虚构应用授权时独立非秘密条目read=not_found、write/delete=unavailable，未通过系统库正向回环。[独立状态码](../../../../../../.项目相关报告/测试/CLI/20261115-刷新家族/Mac系统库独立状态码.json)确认写／删=-34018，等于errSecMissingEntitlement；准确结果见[本轮诊断](../../../../../../.项目相关报告/测试/CLI/20261115-刷新家族/Mac系统库诊断.json)。启动因此实际写／删探测，不把“读不到条目”误当“可写”；不可用时仅明确TTY临时模式，默认无人值守在认证HTTP前失败，见[终端证据](../../../../../../.项目相关报告/测试/CLI/20261115-刷新家族/README.md)。
 
 正式系统库验证仍需覆盖具备实际应用授权的读写替换／删除、锁定、错误摘要／缺失助手、8 KiB上界、破损JSON和管道超时；Windows／Linux已作amd64类型及链接构建，尚未目标系统运行。Windows另验2560字节上界，Linux验Secret Service存在、解锁、不可达和权限；不据跨编译宣称这些已通过。
 

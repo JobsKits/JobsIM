@@ -10,11 +10,12 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
-- [一、分平台部署流程](#deployment)
-- [二、模块与核心流程](#flows)
-  - [2.1、前端架构](#frontend-architecture)
-  - [2.2、后端架构](#backend-architecture)
-- [三、依赖与运行条件](#toolchains)
+- [一、聊天、管理与集成](#product-capabilities)
+- [二、分平台部署流程](#deployment)
+- [三、模块与核心流程](#flows)
+  - [3.1、前端架构](#frontend-architecture)
+  - [3.2、后端架构](#backend-architecture)
+- [四、依赖与运行条件](#toolchains)
 
 </details>
 <!-- jobs-toc:end -->
@@ -23,32 +24,30 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：244（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
-
-[构建与发布](./.github/Distribution/README.md)交付五个服务端与 Web 平台包，另验收 `代码/项目依赖/` 内的 JobsIMKits 和 JobsMobileDB。四个组件各有独立工程和发布流程，详见[项目依赖](./代码/项目依赖/README.md)。前后端、iOS 与 Pages 工作流独立保留。`发布包/` 留给本地编译、调试和离线部署，各级 `项目相关报告/` 仅供本机查阅，两者都由 Git 忽略。版本发布默认创建草稿。
+> 当前总行数：245（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 <img src="./代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
-
-[JobsIM官网](https://jobskits.github.io/JobsIM/)　·　[JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/)　·　[JobsMobileDB 官网](https://jobskits.github.io/JobsIM/JobsMobileDB/)
 
 JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务器收发消息、分享文件，并在不同设备接续会话。
 
 - **支持平台**　移动端提供 [**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/) 和 [**HarmonyOS**](https://developer.huawei.com/consumer/cn/harmonyos/)，桌面端提供 MacOS 和 WindowsOS 原生试用版，另有 Web 浏览器和命令行（CLI）客户端。
-- **验证范围**　[鸿蒙端](./代码/项目代码/项目代码/HarmonyOS/README.md)已生成未签名 HAP，[WindowsOS x64](./代码/项目代码/项目代码/WindowsOS/README.md) 已完成交叉构建，两端均待目标设备运行验证。
-- **服务端部署**　[部署脚本](./部署/README.md#systems)覆盖 MacOS、Windows、Ubuntu、Debian、Rocky Linux 和 Alibaba Cloud Linux。
+
+## 一、<span id="product-capabilities">聊天、管理与集成</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 - 联系人、私聊、群聊及文本、照片、语音、视频和文件消息。
-- [**WebRTC**](https://www.w3.org/TR/webrtc/) 一对一通话。iOS 和 Web 的单聊可选语音或视频，[CLI](./代码/项目代码/项目代码/CLI/README.md#cli-calls) 在本机浏览器检测设备后拨打或接听。Android 和 HarmonyOS 支持视频。[验证范围](./项目相关报告/资产盘点/README.md#direct-calls-20261217)
+- [**WebRTC**](https://www.w3.org/TR/webrtc/) 一对一通话。iOS 和 Web 的单聊可选语音或视频，[CLI](./代码/项目代码/项目代码/CLI/README.md#cli-calls) 在本机浏览器检测设备后拨打或接听。Android 和 HarmonyOS 支持视频。[验证范围](./.项目相关报告/资产盘点/README.md#direct-calls-20261217)
 - 弱网或断线时保留待发队列，重连后按游标同步。
 - [官网产品线](./官网/README.md#products)按移动端、原生桌面端、浏览器和命令行介绍七种客户端。选择平台可查看对应的使用说明。[GitHub Pages 官网](https://jobskits.github.io/JobsIM/)由[独立工作流](./.github/workflows/jobsim-pages.yml)在每次推送 `main` 后构建发布，详见[发布与验证](./官网/README.md#github-pages)。
-- [MacOS](./代码/项目代码/项目代码/MacOS/README.md) 和 [WindowsOS](./代码/项目代码/项目代码/WindowsOS/README.md) 原生桌面客户端可独立连接服务器，试用账号登录、联系人、私聊和群聊。[调试版](./项目相关报告/资产盘点/README.md#desktop-debug-deployment)自动填入当前部署地址并配置公开 CA。打开登录页可看到[纸飞机绕行落位](./项目相关报告/资产盘点/原生桌面/JobsIM-Flight.mp4)。调试连接默认收起，可找回密码、选择记住密码或从历史选择账号。登录后在左上角打开[切换账号](./项目相关报告/资产盘点/原生桌面/iOS功能对照.md#account-switch)，点「添加其他账户」可同时登录同一服务上的多个账号。各自的聊天和草稿独立，重启应用后需重新登录。用「设置」管理个人资料、隐私、设备、账号安全和数据。[与 iOS 的对照](./项目相关报告/资产盘点/原生桌面/iOS功能对照.md#desktop-status) · [各端试用范围](./项目相关报告/资产盘点/README.md#native-desktop)
-- iOS 聊天在播放前显示语音时长，有文字时保留表情并把加号换为发送。工具面板与消息区同步升降。新群立即出现在联系人目录，位置发送时立即显示气泡，失败可用同一条原消息重发。视频使用首帧预览，撤回按钮显示剩余时间。联系人导航搜索出现时，完整标题左移避让。[各端实现与验证](./项目相关报告/资产盘点/README.md#jobsim-mobile-daily-parity-20261212) · [iOS 客户端](./代码/项目代码/项目代码/iOS/README.md) · [聊天组件源码](./代码/项目代码/项目代码/iOS/JobsIM/UI/IMChatVC/README.md)
+- [官网工程自评](./官网/index.html#engineering-score)为 **75/100**。抽查 20 个检查点，15 项已有验证记录。详见[分项与待验范围](./官网/README.md#engineering-score)。
+- [MacOS](./代码/项目代码/项目代码/MacOS/README.md) 和 [WindowsOS](./代码/项目代码/项目代码/WindowsOS/README.md) 原生桌面客户端可独立连接服务器，试用账号登录、联系人、私聊和群聊。[调试版](./.项目相关报告/资产盘点/README.md#desktop-debug-deployment)自动填入当前部署地址并配置公开 CA。打开登录页可看到[纸飞机绕行落位](./.项目相关报告/资产盘点/原生桌面/JobsIM-Flight.mp4)。调试连接默认收起，可找回密码、选择记住密码或从历史选择账号。登录后在左上角打开[切换账号](./.项目相关报告/资产盘点/原生桌面/iOS功能对照.md#account-switch)，点「添加其他账户」可同时登录同一服务上的多个账号。各自的聊天和草稿独立，重启应用后需重新登录。用「设置」管理个人资料、隐私、设备、账号安全和数据。[与 iOS 的对照](./.项目相关报告/资产盘点/原生桌面/iOS功能对照.md#desktop-status) · [各端试用范围](./.项目相关报告/资产盘点/README.md#native-desktop)
+- iOS 聊天在播放前显示语音时长，有文字时保留表情并把加号换为发送。工具面板与消息区同步升降。新群立即出现在联系人目录，位置发送时立即显示气泡，失败可用同一条原消息重发。视频使用首帧预览，撤回按钮显示剩余时间。联系人导航搜索出现时，完整标题左移避让。[各端实现与验证](./.项目相关报告/资产盘点/README.md#jobsim-mobile-daily-parity-20261212) · [iOS 客户端](./代码/项目代码/项目代码/iOS/README.md) · [聊天组件源码](./代码/项目代码/项目代码/iOS/JobsIM/UI/IMChatVC/README.md)
 - 桌面 Web 提供独立双栏设置，手机浏览器沿用 iOS 设置的分组和操作路径。[Web 设置](./代码/项目代码/项目代码/Web/README.md)
-- [管理工作台](./代码/项目代码/项目代码/Web/README.md#admin-workbench)可搜索功能，查看注册人数和在线占比，并定位十个服务角色的超载与故障。点击「注册人数」打开[注册用户表](./项目相关报告/资产盘点/README.md#admin-registrations)，可按用户名或用户 ID 查找。[官网](./官网/README.md#services)说明各角色的分工。接入方可用[只读监控接口](./代码/项目代码/后端/Go/接口契约/README.md#service-monitor)查看服务状态。
+- [管理工作台](./代码/项目代码/项目代码/Web/README.md#admin-workbench)可搜索功能，查看注册人数和在线占比，并定位十个服务角色的超载与故障。点击「注册人数」打开[注册用户表](./.项目相关报告/资产盘点/README.md#admin-registrations)，可按用户名或用户 ID 查找。[官网](./官网/README.md#services)说明各角色的分工。接入方可用[只读监控接口](./代码/项目代码/后端/Go/接口契约/README.md#service-monitor)查看服务状态。
 - 实例管理员可治理账号与举报，管理功能开关和启动图。功能开关显示当前和提交后的状态。正式模式使用验证器，调试后台在浏览器会话内保持登录，实例拒绝失效的旧会话标识时可自动补试登录。
-- [JobsIMKits](./代码/项目依赖/JobsIMKits/README.md) 可把私聊或聊天室嵌入其他软件。宿主负责账号权限，JobsIM 独立提供通讯服务。Web 单聊可由宿主[按业务授权语音通话](./代码/项目依赖/JobsIMKits/README.md#host-voice)，双端显示剩余时间、临近结束时提示并自动挂断。重拨沿用同一次授权的截止时间。[验证范围](./项目相关报告/资产盘点/README.md#host-voice)
+- [JobsIMKits](./代码/项目依赖/JobsIMKits/README.md) 可把私聊或聊天室嵌入其他软件。宿主负责账号权限，JobsIM 独立提供通讯服务。Web 单聊可由宿主[按业务授权语音通话](./代码/项目依赖/JobsIMKits/README.md#host-voice)，双端显示剩余时间、临近结束时提示并自动挂断。重拨沿用同一次授权的截止时间。[验证范围](./.项目相关报告/资产盘点/README.md#host-voice)
 - 受信宿主可[代注册老师账号](./代码/项目代码/后端/Go/接口契约/README.md#host-teacher)。老师凭首次交付的初始密码登录 JobsIM 网页，设置新密码后才能进入会话或通过宿主验密。[Flutter 聊天面板](./代码/项目依赖/JobsIMKits/代码/项目代码/Flutter/JobsIMHostChat/README.md)沿用宿主主题，区分加载中和暂无消息，收发双方使用不同气泡。消息区居中展示空态，输入框支持一至三行。
 
-- [项目官网](./官网/README.md)在 `/website/` 展示 [**Three.js**](https://threejs.org/) 地球。鼠标移入时纸飞机绕行一圈后停回原位，也可拖动地球或点击放飞。[三个官网一起部署](./官网/README.md#self-hosted-sites)，JobsMobileDB 板块直接展示[架构图](#jobs-mobile-db-architecture)。还可查看[五端接入示例](./代码/项目依赖/JobsMobileDB/代码/接入示例/README.md)和 [JobsIMKits 的使用时限](./官网/README.md#jobsim-kits)。官网和客户端沿用同一枚[蓝色气泡纸飞机图标](./代码/项目代码/项目代码/Web/Public/Logo.svg)。[验证范围](./项目相关报告/资产盘点/README.md#website-2)
+- [项目官网](./官网/README.md)在 `/website/` 展示 [**Three.js**](https://threejs.org/) 地球。鼠标移入时纸飞机绕行一圈后停回原位，也可拖动地球或点击放飞。[三个官网一起部署](./官网/README.md#self-hosted-sites)，JobsMobileDB 板块直接展示[架构图](#jobs-mobile-db-architecture)。还可查看[五端接入示例](./代码/项目依赖/JobsMobileDB/代码/接入示例/README.md)和 [JobsIMKits 的使用时限](./官网/README.md#jobsim-kits)。官网和客户端沿用同一枚[蓝色气泡纸飞机图标](./代码/项目代码/项目代码/Web/Public/Logo.svg)。[验证范围](./.项目相关报告/资产盘点/README.md#website-2)
 - 官网页头可切换主题和语言，首屏的部署入口二维码可悬停放大。访客点击右下角蓝底白色耳麦打开「联系我们」，可发起文字或文件咨询，管理员在后台「官网咨询」查看和回复。
 
 [JobsMobileDB](./代码/项目依赖/JobsMobileDB/README.md) 已接入 JobsBaseConfig 的 12 个子仓和独立的 [**Objective-C**](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/Introduction/Introduction.html) 新工程 `JobsOCBaseConfigDemo@ByPods`，其中 11 个工程完成首页实测。[逐仓记录](./TODO/01-跨端移动数据库/03-JobsBaseConfig演示与验证/README.md#subrepo-checks)列明鸿蒙编译边界。查看[各端接入示例](./代码/项目依赖/JobsMobileDB/代码/接入示例/README.md)、[Apple 本地组件演示](./代码/项目依赖/JobsMobileDB/代码/接入示例/Apple/CocoaPods/README.md)或[三处同步检查](./代码/项目依赖/JobsMobileDB/代码/项目代码/Tools/README.md)。JobsIM 的 [**iOS**](https://developer.apple.com/ios/) 客户端通过 [**CocoaPods**](https://cocoapods.org/) 加载 [JobsByPods 本地组件](./代码/项目代码/项目代码/iOS/JobsByPods/JobsMobileDB@Pods/README.md)。各端用隔离样例核对新包，真实会话继续使用原有存储。
@@ -57,7 +56,14 @@ JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务�
 
 [七端接入示例](./代码/接入示例/README.md) · [产品范围](./需求/README.md) · [通信和弱网常见问题](./需求/FAQ.md/FAQ.md) · [各端数据库与版本](./官网/README.md#databases) · [项目官网说明](./官网/README.md)
 
-## 一、<span id="deployment">分平台部署流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+[JobsIM官网](https://jobskits.github.io/JobsIM/)　·　[JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/)　·　[JobsMobileDB 官网](https://jobskits.github.io/JobsIM/JobsMobileDB/)
+
+- **验证范围**　[鸿蒙端](./代码/项目代码/项目代码/HarmonyOS/README.md)已生成未签名 HAP，[WindowsOS x64](./代码/项目代码/项目代码/WindowsOS/README.md) 已完成交叉构建，两端均待目标设备运行验证。
+- **服务端部署**　[部署脚本](./部署/README.md#systems)覆盖 MacOS、Windows、Ubuntu、Debian、Rocky Linux 和 Alibaba Cloud Linux。
+
+[构建与发布](./.github/Distribution/README.md)交付五个服务端与 Web 平台包，另验收 `代码/项目依赖/` 内的 JobsIMKits 和 JobsMobileDB。四个组件各有独立工程和发布流程，详见[项目依赖](./代码/项目依赖/README.md)。前后端、iOS 与 Pages 工作流独立保留。`发布包/` 留给本地编译、调试和离线部署，各级 `.项目相关报告/` 仅供本机查阅，两者都由 Git 忽略。版本发布默认创建草稿。
+
+## 二、<span id="deployment">分平台部署流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 服务可部署于 MacOS、Windows 和四个 Linux 发行版。MacOS 双击入口默认启用[终端配色](./部署/MacOS/README.md#terminal-colors)，区分阶段、成功、警告与错误，日志保留纯文本。[各系统入口](./部署/README.md#systems)列出成对的部署与反部署流程图。脚本包与包内脚本同名，例如 `【RockyLinux】部署.sh` 和 `【RockyLinux】反部署.sh`。调试可只开放局域网，也可在证明 HTTPS 回源后开启临时穿透。正式模式使用正式域名和证书。[完整部署说明](./部署/README.md) · [MacOS 现有双库升级](./部署/MacOS/【MacOS】部署.command/README.md#postgresql-upgrade)
 
@@ -213,7 +219,7 @@ flowchart TD
 
 </details>
 
-## 二、<span id="flows">模块与核心流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 三、<span id="flows">模块与核心流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **客户端、网关、服务和存储**
 
@@ -290,7 +296,7 @@ flowchart TD
     Core -.->|按操作 ID 核对| Receipt
 ```
 
-### 2.1、<span id="frontend-architecture">前端架构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 3.1、<span id="frontend-architecture">前端架构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 ```mermaid
 flowchart LR
@@ -306,9 +312,9 @@ flowchart LR
     C -->|一对一媒体| M["WebRTC"]
 ```
 
-[各端源码与模块](./代码/项目代码/README.md) · [当前功能和验收范围](./项目相关报告/资产盘点/README.md)
+[各端源码与模块](./代码/项目代码/README.md) · [当前功能和验收范围](./.项目相关报告/资产盘点/README.md)
 
-### 2.2、<span id="backend-architecture">后端架构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 3.2、<span id="backend-architecture">后端架构</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 ```mermaid
 flowchart TD
@@ -328,7 +334,7 @@ flowchart TD
 
 [后端接口与域划分](./代码/项目代码/后端/Go/README.md) · [开放协议与安全约束](./代码/项目代码/后端/Go/接口契约/README.md)
 
-## 三、<span id="toolchains">依赖与运行条件</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 四、<span id="toolchains">依赖与运行条件</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 [**MacOS**](https://www.apple.com/macos/) 部署会核对工具版本，复用本机已达标的 [**NATS**](https://nats.io/) 等工具。缺失或落后时先检查已有安装包，见[工具缓存与复用](./部署/MacOS/README.md#tool-cache)。
 
@@ -348,6 +354,6 @@ flowchart TD
 
 <strong id="dependencies">许可与来源</strong>。项目自有代码采用 Apache-2.0。第三方范围见 [Go 许可](./代码/项目代码/后端/Go/第三方依赖/README.md)、[iOS 逐项清单](./代码/项目代码/项目代码/iOS/Dependencies/ThirdPartyLicenses.json)和 [Web 资源出处](./代码/项目代码/项目代码/Web/Public/资源出处.md)。
 
-<strong id="statistics">工程统计</strong>与完整验证见[项目报告](./项目相关报告/README.md)及[项目统计](./项目相关报告/项目统计/README.md)。
+<strong id="statistics">工程统计</strong>与完整验证见[项目报告](./.项目相关报告/README.md)及[项目统计](./.项目相关报告/项目统计/README.md)。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

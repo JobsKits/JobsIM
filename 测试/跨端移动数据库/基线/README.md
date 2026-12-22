@@ -6,7 +6,9 @@
 
 <img src="../../../代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
-[主机入口](./Replay.py/README.md)生成隔离数据库，重放三套现有 SQL 和两组优化。下面用同一生成器的 1 万条样例测原生驱动，读写只发生在临时副本。每端九条记录，按 `original`、`page`、`split` 三组轮换，三轮均完成且每条都有 `verified=true` 才可用于[功能复核](../../../项目相关报告/跨端移动数据库/基线/README.md)。未接入聊天 App，未真机验收。
+[主机入口](./Replay.py/README.md)生成隔离数据库，重放三套现有 SQL 和两组优化。下面用同一生成器的 1 万条样例测原生驱动，读写只发生在临时副本。每端九条记录，按 `original`、`page`、`split` 三组轮换，三轮均完成且每条都有 `verified=true` 才可用于[功能复核](../../../.项目相关报告/跨端移动数据库/基线/README.md)。未接入聊天 App，未真机验收。
+
+## 一、<span id="运行条件与苹果端探针">运行条件与苹果端探针</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **运行前**　在本目录用 [**zsh**](https://www.zsh.org/) 和 [**Python**](https://www.python.org/) 3.10 以上。主机入口不需要移动 SDK。模拟器测试不安装应用。下列编译、依赖和日志留在本轮 `out` 目录，合成库在另一私有临时目录。可用 Ctrl+C 取消，保存标准错误诊断，取消或异常退出不能判为通过。原生程序未设置总时限，锁等待设为 5 秒。
 
@@ -31,6 +33,8 @@
   xcrun simctl spawn booted "$out/probe" "$seed" | tee "$out/iOS.jsonl"
 )
 ```
+
+## 二、<span id="安卓端探针与构建">安卓端探针与构建</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **[Android 探针](./AndroidProbe.java)**　使用 [**Android SDK**](https://developer.android.com/studio) 36、Build Tools 37.0.0、JDK 21 和已授权调试的单台 arm64 目标。下列命令默认 `-e` 选择模拟器。连接已开启开发者模式和 USB 调试的测试手机，确认电脑授权后可将 `target=-e` 替换为 `target=-d` 选择直连真机。若存在多台同类目标请先只连接要测的一台。实测目标为 Android 16 API 36 模拟器。厂商限制独立运行时、架构不符或系统拒绝执行均应单独记录，不能计作通过。
 
@@ -72,6 +76,8 @@ HASHES
 ```
 
 **构建提示**　按文档从空目录复跑时，GRDB 既有的两处 `Sendable` 警告和 Java 独立编译时的 `RestrictTo.Scope` 注解警告可见。两端均完整输出九条核对记录，未修改第三方源码。
+
+## 三、<span id="鸿蒙重放范围">鸿蒙重放范围</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **鸿蒙**　[当前重放](./Replay.py/README.md)覆盖允许查看云记录时的 RDB 等价查询，未在 ArkTS 及真实 RDB 中执行。无在线调试设备，尚缺端侧结果。
 

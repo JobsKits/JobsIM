@@ -1407,7 +1407,8 @@ check_deployment_sources() {
         "$website/diagram-viewport.js" "$website/page-jump.css" "$website/page-jump.js"
         "$website/Stars.svg" "$website/Layers.svg" "$website/Globe.svg" "$website/earth.js" "$website/component-sites.mjs"
         "$REPO/代码/项目依赖/JobsIMKits/官网"/{index.html,kit.svg,postcard.svg,site.css,site.js,languages.js,report-help.js}
-        "$REPO/代码/项目依赖/JobsMobileDB/官网/public"/{index.html,site.css,report-help.js,Results/latest.json}
+        "$REPO/代码/项目依赖/JobsMobileDB/官网/Src/page.html.in"
+        "$REPO/代码/项目依赖/JobsMobileDB/官网/public"/{site.css,report-help.js,Results/latest.json}
         "$REPO/代码/项目依赖/JobsMobileDB/官网/Src"/{main,layers,languages,measurement}.mjs
         "$REPO/代码/项目依赖/JobsMobileDB/代码/项目代码"/{Tests/Example.cpp,Tests/Support.hpp,Include/jmdb.h})
     for platform in MacOS Windows Ubuntu Debian RockyLinux AlibabaCloudLinux; do

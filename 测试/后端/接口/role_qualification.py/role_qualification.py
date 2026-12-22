@@ -130,7 +130,7 @@ def main():
         report['scriptSHA256'] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
         root = Path(__file__).resolve().parents[4]
         report['backendSHA256'] = {name: hashlib.sha256((root/'代码/项目代码/后端/Go'/name).read_bytes()).hexdigest() for name in ['conversation.go', 'send_admission.go', 'types.go', 'control.go', 'mentions_announcements.go']}
-        destination = Path(__file__).resolve().parents[4] / '项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '角色准入代际实测.json'
+        destination = Path(__file__).resolve().parents[4] / '.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '角色准入代际实测.json'
         data = (json.dumps(report, ensure_ascii=False, indent=2) + '\n').encode()
         destination.write_bytes(data)
         destination.with_suffix('.json.sha256').write_text(hashlib.sha256(data).hexdigest() + '  ' + destination.name + '\n')

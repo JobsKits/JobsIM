@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readFrontendBuildReceipt } from "./Scripts/FrontendBuildReceipt.mjs";
-import { componentSites, gatewayLinks } from "../../../../官网/component-sites.mjs";
+import { componentSites, gatewayHome, gatewayLinks } from "../../../../官网/component-sites.mjs";
 
 function readMermaidSection(readme: URL, anchor: string) {
   const markdown = fs.readFileSync(readme, "utf8");
@@ -86,7 +86,7 @@ function websiteAssets(): Plugin {
         this.emitFile({
           type: "asset",
           fileName: "website/" + filename,
-          source: filename === "index.html" ? gatewayLinks(fs.readFileSync(file, "utf8")) : fs.readFileSync(file),
+          source: filename === "index.html" ? gatewayHome(fs.readFileSync(file, "utf8")) : fs.readFileSync(file),
         });
       }
       const diagrams = Object.fromEntries(platforms.map((platform) => {

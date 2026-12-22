@@ -61,7 +61,7 @@ try:
  call('GET','/api/conversations/'+hidden['id'],token=bt,expect=403);call('GET','/api/messages/'+hidden_message['id'],token=bt,expect=403)
  call('GET','/api/conversations/'+hidden['id'],expect=401);call('GET','/api/messages/'+hidden_message['id'],expect=401)
  report={'status':'passed','httpAssertions':checks,'foreignRecentHits':110,'ownedConversationsBeyondPublicTop100':True,'qualifyBeforeSQLLimit':True,'stableOwnerEpochQueryBoundCursor':True,'favoritesNeedNoSearchQuery':True,'favoriteSourceACLAndRejoinFloor':True,'retractedAndUnfavoritedSourcesOmitted':True,'exactSourceLookupRechecksReadACL':True,'strictHTTPS':True,'scope':'functional PostgreSQL substring search and source references; no full-text performance or complete I claim'}
- target=args.report or pathlib.Path(__file__).resolve().parents[3]/'项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '搜索与本人收藏分页实测.json';target.parent.mkdir(parents=True,exist_ok=True);target.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');print(json.dumps(report))
+ target=args.report or pathlib.Path(__file__).resolve().parents[3]/'.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '搜索与本人收藏分页实测.json';target.parent.mkdir(parents=True,exist_ok=True);target.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n');print(json.dumps(report))
 finally:
  for token in tokens:
   try:call('POST','/api/auth/logout',{},token)

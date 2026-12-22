@@ -116,7 +116,8 @@ function Write-JobsEnterChoiceText {
 # 只为交互终端着色，PowerShell Transcript 保留纯文本。
 function Write-DeploymentUrls([string]$Text,[string]$Style = '') {
     if (-not (Test-JobsEnterChoiceColor)) {
-        Write-Host $Text
+        if ($Host.Name -eq 'ConsoleHost' -and $Text -match '退出码') { [Console]::WriteLine($Text) }
+        else { Write-Host $Text }
         return
     }
     $hostStyle = @{}
@@ -1882,7 +1883,7 @@ function Assert-DeploymentSources {
         foreach ($leaf in @('index.html','kit.svg','postcard.svg','site.css','site.js','languages.js','report-help.js')) {
             Join-Path $Repo "代码/项目依赖/JobsIMKits/官网/$leaf"
         }
-        foreach ($leaf in @('官网/public/index.html','官网/public/site.css','官网/public/report-help.js','官网/public/Results/latest.json',
+        foreach ($leaf in @('官网/Src/page.html.in','官网/public/site.css','官网/public/report-help.js','官网/public/Results/latest.json',
             '官网/Src/main.mjs','官网/Src/layers.mjs','官网/Src/languages.mjs','官网/Src/measurement.mjs',
             '代码/项目代码/Tests/Example.cpp','代码/项目代码/Tests/Support.hpp','代码/项目代码/Include/jmdb.h')) {
             Join-Path $Repo "代码/项目依赖/JobsMobileDB/$leaf"
@@ -2345,9 +2346,26 @@ function Build-Web([string]$WebRoot,[string]$Runtime) {
     else { Write-Host $message }
     $message | Add-Content -LiteralPath (Join-Path $State 'Logs/frontend-build.log') -Encoding utf8
 }
+# 仅在最终输出处标记数字，日志和抛出的异常保留原文。
+function Format-JobsExitCode([string]$Text, [switch]$ToError) {
+    if ($Text -notmatch '退出码' -or !(Test-JobsEnterChoiceColor) -or
+        ($ToError -and [Console]::IsErrorRedirected) -or
+        !$Host.UI.SupportsVirtualTerminal -or
+        ($PSVersionTable.PSVersion -ge [version]'7.2' -and $PSStyle.OutputRendering -eq 'PlainText')) {
+        return $Text
+    }
+    $esc = [string][char]27
+    return [regex]::Replace($Text, '(退出码[\s：:=为]*)(-?[0-9]+)', {
+        param($item)
+        $number = $item.Groups[2].Value
+        $tone = if ($number -match '^-?0+$') { '32' } else { '31' }
+        $item.Groups[1].Value + $esc + '[1;' + $tone + 'm' + $number + $esc + '[0m'
+    })
+}
+
 # 双写本轮穿透诊断，日志版本保留纯文本。
 function Write-QuickDiagnostic([string]$Message) {
-    Write-DeploymentUrls $Message
+    Write-DeploymentUrls (Format-JobsExitCode $Message)
     $Message | Add-Content -LiteralPath (Join-Path $State 'Logs/quick-diagnostics.log') -Encoding utf8
 }
 # Quick Tunnel uses an empty session config, strict custom origin CA/SAN and no inherited account/TUNNEL state.
@@ -3774,6 +3792,6 @@ function Main {
     Write-Host '本实例已停止；PostgreSQL、应用数据、证书、备份与匹配钥全部保留。'
 }
 if($MyInvocation.InvocationName -ne '.'){
-    try{Main;if($script:ExitStatus){exit $script:ExitStatus}}catch{Write-Error $_.Exception.Message -ErrorAction Continue;exit 2}
+    try{Main;if($script:ExitStatus){exit $script:ExitStatus}}catch{Write-Error (Format-JobsExitCode $_.Exception.Message -ToError) -ErrorAction Continue;exit 2}
     finally{if($Lock){$Lock.Dispose();$script:Lock=$null}}
 }

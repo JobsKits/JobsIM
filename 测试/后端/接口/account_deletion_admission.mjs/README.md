@@ -28,7 +28,7 @@
 node 测试/后端/接口/account_deletion_admission.mjs/account_deletion_admission.mjs --go "$GO_BINARY" --with-pg
 ```
 
-需显式`JOBS_IM_SYNC_SCHEMAS_TEST=1`、`JOBS_IM_SYNC_SCHEMAS_REALM_URL`、`JOBS_IM_SYNC_SCHEMAS_ADMIN_URL`和私有`PGPASSFILE`；只在已授权维护连接上新建随机空库并逐库清理。4GiB门禁、单worker、离线模块及有界超时保持；每轮将前后输入SHA、Go原始JSONL及退出码追加到[中央报告](../../../../项目相关报告/测试/后端/20261116-注销普通准入门禁/README.md)。
+需显式`JOBS_IM_SYNC_SCHEMAS_TEST=1`、`JOBS_IM_SYNC_SCHEMAS_REALM_URL`、`JOBS_IM_SYNC_SCHEMAS_ADMIN_URL`和私有`PGPASSFILE`；只在已授权维护连接上新建随机空库并逐库清理。4GiB门禁、单worker、离线模块及有界超时保持；每轮将前后输入SHA、Go原始JSONL及退出码追加到[中央报告](../../../../.项目相关报告/测试/后端/20261116-注销普通准入门禁/README.md)。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、边界</span><!-- jobs-toc:heading-end -->
 

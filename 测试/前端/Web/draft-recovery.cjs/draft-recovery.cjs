@@ -2,7 +2,7 @@
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os"), crypto = require("node:crypto"), { pathToFileURL } = require("node:url");
 const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright");
 const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/项目代码/Web");
-const out = process.env.JOBSIM_RECOVERY_REPORT || path.join(root, "项目相关报告/测试/前端/Web/执行记录", "draft-recovery-" + Date.now() + "-" + process.pid);
+const out = process.env.JOBSIM_RECOVERY_REPORT || path.join(root, ".项目相关报告/测试/前端/Web/执行记录", "draft-recovery-" + Date.now() + "-" + process.pid);
 if (fs.existsSync(out)) throw Error("Choose a new report directory");
 fs.mkdirSync(out, { recursive: true });
 const sources = ["SelfDraftRecovery.tsx", "SelfStateLabels.ts", "SelfStateActions.ts", "SelfStateProtocol.ts", "SyncStore.ts", "App.tsx", "styles.css"].map(name => "代码/项目代码/项目代码/Web/Src/" + name).concat("测试/前端/Web/draft-recovery.cjs/draft-recovery.cjs");

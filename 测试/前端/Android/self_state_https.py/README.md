@@ -25,7 +25,7 @@
 
 ```sh
 python3 测试/前端/Android/self_state_https.py/self_state_https.py \
-  --build-report 项目相关报告/测试/前端/Android/20261116-S2本人状态/Build-本轮测试包 \
+  --build-report .项目相关报告/测试/前端/Android/20261116-S2本人状态/Build-本轮测试包 \
   --environment '/工程外本轮候选/Safety/restored-environment.json' \
   --execute
 ```
@@ -44,6 +44,6 @@ metadata必须仅本人可读；只提取URL、公开CA、部署／epoch及binar
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、报告 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-中央 `项目相关报告/测试/前端/Android/20261116-S2本人状态/HTTPS-<唯一时间>` 保存公开fixture摘要、原始仪器输出、安装读回SHA、资源门禁、端口映射处理及截图SHA。私密metadata、CA私钥、DB、整库或备份留在工程外，不复制到仓库。工具不会更新Dist／旧包／旧报告；截图仍需实际逐张查看，不能只凭PNG存在宣称视觉验收。
+中央 `.项目相关报告/测试/前端/Android/20261116-S2本人状态/HTTPS-<唯一时间>` 保存公开fixture摘要、原始仪器输出、安装读回SHA、资源门禁、端口映射处理及截图SHA。私密metadata、CA私钥、DB、整库或备份留在工程外，不复制到仓库。工具不会更新Dist／旧包／旧报告；截图仍需实际逐张查看，不能只凭PNG存在宣称视觉验收。
 
 <a id="🔚" href="#前言">我是有底线的➤点我回到首页</a>

@@ -44,7 +44,7 @@ go test -json -overlay /本轮私有overlay.json ./... \
   -run '^Test(MediaRetention|Retention|ObjectReceiptPGMediaChecksRealOriginalFile)' -count=1
 ```
 
-运行时保持磁盘余量每秒检查，低于 4 GiB 或本轮超时只终止自己的进程组。保留原始日志、输入摘要与首次失败；不能只替换最后汇总。结果和当前限制集中到[实现报告](../../../../项目相关报告/实现进度/20261116-剩余能力闭环/媒体收讫清理.md)。
+运行时保持磁盘余量每秒检查，低于 4 GiB 或本轮超时只终止自己的进程组。保留原始日志、输入摘要与首次失败；不能只替换最后汇总。结果和当前限制集中到[实现报告](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/媒体收讫清理.md)。
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、关键反例</span><!-- jobs-toc:heading-end -->
 

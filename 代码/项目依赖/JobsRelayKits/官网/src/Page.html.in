@@ -15,7 +15,7 @@
 <div class="cover">
   <header class="bound">
     <a class="brand" href="#top"><img src="./icon.svg" width="34" height="34" alt="">JobsRelayKits</a>
-    <nav aria-label="页面导航"><a href="#demo">连接演示</a><a href="#reports">三方评测</a><a href="#architecture">接入架构</a><a href="#versions">数据库与版本</a></nav>
+    <nav aria-label="页面导航"><a href="#demo">连接演示</a><a href="#reports">三方评测</a><a href="#engineering-score">工程评分</a><a href="#architecture">接入架构</a><a href="#versions">数据库与版本</a></nav>
   </header>
   <div id="demo" class="bound hero">
     <div class="intro">
@@ -48,10 +48,13 @@
   <section class="bound panel" id="reports">
     <div class="section-heading">
       <h2>三方评测</h2>
-      <div class="toolbar"><select id="version" aria-label="选择报告版本"></select><button id="copy">复制报告链接</button></div>
+      <div class="toolbar">
+        <span class="picker"><select id="version" aria-label="选择报告版本"></select></span>
+        <button id="copy">复制报告链接</button>
+      </div>
     </div>
     <p id="copy-status" role="status"></p>
-    <p class="hint" id="readiness">这里的分数衡量功能匹配程度。生产成熟度另按核心功能、网络可靠性、安全与权限、跨平台、性能与稳定性、独立部署与维护六项评估。2026 年 12 月 20 日的内部工程估分为 78／100，目标为 95 分以上。仍待跨公网、移动换网、多系统原生运行和长期负载验证。</p>
+    <p class="hint" id="readiness">这里的分数衡量功能匹配程度。JobsRelayKits 的生产成熟度另按六项工程标准评估，仍待公网和移动换网验证。<a href="#engineering-score">查看工程评分</a></p>
     <div id="report" aria-live="polite">正在读取评测报告…</div>
     <noscript>启用 JavaScript 可读取逐项证据并切换演示路径。</noscript>
     <details class="method">
@@ -61,16 +64,43 @@
       <p>公开文档用于确认能力归属。性能需在获准的相同环境另行验证。这里不比较价格，也不把浏览器、宿主或外部节点提供的能力归给被测组件。</p>
     </details>
   </section>
+  <section class="bound panel" id="engineering-score" aria-labelledby="engineering-title">
+    <div class="section-heading">
+      <h2 id="engineering-title">工程评分</h2>
+      <strong class="total">78 / 100</strong>
+    </div>
+    <p><time datetime="2026-12-20">2026-12-20</time> · JobsRelayKits 0.1.0 开发版 · MacOS arm64 单机回环</p>
+    <p>本次只评估 JobsRelayKits 的生产成熟度。六项得分相加，距 95 分目标还差 17 分。<a href="#reports">三方功能评测</a>单独计分。</p>
+    <dl>
+      <dt>核心功能 <strong>22 / 25</strong></dt>
+      <dd>已验证租户临时授权、跨节点计量及设备续租。<mark class="score-gap">仍缺系统虚拟网卡、完整路由接管和跨机授权分发。</mark></dd>
+      <dt>网络可靠性 <strong>15 / 20</strong></dt>
+      <dd>同一会话连续切换三次，短时抖动后保留原连接。<mark class="score-gap">跨运营商 NAT、真机换网、跨区域接管和调度进程冗余仍待验证。</mark></dd>
+      <dt>安全与权限 <strong>13 / 15</strong></dt>
+      <dd>越权请求和离线过期的旧许可均被拒绝。重启后仍保留未结额度。<mark class="score-gap">尚无独立审查，网络分区时无法保证立即撤权。</mark></dd>
+      <dt>跨平台 <strong>7 / 15</strong></dt>
+      <dd>已提供目标主机验收程序。仅 Apple 芯片 Mac 完成原生实测，Intel 版通过转译运行，<mark class="score-gap">其他系统和移动设备缺少原生验证。</mark></dd>
+      <dt>性能与稳定性 <strong>13 / 15</strong></dt>
+      <dd>两批突发各完成 288,000 次往返，另测过载隔离、21 分钟持续刷新和 90 秒会话轮换。<mark class="score-gap">仍缺多日运行、异地弱网和容量极限测试。</mark></dd>
+      <dt>独立部署与维护 <strong>8 / 10</strong></dt>
+      <dd>已验证本机部署回退和构建产物。<mark class="score-gap">仍需在实际托管机上部署，演练可信证书轮换与长期告警。</mark></dd>
+    </dl>
+    <div class="refs">
+      <a href="#pool-evidence">双节点接管实测</a>
+      <a href="#load-evidence">负载与权限实测</a>
+      <a href="#mesh-evidence">设备私网互通</a>
+    </div>
+  </section>
   <section class="bound panel" id="architecture">
     <h2>接入架构</h2>
     <p>浏览器通过 WebRTC 接入，受管设备通过代理加入私网。是否允许看屏幕或远程操作，仍由业务应用决定。</p>
     <details class="method">
-      <summary>连接中断后，浏览器会怎样处理？</summary>
+      <summary>连接中断后，<span>浏览器会怎样处理？</span></summary>
       <p>本机调试示例在原会话内重启 ICE。恢复前后检查授权，重新收到画面和双向消息才确认成功。授权撤销、过期、无法确认或恢复超时时，示例停止连接。</p>
       <p>已在本机独立测试端口模拟短时和持续断流，实际传输结果见三方评测的 A3。公网切换、移动真机和双机接入仍需单独验证。</p>
     </details>
     <details class="method" id="pool-evidence">
-      <summary>中继节点停机，视频还能继续吗？</summary>
+      <summary>中继节点停机，<span>视频还能继续吗？</span></summary>
       <p>在双节点调试示例中，主节点停机后，浏览器在原会话内向备用节点重新协商。两路视频会短暂中断。只有两端都选中备用入口、解码帧和消息继续增加，才确认接管成功。</p>
       <p>2026 年 12 月 20 日，Chrome 159 在同一台 Mac 上连接两个独立的中继进程。停止首个进程后，UDP 和 TCP 分别用了 2,000 和 2,006 毫秒完成备用节点的第二次有效采样。另一次保持节点在线，只丢弃 320 个测试数据报，恢复到同一采样条件用了 6,669 毫秒。</p>
       <p>后续 14 项浏览器回归通过。UDP 和 TCP 分别在原会话连续接管 3 次，到期时间保持不变。六次从停机到第二次有效采样各用 2.32 至 3.87 秒。短暂抖动恢复时保留当前连接，接管次数耗尽时停止。</p>
@@ -78,20 +108,20 @@
       <p>备用节点不可用时连接停止。撤销授权或手动结束后，即使接管应答迟到，浏览器也不会应用新配置。以上是单机回环样本，不能据此预估公网恢复时间，未计入跨网切换成绩。</p>
     </details>
     <details class="method" id="load-evidence">
-      <summary>一条连接发送过快，其他人还能用吗？</summary>
+      <summary>一条连接发送过快，<span>其他人还能用吗？</span></summary>
       <p>节点给控制请求预留处理能力，已授权的数据按连接轮流转发。队列装满或等待超过 100 毫秒时会丢弃数据。单个调度池按租户与设备限制名额，切换节点不会重复占用。临时令牌只允许业务服务管理自己的租户。</p>
       <p>2026 年 12 月 20 日单机回环复验。旧版 32 对连接同时突发时全部超时。新版分别用 32 对和 64 对连接，每对连续往返 1,000 次，UDP、TCP、TLS 三种入口共完成 288,000 次，节点未记录丢弃。</p>
       <p>另做过载实验。一轮未触发队列溢出，未通过。单独重跑 5 轮，过载连接出现丢弃，旁边的正常连接完成 400 次往返。结果只覆盖同机调试场景，不能推算公网带宽上限或承诺任意负载下都能送达。</p>
-      <p>生产成熟度估分采用六项权重。核心功能 22／25，网络可靠性 15／20，安全与权限 13／15，跨平台 7／15，性能与稳定性 13／15，独立部署与维护 8／10。工程判断只针对本组件，与三方功能分分开记录。</p>
+      <p>负载与权限实测计入本组件的<a href="#engineering-score">工程评分</a>。三方功能评测单独计分。</p>
     </details>
-    <details class="method">
+    <details class="method" id="mesh-evidence">
       <summary>私网与现有设备如何互通？</summary>
       <p>本地实测使用 BoringTun 0.7.1 与独立 wireguard-go 用户态客户端。两端完成 WireGuard 握手和 IPv4 UDP 业务回执。官方客户端版本为 v0.0.0-20261024220952-b3bc704ef0ee。</p>
       <p>本机隔离环境中，Headscale 0.29.8 管理的两个 Tailscale 1.106.7 客户端通过直连完成双向 TCP 回显。设备到期后，观察期内未再收到业务数据。测试使用已有客户端，未验证自研代理直接注册、跨机网络或 DERP 中继。</p>
       <p>设备代理可通过受保护的本地文件通道获取短期签名授权。授权更新和设备续租分别处理，管理端停机不会自动延长访问期限。按时续租且权限连续时会话可以保持。断线过期后必须重新授权，旧许可不能恢复访问。</p>
     </details>
     <div class="diagram-head">
-      <select id="chart" aria-label="选择流程图">DIAGRAM_OPTIONS</select>
+      <span class="picker"><select id="chart" aria-label="选择流程图">DIAGRAM_OPTIONS</select></span>
       <a id="source" download href="./diagram-0.mmd">下载图源</a>
       <div class="zoom"><button aria-label="缩小" id="minus">−</button><button aria-label="重置适屏" id="reset">100%</button><button aria-label="放大" id="plus">+</button></div>
     </div>

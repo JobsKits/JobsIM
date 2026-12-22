@@ -14,21 +14,40 @@
   <script src="./site.js" defer></script>
 </head>
 <body id="top">
-  <header class="wrap">
-    <a class="logo" href="#top"><img src="./kit.svg" width="38" height="38" alt="">JobsIMKits</a>
-    <nav>
-      <a href="https://jobskits.github.io/JobsIM/">JobsIM ↗</a>
-      <a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits">GitHub ↗</a>
-    </nav>
-    <div class="preferences">
-      <label>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
-        <select id="theme" aria-label="主题"></select>
-      </label>
-      <label>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3q-8 9 0 18 8-9 0-18Z"/></svg>
-        <select id="language" aria-label="语言"></select>
-      </label>
+  <header>
+    <div class="wrap site-bar">
+      <a class="logo" href="#top"><img src="./kit.svg" width="38" height="38" alt="">JobsIMKits</a>
+      <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="sections">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+        <span data-word="menu">页面导航</span>
+      </button>
+      <nav id="sections" aria-label="页面导航" data-label="menu">
+        <a href="#start" data-word="start">快速接入</a>
+        <a href="#platforms" data-word="platforms">选择开发平台</a>
+        <a href="#host-voice" data-word="voice">Web 单聊语音接入</a>
+        <a href="#test-report" data-word="testReport">回归测试报告</a>
+        <a href="#engineering-score" data-word="scoreTitle">工程评分</a>
+        <a href="https://jobskits.github.io/JobsIM/" target="_blank" rel="noopener">JobsIM ↗</a>
+        <a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+      <div class="preferences">
+        <label>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
+          <select id="theme" aria-label="主题"></select>
+        </label>
+        <label>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3q-8 9 0 18 8-9 0-18Z"/></svg>
+          <select id="language" aria-label="语言"></select>
+        </label>
+      </div>
+      <aside class="page-jump" hidden>
+        <a href="#top" data-label="toTop" aria-label="回到顶部">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg>
+        </a>
+        <a href="#bottom" data-label="toBottom" aria-label="到底部">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 13l7 7 7-7"/></svg>
+        </a>
+      </aside>
     </div>
   </header>
   <main>
@@ -41,7 +60,7 @@
         <div class="actions">
           <a class="primary" href="#start"><span data-word="start">快速接入</span> ↓</a>
           <a href="#test-report" data-word="testReport">回归测试报告</a>
-          <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsIMKits/README.md"><span data-word="docs">开发文档</span> ↗</a>
+          <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsIMKits/README.md" target="_blank" rel="noopener"><span data-word="docs">开发文档</span> ↗</a>
         </div>
       </div>
       <div class="playground">
@@ -95,15 +114,15 @@ function onLeave() {
         </div>
         <p class="note" data-word="target">由应用实现目标解析函数，返回已授权的会话及读写方法。退出页面时调用 dispose()。</p>
       </div>
-      <div class="platforms">
+      <div class="platforms" id="platforms">
         <h2 data-word="platforms">选择开发平台</h2>
         <dl>
-          <div><dt>Web</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/Web">JavaScript</a></dd></div>
-          <div><dt>iOS</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/iOS/Swift">Swift</a><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/iOS/ObjectiveC">Objective-C</a></dd></div>
-          <div><dt>Android</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/Android/Kotlin">Kotlin</a><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/Android/Java">Java</a></dd></div>
-          <div><dt>Flutter</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/Flutter/JobsIMHostChat">Dart</a></dd></div>
-          <div><dt>React Native</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/RN">TypeScript</a><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/接入示例/RN">Expo</a></dd></div>
-          <div><dt>HarmonyOS</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/HarmonyOS/ArkTS">ArkTS</a><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/HarmonyOS/Cangjie">Cangjie</a></dd></div>
+          <div><dt>Web</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/Web" target="_blank" rel="noopener">JavaScript</a></dd></div>
+          <div><dt>iOS</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/iOS/Swift" target="_blank" rel="noopener">Swift</a><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/iOS/ObjectiveC" target="_blank" rel="noopener">Objective-C</a></dd></div>
+          <div><dt>Android</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/Android/Kotlin" target="_blank" rel="noopener">Kotlin</a><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/Android/Java" target="_blank" rel="noopener">Java</a></dd></div>
+          <div><dt>Flutter</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/Flutter/JobsIMHostChat" target="_blank" rel="noopener">Dart</a></dd></div>
+          <div><dt>React Native</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/RN" target="_blank" rel="noopener">TypeScript</a><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/接入示例/RN" target="_blank" rel="noopener">Expo</a></dd></div>
+          <div><dt>HarmonyOS</dt><dd><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/HarmonyOS/ArkTS" target="_blank" rel="noopener">ArkTS</a><a href="https://github.com/JobsKits/JobsIM/tree/main/代码/项目依赖/JobsIMKits/代码/项目代码/HarmonyOS/Cangjie" target="_blank" rel="noopener">Cangjie</a></dd></div>
         </dl>
         <a href="#host-voice"><span data-word="voice">Web 单聊语音接入</span> ↓</a>
       </div>
@@ -154,14 +173,53 @@ const chat = mountPanel(root, { resolveTarget });</code></pre>
         </tbody>
       </table>
       <p data-word="testPending">仓颉核心已编译为鸿蒙 ARM64 静态库。完整 HAP 需要 DevEco 仓颉插件和 ArkUI 库。真机通话待验证。</p>
-      <a href="https://github.com/JobsKits/JobsIM/blob/main/项目相关报告/测试/回归/20261220-普通消息与提交/README.md"><span data-word="testDetails">查看用例与限制</span> ↗</a>
+      <a href="#engineering-score" class="score-link"><span data-word="scoreTitle">工程评分</span> ↓</a>
+      <a href="https://github.com/JobsKits/JobsIMKits/blob/main/测试/README.md#checks" target="_blank" rel="noopener"><span data-word="testDetails">查看用例与限制</span> ↗</a>
+    </section>
+    <section id="engineering-score" class="wrap" aria-labelledby="score-title">
+      <div class="score-summary">
+        <div class="kicker"><span></span><time datetime="2026-12-20">2026-12-20</time></div>
+        <h2 id="score-title" data-word="scoreTitle">工程评分</h2>
+        <div class="earnings">
+          <strong class="score-total">96</strong> / 100 <button type="button" data-help="scoreTotalHelp">?</button>
+        </div>
+        <p data-word="scoreScope">本次自评只覆盖 JobsIMKits 聊天组件的公开接口。测试使用合成消息，得分不能换算为线上成功率。</p>
+        <a href="#test-report"><span data-word="testReport">回归测试报告</span> ↑</a>
+      </div>
+      <dl class="score-rows">
+        <div>
+          <dt data-word="scoreFunction">功能正确性</dt>
+          <dd class="score-points">30 / 30 <button type="button" data-help="scoreFunctionHelp">?</button></dd>
+          <dd data-word="scoreFunctionNote">切换会话后，迟到的回复不会串入新会话。重试保留原消息编号。</dd>
+        </div>
+        <div>
+          <dt data-word="scoreRecovery">异常与恢复</dt>
+          <dd class="score-points">24 / 25 <button type="button" data-help="scoreRecoveryHelp">?</button></dd>
+          <dd><span data-word="scoreRecoveryNote">断网重试和撤权停录通过。通话使用模拟信令，</span> <mark class="score-gap" data-word="scoreRecoveryGap">未测蜂窝网络和系统来电打断。</mark></dd>
+        </div>
+        <div>
+          <dt data-word="scorePerformance">性能与资源</dt>
+          <dd class="score-points">19 / 20 <button type="button" data-help="scorePerformanceHelp">?</button></dd>
+          <dd><span data-word="scorePerformanceNote">已测万条历史消息与反复切换会话。</span> <mark class="score-gap" data-word="scorePerformanceGap">还缺真机长时间运行的帧率和功耗数据。</mark></dd>
+        </div>
+        <div>
+          <dt data-word="scoreDelivery">跨端交付</dt>
+          <dd class="score-points">13 / 15 <button type="button" data-help="scoreDeliveryHelp">?</button></dd>
+          <dd><span data-word="scoreDeliveryNote">各端会话测试通过。</span> <mark class="score-gap" data-word="scoreDeliveryGap">仓颉界面缺少构建组件，移动真机验收仍待完成。</mark></dd>
+        </div>
+        <div>
+          <dt data-word="scoreReproduce">维护与复现</dt>
+          <dd class="score-points">10 / 10 <button type="button" data-help="scoreReproduceHelp">?</button></dd>
+          <dd data-word="scoreReproduceNote">源码附带测试，浏览器和 Flutter 都做了重复验证，宿主应用也有接入记录。</dd>
+        </div>
+      </dl>
     </section>
   </main>
-  <footer class="wrap">
+  <footer class="wrap" id="bottom">
     <span>JobsIMKits</span>
-    <a href="https://jobskits.github.io/JobsIM/">JobsIM ↗</a>
+    <a href="https://jobskits.github.io/JobsIM/" target="_blank" rel="noopener">JobsIM ↗</a>
     <a href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB ↗</a>
-    <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsIMKits/LICENSE">Apache-2.0 ↗</a>
+    <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsIMKits/LICENSE" target="_blank" rel="noopener">Apache-2.0 ↗</a>
   </footer>
 </body>
 </html>

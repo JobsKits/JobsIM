@@ -38,6 +38,6 @@ hvigorw --mode module -p product=default -p module=entry@default assembleHap --n
 
 - **引入本地库**　[工程配置](./build-profile.json5)登记 `jobs_mobile_db`。[依赖清单](./entry/oh-package.json5)从 `entry` 目录通过 `file:../../../项目代码/Packages/HarmonyOS` 定位同一模块。
 - **调用入口**　[单页源码](./entry/src/main/ets/pages/Index.ets)用 [**ArkTS**](https://developer.huawei.com/consumer/cn/arkts/) 导入 `Demo`，执行 `await Demo.execute(directory, 'A', action)` 后校验结果。
-- **验证范围**　未签名安装包已编译，双架构原生库已核对。界面操作和重启持久化待设备验证，详见[资产盘点](./项目相关报告/资产盘点.md)。
+- **验证范围**　未签名安装包已编译，双架构原生库已核对。界面操作和重启持久化待设备验证，详见[资产盘点](./.项目相关报告/资产盘点.md)。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

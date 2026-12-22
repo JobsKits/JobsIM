@@ -18,11 +18,13 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：22（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：23（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-真实Chrome、React、IndexedDB及Web Locks，运行当前Jobs自有SelfDraftRecovery／SelfStateActions／SyncStore。业务HTTP函数和剪贴板接收端为显式注入，不是实际后端或OS剪贴板验收；不读取seed、Cookie、账号或CA。全部浏览器`/api`请求在发出前阻断，本脚本自行启动无proxy、随机回环端口的私有Vite；不加载项目开发代理，不连接E2或其它服务。
+真实Chrome、React、IndexedDB及Web Locks，运行当前Jobs自有SelfDraftRecovery／SelfStateActions／SyncStore。
 
 ## 一、<span id="run">运行</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+业务HTTP函数和剪贴板接收端为显式注入，不是实际后端或OS剪贴板验收；不读取seed、Cookie、账号或CA。全部浏览器`/api`请求在发出前阻断，本脚本自行启动无proxy、随机回环端口的私有Vite；不加载项目开发代理，不连接E2或其它服务。
 
 ```sh
 JOBSIM_PLAYWRIGHT_MODULE=/已有/playwright模块 \
@@ -46,6 +48,6 @@ JOBSIM_RECOVERY_WORK=/本任务外置工作目录 \
 - 实际Web Locks排队clear在原family失效后取消，等待锁尾完成再确认没有创建写。
 - 十语言和三种主题解析均无移动宽度横向溢出，选中提示有主题色／边框；保中英藏截图。
 
-源码SHA、截图与阶段日志见[本轮中央报告](../../../../项目相关报告/测试/前端/Web/20261116-独立草稿恢复/README.md)。资源watchdog由本轮执行协调器独立提供180秒／4GiB门禁，不宣称脚本自身常驻监测；真实服务、认证／CA、离群授权、系统剪贴板／存储耐久和完整I另验。
+源码SHA、截图与阶段日志见[本轮中央报告](../../../../.项目相关报告/测试/前端/Web/20261116-独立草稿恢复/README.md)。资源watchdog由本轮执行协调器独立提供180秒／4GiB门禁，不宣称脚本自身常驻监测；真实服务、认证／CA、离群授权、系统剪贴板／存储耐久和完整I另验。
 
 <a id="🔚" href="#前言">回到首页</a>

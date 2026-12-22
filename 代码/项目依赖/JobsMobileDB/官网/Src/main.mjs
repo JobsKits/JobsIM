@@ -8,6 +8,7 @@ const dark = matchMedia('(prefers-color-scheme: dark)')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const key = 'JobsMobileDB.site'
 const preview = location.protocol === 'file:'
+const resultsPath = document.currentScript?.dataset.results || 'Results/'
 const settings = {theme: 'system', language: 'system'}
 try {
   const saved = JSON.parse(localStorage.getItem(key))
@@ -104,9 +105,16 @@ dark.addEventListener('change', appearance)
 window.addEventListener('languagechange', translate)
 const jumps = $('.jumps')
 // Leave the figures and touch targets unobstructed on narrow screens.
-new IntersectionObserver(([report]) => {
-  jumps.classList.toggle('at-report-end', report.isIntersecting)
-}).observe($('#test-report'))
+const visibleReports = new Set()
+const reportObserver = new IntersectionObserver(entries => {
+  for (const {target, isIntersecting} of entries) {
+    if (isIntersecting) visibleReports.add(target)
+    else visibleReports.delete(target)
+  }
+  jumps.classList.toggle('at-report-end', visibleReports.size > 0)
+})
+reportObserver.observe($('#test-report'))
+reportObserver.observe($('#engineering-score'))
 function layout() {
   jumps.hidden = root.scrollHeight <= root.clientHeight + 1
 }
@@ -202,7 +210,7 @@ function render() {
 }
 
 async function load(path) {
-  const response = await fetch('Results/' + path, {
+  const response = await fetch(resultsPath + path, {
     cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(5000)
   })
   if (!response.ok) throw Error('Benchmark unavailable')

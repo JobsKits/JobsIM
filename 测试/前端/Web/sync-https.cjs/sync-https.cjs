@@ -9,7 +9,7 @@ if (!seed.freshSyncRealm || !seed.persistentData) throw Error("An isolated persi
 const server = seed.serverURL, agent = new https.Agent({ ca: fs.readFileSync(seed.caPath) });
 const cert = new crypto.X509Certificate(fs.readFileSync(path.join(path.dirname(seed.caPath), "server.pem")));
 const pin = crypto.createHash("sha256").update(cert.publicKey.export({ type: "spki", format: "der" })).digest("base64");
-const out = process.env.JOBSIM_SYNC_REPORT || path.resolve(__dirname, "../../../../项目相关报告/测试/前端/Web/执行记录/sync-https-" + Date.now() + "-" + process.pid);
+const out = process.env.JOBSIM_SYNC_REPORT || path.resolve(__dirname, "../../../../.项目相关报告/测试/前端/Web/执行记录/sync-https-" + Date.now() + "-" + process.pid);
 function native(route, method = "GET", body, token) {
   return new Promise((resolve, reject) => {
     const request = https.request(server + "/api" + route, { method, agent, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) } }, response => {

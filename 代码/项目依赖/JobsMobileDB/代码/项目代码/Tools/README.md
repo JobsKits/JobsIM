@@ -8,7 +8,9 @@
 
 改动 JobsMobileDB 后，同时核对产品内的[极简示例](../../接入示例/README.md)、JobsIM 各端的隔离接入和 13 个综合靶场。以[产品包](../Packages/README.md)为来源。示例和同仓客户端优先用相对路径。需独立检出的工程内保留管理器可直接加载的副本。
 
-**每次巡检或升级的收尾**　JobsIMKits 和 JobsMobileDB 中任一组件完成巡检或升级后，核对实际包与接口，按需同步调用方。用本轮代码逐个编译 JobsIM、学术服务平台、啄木鸟维修平台和 JobsBaseConfig 下各工程，另保留本库的各端示例及独立 OC 新工程。记录每个目标的通过、失败或缺失依赖。将本轮结果分别写入[聊天组件官网](https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsIMKits/官网/index.html#test-report)和[数据库官网](../../../官网/public/index.html#test-report)，验证三站构建与浏览器回归（见 JobsIM 的 `测试/前端/项目官网/pages.mjs`）。包比对、编译、设备运行和发布分别记录。两站报告仅展示当期结果，不展示开发版本或历史对比。用紧邻数字的小蓝圈白问号解释单位、场景、取值理由和统计方法。分别验证鼠标悬停临时显示、触屏点按切换、键盘操作和窄屏排版。
+## 一、<span id="巡检命令与覆盖范围">巡检命令与覆盖范围</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+**每次巡检或升级的收尾**　JobsIMKits 和 JobsMobileDB 中任一组件完成巡检或升级后，核对实际包与接口，按需同步调用方。用本轮代码逐个编译 JobsIM、学术服务平台、啄木鸟维修平台和 JobsBaseConfig 下各工程，另保留本库的各端示例及独立 OC 新工程。记录每个目标的通过、失败或缺失依赖。将本轮结果分别写入[聊天组件官网](https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsIMKits/官网/index.html#test-report)和[数据库官网](../../../官网/index.html#test-report)，验证三站构建与浏览器回归（见 JobsIM 的 `测试/前端/项目官网/pages.mjs`）。包比对、编译、设备运行和发布分别记录。两站报告仅展示当期结果，不展示开发版本或历史对比。用紧邻数字的小蓝圈白问号解释单位、场景、取值理由和统计方法。分别验证鼠标悬停临时显示、触屏点按切换、键盘操作和窄屏排版。
 
 在产品根目录使用 [**Node.js**](https://nodejs.org/) 22.12 以上与 `tar`。以下命令均可从其他目录传入脚本路径运行。
 
@@ -24,6 +26,8 @@ node 代码/项目代码/Tools/Sync.mjs
 | `--local` | 追加同仓 JobsIM 客户端的依赖声明、验证入口、苹果与鸿蒙本地包副本，供单仓工作流使用 |
 | 默认 | 再按父仓 `.gitmodules` 核对 12 个子仓及独立的 `JobsOCBaseConfigDemo@ByPods`，逐文件比对包和各自的校验清单 |
 | `--sync` | 预检全部目标，重算安卓和鸿蒙模块的 `SHA256SUMS`，写回已知文件、缺少的包文件及摘要。保留宿主界面和 OC 新工程专用说明。遇到包文件本地改动先停止，人工核对后再运行 |
+
+## 二、<span id="宿主目录与同步顺序">宿主目录与同步顺序</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 默认按 `JobsProds/JobsMobileDB` 或 `JobsProds/JobsIM/代码/项目依赖/JobsMobileDB`、`JobsBaseConfig` 和 `JobsOCBaseConfigDemo@ByPods` 的相邻布局定位，可传 `--base` 和 `--pods` 指定两个外部目录。新 OC 工程通过 [**CocoaPods**](https://cocoapods.org/) 引入，旧 OC 是唯一例外，在主目标编译桥接并链接同一份静态库。
 

@@ -26,7 +26,7 @@
 
 设置 `JOBSIM_WEB_URL` 为本地 Vite 地址；`JOBSIM_PLAYWRIGHT_MODULE` 指向已有模块，`BROWSER_EXECUTABLE` 可指定现有浏览器。运行 `node ./sync-store.cjs`。源码须稳定，执行中 SHA 变化会失败。
 
-默认报告按脚本位置解析到工程根 `项目相关报告/测试/前端/Web/执行记录/sync-store-时间-PID/`；`JOBSIM_SYNC_REPORT` 可指定新目录，已存在即拒绝覆盖。失败保留部分结果及非零退出码，仅关闭本脚本创建的浏览器。
+默认报告按脚本位置解析到工程根 `.项目相关报告/测试/前端/Web/执行记录/sync-store-时间-PID/`；`JOBSIM_SYNC_REPORT` 可指定新目录，已存在即拒绝覆盖。失败保留部分结果及非零退出码，仅关闭本脚本创建的浏览器。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

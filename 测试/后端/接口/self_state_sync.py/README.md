@@ -34,7 +34,7 @@
 python3 测试/后端/接口/self_state_sync.py/self_state_sync.py \
   --environment-file /明确选择的新私密PhaseB/environment.json \
   --group a \
-  --report 项目相关报告/测试/后端/新的S2运行目录/A-真实结果.json
+  --report .项目相关报告/测试/后端/新的S2运行目录/A-真实结果.json
 ```
 
 后续将group依次换为b～h，保留同一私密夹具。中断不能盲目删除nonce／换账号重跑；先读取当前原事实和保留首FAIL，再决定从明确可重试的步骤续验。脚本只维护自有NATS测试重连；受管调用方负责结束后按精确PID／cmd／datadir停App→broker→journalPG→主PG，保留数据和私密日志。
@@ -43,7 +43,7 @@ python3 测试/后端/接口/self_state_sync.py/self_state_sync.py \
 
 8组覆盖真实认证／ownerRPC、S1／S2物理store围栏、read洞与精确当前计数、view／manualUnread／字号偏好、原body只读结果查询、trigger Outbox→PubAck→网络origin、S2原字节分页及原boundary增量、成员ABA与历史global、实际丢成功响应及NATS停机补偿／重连去重。网络origin证明先SQL观察，之后才调用HTTP补偿，避免将补偿冒称总线已交付。
 
-[中央实际报告](../../../../项目相关报告/测试/后端/2026-11-16-S2双PG与真实同步/README.md)记录8组125项JSON HTTP检查／334语义／17页；另3条真实丢响应写、1条预期CAS冲突、10条健康检查单列。原B测试错误路径404与修补后输入SHA分别保留，未覆盖首FAIL或旧报告。候选及源码zip均有SHA。
+[中央实际报告](../../../../.项目相关报告/测试/后端/2026-11-16-S2双PG与真实同步/README.md)记录8组125项JSON HTTP检查／334语义／17页；另3条真实丢响应写、1条预期CAS冲突、10条健康检查单列。原B测试错误路径404与修补后输入SHA分别保留，未覆盖首FAIL或旧报告。候选及源码zip均有SHA。
 
 未覆盖真实S2备份恢复、客户端S2原子安装／存储资格、qualified ACK、draft／holder、正式导出／注销／普通迁移、完整偏好矩阵、跨主机或强保护；不将metadata成功当作各端UI已应用，不改主验收状态。
 

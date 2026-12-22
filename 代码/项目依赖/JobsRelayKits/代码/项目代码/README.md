@@ -20,7 +20,7 @@
 
 > 当前总行数：18（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-**0.1.0 已交付独立的 [jobs-relay](./relay/README.md) 和 [jobs-mesh](./mesh/README.md)。** 下表为目标分工。调度器支持[租户临时授权与全池额度](../../测试/双节点验收/README.md#tenant)、[双节点故障与重启回收](../../测试/双节点验收/README.md)。节点提供[有界队列与过载隔离测试](../../测试/双节点验收/README.md#isolation)。设备端支持[文件通道自动同步](./mesh/README.md#sync)与[签名授权快照](./mesh/README.md#offline)，可脱离控制数据库在本地独立校验和传输。多机控制服务与系统虚拟接口仍待交付，详见[实测边界](../../项目相关报告/多节点回归/README.md)。对外按网络协议和版本化接口交付。服务端采用 [**Rust**](https://www.rust-lang.org/) 和 [**C++**](https://isocpp.org/)。不要求宿主工程引入服务端源码。
+**0.1.0 已交付独立的 [jobs-relay](./relay/README.md) 和 [jobs-mesh](./mesh/README.md)。** 下表为目标分工。调度器支持[租户临时授权与全池额度](../../测试/双节点验收/README.md#tenant)、[双节点故障与重启回收](../../测试/双节点验收/README.md)。节点提供[有界队列与过载隔离测试](../../测试/双节点验收/README.md#isolation)。设备端支持[文件通道自动同步](./mesh/README.md#sync)与[签名授权快照](./mesh/README.md#offline)，可脱离控制数据库在本地独立校验和传输。多机控制服务与系统虚拟接口仍待交付，详见[实测边界](../../.项目相关报告/多节点回归/README.md)。对外按网络协议和版本化接口交付。服务端采用 [**Rust**](https://www.rust-lang.org/) 和 [**C++**](https://isocpp.org/)。不要求宿主工程引入服务端源码。
 
 ## 一、<span id="units">独立单元与依赖方向</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

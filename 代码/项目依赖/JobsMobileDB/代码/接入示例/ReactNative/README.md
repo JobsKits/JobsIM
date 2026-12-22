@@ -8,6 +8,7 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、运行与消息核对](#%E8%BF%90%E8%A1%8C%E4%B8%8E%E6%B6%88%E6%81%AF%E6%A0%B8%E5%AF%B9)
 
 </details>
 <!-- jobs-toc:end -->
@@ -16,7 +17,11 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：10（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：11（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+本示例通过 Expo 演示如何写入、重开并核对消息。
+
+## 一、<span id="运行与消息核对">运行与消息核对</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 本例用 [**Expo**](https://expo.dev/) 构建 [**iOS**](https://developer.apple.com/ios/) 和 [**Android**](https://developer.android.com/) 开发客户端。应用入口是 [App.tsx](./App.tsx)。在当前目录执行以下命令，安装时会[建立本机链接](./link.mjs)，让自动链接工具从[本地模块](../../项目代码/Packages/Expo/README.md)加载 `JobsMobileDBDemo`。
 

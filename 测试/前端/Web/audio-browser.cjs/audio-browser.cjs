@@ -3,7 +3,7 @@
 const fs = require("node:fs"), path = require("node:path"), os = require("node:os"), crypto = require("node:crypto"), assert = require("node:assert/strict"), { pathToFileURL } = require("node:url");
 const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright");
 const { installChatFixture } = require("../会话接口夹具.cjs");
-const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/项目代码/Web"), out = process.env.JOBSIM_AUDIO_BROWSER_REPORT || path.join(root, "项目相关报告/测试/前端/Web/20261117-Web基础音频", "浏览器-" + Date.now());
+const root = path.resolve(__dirname, "../../../.."), web = path.join(root, "代码/项目代码/项目代码/Web"), out = process.env.JOBSIM_AUDIO_BROWSER_REPORT || path.join(root, ".项目相关报告/测试/前端/Web/20261117-Web基础音频", "浏览器-" + Date.now());
 const free = () => { const s = fs.statfsSync(root); return Number(s.bavail) * Number(s.bsize); };
 if (free() < 4 * 1024 ** 3) throw Error("4GiB disk gate");
 if (fs.existsSync(out)) throw Error("Choose a new report directory"); fs.mkdirSync(out, { recursive: true });

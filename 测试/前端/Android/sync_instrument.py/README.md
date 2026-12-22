@@ -27,7 +27,7 @@
 
 ```sh
 python3 测试/前端/Android/sync_instrument.py/sync_instrument.py \
-  --build-report 项目相关报告/测试/前端/Android/20261116-权威同步/Build-本轮目录 \
+  --build-report .项目相关报告/测试/前端/Android/20261116-权威同步/Build-本轮目录 \
   --execute
 ```
 

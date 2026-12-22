@@ -4,7 +4,7 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(__dirname, '../../../..'), web = path.join(root, '代码/项目代码/项目代码/Web');
-const out = process.env.JOBSIM_ADMIN_EVIDENCE_OUTPUT || path.join(root, '项目相关报告/测试/前端/Web/20261118-管理员举报证据/Resume', 'browser-' + Date.now());
+const out = process.env.JOBSIM_ADMIN_EVIDENCE_OUTPUT || path.join(root, '.项目相关报告/测试/前端/Web/20261118-管理员举报证据/Resume', 'browser-' + Date.now());
 if (fs.existsSync(out) && fs.readdirSync(out).length) throw Error('Choose a new evidence directory');
 fs.mkdirSync(out, { recursive: true });
 const ids = { actor: '44444444-4444-4444-8444-444444444444', reporter: '55555555-5555-4555-8555-555555555555', target: '66666666-6666-4666-8666-666666666666', report: '11111111-1111-4111-8111-111111111111', other: '77777777-7777-4777-8777-777777777777', image: '22222222-2222-4222-8222-222222222222', image2: '22222222-2222-4222-8222-222222222223', video: '22222222-2222-4222-8222-222222222224', message: '33333333-3333-4333-8333-333333333333', redacted: '33333333-3333-4333-8333-333333333334', family: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };

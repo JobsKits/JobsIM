@@ -27,6 +27,8 @@
 
 **已提供独立部署和反部署脚本。** 先按目标主机选择入口。下列命令和模式说明对应当前实现，后文保留完整交付目标。未修改系统路由、防火墙或证书信任。当前本机验证范围见[实测与限制](#limits)。
 
+## 一、<span id="targets">各端交付矩阵 · R12</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 [MacOS](./MacOS/README.md) · [Windows](./Windows/README.md) · [Ubuntu](./Ubuntu/README.md) · [Debian](./Debian/README.md) · [Rocky Linux](./RockyLinux/README.md) · [Alibaba Cloud Linux](./AlibabaCloudLinux/README.md) · [RHEL](./RHEL/README.md) · [CentOS Stream](./CentOS/README.md)
 
 ```shell
@@ -39,8 +41,6 @@
 ```
 
 **实现参考**　[JobsIM 的部署入口](../../JobsIM/部署/README.md#systems)和[本机流程](../../JobsIM/部署/MacOS/README.md)，独立实现本组件的检查、安装、升级、诊断和恢复。部署成功要以实际转发或组网结果为依据。
-
-## 一、<span id="targets">各端交付矩阵 · R12</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 > 前六种沿用 JobsIM 平台范围。后两种来自工程部署规范。具体版本、架构和通过情况按实际机器补填。下表为目标矩阵，具体入口和已实现能力见各系统说明。
 

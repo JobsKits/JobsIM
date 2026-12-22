@@ -46,7 +46,7 @@
 | [**HarmonyOS**](https://developer.huawei.com/consumer/cn/) | 已有可用发送准入时可离线入队，未获准入时保留草稿。待发消息支持原单查询，重试先查原结果。 [提交与核对](../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/pages/Index.ets) |
 | CLI | 已登录的命令行会话可以使用缓存准入离线入队。缺少准入时先保留草稿，启动登录仍需联网。 `reconcile` 只查询，`retry` 在服务端明确查无后重投原请求。 [入队与重试](../../代码/项目代码/项目代码/CLI/cmd/jobsim/local.go#L67) |
 
-Chrome 的 TLS／WSS 专项已有硬断线后恢复、按原 ID 查单且界面最终只有一条的记录。五端真机弱网、强退、满盘等组合场景仍以专项验收台账为准。[实测记录](../../项目相关报告/资产盘点/README.md#foreground-live-sync) · [弱网专项](../IM功能验收表.md/IM功能验收表.md#weak-network-cases)
+Chrome 的 TLS／WSS 专项已有硬断线后恢复、按原 ID 查单且界面最终只有一条的记录。五端真机弱网、强退、满盘等组合场景仍以专项验收台账为准。[实测记录](../../.项目相关报告/资产盘点/README.md#foreground-live-sync) · [弱网专项](../IM功能验收表.md/IM功能验收表.md#weak-network-cases)
 
 ## 三、<span id="transport-stack">JobsIM 现在使用什么通信协议？</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
@@ -57,7 +57,7 @@ Chrome 的 TLS／WSS 专项已有硬断线后恢复、按原 ID 查单且界面�
 | 服务端内部事件传递 | [**NATS JetStream**](https://docs.nats.io/concepts/jetstream) 传递持久同步事件的引用。发布工作进程在数据库事务外等待确认，以连续确认的前缀推进发布位置。 |
 | 前台一对一通话 | HTTPS 提供身份、邀请、应答及挂断信令，[**WebRTC**](https://www.w3.org/TR/webrtc/) 传输实时音视频。iOS、Web 和 [CLI](../../代码/项目代码/项目代码/CLI/README.md#cli-calls) 可以语音或视频通话，Android 和 HarmonyOS 可视频通话。语音只需音频设备，视频另需摄像头。CLI 用本机浏览器检测，检测不通过就不拨号、不接听。按实例配置使用 STUN 探测或 TURN 中继。 |
 
-长连接让前台更快发现消息。提交和断线补拉走既有 HTTPS 路径，便于浏览器、移动端和命令行复用，也便于自托管环境沿用自己的域名与证书配置。[实时提示实现](../../代码/项目代码/后端/Go/sync_live.go) · [后端同步说明](../../代码/项目代码/后端/Go/README.md) · [各端实时覆盖](../../项目相关报告/资产盘点/README.md#foreground-live-sync)
+长连接让前台更快发现消息。提交和断线补拉走既有 HTTPS 路径，便于浏览器、移动端和命令行复用，也便于自托管环境沿用自己的域名与证书配置。[实时提示实现](../../代码/项目代码/后端/Go/sync_live.go) · [后端同步说明](../../代码/项目代码/后端/Go/README.md) · [各端实时覆盖](../../.项目相关报告/资产盘点/README.md#foreground-live-sync)
 
 ## 四、<span id="is-jobsim-sip">JobsIM 用的是 SIP 吗？</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

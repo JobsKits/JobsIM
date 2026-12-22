@@ -32,7 +32,7 @@
 | iOS | 参考 [Swift](../代码/接入示例/iOS/Swift/SmokeHost/) 及 [Objective-C](../代码/接入示例/iOS/ObjectiveC/SmokeHost/) 临时宿主 |
 | Android | 在 [Java](../代码/项目代码/Android/Java/) 和 [Kotlin](../代码/项目代码/Android/Kotlin/) 模块分别运行 Gradle 单元测试 |
 
-[**2026-12-21 示例复验**](../项目相关报告/资产盘点/README.md)　[各端宿主](../代码/接入示例/README.md)使用合成数据。Android API 36 模拟器中 Java 与 Kotlin 的单聊、聊天室均已发送消息并在关闭后重开核对。Web 通过离线 Chrome 的会话隔离和发送测试，Flutter 通过组件测试。RN 通过 TypeScript、会话测试和 iOS／Android 的 Expo 导出。在临时宿主用 React Native Web 验证发送、切换与返回，尚未上真机。切换聊天模式和官网三维交互已在 Chrome 复验。
+[**2026-12-21 示例复验**](../.项目相关报告/资产盘点/README.md)　[各端宿主](../代码/接入示例/README.md)使用合成数据。Android API 36 模拟器中 Java 与 Kotlin 的单聊、聊天室均已发送消息并在关闭后重开核对。Web 通过离线 Chrome 的会话隔离和发送测试，Flutter 通过组件测试。RN 通过 TypeScript、会话测试和 iOS／Android 的 Expo 导出。在临时宿主用 React Native Web 验证发送、切换与返回，尚未上真机。切换聊天模式和官网三维交互已在 Chrome 复验。
 
 独立项目使用自身工作流，JobsIM 仓内的同版副本由宿主回归。浏览器测试使用回环或模拟接口，不代表生产收发服务、原生界面或移动硬件的验收结果。
 

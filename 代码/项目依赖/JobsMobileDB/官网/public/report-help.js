@@ -37,7 +37,7 @@
     if (!pinned) timer = setTimeout(hide, 120);
   }
 
-  for (const button of document.querySelectorAll('#test-report button[data-help]')) {
+  for (const button of document.querySelectorAll(':is(#test-report, #engineering-score) button[data-help]')) {
     const tip = document.createElement('div');
     tip.id = 'report-tip-' + explanations.size;
     tip.className = 'report-tip';

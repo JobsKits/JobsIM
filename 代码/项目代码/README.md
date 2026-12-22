@@ -32,7 +32,7 @@
 - [MacOS](./项目代码/MacOS/README.md) 使用 Swift、SwiftUI 和 AppKit，提供独立的 Mac 聊天窗口。
 - [WindowsOS](./项目代码/WindowsOS/README.md) 使用 C# 和 Windows 专用 WPF，随包提供桌面运行时。
 
-各端共用服务协议。[接入示例](../接入示例/README.md)列出各端入口和运行方法。需求以[需求目录](../../需求/README.md)为唯一产品目标，代码状态见[实现状态](../../项目相关报告/实现进度/README.md)。
+各端共用服务协议。[接入示例](../接入示例/README.md)列出各端入口和运行方法。需求以[需求目录](../../需求/README.md)为唯一产品目标，代码状态见[实现状态](../../.项目相关报告/实现进度/README.md)。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、AI 检索 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

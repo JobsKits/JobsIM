@@ -5,7 +5,7 @@ const {randomUUID}=require('node:crypto');
 const {chromium}=require(process.env.JOBSIM_PLAYWRIGHT_MODULE||'playwright');
 const {installChatFixture}=require('../会话接口夹具.cjs');
 const root=path.resolve(__dirname,'../../../..'),web=path.join(root,'代码/项目代码/项目代码/Web');
-const out=process.env.JOBSIM_H5_OUTPUT||path.join(root,'项目相关报告/测试/前端/Web/20261118-H5适配',String(Date.now()));
+const out=process.env.JOBSIM_H5_OUTPUT||path.join(root,'.项目相关报告/测试/前端/Web/20261118-H5适配',String(Date.now()));
 fs.mkdirSync(out,{recursive:true});
 const results=[],errors=[];
 async function check(name,fn){try{await fn();results.push({name,status:'passed'});}catch(e){results.push({name,status:'failed',error:e.message});}}

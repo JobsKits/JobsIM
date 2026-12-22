@@ -20,7 +20,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：53（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：62（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## 一、<span id="deployment">构建与访问</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -30,7 +30,7 @@
 
 [静态官网](https://jobskits.github.io/JobsIM/)使用项目路径 `/JobsIM/`。[发布工作流](../.github/workflows/jobsim-pages.yml)在推送 `main` 后自动运行。主站产品线与组件介绍直达 [JobsIMKits 官网](https://jobskits.github.io/JobsIM/JobsIMKits/)和 [JobsMobileDB 官网](https://jobskits.github.io/JobsIM/JobsMobileDB/)，两个子站可独立访问或返回主站。可在 [JobsIM website 运行记录](https://github.com/JobsKits/JobsIM/actions/workflows/jobsim-pages.yml)按提交核对构建和部署两个任务，也可在主分支手动重跑。仓库 Pages 发布源设为 GitHub Actions。其他分支不发布。
 
-[官网构建脚本](./build.mjs)的 `--pages` 模式把图表源、地球和静态依赖打进 `Build/Pages/`。同时收录 [JobsIMKits 的静态页面](../代码/项目依赖/JobsIMKits/README.md#site)和 [JobsMobileDB 的构建产物](../代码/项目依赖/JobsMobileDB/官网/README.md#start)。当前共 29 个文件。若数据库官网公布新测评，仅附带索引指定且通过校验的批次。上传前检查路径、三站互链、产品线与技术徽标，缺件、额外文件或文件链接会中止构建。发布包不含管理端、登录端、部署收据和证书。部署二维码与访客咨询只在自托管站点提供。
+[官网构建脚本](./build.mjs)的 `--pages` 模式把图表源、地球和静态依赖打进项目根目录的 `Build/Pages/`。同时收录 [JobsIMKits 的静态页面](../代码/项目依赖/JobsIMKits/README.md#site)和 [JobsMobileDB 的构建产物](../代码/项目依赖/JobsMobileDB/官网/README.md#start)。当前共 31 个文件。若数据库官网公布新测评，仅附带索引指定且通过校验的批次。上传前检查路径、三站互链、产品线与技术徽标，缺件、额外文件或文件链接会中止构建。发布包不含管理端、登录端、部署收据和证书。部署二维码与访客咨询只在自托管站点提供。
 
 本地复核时先准备 [Web 依赖](../代码/项目代码/项目代码/Web/README.md)。在本目录分别运行 `npm ci --ignore-scripts` 和 `npm --prefix ../代码/项目依赖/JobsMobileDB/官网 ci --ignore-scripts`，再执行 `npm run build:pages`。[子路径回归](../测试/前端/项目官网/pages.mjs)拦截浏览器请求并用本地目录响应，验证结果与当前线上版本无关。
 
@@ -38,7 +38,7 @@
 
 [Web 构建](../代码/项目代码/项目代码/Web/vite.config.ts)和 [Pages 构建](./build.mjs)共用[组件文件清单](./component-sites.mjs)。Web 从源码构建数据库图示和示例，三站链接指向当前网关。Pages 保留 `/JobsIM/` 下的公开链接。[测试说明](../测试/前端/项目官网/README.md#self-hosted-sites)覆盖两种路径。
 
-[两站测试报告](../项目相关报告/测试/回归/20261220-普通消息与提交/README.md#sites)只列当期数据。普通消息显示中位耗时与时限内外笔数。数据库真机专项按 1、2、4、8 路展示 1 MB 消息，分开统计按时、晚到和超时。两站各带一份 report-help.js，构建时核对内容一致。小蓝圈白问号在桌面悬停时显示说明，触屏轻点展开或收起，支持键盘聚焦。
+[两站测试报告](../.项目相关报告/测试/回归/20261220-普通消息与提交/README.md#sites)只列当期数据。普通消息显示中位耗时与时限内外笔数。数据库真机专项按 1、2、4、8 路展示 1 MB 消息，分开统计按时、晚到和超时。两站各带一份 report-help.js，构建时核对内容一致。小蓝圈白问号在桌面悬停时显示说明，触屏轻点展开或收起，支持键盘聚焦。
 
 首页使用 [**Three.js**](https://threejs.org/) 绘制地球、通信连线和纸飞机。鼠标移入地球区域，纸飞机沿发光轨迹绕行一圈，约 2.2 秒后停回原位。停留时不重复，移出再进入可重播。暂停轮播或启用减少动态效果时，悬停不触发飞行。拖动地球可旋转视角，点击可放飞纸飞机。键盘聚焦地球后，可用方向键旋转、按 Home 复位、按回车或空格放飞。动画仅在当前页面播放。启用减少动态效果时，点击改为调整视角。首屏不显示左下角轮播控件和地球下方的操作提示。页头、站点图标及咨询面板使用统一的[蓝色气泡纸飞机](../代码/项目代码/项目代码/Web/Public/Logo.svg)。
 
@@ -46,9 +46,21 @@
 
 WebGL 2 不可用或上下文丢失时，首屏显示[静态地球](./Globe.svg)，文案仍可切换。上下文恢复后重新显示交互场景。
 
-页头提供章节导航，窄屏收起到菜单。主题和语言靠右排列，部署入口位于 Banner。首次访问默认深色，另有浅色、跟随系统和液态玻璃。液态玻璃跟随系统明暗。语言支持十种语言和跟随浏览器偏好。选择保存在本机浏览器，切换时保留当前页面及已选择的操作系统和架构图。页面内容超过当前浏览器视口时，锚点固定在右上角页头下方。白色描边的圆形按钮内只显示方向箭头，读屏名称跟随语言设置。页首只显示下箭头，页中显示两个方向，页尾只显示上箭头。视口变化或内容收起后会重新判定。
+页头按正文顺序列出十二个分组，窄屏收起到菜单。点击「项目特色」进入总览，旁边的箭头展开四个子标题。章节与顶栏使用同一翻译，构建时核对名称、顺序和锚点。主题和语言靠右排列，部署入口位于 Banner。首次访问默认深色，另有浅色、跟随系统和液态玻璃。液态玻璃跟随系统明暗。语言支持十种语言和跟随浏览器偏好。选择保存在本机浏览器，切换时保留当前页面及已选择的操作系统和架构图。页面内容超过当前浏览器视口时，锚点固定在右上角页头下方。白色描边的圆形按钮内只显示方向箭头，读屏名称跟随语言设置。页首只显示下箭头，页中显示两个方向，页尾只显示上箭头。视口变化或内容收起后会重新判定。
 
 首屏 Banner 在本实例的官网、后端管理和用户端三个 HTTPS 入口及其二维码均可用后，才一起显示三张码与标签。轮播时入口固定在 Banner 右下角，窄屏排列在横排文案下方并靠右。切到其他应用或标签页后保留已经校验的二维码，返回时后台复检。鼠标悬停或键盘聚焦时，当前二维码放大 8% 并显示大图，标签和相邻二维码保持原位。移开鼠标或移走焦点后恢复，按 Esc 可关闭预览。缩略图和预览使用同一张由网关按当前 HTTPS 地址生成的品牌二维码，不含认证参数。地址过期、页面不可用或任一码加载失败时隐藏整组和预览，健康恢复后重新确认。[官网扫码入口要求](../需求/IM需求明细表.md/IM需求明细表.md#website-deployment-qr)
+
+<span id="engineering-score">**工程自评**</span>　从顶栏或「日常沟通」进入[评分明细](./index.html#engineering-score)。2026-12-22 复核 11 月至 12 月的回归记录，五项各含四个检查点，每点有对应通过记录得 5 分，待验得 0 分。合计 **20 + 15 + 15 + 15 + 10 = 75/100**。抽查只覆盖表内场景，完整需求进度仍以[功能验收表](../需求/IM功能验收表.md/IM功能验收表.md)为准。
+
+| 分项 | 得分 | 计分依据 | 尚未计分 |
+| --- | ---: | --- | --- |
+| 消息与附件 | 20/20 | [双账号文本、原 ID 重试及浏览器附件](../.项目相关报告/测试/回归/20261118-全项目回归/README.md#evidence)、[Mac 跨页加载](../测试/前端/MacOS/README.md) | 本组四项均有记录 |
+| 身份与会话 | 15/20 | [iOS 改密](../.项目相关报告/测试/回归/20261118-全项目回归/README.md#evidence)、[Mac 草稿隔离](../测试/前端/MacOS/README.md)、[Windows 换址清理](../.项目相关报告/资产盘点/README.md#desktop-debug-deployment) | CLI 各系统凭据存储 |
+| 服务与恢复 | 15/20 | [隔离数据库回归、JetStream 重启读回、备份解密](../.项目相关报告/测试/回归/20261118-全项目回归/README.md#evidence) | 真实断电后恢复 |
+| 移动端 | 15/20 | [iPhone 签名安装与启动](../.项目相关报告/测试/回归/20261118-工程交付修正/README.md)、[Android 仪器测试和鸿蒙双包编译](../.项目相关报告/测试/回归/20261118-全项目回归/README.md#evidence) | 鸿蒙真机收发 |
+| 桌面与互通 | 10/20 | [Mac 登录窗口](../测试/前端/MacOS/README.md#manual)、[Windows x64 交叉构建](../.项目相关报告/测试/回归/20261220-普通消息与提交/README.md#hosts) | Windows 实机窗口交互、同一版本七端互通 |
+
+明细由[静态正文](./index.html#engineering-score)和[十语翻译](./translations.js)共同维护。调整时同步总分、算式、分项、刻度、入口及[浏览器回归](../测试/前端/项目官网/README.md#coverage)。公开页面链接[测试方法](../测试/README.md)，详细回归记录仅供本地复核。
 
 <span id="products">**产品线**</span>。选择页头「产品线」或「多端接续 → 查看产品线」进入 `/website/#products`。移动端包括 iOS、Android 和 HarmonyOS，桌面端提供 MacOS 和 WindowsOS 两个原生试用版，另有浏览器 Web 和命令行 CLI。平台名称分别链接到对应工程的使用说明。下方可继续查看[管理工作台](../代码/项目代码/项目代码/Web/README.md#admin-workbench)、自托管部署、JobsIMKits 和 JobsMobileDB。注册用户查询只在认证后的后台开放。产品线和版本规划分列，查阅无需登录，静态中文可在未启用脚本时阅读。
 
@@ -85,13 +97,13 @@ npm run build
 
 [构建脚本](./build.mjs)将[地球交互](./Src/earth.js)与[地球模型](./Src/globe.js)打包到 `earth.js`。正式站由 [Web 的 Vite 构建](../代码/项目代码/项目代码/Web/vite.config.ts)收录场景包、[官网脚本](./website.js)、[翻译](./translations.js)、样式和静态资源。新增资源时同步核对[网关公开清单](../代码/项目代码/后端/Go/web.go)。改动场景源码后先重新打包，再构建 Web。
 
-离线预览请打开 `Dist/index.html`，移动时保留整个 `Dist/`。该目录包含图标、三维场景、图表数据及依赖许可。修改官网或图表源后需重新生成。离线预览隐藏部署入口码，咨询面板显示服务暂不可用。[浏览器回归](../测试/前端/项目官网/README.md) · [资产与验证范围](../项目相关报告/资产盘点/README.md#website-2)
+离线预览直接打开[唯一首页](./index.html)，移动时保留同目录的脚本、样式、图标及依赖许可。修改官网或图表源后，在本目录执行 `npm run build`，原地更新 `offline.js`、`earth.js`、`mermaid.min.js`、`Logo.svg` 和 `NOTICES.txt`。构建不另建首页或 `Dist/`。离线预览隐藏部署入口码，咨询面板显示服务暂不可用。[浏览器回归](../测试/前端/项目官网/README.md) · [资产与验证范围](../.项目相关报告/资产盘点/README.md#website-2)
 
 测试与正式环境均使用 HTTPS。默认浏览器打开前检查实际网址及本机信任。首次调试请从可信终端核对并导入本实例公开 CA，再用终端菜单重新打开。[部署说明](../部署/README.md#local-browser-trust)
 
 ## 二、<span id="databases">数据库与版本</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-桌面技术栈用[双色徽标](../项目相关报告/测试/前端/项目官网/桌面技术徽标.png)展示，左侧为平台名与图标，右侧为技术栈和架构。文字可选取，图形直接写入页面。
+桌面技术栈用[双色徽标](../.项目相关报告/测试/前端/项目官网/桌面技术徽标.png)展示，左侧为平台名与图标，右侧为技术栈和架构。文字可选取，图形直接写入页面。
 
 首页「自己部署」下点击「查看各端数据库与版本」，也可直接访问 `/website/#databases`。Web、移动端和命令行在本地数据库保存消息、待发队列和同步进度。JobsIMKits 由宿主选择本地存储。官网静态展示这些信息，无需登录或连接用户数据库。
 
@@ -106,7 +118,7 @@ npm run build
 | iOS | 系统 [**SQLite**](https://www.sqlite.org/) 3，具体版本随系统变化 | [GRDB.swift 7.11.1](../代码/项目代码/项目代码/iOS/Podfile.lock) 负责访问和[迁移](../代码/项目代码/项目代码/iOS/JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift) |
 | Android | 内嵌 [SQLite 3.50.1](https://www.sqlite.org/releaselog/3_50_1.html) | [Room 2.8.5、AndroidX sqlite-bundled 2.7.1](../代码/项目代码/项目代码/Android/app/build.gradle.kts)，[库结构版本 9](../代码/项目代码/项目代码/Android/app/src/main/java/com/jobs/im/Store.kt) |
 | HarmonyOS | 系统 [**RDB**](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides-V3/database-relational-overview-0000001333640877-V3/) 使用 SQLite，具体版本随系统变化 | [本地库入口](../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/Store.ets)，[最低兼容 API 12、目标 API 24](../代码/项目代码/项目代码/HarmonyOS/build-profile.json5) |
-| JobsMobileDB 0.1.0-dev · 隔离验证 | 随包 [**SQLite**](https://www.sqlite.org/) 3.53.0 | [各端独立样例](../代码/项目依赖/JobsMobileDB/项目相关报告/独立示例/README.md)，不作为默认会话库 |
+| JobsMobileDB 0.1.0-dev · 隔离验证 | 随包 [**SQLite**](https://www.sqlite.org/) 3.53.0 | [各端独立样例](../代码/项目依赖/JobsMobileDB/.项目相关报告/独立示例/README.md)，不作为默认会话库 |
 | 命令行 | 内嵌 SQLite 3.54.1 | [modernc.org/sqlite v1.62.0](../代码/项目代码/项目代码/CLI/go.mod)，[库结构版本 4](../代码/项目代码/项目代码/CLI/cmd/jobsim/store.go) |
 | 服务端 | 新部署使用 [**PostgreSQL**](https://www.postgresql.org/) 19.x，已有 18.x 实例可沿用原版本 | [业务库和恢复日志库分别存放，主版本一致](../部署/公共组件/依赖版本/postgres.sh) |
 

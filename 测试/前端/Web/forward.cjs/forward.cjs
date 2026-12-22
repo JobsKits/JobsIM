@@ -668,7 +668,7 @@ async function captureVerified(request) {
         .getByText(softSource.text, { exact: true })
         .waitFor({ timeout: 12000 });
     }
-    const out = path.join(__dirname, "../../../../项目相关报告/测试/前端/Web/执行记录", reportRun);
+    const out = path.join(__dirname, "../../../../.项目相关报告/测试/前端/Web/执行记录", reportRun);
     fs.mkdirSync(out, { recursive: true });
     await page.screenshot({
       path: path.join(out, "Web-Forward-Source-Unavailable.png"),

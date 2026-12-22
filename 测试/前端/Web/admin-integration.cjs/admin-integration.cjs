@@ -327,7 +327,7 @@ async function nativeAPI(route, method = "GET", body, token) {
     );
     await page.unroute("**/api/admin/reports/" + testReport.id);
     assert.deepEqual(errors, []);
-    const report = path.join(__dirname, "../../../../项目相关报告/测试/前端/Web/执行记录", reportRun);
+    const report = path.join(__dirname, "../../../../.项目相关报告/测试/前端/Web/执行记录", reportRun);
     fs.mkdirSync(report, { recursive: true });
     await page.screenshot({ path: path.join(report, "Web-Admin-HTTPS.png") });
     fs.writeFileSync(

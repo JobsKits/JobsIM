@@ -85,7 +85,7 @@ async function main() {
   });
   const after = hashes();
   assert.deepEqual(after, before);
-  const out = path.join(root, "项目相关报告/测试/前端/Web/20261117-注销本机清理/规则-" + Date.now());
+  const out = path.join(root, ".项目相关报告/测试/前端/Web/20261117-注销本机清理/规则-" + Date.now());
   fs.mkdirSync(out, { recursive: true });
   const result = { passed: checks.length, checks, sourceBefore: before, sourceAfter: after, indexedDB: false, browser: false, typeCheck: false, scope: "actual production key/ownership rules only; no claim of transaction, erasure or UI execution" };
   fs.writeFileSync(path.join(out, "结果.json"), JSON.stringify(result, null, 2) + "\n");

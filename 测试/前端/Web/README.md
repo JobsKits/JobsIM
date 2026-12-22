@@ -54,7 +54,7 @@ JOBSIM_WEB_URL=http://127.0.0.1:5178 node browser.cjs/browser.cjs
 JOBSIM_CA_FILE=/private/ca.pem JOBSIM_TEST_CERT=/private/server.pem node integration.cjs/integration.cjs
 ```
 
-测试从自身位置定位工程，默认按时间／进程号写入[中央执行记录](../../../项目相关报告/测试/前端/Web/执行记录/)，不把启动工作目录当路径基准。可用 `JOBSIM_PLAYWRIGHT_MODULE` 指定用户级 Playwright 模块位置，`BROWSER_EXECUTABLE` 指定 Chrome；真实接口入口按各自 README 提供独立服务／证书或私密 seed。不会安装依赖或修改系统工具。
+测试从自身位置定位工程，默认按时间／进程号写入[中央执行记录](../../../.项目相关报告/测试/前端/Web/执行记录/)，不把启动工作目录当路径基准。可用 `JOBSIM_PLAYWRIGHT_MODULE` 指定用户级 Playwright 模块位置，`BROWSER_EXECUTABLE` 指定 Chrome；真实接口入口按各自 README 提供独立服务／证书或私密 seed。不会安装依赖或修改系统工具。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、信任与报告 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -62,14 +62,14 @@ JOBSIM_CA_FILE=/private/ca.pem JOBSIM_TEST_CERT=/private/server.pem node integra
 
 报告含截图及结构化结论，不保存密码、Token 或私钥。`browser-result.json` 只说明对应浏览器断言；`integration-result.json` 只说明真实接口链路。完整产品仍按[需求验收表](../../../需求/IM功能验收表.md/IM功能验收表.md)逐项验收。
 
-既有真实回归覆盖收藏／搜索50＋1分页及原消息撤回重鉴权、结构化成员选择原body丢响应重试、未读提及编辑去重／block后重新投影、公告原请求刷新核对／个人互动不失效／内容编辑失效和清除。历史截图见[查找](../../../项目相关报告/测试/前端/Web/Web-Lookup-HTTPS.png)和[公告](../../../项目相关报告/测试/前端/Web/Web-Announcement-HTTPS.png)，对应[当时结果](../../../项目相关报告/测试/前端/Web/integration-result.json)不追认新构建；通知测试只证明浏览器协议，不宣称 OS 实际送达。
+既有真实回归覆盖收藏／搜索50＋1分页及原消息撤回重鉴权、结构化成员选择原body丢响应重试、未读提及编辑去重／block后重新投影、公告原请求刷新核对／个人互动不失效／内容编辑失效和清除。历史截图见[查找](../../../.项目相关报告/测试/前端/Web/Web-Lookup-HTTPS.png)和[公告](../../../.项目相关报告/测试/前端/Web/Web-Announcement-HTTPS.png)，对应[当时结果](../../../.项目相关报告/测试/前端/Web/integration-result.json)不追认新构建；通知测试只证明浏览器协议，不宣称 OS 实际送达。
 
 [普通转发真实联调](./forward.cjs/README.md)已验证两类未知结果的原ID／proof、源资格撤回后的无正文缓存和本人撤回入口；纯规则浏览器还核对错误附件原点／路径不回退源媒体ID。最终服务修订的复跑另留结果，不外推完整I。
 
 各组数只描述对应源码、包和环境的定向断言；Node、模拟 API、真实 HTTPS、原生模拟器和真机分别记录，不相加为需求完成数。
 
-当前源码的本地重跑、执行命令、源码摘要与未覆盖项集中在[Web／CLI回归报告](../../../项目相关报告/测试/回归/20261116-全项目回归/Web-CLI.md)。各入口的报告环境变量以其就近说明为准，例如同步投影使用 `JOBSIM_SYNC_VIEW_REPORT`，不能用统一变量替代全部专项配置。真实HTTPS入口仍须显式隔离服务，不因本地组通过自动执行。
+当前源码的本地重跑、执行命令、源码摘要与未覆盖项集中在[Web／CLI回归报告](../../../.项目相关报告/测试/回归/20261116-全项目回归/Web-CLI.md)。各入口的报告环境变量以其就近说明为准，例如同步投影使用 `JOBSIM_SYNC_VIEW_REPORT`，不能用统一变量替代全部专项配置。真实HTTPS入口仍须显式隔离服务，不因本地组通过自动执行。
 
-[独立草稿恢复专项](./draft-recovery.cjs/README.md)新增10组真实Chrome／React／IndexedDB／Web Locks注入检查，并完成TypeScript及私有生产构建；覆盖退群或未列出会话及只有retired原操作的候选、仅精确GET显示、复制／清空所见版本、原单404零重投、其它输入保持、能力撤回和旧family迟到／排队取消。全部`/api`路由阻断、Vite无API代理、剪贴板为注入接收端；无E2／真实后端／OS剪贴板证明。新候选及独立原输入见[本轮报告](../../../项目相关报告/测试/前端/Web/20261116-独立草稿恢复/README.md)，旧D5的11真／26本地不追认该增量。
+[独立草稿恢复专项](./draft-recovery.cjs/README.md)新增10组真实Chrome／React／IndexedDB／Web Locks注入检查，并完成TypeScript及私有生产构建；覆盖退群或未列出会话及只有retired原操作的候选、仅精确GET显示、复制／清空所见版本、原单404零重投、其它输入保持、能力撤回和旧family迟到／排队取消。全部`/api`路由阻断、Vite无API代理、剪贴板为注入接收端；无E2／真实后端／OS剪贴板证明。新候选及独立原输入见[本轮报告](../../../.项目相关报告/测试/前端/Web/20261116-独立草稿恢复/README.md)，旧D5的11真／26本地不追认该增量。
 
 <a id="🔚" href="#前言">回到首页</a>

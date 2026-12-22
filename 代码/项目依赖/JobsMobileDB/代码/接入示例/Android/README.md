@@ -29,12 +29,12 @@
 adb shell am start -n com.jobs.mobiledb.example/.MainActivity
 ```
 
-点击「离线发送一条」，首次操作会同时生成 1,000 条历史消息。强停后再打开，点击「重开数据库」，待发送仍应为 1 条。点击「重复确认两次」，消息总数应保持 1,001，待发送变为 0，已发送变为 1。[模拟器实屏](./项目相关报告/confirmed.png)
+点击「离线发送一条」，首次操作会同时生成 1,000 条历史消息。强停后再打开，点击「重开数据库」，待发送仍应为 1 条。点击「重复确认两次」，消息总数应保持 1,001，待发送变为 0，已发送变为 1。[模拟器实屏](./.项目相关报告/confirmed.png)
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、接入与检查 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
 - **引入本地库**　[工程配置](./settings.gradle)通过相对路径定位[本地模块](../../项目代码/Packages/Android/README.md)，[应用配置](./app/build.gradle)声明 `implementation project(':jobsmobiledb')`。复制到其他项目时按模块说明引入整个目录。
 - **调用入口**　[单页源码](./app/src/main/java/com/jobs/mobiledb/example/MainActivity.java)用 [**Java**](https://dev.java/) 在串行工作线程调用 `Demo.execute(directory, "A", action, 0)`，核对结果后刷新界面。点击「重置示例」并确认可清空样例。
-- **复核**　执行 `./gradlew :jobsmobiledb:assembleRelease :jobsmobiledb:lintDebug :app:assembleDebug :app:lintDebug`，检查[资产盘点](./项目相关报告/资产盘点.md)中的构建与交互结果。
+- **复核**　执行 `./gradlew :jobsmobiledb:assembleRelease :jobsmobiledb:lintDebug :app:assembleDebug :app:lintDebug`，检查[资产盘点](./.项目相关报告/资产盘点.md)中的构建与交互结果。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

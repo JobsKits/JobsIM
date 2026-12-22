@@ -33,6 +33,6 @@
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、验证边界 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-`testDemoReportSystemPickerPrivateCopyPreviewRemovalAndSubmit` 覆盖原生相册选择两份已知图片、格子尺寸和加号位置、左右分页、拖动删除与单份材料提交确认。旧版 Build 31 的源码、报告和截图保留原列表与 QuickLook 的验证范围，见[中央报告](../../../../../../../项目相关报告/测试/前端/iOS/20261118-UI整改/README.md)。
+`testDemoReportSystemPickerPrivateCopyPreviewRemovalAndSubmit` 覆盖原生相册选择两份已知图片、格子尺寸和加号位置、左右分页、拖动删除与单份材料提交确认。旧版 Build 31 的源码、报告和截图保留原列表与 QuickLook 的验证范围，见[中央报告](../../../../../../../.项目相关报告/测试/前端/iOS/20261118-UI整改/README.md)。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

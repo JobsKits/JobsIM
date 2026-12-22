@@ -8,24 +8,25 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#jobs-toc-heading-1)
-- [一、先看一级分类：中心化与去中心化](#im-categories)
-- [二、中心化 IM：消息交给同一个后台体系](#centralized-im)
-  - [2.1、悟空放在图中的位置](#wukong-classification)
-  - [2.2、OpenIM 的定位与可学习的同步机制](#openim-reference)
-  - [2.3、基础首次连接：先认准实例，再登录](#first-instance-connection)
-  - [2.4、弱网下的消息投递、重连与补缺](#weak-network-message-flow)
-- [三、去中心化 IM：再看消息由谁接力](#decentralized-im)
-  - [3.1、不同运营方的服务器互通：联邦](#federated-chat)
-  - [3.2、中继转送：选择由谁暂存密文](#relay-chat)
-  - [3.3、设备互联：终端承担更多责任](#peer-chat)
-- [四、附近蓝牙／Wi-Fi：没有互联网也能聊天的场景](#nearby-chat)
-  - [4.1、两台设备在附近，建立本地通信路径](#nearby-path)
-  - [4.2、对方不在附近或没在线，消息不会凭空送达](#offline-nearby)
-- [五、后端业务架构确实有很大差异](#responsibility-boundaries)
-- [六、同一个产品，可以有不同的通信实现](#product-assembly)
-- [七、标段 III 多 BaseURL：同一个中心的多个入口](#advanced-entry-pool)
-- [八、名词解释：先用一句话理解](#plain-glossary)
-- [九、当前适用边界与验证责任](#design-status)
+- [一、通信方案与阅读顺序](#%E9%80%9A%E4%BF%A1%E6%96%B9%E6%A1%88%E4%B8%8E%E9%98%85%E8%AF%BB%E9%A1%BA%E5%BA%8F)
+- [二、先看一级分类：中心化与去中心化](#im-categories)
+- [三、中心化 IM：消息交给同一个后台体系](#centralized-im)
+  - [3.1、悟空放在图中的位置](#wukong-classification)
+  - [3.2、OpenIM 的定位与可学习的同步机制](#openim-reference)
+  - [3.3、基础首次连接：先认准实例，再登录](#first-instance-connection)
+  - [3.4、弱网下的消息投递、重连与补缺](#weak-network-message-flow)
+- [四、去中心化 IM：再看消息由谁接力](#decentralized-im)
+  - [4.1、不同运营方的服务器互通：联邦](#federated-chat)
+  - [4.2、中继转送：选择由谁暂存密文](#relay-chat)
+  - [4.3、设备互联：终端承担更多责任](#peer-chat)
+- [五、附近蓝牙／Wi-Fi：没有互联网也能聊天的场景](#nearby-chat)
+  - [5.1、两台设备在附近，建立本地通信路径](#nearby-path)
+  - [5.2、对方不在附近或没在线，消息不会凭空送达](#offline-nearby)
+- [六、后端业务架构确实有很大差异](#responsibility-boundaries)
+- [七、同一个产品，可以有不同的通信实现](#product-assembly)
+- [八、标段 III 多 BaseURL：同一个中心的多个入口](#advanced-entry-pool)
+- [九、名词解释：先用一句话理解](#plain-glossary)
+- [十、当前适用边界与验证责任](#design-status)
 
 </details>
 <!-- jobs-toc:end -->
@@ -37,6 +38,8 @@
 > 当前总行数：297（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 先看图中的消息经过哪里，再看账号、历史和管理权限由谁负责。一级分类采用 **中心化 IM／去中心化 IM**；去中心化下面再介绍不同实现。本文是产品视角的阅读分类，不把整个行业强行划成互斥路线。
+
+## 一、<span id="通信方案与阅读顺序">通信方案与阅读顺序</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 需求核对日期：**2026年11月14日**。JobsIM 维护一份现行需求，按 **I 普通聊天与快速自托管 → II 外部能力与协作增强 → III 安全与专项定制** 分标段实施，默认先完成单机快速自托管。去中心化、蓝牙／附近 Wi-Fi 属于需独立立项的通信候选，尚未选定实现或列入标段 I。图中的竞品机制是公开资料归纳，不代表本产品已经实现或验收。
 
@@ -60,7 +63,7 @@
 | [产品需求](../IM需求明细表.md/IM需求明细表.md#communication-classification) | 阶段与功能范围 |
 | [后端责任边界](../IM后端架构表.md/IM后端架构表.md#communication-ownership) | 当前工程基线与未来标段 |
 
-## 一、<span id="im-categories">先看一级分类：中心化与去中心化</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 二、<span id="im-categories">先看一级分类：中心化与去中心化</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **中心化：通信体系依赖同一个运营方管理。去中心化：通信控制权分散给不同运营方或用户设备。**分类要看实际部署和会话路径；同一个产品可以支持两类。
 
@@ -101,7 +104,7 @@ flowchart TD
 | 两部手机通过蓝牙交换消息，这次收发不经过统一后台 | 设备互联路径；整个产品是否去中心化还要看身份和其他依赖 |
 | 两家独立运营的 IM 服务器通过互联网互通 | 联邦式去中心化，不需要蓝牙 |
 
-## 二、<span id="centralized-im">中心化 IM：消息交给同一个后台体系</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 三、<span id="centralized-im">中心化 IM：消息交给同一个后台体系</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 甲把消息交给运营方的服务器，服务器保存并投递给乙；乙离线时，服务器按保留规则等待乙重新连接。账号、云历史、多端同步和后台管理有统一的责任方。
 
@@ -130,13 +133,13 @@ flowchart LR
 
 JobsIM 默认先用单机快速自托管承载普通聊天；上图展示中心化的通用责任关系，其中的“服务器集群”表示可扩展形态，不是首次运行必须准备多台机器。本机持久化与备份要能验证恢复；同机多进程、同盘副本或客户端已有记录都不能充当异地耐久副本，单机模式不宣称具备跨故障域 RPO=0。后续强保护部署继续遵守既有 A／D／B／C／E／F 合同及其验收门禁，不能把换入口当作灾备切换已经合格。
 
-### 2.1、<span id="wukong-classification">悟空放在图中的位置</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 3.1、<span id="wukong-classification">悟空放在图中的位置</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 [**WKongAI**](https://github.com/WuKongIM/WKongAI) 是 [**WuKongIM**](https://github.com/WuKongIM/WuKongIM) 的分叉仓库。本次核查固定到代码提交 `00e8787c56f65374513e3ab0ca359c093cff2d54`：客户端向服务器取得路由并建立连接；集群节点采用领导者选举及副本配置。[客户端连接](https://github.com/WuKongIM/WKongAI/blob/00e8787c56f65374513e3ab0ca359c093cff2d54/demo/chatdemo/src/view/Chat.vue#L61-L91)、[领导者选举](https://github.com/WuKongIM/WKongAI/blob/00e8787c56f65374513e3ab0ca359c093cff2d54/pkg/raft/raft/node_become.go#L8-L53)、[副本配置](https://github.com/WuKongIM/WKongAI/blob/00e8787c56f65374513e3ab0ca359c093cff2d54/exampleconfig/cluster1.yaml#L31-L42)
 
 据此，本次归类为 **中心化 IM 下的分布式服务器集群**。它有去掉固定主节点依赖的设计；本次公开源码审阅没有找到足以证明跨独立运营方联邦或终端 P2P 的实现。该判断限于上述仓库和提交，不外推全部版本或商业产品，也不把集群能力称为虚假宣传。
 
-### 2.2、<span id="openim-reference">OpenIM 的定位与可学习的同步机制</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 3.2、<span id="openim-reference">OpenIM 的定位与可学习的同步机制</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 [**OpenIM**](https://openim.io/) 提供可嵌入业务应用的通信能力：OpenIMServer 承担 IM 传输与同步，客户端 SDK 处理连接、本地记录和状态同步，ChatServer 另行承载注册、登录和应用管理。自托管让部署者掌握自己的控制域；其普通私有部署仍由同一后台协调账号和消息，不能仅凭开源或多机就称为去中心化。[官方组件概览](https://docs.openim.io/docs/guides/getting-started/overview)
 
@@ -144,7 +147,7 @@ JobsIM 默认先用单机快速自托管承载普通聊天；上图展示中心�
 
 JobsIM 当前先交付完整普通聊天产品，不提前将自有 SDK 产品化作为起步门槛；以后再评估共享通信内核与平台包装。对照 OpenIM 时逐组件核对开源、商业交付与平台差异，群聊文字／媒体消息、RTC 信令、媒体服务和群音视频分别评估，不把 Demo 上出现的界面当作 IM Core 已提供全部业务。[组件能力与范围](https://docs.openim.io/docs/guides/getting-started/open-source-capabilities)、[SDK Core 的共享职责](https://github.com/openimsdk/openim-sdk-core#features)
 
-### 2.3、<span id="first-instance-connection">基础首次连接：先认准实例，再登录</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 3.3、<span id="first-instance-connection">基础首次连接：先认准实例，再登录</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 单机自托管后，正式客户端也要能填写／扫描一个固定服务入口；它属于标段 I，不依赖 Debug 环境切换或标段 III 地址组。部署者从可信部署终端取得 URL／公开连接描述，其中包含 `deploymentId`、协议与证书或 CA 指纹，不含密码、恢复码、私钥或令牌。用户先核对这些公开信息，再建立连接和登录；不能从尚未信任的服务器下载一份 CA 后就自动接受它。
 
@@ -181,7 +184,7 @@ sequenceDiagram
 
 更换实例必须重新核对并隔离本地数据、待发队列和会话，不把旧实例的令牌发往新地址。证书轮换和信任更新也走受控核对；基础单入口的普通重连只连接已确认实例，不静默扩大为多入口轮询。完整定义见[连接与 TLS 信任合同](../IM需求明细表.md/IM需求明细表.md#instance-connection-contract)，后续入口组见[第七节](#advanced-entry-pool)。
 
-### 2.4、<span id="weak-network-message-flow">弱网下的消息投递、重连与补缺</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 3.4、<span id="weak-network-message-flow">弱网下的消息投递、重连与补缺</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 一次 TCP 读取可能只有半条消息，也可能同时读到多条。旧 IM 移动端用长度包头界定每条消息，iOS 尝试把暂时读不全的字节留待下次拼接，Android 分别读满固定头和声明的正文。JobsIM 的 WSS 库按 WebSocket 消息边界接收完整通知。每条通知只提示有变化，接收端按上次耐久游标从 HTTPS 取得缺失的消息与删除事实。合格设备在补拉并保存成功后才能确认收讫。下图以服务端已提交的发送为例。[TCP 分段规则](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.7) · [WebSocket 分片规则](https://www.rfc-editor.org/rfc/rfc6455.html#section-5.4)
 
@@ -226,9 +229,9 @@ sequenceDiagram
 
 并发重复提示可合并，接收端收到新提示仍从已保存位置补齐。若接收端满盘或持久化失败，游标停在原位置。重连保持已确认实例，恢复代际变化或旧游标到期须依权威快照重建。厂商通知属于标段 II，仍只唤醒同步。图示是标段 I 的回归目标，当前实现与完整设备验证以资产盘点和验收记录为准。见[后端弱网交付合同](../IM后端架构表.md/IM后端架构表.md#weak-network-delivery-architecture)。
 
-## 三、<span id="decentralized-im">去中心化 IM：再看消息由谁接力</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 四、<span id="decentralized-im">去中心化 IM：再看消息由谁接力</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-### 3.1、<span id="federated-chat">不同运营方的服务器互通：联邦</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 4.1、<span id="federated-chat">不同运营方的服务器互通：联邦</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 类似不同公司的邮箱互相发信：甲使用 A 的服务器，乙使用 B 的服务器，两家遵守同一通信协议。各自管理自己的用户，不需要把账号全部交给同一家运营方。
 
@@ -256,7 +259,7 @@ flowchart LR
 
 Matrix 的设备交叉签名和服务端加密密钥备份也值得作为后续 E2EE 设计参考：设备信任与账号登录分开，取回密钥备份仍需要解密密钥；备份可减少对另一台在线设备的依赖，但不能凭登录成功就宣称已恢复全部加密历史。JobsIM 将这类设备验证、密钥恢复和不可恢复提示放入标段 III 的专项合同，不提前增加普通聊天的使用门槛。[设备交叉签名](https://spec.matrix.org/latest/client-server-api/#cross-signing)、[加密密钥备份](https://spec.matrix.org/latest/client-server-api/#server-side-key-backups)
 
-### 3.2、<span id="relay-chat">中继转送：选择由谁暂存密文</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 4.2、<span id="relay-chat">中继转送：选择由谁暂存密文</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 甲把加密后的消息交给双方通信关系使用的中继，乙上线后取走。中继负责转送；终端负责解密和自己的聊天记录。不同网络的身份和历史规则不同，不能只凭“用了中继”就认定已经去中心化。
 
@@ -279,7 +282,7 @@ flowchart LR
 
 图中的可选中继不表示旧消息可以自动迁移。需要另查附件、手机通知和公开社区的依赖；例如 SimpleX 的 iOS 及时推送目前依赖官方通知服务，Session 的附件、通知和社区也有不同的服务边界。[SimpleX 隐私政策](https://simplex.chat/privacy/)、[Session FAQ](https://getsession.org/faq)
 
-### 3.3、<span id="peer-chat">设备互联：终端承担更多责任</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 4.3、<span id="peer-chat">设备互联：终端承担更多责任</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 双方设备建立可信连接并交换消息，账号信任、本地历史和接收确认更多由终端处理。连接路径可能借助网络中继；“设备互联”不等于两台设备之间必须没有任何路由或转发设施。
 
@@ -298,9 +301,9 @@ flowchart LR
 
 参考 [**Briar**](https://briarproject.org/)：在线时通过 Tor 网络连接设备，互联网中断时可以借助附近蓝牙／Wi-Fi 同步。双方错峰上线时，可以使用 Briar Mailbox 辅助投递。[Briar 工作原理](https://briarproject.org/how-it-works/)
 
-## 四、<span id="nearby-chat">附近蓝牙／Wi-Fi：没有互联网也能聊天的场景</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 五、<span id="nearby-chat">附近蓝牙／Wi-Fi：没有互联网也能聊天的场景</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-### 4.1、<span id="nearby-path">两台设备在附近，建立本地通信路径</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 5.1、<span id="nearby-path">两台设备在附近，建立本地通信路径</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 例如同一场馆、户外活动或互联网中断时，两台设备仍能发现并确认对方，利用蓝牙或可连通的本地 Wi-Fi 路径交换消息。Wi-Fi 接入互联网与本地 Wi-Fi 可通信是两件事；具体连接方式和有效范围需按平台实测。
 
@@ -332,7 +335,7 @@ flowchart LR
 
 本产品保留该候选场景，具体协议及平台实现由 Codex 设计和验证。能力启用前分别核查设备发现／配对确认、通信加密、权限、后台运行、耗电、距离、断线重连及两端可靠保存。不得先承诺 iOS、Android、鸿蒙、Web、CLI 都有等价支持；也不默认陌生设备能够自动接力转送消息。
 
-### 4.2、<span id="offline-nearby">对方不在附近或没在线，消息不会凭空送达</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+### 5.2、<span id="offline-nearby">对方不在附近或没在线，消息不会凭空送达</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 没有其他通信路径时，消息留在发送设备等待。若已建立可用的中继／离线邮箱路径，可以先暂存密文；这不是终端已经收到消息。
 
@@ -360,7 +363,7 @@ Briar Mailbox 是辅助错峰通信的公开例子，需要额外可达的设备
 
 附近投递与以后上传云端需用同一消息标识去重，并分开显示“对端收讫”和“云端已接受／已同步”。中心后台没有接收或确认的消息，不能冒充现行云历史、异地耐久或后台删除策略已经完成；离线设备也不能声称已实时获知管理员封禁／撤权。安全期限、离线授权与恢复后的对账需在专项合同中落定。
 
-## 五、<span id="responsibility-boundaries">后端业务架构确实有很大差异</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 六、<span id="responsibility-boundaries">后端业务架构确实有很大差异</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **中心化由我们的后台统一承担多项责任；去中心化把这些责任分给不同运营者或终端。**联邦和中继仍有后端，设备互联则把更多责任下沉到终端。
 
@@ -376,7 +379,7 @@ Briar Mailbox 是辅助错峰通信的公开例子，需要额外可达的设备
 
 正式设计中的“不信任客户端输入”继续成立：服务器要验证来访请求，设备互联时接收设备也要验证对方身份、消息真实性和授权。后台不参与，不代表校验可以省略；责任转移后需定义新的可信依据。
 
-## 六、<span id="product-assembly">同一个产品，可以有不同的通信实现</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 七、<span id="product-assembly">同一个产品，可以有不同的通信实现</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 工程建议保留一个产品体系，复用适合共享的界面、本地存储接口和消息标识；通信、身份信任、同步及恢复按模式分别实现。共用接口不表示所有模式使用相同账号、数据库表和回执规则。
 
@@ -418,7 +421,7 @@ flowchart TD
 
 阶段范围见 [需求表](../IM需求明细表.md/IM需求明细表.md#communication-classification)，服务责任见 [后端架构](../IM后端架构表.md/IM后端架构表.md#communication-ownership)，端侧隔离见 [前端架构](../IM前端架构表.md/IM前端架构表.md#communication-client-boundary)。既有 FE-092／095 与 ARCH-19 承接后续实际立项的协议、平台、来源和证据检查；当前仍未验收，图文检查不代表功能通过。
 
-## 七、<span id="advanced-entry-pool">标段 III 多 BaseURL：同一个中心的多个入口</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 八、<span id="advanced-entry-pool">标段 III 多 BaseURL：同一个中心的多个入口</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **相当于同一座服务大厅有几扇门：一扇门进不去，就试另一扇；后台、账号和聊天记录仍是同一套。**用于连接故障或入口受干扰的容错，不把它称为去中心化。不能仅凭一次连不上就确定故障原因。
 
@@ -459,7 +462,7 @@ flowchart TD
 
 完整行为见 [入口组专项需求](../IM需求明细表.md/IM需求明细表.md#advanced-endpoint-group)，清单和参数见 [后端合同](../IM后端架构表.md/IM后端架构表.md#endpoint-group-contract)，五端行为见 [前端合同](../IM前端架构表.md/IM前端架构表.md#endpoint-group-client)。
 
-## 八、<span id="plain-glossary">名词解释：先用一句话理解</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 九、<span id="plain-glossary">名词解释：先用一句话理解</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 | 名词 | 通俗解释 | 容易混淆的地方 |
 | --- | --- | --- |
@@ -479,7 +482,7 @@ flowchart TD
 | 收讫 | 合格接收设备已经可靠保存消息 | 附近确认只说明本次对端保存；触发云删还须满足后台目标设备和耐久合同，通知／画气泡不足以证明 |
 | 备份与副本 | 副本帮助接替运行，备份帮助恢复历史状态 | 陌生节点恰好有消息，不等于我们的备灾已合格 |
 
-## 九、<span id="design-status">当前适用边界与验证责任</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 十、<span id="design-status">当前适用边界与验证责任</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 现行中心化实施顺序为：标段 I 完成普通单聊／群聊、完整常用消息与交互、五端可靠收发、管理备份和单机快速自托管；标段 II 接入外部渠道与独立资源并增强协作；标段 III 实施私密性、多入口及已选专项。入口组属于已明确需求；去中心化的具体协议、附近通道及平台支持属于需独立方案和验证的候选范围。图解不把二者混同，也不把去中心化强制绑定区块链或钱包。
 

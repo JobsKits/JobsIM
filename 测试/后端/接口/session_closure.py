@@ -28,7 +28,7 @@ try:
  assert call('GET','/api/auth/csrf',token=token)['csrfToken'],'Only the original close/CSRF scope may continue'
  fcntl.flock(lock,fcntl.LOCK_UN);lock.close();lock=None
  call('POST','/api/auth/logout',{},token);call('GET','/api/me',token=token,expect=401)
- result={'status':'passed','httpAssertions':checks,'realFileFenceTimeout':True,'sessionRejectsNormalRequestsWhileClosing':True,'onlyOriginalCloseAndCSRFContinue':True,'originalLogoutCompletesAfterFenceDrains':True,'scope':'isolated experimental HTTPS/PG/FS fault test; not full I acceptance'};destination=(pathlib.Path(__file__).resolve().parents[3]/'项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '设备关闭受限续跑实测.json');destination.parent.mkdir(parents=True,exist_ok=True);destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');print(json.dumps(result))
+ result={'status':'passed','httpAssertions':checks,'realFileFenceTimeout':True,'sessionRejectsNormalRequestsWhileClosing':True,'onlyOriginalCloseAndCSRFContinue':True,'originalLogoutCompletesAfterFenceDrains':True,'scope':'isolated experimental HTTPS/PG/FS fault test; not full I acceptance'};destination=(pathlib.Path(__file__).resolve().parents[3]/'.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '设备关闭受限续跑实测.json');destination.parent.mkdir(parents=True,exist_ok=True);destination.write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');print(json.dumps(result))
 finally:
  if lock:fcntl.flock(lock,fcntl.LOCK_UN);lock.close()
  for token in tokens:

@@ -458,7 +458,7 @@ def main() -> None:
     fzf = shutil.which("fzf")
     if not fzf:
         parser.error("缺少现有 fzf；本测试不安装依赖")
-    report = ROOT / "项目相关报告/测试/部署/MacOS/20261118-终端菜单缩放" / str(time.time_ns())
+    report = ROOT / ".项目相关报告/测试/部署/MacOS/20261118-终端菜单缩放" / str(time.time_ns())
     report.mkdir(parents=True)
     fixture = Path(tempfile.mkdtemp(prefix="JobsIM 菜单缩放 "))
     summary = {"fzfVersion": subprocess.check_output([fzf, "--version"], text=True).strip(),

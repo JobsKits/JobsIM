@@ -23,6 +23,6 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、证据与边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-实际包与源码冻结见[两端注销报告](../../../../../项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS注销.md)，其他主机入口见[上级README](../README.md)。原生HAP／Hypium执行分别验证；测试失败保留实际非零退出码，不把设备缺席记作通过。
+实际包与源码冻结见[两端注销报告](../../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS注销.md)，其他主机入口见[上级README](../README.md)。原生HAP／Hypium执行分别验证；测试失败保留实际非零退出码，不把设备缺席记作通过。
 
 <a id="🔚" href="#前言">返回前言</a>

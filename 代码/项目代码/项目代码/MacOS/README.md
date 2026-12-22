@@ -24,7 +24,7 @@
 
 > 当前总行数：51（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-面向 [**MacOS**](https://www.apple.com/macos/) 14 及以上版本，支持 Apple 芯片和 Intel 处理器。使用 [**Swift**](https://www.swift.org/)、[**SwiftUI**](https://developer.apple.com/xcode/swiftui/) 与 [**AppKit**](https://developer.apple.com/documentation/appkit) 编写，直接连接[现有 JobsIM 网关](../../后端/Go/接口契约/README.md)。[桌面需求](../../../../需求/IM需求明细表.md/IM需求明细表.md#native-desktop) · [测试](../../../../测试/前端/MacOS/README.md) · [验证记录](../../../../项目相关报告/资产盘点/README.md#native-desktop)
+面向 [**MacOS**](https://www.apple.com/macos/) 14 及以上版本，支持 Apple 芯片和 Intel 处理器。使用 [**Swift**](https://www.swift.org/)、[**SwiftUI**](https://developer.apple.com/xcode/swiftui/) 与 [**AppKit**](https://developer.apple.com/documentation/appkit) 编写，直接连接[现有 JobsIM 网关](../../后端/Go/接口契约/README.md)。[桌面需求](../../../../需求/IM需求明细表.md/IM需求明细表.md#native-desktop) · [测试](../../../../测试/前端/MacOS/README.md) · [验证记录](../../../../.项目相关报告/资产盘点/README.md#native-desktop)
 
 ## 一、<span id="start">开始聊天</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
@@ -48,7 +48,7 @@
 | 内容 | 行为和生命周期 |
 | --- | --- |
 | 窗口 | 单主窗口，默认 1040 × 710，最小 830 × 590。工具栏可切换十种语言、跟随系统、浅色、深色或液态玻璃，旧系统和辅助显示设置按可用材质回退 |
-| 登录品牌区 | [纸飞机预览](../../../../项目相关报告/资产盘点/原生桌面/JobsIM-Flight.mp4)。每次进入登录页播放一次，1.2 秒内完成小范围环绕，中心停稳后蓝色气泡才淡入。切换注册或找回密码时不重播。减少动态效果或高对比度时保持静止 |
+| 登录品牌区 | [纸飞机预览](../../../../.项目相关报告/资产盘点/原生桌面/JobsIM-Flight.mp4)。每次进入登录页播放一次，1.2 秒内完成小范围环绕，中心停稳后蓝色气泡才淡入。切换注册或找回密码时不重播。减少动态效果或高对比度时保持静止 |
 | 偏好 | 点左下角 **设置** 或按 **⌘,**。语言、外观默认跟随系统，文字大小默认标准。系统偏好另存上次成功连接的地址，Debug 以本轮部署资料为准 |
 | 提醒 | 默认关闭，按实例、恢复轮次和账号保存开关。允许通知后，仅在应用不活跃且当前聊天同步到新消息时提醒。正文预览另行开启，关闭提醒时一起关闭 |
 | 用户档案、隐私 | 修改昵称、签名、生日、地址和联系方式。用户名搜索、进群确认和城市共享以服务器回执为准。开启共享时请求一次定位，提交城市及取整到 0.1 度的坐标，关闭时撤回服务器记录 |
@@ -76,7 +76,7 @@ lipo -archs Build/Release/JobsIM.app/Contents/MacOS/JobsIM
 ditto -c -k --keepParent Build/Release/JobsIM.app Build/JobsIM-MacOS.zip
 ```
 
-[浅色会话预览](../../../../项目相关报告/资产盘点/原生桌面/MacOS-浅色.png) · [深色会话预览](../../../../项目相关报告/资产盘点/原生桌面/MacOS-深色.png)。预览使用隔离账号和 AppKit 离屏渲染。
+[浅色会话预览](../../../../.项目相关报告/资产盘点/原生桌面/MacOS-浅色.png) · [深色会话预览](../../../../.项目相关报告/资产盘点/原生桌面/MacOS-深色.png)。预览使用隔离账号和 AppKit 离屏渲染。
 
 ## 四、<span id="configuration">项目配置支持</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

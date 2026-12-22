@@ -8,9 +8,10 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
-- [一、模块与核心流程](#architecture)
-- [二、按系统运行](#deployment)
-- [三、依赖与运行条件](#dependencies)
+- [一、中继、组网与验证范围](#product-capabilities)
+- [二、模块与核心流程](#architecture)
+- [三、按系统运行](#deployment)
+- [四、依赖与运行条件](#dependencies)
 
 </details>
 <!-- jobs-toc:end -->
@@ -24,6 +25,9 @@
 JobsRelayKits 为开发者提供独立的 WebRTC 中继节点和设备私网，支持临时浏览器协助，也能按设备身份与服务权限联通私网。
 
 - **支持平台**　中继和组网程序面向 [**MacOS**](https://www.apple.com/macos/)、[**Windows**](https://www.microsoft.com/windows/)、[**Ubuntu**](https://ubuntu.com/)、[**Debian**](https://www.debian.org/)、[**Rocky Linux**](https://rockylinux.org/) 和 [**Alibaba Cloud Linux**](https://www.alibabacloud.com/en/product/alibaba-cloud-linux) 构建。
+
+## 一、<span id="product-capabilities">中继、组网与验证范围</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 - **部署脚本**　除上述系统外，还提供 [**RHEL**](https://www.redhat.com/en/technologies/linux-platforms/enterprise-linux) 和 [**CentOS Stream**](https://www.centos.org/centos-stream/) 的[部署与反部署入口](./部署/README.md)。这两种系统没有单独的发布包。
 - [浏览器双端实测](./测试/浏览器/README.md)在一台电脑上查看视频帧、双向回执、选中路径和[断流恢复](./测试/浏览器/README.md#recovery)。
 - [双节点接管](./测试/双节点验收/README.md)在独立节点间切换，支持预留端口、排空、故障恢复和重启后回收。支持[同机多实例部署](./部署/README.md#nodes)。
@@ -31,11 +35,11 @@ JobsRelayKits 为开发者提供独立的 WebRTC 中继节点和设备私网，�
 - [设备私网](./代码/项目代码/mesh/README.md)提供用户态 IPv4/UDP 隧道、设备审批、虚拟地址、主机路由、访问策略、[设备独立授权](./代码/项目代码/mesh/README.md#offline)和[自动同步与撤销](./代码/项目代码/mesh/README.md#sync)。
 - [两端验收工具](./测试/异地验收/README.md)按设备分发一次性测试票，支持独立只读监测与持续压测。
 - [真实路径联调](./测试/路径联调/README.md)将同一条加密会话从直连切换到 TURN，再恢复直连。
-- [Three.js 官网](./官网/README.md#run)展示路径演示、架构图及[三方逐项评测](./官网/README.md#score)。
+- [Three.js 官网](./官网/README.md#run)和[离线首页](./官网/index.html)展示路径演示、架构图及[三方逐项评测](./官网/README.md#score)。
 
-**0.1.0 开发版已在 MacOS 本机回归。** 最新[负载与权限回归](./项目相关报告/负载与权限回归/README.md)覆盖突发压测、连续接管、租户配额与设备续租。提供[本机与异构平台验收工具](./测试/平台验收/README.md)。此前见[多节点回归与生产缺口](./项目相关报告/多节点回归/README.md)。生产成熟度目标为 95 分以上，另按六项核对。官网 19／20 仅适用于给定功能检查点。 [生产准备实测](./项目相关报告/生产准备/README.md)、[首轮原始计数](./项目相关报告/首轮实测/README.md)与[未验收清单](./TODO/TODO.md#release)分别维护。尚未完成异地公网、真实换网及各系统原生部署验收。JobsRemote 和 JobsIM 保持独立。
+**0.1.0 开发版已在 MacOS 本机回归。** 最新[负载与权限回归](./.项目相关报告/负载与权限回归/README.md)覆盖突发压测、连续接管、租户配额与设备续租。提供[本机与异构平台验收工具](./测试/平台验收/README.md)。此前见[多节点回归与生产缺口](./.项目相关报告/多节点回归/README.md)。生产成熟度目标为 95 分以上，另按六项核对。官网 19／20 仅适用于给定功能检查点。 [生产准备实测](./.项目相关报告/生产准备/README.md)、[首轮原始计数](./.项目相关报告/首轮实测/README.md)与[未验收清单](./TODO/TODO.md#release)分别维护。尚未完成异地公网、真实换网及各系统原生部署验收。JobsRemote 和 JobsIM 保持独立。
 
-## 一、<span id="architecture">模块与核心流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 二、<span id="architecture">模块与核心流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **浏览器与宿主**　官网是独立静态站。管理操作只在回环接口提供。示例使用合成画面，凭据只放在页面内存中。
 
@@ -83,11 +87,11 @@ flowchart LR
     Wire -->|联调| UDP
 ```
 
-## 二、<span id="deployment">按系统运行</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 三、<span id="deployment">按系统运行</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 独立项目的持续集成与草稿发布（见 `.github/Distribution/README.md`）配置了六类系统共 11 个目标。`发布包/` 仅用于本地编译、调试和离线部署，整个目录由 Git 忽略。Apple 芯片 Mac 可按[本地打包与离线启动](./部署/README.md#local-build)准备两个程序。要同时构建官网，请按下面的源码流程操作。
 
-在项目根目录运行下列 MacOS 命令，保持第二条命令所在窗口打开。在浏览器查看脚本报告的[管理页](http://127.0.0.1:7080/)、[双端实测](http://127.0.0.1:7080/demo)和[官网](http://127.0.0.1:7080/site/)。以下地址使用默认端口。官网也可运行构建后在 dist 目录双击「本机预览.html」。
+在项目根目录运行下列 MacOS 命令，保持第二条命令所在窗口打开。在浏览器查看脚本报告的[管理页](http://127.0.0.1:7080/)、[双端实测](http://127.0.0.1:7080/demo)和[官网](http://127.0.0.1:7080/site/)。以下地址使用默认端口。离线浏览可直接双击[官网首页](./官网/index.html)。
 
 ```shell
 ./部署/MacOS/【MacOS】双击部署（快捷入口）.command --check --offline
@@ -330,7 +334,7 @@ flowchart TD
 
 </details>
 
-## 三、<span id="dependencies">依赖与运行条件</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 四、<span id="dependencies">依赖与运行条件</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 | 单元 | 工具与版本 | 声明及锁定 |
 | --- | --- | --- |

@@ -8,6 +8,7 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
+- [一、只读检查与实例启动](#%E5%8F%AA%E8%AF%BB%E6%A3%80%E6%9F%A5%E4%B8%8E%E5%AE%9E%E4%BE%8B%E5%90%AF%E5%8A%A8)
 
 </details>
 <!-- jobs-toc:end -->
@@ -19,6 +20,8 @@
 > 当前总行数：11（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 使用 [双击部署（快捷入口）.desktop](../双击部署（快捷入口）.desktop) 或直接运行 [【Debian】部署.sh](./【Debian】部署.sh)。请保留分发目录层级，快捷入口只转交参数。
+
+## 一、<span id="只读检查与实例启动">只读检查与实例启动</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 ```shell
 bash "./【Debian】部署.sh" --check --offline

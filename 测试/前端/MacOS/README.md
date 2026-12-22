@@ -24,7 +24,7 @@
 
 > 当前总行数：61（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-[客户端](../../../代码/项目代码/项目代码/MacOS/README.md) · [资产与验证范围](../../../项目相关报告/资产盘点/README.md#native-desktop)。使用 [**Xcode**](https://developer.apple.com/xcode/) 的 Swift 工具链，在本目录用 zsh 执行。
+[客户端](../../../代码/项目代码/项目代码/MacOS/README.md) · [资产与验证范围](../../../.项目相关报告/资产盘点/README.md#native-desktop)。使用 [**Xcode**](https://developer.apple.com/xcode/) 的 Swift 工具链，在本目录用 zsh 执行。
 
 ## 一、<span id="offline">编译和本机检查</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

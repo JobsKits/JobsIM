@@ -8,7 +8,7 @@ initialize() {
     PROJECT_ROOT="${SCRIPT_DIR}/../../../.."
     PROJECT_ROOT="${PROJECT_ROOT:A}"
     ANDROID_PROJECT="${PROJECT_ROOT}/代码/项目代码/项目代码/Android"
-    REPORT_DIR="${PROJECT_ROOT}/项目相关报告/测试/前端/Android/$(date +%Y%m%d-%H%M%S)-$$"
+    REPORT_DIR="${PROJECT_ROOT}/.项目相关报告/测试/前端/Android/$(date +%Y%m%d-%H%M%S)-$$"
     mkdir -p "$REPORT_DIR"
 }
 choose_target() {

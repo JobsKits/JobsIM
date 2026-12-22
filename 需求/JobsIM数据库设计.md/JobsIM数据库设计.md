@@ -51,6 +51,8 @@
 
 本文集中定义 JobsIM 的服务端模型、完整字段字典、关系约束、查询索引、端侧类型映射、生命周期和迁移门禁。本文维护唯一现行数据设计；沿用 [**PostgreSQL**](https://www.postgresql.org/) 18 系列与各端存储路线，具体依赖版本仍在架构锁定清单维护。当前没有可执行全量迁移、运行实例或真实数据库验收结果。
 
+## 一、<span id="storage-boundaries">存储边界与三阶段模型</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 产品行为见[需求总纲](../IM需求明细表.md/IM需求明细表.md)，服务、接口、准入和部署见[后端架构](../IM后端架构表.md/IM后端架构表.md)，五端存储适配与耐久事务见[前端架构](../IM前端架构表.md/IM前端架构表.md)。本文是服务端表／字段／约束的维护位置，后端不保留字段副本。业务状态变更须同步需求和验收。
 
 | 阅读入口 | 内容 |
@@ -64,8 +66,6 @@
 | [七、端侧数据](#client-database) | 五端类型映射、库归属和事务 |
 | [八、保留与恢复](#data-lifecycle) | 数据分级、清理、备份、密钥与恢复 |
 | [九、迁移与验收](#database-migrations) | 创建顺序、兼容升级、故障验证与交付物 |
-
-## 一、<span id="storage-boundaries">存储边界与三阶段模型</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 | 存储 | 保存什么 | 事实边界 |
 | --- | --- | --- |
@@ -235,7 +235,7 @@ profiles/contacts、会话个人视图/草稿、成员显示状态、用户级�
 
 ### 3.3、<span id="media-notify-tables">媒体、推送和发信表</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-`media.upload_requests`维护整文件上传原责任，`media.uploads`维护分块会话，两者职责不同；原结果可核对不能替代分片续传。端侧明确发送前先耐久保存原件与非秘密任务，确认媒体结果后再沿固定clientMsgId入消息Outbox，消息接受前保留原件；上传、消息接受、设备收讫和用户已读分别确认。当前执行协议见[稳定上传合同](../../测试/后端/接口/media_upload/README.md)，限定实现证据见[稳定上传回归](../../项目相关报告/测试/后端/20261117-稳定媒体上传/README.md)，不以该专项外推五端或全部I已验收。
+`media.upload_requests`维护整文件上传原责任，`media.uploads`维护分块会话，两者职责不同；原结果可核对不能替代分片续传。端侧明确发送前先耐久保存原件与非秘密任务，确认媒体结果后再沿固定clientMsgId入消息Outbox，消息接受前保留原件；上传、消息接受、设备收讫和用户已读分别确认。当前执行协议见[稳定上传合同](../../测试/后端/接口/media_upload/README.md)，限定实现证据见[稳定上传回归](../../.项目相关报告/测试/后端/20261117-稳定媒体上传/README.md)，不以该专项外推五端或全部I已验收。
 
 | 表 / 阶段 | 字段（含类型） | 主键 / 索引 / 关键约束 |
 | --- | --- | --- |

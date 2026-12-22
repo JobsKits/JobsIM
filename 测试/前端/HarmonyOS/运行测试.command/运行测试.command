@@ -8,7 +8,7 @@ initialize() {
     PROJECT_ROOT="${SCRIPT_DIR}/../../../.."
     PROJECT_ROOT="${PROJECT_ROOT:A}"
     HARMONY_PROJECT="${PROJECT_ROOT}/代码/项目代码/项目代码/HarmonyOS"
-    REPORT_DIR="${JOBS_IM_HARMONY_REPORT_DIR:-${PROJECT_ROOT}/项目相关报告/测试/前端/HarmonyOS/$(date +%Y%m%d-%H%M%S)-$$}"
+    REPORT_DIR="${JOBS_IM_HARMONY_REPORT_DIR:-${PROJECT_ROOT}/.项目相关报告/测试/前端/HarmonyOS/$(date +%Y%m%d-%H%M%S)-$$}"
     REPORT_DIR="${REPORT_DIR:A}"
     mkdir -p "$REPORT_DIR"
 }

@@ -23,7 +23,7 @@
 
 **先在本机复现，再换成两个网络。** 节点管理端负责签发和收尾，两端只各拿一份五分钟以内的测试票。每端独立建立 TURN 分配，实际发送并核对对方回显的随机数据。验收期间只传测试数据。无需开放节点的管理端口。
 
-[命令实现](../../代码/项目代码/relay/src/probe/witness.rs) · [节点预约与回收](../../代码/项目代码/relay/src/diagnostic.rs) · [本机实测](../../项目相关报告/生产准备/README.md) · [部署](../../部署/README.md#commands)
+[命令实现](../../代码/项目代码/relay/src/probe/witness.rs) · [节点预约与回收](../../代码/项目代码/relay/src/diagnostic.rs) · [本机实测](../../.项目相关报告/生产准备/README.md) · [部署](../../部署/README.md#commands)
 
 ## 一、<span id="local">同一台 Mac 上试跑</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

@@ -155,7 +155,7 @@ def main():
     state, backups, recovery, tls = [private / name for name in ["State", "Backups", "Recovery", "TLSInput"]]
     tls.mkdir(mode=0o700)
     formal_host = "jobsim-online-fixture.invalid"
-    report = args.report or ROOT / "项目相关报告/测试/部署/20261118-成对部署反部署/MacOS" / ("原生集成-" + token)
+    report = args.report or ROOT / ".项目相关报告/测试/部署/20261118-成对部署反部署/MacOS" / ("原生集成-" + token)
     report.mkdir(parents=True, exist_ok=False)
     openssl = os.environ.get("JOBS_IM_OPENSSL", "/opt/homebrew/bin/openssl")
     with (private / "tls.log").open("wb") as log:

@@ -48,7 +48,7 @@ node 测试/前端/HarmonyOS/Unit/RunGroup.mjs/RunGroup.mjs
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、验证边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-[当前全项目回归](../../../../项目相关报告/测试/回归/20261116-全项目回归/Android-HarmonyOS.md)分别保留认证 36 过／5 失败及修后 41 过、同步 35 过、导出 18 过；原生应用／42 方法测试 HAP 编译另验。没有 HDC 目标时不会安装或执行设备用例。
+[当前全项目回归](../../../../.项目相关报告/测试/回归/20261116-全项目回归/Android-HarmonyOS.md)分别保留认证 36 过／5 失败及修后 41 过、同步 35 过、导出 18 过；原生应用／42 方法测试 HAP 编译另验。没有 HDC 目标时不会安装或执行设备用例。
 
 
 

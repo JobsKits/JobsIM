@@ -363,7 +363,7 @@ def main():
         }
         report["scriptSHA256"] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
         report["ownerUnavailableFixture"] = "direct PostgreSQL group-state fixture; administrator lifecycle not exercised here"
-        destination = args.report or Path(__file__).resolve().parents[4] / '项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '提及与公告实测.json'
+        destination = args.report or Path(__file__).resolve().parents[4] / '.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '提及与公告实测.json'
         destination.parent.mkdir(parents=True, exist_ok=True)
         data = (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode()
         destination.write_bytes(data)

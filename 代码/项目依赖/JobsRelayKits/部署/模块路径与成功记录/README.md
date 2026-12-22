@@ -25,9 +25,9 @@
 
 **业务依赖顺序为 JobsIM 标准版 → JobsRemote → JobsRelayKits。开发和接入按反方向推进。** 先完成 JobsRelayKits 自身的开发、回归纠错和官网评测，再继续 JobsRemote 并接入该组件。JobsIM 成熟并进入标准版后，才接入已经集成中继能力的 JobsRemote。基础版保持独立。
 
-本页记录用户确认的后续脚本行为。当前尚无脚本实现，没有读取或创建部署记录。[任务表](../../TODO/TODO.md#downstream) · [环境与双模式](../README.md#modes) · [测试计划](../../测试/README.md#regression)
-
 ## 一、<span id="questions">哪些情况要问目录</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+本页记录用户确认的后续脚本行为。当前尚无脚本实现，没有读取或创建部署记录。[任务表](../../TODO/TODO.md#downstream) · [环境与双模式](../README.md#modes) · [测试计划](../../测试/README.md#regression)
 
 | 最外层部署入口 | 本机调试 | 服务器线上 | 询问顺序 |
 | --- | --- | --- | --- |

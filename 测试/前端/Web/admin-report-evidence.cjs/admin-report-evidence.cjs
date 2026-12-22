@@ -80,7 +80,7 @@ test("all ten admin-report locales contain the same eleven nonempty keys", () =>
   for (const values of Object.values(labels)) { assert.deepEqual(Object.keys(values).sort(), keys); assert.ok(Object.values(values).every(v => v.trim())); }
 });
 test("the existing MFA apply and unknown-result retry flow remains byte-identical", () => {
-  const before = fs.readFileSync(path.join(root, "项目相关报告/测试/前端/Web/20261118-管理员举报证据/before/AdminPanel.tsx"), "utf8"), current = fs.readFileSync(path.join(web, "Src/AdminPanel.tsx"), "utf8");
+  const before = fs.readFileSync(path.join(root, ".项目相关报告/测试/前端/Web/20261118-管理员举报证据/before/AdminPanel.tsx"), "utf8"), current = fs.readFileSync(path.join(web, "Src/AdminPanel.tsx"), "utf8");
   const apply = source => source.slice(source.indexOf("  const apply = async"), source.indexOf("  const empty =")); assert.equal(apply(current), apply(before));
 });
 const summary = { scope: "Node/actual production protocol functions and localization; no browser or live admin API", passed: results.filter(r => r.status === "passed").length, failed: results.filter(r => r.status === "failed").length, cases: results };

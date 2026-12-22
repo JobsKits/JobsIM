@@ -6,7 +6,9 @@
 
 > 当前总行数：15（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-[**Java**](https://dev.java/) 的 [JobsMobileDB](./src/main/java/com/jobs/mobiledb/JobsMobileDB.java) 和 [**Kotlin**](https://kotlinlang.org/) 的[挂起函数](./src/main/java/com/jobs/mobiledb/Coroutines.kt) 共用一个 [**JNI**](https://developer.android.com/ndk/guides/jni-tips) [入口](./JNI.cpp)。首轮以 [**Android**](https://developer.android.com/) API 26、[**NDK**](https://developer.android.com/ndk) 28.2.13676358 编译，使用 [ABI 1](../../Include/jmdb.h)。[实测范围](../../../../项目相关报告/原生平台/README.md)包含 API 36 模拟器，未真机验收。
+[**Java**](https://dev.java/) 的 [JobsMobileDB](./src/main/java/com/jobs/mobiledb/JobsMobileDB.java) 和 [**Kotlin**](https://kotlinlang.org/) 的[挂起函数](./src/main/java/com/jobs/mobiledb/Coroutines.kt) 共用一个 [**JNI**](https://developer.android.com/ndk/guides/jni-tips) [入口](./JNI.cpp)。首轮以 [**Android**](https://developer.android.com/) API 26、[**NDK**](https://developer.android.com/ndk) 28.2.13676358 编译，使用 [ABI 1](../../Include/jmdb.h)。[实测范围](../../../../.项目相关报告/原生平台/README.md)包含 API 36 模拟器，未真机验收。
+
+## 一、<span id="宿主接入与资源释放">宿主接入与资源释放</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **接入**　宿主用 [**CMake**](https://cmake.org/) [配置](./CMakeLists.txt) 构建一次 `jmdb_jni`。将 `src/main/java` 加入宿主源集，启用混淆时合并 [consumer-rules.pro](./consumer-rules.pro)。仅用 [**Java**](https://dev.java/) 时可不编译 `Coroutines.kt`，使用挂起函数需宿主提供 `kotlinx-coroutines-core`。多原生模块项目按[**NDK** 运行时说明](https://developer.android.com/ndk/guides/cpp-support)统一运行时，下面的单模块测试用静态链接。不要把核心重复链接进多个插件。
 
@@ -15,6 +17,8 @@
 - [**JNI**](https://docs.oracle.com/en/java/javase/21/docs/specs/jni/) 用标准 UTF-8 字节数组，原生函数只在工作线程调用，结果由原库释放。普通请求共用四个工作线程、64 个等待位置和 8 MiB 输入上限。单个请求最多 1 MiB。队满在提交阶段抛出 `RejectedExecutionException` 或通过异步异常返回。数据库拒绝执行时看响应中的 `ok` 和 `error`。
 - 命令可带唯一 `request`。中止协程时尝试将此编号发往取消线程，[**Java**](https://dev.java/) 也可调用 `cancel(request)`。取消与提交存在竞争，不能据此推断写入失败。没有结果时，重开后通过原操作 ID 调 `resolve`。
 - 释放时调用 `closeAsync()` 并检查响应。对象立即停止接单，已在打开的对象会在获得句柄后释放。重复关闭不重复退还句柄，取消外层 Future 不会中断释放。已送达后由宿主排队的 UI 更新仍由宿主按账号代次拦截。
+
+## 二、<span id="编译与设备验证">编译与设备验证</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 **验证**　开发机准备 [**JDK**](https://openjdk.org/) 21、[**CMake**](https://cmake.org/) 3.21 以上、SDK Platform 36、Build Tools 37.0.0、[**NDK**](https://developer.android.com/ndk) 28.2、[**Kotlin**](https://kotlinlang.org/) 2.4.0 和协程库。配置 `ANDROID_HOME`、`ANDROID_NDK_HOME`、`KOTLIN_HOME`，分别指向 SDK、指定版本的 [**NDK**](https://developer.android.com/ndk) 和包含 `bin/kotlinc`、`lib/kotlinx-coroutines-core-jvm.jar` 的编译器目录。若已备好[锁定依赖](../../Dependencies.cmake)，可在 `-P` 前加 `-DJMDB_DEPS_DIR="$JMDB_DEPS_DIR"`。
 

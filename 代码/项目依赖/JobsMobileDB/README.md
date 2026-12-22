@@ -10,9 +10,10 @@
 <summary>📚 目录（点击展开 / 收起）</summary>
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
-- [一、直接运行核心测试](#start)
-- [二、模块、调用与恢复](#abi)
-- [三、版本、验证和反馈](#verification)
+- [一、接入示例与组件交付](#product-capabilities)
+- [二、直接运行核心测试](#start)
+- [三、模块、调用与恢复](#abi)
+- [四、版本、验证和反馈](#verification)
 
 </details>
 <!-- jobs-toc:end -->
@@ -23,17 +24,20 @@
 
 > 当前总行数：124（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-[JobsMobileDB 官网](https://jobskits.github.io/JobsIM/JobsMobileDB/) · [JobsIM官网](https://jobskits.github.io/JobsIM/) · [源码与各端示例](./代码/项目代码/README.md) · [官网构建](./官网/README.md) · [测试入口](./测试/README.md)
-
-**组件交付**　在 JobsMobileDB 独立项目中，CI 验收 `JobsMobileDB-SDK.tar.gz`，Release 按版本标签创建草稿。构建说明见独立项目的 `.github/Distribution/README.md`。JobsIM 内嵌副本由宿主另行验收。本地编译、调试与离线接入文件放入 `发布包/`，由 Git 忽略。
-
 JobsMobileDB 面向需要离线读写的应用开发者。断网时先保存在本地，重开后可核对操作是否已经成功。**0.1.0-dev 使用明文开发库，只能写入隔离测试数据。**
 
 - **支持平台**　[**iOS**](https://developer.apple.com/ios/)、[**Android**](https://developer.android.com/) 和[符合运行条件的 Web 浏览器](./代码/项目代码/Bridges/Web/README.md)。[**HarmonyOS**](https://developer.huawei.com/consumer/cn/harmonyos/) 已编译并链接，应用运行待验。
+
+## 一、<span id="product-capabilities">接入示例与组件交付</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 - **接入示例**　[**MacOS**](https://www.apple.com/macos/) 提供命令行示例。[**Flutter**](https://flutter.dev/) 和 [**React Native**](https://reactnative.dev/)（Expo）提供离线消息示例，范围见[各端组件包](./代码/项目代码/Packages/README.md)。
 - 把业务记录、待同步任务和回执写入同一个事务。提交后丢失回调，仍可通过原操作 ID 核对。
 - 在[接入示例](./代码/接入示例/README.md)里按平台或框架选择单页应用、命令行程序或本地组件，无需部署服务。
 - 按平台安装[本地包](./代码/项目代码/Packages/README.md)，使用[同步检查](./代码/项目代码/Tools/README.md)验证分发内容和消费端依赖。
+
+[JobsMobileDB 官网](https://jobskits.github.io/JobsIM/JobsMobileDB/) · [离线首页](./官网/index.html) · [JobsIM官网](https://jobskits.github.io/JobsIM/) · [源码与各端示例](./代码/项目代码/README.md) · [官网构建](./官网/README.md) · [测试入口](./测试/README.md)
+
+**组件交付**　在 JobsMobileDB 独立项目中，CI 验收 `JobsMobileDB-SDK.tar.gz`，Release 按版本标签创建草稿。构建说明见独立项目的 `.github/Distribution/README.md`。JobsIM 内嵌副本由宿主另行验收。本地编译、调试与离线接入文件放入 `发布包/`，由 Git 忽略。
 
 **先看效果**　在本目录运行以下命令。打开本机地址，输入一条笔记，点击「写入」，刷新页面，点击「重复提交」。页面仍只有一条记录。展开「查看接入代码」可直接阅读[正在执行的逻辑](./代码/接入示例/Web/Store.mjs)。
 
@@ -123,7 +127,7 @@ flowchart LR
 
 </details>
 
-## 一、<span id="start">直接运行核心测试</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 二、<span id="start">直接运行核心测试</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 在本目录用支持 [**C++17**](https://isocpp.org/) 的编译器和 [**CMake**](https://cmake.org/) 3.21 以上运行。已在 [**Apple Silicon**](https://developer.apple.com/documentation/apple-silicon) [**MacOS**](https://www.apple.com/macos/) 验证。首次配置联网下载[三份锁定源码](./代码/项目代码/Dependencies.cmake)到临时构建目录，核验 SHA-256。无需部署聊天服务。
 
@@ -139,14 +143,14 @@ ctest --test-dir "$out" --output-on-failure
 
 | 宿主入口 | 当前证据与可用边界 |
 | --- | --- |
-| [**iOS**](https://developer.apple.com/ios/) · <u>[**Swift**](https://www.swift.org/)</u> 和 [**Objective-C**](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/Introduction/Introduction.html) · [接入文档](./代码/项目代码/Bridges/iOS/README.md) | 最低构建目标 15，arm64 模拟器 27.2 通过，设备目标已链接。[数据库核心在 iPhone 13 上完成压测和重开核验](./项目相关报告/压测/0.1.0-dev/MacOS/20261220-08/README.md#device)，桥接层仅在模拟器运行 |
+| [**iOS**](https://developer.apple.com/ios/) · <u>[**Swift**](https://www.swift.org/)</u> 和 [**Objective-C**](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/Introduction/Introduction.html) · [接入文档](./代码/项目代码/Bridges/iOS/README.md) | 最低构建目标 15，arm64 模拟器 27.2 通过，设备目标已链接。[数据库核心在 iPhone 13 上完成压测和重开核验](./.项目相关报告/压测/0.1.0-dev/MacOS/20261220-08/README.md#device)，桥接层仅在模拟器运行 |
 | [**Android**](https://developer.android.com/) · [**Kotlin**](https://kotlinlang.org/) 和 [**Java**](https://dev.java/) · [接入文档](./代码/项目代码/Bridges/Android/README.md) | API 26 构建，API 36 模拟器运行 [**JNI**](https://docs.oracle.com/en/java/javase/21/docs/specs/jni/)，未验真机 |
 | [**HarmonyOS**](https://developer.huawei.com/consumer/cn/harmonyos/) · [**ArkTS**](https://developer.huawei.com/consumer/cn/arkts/) · [接入文档](./代码/项目代码/Bridges/Harmony/README.md) | SDK 26 编译与原生模块链接，主机测试 [**N-API**](https://nodejs.org/api/n-api.html)，未运行鸿蒙应用 |
 | 浏览器 · [**Worker**](https://developer.mozilla.org/en-US/docs/Web/API/Worker) · [接入文档](./代码/项目代码/Bridges/Web/README.md) | [**Chrome**](https://www.google.com/chrome/) 159 运行同源 [**WebAssembly**](https://webassembly.org/)，使用 [**OPFS**](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) 和 [**Web Locks**](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API)。其它浏览器、移动端标签页未验 |
 
-综合靶场复用[完整离线消息样例](./代码/接入示例/Cpp/README.md)，另外验证大批量、分页、回滚与账号隔离。[独立示例与客户端验收](./项目相关报告/独立示例/README.md)按工程列出能力和未验项。
+综合靶场复用[完整离线消息样例](./代码/接入示例/Cpp/README.md)，另外验证大批量、分页、回滚与账号隔离。[独立示例与客户端验收](./.项目相关报告/独立示例/README.md)按工程列出能力和未验项。
 
-## 二、<span id="abi">模块、调用与恢复</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 三、<span id="abi">模块、调用与恢复</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 应用负责业务配置、私有目录和账号生命周期。引擎在本地运行。示例不需要后端，也不会向服务器发送内容。
 
@@ -186,9 +190,9 @@ flowchart TD
 
 **首次建库与重试**　原生新库先持久化范围和版本零结构，再在一个事务内执行迁移、校验语句。首次迁移或校验失败后，同账号修正配置可直接重试。已有未知文件不接管。浏览器采用[独立建库和访问校验](./代码/项目代码/Bridges/Web/README.md)，已有库沿用独占句柄。发现来源不明的空文件或孤立日志时，应核验备份，不能根据长度删除。
 
-**大正文**　[请求解析](./代码/项目代码/Core/Dispatcher.cpp)遇到可直接复制的连续 ASCII 字符串时，仍由原解析器核对结构、深度和重复键。中文、表情和转义字符由原解析器处理。[写入回执](./代码/项目代码/Core/Database.cpp)沿用相同的紧凑编码和 SHA-256。苹果平台用系统 CommonCrypto，其余平台沿用 PicoSHA2。业务文本直接借用本次请求内存，语句释放后才结束请求。[1 MB 正文、回执和并发实测](./项目相关报告/压测/0.1.0-dev/MacOS/20261220-08/README.md#device)。
+**大正文**　[请求解析](./代码/项目代码/Core/Dispatcher.cpp)遇到可直接复制的连续 ASCII 字符串时，仍由原解析器核对结构、深度和重复键。中文、表情和转义字符由原解析器处理。[写入回执](./代码/项目代码/Core/Database.cpp)沿用相同的紧凑编码和 SHA-256。苹果平台用系统 CommonCrypto，其余平台沿用 PicoSHA2。业务文本直接借用本次请求内存，语句释放后才结束请求。[1 MB 正文、回执和并发实测](./.项目相关报告/压测/0.1.0-dev/MacOS/20261220-08/README.md#device)。
 
-**日志写回**　原生写连接页面缓存目标为 4 MiB。日志达到 1,000 页后按需建立后台连接，被动写回主库。累计新增 256 页或重置后再尝试，在达到 4,096 页后的调度点，写连接只在检查点空闲时协助，忙时合并一次后台请求。调度点达到 4,608 页或后台不可用时，写连接等待并接手。这些是触发条件，无法限制长读占用时的日志大小。手动写回与自动写回串行，关闭时等待维护线程退出。保留过久的读取快照仍可阻碍写回，请及时释放。[持续写入与故障恢复实测](./项目相关报告/压测/0.1.0-dev/MacOS/20261220-08/README.md)。
+**日志写回**　原生写连接页面缓存目标为 4 MiB。日志达到 1,000 页后按需建立后台连接，被动写回主库。累计新增 256 页或重置后再尝试，在达到 4,096 页后的调度点，写连接只在检查点空闲时协助，忙时合并一次后台请求。调度点达到 4,608 页或后台不可用时，写连接等待并接手。这些是触发条件，无法限制长读占用时的日志大小。手动写回与自动写回串行，关闭时等待维护线程退出。保留过久的读取快照仍可阻碍写回，请及时释放。[持续写入与故障恢复实测](./.项目相关报告/压测/0.1.0-dev/MacOS/20261220-08/README.md)。
 
 **并发细节**　原生核心对已排队、同句柄、同序列且同优先级的相邻小写入共享一次提交。单项最多 16 KiB、8 步，每组最多 32 项、256 KiB、128 步。大写入单独分组。请求达到 64 KiB 且不超过 8 步时，摘要准备完成后可与同句柄、同序列、同优先级的相邻大写入一起提交，最多 4 项、4 MiB。大组不等待后续请求，也不与小组混合。每次开库后的第一笔小写入从到达调度器算起最多收集 300 微秒，单笔也可能承担这次等待。上组完成 8～23 项后，下一组从上组完成时起最多等待 400 微秒汇合。上组达到 24 项时最多等 950 微秒，根据上一组大小，分别在队列达到 8、16 或 32 项时提前结束等待。遇到不同句柄、序列、优先级、非小写入、已取消项或期限余量不足也结束等待。前台与后台争用时仍限制插队。每项单独核对回执和条件。同一事务内复用回执查询、记录和业务语句，重新绑定参数。提交前出错且已确认回滚时，剔除已过期或取消的请求，按原顺序处理剩余请求。必要时分半定位错误。沿用各自期限和原输入的摘要。已进入提交或结果不明时不自动重投。可选的 `groupSize` 是成功处理该项的实际分组大小，重放仍看 `replay`。读请求可用 `background: true` 标识长扫描，或由同库连接按已执行的语句统计识别，同时只占一个普通读槽。首次冷查询仍可能竞争。备份固定独立快照，期间提交的写入可能留在原库。要求纳入备份的写入请先等待成功。检查点新增十进制字符串 `receipts`（回执条数）和 `databasePages`（主库逻辑页数），均为观测值。网页关闭时等待在途结果，仍须逐笔核对。
 
@@ -196,7 +200,7 @@ flowchart TD
 
 **升级**　[引擎层](./代码/项目代码/Core/Database.cpp)在打开时逐版本比对迁移摘要，新增迁移、版本号和语句校验同事务执行。升级前备份。旧客户端不能打开高版本库，回退需先在独立副本核对并回放后续写入。没有跨库事务、自动逆向迁移、附件同步或系统密钥托管。要求加密会拒绝打开，不能以此保存真实用户数据。
 
-## 三、<span id="verification">版本、验证和反馈</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+## 四、<span id="verification">版本、验证和反馈</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 | 依赖 | 最低要求或本轮锁定版本 | 用途 |
 | --- | --- | --- |
@@ -205,8 +209,8 @@ flowchart TD
 | [**Node.js**](https://nodejs.org/) 与 [**Vite**](https://vite.dev/) | 22.12 以上、8.4.0 | [浏览器示例锁文件](./代码/接入示例/Web/package-lock.json) |
 | [移动工具链](./代码/接入示例/README.md) | [**CocoaPods**](https://cocoapods.org/) [1.17.0](./代码/接入示例/Apple/iOS/Podfile.lock) · [安卓工具](./代码/接入示例/Android/gradle/android-sdk-packages.txt) · [跨端锁文件](./代码/接入示例/Flutter/pubspec.lock) · [鸿蒙配置](./代码/接入示例/HarmonyOS/build-profile.json5) | 各端只需准备对应环境 |
 
-- 原生使用 [**SQLite 3.53.0**](https://sqlite.org/releaselog/3_53_0.html) 随包源码，独立符号前缀，[**WAL**](https://www.sqlite.org/wal.html)、FULL 和外键检查，苹果平台额外核对两项 fullfsync。Web 使用 DELETE、FULL。文件格式 1 与业务版本分开校验。[原生工具链和语言取舍](./项目相关报告/原生平台/README.md)
-- [验证记录](./项目相关报告/README.md) · [上游问题回归](./项目相关报告/上游回归/README.md) · [混合负载与原始数据](./项目相关报告/压测/README.md) · [独立官网与发布工具](./官网/README.md) · [本地预览](./官网/public/index.html)
+- 原生使用 [**SQLite 3.53.0**](https://sqlite.org/releaselog/3_53_0.html) 随包源码，独立符号前缀，[**WAL**](https://www.sqlite.org/wal.html)、FULL 和外键检查，苹果平台额外核对两项 fullfsync。Web 使用 DELETE、FULL。文件格式 1 与业务版本分开校验。[原生工具链和语言取舍](./.项目相关报告/原生平台/README.md)
+- [验证记录](./.项目相关报告/README.md) · [上游问题回归](./.项目相关报告/上游回归/README.md) · [混合负载与原始数据](./.项目相关报告/压测/README.md) · [独立官网与发布工具](./官网/README.md) · [本地预览](./官网/index.html)
 - 本目录自有源码沿用仓库的 [Apache-2.0](./LICENSE)。引擎采用[公有领域声明](https://sqlite.org/copyright.html)。[**JSON for Modern C++ 3.12.0**](https://github.com/nlohmann/json/tree/v3.12.0) 和 [**PicoSHA2 1.0.1**](https://github.com/okdshin/PicoSHA2/tree/v1.0.1) 随包保留 [MIT 声明](./代码/项目代码/ThirdPartyNotices.txt)。官网依赖和许可证见[构建说明](./官网/README.md)。
 - 反馈问题请附版本、宿主系统、错误阶段、引擎码和最小合成样例。不要上传聊天库、绑定值、账号、密钥或完整路径。未单独发布制品或开设独立远端。
 

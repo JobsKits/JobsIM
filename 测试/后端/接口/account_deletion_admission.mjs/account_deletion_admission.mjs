@@ -20,7 +20,7 @@ for (let i = 0; i < args.length; i++) {
 }
 if (withPG && process.env.JOBS_IM_SYNC_SCHEMAS_TEST !== '1') throw new Error('Explicit isolated PostgreSQL test environment required.');
 const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-') + '-' + randomBytes(3).toString('hex');
-const output = path.join(root, '项目相关报告/测试/后端/20261116-注销普通准入门禁/执行记录', stamp);
+const output = path.join(root, '.项目相关报告/测试/后端/20261116-注销普通准入门禁/执行记录', stamp);
 fs.mkdirSync(output, { recursive: true });
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'jobsim-password-tests-'));
 const names = ['account_deletion_admission_test.go', 'password_change_test.go', 'password_change_pg_test.go', 'sync_register_pg_test.go', 'sync_schemas_test.go', 's2_pg_guard_test.go'];

@@ -21,6 +21,8 @@
 
 核验日期：2026-11-24。按 [go.mod](../go.mod) 的直接依赖块计数，后端为 **6 个直接依赖**，另列7个传递依赖。锁定版本和模块校验见 [go.sum](../go.sum)。
 
+## <span id="jobs-toc-heading-2" data-jobs-toc="v2">用途与保留</span><!-- jobs-toc:heading-end -->
+
 本清单读取经Go模块校验的指定版本LICENSE原文，随工程按字节保留版权与许可文本；不修改第三方源码。版本表示本次采用，不代表以后自动最新或已通过漏洞数据库审计。
 
 | 模块 | 锁定版本 | 来源 | 层级 | 许可证 | 依据 |
@@ -38,8 +40,6 @@
 | `github.com/nats-io/nkeys` | `v0.4.16` | 公有 | 传递 | Apache-2.0 | [上游原文](https://github.com/nats-io/nkeys/blob/v0.4.16/LICENSE)／[随工程保留原文](./许可证/nkeys.txt) |
 | `github.com/nats-io/nuid` | `v1.0.1` | 公有 | 传递 | Apache-2.0 | [上游原文](https://github.com/nats-io/nuid/blob/v1.0.1/LICENSE)／[随工程保留原文](./许可证/nuid.txt) |
 | `github.com/klauspost/compress` | `v1.20.0` | 公有 | 传递 | BSD-3-Clause | [上游原文](https://github.com/klauspost/compress/blob/v1.20.0/LICENSE)／[随工程保留原文](./许可证/compress.txt) |
-
-## <span id="jobs-toc-heading-2" data-jobs-toc="v2">用途与保留</span><!-- jobs-toc:heading-end -->
 
 [**Coder WebSocket**](https://github.com/coder/websocket/releases/tag/v1.8.15) 负责实时同步提示的升级、消息边界和控制帧。锁定模块和 go.mod 摘要通过 Go 官方校验数据库验证。
 

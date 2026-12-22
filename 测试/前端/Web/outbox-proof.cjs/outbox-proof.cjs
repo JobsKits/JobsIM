@@ -87,7 +87,7 @@ const root = path.resolve(__dirname, "../../../..");
       return checks;
     });
     assert.equal(errors.length, 0, errors.join("\n"));
-    const out = process.env.JOBSIM_OUTBOX_REPORT || path.join(root, "项目相关报告/测试/前端/Web/执行记录", "outbox-proof-" + Date.now() + "-" + process.pid);
+    const out = process.env.JOBSIM_OUTBOX_REPORT || path.join(root, ".项目相关报告/测试/前端/Web/执行记录", "outbox-proof-" + Date.now() + "-" + process.pid);
     fs.mkdirSync(out, { recursive: true });
     const inputs = ["代码/项目代码/项目代码/Web/Src/storage.ts", "代码/项目代码/项目代码/Web/Src/SyncView.ts", "代码/项目代码/项目代码/Web/Src/forward.ts", "测试/前端/Web/outbox-proof.cjs/outbox-proof.cjs"];
     const hashes = Object.fromEntries(inputs.map(file => [file, crypto.createHash("sha256").update(fs.readFileSync(path.join(root, file))).digest("hex")]));

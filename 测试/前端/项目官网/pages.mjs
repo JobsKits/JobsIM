@@ -7,7 +7,7 @@ import { join, relative, resolve, sep } from "node:path";
 const site = new URL("../../../官网/", import.meta.url);
 const { chromium } = createRequire(new URL("package.json", site))("playwright-core");
 const web = process.env.JOBSIM_TEST_WEB_DIST;
-const root = web ? resolve(web) : fileURLToPath(new URL("Build/Pages/", site));
+const root = web ? resolve(web) : fileURLToPath(new URL("../Build/Pages/", site));
 const files = new Set(readdirSync(root, { recursive: true, withFileTypes: true })
   .filter(entry => entry.isFile())
   .map(entry => relative(root, join(entry.parentPath, entry.name)).split(sep).join("/")));
@@ -15,14 +15,15 @@ const origin = web ? "https://gateway.invalid/website/" : "https://jobskits.gith
 const base = web ? "https://gateway.invalid/" : origin;
 const home = web ? "/website/" : origin;
 
-async function openComponent(source, selector, name) {
+async function openSite(source, selector, name) {
   const original = source.url();
-  const link = source.locator(selector + ' a[href="' + home + name + '/"]');
+  const route = name === "JobsIM" ? "" : name + "/";
+  const link = source.locator(selector + ' a[href="' + home + route + '"]');
   assert.equal(await link.count(), 1);
   assert.equal(await link.getAttribute("target"), "_blank");
   assert.match(await link.getAttribute("rel"), /\bnoopener\b/);
   const [tab] = await Promise.all([source.waitForEvent("popup"), link.click()]);
-  await tab.waitForURL(origin + name + "/");
+  await tab.waitForURL(origin + route);
   assert.equal(await tab.evaluate(() => window.opener === null), true);
   assert.match(await tab.title(), new RegExp(name));
   assert.equal(source.url(), original);
@@ -38,6 +39,47 @@ async function messageTimes(page, count) {
   assert.ok(times.every(time => time && Number.isFinite(Date.parse(time))));
   assert.deepEqual(times, [...times].sort());
   return times;
+}
+
+async function checkKitNavigation(page) {
+  const menu = page.locator(".menu-toggle");
+  const links = page.locator('#sections a[href^="#"]');
+  const jumps = page.locator(".page-jump");
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    assert.deepEqual(await links.allTextContents(), await page.locator("main h2").allTextContents());
+    for (const link of await links.all()) {
+      if (width <= 1120) {
+        await menu.waitFor();
+        await menu.press("Enter");
+        await link.waitFor();
+      }
+      const hash = await link.getAttribute("href");
+      await link.click();
+      await page.waitForURL(url => url.hash === hash);
+      await page.locator('#sections [aria-current="location"][href="' + hash + '"]').waitFor({ state: "attached" });
+      assert.ok(await page.locator(hash + " h2").first().evaluate(title => {
+        const rect = title.getBoundingClientRect();
+        return rect.top >= document.querySelector("header").getBoundingClientRect().bottom &&
+          rect.bottom <= innerHeight;
+      }), width + "px " + hash);
+      assert.equal(await menu.getAttribute("aria-expanded"), "false");
+    }
+    await jumps.locator('a[href="#top"]').click();
+    await page.waitForFunction(() => scrollY <= 1);
+    await jumps.locator('a[href="#top"]').waitFor({ state: "hidden" });
+    await jumps.locator('a[href="#bottom"]').waitFor();
+    await jumps.locator('a[href="#bottom"]').press("Enter");
+    await page.waitForFunction(() => scrollY + innerHeight >= document.scrollingElement.scrollHeight - 1);
+    await jumps.locator('a[href="#bottom"]').waitFor({ state: "hidden" });
+    await jumps.locator('a[href="#top"]').waitFor();
+    await jumps.locator('a[href="#top"]').press("Enter");
+    await page.waitForFunction(() => scrollY <= 1);
+  }
+  await page.setViewportSize({ width: 1440, height: 9000 });
+  await jumps.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await jumps.waitFor();
 }
 
 const browser = await chromium.launch({
@@ -71,6 +113,7 @@ try {
   await page.goto(origin);
   assert.equal(await page.locator(".hero-entries, .hero-qr-preview, [data-website-contact]").count(), web ? 3 : 0);
   assert.equal(await page.locator("#products .product-platforms a").count(), 7);
+  assert.equal(await page.locator("#engineering-score .score-total").textContent(), "75/100");
   await page.locator('.sections a[href="#products"]').click();
   await page.waitForURL(origin + "#products");
   for (const chart of ["mobile-db", "deployment", "architecture"]) {
@@ -99,16 +142,29 @@ try {
   const main = page;
   await main.setViewportSize({ width: 1440, height: 900 });
   for (const name of ["JobsIMKits", "JobsMobileDB"]) {
-    const titleTab = await openComponent(main, "h2", name);
+    const titleTab = await openSite(main, "h2", name);
     await titleTab.close();
-    const page = await openComponent(main, ".product-tools", name);
+    const page = await openSite(main, ".product-tools", name);
     await page.reload();
     assert.match(await page.title(), new RegExp(name));
     const regression = page.locator("#test-report");
     assert.ok(await regression.isVisible(), name + " regression report");
     assert.match(await regression.locator("time").getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}$/);
     assert.ok(await regression.locator("tbody tr").count() >= 4);
-    assert.equal(await page.locator('a[href="#test-report"]').count(), 1);
+    const score = page.locator("#engineering-score");
+    assert.equal(await page.locator(name === "JobsIMKits" ? '.hero a[href="#test-report"]' : 'header a[href="#test-report"]').count(), 1);
+    const scoreEntry = name === "JobsMobileDB" ? page.locator("header") : regression;
+    assert.equal(await scoreEntry.locator('a[href="#engineering-score"]').count(), 1);
+    assert.equal(await score.locator('a[href="#test-report"]').count(), 1);
+    assert.equal(await score.locator("button[data-help]").count(), 6);
+    const points = await score.locator(".score-points").allTextContents();
+    const rows = points.map(text => text.match(/^\s*([\d.]+)\s*\/\s*(\d+)/));
+    assert.equal(rows.length, 5);
+    assert.ok(rows.every(row => row && Number(row[1]) <= Number(row[2])));
+    assert.equal(rows.reduce((sum, row) => sum + Number(row[2]), 0), 100);
+    const total = rows.reduce((sum, row) => sum + Number(row[1]), 0);
+    assert.equal(total, name === "JobsIMKits" ? 96 : 96.5);
+    assert.equal(Number(await score.locator(".score-total").textContent()), total);
     assert.equal(await regression.locator('a[href*="/README.md"]').count(), 1);
     assert.doesNotMatch(await regression.innerText(), /升级前|升级后|0\.1\.0-dev/);
     assert.doesNotMatch(await page.locator("body").innerText(), /0\.1\.0-dev/);
@@ -159,6 +215,7 @@ try {
       assert.ok(type === "blob" ? source.isFile() : source.isDirectory(), link);
     }
     if (name === "JobsIMKits") {
+      await checkKitNavigation(page);
       const message = page.locator("form input");
       const sampleTimes = await messageTimes(page, 3);
       await message.fill("local <img> test");
@@ -184,7 +241,7 @@ try {
       assert.equal(await message.inputValue(), "draft");
       await page.selectOption("#language", "en");
       assert.deepEqual(await messageTimes(page, 4), groupTimes);
-      await page.locator('a[href="#host-voice"]').click();
+      await page.locator('.platforms a[href="#host-voice"]').click();
       await page.waitForURL(origin + name + "/#host-voice");
       assert.equal(await page.locator('a[href*="github.com"][href$="#host-voice"]').count(), 0);
       const voice = page.locator("#host-voice");
@@ -231,14 +288,14 @@ try {
         });
       }
     }
-    const otherTab = await openComponent(page, "footer", other);
+    const otherTab = await openSite(page, "footer", other);
     await otherTab.close();
-    await page.locator('footer a[href="' + home + '"]').click();
-    await page.waitForURL(origin);
+    const homeTab = await openSite(page, "footer", "JobsIM");
+    await homeTab.close();
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log(home + " · 3 sites, 6 new tabs, message times, inline voice example, 7 clients, 3 diagrams, 2 badges, 3 widths, no external assets");
+  console.log(home + " · 3 sites, 8 new tabs, message times, inline voice example, 7 clients, 3 diagrams, 2 badges, 3 widths, no external assets");
 } finally {
   await browser.close();
 }

@@ -28,7 +28,7 @@
 node 测试/前端/Web/attachment-rules.cjs/attachment-rules.cjs
 ```
 
-输出到[本轮报告目录](../../../../项目相关报告/测试/前端/Web/20261117-附件耐久发送/README.md)下新的`纯规则-时间戳/`，记录实际断言、运行时间及规则／脚本输入前后SHA；不覆盖原件。
+输出到[本轮报告目录](../../../../.项目相关报告/测试/前端/Web/20261117-附件耐久发送/README.md)下新的`纯规则-时间戳/`，记录实际断言、运行时间及规则／脚本输入前后SHA；不覆盖原件。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、检查边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 

@@ -11,8 +11,15 @@
 <body id="top" class="kit">
 <header><div class="wrap row">
 <a class="logo" href="#top"><img width="36" height="36" alt="" src="./Mark.svg">JobsRemoteKits</a>
-<nav><a href="#steps">接入顺序</a><a href="#quick">能力边界</a><a href="#architecture">技术说明</a><a href="#results">测试报告</a></nav>
-<a class="peer" href="/">JobsRemote <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a>
+<nav aria-label="主要导航">
+  <a href="#steps">先验证一次完整的授权与撤销</a>
+  <a href="#quick">能力边界</a>
+  <a href="#architecture">技术说明</a>
+  <a href="#engineering-score">工程评分</a>
+  <a href="#results">测试报告</a>
+  <a href="#databases">数据库与版本</a>
+</nav>
+<a class="peer" href="/" target="_blank" rel="noopener">JobsRemote <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a>
 </div></header>
 <main>
 <section class="hero"><div class="wrap">
@@ -41,16 +48,44 @@
 <section id="architecture"><div class="wrap columns">
   <div><h2>技术说明</h2><p>这张图展示中间件的职责。宿主决定哪些设备可以进入会话。控制必须依附有效共享，坐标只有通过授权校验才可用于交互。</p><a href="#databases">数据库与版本</a></div>
   <div><div class="figure"><h3>组件职责</h3>
-    <div class="view" tabindex="0" role="group" aria-label="组件职责，加减键缩放，方向键平移，Home 复位">
-      <div class="flow"><b>宿主应用</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b>会话授权 · Rust</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b>坐标映射 · C++</b></div>
-    </div><div class="tools"><button aria-label="缩小">−</button><button>适屏</button><button aria-label="放大">＋</button></div></div>
+    <div class="flow" role="list" aria-label="组件职责"><b role="listitem">宿主应用</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b role="listitem">会话授权 · Rust</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b role="listitem">坐标映射 · C++</b></div></div>
   <div class="figure"><h3>本地运行</h3>
-    <div class="view" tabindex="0" role="group" aria-label="本地运行，加减键缩放，方向键平移，Home 复位">
-      <div class="flow"><b>启动服务</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b>打开官网</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b>独立 Demo</b></div>
-    </div><div class="tools"><button aria-label="缩小">−</button><button>适屏</button><button aria-label="放大">＋</button></div></div>
+    <div class="flow" role="list" aria-label="本地运行"><b role="listitem">启动服务</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b role="listitem">打开官网</b><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg><b role="listitem">独立 Demo</b></div></div>
   <p>在 JobsRemote 根目录运行 <code>node 部署/Serve.mjs</code>，使用终端显示的本机地址。跨设备分享屏幕需另行配置可信 HTTPS 和网络访问。</p>
   </div>
 </div></section>
+<section id="engineering-score" aria-labelledby="score-title"><div class="wrap columns">
+    <div>
+      <h2 id="score-title">工程评分</h2>
+      <div class="score-total">80<span>/100</span></div>
+      <strong>通过 16 项 · <mark class="score-gap">待验 4 项</mark></strong>
+      <p>评估组件授权、合成输入与宿主接入。核心压测不衡量媒体吞吐量。</p>
+      <small>项目自评 · <time datetime="2026-12-22">2026-12-22</time> 复核<br>依据 12 月 20 至 21 日的验证记录</small>
+    </div>
+    <div class="score-list">
+      <small>每个分项含 4 个验收点。通过得 5 分，待验得 0 分。展开查看依据。</small>
+      <details>
+    <summary>授权规则<span class="score-bar" aria-hidden="true"><i class="met"></i><i class="met"></i><i class="met"></i><i class="met"></i></span><span class="score-points">20/20</span></summary>
+    <ul><li><b class="passed">通过</b>共享者可拒绝控制申请，之后再接受新申请。</li><li><b class="passed">通过</b>许可到期后，核心拒绝继续操作。</li><li><b class="passed">通过</b>事件不能复用上一轮授权。</li><li><b class="passed">通过</b>重复或乱序的输入不会再次生效。</li></ul><small>依据 · 代码/项目代码/Core/README.md · 首轮压测记录</small>
+  </details>
+      <details>
+    <summary>核心回归<span class="score-bar" aria-hidden="true"><i class="met"></i><i class="met"></i><i class="met"></i><i class="met"></i></span><span class="score-points">20/20</span></summary>
+    <ul><li><b class="passed">通过</b>MacOS 原生、翻译运行和 WebAssembly 各完成 10 万次会话、200 万次有效输入和 10 万次撤权拦截。</li><li><b class="passed">通过</b>原生端 16 个线程竞争同一序号，只有一次通过。</li><li><b class="passed">通过</b>WebAssembly 的 256 个会话槽位占满后，额外申请被拒绝。</li><li><b class="passed">通过</b>坐标测试覆盖边缘像素和无效输入。</li></ul><small>依据 · 代码/项目代码/Core/README.md · 首轮压测记录及 Tests 用例</small>
+  </details>
+      <details>
+    <summary>平台接入<span class="score-bar" aria-hidden="true"><i class="met"></i><i class="met"></i><i class="met"></i><i></i></span><span class="score-points"><mark class="score-gap">15/20</mark></span></summary>
+    <ul><li><b class="passed">通过</b>Apple 组件在 MacOS 和 iOS 模拟器各通过 3 项 Swift 用例。</li><li><b class="passed">通过</b>Android API 36 模拟器通过 JNI 调用，Java 完成 1,000 次会话。</li><li><b class="passed">通过</b>iPhone 13 Safari 通过 8 项离线 WebAssembly 检查。</li><li><b><mark class="score-gap">待验</mark></b><div><mark class="score-gap">鸿蒙动态库已编出，尚未在真机运行。</mark></div></li></ul><small>依据 · 代码/项目代码/Packages · 各端 README.md 及官网测试报告</small>
+  </details>
+      <details>
+    <summary>示例宿主<span class="score-bar" aria-hidden="true"><i class="met"></i><i class="met"></i><i class="met"></i><i></i></span><span class="score-points"><mark class="score-gap">15/20</mark></span></summary>
+    <ul><li><b class="passed">通过</b>13 个宿主内嵌的离线页均与组件交付内容一致。</li><li><b class="passed">通过</b>Android Java 和 Kotlin 宿主在模拟器完成授权流程。</li><li><b class="passed">通过</b>SwiftUI 宿主在模拟器验证了撤销和 30 秒自然到期。</li><li><b><mark class="score-gap">待验</mark></b><div><mark class="score-gap">React Native 已打包，尚未在原生界面操作演练页。</mark></div></li></ul><small>依据 · JobsRemote/测试/README.md · 宿主与原生包</small>
+  </details>
+      <details>
+    <summary>桌面兼容<span class="score-bar" aria-hidden="true"><i class="met"></i><i class="met"></i><i></i><i></i></span><span class="score-points"><mark class="score-gap">10/20</mark></span></summary>
+    <ul><li><b class="passed">通过</b>MacOS ARM64 通过 CTest、终端交互和退出验证。</li><li><b class="passed">通过</b>MacOS 翻译环境下，Win64 与 System V 调用约定各通过 257 轮。</li><li><b><mark class="score-gap">待验</mark></b><div><mark class="score-gap">WindowsOS 仅有交叉检查，尚未在目标系统执行。</mark></div></li><li><b><mark class="score-gap">待验</mark></b><div><mark class="score-gap">Debian、Ubuntu、RockyLinux 和 AlibabaCloudLinux 尚未完成本机回归。</mark></div></li></ul><small>依据 · 代码/项目代码/Packages/Desktop/README.md · 复验范围与逐台验证终端程序</small>
+  </details>
+    </div>
+  </div></section>
 <section id="results"><div class="wrap columns"><h2>测试报告</h2><div id="report" role="status"><p>当前未加载回归或压测数据。请先运行测试并生成结果。</p></div></div></section>
 <section id="databases"><div class="wrap columns">
   <h2>数据库与版本</h2><div>
@@ -61,6 +96,6 @@
   </div>
 </div></section>
 </main>
-<footer id="bottom"><div class="wrap row"><a class="logo" href="#top"><img width="36" height="36" alt="" src="./Mark.svg">JobsRemoteKits</a><a href="/">JobsRemote</a><a href="/demo/">运行独立 Demo</a></div></footer>
+<footer id="bottom"><div class="wrap row"><a class="logo" href="#top"><img width="36" height="36" alt="" src="./Mark.svg">JobsRemoteKits</a><a href="/" target="_blank" rel="noopener">JobsRemote</a><a href="/demo/">运行独立 Demo</a></div></footer>
 <aside aria-label="页面定位" hidden><a href="#top" aria-label="回到顶部"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a><a href="#bottom" aria-label="到底部"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M14 6l6 6-6 6"/></svg></a></aside>
 </body></html>

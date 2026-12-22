@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const base = process.env.JOBSIM_WEB_URL || 'http://127.0.0.1:5188';
-const out = process.env.JOBSIM_AUTH_REPORT || path.resolve(__dirname, '../../../../项目相关报告/测试/前端/Web/执行记录/auth-session-' + Date.now() + '-' + process.pid);
+const out = process.env.JOBSIM_AUTH_REPORT || path.resolve(__dirname, '../../../../.项目相关报告/测试/前端/Web/执行记录/auth-session-' + Date.now() + '-' + process.pid);
 const concurrentModuleStart = process.env.JOBSIM_AUTH_CONCURRENT_COLD_IMPORTS === '1';
 const safeError = error => ({ name: error?.name, code: error?.code, status: error?.status,
   message: String(error?.message ?? error).split('\n')[0].replace(/fixture-only|test-csrf|original-only-in-memory|changed-only-in-memory/g, '[REDACTED_FIXTURE]') });

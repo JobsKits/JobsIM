@@ -8,7 +8,7 @@ assert(info.restoredDraftRealm && info.allowOwnedRestartForTests && info.webDir)
 assert.equal(info.serverURL, "https://127.0.0.1:54443");
 assert.equal(info.binarySHA256, "dea37a66395b0b2c503ba934bafef327d3d87b407c73a10595e770f46948a2cd");
 const root = path.resolve(__dirname, "../../../.."), stamp = Date.now() + "-" + process.pid;
-const out = path.join(root, "项目相关报告/测试/前端/Web/20261116-S2本人状态", "HTTPS-" + stamp);
+const out = path.join(root, ".项目相关报告/测试/前端/Web/20261116-S2本人状态", "HTTPS-" + stamp);
 fs.mkdirSync(out, { recursive: true });
 assert(Number(fs.statfsSync(out).bavail) * Number(fs.statfsSync(out).bsize) >= 4 * 1024 ** 3, "4GiB operator disk gate");
 const fixtureFile = path.join(info.runDir, "Secrets", "web-self-state-" + stamp + ".json");

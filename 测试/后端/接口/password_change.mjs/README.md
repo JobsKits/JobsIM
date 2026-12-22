@@ -23,7 +23,7 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、执行范围</span><!-- jobs-toc:heading-end -->
 
-[password_change.mjs](./password_change.mjs)通过Go overlay加载工程外置测试，不复制测试到生产模块，不下载依赖；4 GiB磁盘门禁、有界超时、单worker及前后输入SHA固定。结果追加到[中央报告](../../../../项目相关报告/测试/后端/20261116-本人主动改密/README.md)，失败原件不覆盖。
+[password_change.mjs](./password_change.mjs)通过Go overlay加载工程外置测试，不复制测试到生产模块，不下载依赖；4 GiB磁盘门禁、有界超时、单worker及前后输入SHA固定。结果追加到[中央报告](../../../../.项目相关报告/测试/后端/20261116-本人主动改密/README.md)，失败原件不覆盖。
 
 从项目任意启动目录都可执行入口；`--go`传入已验证的Go可执行文件。需要外置warm cache时通过`GOCACHE`指定，本入口不清理或迁移共享缓存。
 

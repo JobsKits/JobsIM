@@ -24,7 +24,7 @@ if (withPG && process.env.JOBS_IM_SYNC_SCHEMAS_TEST !== '1') {
   throw new Error('Explicit isolated PostgreSQL test environment is required; no connection was opened.');
 }
 const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-') + '-' + randomBytes(3).toString('hex');
-const output = path.join(root, '项目相关报告/测试/后端/20261116-完整对象收讫/执行记录', stamp);
+const output = path.join(root, '.项目相关报告/测试/后端/20261116-完整对象收讫/执行记录', stamp);
 fs.mkdirSync(output, { recursive: true });
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'jobsim-object-tests-'));
 const testFiles = ['sync_receipts_test.go', 'sync_receipts_pg_test.go', 'sync_object_receipts_test.go', 'sync_register_pg_test.go', 'sync_schemas_test.go', 's2_pg_guard_test.go'];

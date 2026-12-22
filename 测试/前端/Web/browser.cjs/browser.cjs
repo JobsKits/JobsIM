@@ -287,7 +287,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
 }
 
 (async () => {
-  const out = process.env.JOBSIM_WEB_OUTPUT || path.join(__dirname, "../../../../项目相关报告/测试/前端/Web/执行记录", reportRun);
+  const out = process.env.JOBSIM_WEB_OUTPUT || path.join(__dirname, "../../../../.项目相关报告/测试/前端/Web/执行记录", reportRun);
   fs.mkdirSync(out, { recursive: true });
   const b = await chromium.launch({
     headless: true,

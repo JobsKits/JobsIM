@@ -141,7 +141,7 @@ def main():
         report = verify(suite, json.loads(args.fixture_file.read_text()))
         report['testedAtUTC'] = datetime.now(timezone.utc).isoformat()
         report['scriptSHA256'] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-        destination = Path(__file__).resolve().parents[4] / '项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '转发公共JSON与持久续跑.json'
+        destination = Path(__file__).resolve().parents[4] / '.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '转发公共JSON与持久续跑.json'
         data = (json.dumps(report, ensure_ascii=False, indent=2) + '\n').encode()
         destination.write_bytes(data)
         destination.with_suffix('.json.sha256').write_text(hashlib.sha256(data).hexdigest() + '  ' + destination.name + '\n')

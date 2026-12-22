@@ -13,10 +13,18 @@ function move(dx=0,dy=0,factor=1,px=0,py=0) {
   charts[active].style.transform='translate('+s.x+'px,'+s.y+'px) scale('+s.z+')'
   reset.textContent=Math.round(s.z*100)+'%'
 }
+const source = document.querySelector('#source')
+const files = __CHARTS__?.map(text => URL.createObjectURL(new Blob([text], {type:'text/plain;charset=utf-8'})))
+function selectSource() {
+  const name='diagram-'+active+'.mmd'
+  source.download=name
+  source.href=files?.[active] || './'+name
+}
+selectSource()
 picker.onchange=()=>{
   active=Number(picker.value)
   charts.forEach((c,i)=>c.hidden=i!==active)
-  document.querySelector('#source').href='./diagram-'+active+'.mmd'
+  selectSource()
   move()
 }
 reset.onclick=()=>move(0,0,0)

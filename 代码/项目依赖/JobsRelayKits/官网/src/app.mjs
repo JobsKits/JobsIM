@@ -37,6 +37,9 @@ import('./scene.mjs').then(m=>{
   show()
 }).catch(()=>{$('canvas').hidden=true})
 const jumps=$('.jumps')
+for(const link of document.querySelectorAll('#engineering-score .refs a')){
+  link.addEventListener('click',()=>{ document.getElementById(link.hash.slice(1)).open=true })
+}
 new ResizeObserver(()=>{jumps.hidden=document.body.scrollHeight<=innerHeight+1}).observe(document.body)
 addEventListener('resize',()=>{jumps.hidden=document.body.scrollHeight<=innerHeight+1})
 
@@ -49,7 +52,7 @@ function el(tag,text='',className=''){
 function link({title,url}){
   const n=el('a',title)
   n.href=url
-  n.rel='noreferrer'
+  n.rel='noopener noreferrer'
   n.target='_blank'
   return n
 }
@@ -110,7 +113,10 @@ function draw(products,info) {
     table.append(row)
   }
   out.append(table)
-  const source=link({title:'查看本次逐项记录',url:'./'+info.file})
+  if (info.data && !info.url) {
+    info.url=URL.createObjectURL(new Blob([info.data],{type:'application/json;charset=utf-8'}))
+  }
+  const source=link({title:'查看本次逐项记录',url:info.url||'./'+info.file})
   const foot=el('p','','hint')
   foot.append(source,'　规则 1.0，所有运行数据仅代表列出的条件。')
   out.append(foot)
@@ -162,4 +168,7 @@ $('#copy').onclick=async()=>{
   try {await navigator.clipboard.writeText(url);$('#copy-status').textContent='报告链接已复制'}
   catch{$('#copy-status').textContent=url}
 }
-load(new URL(location.href).searchParams.get('report')??reports[0]?.id)
+load(new URL(location.href).searchParams.get('report')??reports[0]?.id).then(()=>{
+  // 报告异步插入后，评分区的实际位置才确定。
+  if(location.hash==='#engineering-score') $('#engineering-score').scrollIntoView()
+})

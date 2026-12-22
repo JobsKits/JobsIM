@@ -32,7 +32,7 @@
 ```shell
 python3 ./sync_snapshot.py \
   --environment-file /明确选择的新私有Safety/environment.json \
-  --report ../../../../项目相关报告/测试/后端/权威同步底座/真实HTTPS.json
+  --report ../../../../.项目相关报告/测试/后端/权威同步底座/真实HTTPS.json
 ```
 
 无seed、错误归属、非HTTPS、PID不符、缺页或断言失败均非零退出，不自动修补原业务或新建替代身份继续假过。标准输出仅脱敏报告；详细进程日志仍在指定Safety目录。
@@ -53,6 +53,6 @@ python3 ./sync_snapshot.py \
 
 尚未覆盖客户端实际本地事务／存储资格、收讫ACK／after_receipt、read／云草稿／偏好流、普通迁移、正式导出与注销、跨主机与强保护。NATS当前基本配置是单机文件单副本；同存储重连不等于总线数据全丢恢复或RPO0。现有单业务DB备份＋独立日志也不等于多业务DB整套灾备工具已完成。
 
-契约字段、失败保留规则与安装顺序见[后端HTTP契约](../../../../代码/项目代码/后端/Go/接口契约/README.md#authoritative-sync)。证据统一见[中央同步报告目录](../../../../项目相关报告/测试/后端/权威同步底座/)。
+契约字段、失败保留规则与安装顺序见[后端HTTP契约](../../../../代码/项目代码/后端/Go/接口契约/README.md#authoritative-sync)。证据统一见[中央同步报告目录](../../../../.项目相关报告/测试/后端/权威同步底座/)。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

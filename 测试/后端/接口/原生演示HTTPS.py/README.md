@@ -23,6 +23,6 @@
 
 参数为 `--descriptor <公开demo-host.json> --gif-source <专属合成GIF夹具> --report <新报告.json>`。脚本新建三个有明确前缀的普通测试账户，只在它们之间检查资料／签名、GIF上传／读取／预览、原单重放、陌生／好友／拉黑权限、联系方式hidden与固定控制接口。结束退出本轮会话，保留专属测试账户／材料供审计，不删除数据、不改seed账户密码。
 
-实际多帧延时、loop和disposal语义另用[原生Go用例](../profile_gif_test.go)核验；HTTPS下载字节再由报告中的Go标准库工具独立DecodeAll，不能将MIME或静态预览当动态支持。实际结果见[专项报告](../../../../项目相关报告/测试/前端/iOS/20261118-资料与原生演示/Backend/README.md)。
+实际多帧延时、loop和disposal语义另用[原生Go用例](../profile_gif_test.go)核验；HTTPS下载字节再由报告中的Go标准库工具独立DecodeAll，不能将MIME或静态预览当动态支持。实际结果见[专项报告](../../../../.项目相关报告/测试/前端/iOS/20261118-资料与原生演示/Backend/README.md)。
 
 <a id="🔚" href="#前言">返回前言</a>

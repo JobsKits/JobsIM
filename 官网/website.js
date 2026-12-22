@@ -859,7 +859,15 @@ for (const button of document.querySelectorAll("[data-website-contact]")) {
 
 const get = selector => document.querySelector(selector);
 const menu = get(".menu-toggle");
+const featureToggle = get(".feature-parent button");
+const featureLinks = get("#feature-links");
+function showFeatures(open) {
+  featureToggle.setAttribute("aria-expanded", String(open));
+  featureLinks.hidden = !open;
+}
+featureToggle.onclick = () => showFeatures(featureLinks.hidden);
 function expand(show) {
+  if (!show) showFeatures(false);
   menu.setAttribute("aria-expanded", String(show));
   get(".sections").classList.toggle("is-open", show);
 }
@@ -869,27 +877,47 @@ menu.onclick = event => {
   if (open && event.detail === 0) get(".sections a").focus();
 };
 document.addEventListener("click", event => {
-  if (!menu.contains(event.target)) expand(false);
+  if (!menu.contains(event.target) && !featureToggle.contains(event.target)) expand(false);
 });
 document.addEventListener("focusin", event => {
+  if (!event.target.closest(".feature-menu")) showFeatures(false);
   if (!event.target.closest(".menu-toggle,.sections")) expand(false);
 });
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+  if (event.key !== "Escape") return;
+  if (!featureLinks.hidden) {
+    showFeatures(false);
+    featureToggle.focus();
+  } else if (menu.getAttribute("aria-expanded") === "true") {
     expand(false);
     menu.focus();
   }
 });
+matchMedia("(max-width:1270px)").addEventListener("change", event => {
+  if (!event.matches) expand(false);
+});
 const links = [...document.querySelectorAll(".sections a")];
-const targets = links.map(el => get(el.hash));
+// Sticky headings move within their section. Use the section boundary for scroll tracking.
+const targets = links.map(link => {
+  const target = get(link.hash);
+  return target.matches("h2") ? target.closest("section") : target;
+});
 const architectureTopic = get("#architecture-topic");
 const architectureSection = get('section[aria-labelledby="architecture"]');
 const mobileDbLink = get('.sections a[href="#jobs-mobile-db"]');
+const masthead = get(".masthead");
 function scrollSpy() {
   const last = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 3;
-  const marker = innerHeight * 0.32;
+  const marker = Math.max(innerHeight * 0.32, masthead.offsetHeight + 32);
   let current = last ? links.at(-1) : links[targets.findLastIndex(el => el.getBoundingClientRect().top <= marker)];
-  if (!last && architectureTopic.value === "mobile-db") {
+  // 同行卡片共用滚动位置。窄屏卡片很短，跳转后也应优先标出刚选的标题。
+  const selected = links.find(link => link.hash === location.hash);
+  if (current && featureLinks.contains(current)) current = get("#features-link");
+  if (selected && featureLinks.contains(selected)) {
+    const top = get(selected.hash).getBoundingClientRect().top;
+    if (top >= masthead.offsetHeight - 1 && top <= marker) current = selected;
+  }
+  if (!last && location.hash === mobileDbHash && architectureTopic.value === "mobile-db") {
     const bounds = architectureSection.getBoundingClientRect();
     if (bounds.top <= marker && marker < bounds.bottom) current = mobileDbLink;
   }
@@ -898,6 +926,10 @@ function scrollSpy() {
     else link.removeAttribute("aria-current");
   });
 }
+new ResizeObserver(() => {
+  root.style.setProperty("--nav-height", masthead.offsetHeight + "px");
+  scrollSpy();
+}).observe(masthead);
 architectureTopic.addEventListener("change", scrollSpy);
 addEventListener("hashchange", scrollSpy);
 addEventListener("scroll", scrollSpy, { passive: true });

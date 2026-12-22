@@ -12,7 +12,7 @@ NODE="$CLT/tool/node/bin/node"
 TYPESCRIPT="$CLT/sdk/default/openharmony/ets/build-tools/ets-loader/node_modules/typescript"
 [[ -x "$NODE" && -f "$TYPESCRIPT/package.json" ]] || { print -u2 '缺镜像SDK；不会在线安装其它源。'; exit 2; }
 WORK="$(mktemp -d "$CACHE/HostRules.XXXXXX")"
-REPORT="${JOBS_IM_HARMONY_REPORT_DIR:-$REPO/项目相关报告/测试/前端/HarmonyOS/$(date +%Y%m%d-%H%M%S)-主机规则}"
+REPORT="${JOBS_IM_HARMONY_REPORT_DIR:-$REPO/.项目相关报告/测试/前端/HarmonyOS/$(date +%Y%m%d-%H%M%S)-主机规则}"
 REPORT="${REPORT:A}"
 mkdir -p "$REPORT"
 "$NODE" - "$TYPESCRIPT" "$REPO/代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data" "$WORK" <<'JS'

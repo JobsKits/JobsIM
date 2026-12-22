@@ -10,7 +10,7 @@ if (!seed.refreshTestRealm || !seed.persistentData) throw Error('An isolated per
 const server = seed.serverURL, agent = new https.Agent({ ca: fs.readFileSync(seed.caPath) });
 const cert = path.join(path.dirname(seed.caPath), 'server.pem');
 const pin = crypto.createHash('sha256').update(new crypto.X509Certificate(fs.readFileSync(cert)).publicKey.export({ type: 'spki', format: 'der' })).digest('base64');
-const out = process.env.JOBSIM_AUTH_REPORT || path.resolve(__dirname, '../../../../项目相关报告/测试/前端/Web/执行记录/auth-https-' + Date.now() + '-' + process.pid);
+const out = process.env.JOBSIM_AUTH_REPORT || path.resolve(__dirname, '../../../../.项目相关报告/测试/前端/Web/执行记录/auth-https-' + Date.now() + '-' + process.pid);
 function sql(query) {
   const url = new URL(seed.businessURL);
   return cp.execFileSync(path.join(seed.pgBin, 'psql'), ['-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-c', query], { encoding: 'utf8', env: { ...process.env, PGHOST: url.hostname, PGPORT: url.port, PGDATABASE: url.pathname.slice(1), PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password), PGPASSFILE: seed.pgPassFile || '' }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();

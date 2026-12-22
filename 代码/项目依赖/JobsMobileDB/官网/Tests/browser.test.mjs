@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:https'
 import { extname, join } from 'node:path'
 import assert from 'node:assert/strict'
@@ -12,6 +12,19 @@ import { fixture } from './fixtures.mjs'
 
 test('local HTTPS preview, live reports, preferences, WebGL and mobile', {timeout: 100000}, async t => {
   const {root, web, results, input} = fixture(t)
+  // 在官网源目录内只保留根入口，依赖包内的示例和缓存不参与检查。
+  const tree = readdirSync(new URL('../', import.meta.url), {recursive: true})
+    .map(file => file.replaceAll('\\', '/')).filter(file => !file.startsWith('node_modules/'))
+  assert.deepEqual(tree.filter(file => /(^|\/)index\.html$/i.test(file)), ['index.html'])
+  assert.deepEqual(tree.filter(file => /(^|\/)dist$/i.test(file)), [])
+  assert.deepEqual(readFileSync(join(web, 'index.html')), readFileSync(new URL('../Src/page.html.in', import.meta.url)))
+  assert.deepEqual(readdirSync(web).sort(), ['Dist', 'Results', 'index.html', 'report-help.js', 'site.css'])
+  const assets = ['Example.cpp.txt', 'Support.hpp.txt', 'THREE-LICENSE.txt', 'jmdb.h.txt', 'layers.js', 'main.js']
+  assert.deepEqual(readdirSync(join(web, 'Dist')).sort(), assets)
+  for (const file of assets) {
+    const local = readFileSync(new URL('../../Build/WebsiteAssets/' + file, import.meta.url))
+    assert.deepEqual(readFileSync(join(web, 'Dist', file)), local)
+  }
   const keyFile = join(root, 'test.key')
   const certFile = join(root, 'test.crt')
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost',
@@ -48,6 +61,49 @@ test('local HTTPS preview, live reports, preferences, WebGL and mobile', {timeou
   }
   const fit = async (p = page) => assert.ok(await p.evaluate(() => document.body.scrollWidth <= innerWidth), 'page exceeds viewport')
   const signal = () => page.evaluate(() => window.dispatchEvent(new Event('online')))
+  async function verifyNavigation(target, follow = false) {
+    const links = target.locator('header nav a[href^="#"]:visible')
+    const groups = await target.locator('main > section:not(.hero)').evaluateAll(items =>
+      items.map(item => ['#' + item.id, item.querySelector('h2').innerText]))
+    assert.ok(groups.length)
+    assert.deepEqual(await links.evaluateAll(items => items.map(link => [link.hash, link.innerText])), groups)
+    if (!follow) return
+
+    for (const [index, [hash]] of groups.entries()) {
+      assert.equal(await target.locator(hash).count(), 1)
+      await links.nth(index).click()
+      await target.waitForFunction(anchor => {
+        const box = document.querySelector(anchor + ' h2').getBoundingClientRect()
+        return location.hash === anchor && box.top >= 0 && box.bottom <= innerHeight
+      }, hash)
+    }
+    await target.locator('header .wordmark').click()
+    await target.waitForFunction(() => window.scrollY === 0)
+  }
+  async function verifyEngineeringScore(target, words) {
+    const section = target.locator('#engineering-score')
+    assert.equal(await section.locator('h2').innerText(), words.engineering)
+    const points = await section.locator('.score-points:visible').evaluateAll(items =>
+      items.map(item => item.firstChild.textContent.split('/').map(Number)))
+    assert.deepEqual(points, [[30,30],[25,25],[18,20],[13.5,15],[10,10]])
+    const total = i => points.reduce((sum, pair) => sum + pair[i], 0)
+    assert.equal(await section.locator('.earnings:visible').innerText(), total(0) + ' / ' + total(1) + ' ?')
+    assert.equal(await section.locator('.score-rows dd:last-child:visible').count(), 5)
+    const gaps = section.locator('mark.score-gap:visible')
+    assert.deepEqual(await gaps.allTextContents(),
+      [words.deadlineGap, words.latencyGap, words.toolchainGap, words.powerGap])
+    assert.ok(await gaps.evaluateAll(items => items.every(item => {
+      const style = getComputedStyle(item)
+      return style.fontWeight === '700' && style.color === 'rgb(155, 23, 23)' &&
+        style.backgroundColor === 'rgb(255, 235, 131)' && style.boxDecorationBreak === 'clone'
+    })))
+    const tips = section.locator('[data-help]')
+    assert.equal(await tips.count(), 6)
+    for (const tip of await tips.all()) {
+      const id = await tip.getAttribute('aria-describedby')
+      assert.equal(await target.locator('#' + id).textContent(), words[await tip.getAttribute('data-help')])
+    }
+  }
   const wait = text => page.getByText(text, {exact: false}).first().waitFor()
   await page.goto(url)
   await wait(zh.empty)
@@ -57,6 +113,13 @@ test('local HTTPS preview, live reports, preferences, WebGL and mobile', {timeou
   await wait(zh.compile)
   assert.equal(await page.getByText(zh.sim).count(), 2)
   await capture('desktop')
+  await verifyNavigation(page, true)
+  await verifyEngineeringScore(page, zh)
+  const totalHelp = page.locator('[data-help="totalHelp"]')
+  await totalHelp.hover()
+  assert.equal(await page.locator('[role="tooltip"]:visible').innerText(), zh.totalHelp)
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => window.scrollTo(0, 0))
   for (const file of ['Tests/Example.cpp', 'Tests/Support.hpp', 'Include/jmdb.h']) {
     const response = await context.request.get(url + 'Dist/' + file.split('/').pop() + '.txt')
     assert.equal(await response.text(), readFileSync(new URL('../../代码/项目代码/' + file, import.meta.url), 'utf8'))
@@ -120,6 +183,8 @@ test('local HTTPS preview, live reports, preferences, WebGL and mobile', {timeou
   for (const [locale, text] of Object.entries(languages)) {
     await choose('#language', text)
     await wait(dictionary(locale).empty)
+    await verifyEngineeringScore(page, dictionary(locale))
+    await verifyNavigation(page, locale === 'en')
     await fit()
   }
   await choose('#language', '🌐 ' + dictionary('ko').system)
@@ -234,10 +299,74 @@ test('local HTTPS preview, live reports, preferences, WebGL and mobile', {timeou
   await overload.tap()
   assert.equal(await explanation.innerText(), zh.overloadHelp)
   await overload.tap()
+  await phone.locator('[data-help="performanceHelp"]').tap()
+  assert.equal(await explanation.innerText(), zh.performanceHelp)
+  await phone.locator('[data-help="performanceHelp"]').tap()
+  assert.equal(await explanation.count(), 0)
   await phone.locator('.jumps a[href="#top"]').tap()
   await fit(phone)
   await capture('mobile-fallback', phone)
   await page.goto(pathToFileURL(join(web, 'index.html')).href)
   await wait(zh.preview)
   assert.equal(await page.locator('.refresh').isVisible(), false)
+  // 单独拷走的根入口不依赖 public 目录，也不应丢失模型和样例。
+  const standalone = join(root, '独立预览.html')
+  writeFileSync(standalone, readFileSync(new URL('../index.html', import.meta.url)))
+  await context.setOffline(true)
+  await page.emulateMedia({reducedMotion: 'no-preference'})
+  await page.addInitScript(() => {
+    window.__THREE_DEVTOOLS__ = new EventTarget()
+    window.__THREE_DEVTOOLS__.addEventListener('observe', ({detail}) => {
+      if (detail.isScene) window.testScene = detail
+    })
+  })
+  await page.goto(pathToFileURL(standalone).href)
+  await wait(zh.preview)
+  await verifyEngineeringScore(page, zh)
+  await page.waitForSelector('.stack[hidden]', {state: 'attached'})
+  const links = await page.evaluate(async () => {
+    const scene = window.testScene
+    const meshes = type => scene.getObjectsByProperty('isMesh', true).filter(m => m.geometry.type === type)
+    const cylinders = meshes('CylinderGeometry')
+    const worldY = m => m.getWorldPosition(m.position.clone()).y
+    const topDown = (a, b) => worldY(b) - worldY(a)
+    const disks = cylinders.filter(m => m.geometry.parameters.height === .39).sort(topDown)
+    const sockets = cylinders.filter(m => m.geometry.parameters.radiusTop === .128).sort(topDown)
+    // 从实际绘制的管口顶点求中心，避免曲线已更新、几何体仍停在原地时误判。
+    function connection(tube, targets, end) {
+      const {position} = tube.geometry.attributes
+      const n = tube.geometry.parameters.radialSegments
+      const center = tube.position.clone().setScalar(0)
+      const offset = end ? position.count - n - 1 : 0
+      for (let i = 0; i < n; i++) center.add(tube.position.clone().fromBufferAttribute(position, offset + i))
+      tube.localToWorld(center.divideScalar(n))
+      return targets.findIndex(target => {
+        const {x, y, z} = target.worldToLocal(center.clone())
+        const {height, radiusTop} = target.geometry.parameters
+        return Math.abs(y) <= height / 2 && Math.hypot(x, z) <= radiusTop
+      })
+    }
+    const states = []
+    for (const tab of document.querySelectorAll('[data-layer]')) {
+      const pairs = new Set()
+      let frames = 0
+      scene.onAfterRender = () => {
+        frames++
+        pairs.add(meshes('TubeGeometry').map(tube =>
+          connection(tube, disks, false) + '→' + connection(tube, sockets, true)).sort().join(', '))
+      }
+      tab.click()
+      for (let last = -1; last !== frames && frames < 240; ) {
+        last = frames
+        await new Promise(requestAnimationFrame)
+      }
+      if (frames < 3 || frames === 240) throw Error('Expected a complete layer transition')
+      states.push([...pairs])
+    }
+    return states
+  })
+  assert.deepEqual(links, Array(3).fill(['0→0, 1→1, 2→2']))
+  assert.equal(await page.locator('[aria-pressed=true][data-layer]').innerText(), zh.receipt)
+  assert.equal(await page.locator('.sources a[href^="blob:"]').count(), 3)
+  assert.deepEqual(errors, [])
 })

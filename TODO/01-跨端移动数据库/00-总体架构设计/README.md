@@ -10,15 +10,15 @@
 
 用户离线保存一条笔记，数据库刚提交，应用就在通知用户之前退出了。重开后，笔记和待同步任务应该一起出现。即使用户再点一次保存，也不能把同一次操作记成两份。换成聊天应用，同样的要求适用于新消息和待发记录。
 
+## 一、<span id="layers">一份核心，多个宿主</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 这套库让两种应用共用一份存储核心。应用决定**哪些数据要一起保存**，核心负责**一起提交、一起回滚，以及在结果不明时提供核对依据**。保存到本机与服务端确认是两个独立事件。
 
-**已确定的方向**　[工程评审](../../../项目相关报告/跨端移动数据库/架构评审/README.md)后对照两份原型，选定 [**C++17**](https://isocpp.org/) 共享核心和三端原生桥接。[产品示例与三处同步](../../../代码/项目依赖/JobsMobileDB/代码/项目代码/Tools/README.md)覆盖靶场和 JobsIM 隔离验证。全量验收通过后再评估实际迁移。
+**已确定的方向**　[工程评审](../../../.项目相关报告/跨端移动数据库/架构评审/README.md)后对照两份原型，选定 [**C++17**](https://isocpp.org/) 共享核心和三端原生桥接。[产品示例与三处同步](../../../代码/项目依赖/JobsMobileDB/代码/项目代码/Tools/README.md)覆盖靶场和 JobsIM 隔离验证。全量验收通过后再评估实际迁移。
 
 **本稿的技术建议**　首版复用 [**SQLite**](https://www.sqlite.org/) 的存储引擎，集中解决调度、事务、跨语言调用和恢复。研究 [**WCDB**](https://github.com/Tencent/wcdb) 的设计与[公开问题](../01-调研与现状基线/README.md)，不引入其运行时。下文是目标设计，原型实现及差异以[当前 ABI](../../../代码/项目依赖/JobsMobileDB/README.md#abi)为准。现有客户端保持原状。
 
 读图先看[模块分工](#layers)，接入看[平台边界](#platforms)和[接口约定](#api)，排查异常看[写入结果](#write)、[并发与分页](#reads)、[故障恢复](#recovery)和[版本切换](#migration)。
-
-## 一、<span id="layers">一份核心，多个宿主</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 ```mermaid
 flowchart TB
@@ -198,7 +198,7 @@ flowchart TD
 
 ## 八、<span id="review">评审、原型与接入顺序</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-**评审结果**　[六项决议](../../../项目相关报告/跨端移动数据库/架构评审/README.md)允许在隔离测试库验证原型。下列后续证据按[实测清单](../../../代码/项目依赖/JobsMobileDB/项目相关报告/README.md)逐项核对，未放行生产使用。
+**评审结果**　[六项决议](../../../.项目相关报告/跨端移动数据库/架构评审/README.md)允许在隔离测试库验证原型。下列后续证据按[实测清单](../../../代码/项目依赖/JobsMobileDB/.项目相关报告/README.md)逐项核对，未放行生产使用。
 
 | 编号 | 评审问题 | 原型前写清的依据 | 后续必须取得的证据 |
 | --- | --- | --- | --- |

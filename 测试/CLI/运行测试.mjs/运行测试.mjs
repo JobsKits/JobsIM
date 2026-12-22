@@ -40,7 +40,7 @@ const sources = [
 const sourceFiles = sources.map(name => ({
   path: name, sha256: crypto.createHash('sha256').update(fs.readFileSync(path.join(root, name))).digest('hex')
 }));
-const report = process.env.JOBSIM_CLI_REPORT_DIR ? path.resolve(process.env.JOBSIM_CLI_REPORT_DIR) : path.join(root, '项目相关报告/测试/CLI/执行记录', String(Date.now()) + '-' + process.pid);
+const report = process.env.JOBSIM_CLI_REPORT_DIR ? path.resolve(process.env.JOBSIM_CLI_REPORT_DIR) : path.join(root, '.项目相关报告/测试/CLI/执行记录', String(Date.now()) + '-' + process.pid);
 fs.mkdirSync(report, { recursive: true });
 fs.writeFileSync(path.join(report, 'SQLite测试.log'), output);
 fs.writeFileSync(path.join(report, 'SQLite结果.json'), JSON.stringify({

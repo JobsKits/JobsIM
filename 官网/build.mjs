@@ -12,7 +12,7 @@ const root = join(here, "..");
 
 const web = join(root, "代码/项目代码/项目代码/Web");
 const pages = process.argv.includes("--pages");
-const dist = join(here, pages ? "Build/Pages" : "Dist");
+const dist = pages ? join(root, "Build/Pages") : here;
 const read = path => readFileSync(path, "utf8");
 
 const output = (name, data) => writeFileSync(join(dist, name), data);
@@ -25,7 +25,7 @@ const folders = new Set();
 if (pages) {
   await import("../代码/项目依赖/JobsMobileDB/官网/build.mjs");
   componentFiles = componentSites(root, file => {
-    const source = join(root, "代码/项目依赖/JobsMobileDB/官网/public/Dist", file);
+    const source = join(root, "代码/项目依赖/JobsMobileDB/Build/WebsiteAssets", file);
     if (!lstatSync(source).isFile()) throw new Error("Invalid component asset: " + source);
     return readFileSync(source);
   });
@@ -60,6 +60,21 @@ function diagramsIn(file, id) {
 }
 
 const $ = load(read(join(here,"index.html")));
+// Check every heading in reading order, including the four feature cards.
+const headings = $("main > section[aria-label], main h2").toArray();
+const menu = $("#main-sections a").slice(1).toArray();
+if (headings.length !== menu.length) throw new Error("Navigation and section counts differ");
+for (const [i, node] of headings.entries()) {
+  const title = $(node);
+  const id = title.closest("article[id],section[id]").attr("id") ?? title.attr("id");
+  const text = title.attr("aria-label") ?? title.text().trim();
+  const key = title.attr("data-i18n-aria") ?? title.attr("data-i18n") ?? title.find("[data-i18n]").attr("data-i18n");
+  const link = $(menu[i]);
+  if (!id || $("#" + id).length !== 1 || link.attr("href") !== "#" + id ||
+      link.text() !== text || link.attr("data-i18n") !== key) {
+    throw new Error("Navigation mismatch at " + text);
+  }
+}
 const diagrams = {};
 for (const [id, selector] of [["deployment", "#deployment-system"], ["architecture", "#architecture-topic"]]) {
   const values = $(selector + " option").map((_, el) => el.attribs.value).get();
@@ -82,28 +97,26 @@ await build({
 
 // The gateway serves ES modules. A file preview needs a classic script and embedded diagram data.
 await build({
-  ...options, entryPoints: ["website.js"], outfile: join(dist, "website.js"),
+  ...options, outfile: join(dist, pages ? "website.js" : "offline.js"),
+  stdin: {
+    resolveDir: here,
+    contents: pages ? 'import "./website.js";' :
+      'import "../代码/项目依赖/JobsIMKits/代码/项目代码/Web/JobsIMHostChat.js"; import "./website.js";',
+  },
   banner: { js: "window.JobsIMPreviewCharts = " + JSON.stringify(diagrams) + ";" },
 });
-for (const name of assets) {
-  if (pages && name === "earth.js") continue;
-  copyFileSync(join(here,name),join(dist,name));
-}
 copyFileSync(join(web, "Public/Logo.svg"),join(dist,"Logo.svg"));
-if (!pages) copyFileSync(join(root, "代码/项目依赖/JobsIMKits/代码/项目代码/Web/JobsIMHostChat.js"),join(dist,"JobsIMHostChat.js"));
 const mermaid = requireWeb.resolve("mermaid/dist/mermaid.min.js");
 copyFileSync(mermaid, join(dist,"mermaid.min.js"));
 output("NOTICES.txt", [legal,...["LICENSE","THIRD_PARTY_NOTICES"].map(file =>
   read(join(dirname(mermaid),"..",file)))].join("\n\n"));
-// GitHub Pages has no JobsIM gateway. Leave those controls on self-hosted sites only.
+// 离线构建只写依赖。发布时从唯一首页提取公开内容，去掉自托管入口。
 if (pages) {
-  $('.hero-entries, .hero-qr-preview, [data-website-contact], script[src="/JobsIMHostChat.js"]').remove();
-}
-output("index.html", (pages ? $.html() : read(join(here, "index.html")))
-  .replaceAll('"/Logo.svg"', '"./Logo.svg"')
-  .replace('"/JobsIMHostChat.js"', '"./JobsIMHostChat.js"')
-  .replace('type="module" src="./website.js"', 'defer src="./website.js"'));
-if (pages) {
+  for (const name of assets) {
+    if (name !== "earth.js") copyFileSync(join(here, name), join(dist, name));
+  }
+  $('.hero-entries, .hero-qr-preview, [data-website-contact]').remove();
+  output("index.html", $.html().replace('"./offline.js"', '"./website.js"'));
   for (const folder of folders) mkdirSync(join(dist, folder), { recursive: true });
   for (const [target, data] of componentFiles) output(target, data);
   checkPublicDirectory();

@@ -38,7 +38,7 @@
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">三、举报与验证 <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a></span><!-- jobs-toc:heading-end -->
 
-举报打开[独立材料页](../IMReportComposerVC/README.md)，由用户明确选择消息和图片/视频。当前冻结build-31通过118单元及UI20同候选4方法，真实Mac普通认证、小林昵称聊天／真实消息、隐藏Tab与单浮标退出已验；材料方法另覆盖实际预览渲染、关闭／移除与本地演示提交。build-22的UI16十方法保留原键盘收起、头像资料、关系设置、撤回保存／恢复草稿等范围，不与当前四项累加。完整媒体撤回／正式官方举报网络链与iPhone全部触控仍待专项，详见[中央证据](../../../../../../../项目相关报告/测试/前端/iOS/20261118-UI整改/README.md)，保留失败原件。
+举报打开[独立材料页](../IMReportComposerVC/README.md)，由用户明确选择消息和图片/视频。当前冻结build-31通过118单元及UI20同候选4方法，真实Mac普通认证、小林昵称聊天／真实消息、隐藏Tab与单浮标退出已验；材料方法另覆盖实际预览渲染、关闭／移除与本地演示提交。build-22的UI16十方法保留原键盘收起、头像资料、关系设置、撤回保存／恢复草稿等范围，不与当前四项累加。完整媒体撤回／正式官方举报网络链与iPhone全部触控仍待专项，详见[中央证据](../../../../../../../.项目相关报告/测试/前端/iOS/20261118-UI整改/README.md)，保留失败原件。
 
 ## 四、<span id="chat-components">聊天组件源码</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

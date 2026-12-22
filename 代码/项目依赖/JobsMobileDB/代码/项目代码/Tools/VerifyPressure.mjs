@@ -13,7 +13,7 @@ const [batch] = positionals
 assert.ok(positionals.length === 1 && /^20261220-0[2-8]$/.test(batch),
   'node VerifyPressure.mjs 20261220-08 [--site] [--apple JobsMobileDB.xcframework]')
 const product = fileURLToPath(new URL('../../../', import.meta.url))
-const report = join('项目相关报告', '压测', '0.1.0-dev', 'MacOS', batch)
+const report = join('.项目相关报告', '压测', '0.1.0-dev', 'MacOS', batch)
 const temp = mkdtempSync(join(tmpdir(), 'jmdb-verify-'))
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex')
 
@@ -61,7 +61,7 @@ try {
   }
   if (values.site) {
     assert.equal(batch, '20261220-08', '当前官网使用 20261220-08 批次。')
-    copy('官网/public/index.html', 'Site/public/index.html')
+    copy('官网/Src/page.html.in', 'Site/public/index.html')
   }
   execFileSync(process.execPath, ['Verify.mjs', ...(values.site ? ['--site'] : [])],
     { cwd: join(temp, report), stdio: 'inherit' })

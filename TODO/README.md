@@ -8,6 +8,8 @@
 
 [**工作排期**](./TODO.md)记录当前成果、未完成项与接入顺序。[独立库源码与运行方法](../代码/项目依赖/JobsMobileDB/README.md)可直接复现实验。
 
+## 一、<span id="当前优先级与专项安排">当前优先级与专项安排</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 **I 基础版优先**　先打磨界面与使用体验，整合、封装、升级 [JobsIMKits](../代码/项目依赖/JobsIMKits/README.md) 和 [JobsMobileDB](../代码/项目依赖/JobsMobileDB/README.md)。标准版继承基础版，进阶版继续继承标准版。
 
 **01 · [跨端移动数据库](./01-跨端移动数据库/README.md)**　先读[总体架构设计](./01-跨端移动数据库/00-总体架构设计/README.md)，再用[现状基线](./01-跨端移动数据库/01-调研与现状基线/README.md)核对设计假设。架构评审通过后才写原型。JobsBaseConfig 全部子仓接入并通过功能验证和压测后，最后接入 JobsIM。

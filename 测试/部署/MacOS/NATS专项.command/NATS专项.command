@@ -28,7 +28,7 @@ prepare_fixture() {
     TEST_ROOT="$HOME/Library/Application Support/JobsIM/DeploymentTests"
     mkdir -p "$TEST_ROOT"
     STATE="$(mktemp -d "$TEST_ROOT/NATS-script.XXXXXX")"
-    REPORT="$REPO/项目相关报告/测试/部署/NATS/$(date +%Y%m%d-%H%M%S)-$$"
+    REPORT="$REPO/.项目相关报告/测试/部署/NATS/$(date +%Y%m%d-%H%M%S)-$$"
     mkdir -p "$REPORT"
     # Load the real production function prefix without its cleanup hooks or entry point.
     sed '/^cleanup() {/,$d' "$RUN" > "$STATE/definitions.zsh"

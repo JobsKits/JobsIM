@@ -32,7 +32,7 @@
 python3 测试/后端/接口/cloud_drafts.py/cloud_drafts.py \
   --environment-file /明确选择的新Safety/environment.json \
   --group basic \
-  --report 项目相关报告/测试/后端/新的云草稿记录/basic-结果.json
+  --report .项目相关报告/测试/后端/新的云草稿记录/basic-结果.json
 ```
 
 principal会真实生成／消费恢复码并修改自己的测试账号密码，夹具私密文件同步保存；不得与其他端共用actor。功能脚本不停止App。prepared受控中断专项先锁本域journal行，观察原intent落盘，再精确停止／重启本域App，只读查原body；本轮宿主失误及续验边界在中央报告分列，没有把第二PUT算成查单。
@@ -42,12 +42,12 @@ principal会真实生成／消费恢复码并修改自己的测试账号密码�
 ```shell
 python3 测试/后端/接口/cloud_drafts.py/restore.py \
   --environment-file /明确选择的新Safety/environment.json \
-  --report 项目相关报告/测试/后端/新的云草稿记录/恢复结果.json
+  --report .项目相关报告/测试/后端/新的云草稿记录/恢复结果.json
 ```
 
 ## 二、<span id="evidence">证据边界</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-[中央报告](../../../../项目相关报告/测试/后端/20261116-云草稿/README.md)分列6纯规则、初始9HTTP、6组89HTTP／114语义／6页、prepared原事实续验、恢复51HTTP／130语义／9页与final标记窄验。严格CA／hostname／validity不放宽，privates／正文／proof不写公开报告；普通独立text保留、回复失效和备份floor拒旧分别核验。
+[中央报告](../../../../.项目相关报告/测试/后端/20261116-云草稿/README.md)分列6纯规则、初始9HTTP、6组89HTTP／114语义／6页、prepared原事实续验、恢复51HTTP／130语义／9页与final标记窄验。严格CA／hostname／validity不放宽，privates／正文／proof不写公开报告；普通独立text保留、回复失效和备份floor拒旧分别核验。
 
 没有验收五端UI、qualified ACK、after_receipt删除、云附件待上传队列、正式本人导出、注销或普通迁移；不能因HTTP200便把prepared／retired说成保存成功。字段见[契约9.6](../../../../代码/项目代码/后端/Go/接口契约/README.md#cloud-text-drafts)。
 

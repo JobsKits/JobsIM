@@ -160,7 +160,7 @@ def main():
         prefix = "JobsIMTests/IMSelfStateIntegrationTests/" if options.mode == "real" else "JobsIMUITests/IMSelfStateUITests/"
         if not options.only or any(not f.startswith(prefix) for f in options.only):
             raise SystemExit("EXPLICIT_SELF_STATE_REAL_METHODS_REQUIRED")
-    central = (ROOT / "项目相关报告/测试/前端/iOS").resolve()
+    central = (ROOT / ".项目相关报告/测试/前端/iOS").resolve()
     parent = options.report_parent.resolve() if options.report_parent else central / "20261116-S2原生界面"
     if not parent.is_relative_to(central):
         raise SystemExit("REPORT_OUTSIDE_PROJECT_CENTRAL_IOS")

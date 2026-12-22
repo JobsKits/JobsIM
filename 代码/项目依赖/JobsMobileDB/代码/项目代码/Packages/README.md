@@ -8,6 +8,8 @@
 
 按宿主选择一套包。当前版本为 `0.1.0-dev`，内置 [**SQLite**](https://www.sqlite.org/) 3.53.0。用本地路径安装，无需从公共仓库下载 JobsMobileDB。一个应用只链接一套核心。
 
+## 一、<span id="宿主与工具选择">宿主与工具选择</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
 | 工具 | 入口 | 能力 |
 | --- | --- | --- |
 | [**CocoaPods**](https://cocoapods.org/) | [苹果端通用组件](./Apple/README.md) | <u>[**Swift**](https://www.swift.org/)</u> 和 [**Objective-C**](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/Introduction/Introduction.html) 连接、迁移、读写及回执 |

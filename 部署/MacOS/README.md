@@ -175,7 +175,7 @@ MacOS 实例原点收据 `.Deployment/origin` 核对当前用户、实例路径�
 
 Wi-Fi 真机调试、有效的临时穿透和配置了真实地址的服务器模式使用[离线二维码编码器](../公共组件/地址二维码/README.md)。部署后可从运行菜单选「打开网页二维码」用默认浏览器查看三张图片，或复制终端中唯一的本轮 `AccessQR/index.html` 路径手动打开。页面与对应 SVG／PNG 文件可离线读取，扫码地址仍须服务在线。切换或回退入口时，新地址写入独立页面，旧页和会话结束后保留失效说明。无图形会话或图片／浏览器失败时可复制完整 HTTPS 网址。仅本机回环显示本机网址。正式管理员私有验证器二维码沿用独立的终端显示与手动密钥。
 
-部署／反部署选择与运行中的网页菜单均使用终端备用屏全屏绘制；调整窗口尺寸时只重绘菜单，退出选择后归还原终端屏幕。Esc只收起网页菜单，回车重开；Ctrl+C由菜单明确传回中断标记，再沿原控制器收尾本轮资源，不能把选择器的普通取消误当停止。既有工具先以只读过滤校验全屏和按键动作能力，不升级机器上的fzf。菜单缩放、选择和中断的限定证据见[专项报告](../../项目相关报告/测试/部署/MacOS/20261118-终端菜单缩放/README.md)。
+部署／反部署选择与运行中的网页菜单均使用终端备用屏全屏绘制；调整窗口尺寸时只重绘菜单，退出选择后归还原终端屏幕。Esc只收起网页菜单，回车重开；Ctrl+C由菜单明确传回中断标记，再沿原控制器收尾本轮资源，不能把选择器的普通取消误当停止。既有工具先以只读过滤校验全屏和按键动作能力，不升级机器上的fzf。菜单缩放、选择和中断的限定证据见[专项报告](../../.项目相关报告/测试/部署/MacOS/20261118-终端菜单缩放/README.md)。
 
 已打开的部署控制器不会重新载入修改后的脚本；Esc收起再回车仍使用该会话内的原函数。后台补送和新增菜单入口随下一次正常部署启动生效。可从另一个终端执行新版 `sync-iphone` 给已运行的同网实例补送。旧会话画面残留时可先Esc收起，再使用Terminal的⌘K清屏，回车重开；这仅清理当前显示，继续缩放仍可能出现旧表现。暂停菜单并非Shell提示符，不要向其中输入`clear`当作命令执行。
 
@@ -226,6 +226,6 @@ NATS按可验证稳定目标优先复用健康既有工具，必要准备先校�
 
 官方依据：[NATS配置](https://docs.nats.io/reference/config/)、[运行JetStream](https://github.com/nats-io/nats.docs/blob/master/running-a-nats-service/running/README.md)。实际采用版本及其官方目标由每次正常部署查询，不把固定版本或历史专项当作任意时间的最新版。
 
-候选八域CMS协调恢复使用 `jobsimops --mode deployment-restore-plan|deployment-restore --deployment-spec <私有spec>`；路径相对spec解析，实际写入须 `--offline`。目标原入口只读 `restore-layout.conf`取端口，`restore.pending`时拒启动。最新current ledger交接、旧broker隔离重建及当前未完成实测边界见[恢复候选](../../项目相关报告/实现进度/20261116-剩余能力闭环/服务端恢复.md)，不能据此将`safe_restore`标为已验。
+候选八域CMS协调恢复使用 `jobsimops --mode deployment-restore-plan|deployment-restore --deployment-spec <私有spec>`；路径相对spec解析，实际写入须 `--offline`。目标原入口只读 `restore-layout.conf`取端口，`restore.pending`时拒启动。最新current ledger交接、旧broker隔离重建及当前未完成实测边界见[恢复候选](../../.项目相关报告/实现进度/20261116-剩余能力闭环/服务端恢复.md)，不能据此将`safe_restore`标为已验。
 
 <a id="🔚" href="#前言">回到首页</a>

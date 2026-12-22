@@ -60,7 +60,7 @@ def hashes():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', type=pathlib.Path, default=ROOT / '项目相关报告/实现进度/20261116-剩余能力闭环/工作树搬迁/第二轮Shell')
+    parser.add_argument('--output', type=pathlib.Path, default=ROOT / '.项目相关报告/实现进度/20261116-剩余能力闭环/工作树搬迁/第二轮Shell')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     before = hashes()

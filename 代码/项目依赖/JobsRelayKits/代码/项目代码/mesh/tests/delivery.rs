@@ -601,6 +601,7 @@ struct Flow {
     server: Worker,
     client: Worker,
     rounds: u64,
+    scheduled_seconds: u64,
 }
 
 impl Worker {
@@ -610,8 +611,10 @@ impl Worker {
         Ok(line.trim().to_owned())
     }
 
-    fn outcome(&mut self, success: bool) -> Result<String> {
-        wait(|| self.0.try_wait().unwrap().is_some(), 12)?;
+    fn outcome(&mut self, success: bool, timeout: u64) -> Result<String> {
+        wait(|| self.0.try_wait().unwrap().is_some(), timeout).with_context(|| {
+            format!("flow process still running after {timeout}s, expected success={success}")
+        })?;
         let status = self.0.wait()?;
         let mut error = String::new();
         self.0.stderr.as_mut().unwrap().read_to_string(&mut error)?;
@@ -651,12 +654,16 @@ impl Flow {
             server,
             client,
             rounds,
+            // A completed flow deliberately sleeps between exchanges. An interrupted
+            // flow must still stop within the original deadline, regardless of pacing.
+            scheduled_seconds: (rounds.saturating_sub(1) * pause).div_ceil(1000),
         })
     }
 
     fn finish(&mut self) -> Result<()> {
         for worker in [&mut self.client, &mut self.server] {
-            let report: Value = serde_json::from_str(&worker.outcome(true)?)?;
+            let report: Value =
+                serde_json::from_str(&worker.outcome(true, 12 + self.scheduled_seconds)?)?;
             assert_eq!(report["rounds"], self.rounds);
             assert_eq!(report["payload_bytes"], 32 * self.rounds);
         }
@@ -666,7 +673,7 @@ impl Flow {
     fn stopped(&mut self) -> Result<Vec<u64>> {
         let mut counts = vec![];
         for worker in [&mut self.client, &mut self.server] {
-            let error = worker.outcome(false)?;
+            let error = worker.outcome(false, 12)?;
             ensure!(
                 error.contains("snapshot replaced")
                     || error.contains("expired snapshot")

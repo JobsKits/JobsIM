@@ -2,7 +2,7 @@
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
 const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright");
 const root = path.resolve(__dirname, "../../../..");
-const out = process.env.JOBSIM_SYNC_VIEW_REPORT || path.join(root, "项目相关报告/测试/前端/Web/执行记录", "sync-view-" + Date.now() + "-" + process.pid);
+const out = process.env.JOBSIM_SYNC_VIEW_REPORT || path.join(root, ".项目相关报告/测试/前端/Web/执行记录", "sync-view-" + Date.now() + "-" + process.pid);
 if (fs.existsSync(out)) throw Error("Choose a new report directory");
 fs.mkdirSync(out, { recursive: true });
 const files = ["SyncView.ts", "SyncStore.ts", "SyncEngine.ts", "SyncProtocol.ts", "storage.ts", "types.ts", "forward.ts"].map(name => "代码/项目代码/项目代码/Web/Src/" + name);

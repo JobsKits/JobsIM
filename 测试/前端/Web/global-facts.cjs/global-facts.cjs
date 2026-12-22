@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, "../../../..");
 const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || process.env.PLAYWRIGHT_MODULE || "playwright");
 const origin = process.env.JOBSIM_WEB_URL || process.env.JOBSIM_WEB_ORIGIN || "http://127.0.0.1:5189";
 if (!["localhost", "127.0.0.1"].includes(new URL(origin).hostname)) throw new Error("Use an existing local Vite test server");
-const report = process.env.JOBSIM_GLOBAL_REPORT || path.join(root, "项目相关报告/测试/前端/Web/执行记录", `global-facts-${Date.now()}-${process.pid}`);
+const report = process.env.JOBSIM_GLOBAL_REPORT || path.join(root, ".项目相关报告/测试/前端/Web/执行记录", `global-facts-${Date.now()}-${process.pid}`);
 if (fs.existsSync(report) && fs.readdirSync(report).length) throw new Error("Refusing to overwrite an existing report");
 fs.mkdirSync(report, { recursive: true });
 const inputs = ["GlobalMessages.ts", "StorageDatabase.ts", "storage.ts", "SyncStore.ts", "types.ts", "forward.ts", "SyncProtocol.ts"].map(name => `代码/项目代码/项目代码/Web/Src/${name}`);

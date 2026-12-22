@@ -43,7 +43,7 @@
 
 ## 三、<span id="checks">验证与标识</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-当前认证、服务器健康预检和全局设置验收见[资产盘点](../../../../../../../项目相关报告/资产盘点/README.md)。冻结测试保留手势、44pt 触控、Next 键盘、卡片深浅外观及专用演示登录证据。真实管理员 MFA、原未决操作、视频实播和完整 iPhone 交互待验收。[冻结测试报告](../../../../../../../项目相关报告/测试/前端/iOS/20261118-UI整改/README.md)
+当前认证、服务器健康预检和全局设置验收见[资产盘点](../../../../../../../.项目相关报告/资产盘点/README.md)。冻结测试保留手势、44pt 触控、Next 键盘、卡片深浅外观及专用演示登录证据。真实管理员 MFA、原未决操作、视频实播和完整 iPhone 交互待验收。[冻结测试报告](../../../../../../../.项目相关报告/测试/前端/iOS/20261118-UI整改/README.md)
 
 主要可访问标识：`auth.settings`、`auth.cardTitle`、`auth.modeSwitch`、`auth.username`、`auth.password`、`auth.confirmPassword`、`auth.password.visibility`、`auth.confirmPassword.visibility`、`auth.rememberPassword`、`auth.recover`、`auth.primary`。所有新增文字集中维护十种 `Localizable.strings`，不修改第三方 Pods。
 

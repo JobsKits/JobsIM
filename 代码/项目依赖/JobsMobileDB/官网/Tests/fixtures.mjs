@@ -1,12 +1,13 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { exportSite } from '../Src/export-site.mjs'
 
 // Generated only in the test worker. No synthetic readings go into public/Results.
 export function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'JobsMobileDB site '))
   const web = join(root, 'public')
-  cpSync(new URL('../public/', import.meta.url), web, {recursive: true})
+  exportSite(web)
   const results = join(web, 'Results')
   rmSync(results, {recursive: true})
   mkdirSync(results)

@@ -12,6 +12,14 @@ export function gatewayLinks(html) {
   return html;
 }
 
+// 本地首页使用离线资源。网关直接提供模块和统一的根路径资源。
+export function gatewayHome(html) {
+  return gatewayLinks(html)
+    .replaceAll('"./Logo.svg"', '"/Logo.svg"')
+    .replace('<script defer src="./offline.js"></script>',
+      '<script defer src="/JobsIMHostChat.js"></script>\n  <script type="module" src="./website.js"></script>');
+}
+
 export function componentSites(root, databaseBundle) {
   root = realpathSync(root);
   const files = new Map();
@@ -29,7 +37,7 @@ export function componentSites(root, databaseBundle) {
   }
   const site = join(root, "代码/项目依赖/JobsMobileDB/官网/public");
   const add = file => include("JobsMobileDB/" + file, join(site, file));
-  add("index.html");
+  include("JobsMobileDB/index.html", join(site, "../Src/page.html.in"));
   add("site.css");
   if (!add("report-help.js").equals(files.get("JobsIMKits/report-help.js"))) {
     throw new Error("The two standalone sites must use the same report controls");

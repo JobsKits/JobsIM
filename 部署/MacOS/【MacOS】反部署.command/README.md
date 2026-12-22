@@ -73,7 +73,7 @@ flowchart TD
 
 显式选择 `run` 时沿用平台 TLS 私有暂存与严格验真；`stop / backup` 不生成或替换 TLS。旧材料不合格或残缺时保留并停止，不自动重置 CA。
 
-本机默认实例使用Git忽略的 `.jobsim-local/instance.ref` 接续工作树搬迁。只记录公开实例ID／部署ID／uid；私有权限、原目录缺失与原state身份均须匹配。只读模式不转移owner；确认操作且取得锁后保留旧owner并原子接续。显式其他state不借此引用接管，克隆不携带本机引用。详见[搬迁实现与验证](../../../项目相关报告/实现进度/20261116-剩余能力闭环/工作树搬迁/README.md)。
+本机默认实例使用Git忽略的 `.jobsim-local/instance.ref` 接续工作树搬迁。只记录公开实例ID／部署ID／uid；私有权限、原目录缺失与原state身份均须匹配。只读模式不转移owner；确认操作且取得锁后保留旧owner并原子接续。显式其他state不借此引用接管，克隆不携带本机引用。详见[搬迁实现与验证](../../../.项目相关报告/实现进度/20261116-剩余能力闭环/工作树搬迁/README.md)。
 
 清理默认保留独立journal、Application/instance.json、Secrets、TLS、外置备份/恢复钥及原点审计，结果为partial；链接、未知归属、备份失败或确认后变化均保留并停止。已有反部署断点不能用run重新初始化。
 

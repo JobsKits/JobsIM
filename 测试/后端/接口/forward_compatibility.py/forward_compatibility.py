@@ -125,7 +125,7 @@ def main():
         finally:
             suite.logout()
         report = {'status': 'passed', 'testedAtUTC': datetime.now(timezone.utc).isoformat(), **result, 'strictHTTPS': True, 'binarySHA256': hashlib.sha256(Path(environment['binary']).read_bytes()).hexdigest(), 'scriptSHA256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'scope': 'Experimental export only; forward chain-level export holders remain unsupported and explicitly rejected'}
-        destination = args.report or Path(__file__).resolve().parents[4] / '项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '转发导出明确拒绝实测.json'
+        destination = args.report or Path(__file__).resolve().parents[4] / '.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '转发导出明确拒绝实测.json'
         data = (json.dumps(report, ensure_ascii=False, indent=2) + '\n').encode()
         destination.write_bytes(data)
         destination.with_suffix('.json.sha256').write_text(hashlib.sha256(data).hexdigest() + '  ' + destination.name + '\n')
@@ -148,7 +148,7 @@ def main():
     finally:
         suite.logout()
     report = {'status': 'passed', 'testedAtUTC': datetime.now(timezone.utc).isoformat(), 'strictHTTPS': True, 'runs': runs, 'binarySHA256': hashlib.sha256(Path(environment['binary']).read_bytes()).hexdigest(), 'scriptSHA256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), 'scope': 'Real existing core, signed pagination and current role/announcement regressions on forward realm; historical reports unchanged; no full I or strong protection claim'}
-    destination = args.report or Path(__file__).resolve().parents[4] / '项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '转发构建既有接口回归.json'
+    destination = args.report or Path(__file__).resolve().parents[4] / '.项目相关报告/测试/后端/执行记录' / uuid.uuid4().hex / '转发构建既有接口回归.json'
     data = (json.dumps(report, ensure_ascii=False, indent=2) + '\n').encode()
     destination.write_bytes(data)
     destination.with_suffix('.json.sha256').write_text(hashlib.sha256(data).hexdigest() + '  ' + destination.name + '\n')

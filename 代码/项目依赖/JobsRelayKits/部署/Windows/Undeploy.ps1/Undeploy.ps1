@@ -14,7 +14,15 @@ $Site = $false
 $Offline = $false
 $Prepare = $false
 $Reconfigure = $false
-$CanColor = ![Console]::IsOutputRedirected -and !(Test-Path Env:NO_COLOR) -and $env:TERM -ne 'dumb'
+function Test-RelayConsoleColor {
+    return $Host.Name -eq 'ConsoleHost' -and
+        ($env:OS -eq 'Windows_NT' -or $env:TERM) -and $env:TERM -ne 'dumb' -and
+        $null -eq [Environment]::GetEnvironmentVariable('NO_COLOR', 'Process') -and
+        $env:PLAIN_OUTPUT -ne '1' -and $env:IS_SOURCETREE_RUNTIME -ne '1' -and
+        !([Environment]::GetEnvironmentVariables('Process').Keys -match '^(SOURCETREE|SOURCE_TREE)')
+}
+
+$CanColor = ![Console]::IsOutputRedirected -and (Test-RelayConsoleColor)
 $ServiceTouched = $false
 $OldRunning = $false
 $WasDraining = $false
@@ -24,6 +32,23 @@ $Started = $null
 $Old = $null
 $Lock = $null
 $PidRecord = $null
+
+# 仅在最终输出处标记数字，日志和抛出的异常保留原文。
+function Format-JobsExitCode([string]$Text, [switch]$ToError) {
+    if ($Text -notmatch '退出码' -or !(Test-RelayConsoleColor) -or
+        ($ToError -and [Console]::IsErrorRedirected) -or
+        !$Host.UI.SupportsVirtualTerminal -or
+        ($PSVersionTable.PSVersion -ge [version]'7.2' -and $PSStyle.OutputRendering -eq 'PlainText')) {
+        return $Text
+    }
+    $esc = [string][char]27
+    return [regex]::Replace($Text, '(退出码[\s：:=为]*)(-?[0-9]+)', {
+        param($item)
+        $number = $item.Groups[2].Value
+        $tone = if ($number -match '^-?0+$') { '32' } else { '31' }
+        $item.Groups[1].Value + $esc + '[1;' + $tone + 'm' + $number + $esc + '[0m'
+    })
+}
 
 function Show-Complete([string]$Message) {
     if ($CanColor) { Write-Host $Message -ForegroundColor Green }
@@ -369,7 +394,7 @@ try {
     Select-Node $instanceArg $instanceSet
     Invoke-Deployment
 } catch {
-    [Console]::Error.WriteLine($_.Exception.Message)
+    [Console]::Error.WriteLine((Format-JobsExitCode $_.Exception.Message -ToError))
     exit 1
 } finally {
     if ($Lock) { $Lock.Dispose() }

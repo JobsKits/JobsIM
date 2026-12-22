@@ -25,7 +25,13 @@ const keys = [
   'phoneRun phoneRate phoneP50 phoneP95 phoneP99 phoneAll phoneChecked phoneSmall phoneSmallTimeout phoneSmallLate phoneOnTime phoneTimeout phoneLate',
   'phoneRateHelp phoneSample phoneAllHelp phoneSmallHelp phoneCheckedHelp phoneOnTimeHelp',
   'probeTitle probeScope probeTasks probeOnTime probeLate probeTimeout',
-  'probeTasksHelp probeOnTimeHelp probeLateHelp probeTimeoutHelp'
+  'probeTasksHelp probeOnTimeHelp probeLateHelp probeTimeoutHelp',
+  'engineering engineeringScope totalHelp',
+  'correctness correctnessNote correctnessHelp',
+  'recovery recoveryNote recoveryHelp',
+  'performance performanceNote deadlineGap latencyGap performanceHelp',
+  'delivery deliveryNote toolchainGap powerGap deliveryHelp',
+  'repeatability repeatabilityNote repeatabilityHelp'
 ].join(' ').split(' ')
 
 const labels = {
@@ -37,7 +43,7 @@ const labels = {
     '检查更新|尚无同设备、同条件的多款数据库测评。|更新失败，请检查网络或报告完整性。|已核对批次|首屏与补拉时入队耗时越低越好，持续写入吞吐量越高越好。只比较同一设备和配置下的结果。|离线预览。请通过 HTTPS 查看正式报告。',
     '实现|首屏|补拉时入队|持续写入中位数|条|错误率|正确性未通过|成功样本不足 20 个|原始报告|明文|热启动|冷启动|每项样本',
     "本机测试报告|测试场景|逐条保存消息|32 路同时保存|百万条中读最近 50 条|百万条中发送消息|后台搜索时读最近 50 条|备份时保存消息|完成一次备份|浏览器重开核对",
-    "用模拟消息测本地数据库。耗时越短越好，不含网络传输和界面绘制。|查看样本与测试方法|查看说明",
+    "用模拟消息测本地数据库。耗时越短越好，不含网络传输和界面绘制。|测试与压测命令|查看说明",
     "ms 是毫秒。1,000 毫秒等于 1 秒。比如表里的 10 毫秒就是 0.01 秒。|P50 是中间水平。把 100 次成功操作按耗时从短到长排列，看第 50 次。它代表常见的等待时间。|P95 表示至少 95% 的成功操作能在这个时间内完成。把 100 次耗时从短到长排列，取第 95 个值。最后 5 次可能等得更久。|P99 用来看偶尔的卡顿。100 次成功操作按耗时从短到长排，看第 99 次。最慢的一次还可能更久。",
     "一条消息保存完成才发下一条，共测 3,072 次。每次一起保存正文和待发送记录。|32 个任务同时各存一条消息。测过 1、4、16 路后，再加到 32 路，观察写入集中时要排多久的队。队列上限是 64。这里数的是写入任务，共测 3,072 次。|先在库里放 100 万条消息。后台补入 128 条、同时发送 1 条时，取出当前会话最新 50 条供首屏显示。测 300 次，只计取数耗时。|库里已有 100 万条消息，同时还在补历史和读列表。测 300 次把新消息和待发送记录保存到本机的时间。送达对方另计。|模拟两个需要查遍消息的搜索，同时读聊天列表。测 100 次，观察后台工作会不会拖慢打开会话。",
     "复制数据库期间再保存一条消息。6 次测试取 P50，只计保存消息的等待时间。|从复制约 13 万条消息到重新打开副本并检查数据。只测了 6 次，展示 P50，不推算罕见的慢操作。|3 轮各写 64 条大消息。重开后逐条检查正文和保存凭据，192 条都完整，没有重复。",
@@ -57,7 +63,7 @@ const labels = {
     '檢查更新|尚無同一裝置、同一條件的多款資料庫評測。|更新失敗，請檢查網路或報告完整性。|已核對批次|首屏與補拉時入列耗時愈低愈好，持續寫入吞吐量愈高愈好。只比較同一裝置和設定的結果。|離線預覽。請透過 HTTPS 查看正式報告。',
     '實作|首屏|補拉時入列|持續寫入中位數|筆|錯誤率|正確性未通過|成功樣本不足 20 個|原始報告|明文|熱啟動|冷啟動|各項樣本',
     "本機回歸報告|測試情境|逐筆儲存訊息|32 路同時儲存|百萬筆中讀最近 50 筆|百萬筆中傳送訊息|背景搜尋時讀最近 50 筆|備份時儲存訊息|完成一次備份|瀏覽器重開核對",
-    "用模擬訊息測試本機資料庫。時間越短越好，不含網路傳輸與畫面繪製。|查看樣本與測試方法|查看說明",
+    "用模擬訊息測試本機資料庫。時間越短越好，不含網路傳輸與畫面繪製。|測試與壓力測試指令|查看說明",
     "ms 是毫秒，1,000 毫秒等於 1 秒。|P50 表示常見等待時間。將 100 次成功操作由快到慢排列，取第 50 次。|若 P95 為 20 毫秒，100 次成功操作中至少 95 次在 20 毫秒內完成，其餘可能較慢。|P99 用來觀察偶發延遲。取 100 次成功操作中由快到慢的第 99 次，最慢一次可能更久。",
     "每次等一筆寫完才存下一筆，連同待傳送紀錄共測 3,072 次。|測過 1、4、16 路後，用 32 路同時寫入觀察排隊情況，仍低於 64 筆請求上限。這不是上線人數。共測 3,072 次。|已有 100 萬筆訊息，同時補入 128 筆、傳送 1 筆，讀出最新 50 筆供首屏使用。共測 300 次。|百萬筆訊息下同時補歷史、讀列表。測 300 次儲存新訊息和待傳送紀錄的時間。|兩個搜尋需掃描訊息，同時讀取最近 50 筆。共測 100 次。",
     "備份時另存一筆訊息，6 次測試取 P50。|複製約 13 萬筆訊息，重開並檢查副本。共測 6 次，只列 P50。|3 輪各寫 64 則大訊息。重開後逐筆檢查內容和儲存憑據，192 則都完整，沒有重複。",
@@ -77,7 +83,7 @@ const labels = {
     'Check for updates|No same-device results for other databases yet.|Update failed. Check connection and report integrity.|Verified batch|Lower times are better for the first page and for enqueueing during catch-up. Higher throughput is better. Compare only identical devices and settings.|Offline preview. Use HTTPS to view published reports.',
     'Implementation|First page|Enqueue during sync|Median throughput|rows|Error rate|Correctness check failed|Under 20 successful samples|Raw report|Plain text|Warm|Cold|Attempts per metric',
     "Local regression report|Scenario|Save one at a time|32 concurrent writers|Read 50 of a million|Send with a million stored|Read 50 during searches|Save during backup|Complete a backup|Browser check after reopening",
-    "Local database timings with synthetic messages. Lower is faster. Network and rendering time are excluded.|Samples and method|Explain",
+    "Local database timings with synthetic messages. Lower is faster. Network and rendering time are excluded.|Test and load test commands|Explain",
     "One second is 1,000 milliseconds (ms).|P50 is the typical wait. Sort 100 successful timings from fastest to slowest and take the 50th.|A P95 of 20 ms means at least 95 of 100 successful operations finished within 20 ms.|P99 highlights rare delays. It is the 99th of 100 successful timings in ascending order. The slowest may take longer.",
     "Save the message and outbox entry together. Wait for each save before starting the next. 3,072 saves.|After 1, 4 and 16 writers, 32 tests queueing under a burst below the 64-request limit. These are tasks, not user counts. 3,072 saves.|Start with a million messages. Fetch the latest 50 for the first screen while importing 128 and sending one. 300 reads.|Time 300 local saves including the outbox entry while reading and syncing a million-message store. Delivery time is excluded.|Two searches scan messages while the chat fetches the latest 50. 100 reads.",
     "Time a separate save while the file is being copied. P50 of six trials.|Copy about 131,000 messages, reopen and check the copy. Six samples support only a typical time here.|Three runs of 64 large messages. All 192 bodies and receipts matched after reopening, with no duplicates.",
@@ -97,7 +103,7 @@ const labels = {
     'གསར་བསྒྱུར་བཤེར།|འཕྲུལ་ཆས་གཅིག་ཐོག་གཞི་གྲངས་མཛོད་མང་པོའི་ཚོད་ལྟ་མེད།|གསར་བསྒྱུར་མ་ཐུབ། དྲ་བ་དང་སྙན་ཞུ་བཤེར།|ཞིབ་བཤེར་ཚར་བའི་སྐོར།|ཤོག་ངོས་དང་པོ་དང་རུ་སྒྲིག་དུས་ཐུང་ན་བཟང་། འབྲི་ཚད་མཐོ་ན་བཟང་། ཆ་རྐྱེན་གཅིག་པར་བསྡུར།|དྲ་མེད་སྔོན་ལྟ། HTTPS བརྒྱུད་སྙན་ཞུ་ཀློག',
     'ལག་ལེན།|ཤོག་ངོས་དང་པོ།|རུ་སྒྲིག|འབྲི་ཚད་དབུས་མ།|ཐིག|ནོར་ཚད།|དག་ཆ་མ་འཕྲོད།|ལེགས་གྲུབ་དཔེ་ 20 ལས་ཉུང་།|མ་ཡིག|གསང་སྡོམ་མེད།|དྲོན་པོ།|གྲང་མོ།|དཔེ་གྲངས།',
     "འཕྲུལ་ཆས་རང་གི་བསྐྱར་ཞིབ།|ཚོད་ལྟ།|རེ་རེ་བཞིན་ཉར།|མཉམ་དུ་ 32 ཉར།|ས་ཡ་གཅིག་ནས་ 50 ཀློག|ས་ཡ་གཅིག་ཡོད་དུས་སྐུར།|འཚོལ་དུས་ 50 ཀློག|འདྲ་བཤུས་སྐབས་ཉར།|གྲབས་ཉར་ཚར་བ།|བསྐྱར་ཕྱེ་ནས་ཞིབ་བཤེར།",
-    "ཚོད་ལྟའི་འཕྲིན་ཐུང་གི་དུས་ཚོད་ཡིན། ཇི་ཙམ་ཐུང་ན་དེ་ཙམ་མགྱོགས། དྲ་རྒྱ་དང་མངོན་སྟོན་མི་ཚུད།|མ་དཔེ་དང་ཚོད་ལྟའི་ཐབས་ལམ།|འགྲེལ་བཤད།",
+    "ཚོད་ལྟའི་འཕྲིན་ཐུང་གི་དུས་ཚོད་ཡིན། ཇི་ཙམ་ཐུང་ན་དེ་ཙམ་མགྱོགས། དྲ་རྒྱ་དང་མངོན་སྟོན་མི་ཚུད།|ཚོད་ལྟ་དང་ཁུར་ཚད་ཚོད་ལྟའི་བཀའ་བརྡ།|འགྲེལ་བཤད།",
     "1,000 ms ནི་སྐར་ཆ་གཅིག་ཡིན།|ལེགས་གྲུབ་ཐེངས་ 100 མགྱོགས་ནས་དལ་བར་བསྒྲིགས་པའི་ཨང་ 50 ནི་ P50 ཡིན།|P95 ནི་ 20 ms ཡིན་ན། ཐེངས་ 100 ནས་ཉུང་མཐར་ 95 དེའི་ནང་ཚར།|P99 ནི་ཐེངས་ 100 ནས་ཨང་ 99 ཡིན། ཆེས་དལ་བ་དེ་ད་དུང་རིང་སྲིད།",
     "འཕྲིན་ཐུང་དང་སྐུར་རྒྱུ་ཉར་ཚར་རྗེས་རྗེས་མ་ཉར། ཐེངས་ 3,072 །|1 དང་ 4 དང་ 16 རྗེས་ལས་ཀ་ 32 མཉམ་དུ་བྱས་ནས་སྒུག་ཡུན་འཇལ། ཚད་ 64 ཡིན། མི་གྲངས་མིན།|འཕྲིན་ཐུང་ས་ཡ་གཅིག་ནས་ 128 སྣོན་ཞིང་ 1 སྐུར་དུས་གསར་ཤོས་ 50 ཀློག ཐེངས་ 300 །|ས་ཡ་གཅིག་ལ་ཀློག་པ་དང་མཉམ་དུ་སྐུར་རྒྱུ་ཉར། ཐེངས་ 300 །|འཚོལ་བ་གཉིས་དང་མཉམ་དུ་གསར་ཤོས་ 50 ཀློག ཐེངས་ 100 །",
     "འདྲ་བཤུས་སྐབས་གཅིག་ཉར། ཐེངས་ 6 གི་ P50 །|འཕྲིན་ཐུང་ 131,000 ཙམ་འདྲ་བཤུས་བྱས་ནས་བསྐྱར་ཕྱེ་ཞིབ་བཤེར། ཐེངས་ 6 གི་ P50 །|ཐེངས་ 3 ལ་འཕྲིན་ཆེན་པོ་ 64 རེ་བྲིས། བསྐྱར་ཕྱེ་ནས་འཕྲིན་ 192 དང་དཔང་ཡིག་རེ་རེ་ཞིབ་བཤེར་བྱས།",
@@ -117,7 +123,7 @@ const labels = {
     '更新を確認|同じ端末での複数のデータベースの測定結果はまだありません。|更新に失敗しました。接続とレポートを確認してください。|確認済みバッチ|初期表示と同期中のキュー追加は短いほど、書き込み速度は高いほど良好です。同じ端末と設定でのみ比較します。|オフラインプレビュー。公開レポートは HTTPS で確認してください。',
     '実装|初期表示|同期中の追加|書き込み中央値|件|エラー率|整合性エラー|成功サンプルが20件未満|元レポート|平文|ウォーム|コールド|項目別試行数',
     "ローカル回帰テスト|測定内容|1 件ずつ保存|32 件を同時に保存|100 万件から最新 50 件|100 万件での送信|検索中に最新 50 件を取得|バックアップ中の保存|バックアップ完了|ブラウザで再度開いて確認",
-    "模擬データの端末内処理時間です。短いほど高速です。通信と描画を除きます。|測定方法とサンプル|説明を表示",
+    "模擬データの端末内処理時間です。短いほど高速です。通信と描画を除きます。|テストと負荷試験のコマンド|説明を表示",
     "1 秒は 1,000 ミリ秒（ms）です。|P50 は成功した 100 回を速い順に並べた 50 番目で、普段の待ち時間の目安です。|P95 が 20 ms なら成功 100 回のうち少なくとも 95 回は 20 ms 以内です。|P99 は速い順で 100 回中 99 番目。まれな遅延の目安で、最長時間とは異なります。",
     "本文と送信待ち情報を一緒に保存し、完了してから次に進みます。計 3,072 回。|1、4、16 に続き、上限 64 未満の 32 並列で待ち行列を確認。人数ではなく書き込み処理数です。計 3,072 回。|100 万件を準備し、128 件を追加して 1 件を送信しながら最初に表示する 50 件を取得。300 回測定。|100 万件の履歴を同期・表示しながら、本文と送信待ちを端末に保存。300 回測定。|全体を調べる検索 2 件と同時に最新 50 件を読む時間を 100 回測定。",
     "コピー中に 1 件を保存する時間。6 回の P50。|約 13 万件をコピーし、開き直して検証。6 回のため P50 のみ表示。|大きなメッセージを各回 64 件、計 3 回保存。再度開き、全 192 件の本文と受領記録が重複なく一致しました。",
@@ -137,7 +143,7 @@ const labels = {
     'Actualiser|Aucune mesure de plusieurs bases sur le même appareil.|Échec de la mise à jour. Vérifiez la connexion et le rapport.|Lot vérifié|Privilégiez des délais courts pour l’affichage et la mise en file pendant la synchronisation et un débit élevé. Comparez à appareil et configuration identiques.|Aperçu hors ligne. Consultez les rapports via HTTPS.',
     'Implémentation|Affichage|Mise en file|Débit médian|lignes|Taux d’erreur|Échec des contrôles|Moins de 20 succès|Rapport brut|En clair|À chaud|À froid|Essais par mesure',
     "Tests locaux de régression|Scénario|Écriture individuelle|32 écritures en parallèle|Lire 50 messages sur un million|Envoyer avec un million en base|Lire 50 pendant la recherche|Écrire pendant la copie|Sauvegarde complète|Contrôle après réouverture",
-    "Messages simulés, temps local hors réseau et affichage. Une valeur basse indique un traitement rapide.|Données et méthode|Explication",
+    "Messages simulés, temps local hors réseau et affichage. Une valeur basse indique un traitement rapide.|Commandes de test et de charge|Explication",
     "Une seconde vaut 1 000 millisecondes (ms).|P50 donne une attente typique. Sur 100 réussites classées de la plus rapide à la plus lente, prenez la 50ᵉ.|Un P95 de 20 ms indique que 95 opérations réussies sur 100 au moins ont pris 20 ms ou moins.|P99 montre les retards rares. On prend la 99ᵉ durée sur 100. La dernière peut être plus longue.",
     "On attend chaque enregistrement du message et de son envoi en attente avant le suivant. 3 072 essais.|Après 1, 4 et 16 tâches, 32 permettent de tester la file sous la limite de 64 requêtes. Ce nombre mesure des tâches, pas des personnes. 3 072 essais.|Sur un million de messages, lire les 50 derniers pour le premier écran pendant un ajout de 128 et un envoi. 300 lectures.|Sur un million de messages, enregistrer un envoi local en cours de lecture et de synchronisation. 300 mesures.|Lecture des 50 derniers messages pendant deux recherches complètes. 100 mesures.",
     "Temps pour enregistrer un message pendant la copie. P50 de six essais.|Copier environ 131 000 messages, rouvrir et vérifier la copie. Six essais, P50 uniquement.|Trois séries de 64 grands messages. À la réouverture, les 192 contenus et reçus correspondaient, sans doublon.",
@@ -157,7 +163,7 @@ const labels = {
     'Actualizar|Aún no hay datos de varias bases en el mismo dispositivo.|Error de actualización. Verifica la conexión y el informe.|Lote verificado|Menos tiempo de carga y de espera en la cola durante la sincronización es mejor. Se prefiere un mayor rendimiento. Compara solo en equipos y ajustes idénticos.|Vista sin conexión. Consulta los informes por HTTPS.',
     'Implementación|Carga inicial|Cola durante la sincronización|Mediana de escritura|filas|Tasa de error|Validación fallida|Menos de 20 muestras válidas|Informe original|Sin cifrar|En caliente|En frío|Intentos por métrica',
     "Pruebas locales de regresión|Escenario|Guardar de uno en uno|32 escrituras simultáneas|Leer 50 de un millón|Enviar con un millón guardados|Leer 50 durante búsquedas|Guardar durante la copia|Copia completa|Verificación al reabrir",
-    "Mensajes simulados. Un tiempo menor indica mayor rapidez. Se excluyen la red y el dibujo de la pantalla.|Muestras y método|Explicación",
+    "Mensajes simulados. Un tiempo menor indica mayor rapidez. Se excluyen la red y el dibujo de la pantalla.|Comandos de prueba y carga|Explicación",
     "Un segundo equivale a 1.000 milisegundos (ms).|P50 indica la espera habitual. Ordena 100 operaciones correctas por duración y mira la número 50.|Si P95 es 20 ms, al menos 95 de cada 100 operaciones correctas tardaron 20 ms o menos.|P99 muestra retrasos poco frecuentes. Es el tiempo 99 de 100 ordenados de menor a mayor. El último puede tardar más.",
     "Se guardan el mensaje y su envío pendiente antes del siguiente. 3.072 pruebas.|Tras 1, 4 y 16 tareas, 32 permiten medir la cola sin llegar al límite de 64 solicitudes. Son tareas, no usuarios. 3.072 pruebas.|De un millón se leen los últimos 50 para la primera pantalla mientras se importan 128 y se envía uno. 300 lecturas.|Guardar el mensaje y su envío pendiente mientras se lee y sincroniza una base de un millón. 300 pruebas.|Se leen los últimos 50 durante dos búsquedas completas. 100 pruebas.",
     "Tiempo de guardar un mensaje mientras se copia la base. P50 de seis pruebas.|Copiar unos 131.000 mensajes, reabrir y verificar. Se muestra solo P50 porque son seis pruebas.|Tres tandas de 64 mensajes grandes. Al reabrir, los 192 textos y sus recibos coincidieron sin duplicados.",
@@ -177,7 +183,7 @@ const labels = {
     'Aktualisieren|Noch kein Vergleich mehrerer Datenbanken auf demselben Gerät.|Aktualisierung fehlgeschlagen. Verbindung und Bericht prüfen.|Geprüfte Messreihe|Für die erste Seite und das Einreihen während der Synchronisierung sind kurze Zeiten besser, beim Durchsatz hohe Werte. Nur identische Geräte und Einstellungen vergleichen.|Offline-Vorschau. Berichte über HTTPS aufrufen.',
     'Umsetzung|Erste Seite|Einreihen|Medianer Durchsatz|Zeilen|Fehlerquote|Korrektheitsprüfung fehlgeschlagen|Unter 20 erfolgreiche Versuche|Rohdaten|Klartext|Warmstart|Kaltstart|Versuche je Messgröße',
     "Lokaler Regressionstest|Vorgang|Einzeln speichern|32 parallele Schreibvorgänge|50 von einer Million lesen|Bei einer Million senden|50 während der Suche lesen|Bei Sicherung speichern|Sicherung abschließen|Prüfung nach erneutem Öffnen",
-    "Lokale Messungen mit Testnachrichten ohne Netzwerk und Darstellung. Kürzere Zeiten sind besser.|Messwerte und Methode|Erklärung",
+    "Lokale Messungen mit Testnachrichten ohne Netzwerk und Darstellung. Kürzere Zeiten sind besser.|Befehle für Funktions- und Lasttests|Erklärung",
     "1.000 Millisekunden (ms) ergeben eine Sekunde.|P50 steht für die typische Wartezeit. Sortiert man 100 erfolgreiche Vorgänge nach Dauer, ist es der 50. Wert.|P95 von 20 ms bedeutet, dass mindestens 95 von 100 erfolgreichen Vorgängen höchstens 20 ms dauerten.|P99 weist auf seltene Verzögerungen hin. Es ist der 99. von 100 sortierten Werten. Der langsamste kann höher sein.",
     "Erst nach dem Speichern von Nachricht und Versandauftrag folgt die nächste Nachricht. 3.072 Versuche.|Nach 1, 4 und 16 Aufgaben testen 32 den Rückstau unterhalb der Grenze von 64 Anfragen. Gezählt werden Aufgaben, keine Nutzer. 3.072 Versuche.|Bei einer Million Nachrichten werden die jüngsten 50 zur Anzeige gelesen, während 128 hinzukommen und eine gesendet wird. 300 Messungen.|Lokales Speichern beim Lesen und Abgleich von einer Million Nachrichten. 300 Messungen.|Während zwei Suchen alle Nachrichten prüfen, werden die letzten 50 gelesen. 100 Messungen.",
     "Speicherdauer einer Nachricht während der Sicherung. P50 aus sechs Versuchen.|Rund 131.000 Nachrichten kopieren, Kopie öffnen und prüfen. Nur P50 bei sechs Versuchen.|Drei Durchläufe mit je 64 großen Nachrichten. Nach erneutem Öffnen stimmten alle 192 Texte und Belege ohne Duplikate überein.",
@@ -197,7 +203,7 @@ const labels = {
     'Обновить|Пока нет замеров нескольких баз на одном устройстве.|Ошибка обновления. Проверьте подключение и отчёт.|Проверенная серия|Для первой страницы и добавления в очередь при синхронизации лучше меньшее время, для скорости записи — большее значение. Сравнивайте на одном устройстве при одинаковых настройках.|Автономный просмотр. Для отчётов нужен HTTPS.',
     'Реализация|Первая страница|Очередь|Медиана записи|строк|Доля ошибок|Проверка не пройдена|Менее 20 успешных попыток|Исходный отчёт|Без шифрования|Горячий старт|Холодный старт|Попыток на метрику',
     "Локальная проверка|Сценарий|Сохранение по одному|32 параллельные записи|Чтение 50 из миллиона|Отправка при миллионе записей|Чтение 50 во время поиска|Запись при копировании|Создание копии|Проверка после открытия",
-    "Тестовые сообщения. Чем меньше время, тем быстрее операция. Сеть и отрисовка исключены.|Данные и методика|Пояснение",
+    "Тестовые сообщения. Чем меньше время, тем быстрее операция. Сеть и отрисовка исключены.|Команды проверок и нагрузочных тестов|Пояснение",
     "В секунде 1 000 миллисекунд (мс).|P50 показывает обычное ожидание. Это 50-е время из 100 успешных операций от быстрых к медленным.|Если P95 равен 20 мс, минимум 95 из 100 успешных операций уложились в 20 мс.|P99 показывает редкие задержки. Это 99-е время из 100 по возрастанию. Самое долгое ожидание может быть больше.",
     "Следующая запись начинается после сохранения текста и задания на отправку. 3 072 замера.|После 1, 4 и 16 задач берём 32 для проверки очереди при лимите 64. Это число задач, а не пользователей. 3 072 замера.|Из миллиона сообщений читаем последние 50 для первого экрана, пока загружаются 128 и отправляется одно. 300 замеров.|Сохранение сообщения в очередь при чтении и синхронизации миллиона сообщений. 300 замеров.|Читаем последние 50 сообщений во время двух полных поисков. 100 замеров.",
     "Сохранение одного сообщения при копировании базы. P50 по шести замерам.|Копируем около 131 000 сообщений, открываем и проверяем копию. При шести замерах показан только P50.|Три серии по 64 больших сообщения. После повторного открытия сверены все 192 текста и квитанции, дублей нет.",
@@ -217,7 +223,7 @@ const labels = {
     '업데이트 확인|같은 기기에서 여러 데이터베이스를 측정한 자료가 없습니다.|업데이트 실패. 연결과 보고서를 확인하세요.|검증된 배치|첫 화면과 동기화 중 대기열 추가 시간은 짧을수록, 쓰기 처리량은 높을수록 좋습니다. 동일한 기기 및 설정에서만 비교하세요.|오프라인 미리보기입니다. HTTPS에서 보고서를 확인하세요.',
     '구현|첫 화면|동기화 중 추가|쓰기 중앙값|행|오류율|정확성 검증 실패|성공 표본 20개 미만|원본 보고서|평문|웜 스타트|콜드 스타트|항목별 시도 횟수',
     "로컬 회귀 테스트|측정 항목|한 건씩 저장|32개 동시 저장|100만 건 중 최근 50건 읽기|100만 건에서 전송|검색 중 최근 50건 읽기|백업 중 저장|백업 완료|브라우저에서 다시 열어 확인",
-    "모의 메시지로 잰 로컬 처리 시간입니다. 짧을수록 빠르며 통신과 화면 표시 시간은 제외합니다.|표본과 측정 방법|설명 보기",
+    "모의 메시지로 잰 로컬 처리 시간입니다. 짧을수록 빠르며 통신과 화면 표시 시간은 제외합니다.|기능 및 부하 테스트 명령어|설명 보기",
     "1초는 1,000밀리초(ms)입니다.|P50은 성공한 100건을 빠른 순서로 놓았을 때 50번째로, 보통의 대기 시간입니다.|P95가 20ms라면 성공한 100건 중 최소 95건이 20ms 이내에 끝납니다.|P99는 100건 중 속도순 99번째입니다. 간헐적인 지연을 보여 주며 최장 시간은 더 길 수 있습니다.",
     "메시지와 전송 대기 기록을 함께 저장한 다음 다음 건을 시작합니다. 총 3,072건입니다.|1, 4, 16에 이어 64건 한도보다 낮은 32개 작업으로 몰릴 때 대기를 봅니다. 사용자 수와 다릅니다. 총 3,072건입니다.|100만 건에 128건을 추가하고 1건을 보내면서 첫 화면용 최근 50건을 읽습니다. 총 300회입니다.|100만 건에서 동기화와 조회 중 메시지와 전송 대기 기록을 저장하는 시간입니다. 300회 측정했습니다.|전체 검색 두 건을 실행하면서 최근 50건을 가져오는 시간을 100회 측정했습니다.",
     "복사 중 메시지 한 건을 저장한 시간입니다. 6회의 P50입니다.|약 13만 건을 복사하고 다시 열어 검증합니다. 6회라 P50만 표시합니다.|큰 메시지를 64개씩 3회 저장하고 다시 열었습니다. 192개 본문과 영수증이 중복 없이 모두 일치했습니다.",
@@ -294,8 +300,91 @@ const deviceLabels = {
   ]
 }
 
+const scoreLabels = {
+  "zh-Hans": [
+    "工程评分|五项内部验收覆盖 iPhone 13、Mac 本地读写与跨端构建。分数不能换算为线上可用率。|五项相加得到 96.5 分。性能与资源扣 2 分，跨端交付扣 1.5 分。",
+    "功能正确性|消息、待发项、回执、重放、取消和备份均通过核对。两版交替开库，数据增至 30,000 行。|真机分 56 组关库重开。按原编号补交缺失项并重放，再次打开后共 121,120 笔吻合，含大消息专项。",
+    "异常与恢复|首次迁移或校验失败、独占访问被拒、磁盘写满、异常终止及恢复重开均通过测试。|浏览器首次建库受阻后，10 次重试全部成功。异常终止测试未覆盖设备断电。",
+    "性能与资源|普通消息 44,032 笔均未返回超时，|仍有 180 笔晚到。短时限下的超时与晚到扣 1 分，|混合读写的 P95 未稳定达到首屏 2 毫秒、发送 20 毫秒的目标，再扣 1 分。|Mac 百万条数据混合读写时，最近 50 条读取与发送的 P95 分别为 19.737 和 31.891 毫秒。",
+    "跨端交付|五个独立示例均完成构建。|缺少完整的仓颉应用工具链，扣 1 分。|未实测真机断电，扣 0.5 分。|示例覆盖 iOS、Android、HarmonyOS、Flutter 和 Web。真机压测只运行数据库核心。",
+    "维护与复现|逐笔记录、调度用例、写回计时、交替复测、宿主链接和官网数字均可复核。|报告按首次写入统计。按时成功、晚到成功和超时分开计数，补交不计作按时。"
+  ],
+  "zh-Hant": [
+    "工程評分|五項內部驗收涵蓋 iPhone 13、Mac 本機讀寫與跨平台建置。分數無法換算為線上可用率。|五項合計 96.5 分。效能與資源扣 2 分，跨平台交付扣 1.5 分。",
+    "功能正確性|訊息、待傳項目、回執、重播、取消與備份皆通過核對。兩版交替開啟資料庫，資料增至 30,000 筆。|實機分 56 組關閉並重開資料庫，依原編號補送缺項及重播。再次開啟後共 121,120 筆相符，包含大型訊息專案測試。",
+    "例外與復原|首次移轉或驗證失敗、獨佔存取遭拒、磁碟已滿、異常終止及復原重開均通過測試。|瀏覽器首次建立資料庫受阻後，10 次重試均成功。異常終止測試未涵蓋裝置斷電。",
+    "效能與資源|44,032 筆一般訊息均未回傳逾時，|但有 180 筆延遲。短時限下的逾時與延遲扣 1 分，|混合讀寫的 P95 未穩定達到首屏 2 毫秒、傳送 20 毫秒的目標，再扣 1 分。|Mac 百萬筆資料混合讀寫時，讀取最近 50 筆與傳送的 P95 分別為 19.737 和 31.891 毫秒。",
+    "跨平台交付|五個獨立範例皆完成建置。|缺少完整的倉頡應用程式工具鏈，扣 1 分。|未實測裝置斷電，扣 0.5 分。|範例涵蓋 iOS、Android、HarmonyOS、Flutter 和 Web。實機壓力測試僅執行資料庫核心。",
+    "維護與重現|逐筆紀錄、排程案例、寫回計時、交替複測、宿主連結及官網數字均可複核。|依首次寫入結果，分別統計準時成功、延遲成功及逾時。補送不計入準時。"
+  ],
+  "en": [
+    "Engineering score|This internal review covers local reads and writes on iPhone 13 and Mac, plus builds across platforms. The score does not predict service uptime.|The five scores add up to 96.5. Performance lost 2 points and cross-platform delivery lost 1.5.",
+    "Correctness|Messages, pending tasks, receipts, replay, cancellation and backups passed. Two versions took turns opening the database as it grew to 30,000 rows.|Across 56 test groups on the phone, all 121,120 records matched after reopening, retrying missing IDs, replaying and reopening again. This includes the large-message tests.",
+    "Failure recovery|Tests passed for initial migration and validation failures, denied exclusive access, a full disk, abrupt termination and reopening after recovery.|All 10 browser retries succeeded after initial database creation was blocked. Abrupt termination did not simulate physical power loss.",
+    "Performance and resources|None of 44,032 regular messages timed out,|but 180 finished late. Timeouts and late writes under short deadlines cost 1 point.|Missing P95 targets of 2 ms for the first page and 20 ms for sending under mixed load cost 1 more.|With a million records on Mac, P95 was 19.737 ms to read the latest 50 and 31.891 ms to send.",
+    "Cross-platform delivery|All five samples built.|The incomplete Cangjie app toolchain cost 1 point.|Physical power loss on a device remains untested, costing 0.5.|The samples cover iOS, Android, HarmonyOS, Flutter and Web. Only the database core ran under load on the physical phone.",
+    "Maintenance and reproducibility|Individual records, scheduling cases, writeback timings, alternating runs, host linkage and published figures can all be checked.|The report separates first attempts into on-time writes, late writes and timeouts. Retries never count as on time."
+  ],
+  "ja": [
+    "技術評価|iPhone 13 と Mac のローカル読み書きと各環境のビルドを対象にした内部評価です。稼働率は推定できません。|5 項目の合計は 96.5 点。性能で 2 点、各環境への提供で 1.5 点の減点です。",
+    "機能の正確性|メッセージ、送信待ち、受領記録、再生、取消、バックアップを確認しました。2 バージョンで交互に開き、3 万行まで検証しました。|実機で 56 組を検証。再度開いて不足分を元の ID で再送し、再生後にもう一度開くと、大容量試験を含む全 121,120 件が一致しました。",
+    "異常処理と復旧|初回移行や検証の失敗、排他アクセス拒否、ディスク容量不足、異常終了と復旧後の再開を確認しました。|ブラウザーで初回作成を妨げた後の再試行は 10 回すべて成功。異常終了試験には実機の電源断を含みません。",
+    "性能とリソース|通常メッセージ 44,032 件でタイムアウトは 0 件、|遅延は 180 件。短い制限時間での遅延とタイムアウトで 1 点、|混合負荷で初期表示 2 ms・送信 20 ms の P95 目標を安定して満たせず 1 点減点しました。|Mac の 100 万件試験では、直近 50 件の読み込みと送信の P95 はそれぞれ 19.737 ms と 31.891 ms でした。",
+    "各環境への提供|5 つのサンプルをビルドできました。|Cangjie のアプリ開発環境が不完全なため 1 点、|実機で電源断を未検証のため 0.5 点減点しました。|対象は iOS、Android、HarmonyOS、Flutter、Web。実機負荷試験ではデータベースのコアのみを実行しました。",
+    "保守性と再現性|個別記録、スケジューリング、書き戻し時間、交互試験、ホストのリンクと公開数値を確認できます。|初回書き込みを時間内、遅延、タイムアウトに分けて集計。再送分は時間内に含めません。"
+  ],
+  "fr": [
+    "Évaluation technique|Cette revue interne couvre les lectures et écritures locales sur iPhone 13 et Mac et les compilations multiplateformes. Elle ne prédit pas la disponibilité en ligne.|Les cinq notes totalisent 96,5. Les performances coûtent 2 points et la livraison multiplateforme 1,5 point.",
+    "Exactitude|Les messages, tâches en attente, accusés de réception, relectures, annulations et sauvegardes ont été validés. Deux versions ont ouvert la base en alternance jusqu’à 30 000 lignes.|Sur le téléphone, après réouverture, renvoi des identifiants manquants, relecture et nouvelle ouverture, les 121 120 entrées des 56 groupes concordaient, gros messages compris.",
+    "Reprise après incident|Les essais couvrent les échecs de migration et de validation initiales, le refus d’accès exclusif, le disque plein, l’arrêt brutal et la réouverture après reprise.|Après blocage de la création initiale, les 10 nouvelles tentatives dans le navigateur ont réussi. L’arrêt brutal ne simule pas une coupure électrique.",
+    "Performances et ressources|Aucun des 44 032 messages courants n’a dépassé le délai de réponse.|180 sont arrivés en retard. Les retards et délais dépassés sous contrainte coûtent 1 point.|Les cibles P95 en charge mixte, 2 ms pour la première page et 20 ms pour l’envoi, coûtent 1 point de plus car elles restent irrégulières.|Sur Mac, avec un million d’entrées, le P95 atteint 19,737 ms pour lire les 50 dernières et 31,891 ms pour envoyer.",
+    "Livraison multiplateforme|Les cinq exemples compilent.|La chaîne Cangjie incomplète coûte 1 point.|L’absence de test de coupure électrique sur appareil coûte 0,5 point.|Les exemples couvrent iOS, Android, HarmonyOS, Flutter et Web. Seul le moteur de base de données a subi la charge sur téléphone.",
+    "Maintenance et reproductibilité|Les relevés individuels, scénarios de planification, temps d’écriture, essais alternés, liens avec les applications hôtes et chiffres publiés sont vérifiables.|Le rapport sépare les premiers essais à temps, en retard ou en échec de délai. Les renvois ne comptent jamais comme ponctuels."
+  ],
+  "es": [
+    "Evaluación técnica|Esta revisión interna cubre la lectura y escritura local en iPhone 13 y Mac, además de la compilación en varias plataformas. No predice la disponibilidad del servicio.|Los cinco criterios suman 96,5 puntos. Se restan 2 por rendimiento y 1,5 por entrega multiplataforma.",
+    "Corrección funcional|Se validaron mensajes, tareas pendientes, acuses, reproducción, cancelación y copias de seguridad. Dos versiones abrieron la base por turnos hasta llegar a 30 000 filas.|En 56 grupos en el teléfono coincidieron los 121 120 registros, incluidos los mensajes grandes, tras reabrir, reenviar los identificadores ausentes, reproducir y volver a abrir.",
+    "Fallos y recuperación|Pasaron las pruebas de fallo de migración y validación inicial, denegación de acceso exclusivo, disco lleno, cierre abrupto y reapertura tras la recuperación.|Los 10 reintentos en el navegador funcionaron tras bloquear la creación inicial. El cierre abrupto no simula una pérdida física de energía.",
+    "Rendimiento y recursos|Ninguno de los 44 032 mensajes normales agotó el tiempo de espera.|180 llegaron tarde. Se resta 1 punto por retrasos y vencimientos con plazos cortos y|otro por no cumplir de forma estable los objetivos P95 de 2 ms para la primera página y 20 ms para el envío con carga mixta.|En Mac, con un millón de registros, el P95 fue de 19,737 ms al leer los últimos 50 y de 31,891 ms al enviar.",
+    "Entrega multiplataforma|Los cinco ejemplos compilaron.|Se resta 1 punto por la cadena de herramientas incompleta de Cangjie y|0,5 por no probar cortes de energía en un dispositivo real.|Los ejemplos cubren iOS, Android, HarmonyOS, Flutter y Web. En el teléfono solo se sometió a carga el núcleo de la base.",
+    "Mantenimiento y reproducción|Se pueden verificar las muestras individuales, las pruebas de planificación, los tiempos de escritura, las repeticiones alternas, el enlace con las aplicaciones y las cifras publicadas.|Los primeros intentos se clasifican en puntuales, tardíos y vencidos. Los reenvíos no cuentan como puntuales."
+  ],
+  "de": [
+    "Technische Bewertung|Die interne Prüfung umfasst lokale Lese- und Schreibvorgänge auf iPhone 13 und Mac sowie Builds für mehrere Plattformen. Sie erlaubt keine Aussage zur Verfügbarkeit im Betrieb.|Die fünf Werte ergeben 96,5 Punkte. Abzüge für Leistung und Auslieferung betragen 2 und 1,5 Punkte.",
+    "Korrektheit|Nachrichten, ausstehende Aufgaben, Belege, Wiedergabe, Abbruch und Sicherungen bestanden die Prüfung. Zwei Versionen öffneten die Datenbank abwechselnd bis zu 30.000 Zeilen.|Nach erneutem Öffnen, Nachsenden fehlender IDs, Wiedergabe und nochmaligem Öffnen stimmten alle 121.120 Einträge in 56 Gruppen auf dem Gerät überein, einschließlich großer Nachrichten.",
+    "Fehler und Wiederherstellung|Tests zu Fehlern bei Erstmigration und Prüfung, verweigertem Exklusivzugriff, vollem Datenträger, abruptem Abbruch und Wiederöffnung waren erfolgreich.|Alle 10 erneuten Versuche im Browser nach blockierter Erstanlage gelangen. Ein Prozessabbruch simuliert keinen Stromausfall.",
+    "Leistung und Ressourcen|Bei 44.032 regulären Nachrichten gab es keine Zeitüberschreitung.|180 verspätete Erfolge wurden gezählt. Kurze Fristen mit verspäteten Vorgängen und Zeitüberschreitungen kosten 1 Punkt.|Ein weiterer entfällt, da die P95-Ziele unter Mischlast von 2 ms für die erste Seite und 20 ms für den Versand nicht stabil erreicht wurden.|Bei einer Million Einträgen auf dem Mac lag P95 für die letzten 50 Einträge bei 19,737 ms und beim Senden bei 31,891 ms.",
+    "Plattformen|Alle fünf Beispiele wurden gebaut.|Für die unvollständige Cangjie-Toolchain fehlt 1 Punkt,|für den ausstehenden Stromausfalltest am Gerät ein halber Punkt.|Die Beispiele decken iOS, Android, HarmonyOS, Flutter und Web ab. Auf dem Gerät lief der Lasttest nur mit dem Datenbankkern.",
+    "Wartung und Reproduzierbarkeit|Einzelmessungen, Ablaufplanung, Rückschreibzeiten, Wechseltests, Verknüpfung mit den Host-Apps und veröffentlichte Zahlen sind nachprüfbar.|Erstversuche werden getrennt als pünktlich, verspätet oder abgelaufen erfasst. Wiederholungen zählen nie als pünktlich."
+  ],
+  "ru": [
+    "Техническая оценка|Внутренняя проверка охватывает локальное чтение и запись на iPhone 13 и Mac, а также сборки для разных платформ. По ней нельзя определить доступность сервиса.|Сумма пяти оценок составляет 96,5 балла. За производительность снято 2 балла, за поддержку платформ — 1,5.",
+    "Корректность|Проверены сообщения, очередь отправки, подтверждения, повторное воспроизведение, отмена и резервные копии. Две версии поочерёдно открывали базу до 30 000 строк.|На телефоне после повторного открытия, досылки недостающих записей с исходными ID, воспроизведения и нового открытия совпали все 121 120 записей из 56 групп, включая крупные сообщения.",
+    "Сбои и восстановление|Пройдены проверки сбоев при первой миграции и проверке данных, отказа в монопольном доступе, заполнения диска, аварийного завершения и повторного открытия.|После блокировки создания базы в браузере все 10 повторов прошли успешно. Аварийное завершение не имитирует отключение питания.",
+    "Производительность и ресурсы|Для 44 032 обычных сообщений не было ошибок тайм-аута.|180 опоздали. За задержки и тайм-ауты при жёстких сроках снят 1 балл.|Ещё 1 снят за нестабильный P95 под смешанной нагрузкой при целях 2 мс для первой страницы и 20 мс для отправки.|На Mac с миллионом записей P95 чтения последних 50 составил 19,737 мс, отправки — 31,891 мс.",
+    "Поддержка платформ|Собраны все пять примеров.|За неполный набор инструментов Cangjie снят 1 балл,|за отсутствие теста отключения питания на устройстве — 0,5.|Примеры охватывают iOS, Android, HarmonyOS, Flutter и Web. На реальном телефоне нагрузку получало только ядро базы.",
+    "Сопровождение и воспроизводимость|Можно проверить отдельные операции, сценарии планирования, время записи на диск, чередование запусков, связь с приложениями и опубликованные данные.|Первые попытки делятся на своевременные, запоздалые и завершившиеся тайм-аутом. Повторные отправки не считаются своевременными."
+  ],
+  "ko": [
+    "기술 평가|iPhone 13과 Mac의 로컬 읽기·쓰기 및 플랫폼별 빌드를 내부에서 평가했습니다. 점수로 서비스 가동률을 추정할 수 없습니다.|다섯 항목의 합계는 96.5점입니다. 성능에서 2점, 플랫폼 지원에서 1.5점을 감점했습니다.",
+    "기능 정확성|메시지, 전송 대기 항목, 수신 확인, 재생, 취소 및 백업을 검증했습니다. 두 버전으로 번갈아 열어 30,000행까지 확인했습니다.|실제 기기의 56개 그룹에서 다시 열고 누락된 ID를 재전송한 뒤 재생하고 다시 열었습니다. 대용량 시험을 포함한 121,120건이 모두 일치했습니다.",
+    "오류 및 복구|첫 마이그레이션과 검증 실패, 독점 접근 거부, 디스크 용량 부족, 비정상 종료 및 복구 후 다시 열기 시험을 통과했습니다.|브라우저에서 처음 데이터베이스 생성을 차단한 뒤 10번 모두 재시도에 성공했습니다. 비정상 종료 시험에 실제 전원 차단은 포함되지 않습니다.",
+    "성능 및 자원|일반 메시지 44,032건 중 시간 초과는 없었지만|180건이 늦게 완료됐습니다. 짧은 제한 시간의 시간 초과와 지연으로 1점,|혼합 부하에서 첫 화면 2 ms와 전송 20 ms의 P95 목표를 안정적으로 달성하지 못해 1점을 감점했습니다.|Mac의 100만 건 시험에서 최근 50건 읽기와 전송의 P95는 각각 19.737 ms와 31.891 ms였습니다.",
+    "플랫폼 지원|독립 예제 5개를 모두 빌드했습니다.|Cangjie 앱 도구 부족으로 1점,|실제 기기 전원 차단 미검증으로 0.5점을 감점했습니다.|예제는 iOS, Android, HarmonyOS, Flutter와 Web을 다룹니다. 실제 휴대폰에서는 데이터베이스 코어만 부하 시험을 했습니다.",
+    "유지 관리와 재현성|개별 기록, 스케줄링 사례, 쓰기 시간, 교차 반복 시험, 호스트 연결과 공개된 수치를 확인할 수 있습니다.|최초 쓰기를 정시 성공, 지연 성공, 시간 초과로 나눕니다. 재전송은 정시 성공에 포함하지 않습니다."
+  ],
+  "bo": [
+    "ལག་རྩལ་སྐར་གྲངས།|iPhone 13 དང་ Mac སྟེང་གི་ཀློག་འབྲི་དང་མ་ལག་སོ་སོའི་བཟོ་སྐྲུན་ནང་ཁུལ་དུ་ཞིབ་བཤེར་བྱས། སྐར་གྲངས་ལས་དྲ་ཐོག་ཞབས་ཞུའི་སྤྱོད་ཐུབ་ཚད་རྩིས་མི་ཐུབ།|ཚན་པ་ལྔའི་བསྡོམས་སྐར་ 96.5 ཡིན། ནུས་པ་ལ་སྐར་ 2 དང་མ་ལག་སོ་སོར་སྐར་ 1.5 བཅག",
+    "བྱེད་ནུས་ཀྱི་ཡང་དག་ཚད།|འཕྲིན་དང་སྐུར་རྒྱུའི་ལས་ཀ དཔང་ཡིག བསྐྱར་འཇུག ཕྱིར་འཐེན། གྲབས་གཞི་བཅས་ཞིབ་བཤེར་ལོན། པར་གཞི་གཉིས་རེས་མོས་ཀྱིས་ཐིག་ 30,000 བར་ཕྱེ།|ཁ་པར་དངོས་ཀྱི་ཚོ་ 56 བསྐྱར་ཕྱེ་ནས་ཆད་པ་རྣམས་ཨང་རྙིང་གིས་ཁ་གསབ་བྱས། ཡང་བསྐྱར་ཕྱེ་སྐབས་འཕྲིན་ཆེན་པོ་ཚུད་པའི་ཐོ་ 121,120 ཚང་མ་མཐུན།",
+    "རྒྱུན་འགལ་དང་སླར་གསོ།|ཐོག་མའི་སྤོ་བ་དང་ཞིབ་བཤེར་ཕམ་པ། གཅིག་པུར་སྤྱོད་མི་ཆོག་པ། གསོག་ས་ཁེངས་པ། གློ་བུར་མཚམས་ཆད་པ་དང་སླར་གསོ་བྱས་ནས་བསྐྱར་ཕྱེ་བ་ཚང་མ་ཚོད་ལྟ་ལོན།|བཤར་ཆས་སུ་ཐོག་མར་མཛོད་བཟོ་མ་ཐུབ་རྗེས་བསྐྱར་ཚོད་ 10 ཚང་མ་ལེགས་གྲུབ་བྱུང་། གློག་དངོས་སུ་བཅད་མེད།",
+    "ནུས་པ་དང་ཐོན་ཁུངས།|འཕྲིན་དཀྱུས་མ་ 44,032 ལ་དུས་ཚད་བརྒལ་བའི་ནོར་སྐྱོན་མེད།|180 འཕྱིས། དུས་ཐུང་ནང་ཚད་བརྒལ་དང་འཕྱི་བར་སྐར་ 1 བཅག|ཀློག་འབྲི་མཉམ་དུ་བྱེད་སྐབས་ P95 དམིགས་ཚད་ངོས་དང་པོ་ 2 ms དང་སྐུར་བ་ 20 ms བརྟན་པོར་མ་ལོན་པས་སྐར་ 1 བཅག|Mac སྟེང་ཐོ་ས་ཡ་གཅིག་ལས་གསར་ཤོས་ 50 ཀློག་པ་དང་སྐུར་བའི་ P95 རིམ་བཞིན་ 19.737 ms དང་ 31.891 ms ཡིན།",
+    "མ་ལག་སོ་སོར་མཁོ་འདོན།|དཔེ་མཚོན་ 5 ཚང་མ་བཟོས།|Cangjie ཡི་ལག་ཆ་མ་ཚང་བས་སྐར་ 1 བཅག|ཁ་པར་དངོས་ཀྱི་གློག་བཅད་ནས་ཚོད་ལྟ་མ་བྱས་པས་སྐར་ 0.5 བཅག|དཔེ་མཚོན་ནང་ iOS དང་ Android དང་ HarmonyOS དང་ Flutter དང་ Web ཡོད། ཁ་པར་དངོས་སུ་མཛོད་ཀྱི་སྙིང་པོ་ཁོ་ན་ཚོད་ལྟ་བྱས།",
+    "བདག་སྐྱོང་དང་བསྐྱར་ཚོད།|ཐོ་རེ་རེ་དང་ལས་བཀོད། ཕྱིར་འབྲི་བའི་དུས། རེས་མོས་བསྐྱར་ཚོད། མ་ལག་སྦྲེལ་བ་དང་དྲ་ཚིགས་ཀྱི་གྲངས་ཀ་བཅས་བསྐྱར་བཤེར་ཐུབ།|ཐེངས་དང་པོར་དུས་ཐོག་དང་འཕྱི་བ། དུས་ཚད་བརྒལ་བ་བཅས་སོ་སོར་བརྩི། ཁ་གསབ་བྱས་པ་དུས་ཐོག་ཏུ་མི་བརྩི།"
+  ]
+}
+
 export function dictionary(language) {
-  const values = [...labels[language], ...deviceLabels[language]].join('|').split('|')
+  const values = [...labels[language], ...deviceLabels[language], ...scoreLabels[language]].join('|').split('|')
   if (values.length !== keys.length || values.includes('')) throw Error('Incomplete labels for ' + language)
   const words = Object.fromEntries(keys.map((key, i) => [key, values[i]]))
   words.phoneP50Help = words.phoneSample + ' ' + words.p50Help

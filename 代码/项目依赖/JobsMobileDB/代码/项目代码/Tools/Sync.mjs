@@ -248,7 +248,7 @@ if (!args.local && !args.product) {
   if (actual.length !== expected.length || !expected.every(dir => actual.includes(dir))) {
     problems.push('JobsBaseConfig membership changed. Review all hosts before syncing.')
   }
-  const report = '项目相关报告/JobsMobileDB'
+  const report = '.项目相关报告/JobsMobileDB'
   const dotted = '项目相关报告.md/JobsMobileDB'
   for (const name of ['JavaScript', 'Vue3', 'UniApp']) {
     mirror(repo(name), 'Web', 'Packages/JobsMobileDB', report)
