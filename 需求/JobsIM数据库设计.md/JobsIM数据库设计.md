@@ -47,7 +47,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：435（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：436（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 本文集中定义 JobsIM 的服务端模型、完整字段字典、关系约束、查询索引、端侧类型映射、生命周期和迁移门禁。本文维护唯一现行数据设计；沿用 [**PostgreSQL**](https://www.postgresql.org/) 18 系列与各端存储路线，具体依赖版本仍在架构锁定清单维护。当前没有可执行全量迁移、运行实例或真实数据库验收结果。
 
@@ -261,6 +261,8 @@ profiles/contacts、会话个人视图/草稿、成员显示状态、用户级�
 对象字节/摘要及其内容版本为不可变事实，替换内容生成新对象；普通授权/引用变化不伪装成另一份字节。上传归属 owner_user_id 可用于人类所有者配额，机器人发送/读取仍按自身 principal/grant 校验，不冒用 owner 身份。衍生结果始终先私有存放，根引用撤销与发布通过同一引用行锁/CAS排序；已发布的衍生引用随根同步撤销访问，字节回收仍核对其他有效引用。
 
 ### 3.4、<span id="control-bridge-bot-tables">能力、会员、业务桥接与机器人表</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+**<span id="standard-membership-data">标准版首批落库</span>**　[实际迁移](../../代码/项目代码/后端/Go/membership_store.go)沿用单实例 control 库。`membership_policies` 保存递增版本、恢复代际、操作者、发布时间和幂等请求摘要。`membership_levels`、`level_feature_grants`、`user_levels` 随版本保存名称、分页上限和正等级分配，`membership_current` 在同一事务切换指针。到期按数据库时间回到 0 级。恢复代际变化后旧策略失效。下表为完整目标，跨作用域发布、独立迁移明细、通用配额及恢复日志对账待实现。
 
 bridge及宿主换票相关表保留完整字段/约束，归入代码稳定后的SDK专项；I仅实现个人来源的领域隔离和本地身份，不要求创建宿主应用、换票或桥接演示。BFF普通会话仍为I，个人登录使用auth.local_auth_requests；宿主来源的BFF交换记录在专项启用。
 

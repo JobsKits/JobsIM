@@ -2,11 +2,15 @@
 
 ## 🔥 前言
 
-> 当前总行数：25（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：28（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 <img src="../代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
-**当前主线 · I 基础版**　优先微调界面与使用体验，推进 [JobsIMKits](../代码/项目依赖/JobsIMKits/README.md) 和 [JobsMobileDB](../代码/项目依赖/JobsMobileDB/README.md) 的整合、封装与升级。II 标准版继承基础版，III 进阶版继承标准版。[屏幕共享与远控](#remote-desktop)只做前期规划。
+**当前主线 · II 标准版**　从 I 基础版继承，低期界面、交互与数据修复逐级合入。继续同步 [JobsIMKits](../代码/项目依赖/JobsIMKits/README.md) 和 [JobsMobileDB](../代码/项目依赖/JobsMobileDB/README.md)。III 进阶版尚未启动。
+
+- **II-02**　[Web 私聊通话](../代码/项目代码/项目代码/Web/README.md#standard-edition)已接入设备切换和弱网提示。下一轮验蓝牙、真实丢包与跨浏览器切换，多人转发和地图另排。
+- **II-04**　免费会员等级、逐人分配、预览、版本发布、历史回填与分页限额已做[分项验证](../需求/IM功能验收表.md/IM功能验收表.md#standard-first-tests)。下一轮验正式部署管理员强验证、恢复对账、其他端展示，再扩展能力目录和周期配额。
+- **其余范围**　按[阶段计划](../需求/IM需求明细表.md/IM需求明细表.md#phase-goals)分验外部身份与通知、协作与自动化、外部渠道及宿主接入。II-07 [屏幕共享与远控](#remote-desktop)仍在规划。
 
 ## 一、<span id="跨端移动数据库">跨端移动数据库</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

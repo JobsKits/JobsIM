@@ -46,9 +46,22 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：325（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：335（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 当前代码切片的接口，全部使用 `/api`。单一现行需求仍是产品目标；本文只记录已实现或本轮正在实现的接口，不能据此宣称全量验收。ID、序号、游标均为字符串；时间为UTC RFC3339。
+
+**<span id="standard-membership">标准版免费会员 · II-04</span>**　启动配置 `features.membership_policy` 标识支持该接口。会员与收费、客户端版本分开。所有操作沿用现有登录与 Web 写入保护。
+
+| 请求 | 访问与结果 |
+| --- | --- |
+| `GET /api/me/membership` | 仅本人。返回 `version,level,name,search,favorites`。未分配或到期为 0 级，未发布为版本 "0"。停用功能的有效上限为 0 |
+| `GET /api/admin/membership?version=…` | 管理员。不传版本取当前策略，指定版本读取本恢复代际的快照。返回 `version,maxLevel,levels,assignments,enabled,history`，附最近 50 次发布的版本、操作者与时间 |
+| `POST /api/admin/membership/preview` | 管理员提交 `expectedVersion,maxLevel,levels,assignments`。返回逐级有效上限 `effective`、受影响的显式分配数 `affectedUsers` 和 10 分钟内有效的 `previewId`。0 级变更还会影响未分配用户 |
+| `PUT /api/admin/membership` | 使用相同草案及 `previewId,requestId,stepUpId`。先对动作 `membership.publish` 和对象 `membership` 取得强验证授权。成功返回新 `version`，同一原单重试返回原版本。按历史回填等级时保留现行用户分配，重新预览并发布新版本 |
+
+- `maxLevel` 默认 3，范围 1～100。`levels` 按 0 至 N 完整提交，每级有 1～40 字符的 `name` 和 `search,favorites`。0 表示继承，基础上限 100，显式上限 101～200，不得低于已继承值。停用的功能保留原值。
+- `assignments` 逐项提供小写 UUID `userId`、明确的 `level` 和可空的 `expiresAt`。降低 N 须逐人选定去向，显式 0 级撤回分配。缺少旧分配去向返回 409 `MEMBERSHIP_MIGRATION_REQUIRED`。管理请求体上限 1 MiB。
+- 版本冲突、预览无效或原单内容不一致分别返回 409 `VERSION_CONFLICT`、`MEMBERSHIP_PREVIEW_REQUIRED`、`IDEMPOTENCY_CONFLICT`。搜索／收藏请求超出本人有效上限返回 403 `MEMBERSHIP_LIMIT`，超过 200 返回 400 `INVALID_LIMIT`。仅 message 可经内部鉴权请求 `POST /internal/membership`。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、公共对象</span><!-- jobs-toc:heading-end -->
 
@@ -223,7 +236,7 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 - `GET|PUT /api/conversations/{id}/activity` → `{kind:'typing'|'uploading'|''}`，PUT 提交相同结构。`''` 清除本设备状态。只接受当前可发言成员发布，当前有效会话内的其他账户可查询，上传优先于输入；本人其他设备不显示为对方。状态保存在进程内，最长八秒，随服务重启清除。成员或私聊授权变动会使旧活动不可见。
 - `PUT|DELETE /api/messages/{id}/favorite`。
 - `GET /api/search?q=...&conversationId?&cursor?&limit?` → `{items:[Message],cursor,hasMore}`，q为1～256 UTF8字节，非空；`GET /api/favorites?conversationId?&cursor?&limit?`使用相同分页对象，无需搜索词，只读本人收藏的当前源引用。源撤回、失权或旧群成员期不能从收藏找回正文，不复制正文作为独立收藏快照。
-- 两种列表均默认limit=50、范围1～100，初次cursor省略或`0`，后续原样回传不透明签名游标；按源createdAt／ID降序，cursor绑定本人、恢复代际、列表类型、q及conversationId，跨账户／条件／坏签名400 INVALID_CURSOR，旧恢复代际409 RESTORE_EPOCH_CHANGED。先从conversation owner获取本人完整有效读取范围和各群加入下界，再在message owner按该范围过滤后LIMIT，不用公共会话列表前100条或全库前100命中充当授权范围；每条返回前仍重验当前源ACL。并发编辑／撤权导致不再匹配或失权时继续扫描补足页面，接口不是固定时间快照，新增内容从首屏刷新可见。hasMore=false表示本次当前范围已扫描完，不承诺跨请求权限或数据不变。
+- 两种列表均默认 limit=50，基础范围 1～100，[会员策略](#standard-membership)可将对应列表的上限提高到 101～200，初次cursor省略或`0`，后续原样回传不透明签名游标；按源createdAt／ID降序，cursor绑定本人、恢复代际、列表类型、q及conversationId，跨账户／条件／坏签名400 INVALID_CURSOR，旧恢复代际409 RESTORE_EPOCH_CHANGED。先从conversation owner获取本人完整有效读取范围和各群加入下界，再在message owner按该范围过滤后LIMIT，不用公共会话列表前100条或全库前100命中充当授权范围；每条返回前仍重验当前源ACL。并发编辑／撤权导致不再匹配或失权时继续扫描补足页面，接口不是固定时间快照，新增内容从首屏刷新可见。hasMore=false表示本次当前范围已扫描完，不承诺跨请求权限或数据不变。
 
 `features.role_admission=true`为只读内建角色围栏标志，表示sendAdmission同时绑定本人roleGeneration；角色名称不是代际。owner→member→owner不能恢复旧token，普通未建旧意图也保守返回SEND_ADMISSION_CHANGED；当前readACL下已提交原ID不受新写资格检查阻断。旧send_admission-only服务尚无该保护，客户端@all新发送与原未成重放须明确检查role_admission；普通消息／单独成员提及仍按既有send_admission门禁。只读message-results与公告原operation查询不要求角色写能力，也绝不降级为创建型发送。
 

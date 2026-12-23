@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM Web 测试</span>
 
-![JobsIM](../../../代码/项目代码/项目代码/Web/Public/Logo.svg)
+![Jobs出品，必属精品](https://picsum.photos/1500/400)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -10,6 +10,7 @@
 - [🔥 前言](#jobs-toc-heading-1)
 - [一、测试入口](#jobs-toc-heading-2)
 - [二、信任与报告](#jobs-toc-heading-3)
+- [三、标准版首批回归](#standard-edition-tests)
 
 </details>
 <!-- jobs-toc:end -->
@@ -18,7 +19,11 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：41（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+<img src="../../../代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" alt="JobsIM">
+
+核对标准版的免费会员、搜索／收藏与通话设备时，先看[标准版首批回归](#standard-edition-tests)。界面操作见[Web 使用说明](../../../代码/项目代码/项目代码/Web/README.md#standard-edition)。
+
+> 当前总行数：50（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、测试入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -26,7 +31,7 @@
 | --- | --- | --- |
 | [mobile-db.cjs](./mobile-db.cjs) | 按[构建说明](../../../代码/项目代码/项目代码/Web/README.md)生成隔离验证入口，再执行 `node --test mobile-db.cjs`，重开及刷新后仅一条待发 | [**Playwright**](https://playwright.dev/) 和 [**Chrome**](https://www.google.com/chrome/)，可用 `JOBSIM_PLAYWRIGHT_MODULE` 指向已安装模块 |
 | [browser.cjs](./browser.cjs/README.md) | 未登录入口、认证后发送、主题、十语言、字号、桌面／移动溢出、页面异常 | 已运行的 Web、Playwright、Chrome、独立会话接口夹具 |
-| [integration.cjs](./integration.cjs/README.md) | 真实HTTPS注册、Cookie、好友、双向消息、原ID重试、头像持久操作／历史头像不回滚、举报／群治理、原发送资格与本人关系治理 | 已运行的Go网关、两套PostgreSQL、CA／公开服务器证书 |
+| [integration.cjs](./integration.cjs/README.md) | 真实HTTPS注册、Cookie、好友、双向消息、原ID重试、头像持久操作／历史头像不回滚、举报／群治理、原发送资格与本人关系治理 | 已运行的 [**Go**](https://go.dev/) 网关、两套 [**PostgreSQL**](https://www.postgresql.org/)、CA／公开服务器证书 |
 | [admin-integration.cjs](./admin-integration.cjs/README.md) | 管理员MFA、目标／版本绑定、写入丢响应原授权对账、开关恢复 | 独立测试服务、CA、私有管理员fixture；不要连接生产 |
 | [auth-session.cjs](./auth-session.cjs/README.md) | 认证续期、跨标签页、原证明与退休链门禁；明确模拟 BFF | Vite、Chrome、Playwright |
 | [auth-https.cjs](./auth-https.cjs/README.md) | 真实 BFF Cookie／原家族单次刷新／本人证明关联退休 | 生产 Dist、独立刷新环境及私密 seed |
@@ -72,4 +77,15 @@ JOBSIM_CA_FILE=/private/ca.pem JOBSIM_TEST_CERT=/private/server.pem node integra
 
 [独立草稿恢复专项](./draft-recovery.cjs/README.md)新增10组真实Chrome／React／IndexedDB／Web Locks注入检查，并完成TypeScript及私有生产构建；覆盖退群或未列出会话及只有retired原操作的候选、仅精确GET显示、复制／清空所见版本、原单404零重投、其它输入保持、能力撤回和旧family迟到／排队取消。全部`/api`路由阻断、Vite无API代理、剪贴板为注入接收端；无E2／真实后端／OS剪贴板证明。新候选及独立原输入见[本轮报告](../../../.项目相关报告/测试/前端/Web/20261116-独立草稿恢复/README.md)，旧D5的11真／26本地不追认该增量。
 
-<a id="🔚" href="#前言">回到首页</a>
+## 三、<span id="standard-edition-tests">标准版首批回归</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+> 以下入口已分别通过定向验证。会员和设备脚本在终端报告结果，截图按各自说明选择保存。数据库联调以指定用例的 `PASS` 为准，跳过不计通过。
+
+| 验证入口 | 已核对 | 测试边界 |
+| --- | --- | --- |
+| [会员后台](./admin-membership.cjs/README.md#component-tests) | 初始等级、继承与缩级、到期时间、0 级影响提醒、预览失效、侧栏切换、原请求核对、发布成功但刷新失败、退出清理。十语覆盖 320、768、1280 像素宽度。 | 实际后台组件和浏览器，接口响应由本地测试提供。 |
+| [搜索与收藏](./admin-membership.cjs/lookup.cjs) | 无会员能力时零额外请求，按权益选条数，降级重试保留游标与查询，停用和读取失败回到 50 条，普通拒绝不重试。十语覆盖 320 像素宽度。 | 使用实际查询组件和本地模拟接口。执行方式同[会员组件回归](./admin-membership.cjs/README.md#component-tests)。 |
+| [浏览器发布联调](./admin-membership.cjs/README.md#browser-publication) | [`TestMembershipBrowserPublication`](../../后端/接口/membership_browser_test.go) 驱动 [`postgres.cjs`](./admin-membership.cjs/postgres.cjs)，核对预览、二次授权、发布、本人等级和搜索上限。 | 真实角色处理器和独立 [**PostgreSQL**](https://www.postgresql.org/) 测试库。回环桥提供测试身份，正式登录、多因素验证和生产网关另验。 |
+| [通话设备与弱网](./video-call.cjs/README.md#标准版设备回归) | [设备脚本](./video-call.cjs/devices.cjs)核对音视频切换、静音、授权拒绝、热插拔、弱网提示与恢复、挂断清理和十语窄屏。 | 浏览器真实替换合成轨道，设备列表、音频输出、信令和网络统计由测试提供。实体设备及跨网质量另验。 |
+
+<a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

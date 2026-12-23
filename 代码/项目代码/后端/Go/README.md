@@ -24,9 +24,11 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：86（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：87（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 本工程是[现行需求](../../../../需求/IM需求明细表.md/IM需求明细表.md)的首批可执行实现。使用[**Go**](https://go.dev/)及真实[**PostgreSQL**](https://www.postgresql.org/)，没有内存或SQLite服务端替代。它提供独立角色启动和开发联调；当前未达到完整I验收或强保护生产准入。
+
+**标准版首批**　[免费会员接口](./接口契约/README.md#standard-membership)由 control 持有，identity 验证管理员与用户，message 在搜索、收藏请求大页时实时查询上限。新表随 control 迁移创建，初始无分配，原分页可直接使用。见[单元、数据库和浏览器联测](../../../../测试/后端/README.md#standard-membership-tests)。
 
 ## 一、<span id="消息收讫、账号与媒体能力">消息收讫、账号与媒体能力</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

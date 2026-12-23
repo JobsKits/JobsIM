@@ -98,7 +98,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：785（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：786（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 本表说明 JobsIM 后端的服务分工、数据归属和通信约定。
 
@@ -781,6 +781,8 @@ Redis 不保存密码明文/邮件验证码明文、E2EE 私钥、唯一投递�
 ## 六、<span id="configuration-membership">能力配置、递增会员与发布回滚</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 ### 6.1、<span id="membership-resolution">每等级一张后台表与继承公式</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+**标准版首批实现**　[control](../../代码/项目代码/后端/Go/membership.go)统一预览、校验管理员授权并切换策略版本。identity 核对新增或变更的正等级账号。message 在请求超过基础 100 条时，按当前本人身份向 control 核对增量上限，仍执行原会话与消息读取检查。增量验证失败时不放行大页。仅覆盖搜索与收藏的单次分页，后续通用能力、计量及恢复仍按下列合同实施。参见[接口](../../代码/项目代码/后端/Go/接口契约/README.md#standard-membership)与[实际表结构](../JobsIM数据库设计.md/JobsIM数据库设计.md#standard-membership-data)。
 
 管理员定义最高等级 `N`，后台显示 `0..N` 每个等级一张能力配置表。上一等级已拥有的能力在下一等级显示为“继承勾选”，不能取消；本等级可新增能力并调整符合单调规则的限额。数据库使用等级表与等级能力关联表，不动态创建 `VIP1/VIP2/...` 物理表。[产品合同](../IM需求明细表.md/IM需求明细表.md#membership-policy)
 

@@ -60,7 +60,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：348（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：349（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 本文件定义五端的工程、分层、本地数据、同步与构建合同，对应 [产品需求](../IM需求明细表.md/IM需求明细表.md)、[后端架构](../IM后端架构表.md/IM后端架构表.md) 和 [验收台账](../IM功能验收表.md/IM功能验收表.md)。**2026年11月14日**为初版需求与模板只读核对日期。**2026年11月24日**补充弱网与重连合同，依据旧工程行为和当前源代码对照；JobsIM 当前实现、构建与目标环境证据按[资产盘点](../../.项目相关报告/资产盘点/README.md)和对应验收记录核对。
 
@@ -181,6 +181,8 @@ Web同时覆盖桌面浏览器与手机H5，使用同一套TypeScript／React页
 - 白天／黑夜／系统主题、完整十语言、三档字号、无数据占位／重载、真实 API 与本机离线状态在 H5 同样完整；真实手机、浏览器模拟和视口／键盘注入分开记录，不将390px截图当成移动端全部验收。
 
 ## 二、<span id="frontend-layers">分层、依赖与能力开关</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+**标准版 Web 首批**　[通话选择器](../../代码/项目代码/项目代码/Web/Src/VideoCallDevices.tsx)只在本次通话持有设备与质量状态，沿用当前连接替换媒体轨道。[后台会员编辑器](../../代码/项目代码/项目代码/Web/Src/AdminMembership.tsx)按管理员保留本页草稿，权限预览、发布与生效结果来自服务端。[搜索与收藏](../../代码/项目代码/项目代码/Web/Src/LookupMembership.tsx)仅在服务端声明 `membership_policy` 后查询本人额度。低期服务与查询失败沿用原分页。详见[操作与验证](../../代码/项目代码/项目代码/Web/README.md#standard-edition)。
 
 ### 2.1、<span id="frontend-modules">模块责任合同</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
