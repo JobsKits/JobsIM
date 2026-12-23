@@ -208,7 +208,7 @@ body:has([data-website-contact]:not([hidden])) main .shell {
 .edition-heading p { font-size:17px; max-width:21em; }
 .edition-heading:has(.term) h2 .term::after { content:"↗"; display:inline-block; vertical-align:top; font-size:.5em; margin-left:.3em; color:var(--accent); }
 .term { text-decoration:none; }
-.edition-layout, .protocol-layout { grid-template-columns:minmax(0,1fr) minmax(0,1.8fr); }
+.protocol-layout { grid-template-columns:minmax(0,1fr) minmax(0,1.8fr); }
 .deployment .edition-heading, .mobile-db-layout .edition-heading { display:contents; }
 .mobile-db-layout { row-gap:10px; grid-template-rows:auto auto auto 1fr; }
 .mobile-db-figure { grid-column:2; grid-row:1 / 5; align-self:start; margin:0; margin-inline-end:max(0px,calc(80px - var(--gutter))); }
@@ -220,15 +220,15 @@ body:has([data-website-contact]:not([hidden])) main .shell {
 :is(#mobile-db-chart,#architecture-chart[data-topic="mobile-db"]) .node > :is(rect,path) { filter:none !important; }
 :is(#mobile-db-chart,#architecture-chart[data-topic="mobile-db"]) .nodeLabel p { color:var(--ink); line-height:inherit; }
 :is(#mobile-db-chart,#architecture-chart[data-topic="mobile-db"]) .edgeLabel rect { fill:var(--edition-bg) !important; opacity:1 !important; }
-.edition, .protocol { padding-block:30px; }
-.edition { grid-template-columns:minmax(min(14rem,42%),1fr) minmax(0,2fr); }
-.edition h3 { font-size:clamp(20px,1.65vw,29px); gap:4px; flex-wrap:wrap; }
-.edition h4 { font-size:18px; margin-bottom:14px; }
-.edition-features { list-style:none; padding:0; }
-.edition-features li { position:relative; padding-left:23px; }
-.edition-features li::before { content:""; width:10px; height:6px; border:solid var(--accent); border-width:0 0 1.5px 1.5px; transform:rotate(-45deg); position:absolute; left:1px; top:.52em; }
-.edition:not(:first-child) li::before { width:5px; height:5px; background:var(--secondary); border:0; border-radius:50%; }
-.edition-layout .edition-heading::after { content:""; display:block; width:min(95%,318px); aspect-ratio:1.4; margin-top:35px; background:url(./Layers.svg) center/contain no-repeat; }
+.protocol { padding-block:30px; }
+.edition-layout { padding-inline-end:max(0px,calc(74px - var(--gutter))); }
+.edition-layout h2 { background-image:url(./Layers.svg); background-size:auto 100%; background-repeat:no-repeat; background-position:right center; padding-inline-end:120px; }
+.edition-layout .edition-heading p { max-width:80ch; }
+.edition h3 { font-size:clamp(21px,1.7vw,29px); gap:4px; flex-wrap:wrap; }
+.edition h4 { font-size:17px; margin-bottom:12px; }
+.edition-features { padding-inline-start:1.15em; font-size:16px; text-wrap:pretty; }
+.edition-features li + li { margin-block-start:6px; }
+.edition[data-edition="standard"] :is(h4,ul):first-of-type { color:var(--accent); }
 .products { border-block-start:1px solid var(--line); }
 .products .protocol-layout { row-gap:0; }
 .products .edition-heading { grid-row:1 / 3; }
@@ -360,11 +360,11 @@ body:has([data-website-contact]:not([hidden])) main .shell {
   .characteristics article:nth-of-type(even) { padding-right:0; }
   .characteristics article { padding-block:24px; }
   .hero-entries { position:absolute; }
-  .edition-layout, .protocol-layout { display:block; }
+  .protocol-layout, .edition-list { display:block; }
   .edition-heading { display:contents; }
-  :is(.edition-layout,.protocol-layout) > :is(.edition-list,.score-breakdown,.protocol-list,.mobile-db-figure) { margin-top:32px; }
+  .protocol-layout > :is(.score-breakdown,.protocol-list,.mobile-db-figure) { margin-top:32px; }
   .edition-heading p { max-width:48em; }
-  .edition-layout .edition-heading::after { display:none; }
+  .edition-layout h2 { background-image:none; padding-inline-end:0; }
 }
 @media (max-width:800px) {
   .product-devices { display:none; }
@@ -405,7 +405,9 @@ body:has([data-website-contact]:not([hidden])) main .shell {
   .characteristics h2 { margin-bottom:8px; }
   .characteristics article { padding-block:23px; }
   .characteristics p { font-size:15px; }
-  .edition-layout,.protocol-layout,.deployment .shell { padding-right:14px; }
+  .edition-layout { padding-inline-end:max(14px,calc(63px - var(--gutter))); }
+  .edition-features { font-size:15px; }
+  .protocol-layout,.deployment .shell { padding-right:14px; }
   .mobile-db-figure, :is(#jobs-mobile-db, #jobsim-kits, #services) .protocol-list {
     margin-inline-end:max(0px,calc(50px - var(--gutter)));
   }
@@ -414,14 +416,13 @@ body:has([data-website-contact]:not([hidden])) main .shell {
   #mobile-db-chart, #architecture-chart[data-topic="mobile-db"] { --diagram-viewport-height:clamp(260px,94vw,64vh); }
   .mobile-db-figure figcaption { column-gap:12px; }
   .mobile-db-figure strong { font-size:1rem; }
-  .protocol, .edition { padding-block:22px; }
+  .protocol { padding-block:22px; }
   .footer { padding-block:32px; gap:16px; }
 }
 @media (max-width:560px) {
   .product-clients .protocol, .product-tools { grid-template-columns:minmax(0,1fr); }
   .product-clients .protocol { gap:4px; }
   .product-platforms { justify-content:start; column-gap:16px; }
-  .edition { grid-template-columns:1fr; }
   .characteristics article { padding-inline:0; }
   .header-controls { gap:1px; }
   .preference { gap:5px; }

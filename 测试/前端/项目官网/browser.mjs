@@ -26,7 +26,7 @@ async function checkContent(page) {
     assert.equal(await page.locator(hash).count(), 1, "找不到唯一锚点 " + hash);
   }
   for (const [selector, count] of [
-    [".characteristics article", 4], [".edition", 3], [".edition-badge-planned", 2],
+    [".characteristics article", 4], [".edition", 3], [".edition-badge-planned", 1],
     ['#communication .protocol', 4], [".database-list .protocol", 6],
     ['#jobs-mobile-db .protocol', 3], ['#jobsim-kits .protocol', 5],
     [".hero-entries a", 3],
@@ -88,6 +88,21 @@ async function checkContent(page) {
   }
 }
 
+async function checkEditions(page) {
+  const columns = page.locator("#editions [data-edition]");
+  assert.deepEqual(await columns.evaluateAll(nodes => nodes.map(node => node.dataset.edition)),
+    ["basic", "standard", "advanced"]);
+  assert.deepEqual(await columns.locator(".edition-badge").allTextContents(), ["HOT", "开发中", "规划中..."]);
+  assert.match(await page.locator('[data-i18n="editionsBody"]').innerText(), /标准版继承基础版，进阶版继承标准版/);
+  assert.match(await columns.first().innerText(), /收尾测试/);
+  const standard = columns.nth(1).locator("ul");
+  assert.deepEqual(await standard.first().locator("li").evaluateAll(items => items.map(item => item.dataset.i18n)),
+    ["standardDevices", "standardMembership"]);
+  assert.equal(await standard.last().locator('[data-i18n="standardShare"], [data-i18n="standardControl"]').count(), 2);
+  assert.match(await standard.last().innerText(), /远程控制需另行授权/);
+  assert.match(await columns.last().innerText(), /端到端加密/);
+}
+
 async function checkEngineeringScore(page) {
   const score = page.locator("#engineering-score");
   await page.locator('#features a[href="#engineering-score"]').click();
@@ -139,6 +154,16 @@ async function checkPreferences(page) {
       const text = await page.locator("main [data-i18n]").evaluateAll(nodes =>
         Object.fromEntries(nodes.map(el => [el.dataset.i18n, el.textContent])));
       for (const key of keys) assert.equal(text[key], labels[key], language + " · " + key);
+      const editions = page.locator("#editions [data-edition]");
+      assert.deepEqual(await editions.locator(".edition-badge").allTextContents(), ["HOT", labels.developing, labels.planned]);
+      const fits = await editions.evaluateAll(nodes => nodes.every((node, i) => {
+        const rect = node.getBoundingClientRect();
+        if (!rect.width || !rect.height || node.scrollWidth > node.clientWidth + 1) return false;
+        if (!i) return true;
+        const previous = nodes[i - 1].getBoundingClientRect();
+        return innerWidth > 960 ? previous.right < rect.left && previous.top === rect.top : previous.bottom <= rect.top;
+      }));
+      assert.ok(fits, language + " · " + width + "px 版本分栏或换行异常");
       assert.ok(text.databaseDesktop?.trim(), language + " · databaseDesktop");
       for (const platform of ["MacOS", "WindowsOS"]) {
         assert.ok(text.featureClientsBody.includes(platform) && labels.hero.continuity.intro.includes(platform), language + " · " + platform);
@@ -370,7 +395,7 @@ async function checkStaticCopy(browser) {
   const page = await browser.newPage({ javaScriptEnabled: false, offline: true });
   await page.goto(entry.href);
   for (const key of keys) {
-    if (!/^(score|product|seeProducts|basicOperations|mobileDb|kitsTimeLimit|featureKitsBody|featureClientsBody|databasesIntro|databaseDesktop|architectureIntro)/.test(key)) continue;
+    if (!/^(score|product|seeProducts|editions|basic|standard|advanced|developing|planned|mobileDb|kitsTimeLimit|featureKitsBody|featureClientsBody|databasesIntro|databaseDesktop|architectureIntro)/.test(key)) continue;
     for (const text of await page.locator('[data-i18n="' + key + '"]').allTextContents()) {
       assert.equal(text, translations["zh-CN"][key], key);
     }
@@ -391,6 +416,7 @@ try {
   assert.equal(await page.evaluate(() => !!document.createElement("canvas").getContext("webgl2")), false);
   assert.equal(await page.locator(".stage").isVisible(), false);
   await checkContent(page);
+  await checkEditions(page);
   await checkEngineeringScore(page);
   await checkPreferences(page);
   await checkNavigation(page);

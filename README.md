@@ -24,7 +24,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：245（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：246（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 <img src="./代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
@@ -52,7 +52,9 @@ JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务�
 
 [JobsMobileDB](./代码/项目依赖/JobsMobileDB/README.md) 已接入 JobsBaseConfig 的 12 个子仓和独立的 [**Objective-C**](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/Introduction/Introduction.html) 新工程 `JobsOCBaseConfigDemo@ByPods`，其中 11 个工程完成首页实测。[逐仓记录](./TODO/01-跨端移动数据库/03-JobsBaseConfig演示与验证/README.md#subrepo-checks)列明鸿蒙编译边界。查看[各端接入示例](./代码/项目依赖/JobsMobileDB/代码/接入示例/README.md)、[Apple 本地组件演示](./代码/项目依赖/JobsMobileDB/代码/接入示例/Apple/CocoaPods/README.md)或[三处同步检查](./代码/项目依赖/JobsMobileDB/代码/项目代码/Tools/README.md)。JobsIM 的 [**iOS**](https://developer.apple.com/ios/) 客户端通过 [**CocoaPods**](https://cocoapods.org/) 加载 [JobsByPods 本地组件](./代码/项目代码/项目代码/iOS/JobsByPods/JobsMobileDB@Pods/README.md)。各端用隔离样例核对新包，真实会话继续使用原有存储。
 
-**版本规划**　当前优先打磨基础版界面、使用体验和两项中间件。标准版在基础版上增加[屏幕共享与远程控制](./需求/IM需求明细表.md/IM需求明细表.md#standard-remote-desktop)，进阶版继承标准版。[两者共用的独立组件](./TODO/02-远程控制/README.md)与 JobsIMKits、JobsMobileDB 并列，JobsRemoteKits 和 JobsRelayKits 已随源码放入项目依赖，基础版不编译或启动远控服务。
+**[三期功能对照](./官网/index.html#editions)**　当前分支 `main`（JobsIM@1）是基础版，继续收尾界面、交互与数据问题，尚未完成全量验收。标准版 `standard`（JobsIM@2）已从基础版切出，[首批开发](./需求/IM需求明细表.md/IM需求明细表.md#standard-first)包括 Web 通话设备切换、弱网提示和免费会员策略。标准版后续计划增加[屏幕共享与远程控制](./需求/IM需求明细表.md/IM需求明细表.md#standard-remote-desktop)，进阶版继承标准版。[两者共用的独立组件](./TODO/02-远程控制/README.md)与 JobsIMKits、JobsMobileDB 并列，JobsRemoteKits 和 JobsRelayKits 已随源码放入项目依赖，基础版不编译或启动远控服务。
+
+基础版修复逐级合入已启动的后续版本，标准版独有功能留在标准版及其后继。进阶版启动时才从标准版切出 `advanced`（JobsIM@3）。各期[官网](./官网/README.md#editions)同步展示最新进度，由 `main` 发布。三个实施阶段与客户端平台、会员等级分别管理。
 
 [七端接入示例](./代码/接入示例/README.md) · [产品范围](./需求/README.md) · [通信和弱网常见问题](./需求/FAQ.md/FAQ.md) · [各端数据库与版本](./官网/README.md#databases) · [项目官网说明](./官网/README.md)
 

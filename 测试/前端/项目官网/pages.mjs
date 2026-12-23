@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { translations } from "../../../官网/translations.js";
 
 const site = new URL("../../../官网/", import.meta.url);
 const { chromium } = createRequire(new URL("package.json", site))("playwright-core");
@@ -152,6 +153,11 @@ try {
     for (const lang of ["zh-CN", "en", "bo"]) {
       await page.selectOption("#language-choice", lang);
       assert.equal(await page.getAttribute("html", "lang"), lang);
+      const labels = translations[lang];
+      assert.deepEqual(await page.locator("#editions .edition-badge").allTextContents(),
+        ["HOT", labels.developing, labels.planned]);
+      assert.deepEqual(await page.locator('[data-edition="standard"] ul:first-of-type li').allTextContents(),
+        [labels.standardDevices, labels.standardMembership]);
       const badges = page.locator(".desktop-badges li");
       assert.deepEqual(await badges.locator("strong").allTextContents().then(a => a.map(s => s.trim())), ["MacOS 14+", "WindowsOS"]);
       assert.ok(await badges.evaluateAll(items => items.every(item => {

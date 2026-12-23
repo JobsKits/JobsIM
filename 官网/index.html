@@ -233,62 +233,68 @@
       <div class="shell edition-layout">
         <div class="edition-heading">
           <h2 id="editions-title" data-i18n="editions">版本与功能</h2>
-          <p data-i18n="editionsBody">从日常通讯出发，逐步覆盖协作集成与更复杂的通信场景。</p>
+          <p data-i18n="editionsBody">标准版继承基础版，进阶版继承标准版。各期新增功能按平台逐项验收。</p>
         </div>
         <div class="edition-list">
-          <article class="edition">
-            <div class="edition-name">
-              <h3>
-                <span class="edition-title"> <span data-i18n="basic">基础版</span></span>
-                <span class="edition-badge edition-badge-hot">HOT</span>
-              </h3>
-            </div>
-            <div>
-              <h4 data-i18n="basicTitle">日常自托管通讯</h4>
-              <ul class="edition-features">
-                <li data-i18n="basicConversations">联系人、私聊和群聊</li>
-                <li data-i18n="basicMessages">文字、图片、语音、视频与文件消息</li>
-                <li data-i18n="basicFind">消息搜索和 @ 提及</li>
-                <li data-i18n="basicSync">多端同步</li>
-                <li data-i18n="basicOperations">注册用户查询、服务监控与备份恢复</li>
-                <li data-i18n="basicCalls">从私聊工具栏发起一对一 WebRTC 语音或视频通话</li>
-              </ul>
-            </div>
+          <article class="edition" data-edition="basic">
+            <h3>
+              <span class="edition-number">I</span>
+              <span data-i18n="basic">基础版</span>
+              <span class="edition-badge edition-badge-hot">HOT</span>
+            </h3>
+            <h4 data-i18n="basicTitle">日常自托管通讯 · 收尾测试</h4>
+            <ul class="edition-features">
+              <li data-i18n="basicIdentity">本地账号、密码找回与设备管理</li>
+              <li data-i18n="basicConversations">联系人、私聊、群聊、公告和 @ 提及</li>
+              <li data-i18n="basicMessages">文字、图片、动图、语音、视频与文件消息</li>
+              <li data-i18n="basicFind">编辑、回复、表情回应、转发、搜索、置顶和收藏</li>
+              <li data-i18n="basicSync">历史记录、草稿、离线消息与多端同步</li>
+              <li data-i18n="basicCalls">私聊工具栏的一对一 WebRTC 语音与视频通话</li>
+              <li data-i18n="basicPrivacy">本地通知、拉黑、举报与本人数据导出</li>
+              <li data-i18n="basicOperations">用户查询、功能开关、服务监控与审计</li>
+              <li data-i18n="basicDeployment">一键部署与卸载、备份和恢复</li>
+            </ul>
           </article>
-          <article class="edition">
-            <div class="edition-name">
-              <h3>
-                <span class="edition-title"> <span data-i18n="standard">标准版</span></span>
-                <span class="edition-badge edition-badge-planned" data-i18n="planned">规划中...</span>
-              </h3>
-            </div>
-            <div>
-              <h4 data-i18n="standardTitle">把聊天接入协作流程</h4>
-              <ul class="edition-features">
-                <li data-i18n="standardCalls">多人实时通话</li>
-                <li data-i18n="standardLocation">地图位置共享</li>
-                <li data-i18n="standardPush">远程通知</li>
-                <li data-i18n="standardChannels">频道与自动化</li>
-                <li data-i18n="standardKits">宿主应用接入扩展</li>
-                <li data-i18n="standardDeploymentAuthorization">部署监控、推荐码与限时后台授权。管理权限未激活时仍可使用聊天。</li>
-              </ul>
-            </div>
+          <article class="edition" data-edition="standard">
+            <h3>
+              <span class="edition-number">II</span>
+              <span data-i18n="standard">标准版</span>
+              <span class="edition-badge edition-badge-developing" data-i18n="developing">开发中</span>
+            </h3>
+            <h4 data-i18n="standardTitle">协作与集成 · 首批开发</h4>
+            <ul class="edition-features">
+              <li data-i18n="standardDevices">Web 一对一通话中切换音视频设备，弱网时提示</li>
+              <li data-i18n="standardMembership">免费会员权益逐级继承，可调搜索与收藏的每页条数</li>
+            </ul>
+            <h4 data-i18n="standardNext">后续计划</h4>
+            <ul class="edition-features">
+              <li data-i18n="standardPush">邮箱验证与恢复、第三方登录和远程推送</li>
+              <li data-i18n="standardCalls">多人通话、地图卡片、限时位置共享与附近的人</li>
+              <li data-i18n="standardShare">屏幕共享可指定画面和观看者</li>
+              <li data-i18n="standardControl">远程控制需另行授权，随时可收回</li>
+              <li data-i18n="standardChannels">经授权匹配通讯录，支持频道、话题和投票</li>
+              <li data-i18n="standardAutomation">机器人、批量发送、定时与周期任务</li>
+              <li data-i18n="standardKits">宿主应用接入扩展与公开 SDK</li>
+              <li data-i18n="standardDeploymentAuthorization">部署监控、六位推荐码和限时后台授权。未获管理权限也能聊天。</li>
+            </ul>
           </article>
-          <article class="edition">
-            <div class="edition-name">
-              <h3>
-                <span class="edition-title"> <span data-i18n="advanced">进阶版</span></span>
-                <span class="edition-badge edition-badge-planned" data-i18n="planned">规划中...</span>
-              </h3>
-            </div>
-            <div>
-              <h4 data-i18n="advancedTitle">私密通信和组织级部署</h4>
-              <ul class="edition-features">
-                <li data-i18n="advancedEncryption">端到端加密</li>
-                <li data-i18n="advancedRecovery">高可用与灾备</li>
-                <li data-i18n="advancedBusiness">企业、社区、客服与专项业务集成</li>
-              </ul>
-            </div>
+          <article class="edition" data-edition="advanced">
+            <h3>
+              <span class="edition-number">III</span>
+              <span data-i18n="advanced">进阶版</span>
+              <span class="edition-badge edition-badge-planned" data-i18n="planned">规划中...</span>
+            </h3>
+            <h4 data-i18n="advancedTitle">私密通信与业务选配</h4>
+            <ul class="edition-features">
+              <li data-i18n="advancedEncryption">端到端加密、协议切换与阅后即焚</li>
+              <li data-i18n="advancedRecovery">加密备份、异地灾备与自动故障转移</li>
+              <li data-i18n="advancedFailover">主服务不可达时自动切换备用地址</li>
+              <li data-i18n="advancedBusiness">企业工作区、客服流程和复杂社区</li>
+              <li data-i18n="advancedMeetings">会议排期、主持、字幕和经授权的录制</li>
+              <li data-i18n="advancedFinance">转账与账单、支付、红包和数字钱包</li>
+              <li data-i18n="advancedAI">AI 辅助、优惠券与积分</li>
+              <li data-i18n="advancedNetworks">候选方向包括跨网通信和近距离设备互联</li>
+            </ul>
           </article>
         </div>
       </div>
