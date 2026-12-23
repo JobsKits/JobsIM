@@ -1,6 +1,6 @@
 #!/bin/zsh
 # shell: zsh
-# 依赖只写用户级缓存，不修改系统Node/npm或其它项目。
+# 各 Web 工程独立安装依赖，仅共用 npm 下载缓存。
 # Waiting prompts use red bold only in an interactive terminal.
 jobs_prompt_print() {
     if [ -t 0 ] && [ -t 1 ] && [ -z "${NO_COLOR+x}" ] &&
@@ -12,14 +12,17 @@ jobs_prompt_print() {
         printf '%s' "$1"
     fi
 }
-
+# 相对缓存根从当前工程解析，双击和命令行采用同一路径。
 init_paths() {
   setopt NO_NOMATCH
   SCRIPT_DIR="${${(%):-%x}:A:h}"
   APP_DIR="${SCRIPT_DIR:h:h}"
-  CACHE_DIR="${JOBSIM_WEB_CACHE:-${HOME}/.cache/JobsIM/Web}"
+  CACHE_ROOT="${JOBSIM_WEB_CACHE:-${HOME}/.cache/JobsIM/Web}"
+  [[ "$CACHE_ROOT" == /* ]] || CACHE_ROOT="$APP_DIR/$CACHE_ROOT"
+  CACHE_ROOT="${CACHE_ROOT:a}"
   NPM_CACHE="${HOME}/.cache/JobsIM/Npm"
 }
+# 选择满足工程版本要求的 Node 和配套 npm。
 check_tools() {
   local candidate bin
   local -a candidates
@@ -114,6 +117,7 @@ jobs_npm_source() {
   if printf '%s\n' "$settings" | LC_ALL=C grep -Ei '^[^;]*(registry|_auth|token|offline|proxy)[[:space:]]*=' >/dev/null; then return 0; fi
   jobs_package_source https://registry.npmjs.org https://registry.npmmirror.com "$package/latest"
 }
+# 下载源只在本次安装进程生效。
 jobs_npm_run() (
   local package="$1" npm_cli="${2:-npm}"
   shift
@@ -126,27 +130,49 @@ jobs_npm_run() (
   fi
   "$@"
 )
-
+# 先核对工程入口，再准备专属缓存。旧共享目标保留给其他工作区。
 prepare() {
+  local key previous='' modules="$APP_DIR/node_modules"
+  local package="$APP_DIR/../../../项目依赖/JobsMobileDB/代码/项目代码/Packages/Web"
+  key="$(node -p 'require("node:crypto").createHash("sha256").update(require("node:fs").realpathSync.native(process.argv[1])).digest("hex")' "$APP_DIR")" || return 1
+  local CACHE_DIR="$CACHE_ROOT/Worktrees/$key"
+  local target="$CACHE_DIR/node_modules"
+  if [[ -L "$modules" ]]; then
+    previous="$(readlink "$modules")" || return 1
+    if [[ "$previous" != "$target" && "$previous" != "$HOME/.cache/JobsIM/Web/node_modules" &&
+          "$previous" != "$CACHE_ROOT/node_modules" && "$previous" != "${JOBSIM_WEB_CACHE:-$CACHE_ROOT}/node_modules" ]]; then
+      print -u2 '已有不同依赖链接，保留并停止。'
+      return 1
+    fi
+  elif [[ -e "$modules" ]]; then
+    print -u2 '工程已有实体 node_modules，保留现场，请先确认归属。'
+    return 1
+  fi
+  [[ -f "$package/package.json" ]] || { print -u2 '缺少本工程的 JobsMobileDB 本地包。'; return 1; }
+  if [[ -L "$CACHE_ROOT/Worktrees" || -L "$CACHE_DIR" || -L "$target" ||
+        -L "$CACHE_DIR/package.json" || -L "$CACHE_DIR/package-lock.json" ]]; then
+    print -u2 '专属缓存内存在外部链接，保留并停止。'
+    return 1
+  fi
   mkdir -p "$CACHE_DIR" "$NPM_CACHE" || return 1
   cp "$APP_DIR/package.json" "$CACHE_DIR/package.json" || return 1
   cp "$APP_DIR/package-lock.json" "$CACHE_DIR/package-lock.json" || return 1
   (cd "$CACHE_DIR" && jobs_npm_run mermaid npm ci --cache "$NPM_CACHE" --no-audit --no-fund) || return 1
   # npm resolves file: dependencies relative to the copied lockfile in the cache.
-  local package="$APP_DIR/../../../项目依赖/JobsMobileDB/代码/项目代码/Packages/Web"
-  local link="$CACHE_DIR/node_modules/@jobs/mobile-db"
-  [[ -f "$package/package.json" && -L "$link" ]] || { print -u2 '缺少 JobsMobileDB 本地包或依赖链接。'; return 1; }
+  local link="$target/@jobs/mobile-db"
+  [[ -L "$link" ]] || { print -u2 '缺少 JobsMobileDB 依赖链接。'; return 1; }
   ln -sfn "${package:A}" "$link" || return 1
-  if [[ -e "$APP_DIR/node_modules" && ! -L "$APP_DIR/node_modules" ]]; then
-    print -u2 '工程已有实体node_modules，保留现场，请先确认归属。'
-    return 1
-  fi
-  if [[ -L "$APP_DIR/node_modules" ]]; then
-    [[ "$(readlink "$APP_DIR/node_modules")" == "$CACHE_DIR/node_modules" ]] || { print -u2 '已有不同依赖链接，保留并停止。'; return 1; }
+  [[ "$link" -ef "$package" ]] || return 1
+  if [[ -n "$previous" ]]; then
+    [[ -L "$modules" && "$(readlink "$modules")" == "$previous" ]] || { print -u2 '安装期间工程链接已改变，保留并停止。'; return 1; }
+    [[ "$previous" == "$target" ]] || ln -sfn "$target" "$modules" || return 1
   else
-    ln -s "$CACHE_DIR/node_modules" "$APP_DIR/node_modules" || return 1
+    [[ ! -e "$modules" && ! -L "$modules" ]] || { print -u2 '安装期间工程入口已改变，保留并停止。'; return 1; }
+    ln -s "$target" "$modules" || return 1
   fi
+  [[ "$modules/@jobs/mobile-db" -ef "$package" ]]
 }
+# 按终端能力显示自述。
 jobs_intro_text() {
   if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR+x}" &&
         "${PLAIN_OUTPUT:-0}" != 1 && "${IS_SOURCETREE_RUNTIME:-0}" != 1 ]]; then
@@ -155,18 +181,27 @@ jobs_intro_text() {
     printf '%s\n' "$@"
   fi
 }
+# 仅显式自检和自动执行可以跳过确认。
+show_script_intro_and_wait() {
+  jobs_intro_text 'JobsIM Web 按工程路径隔离安装依赖。成功后只更新当前工程链接，保留旧共享缓存。'
+  [[ "${1:-}" == '--check' || "${1:-}" == '--yes' ]] && return 0
+  [[ -t 0 ]] || { print -u2 '请在交互终端运行。'; exit 2; }
+  local intro_input
+  while true; do
+    jobs_prompt_print '按回车继续，Ctrl+C 取消。' >&2
+    IFS= read -r intro_input || exit 130
+    [[ -z "$intro_input" ]] && break
+  done
+}
+# 自检不安装、不写缓存。
+prepare_environment() {
+  check_tools || return 1
+  [[ "${1:-}" == '--check' ]] || prepare
+}
+# 编排交互和环境准备。
 main() {
-  init_paths
-  jobs_intro_text 'JobsIM Web环境准备：依赖写入用户缓存，工程只保留链接，不升级全局工具。'
-  [[ "${1:-}" == '--check' ]] && { check_tools; return $?; }
-  if [[ "${1:-}" != '--yes' ]]; then
-    local intro_input
-    while true; do
-      jobs_prompt_print '按回车继续，Ctrl+C 取消。' >&2
-      IFS= read -r intro_input || return 130
-      [[ -z "$intro_input" ]] && break
-    done
-  fi
-  check_tools && prepare
+  show_script_intro_and_wait "$@" # 说明写入范围并确认。
+  init_paths # 解析本工程和缓存位置。
+  prepare_environment "$@" # 检查工具并按需安装。
 }
 main "$@"
