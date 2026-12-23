@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
 import { api, json } from "./api";
 import { captureSimulatorMedia, type CaptureRequest } from "./SimulatorCapture";
+import { VideoCallDevices } from "./VideoCallDevices";
 import "./VideoCall.css";
 
 export type RTCRequest = <T>(path: string, method: "GET" | "POST", body?: unknown) => Promise<T>;
@@ -30,6 +31,7 @@ type View = {
   remote?: MediaStream;
   muted?: boolean;
   cameraOff?: boolean;
+  browserConnection?: RTCPeerConnection;
 };
 
 type Session = {
@@ -40,6 +42,8 @@ type Session = {
   call?: Call;
   connection?: RTCPeerConnection;
   capture?: AbortController;
+  switching?: boolean;
+  replacement?: MediaStreamTrack;
   local?: MediaStream;
   remote?: MediaStream;
   pending: boolean;
@@ -168,6 +172,9 @@ function responseStatus(error: unknown) {
 
 class MediaUnavailable extends Error {}
 
+const microphone = { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 };
+const camera = { width: { ideal: 960 }, height: { ideal: 540 } };
+
 async function gather(connection: RTCPeerConnection, description: RTCSessionDescriptionInit) {
   await connection.setLocalDescription(description);
   if (connection.iceGatheringState !== "complete") {
@@ -207,6 +214,7 @@ export function useVideoCall(port: Port) {
       saved.connection.close();
     }
     saved?.capture?.abort();
+    saved?.replacement?.stop();
     saved?.local?.getTracks().forEach((track) => track.stop());
     // A cancelled outgoing request may still commit. start waits for its result
     // and sends a second close for that ID if the first close raced the invite.
@@ -230,6 +238,7 @@ export function useVideoCall(port: Port) {
       remote: active.remote,
       muted: active.local?.getAudioTracks().every((track) => !track.enabled),
       cameraOff: active.local?.getVideoTracks().every((track) => !track.enabled),
+      browserConnection: active.connected && !currentPort.current.nativeMode ? active.connection : undefined,
     });
   }
 
@@ -269,6 +278,61 @@ export function useVideoCall(port: Port) {
     }, active.connected ? 4500 : 15000);
   }
 
+  function watchTrack(active: Session, track: MediaStreamTrack) {
+    track.addEventListener("ended", () => {
+      if (session.current === active && active.local?.getTracks().includes(track)) finish("mediaUnavailable", "hangup");
+    }, { once: true });
+  }
+
+  async function switchInput(kind: "audio" | "video", deviceId: string) {
+    const active = session.current;
+    const stream = active?.local;
+    const connection = active?.connection;
+    const previous = stream?.getTracks().find(track => track.kind === kind);
+    const sender = connection?.getSenders().find(item => item.track === previous);
+    if (!active?.connected || active.switching || !deviceId || !stream || !previous || !sender ||
+        currentPort.current.nativeMode || connection?.connectionState !== "connected") {
+      throw new MediaUnavailable();
+    }
+    active.switching = true;
+    let capture: MediaStream | undefined;
+    try {
+      const exact = { exact: deviceId };
+      capture = await navigator.mediaDevices.getUserMedia({
+        audio: kind === "audio" ? { ...microphone, deviceId: exact } : false,
+        video: kind === "video" ? { ...camera, deviceId: exact } : false,
+      });
+      check(active);
+      const next = capture.getTracks().find(track => track.kind === kind);
+      if (!next || next.readyState !== "live" || connection.connectionState !== "connected") throw new MediaUnavailable();
+      // A mute or camera toggle can land while the sender is replacing the track.
+      next.enabled = false;
+      active.replacement = next;
+      await sender.replaceTrack(next);
+      check(active);
+      if (next.readyState !== "live") {
+        try {
+          await sender.replaceTrack(previous);
+        } catch {
+          if (session.current === active) finish("mediaUnavailable", "hangup");
+        }
+        throw new MediaUnavailable();
+      }
+      next.enabled = previous.enabled;
+      stream.removeTrack(previous);
+      stream.addTrack(next);
+      watchTrack(active, next);
+      previous.stop();
+      show(active, active.interruption ? "interrupted" : "connected");
+    } finally {
+      capture?.getTracks().forEach(track => {
+        if (!stream.getTracks().includes(track)) track.stop();
+      });
+      active.switching = false;
+      active.replacement = undefined;
+    }
+  }
+
   async function prepare(active: Session, conversationId: string) {
     const { iceServers } = await currentPort.current.request<{ iceServers: RTCIceServer[] }>(
       "/calls/ice?conversationId=" + encodeURIComponent(conversationId), "GET");
@@ -283,8 +347,8 @@ export function useVideoCall(port: Port) {
         }, () => !!nativeBackground(active));
       } else {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 },
-          video: active.mode === "audio" ? false : { facingMode: "user", width: { ideal: 960 }, height: { ideal: 540 } },
+          audio: microphone,
+          video: active.mode === "audio" ? false : { facingMode: "user", ...camera },
         });
       }
     } catch {
@@ -297,9 +361,7 @@ export function useVideoCall(port: Port) {
     active.connection = connection;
     for (const track of stream.getTracks()) {
       connection.addTrack(track, stream);
-      track.addEventListener("ended", () => {
-        if (session.current === active) finish("mediaUnavailable", "hangup");
-      });
+      watchTrack(active, track);
     }
     connection.ontrack = (event) => {
       const other = active.remote?.getTracks().filter(track => track.kind !== event.track.kind) ?? [];
@@ -499,7 +561,7 @@ export function useVideoCall(port: Port) {
     show(active, view.status);
   }
 
-  return { view, start, accept, reject: () => finish("idle", "reject"),
+  return { view, start, accept, switchInput, reject: () => finish("idle", "reject"),
     hangup: () => finish("idle", "hangup"), dismiss: () => finish("idle"), toggle };
 }
 
@@ -513,12 +575,13 @@ export function VideoCallDialog({ call, locale, peerName }: { call: VideoCallCon
   const { view } = call;
   const text = (key: Key) => videoCallLabel(locale, key, view.mode);
   const visible = view.status !== "idle";
+  const localVideo = view.local?.getVideoTracks()[0];
   useEffect(() => {
     const element = dialog.current;
     if (visible && element && !element.open) element.showModal();
     return () => { if (element?.open) element.close(); };
   }, [visible]);
-  useCallTrack(local, view.local?.getVideoTracks()[0]);
+  useCallTrack(local, localVideo);
   useCallTrack(remote, view.remote?.getVideoTracks()[0]);
   useCallTrack(audio, view.remote?.getAudioTracks()[0]);
   if (view.status === "idle") return null;
@@ -526,6 +589,12 @@ export function VideoCallDialog({ call, locale, peerName }: { call: VideoCallCon
   return (
     <dialog ref={dialog} className="video-call" aria-label={text("title")} onCancel={(event) => {
       event.preventDefault();
+      const devices = dialog.current?.querySelector<HTMLDetailsElement>(".video-call-devices details[open]");
+      if (devices) {
+        devices.open = false;
+        devices.querySelector("summary")?.focus();
+        return;
+      }
       if (view.status === "incoming") call.reject();
       else if (done) call.dismiss();
       else call.hangup();
@@ -537,8 +606,12 @@ export function VideoCallDialog({ call, locale, peerName }: { call: VideoCallCon
       {view.local && <audio ref={audio} autoPlay />}
       {view.local && view.mode !== "audio" && <div className="video-call-media">
         <video ref={remote} autoPlay muted playsInline className="video-call-remote" />
-        <video ref={local} autoPlay muted playsInline className="video-call-local" />
+        <video ref={local} autoPlay muted playsInline className="video-call-local"
+          data-facing={view.browserConnection && localVideo?.getSettings().facingMode} />
       </div>}
+      {view.local && view.browserConnection &&
+        <VideoCallDevices locale={locale} stream={view.local} connection={view.browserConnection}
+          audio={audio} switchInput={call.switchInput} connected={view.status === "connected"} />}
       <div className="video-call-actions">
         {done ? <button type="button" onClick={call.dismiss}>{text("dismiss")}</button> :
           view.status === "incoming" ? <>
