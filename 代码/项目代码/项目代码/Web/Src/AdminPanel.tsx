@@ -1,5 +1,5 @@
 // Created by Jobs on 2026年11月15日，星期日.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   RefreshCw,
   Search,
@@ -7,11 +7,13 @@ import {
   UserRound,
   SlidersHorizontal,
 } from "lucide-react";
-import { api, json, ApiError } from "./api";
+import { api, ApiError } from "./api";
 import { type UserReport } from "./ReportPanel";
 import AdminReportDetails from "./AdminReportDetail";
+import AdminMembership from "./AdminMembership";
+import { sendAdminWrite, uncertainAdminRequest, type AdminWrite } from "./AdminWrite";
 import AdminSplashPanel from "./AdminSplashPanel";
-import type { AdminSection } from "./AdminWorkspace";
+import { RetainMembership, type AdminSection } from "./AdminWorkspace";
 import { checkedReportDetail, reportListPath, reportUUID, type AdminReportDetail } from "./AdminReportProtocol";
 import { authSnapshot, authSnapshotCurrent, type AuthSnapshot } from "./AuthSession";
 type AdminUser = {
@@ -44,12 +46,6 @@ type Operation = {
   enabled?: boolean;
   user?: AdminUser;
 };
-type Pending = {
-  requestId: string;
-  payload: Record<string, unknown>;
-  authorizationId?: string;
-  checkingResult?: boolean;
-};
 export default function AdminPanel({
   t,
   actorId,
@@ -76,6 +72,7 @@ export default function AdminPanel({
     [op, setOp] = useState<Operation | null>(null),
     [state, setState] = useState("active"),
     [pendingVersion, setPendingVersion] = useState(0);
+  const [editingMembership, setEditingMembership] = useState(false);
   const [reports, setReports] = useState<UserReport[]>([]);
   const [reportOwner, setReportOwner] = useState(actorId);
   const [reporterFilter, setReporterFilter] = useState(""), [targetFilter, setTargetFilter] = useState("");
@@ -100,7 +97,7 @@ export default function AdminPanel({
         } as Record<string, string>
       )[value] ?? "pendingReview",
     );
-  const pending = useRef<Pending | null>(null),
+  const pending = useRef<AdminWrite | null>(null),
     generation = useRef(0);
   const currentCaps = useRef(caps);
   const publishCapabilities = (value: Capabilities) => {
@@ -220,16 +217,6 @@ export default function AdminPanel({
       data = new FormData(form);
     const capability = op.action === "capability.update";
     const owner = authSnapshot();
-    async function submit<T>(path: string, options: RequestInit): Promise<T> {
-      if (!capability) return api<T>(path, options);
-      try {
-        return await api<T>(path, options, 12000);
-      } catch (error) {
-        if (!uncertainCapabilityRequest(error) || !authSnapshotCurrent(owner)) throw error;
-        // The same request ID and payload let the server return the original result.
-        return api<T>(path, options, 12000);
-      }
-    }
     setBusy(true);
     try {
       let operation = pending.current;
@@ -255,30 +242,12 @@ export default function AdminPanel({
         pending.current = operation;
         setPendingVersion((v) => v + 1);
       }
-      if (!operation.authorizationId) {
-        const proof = await submit<{ authorizationId: string }>(
-          "/auth/step-up",
-          json("POST", {
-            action: op.action,
-            targetId: op.targetId,
-            requestId: operation.requestId,
-            ...(requiresAdminOTP ? { otp: String(data.get("otp") ?? "") } : {}),
-            payload: operation.payload,
-          }),
-        );
-        operation.authorizationId = proof.authorizationId;
-        const input = form.elements.namedItem("otp") as HTMLInputElement | null;
-        if (input) input.value = "";
-        setPendingVersion((v) => v + 1);
-      }
-      const result = await submit<CapabilityResult>(
-        op.path,
-        json(op.method, {
-          ...operation.payload,
-          requestId: operation.requestId,
-          stepUpId: operation.authorizationId,
-        }),
-      );
+      const result = await sendAdminWrite<CapabilityResult>(op, operation, owner,
+        requiresAdminOTP ? String(data.get("otp") ?? "") : undefined, () => {
+          const input = form.elements.namedItem("otp") as HTMLInputElement | null;
+          if (input) input.value = "";
+          setPendingVersion((v) => v + 1);
+        });
       if (capability) {
         if (!authSnapshotCurrent(owner)) return;
         if (result?.name !== op.targetId || result.requestId !== operation.requestId ||
@@ -303,7 +272,7 @@ export default function AdminPanel({
         pending.current = null;
         setOp(null);
         if (await load()) onNotice(t("capabilityReloaded"));
-      } else if (capability && uncertainCapabilityRequest(error)) {
+      } else if (capability && uncertainAdminRequest(error)) {
         if (pending.current) pending.current.checkingResult = true;
         onNotice(t("capabilityResultUnknown"));
       } else if (!(error instanceof ApiError)) onNotice(t("unknownResult"));
@@ -324,6 +293,13 @@ export default function AdminPanel({
       </button>
     </div>
   );
+  const membership = !!workspaceSection && reportOwner === actorId && caps.features.membership_policy === true;
+  const retain = useContext(RetainMembership);
+  useEffect(() => {
+    if (!membership || !editingMembership) return;
+    retain(actorId);
+    return () => retain();
+  }, [membership, editingMembership, retain, actorId]);
   const names: Record<string, string> = {
     groups: "group",
     media: "attachment",
@@ -398,7 +374,16 @@ export default function AdminPanel({
           {!workspaceSection && <h3>
             <SlidersHorizontal size={17} /> {t("capabilities")}
           </h3>}
-          {Object.entries(names).map(([key, label]) => (
+          {membership && (editingMembership ? (
+            <AdminMembership key={actorId} t={t} canWrite={canWrite} requiresAdminOTP={requiresAdminOTP}
+              users={users} onBack={() => setEditingMembership(false)} />
+          ) : (
+            <button type="button" className="setting-line" disabled={busy || op?.action === "capability.update"}
+              onClick={() => setEditingMembership(true)}>
+              <span>{t("membershipTitle")}</span><span>{t("manage")}</span>
+            </button>
+          ))}
+          {!(membership && editingMembership) && Object.entries(names).map(([key, label]) => (
             <button
               className="setting-line"
               key={key}
@@ -549,10 +534,4 @@ export default function AdminPanel({
       )}
     </div>
   );
-}
-
-function uncertainCapabilityRequest(error: unknown): boolean {
-  return error instanceof TypeError || error instanceof SyntaxError ||
-    (error instanceof DOMException && error.name === "TimeoutError") ||
-    (error instanceof ApiError && [502, 503, 504].includes(error.status));
 }

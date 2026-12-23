@@ -156,8 +156,21 @@ func (a *App) listReadableMessages(w http.ResponseWriter, r *http.Request, favor
 	limit := 50
 	if value := r.URL.Query().Get("limit"); value != "" {
 		limit, e = strconv.Atoi(value)
-		if e != nil || limit < 1 || limit > 100 {
-			return fail(400, "INVALID_LIMIT", "Limit must be 1–100")
+		if e != nil || limit < 1 || limit > extendedPageLimit {
+			return fail(400, "INVALID_LIMIT", "Invalid page size")
+		}
+		if limit > basePageLimit {
+			var policy membershipStatus
+			if e = a.rpc(r.Context(), "control", "/internal/membership", membershipLookup{u.ID, u.RestoreEpoch}, &policy); e != nil {
+				return e
+			}
+			ceiling := policy.Search
+			if favorites {
+				ceiling = policy.Favorites
+			}
+			if limit > ceiling {
+				return fail(403, "MEMBERSHIP_LIMIT", "Page size exceeds the current allowance")
+			}
 		}
 	}
 	filter := base64.RawURLEncoding.EncodeToString(keyedDigest(a.Config.Key, "message-list-filter-v1", []byte(strconv.FormatBool(favorites)+"\x00"+q+"\x00"+conversation)))

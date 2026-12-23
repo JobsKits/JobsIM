@@ -1,6 +1,6 @@
 // Created by Jobs on 2026年12月7日，星期一.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Flag, Globe, Image, LayoutDashboard, LogOut, MessagesSquare, Monitor, PanelLeftClose, PanelLeftOpen, SlidersHorizontal, Users } from "lucide-react";
 import { languageFlags, languages } from "./i18n";
 import AdminWorkbench from "./AdminWorkbench";
@@ -20,6 +20,7 @@ const navigation = [
 ] as const;
 const pages = navigation.flatMap(group => [...group.items]);
 export type AdminSection = typeof pages[number]["id"];
+export const RetainMembership = createContext<(actor?: string) => void>(() => {});
 
 const sectionHash = "#admin-section-";
 const workbenchHref = sectionHash + "workbench";
@@ -44,12 +45,14 @@ export default function AdminWorkspace({
   children: (section: AdminSection) => ReactNode;
 }) {
   const [requested, setRequested] = useState(currentSection);
+  const [editingAs, setEditingAs] = useState<string>();
   const [collapsed, setCollapsed] = useState(false);
   const main = useRef<HTMLElement>(null);
   const sectionAvailable = (id: AdminSection) =>
     (id !== "reports" || reportsEnabled) &&
     (id !== "website-contact" || (websiteContactEnabled && user?.admin === true));
   const selected = requested !== "registered" && sectionAvailable(requested) ? requested : "workbench";
+  const standalone = selected === "workbench" || selected === "website-contact";
   const page = pages.find(({ id }) => id === selected) ?? pages[0];
 
   useEffect(() => {
@@ -145,7 +148,7 @@ export default function AdminWorkspace({
                 <span className="admin-module-icon"><page.Icon size={23} aria-hidden="true" /></span>
                 <h1 id="admin-section-title">{t(page.label)}</h1>
               </header>
-              {user?.admin ? children(selected) : (
+              {user?.admin ? (selected === "website-contact" && children(selected)) : (
                 <section className="admin-entry-auth">
                   {booted ? user ? (
                     <p role="status">{t("adminEntryDenied")}</p>
@@ -155,6 +158,12 @@ export default function AdminWorkspace({
                 </section>
               )}
             </>
+          )}
+          {/* 独立页面通常卸载管理面板。会员编辑期间保留同一管理员的草稿和待核对原单。 */}
+          {user?.admin && (!standalone || editingAs === user.id) && (
+            <RetainMembership.Provider key={"panel-" + user.id} value={setEditingAs}>
+              <div hidden={standalone}>{children(standalone ? "capabilities" : selected)}</div>
+            </RetainMembership.Provider>
           )}
         </main>
       </div>

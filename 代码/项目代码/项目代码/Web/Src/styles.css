@@ -2094,6 +2094,31 @@ select {
   margin-left: 6px;
 }
 
+.lookup-membership,
+.lookup-membership label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lookup-membership {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 0.5rem 0;
+}
+.lookup-membership select {
+  width: auto;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+}
 .lookup-heading {
   padding: 4px 14px;
 }

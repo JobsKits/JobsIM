@@ -11,6 +11,7 @@ var initialFeatures = map[string]bool{"messages": true, "groups": true, "media":
 
 func (a *App) features(ctx context.Context) (map[string]bool, error) {
 	items := map[string]bool{}
+	items["membership_policy"] = true
 	items["send_admission"] = true
 	items["video_calls"] = true
 	items["audio_calls"] = true
@@ -67,6 +68,7 @@ func (a *App) requireFeature(ctx context.Context, name string) error {
 	return nil
 }
 func (a *App) controlRoutes(h func(string, func(http.ResponseWriter, *http.Request) error), internal func(func(http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request) error) {
+	a.membershipRoutes(h, internal)
 	a.splashRoutes(h)
 	a.websiteContactRoutes(h)
 	h("GET /api/bootstrap", func(w http.ResponseWriter, r *http.Request) error {

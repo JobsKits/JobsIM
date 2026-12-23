@@ -1,3 +1,4 @@
+import { adminMembershipLabels } from "./AdminMembershipLabels";
 import { adminReportLabels } from "./AdminReportLabels";
 import { adminWebsiteContactLabels } from "./AdminWebsiteContactLabels";
 import { workbenchLabels } from "./AdminWorkbenchLabels";
@@ -390,4 +391,5 @@ export const translate = (locale: string, key: string) =>
       mobileTabLabels[locale]?.[key] ?? mobileTabLabels.en[key] ??
       contactAndConnectionLabels[locale]?.[key] ?? contactAndConnectionLabels.en[key] ??
       capabilityLabels[locale]?.[key] ?? capabilityLabels.en[key] ??
+      adminMembershipLabels[locale]?.[key] ?? adminMembershipLabels.en[key] ??
       adminReportLabels[locale]?.[key] ?? adminReportLabels.en[key] ?? dictionaries[locale]?.[key] ?? dictionaries.en[key] ?? key;

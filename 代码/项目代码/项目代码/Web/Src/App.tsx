@@ -3963,6 +3963,7 @@ export default function App() {
             <MessageLookup
               key={namespace.current + "|favorites|" + lookupReload}
               kind="favorites"
+              membershipLocale={features.membership_policy ? locale : undefined}
               cached={Object.values(space.messages).flat()}
               filter={query}
               t={t}
@@ -5159,6 +5160,7 @@ export default function App() {
                 <MessageLookup
                   key={namespace.current + "|search|" + selected}
                   kind="search"
+                  membershipLocale={features.membership_policy ? locale : undefined}
                   cached={Object.values(space.messages).flat()}
                   conversationId={selected || undefined}
                   t={t}

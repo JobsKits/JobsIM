@@ -479,7 +479,7 @@ func (a *App) gateway() http.Handler {
 			role = "message"
 		case isRTCPath(p), strings.HasPrefix(p, "/api/conversations"):
 			role = "conversation"
-		case p == "/api/bootstrap", p == "/api/splash", strings.HasPrefix(p, "/api/capabilities"), strings.HasPrefix(p, "/api/admin/"):
+		case p == "/api/me/membership", p == "/api/bootstrap", p == "/api/splash", strings.HasPrefix(p, "/api/capabilities"), strings.HasPrefix(p, "/api/admin/"):
 			role = "control"
 		}
 		u, e := url.Parse(a.Config.RoleURLs[role])

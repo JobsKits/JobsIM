@@ -9,11 +9,13 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "./api";
 import { type Message } from "./types";
+import { useLookupMembership } from "./LookupMembership";
 import { unavailableForward } from "./forward";
 
 type Page = { items: Message[]; cursor: string; hasMore: boolean };
 export default function MessageLookup({
   kind,
+  membershipLocale,
   cached,
   conversationId,
   filter = "",
@@ -24,6 +26,7 @@ export default function MessageLookup({
   onError,
 }: {
   kind: "search" | "favorites";
+  membershipLocale?: string;
   cached: Message[];
   conversationId?: string;
   filter?: string;
@@ -51,7 +54,8 @@ export default function MessageLookup({
     itemsRef = useRef(items),
     forwardOffset = useRef(0);
   itemsRef.current = items;
-  const load = async (value: string, append = false) => {
+  const membership = useLookupMembership(kind, membershipLocale);
+  const load = async (value: string, append = false, limit = membership.limit) => {
     if (working.current) return;
     if (kind === "search" && !value.trim()) return;
     const request = ++sequence.current;
@@ -59,13 +63,22 @@ export default function MessageLookup({
     setBusy(true);
     setSubmitted(value);
     try {
-      const params = new URLSearchParams({ limit: "50" });
+      const params = new URLSearchParams({ limit: String(limit) });
       if (kind === "search") {
         params.set("q", value);
         if (conversationId) params.set("conversationId", conversationId);
       }
       if (append && cursor) params.set("cursor", cursor);
-      const result = await api<Page>("/" + kind + "?" + params);
+      const requestPage = () => api<Page>("/" + kind + "?" + params);
+      const result = await requestPage().catch(error => {
+        if (
+          !alive.current || request !== sequence.current || limit <= 100 ||
+          !(error instanceof ApiError) || !["MEMBERSHIP_LIMIT", "INVALID_LIMIT", "DEPENDENCY_UNAVAILABLE"].includes(error.code)
+        ) throw error;
+        membership.reset();
+        params.set("limit", "50");
+        return requestPage();
+      });
       if (
         !Array.isArray(result.items) ||
         typeof result.cursor !== "string" ||
@@ -217,6 +230,9 @@ export default function MessageLookup({
           </button>
         </div>
       )}
+      {membership.control(busy, limit => {
+        if (submitted !== null) void load(submitted, false, limit);
+      })}
       {submitted !== null && (
         <div className="search-results">
           {visible.map((message) => (
