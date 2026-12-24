@@ -22,7 +22,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：124（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：125（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 JobsMobileDB 面向需要离线读写的应用开发者。断网时先保存在本地，重开后可核对操作是否已经成功。**0.1.0-dev 使用明文开发库，只能写入隔离测试数据。**
 
@@ -36,6 +36,8 @@ JobsMobileDB 面向需要离线读写的应用开发者。断网时先保存在�
 - 按平台安装[本地包](./代码/项目代码/Packages/README.md)，使用[同步检查](./代码/项目代码/Tools/README.md)验证分发内容和消费端依赖。
 
 [JobsMobileDB 官网](https://jobskits.github.io/JobsIM/JobsMobileDB/) · [离线首页](./官网/index.html) · [JobsIM官网](https://jobskits.github.io/JobsIM/) · [源码与各端示例](./代码/项目代码/README.md) · [官网构建](./官网/README.md) · [测试入口](./测试/README.md)
+
+官网和离线首页的顶栏可选跟随系统、白天或黑夜。默认跟随系统，浏览器会记住选择。
 
 **组件交付**　在 JobsMobileDB 独立项目中，CI 验收 `JobsMobileDB-SDK.tar.gz`，Release 按版本标签创建草稿。构建说明见独立项目的 `.github/Distribution/README.md`。JobsIM 内嵌副本由宿主另行验收。本地编译、调试与离线接入文件放入 `发布包/`，由 Git 忽略。
 

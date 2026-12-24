@@ -62,7 +62,13 @@ let websiteContact;
 function restore(select) {
   try {
     const saved = localStorage.getItem(`jobsim.website.${select.id}`);
-    if ([...select.options].some((option) => option.value === saved)) select.value = saved;
+    if ([...select.options].some((option) => option.value === saved)) {
+      select.value = saved;
+    } else if (select === theme && saved !== null) {
+      // 已下线的主题沿用系统明暗，首次访问仍采用首页默认值。
+      theme.value = "system";
+      remember(theme);
+    }
   } catch {
     // Preference controls still work when storage is restricted.
   }
@@ -130,8 +136,7 @@ function updateLanguage() {
 }
 
 function updateTheme() {
-  root.dataset.glass = String(theme.value === "glass");
-  root.dataset.theme = theme.value === "system" || theme.value === "glass"
+  root.dataset.theme = theme.value === "system"
     ? (systemDark.matches ? "dark" : "light")
     : theme.value;
   document.querySelector('meta[name="theme-color"]').content =
@@ -558,7 +563,7 @@ language.addEventListener("change", () => {
   updateLanguage();
 });
 systemDark.addEventListener("change", () => {
-  if (theme.value === "system" || theme.value === "glass") updateTheme();
+  if (theme.value === "system") updateTheme();
 });
 window.addEventListener("languagechange", () => {
   if (language.value === "system") updateLanguage();

@@ -31,17 +31,19 @@ function preferred() {
 }
 function appearance() {
   page.dataset.theme = theme.value;
-  page.toggleAttribute("data-dark", theme.value === "dark" || (theme.value !== "light" && dark.matches));
+  page.toggleAttribute("data-dark", theme.value === "dark" || (theme.value === "system" && dark.matches));
   if (words) theme.title = words.theme + " · " + theme.selectedOptions[0].text;
 }
 function recall(control, entries) {
-  for (const key of entries) control.add(new Option(key, key));
+  const key = "JobsIMKits." + control.id;
+  for (const value of entries) control.add(new Option(value, value));
   try {
-    const saved = localStorage.getItem("JobsIMKits." + control.id);
+    const saved = localStorage.getItem(key);
     if (entries.includes(saved)) control.value = saved;
+    else if (control === theme && saved !== null) localStorage.setItem(key, control.value);
   } catch {}
   control.onchange = () => {
-    try { localStorage.setItem("JobsIMKits." + control.id, control.value); } catch {}
+    try { localStorage.setItem(key, control.value); } catch {}
     if (control === theme) appearance();
     else translate();
   };
@@ -166,7 +168,7 @@ for (const block of document.querySelectorAll(".code")) {
     }
   };
 }
-recall(theme, ["system", "light", "dark", "glass"]);
+recall(theme, ["system", "light", "dark"]);
 recall(language, ["system", ...Object.keys(languages)]);
 dark.addEventListener("change", appearance);
 window.addEventListener("languagechange", translate);

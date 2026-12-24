@@ -299,14 +299,6 @@ body:has([data-website-contact]:not([hidden])) main .shell {
 .footer span { margin-right:auto; }
 .footer a { text-decoration:none; color:var(--secondary); }
 #jobs-mobile-db-architecture { scroll-margin-block-start:20px; }
-[data-glass=true] { --masthead:color-mix(in srgb,var(--canvas) 66%,transparent); }
-[data-glass=true] body { background:radial-gradient(ellipse at 90% 20%,var(--mint-wash),var(--canvas) 60%) fixed; }
-[data-glass=true] :is(.masthead,.website-contact-dialog,.sections.is-open,.editions,.databases,.faq) {
-  backdrop-filter:saturate(1.6) blur(26px);
-  background:linear-gradient(122deg,#ffffff13,transparent 55%),var(--masthead);
-  box-shadow:inset 0 1px 1px #ffffff29, 0 12px 60px -34px #02133460;
-}
-[data-glass=true] .actions a { backdrop-filter:blur(24px); box-shadow:inset 0 2px 2px #ffffff54,0 14px 28px -9px #144eaf4d; }
 
 @media (max-width:1400px) {
   .masthead-inner { column-gap:18px; }
@@ -446,7 +438,6 @@ body:has([data-website-contact]:not([hidden])) main .shell {
   .actions a:hover { transform:none; }
 }
 @media (prefers-reduced-transparency:reduce), (prefers-contrast:more) {
-  :root[data-glass=true] { --masthead:var(--canvas); }
   .masthead, .sections.is-open, .website-contact-dialog { background:var(--canvas); backdrop-filter:none; }
 }
 

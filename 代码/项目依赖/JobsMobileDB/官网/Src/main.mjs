@@ -3,7 +3,7 @@ import { dictionary, languages, preferred } from './languages.mjs'
 
 const $ = selector => document.querySelector(selector)
 const root = document.documentElement
-const themes = ['system', 'light', 'dark', 'glass']
+const themes = ['system', 'light', 'dark']
 const dark = matchMedia('(prefers-color-scheme: dark)')
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const key = 'JobsMobileDB.site'
@@ -14,13 +14,16 @@ try {
   const saved = JSON.parse(localStorage.getItem(key))
   if (themes.includes(saved?.theme)) settings.theme = saved.theme
   if (Object.hasOwn(languages, saved?.language)) settings.language = saved.language
+  if (saved?.theme !== undefined && saved.theme !== settings.theme) {
+    localStorage.setItem(key, JSON.stringify({...saved, theme: settings.theme}))
+  }
 } catch {}
 let words, locale, current, report, problem = false
 
 function appearance() {
   root.dataset.theme = settings.theme
   root.toggleAttribute('data-dark', settings.theme === 'dark' ||
-    (settings.theme !== 'light' && dark.matches))
+    (settings.theme === 'system' && dark.matches))
 }
 function translate() {
   locale = settings.language === 'system' ? preferred(navigator.languages) : settings.language

@@ -136,21 +136,29 @@ async function checkEngineeringScore(page) {
 }
 
 async function checkPreferences(page) {
-  for (const theme of ["light", "dark", "system", "glass"]) {
+  const themes = ["system", "light", "dark"];
+  assert.deepEqual(values("#theme-choice option", "value"), themes);
+  assert.equal(await page.inputValue("#theme-choice"), "dark");
+  await page.evaluate(() => localStorage.setItem("jobsim.website.theme-choice", "glass"));
+  await page.reload();
+  assert.equal(await page.inputValue("#theme-choice"), "system");
+  assert.equal(await page.evaluate(() => localStorage.getItem("jobsim.website.theme-choice")), "system");
+  for (const theme of ["light", "dark", "system"]) {
     await page.selectOption("#theme-choice", theme);
-    if (theme === "system" || theme === "glass") {
-      await page.emulateMedia({ colorScheme: "dark" });
-      await page.locator('html[data-theme="dark"]').waitFor();
-      await page.emulateMedia({ colorScheme: "light" });
-      await page.locator('html[data-theme="light"]').waitFor();
+    await page.reload();
+    assert.equal(await page.inputValue("#theme-choice"), theme);
+    for (const colorScheme of ["dark", "light"]) {
+      await page.emulateMedia({ colorScheme });
+      const expected = theme === "system" ? colorScheme : theme;
+      await page.locator('html[data-theme="' + expected + '"]').waitFor();
     }
-    assert.equal(await page.getAttribute("html", "data-theme"), theme === "dark" ? "dark" : "light");
   }
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 840 });
     for (const [language, labels] of Object.entries(translations)) {
       await page.selectOption("#language-choice", language);
       assert.equal(await page.getAttribute("html", "lang"), language);
+      assert.deepEqual(await page.locator("#theme-choice option").allTextContents(), themes.map(key => labels[key]));
       const text = await page.locator("main [data-i18n]").evaluateAll(nodes =>
         Object.fromEntries(nodes.map(el => [el.dataset.i18n, el.textContent])));
       for (const key of keys) assert.equal(text[key], labels[key], language + " · " + key);
@@ -178,7 +186,7 @@ async function checkPreferences(page) {
   await page.selectOption("#language-choice", "en");
   await page.reload();
   assert.equal(await page.getAttribute("html", "lang"), "en");
-  assert.equal(await page.inputValue("#theme-choice"), "glass");
+  assert.equal(await page.inputValue("#theme-choice"), "system");
   await page.selectOption("#language-choice", "system");
   assert.equal(await page.getAttribute("html", "lang"), "zh-CN");
 }
@@ -432,7 +440,7 @@ try {
     assert.ok(await question.locator("p").first().isVisible());
   }
   assert.deepEqual(errors, []);
-  console.log(`通过 · ${keys.size} 项正文翻译键、工程自评逐项计分与合计、七端产品线、顶栏分组逐项跳转、分组吸顶与组末退出、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语四主题、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
+  console.log(`通过 · ${keys.size} 项正文翻译键、工程自评逐项计分与合计、七端产品线、顶栏分组逐项跳转、分组吸顶与组末退出、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语三主题与旧偏好迁移、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
 } finally {
   await browser.close();
 }

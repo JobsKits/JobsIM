@@ -136,6 +136,9 @@ try {
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(origin);
+  const themes = ["system", "light", "dark"];
+  const options = nodes => nodes.map(option => option.value);
+  assert.deepEqual(await page.locator("#theme-choice option").evaluateAll(options), themes);
   assert.equal(await page.locator(".hero-entries, .hero-qr-preview, [data-website-contact]").count(), web ? 3 : 0);
   assert.equal(await page.locator("#products .product-platforms a").count(), 7);
   assert.equal(await page.locator("#engineering-score .score-total").textContent(), "75/100");
@@ -295,7 +298,8 @@ try {
         }
       }
       await page.selectOption("#language", "zh-Hans");
-      for (const theme of ["light", "dark", "glass", "system"]) {
+      assert.deepEqual(await page.locator("#theme option").evaluateAll(options), themes);
+      for (const theme of ["light", "dark", "system"]) {
         await page.selectOption("#theme", theme);
         assert.equal(await page.getAttribute("html", "data-theme"), theme);
       }
@@ -305,6 +309,13 @@ try {
       await page.locator("html:not([data-dark])").waitFor();
     } else {
       await page.locator(".refresh:enabled").waitFor();
+      for (const [index, theme] of themes.entries()) {
+        await page.locator("#theme").click();
+        const choices = page.locator("#choices button");
+        assert.equal(await choices.count(), themes.length);
+        await choices.nth(index).click();
+        assert.equal(await page.getAttribute("html", "data-theme"), theme);
+      }
       assert.equal(await page.locator(".sources a").count(), 3);
       await page.locator('[data-layer="2"]').click();
       assert.equal(await page.getAttribute('[data-layer="2"]', "aria-pressed"), "true");
@@ -328,7 +339,7 @@ try {
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log(home + " · 3 sites, 8 new tabs, message times, inline voice example, 7 clients, 3 diagrams, 2 badges, 3 widths, no external assets");
+  console.log(home + " · 3 sites, 3 themes, 8 new tabs, message times, inline voice example, 7 clients, 3 diagrams, 2 badges, 3 widths, no external assets");
 } finally {
   await browser.close();
 }
