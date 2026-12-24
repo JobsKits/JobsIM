@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM 测试</span>
 
-![JobsIM](../代码/项目代码/前端/Web/Public/Logo.svg)
+![JobsIM](../代码/项目代码/项目代码/Web/Public/Logo.svg)
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -23,7 +23,7 @@
 
 - [后端](./后端/README.md)：真实HTTPS/PostgreSQL集成与权限、幂等验证。
 - [Web](./前端/Web/README.md)：浏览器交互、十语、主题、响应布局及真实API集成。
-- [官网](./前端/项目官网/README.md)核对产品线、三维交互和各语言的页面导航。[后台注册用户](./前端/Web/browser.cjs/README.md)覆盖进入明细、筛选和分页。
+- [官网](./前端/项目官网/README.md)核对产品线和各语言的页面导航。[三期交互回归](./前端/项目官网/demo.mjs/README.md)覆盖移动端账号页和聊天、PC 端三种模式、Web 端及多类本地消息。[前端同步检查](./前端/项目官网/check-demo.mjs/README.md)核对本次改动与演示是否一起维护。[后台注册用户](./前端/Web/browser.cjs/README.md)覆盖进入明细、筛选和分页。
 - [iOS](./前端/iOS/README.md)：单元／模拟器／真机各自取证。
 - [Android](./前端/Android/README.md)：JVM、仪器测试、模拟器及真机。
 - [HarmonyOS](./前端/HarmonyOS/README.md)：Hvigor/Hypium环境检查与设备模式，缺SDK不标通过。

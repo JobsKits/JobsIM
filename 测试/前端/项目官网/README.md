@@ -19,25 +19,28 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：38（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：43（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## 一、<span id="run">构建与运行</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 [正文回归](./browser.mjs)和[三维回归](./scene.mjs)用本机 Chrome 打开 `官网/index.html`。准备 [**Node.js**](https://nodejs.org) 22.12 或更高版本、[业务 Web 的构建依赖](../../../代码/项目代码/项目代码/Web/README.md)和[官网依赖](../../../官网/package.json)。首次安装官网依赖可在 `官网/` 运行 `npm ci`。从 JobsIM 根目录执行以下命令。
 
 ```sh
+npm --prefix 官网 run check:demo
 npm --prefix 官网 run build
 node 测试/前端/项目官网/browser.mjs
 node 测试/前端/项目官网/scene.mjs
 npm --prefix 代码/项目依赖/JobsMobileDB/官网 ci --ignore-scripts
 npm --prefix 官网 run build:pages
 node 测试/前端/项目官网/pages.mjs
+npm --prefix 官网 run test:demo
 ```
 
 <span id="self-hosted-sites">**自托管回归**</span>　在项目根目录指定本次 Web 构建目录，测试会在浏览器内拦截请求，用目录中的文件响应 `/website/` 下的三站访问。省略变量时测试 [GitHub Pages 发布包](../../../官网/README.md#github-pages)。
 
 ```sh
 JOBSIM_TEST_WEB_DIST=代码/项目代码/项目代码/Web/Dist node 测试/前端/项目官网/pages.mjs
+JOBSIM_TEST_WEB_DIST="$PWD/代码/项目代码/项目代码/Web/Dist" npm --prefix 官网 run test:demo
 ```
 
 浏览器装在自定义位置时，设置 `BROWSER_EXECUTABLE` 指向实际可执行文件。脚本从官网工程加载 `playwright-core`，根据脚本位置定位文件。通过时在终端列出检查范围，失败时输出断言或异常并返回非零退出码。
@@ -46,7 +49,8 @@ JOBSIM_TEST_WEB_DIST=代码/项目代码/项目代码/Web/Dist node 测试/前�
 
 - [三期功能对照](../../../官网/README.md#editions)核对继承关系、三枚版本角标、首批开发与后续计划的归属，分开检查屏幕共享和远程控制。离线版核对十种语言、宽屏并列、窄屏顺排及关闭脚本后的中文。发布包与自托管入口复核简体中文、英文和藏文下的角标及首批开发项。
 - [工程自评](../../../官网/README.md#engineering-score)检查每组四个检查点、0 或 5 分、条形刻度、分项与总分、键盘展开及静态正文。发布包与自托管构建还要核对两组件的报告往返、评分说明和五项合计。
-- [分组导航](./browser.mjs)按正文比对十语标题与顺序。在 1440、390 和 320 像素宽度逐项点按十二个分组和「项目特色」的四个子标题，检查锚点、标题位置和当前项。滚动到各组内容中段与末尾，核对顶栏置顶、组名吸顶、退出及与左上角按钮的间距。
+- [三期交互](./demo.mjs/README.md)验证切换标段、三端导航、移动端账号页、手动输入及附件、滚动条拖动、桌面快捷键、CLI、重连、通话设备、分页、到期与重置。切换语言和外观保留输入，消息仅在页面内存中。用[同步检查](./check-demo.mjs/README.md)核对同轮客户端与官网变化。
+- [分组导航](./browser.mjs)按正文比对十语标题与顺序。在 1440、390 和 320 像素宽度逐项点按十三个分组和「项目特色」的四个子标题，检查锚点、标题位置和当前项。滚动到各组内容中段与末尾，核对顶栏置顶、组名吸顶、退出及与左上角按钮的间距。
 - 从页头、窄屏菜单及「多端接续」进入[产品线](../../../官网/README.md#products)。核对七端使用说明对应的本地文件、桌面试用标记、四项配套入口、十语导航及锚点刷新，检查 1271 像素宽度下品牌、导航和偏好控件的位置。
 - [发布目录回归](./pages.mjs)用 `/JobsIM/` 子路径打开项目根目录 `Build/Pages/` 的本地构建，核对主站和两个组件子站都只提供三项主题，检查产品线跳转、两组图表加载、窄屏徽标、语言切换和全部请求。主站在允许动画时也要立即到达首尾，核对页中双向可用和两端单向隐藏。Pages 版的箭头在右下角，自托管版为右下角的客服让位，箭头在左上角。另验 JobsIMKits 五组标题与顶栏一致、窄屏菜单、右下角首尾跳转和短页自动隐藏。资源越出目录、出现后端请求或脚本错误均失败。
 - 核对[后端微服务](../../../官网/README.md#services)十个角色的名称、职责、十种语言和未执行脚本时的正文，检查服务目录没有端口。
@@ -60,6 +64,8 @@ JOBSIM_TEST_WEB_DIST=代码/项目代码/项目代码/Web/Dist node 测试/前�
 脚本在浏览器内拦截测试域名请求，用标志图代替二维码，核对三项入口的显示与放大、咨询草稿与模拟发送、窄屏菜单。手机真机、外链可达性、实际部署的扫码与咨询收发需单独验证。
 
 ## 三、<span id="verified">本地验收</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+2026-12-24 · [三期交互](./demo.mjs/README.md)在本地 Chrome 验证离线首页、Pages 和自托管构建，覆盖移动端登录、注册、找回密码、聊天滚动、附件预览和释放、PC 端三种模式、Web 联动、十语三主题、触控与图形回退。标准版模拟设备切换和收藏分页，进阶版只做五秒过期预览。见[资产与截图](../../../.项目相关报告/资产盘点/README.md#website-demo)。未连接真实业务服务。
 
 2026-12-20 · [本轮两站回归](../../../.项目相关报告/测试/回归/20261220-普通消息与提交/README.md#sites)。构建 Pages 后运行[触控与键盘检查](../../../.项目相关报告/测试/回归/20261220-普通消息与提交/ReportHelp.cjs)，覆盖 46 项说明、10 种语言和四档宽度。站点主测核对电脑悬停、点击后移开、Escape 和键盘聚焦，窄屏验证跳转按钮不遮挡最后一项，再检查页面不显示开发版本与历史比较。
 

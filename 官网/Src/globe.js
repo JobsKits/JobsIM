@@ -82,8 +82,9 @@ export function earth(units) {
       void main(){
         vec3 p = (modelViewMatrix * vec4(position,1.)).xyz;
         gl_Position = projectionMatrix * vec4(p, 1.);
-        float front = smoothstep(-.04, .45, p.z+5.);
-        float light = clamp(.65+p.y*.43-p.x*.22,0.,1.);
+        vec3 unit = normalize(normalMatrix * position);
+        float front = smoothstep(-.04, .45, unit.z);
+        float light = clamp(.65+unit.y*.43-unit.x*.22,0.,1.);
         float noise = .56 + .44 * seed;
         vec3 blue = mix(vec3(.07,.29,.85), vec3(.27,.84,1.), light);
         tint = vec4(blue + .16 * step(.965,seed), noise * (.42+.58*front));
@@ -186,7 +187,7 @@ export function network(globe, glow) {
   };
 }
 
-export function orbit(scene, glow) {
+export function paperPlane() {
   const paper = new T.Group();
   const tip = [.47,.34,0], left = [-.5,.004,.025], fold = [-.188,-.13,.068];
   const base = [-.145,-.38,-.036], crease = [-.07,-.17,.146], right = [.16,-.436,.16];
@@ -200,6 +201,12 @@ export function orbit(scene, glow) {
   face([tip, fold, base], [0xb4e6ff, 0x2469f1, 0x1944b6]);
   face([tip, base, crease], [0xf1ffff, 0x659aff, 0x287bff]);
   face([tip, crease, right], [0xd0f5ff, 0xffffff, 0x73c7ff]);
+  return paper;
+}
+
+export function orbit(scene, glow) {
+  const paper = paperPlane();
+  const tip = [.47, .34];
   const center = new T.Vector3(.613, .438, 1.54);
   paper.position.copy(center);
   paper.renderOrder = 5;

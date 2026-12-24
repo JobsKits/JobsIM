@@ -7,6 +7,8 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "check:demo": "node ../测试/前端/项目官网/check-demo.mjs/check-demo.mjs",
+    "test:demo": "node ../测试/前端/项目官网/demo.mjs/demo.mjs",
     "build": "node build.mjs",
     "build:pages": "node build.mjs --pages"
   },
