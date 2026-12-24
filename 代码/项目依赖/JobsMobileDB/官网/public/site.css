@@ -137,10 +137,6 @@ thead { background: var(--soft) }
 .jumps a { width: 44px; height: 46px; justify-content: center; font-size: 1.32rem; font-weight: 650 }
 .jumps a:not([hidden]) + a { border-top: 1px solid var(--line) }
 footer { padding-block: 40px; font-size: .9rem; color: var(--muted) }
-@media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) {
-  [data-theme=glass] :is(#choices,.jumps,.code) { background: color-mix(in srgb,var(--panel),transparent 22%); backdrop-filter: blur(22px) saturate(140%) }
-  [data-theme=glass] body { background: radial-gradient(ellipse 60% 60% at 80% 30%, var(--soft),transparent), var(--paper); background-attachment: fixed }
-}
 @media (max-width: 1020px) {
   .wrap { width: calc(100% - 120px) }
   .hero { min-height: initial }
