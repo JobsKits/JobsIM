@@ -51,13 +51,11 @@ async function checkPageJumps(page) {
   await down.waitFor();
   const box = await jumps.boundingBox();
   const viewport = page.viewportSize();
-  if (web) {
-    const header = await page.locator(".masthead").boundingBox();
-    assert.ok(box.x < 28 && box.y >= header.height && box.y < header.height + 20);
-    assert.ok(await page.locator("[data-website-contact]").isVisible());
-  } else {
-    assert.ok(viewport.width - box.x - box.width < 28 && viewport.height - box.y - box.height < 28);
-  }
+  const header = await page.locator(".masthead").boundingBox();
+  const right = viewport.width - box.x - box.width;
+  assert.ok(right >= 0 && right < 28 && box.y >= header.height && box.y < header.height + 20,
+    `首尾锚点应在顶栏右下方，右边距 ${right}，顶部 ${box.y}，顶栏高 ${header.height}`);
+  if (web) assert.ok(await page.locator("[data-website-contact]").isVisible());
   await down.press("Enter");
   assert.ok(await page.evaluate(() => Math.abs(scrollY + innerHeight - document.scrollingElement.scrollHeight) <= 1));
   assert.ok(await down.isHidden() && await up.isVisible());
@@ -142,6 +140,7 @@ try {
   assert.equal(await page.locator(".hero-entries, .hero-qr-preview, [data-website-contact]").count(), web ? 3 : 0);
   assert.equal(await page.locator("#products .product-platforms a").count(), 7);
   assert.equal(await page.locator("#engineering-score .score-total").textContent(), "75/100");
+  await page.locator('.sections button[aria-controls="product-links"]').click();
   await page.locator('.sections a[href="#products"]').click();
   await page.waitForURL(origin + "#products");
   for (const chart of ["mobile-db", "deployment", "architecture"]) {
@@ -153,6 +152,8 @@ try {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await checkPageJumps(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.locator('.hero-copy [data-slide="1"]').click();
+    await page.locator('.hero[data-story="1"] #databases:not([inert])').waitFor();
     for (const lang of ["zh-CN", "en", "bo"]) {
       await page.selectOption("#language-choice", lang);
       assert.equal(await page.getAttribute("html", "lang"), lang);
@@ -178,7 +179,7 @@ try {
   const main = page;
   await main.setViewportSize({ width: 1440, height: 900 });
   for (const name of ["JobsIMKits", "JobsMobileDB"]) {
-    const titleTab = await openSite(main, "h2", name);
+    const titleTab = await openSite(main, "#middleware h3", name);
     await titleTab.close();
     const page = await openSite(main, ".product-tools", name);
     await page.reload();

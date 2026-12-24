@@ -38,6 +38,8 @@ async function checkGlobe(page) {
   assert.notEqual(await image(), start);
   assert.equal(await page.locator(".hero").getAttribute("data-story"), "0");
 
+  // 上下文恢复时让鼠标停在画布外，避免触发单独的悬停飞行。
+  await page.mouse.move(1, 1);
   await earth.evaluate(c => {
     window.loss = c.getContext("webgl2").getExtension("WEBGL_lose_context");
     window.loss.loseContext();
@@ -63,9 +65,10 @@ async function checkGlobe(page) {
   assert.notEqual(await image(), paused);
   await copy.press("Space");
   assert.equal(await page.getAttribute(".hero", "data-paused"), null);
-  // While keyboard focus is on the story, autoplay stays suspended.
-  await page.keyboard.press("Tab");
-  await page.locator('.hero[data-story="2"]').waitFor({ timeout: 11000 });
+  // 第二张含可聚焦控件，焦点和鼠标都移出文案后才恢复两张轮播。
+  await page.mouse.move(1, 1);
+  await earth.focus();
+  await page.locator('.hero[data-story="0"]').waitFor({ timeout: 11000 });
 }
 
 async function checkOrbit() {
@@ -137,6 +140,19 @@ async function checkHost(page) {
   await entries.waitFor();
   assert.deepEqual(requests, new Set(["website", "admin", "client"].map(key => `/website/entry-qr/${key}.svg`)));
   const cards = entries.locator("a");
+  const preview = page.locator(".hero-qr-preview:popover-open");
+  async function checkPreview(card) {
+    await preview.waitFor();
+    const [anchor, box] = await Promise.all([card.boundingBox(), preview.boundingBox()]);
+    assert.equal(await preview.getAttribute("data-side"), "above");
+    assert.ok(box.y + box.height <= anchor.y && box.width > anchor.width, "大图应在当前二维码上方");
+    const {width} = page.viewportSize();
+    assert.ok(box.x >= 0 && box.x + box.width <= width, "二维码不越出屏幕");
+    const center = anchor.x + anchor.width / 2;
+    if (center >= box.width / 2 + 10 && center <= width - box.width / 2 - 10) {
+      assert.ok(Math.abs(box.x + box.width / 2 - center) < 1, "空间足够时应对齐二维码中心");
+    }
+  }
   async function entryLayout() {
     return cards.evaluateAll(async links => {
       const codes = links.map(link => link.querySelector("img"));
@@ -152,7 +168,7 @@ async function checkHost(page) {
   assert.equal(rest.length, 3);
   for (let index = 0; index < 3; index++) {
     await cards.nth(index).hover();
-    await page.locator(".hero-qr-preview:popover-open").waitFor();
+    await checkPreview(cards.nth(index));
     const enlarged = await entryLayout();
     for (const [i, card] of enlarged.entries()) {
       assert.deepEqual(card.label, rest[i].label);
@@ -164,6 +180,12 @@ async function checkHost(page) {
     await page.locator(".hero-qr-preview").waitFor({ state: "hidden" });
     assert.deepEqual(await entryLayout(), rest);
   }
+  await cards.first().focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await checkPreview(cards.first());
+  await page.keyboard.press("Escape");
+  await preview.waitFor({ state: "hidden" });
   const trigger = page.locator("[data-website-contact]");
   await trigger.click();
   const input = page.locator(".website-contact-kit textarea");
@@ -189,6 +211,11 @@ async function checkHost(page) {
     assert.equal(await page.getAttribute(".hero", "data-story"), "1");
     await page.keyboard.press("ArrowLeft");
     assert.equal(await page.getAttribute(".hero", "data-story"), "0");
+    await entries.evaluate(node => node.scrollIntoView({ block:"end", behavior:"instant" }));
+    await cards.first().hover();
+    await checkPreview(cards.first());
+    await page.mouse.move(1, 1);
+    await preview.waitFor({ state: "hidden" });
   }
 }
 try {

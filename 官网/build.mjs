@@ -61,20 +61,39 @@ function diagramsIn(file, id) {
 }
 
 const $ = load(read(join(here,"index.html")));
-// Check every heading in reading order, including the four feature cards.
-const headings = $("main > section[aria-label], main h2").toArray();
-const menu = $("#main-sections a").slice(1).toArray();
-if (headings.length !== menu.length) throw new Error("Navigation and section counts differ");
-for (const [i, node] of headings.entries()) {
-  const title = $(node);
-  const id = title.closest("article[id],section[id]").attr("id") ?? title.attr("id");
-  const text = title.attr("aria-label") ?? title.text().trim();
-  const key = title.attr("data-i18n-aria") ?? title.attr("data-i18n") ?? title.find("[data-i18n]").attr("data-i18n");
-  const link = $(menu[i]);
-  if (!id || $("#" + id).length !== 1 || link.attr("href") !== "#" + id ||
-      link.text() !== text || link.attr("data-i18n") !== key) {
-    throw new Error("Navigation mismatch at " + text);
+// 顶栏按正文顺序分组。项目特色的四张卡不单列，首页轮播保留原数据库深链。
+const groups = $("main > section[id]").toArray();
+const menu = $("#main-sections").children().slice(1).toArray();
+if (groups.length !== menu.length) throw new Error("Navigation and section counts differ");
+function verifyLink(item, target, overview = false) {
+  const link = $(item);
+  const title = $("#" + target.attr("aria-labelledby"));
+  const key = title.attr("data-i18n") ?? title.find("[data-i18n]").attr("data-i18n");
+  if (link.attr("href") !== "#" + target.attr("id") || title.length !== 1 ||
+      link.attr("data-i18n") !== (overview ? "productOverview" : key) ||
+      (!overview && link.text().trim() !== title.text().trim())) {
+    throw new Error("Navigation mismatch at " + target.attr("id"));
   }
+}
+for (const [index, node] of groups.entries()) {
+  const target = $(node), item = $(menu[index]);
+  if (item.is("a")) {
+    verifyLink(item, target);
+    continue;
+  }
+  const button = item.children("button");
+  const submenu = item.children(".section-links");
+  const children = target.children("section[id]").toArray();
+  if (target.is("#products")) children.unshift(node);
+  if (button.attr("aria-controls") !== submenu.attr("id") ||
+      button.find("[data-i18n]").attr("data-i18n") !== $("#" + target.attr("aria-labelledby")).attr("data-i18n") ||
+      !children.length || submenu.children().length !== children.length) {
+    throw new Error("Invalid navigation group " + target.attr("id"));
+  }
+  children.forEach((child, i) => verifyLink(submenu.children()[i], $(child), child === node));
+}
+if ($(".hero .stories > #databases").length !== 1 || $("#databases").length !== 1) {
+  throw new Error("Missing database slide");
 }
 const diagrams = {};
 for (const [id, selector] of [["deployment", "#deployment-system"], ["architecture", "#architecture-topic"]]) {
@@ -207,7 +226,7 @@ if (pages) {
     const url = home + name + "/";
     const site = load(read(join(dist, name, "index.html")));
     if (html('.product-tools a[href="' + url + '"]').length !== 1 ||
-        html('h2 a[href="' + url + '"]').length !== 1 || !site('a[href="' + home + '"]').length) {
+        html('#middleware h3 a[href="' + url + '"]').length !== 1 || !site('a[href="' + home + '"]').length) {
       throw new Error("Missing website link: " + name);
     }
     for (const el of site("[src], [href]").toArray()) {

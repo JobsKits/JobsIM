@@ -26,29 +26,29 @@
       </a>
       <nav id="main-sections" class="sections" aria-label="JobsIM">
         <a href="#page-top" data-i18n="home">首页</a>
-        <a href="#demo" data-i18n="demo">互动体验</a>
-        <div class="feature-menu">
-          <div class="feature-parent">
-            <a href="#features" data-i18n="features" id="features-link">项目特色</a>
-            <button type="button" aria-labelledby="features-link" aria-expanded="false" aria-controls="feature-links">
-              <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-          </div>
-          <div id="feature-links" hidden>
-            <a href="#feature-deploy" data-i18n="featureDeploy">自己部署</a>
-            <a href="#feature-chat" data-i18n="featureChat">日常沟通</a>
-            <a href="#feature-clients" data-i18n="featureClients">多端接续</a>
-            <a href="#feature-kits" data-i18n="featureKits">嵌入到其他软件内（独立）使用</a>
+        <a href="#features" data-i18n="features">项目特色</a>
+        <div class="section-menu">
+          <button type="button" aria-expanded="false" aria-controls="product-links">
+            <span data-i18n="products">产品线</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="section-links" id="product-links" hidden>
+            <a href="#products" data-i18n="productOverview">七端概览</a>
+            <a href="#demo" data-i18n="demo">互动体验</a>
+            <a href="#editions" data-i18n="editions">版本与功能</a>
           </div>
         </div>
-        <a href="#products" data-i18n="products">产品线</a>
-        <a href="#editions" data-i18n="editions">版本与功能</a>
         <a href="#engineering-score" data-i18n="scoreTitle">工程自评</a>
         <a href="#communication" data-i18n="communication">通信协议</a>
         <a href="#services" data-i18n="backendServices">后端微服务</a>
-        <a href="#databases" data-i18n="databases">数据库与版本</a>
-        <a href="#jobs-mobile-db">JobsMobileDB</a>
-        <a href="#jobsim-kits">JobsIMKits</a>
+        <div class="section-menu">
+          <button type="button" aria-expanded="false" aria-controls="middleware-links">
+            <span data-i18n="middleware">中间件</span><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="section-links" id="middleware-links" hidden>
+            <a href="#jobs-mobile-db">JobsMobileDB</a>
+            <a href="#jobsim-kits">JobsIMKits</a>
+          </div>
+        </div>
         <a href="#deployment" data-i18n="deployment">后端部署流程一览</a>
         <a href="#architecture" data-i18n="architecture">内部架构</a>
         <a href="#faq">FAQ</a>
@@ -91,16 +91,116 @@
   </div>
       <img class="hero-poster" src="./Globe.svg" alt="" draggable="false">
       <div class="shell hero-content">
-        <div class="hero-copy" tabindex="0" role="group" data-i18n-aria="banner" aria-label="首屏轮播" aria-keyshortcuts="ArrowLeft ArrowRight Space">
-          <p class="category" data-i18n="category">自托管即时通讯</p>
-          <div class="stories"><div class="current-copy"><h1 id="title" class="story-title">让沟通回归最原始的纯粹</h1><p class="hero-intro story-intro">在自己的服务器运行聊天服务。私聊、群聊和文件分享都在同一实例，账号、访问权限和备份由部署者管理。</p></div>
-</div>
-  <div class="actions">
-    <a href="#demo" class="explore"><span data-i18n="demo">互动体验</span><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l15 9L6 21z" fill="currentColor"/></svg></a>
-    <a href="#features" class="demo-features"><span data-i18n="explore">探索功能</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg></a>
-    <a href="https://github.com/JobsKits/JobsIM" class="source" target="_blank" rel="noopener"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg> GitHub <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></a>
-  </div>
-</div>
+        <div class="hero-copy" tabindex="0" role="group" data-i18n-aria="banner" aria-label="首页轮播" aria-keyshortcuts="ArrowLeft ArrowRight Space">
+          <div class="stories">
+            <div class="current-copy">
+              <p class="category" data-i18n="category">自托管即时通讯</p>
+              <h1 id="title" class="story-title">让沟通<span>跨端接续</span></h1>
+              <p class="hero-intro story-intro">在 Web、手机或命令行上使用同一个 JobsIM 实例，也可试用 MacOS 和 WindowsOS 原生应用。</p>
+              <div class="actions">
+                <a href="#demo" class="explore"><span data-i18n="demo">互动体验</span><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3l15 9L6 21z" fill="currentColor"/></svg></a>
+                <a href="#features" class="demo-features"><span data-i18n="explore">探索功能</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"></path><path d="m19 12-7 7-7-7"></path></svg></a>
+                <a href="https://github.com/JobsKits/JobsIM" class="source" target="_blank" rel="noopener"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"></path><path d="M9 18c-4.51 2-5-2-7-2"></path></svg> GitHub <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 7h10v10"></path><path d="M7 17 17 7"></path></svg></a>
+              </div>
+            </div>
+            <section class="databases" id="databases" aria-labelledby="databases-title" tabindex="-1">
+              <h2 id="databases-title" data-i18n="databases">数据库与版本</h2>
+              <div class="database-scroll" tabindex="0" role="region" aria-labelledby="databases-title">
+                <p data-i18n="databasesIntro">Web、移动端和命令行在本机保存消息、待发队列和同步进度，网络恢复后可继续同步。</p>
+                <dl class="protocol-list database-list">
+                  <div class="protocol">
+                    <dt>Web / H5</dt>
+                    <dd>
+                      <details>
+                        <summary><strong>IndexedDB</strong></summary>
+                        <span data-i18n="databaseBrowser">由浏览器提供</span>
+                        <p>JobsIM · <span data-i18n="databaseSchema">库结构版本</span> 1</p>
+                      </details>
+                    </dd>
+                  </div>
+                  <div class="protocol">
+                    <dt>iOS</dt>
+                    <dd>
+                      <details>
+                        <summary><strong>SQLite 3</strong></summary>
+                        <span data-i18n="databaseSystem">具体版本随系统变化</span>
+                        <p>GRDB.swift 7.11.1</p>
+                      </details>
+                    </dd>
+                  </div>
+                  <div class="protocol">
+                    <dt>Android</dt>
+                    <dd>
+                      <details>
+                        <summary><strong>SQLite 3.50.1</strong></summary>
+                        <span data-i18n="databaseBundled">随应用打包</span>
+                        <p class="database-details">
+                          <span>Room 2.8.5</span>
+                          <span>AndroidX sqlite-bundled 2.7.1</span>
+                          <span><span data-i18n="databaseSchema">库结构版本</span> 9</span>
+                        </p>
+                      </details>
+                    </dd>
+                  </div>
+                  <div class="protocol">
+                    <dt>HarmonyOS</dt>
+                    <dd>
+                      <details>
+                        <summary><strong>RDB (SQLite)</strong></summary>
+                        <span data-i18n="databaseSystem">具体版本随系统变化</span>
+                        <p class="database-details">
+                          <span><span data-i18n="databaseMinAPI">最低兼容 API</span> 12</span>
+                          <span><span data-i18n="databaseTargetAPI">目标 API</span> 24</span>
+                        </p>
+                      </details>
+                    </dd>
+                  </div>
+                  <div class="protocol">
+                    <dt data-i18n="databaseCLI">命令行</dt>
+                    <dd>
+                      <details>
+                        <summary><strong>SQLite 3.54.1</strong></summary>
+                        <span data-i18n="databaseBundled">随应用打包</span>
+                        <p class="database-details">
+                          <span>modernc.org/sqlite v1.62.0</span>
+                          <span><span data-i18n="databaseSchema">库结构版本</span> 4</span>
+                        </p>
+                      </details>
+                    </dd>
+                  </div>
+                  <div class="protocol">
+                    <dt data-i18n="databaseServer">服务端</dt>
+                    <dd>
+                      <details>
+                        <summary><strong>PostgreSQL 19.x</strong></summary>
+                        <span data-i18n="databaseNew">新部署</span>
+                        <p data-i18n="databaseServerBody">业务数据与恢复日志分库存放。已有实例可沿用 PostgreSQL 18.x。</p>
+                      </details>
+                    </dd>
+                  </div>
+                </dl>
+                <div class="edition-heading">
+                  <p data-i18n="databasesKits">嵌入 JobsIMKits 时，本地存储由宿主应用选择。</p>
+                  <p data-i18n="databaseDesktop">原生桌面试用版可保存偏好。登录会话仅保存在内存中，未使用本地业务数据库。</p>
+                  <ul class="desktop-badges">
+                    <li>
+                      <strong><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1.5" y="2.5" width="17" height="12" rx="2"/><path d="M6 18h8M10 14v4M2 11h16"/></svg>MacOS 14+</strong>
+                      <span>SwiftUI/AppKit</span>
+                    </li>
+                    <li>
+                      <strong><svg width="14" height="14" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><path d="M0 0h7v7H0zM8 0h7v7H8zM0 8h7v7H0zM8 8h7v7H8z"/></svg>WindowsOS</strong>
+                      <span>C#/.NET 11 WPF · win-x64</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+          </div>
+          <div class="story-switch" hidden>
+            <button type="button" data-slide="0" aria-labelledby="title" aria-pressed="true"></button>
+            <button type="button" data-slide="1" aria-labelledby="databases-title" aria-pressed="false"></button>
+          </div>
+        </div>
         <nav class="hero-entries" data-i18n-aria="qrGroup" aria-label="部署入口二维码" hidden>
           <a href="/website/" draggable="false">
             <img data-entry-qr="website" alt="" width="108" height="108" draggable="false">
@@ -120,34 +220,10 @@
     <div class="hero-qr-preview" popover="manual" aria-hidden="true">
       <img alt="" width="256" height="256" draggable="false">
     </div>
-    <section class="shell im-demo" id="demo" aria-labelledby="demo-title">
-      <div class="edition-heading"><h2 id="demo-title" data-i18n="demo">互动体验</h2></div>
-      <div class="demo-tabs">
-        <button type="button" data-phase="basic" aria-pressed="true">I <span data-i18n="basic">基础版</span></button>
-        <button type="button" data-phase="standard" aria-pressed="false">II <span data-i18n="standard">标准版</span></button>
-        <button type="button" data-phase="advanced" aria-pressed="false">III <span data-i18n="advanced">进阶版</span> · <span data-i18n="planned">规划中...</span></button>
-      </div>
-      <noscript><a href="#editions">启用 JavaScript 可互动，或查看版本与功能</a></noscript>
-      <div class="demo-live" hidden>
-        <div class="demo-note"><p id="demo-guide"></p><small id="demo-local"></small></div>
-        <div class="demo-bar">
-          <div class="demo-view"></div>
-          <div class="demo-pc" hidden></div>
-          <div class="demo-tools"></div>
-        </div>
-        <div class="demo-stage">
-          <canvas aria-hidden="true"></canvas>
-          <button type="button" class="demo-plane" data-action="fly" hidden></button>
-          <div class="demo-device" data-end="phone"></div>
-          <div class="demo-device" data-end="desk"></div>
-        </div>
-        <div class="demo-status" role="status" aria-live="polite"></div>
-      </div>
-    </section>
-    <section class="shell characteristics" aria-label="项目特色" data-i18n-aria="features" id="features">
-      <div class="features-title" data-i18n="features" aria-hidden="true">项目特色</div>
+    <section class="shell characteristics" aria-labelledby="features-title" id="features">
+      <h2 class="features-title" id="features-title" data-i18n="features">项目特色</h2>
       <article id="feature-deploy">
-        <h2><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg></span><span data-i18n="featureDeploy">自己部署</span></h2>
+        <h3><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg></span><span data-i18n="featureDeploy">自己部署</span></h3>
         <p data-i18n="featureDeployBody">在自己的环境运行服务，由部署者管理账号、访问权限与备份。</p>
         <div class="protocol-links">
           <a class="section-link" href="#services" data-i18n="backendServices">后端微服务</a>
@@ -155,14 +231,14 @@
         </div>
       </article>
       <article id="feature-chat">
-        <h2><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg></span><span data-i18n="featureChat">日常沟通</span></h2>
+        <h3><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg></span><span data-i18n="featureChat">日常沟通</span></h3>
         <p data-i18n="featureChatBody">围绕联系人与群聊协作，分享文本、照片、语音、影片和文件。</p>
         <div class="protocol-links">
           <a class="section-link" href="#engineering-score"><span data-i18n="scoreTitle">工程自评</span> · 75/100</a>
         </div>
       </article>
       <article id="feature-clients">
-        <h2><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"></path><path d="M10 19v-3.96 3.15"></path><path d="M7 19h5"></path><rect width="6" height="10" x="16" y="12" rx="2"></rect></svg></span><span data-i18n="featureClients">多端接续</span></h2>
+        <h3><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8"></path><path d="M10 19v-3.96 3.15"></path><path d="M7 19h5"></path><rect width="6" height="10" x="16" y="12" rx="2"></rect></svg></span><span data-i18n="featureClients">多端接续</span></h3>
         <p data-i18n="featureClientsBody">Web、iOS、Android、HarmonyOS 和命令行可连接同一实例。MacOS 和 WindowsOS 各有独立的原生桌面试用版。</p>
         <div class="protocol-links">
           <a class="section-link" href="#products" data-i18n="seeProducts">查看产品线</a>
@@ -170,170 +246,195 @@
         </div>
       </article>
       <article id="feature-kits">
-        <h2><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"></path><path d="m7 16.5-4.74-2.85"></path><path d="m7 16.5 5-3"></path><path d="M7 16.5v5.17"></path><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"></path><path d="m17 16.5-5-3"></path><path d="m17 16.5 4.74-2.85"></path><path d="M17 16.5v5.17"></path><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"></path><path d="M12 8 7.26 5.15"></path><path d="m12 8 4.74-2.85"></path><path d="M12 13.5V8"></path></svg></span><span data-i18n="featureKits">嵌入到其他软件内（独立）使用</span></h2>
+        <h3><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3-4.03 2.42Z"></path><path d="m7 16.5-4.74-2.85"></path><path d="m7 16.5 5-3"></path><path d="M7 16.5v5.17"></path><path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5l-5 3Z"></path><path d="m17 16.5-5-3"></path><path d="m17 16.5 4.74-2.85"></path><path d="M17 16.5v5.17"></path><path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0l-3 1.8Z"></path><path d="M12 8 7.26 5.15"></path><path d="m12 8 4.74-2.85"></path><path d="M12 13.5V8"></path></svg></span><span data-i18n="featureKits">嵌入到其他软件内（独立）使用</span></h3>
         <p data-i18n="featureKitsBody">用 JobsIMKits 把单聊或聊天室嵌入应用。宿主可按业务需要限制使用时长，独立部署的 JobsIM 服务负责消息、附件和同步。</p>
       </article>
     </section>
-    <section class="protocols products" id="products" aria-labelledby="products-title">
-      <div class="shell protocol-layout">
-        <div class="edition-heading">
-          <h2 id="products-title" data-i18n="products">产品线</h2>
-          <p data-i18n="productsIntro">七种客户端共用一套服务。选择平台，查看使用说明。</p>
-          <svg class="product-devices" aria-hidden="true" viewBox="0 0 360 225" fill="none">
-            <defs>
-              <linearGradient id="product-screen" x2=".85" y2="1">
-                <stop stop-color="#1b5da4"/><stop offset="1" stop-color="#0a1937"/>
-              </linearGradient>
-              <linearGradient id="product-blue" x2=".8" y2="1">
-                <stop stop-color="#73e9ff"/><stop offset="1" stop-color="#2462ef"/>
-              </linearGradient>
-            </defs>
-            <g stroke="#6ebaff" stroke-width="1.5">
-              <path d="M156 166h48l5 25h-58z" fill="url(#product-screen)"/>
-              <path d="M130 193h100" stroke-linecap="round" stroke-width="5"/>
-              <rect x="42" y="18" width="276" height="154" rx="10" fill="url(#product-screen)"/>
-            </g>
-            <path d="M42 39h276M125 39v133" stroke="#80c0ff" stroke-opacity=".4"/>
-            <g fill="#afdbff">
-              <circle cx="55" cy="29" r="2.5"/><circle cx="64" cy="29" r="2.5"/><circle cx="73" cy="29" r="2.5"/>
-              <circle cx="61" cy="59" r="8"/><circle cx="61" cy="85" r="8"/><circle cx="61" cy="111" r="8"/>
-              <path d="M76 59h35M76 85h26M76 111h31" stroke="#afdbff" stroke-width="4" stroke-linecap="round"/>
-              <rect x="141" y="55" width="98" height="23" rx="11.5"/>
-              <rect x="141" y="119" width="48" height="23" rx="11.5"/>
-            </g>
-            <g fill="#1559a6">
-              <circle cx="156" cy="130" r="2.5"/><circle cx="165" cy="130" r="2.5"/><circle cx="174" cy="130" r="2.5"/>
-            </g>
-            <rect x="222" y="87" width="80" height="23" rx="11.5" fill="url(#product-blue)"/>
-            <rect x="11" y="84" width="68" height="128" rx="13" fill="url(#product-screen)" stroke="#93cfff" stroke-width="2"/>
-            <path d="M38 92h14M34 205h22" stroke="#93cfff" stroke-width="3" stroke-linecap="round"/>
-            <image href="./Logo.svg" x="23" y="125" width="44" height="44"/>
-            <rect x="232" y="126" width="118" height="79" rx="9" fill="#091934" stroke="#6ebaff" stroke-width="1.5"/>
-            <path d="M232 143h118" stroke="#31578c"/>
-            <path d="m248 157 6 6-6 6m12 0h11" stroke="#73e9ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </div>
-        <dl class="protocol-list product-clients">
-          <div class="protocol">
-            <dt><span data-i18n="productMobile">移动端</span></dt>
-            <dd class="product-platforms"><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/iOS/README.md" target="_blank" rel="noopener">iOS</a> <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/Android/README.md" target="_blank" rel="noopener">Android</a> <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/HarmonyOS/README.md" target="_blank" rel="noopener">HarmonyOS</a></dd>
-            <dd data-i18n="productMobileBody">在手机上与好友私聊、参与群聊，随手发送照片和语音。</dd>
+    <section id="products" aria-labelledby="products-title">
+      <div class="protocols products">
+        <div class="shell protocol-layout">
+          <div class="edition-heading">
+            <h2 id="products-title" data-i18n="products">产品线</h2>
+            <p data-i18n="productsIntro">七种客户端共用一套服务。选择平台，查看使用说明。</p>
+            <svg class="product-devices" aria-hidden="true" viewBox="0 0 360 225" fill="none">
+              <defs>
+                <linearGradient id="product-screen" x2=".85" y2="1">
+                  <stop stop-color="#1b5da4"/><stop offset="1" stop-color="#0a1937"/>
+                </linearGradient>
+                <linearGradient id="product-blue" x2=".8" y2="1">
+                  <stop stop-color="#73e9ff"/><stop offset="1" stop-color="#2462ef"/>
+                </linearGradient>
+              </defs>
+              <g stroke="#6ebaff" stroke-width="1.5">
+                <path d="M156 166h48l5 25h-58z" fill="url(#product-screen)"/>
+                <path d="M130 193h100" stroke-linecap="round" stroke-width="5"/>
+                <rect x="42" y="18" width="276" height="154" rx="10" fill="url(#product-screen)"/>
+              </g>
+              <path d="M42 39h276M125 39v133" stroke="#80c0ff" stroke-opacity=".4"/>
+              <g fill="#afdbff">
+                <circle cx="55" cy="29" r="2.5"/><circle cx="64" cy="29" r="2.5"/><circle cx="73" cy="29" r="2.5"/>
+                <circle cx="61" cy="59" r="8"/><circle cx="61" cy="85" r="8"/><circle cx="61" cy="111" r="8"/>
+                <path d="M76 59h35M76 85h26M76 111h31" stroke="#afdbff" stroke-width="4" stroke-linecap="round"/>
+                <rect x="141" y="55" width="98" height="23" rx="11.5"/>
+                <rect x="141" y="119" width="48" height="23" rx="11.5"/>
+              </g>
+              <g fill="#1559a6">
+                <circle cx="156" cy="130" r="2.5"/><circle cx="165" cy="130" r="2.5"/><circle cx="174" cy="130" r="2.5"/>
+              </g>
+              <rect x="222" y="87" width="80" height="23" rx="11.5" fill="url(#product-blue)"/>
+              <rect x="11" y="84" width="68" height="128" rx="13" fill="url(#product-screen)" stroke="#93cfff" stroke-width="2"/>
+              <path d="M38 92h14M34 205h22" stroke="#93cfff" stroke-width="3" stroke-linecap="round"/>
+              <image href="./Logo.svg" x="23" y="125" width="44" height="44"/>
+              <rect x="232" y="126" width="118" height="79" rx="9" fill="#091934" stroke="#6ebaff" stroke-width="1.5"/>
+              <path d="M232 143h118" stroke="#31578c"/>
+              <path d="m248 157 6 6-6 6m12 0h11" stroke="#73e9ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
           </div>
-          <div class="protocol">
-            <dt><span data-i18n="productDesktop">原生桌面端</span> <span class="product-preview" data-i18n="productPreview">试用版</span></dt>
-            <dd class="product-platforms"><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/MacOS/README.md" target="_blank" rel="noopener">MacOS</a> <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/WindowsOS/README.md" target="_blank" rel="noopener">WindowsOS</a></dd>
-            <dd data-i18n="productDesktopBody">在独立的桌面窗口里搜索会话、收发消息和文件。</dd>
-          </div>
-          <div class="protocol">
-            <dt><span data-i18n="productBrowser">浏览器</span></dt>
-            <dd class="product-platforms"><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/Web/README.md" target="_blank" rel="noopener">Web</a></dd>
-            <dd data-i18n="productBrowserBody">在电脑或手机浏览器里打开实例网址即可聊天，无需安装。</dd>
-          </div>
-          <div class="protocol">
-            <dt><span data-i18n="databaseCLI">命令行</span></dt>
-            <dd class="product-platforms"><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/CLI/README.md" target="_blank" rel="noopener">CLI</a></dd>
-            <dd data-i18n="productCLIBody">在终端里查找联系人、查看会话，用 chat 命令进入聊天。</dd>
-          </div>
-        </dl>
-        <dl class="product-tools">
-          <div>
-            <dt><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/Web/README.md#admin-workbench" data-i18n="admin" target="_blank" rel="noopener">后端管理</a></dt>
-            <dd data-i18n="productAdminBody">查询注册用户、在线人数和服务告警。</dd>
-          </div>
-          <div>
-            <dt><a href="#deployment" data-i18n="deploy">部署指南</a></dt>
-            <dd data-i18n="productServerBody">在自己的服务器上部署 JobsIM。</dd>
-          </div>
-          <div>
-            <dt><a href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></dt>
-            <dd data-i18n="productKitsBody">给自己的应用接入单聊和聊天室。</dd>
-          </div>
-          <div>
-            <dt><a href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></dt>
-            <dd data-i18n="productDBBody">在本机保存消息和待发送的内容。</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
-    <section class="editions" aria-labelledby="editions-title" id="editions">
-      <div class="shell edition-layout">
-        <div class="edition-heading">
-          <h2 id="editions-title" data-i18n="editions">版本与功能</h2>
-          <p data-i18n="editionsBody">标准版继承基础版，进阶版继承标准版。各期新增功能按平台逐项验收。</p>
-        </div>
-        <div class="edition-list">
-          <article class="edition" data-edition="basic">
-            <h3>
-              <span class="edition-number">I</span>
-              <span data-i18n="basic">基础版</span>
-              <span class="edition-badge edition-badge-hot">HOT</span>
-            </h3>
-            <h4 data-i18n="basicTitle">日常自托管通讯 · 收尾测试</h4>
-            <ul class="edition-features">
-              <li data-i18n="basicIdentity">本地账号、密码找回与设备管理</li>
-              <li data-i18n="basicConversations">联系人、私聊、群聊、公告和 @ 提及</li>
-              <li data-i18n="basicMessages">文字、图片、动图、语音、视频与文件消息</li>
-              <li data-i18n="basicFind">编辑、回复、表情回应、转发、搜索、置顶和收藏</li>
-              <li data-i18n="basicSync">历史记录、草稿、离线消息与多端同步</li>
-              <li data-i18n="basicCalls">私聊工具栏的一对一 WebRTC 语音与视频通话</li>
-              <li data-i18n="basicPrivacy">本地通知、拉黑、举报与本人数据导出</li>
-              <li data-i18n="basicOperations">用户查询、功能开关、服务监控与审计</li>
-              <li data-i18n="basicDeployment">一键部署与卸载、备份和恢复</li>
-            </ul>
-            <a class="demo-link" href="#demo" data-try="basic"><span data-i18n="demo">互动体验</span> ↗</a>
-          </article>
-          <article class="edition" data-edition="standard">
-            <h3>
-              <span class="edition-number">II</span>
-              <span data-i18n="standard">标准版</span>
-              <span class="edition-badge edition-badge-developing" data-i18n="developing">开发中</span>
-            </h3>
-            <h4 data-i18n="standardTitle">协作与集成 · 首批开发</h4>
-            <ul class="edition-features">
-              <li data-i18n="standardDevices">Web 一对一通话中切换音视频设备，弱网时提示</li>
-              <li data-i18n="standardMembership">免费会员权益逐级继承，可调搜索与收藏的每页条数</li>
-            </ul>
-            <h4 data-i18n="standardNext">后续计划</h4>
-            <ul class="edition-features">
-              <li data-i18n="standardPush">邮箱验证与恢复、第三方登录和远程推送</li>
-              <li data-i18n="standardCalls">多人通话、地图卡片、限时位置共享与附近的人</li>
-              <li data-i18n="standardShare">屏幕共享可指定画面和观看者</li>
-              <li data-i18n="standardControl">远程控制需另行授权，随时可收回</li>
-              <li data-i18n="standardChannels">经授权匹配通讯录，支持频道、话题和投票</li>
-              <li data-i18n="standardAutomation">机器人、批量发送、定时与周期任务</li>
-              <li data-i18n="standardKits">宿主应用接入扩展与公开 SDK</li>
-              <li data-i18n="standardDeploymentAuthorization">部署监控、六位推荐码和限时后台授权。未获管理权限也能聊天。</li>
-            </ul>
-            <a class="demo-link" href="#demo" data-try="standard"><span data-i18n="demo">互动体验</span> ↗</a>
-          </article>
-          <article class="edition" data-edition="advanced">
-            <h3>
-              <span class="edition-number">III</span>
-              <span data-i18n="advanced">进阶版</span>
-              <span class="edition-badge edition-badge-planned" data-i18n="planned">规划中...</span>
-            </h3>
-            <h4 data-i18n="advancedTitle">私密通信与业务选配</h4>
-            <ul class="edition-features">
-              <li data-i18n="advancedEncryption">端到端加密、协议切换与阅后即焚</li>
-              <li data-i18n="advancedRecovery">加密备份、异地灾备与自动故障转移</li>
-              <li data-i18n="advancedFailover">主服务不可达时自动切换备用地址</li>
-              <li data-i18n="advancedBusiness">企业工作区、客服流程和复杂社区</li>
-              <li data-i18n="advancedMeetings">会议排期、主持、字幕和经授权的录制</li>
-              <li data-i18n="advancedFinance">转账与账单、支付、红包和数字钱包</li>
-              <li data-i18n="advancedAI">AI 辅助、优惠券与积分</li>
-              <li data-i18n="advancedNetworks">候选方向包括跨网通信和近距离设备互联</li>
-            </ul>
-            <a class="demo-link" href="#demo" data-try="advanced"><span data-i18n="demo">互动体验</span> ↗</a>
-          </article>
+          <dl class="protocol-list product-clients">
+            <div class="protocol">
+              <dt><span data-i18n="productMobile">移动端</span></dt>
+              <dd class="product-platforms"><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/iOS/README.md" target="_blank" rel="noopener">iOS</a> <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/Android/README.md" target="_blank" rel="noopener">Android</a> <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/HarmonyOS/README.md" target="_blank" rel="noopener">HarmonyOS</a></dd>
+              <dd data-i18n="productMobileBody">在手机上与好友私聊、参与群聊，随手发送照片和语音。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span data-i18n="productDesktop">原生桌面端</span> <span class="product-preview" data-i18n="productPreview">试用版</span></dt>
+              <dd class="product-platforms"><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/MacOS/README.md" target="_blank" rel="noopener">MacOS</a> <a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/WindowsOS/README.md" target="_blank" rel="noopener">WindowsOS</a></dd>
+              <dd data-i18n="productDesktopBody">在独立的桌面窗口里搜索会话、收发消息和文件。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span data-i18n="productBrowser">浏览器</span></dt>
+              <dd class="product-platforms"><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/Web/README.md" target="_blank" rel="noopener">Web</a></dd>
+              <dd data-i18n="productBrowserBody">在电脑或手机浏览器里打开实例网址即可聊天，无需安装。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span data-i18n="databaseCLI">命令行</span></dt>
+              <dd class="product-platforms"><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/CLI/README.md" target="_blank" rel="noopener">CLI</a></dd>
+              <dd data-i18n="productCLIBody">在终端里查找联系人、查看会话，用 chat 命令进入聊天。</dd>
+            </div>
+          </dl>
+          <dl class="product-tools">
+            <div>
+              <dt><a href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目代码/项目代码/Web/README.md#admin-workbench" data-i18n="admin" target="_blank" rel="noopener">后端管理</a></dt>
+              <dd data-i18n="productAdminBody">查询注册用户、在线人数和服务告警。</dd>
+            </div>
+            <div>
+              <dt><a href="#deployment" data-i18n="deploy">部署指南</a></dt>
+              <dd data-i18n="productServerBody">在自己的服务器上部署 JobsIM。</dd>
+            </div>
+            <div>
+              <dt><a href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></dt>
+              <dd data-i18n="productKitsBody">给自己的应用接入单聊和聊天室。</dd>
+            </div>
+            <div>
+              <dt><a href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></dt>
+              <dd data-i18n="productDBBody">在本机保存消息和待发送的内容。</dd>
+            </div>
+          </dl>
         </div>
       </div>
+      <section class="shell im-demo" id="demo" aria-labelledby="demo-title">
+        <div class="edition-heading"><h3 id="demo-title" data-i18n="demo">互动体验</h3></div>
+        <div class="demo-tabs">
+          <button type="button" data-phase="basic" aria-pressed="true">I <span data-i18n="basic">基础版</span></button>
+          <button type="button" data-phase="standard" aria-pressed="false">II <span data-i18n="standard">标准版</span></button>
+          <button type="button" data-phase="advanced" aria-pressed="false">III <span data-i18n="advanced">进阶版</span> · <span data-i18n="planned">规划中...</span></button>
+        </div>
+        <noscript><a href="#editions">启用 JavaScript 可互动，或查看版本与功能</a></noscript>
+        <div class="demo-live" hidden>
+          <div class="demo-note"><p id="demo-guide"></p><small id="demo-local"></small></div>
+          <div class="demo-bar">
+            <div class="demo-view"></div>
+            <div class="demo-pc" hidden></div>
+            <div class="demo-tools"></div>
+          </div>
+          <div class="demo-stage">
+            <canvas aria-hidden="true"></canvas>
+            <button type="button" class="demo-plane" data-action="fly" hidden></button>
+            <div class="demo-device" data-end="phone"></div>
+            <div class="demo-device" data-end="desk"></div>
+          </div>
+          <div class="demo-status" role="status" aria-live="polite"></div>
+        </div>
+      </section>
+      <section class="editions" aria-labelledby="editions-title" id="editions">
+        <div class="shell edition-layout">
+          <div class="edition-heading">
+            <h3 id="editions-title" data-i18n="editions">版本与功能</h3>
+            <p data-i18n="editionsBody">标准版继承基础版，进阶版继承标准版。各期新增功能按平台逐项验收。</p>
+          </div>
+          <div class="edition-list">
+            <article class="edition" data-edition="basic">
+              <h3>
+                <span class="edition-number">I</span>
+                <span data-i18n="basic">基础版</span>
+                <span class="edition-badge edition-badge-hot">HOT</span>
+              </h3>
+              <h4 data-i18n="basicTitle">日常自托管通讯 · 收尾测试</h4>
+              <ul class="edition-features">
+                <li data-i18n="basicIdentity">本地账号、密码找回与设备管理</li>
+                <li data-i18n="basicConversations">联系人、私聊、群聊、公告和 @ 提及</li>
+                <li data-i18n="basicMessages">文字、图片、动图、语音、视频与文件消息</li>
+                <li data-i18n="basicFind">编辑、回复、表情回应、转发、搜索、置顶和收藏</li>
+                <li data-i18n="basicSync">历史记录、草稿、离线消息与多端同步</li>
+                <li data-i18n="basicCalls">私聊工具栏的一对一 WebRTC 语音与视频通话</li>
+                <li data-i18n="basicPrivacy">本地通知、拉黑、举报与本人数据导出</li>
+                <li data-i18n="basicOperations">用户查询、功能开关、服务监控与审计</li>
+                <li data-i18n="basicDeployment">一键部署与卸载、备份和恢复</li>
+              </ul>
+              <a class="demo-link" href="#demo" data-try="basic"><span data-i18n="demo">互动体验</span> ↗</a>
+            </article>
+            <article class="edition" data-edition="standard">
+              <h3>
+                <span class="edition-number">II</span>
+                <span data-i18n="standard">标准版</span>
+                <span class="edition-badge edition-badge-developing" data-i18n="developing">开发中</span>
+              </h3>
+              <h4 data-i18n="standardTitle">协作与集成 · 首批开发</h4>
+              <ul class="edition-features">
+                <li data-i18n="standardDevices">Web 一对一通话中切换音视频设备，弱网时提示</li>
+                <li data-i18n="standardMembership">免费会员权益逐级继承，可调搜索与收藏的每页条数</li>
+              </ul>
+              <h4 data-i18n="standardNext">后续计划</h4>
+              <ul class="edition-features">
+                <li data-i18n="standardPush">邮箱验证与恢复、第三方登录和远程推送</li>
+                <li data-i18n="standardCalls">多人通话、地图卡片、限时位置共享与附近的人</li>
+                <li data-i18n="standardShare">屏幕共享可指定画面和观看者</li>
+                <li data-i18n="standardControl">远程控制需另行授权，随时可收回</li>
+                <li data-i18n="standardChannels">经授权匹配通讯录，支持频道、话题和投票</li>
+                <li data-i18n="standardAutomation">机器人、批量发送、定时与周期任务</li>
+                <li data-i18n="standardKits">宿主应用接入扩展与公开 SDK</li>
+                <li data-i18n="standardDeploymentAuthorization">部署监控、六位推荐码和限时后台授权。未获管理权限也能聊天。</li>
+              </ul>
+              <a class="demo-link" href="#demo" data-try="standard"><span data-i18n="demo">互动体验</span> ↗</a>
+            </article>
+            <article class="edition" data-edition="advanced">
+              <h3>
+                <span class="edition-number">III</span>
+                <span data-i18n="advanced">进阶版</span>
+                <span class="edition-badge edition-badge-planned" data-i18n="planned">规划中...</span>
+              </h3>
+              <h4 data-i18n="advancedTitle">私密通信与业务选配</h4>
+              <ul class="edition-features">
+                <li data-i18n="advancedEncryption">端到端加密、协议切换与阅后即焚</li>
+                <li data-i18n="advancedRecovery">加密备份、异地灾备与自动故障转移</li>
+                <li data-i18n="advancedFailover">主服务不可达时自动切换备用地址</li>
+                <li data-i18n="advancedBusiness">企业工作区、客服流程和复杂社区</li>
+                <li data-i18n="advancedMeetings">会议排期、主持、字幕和经授权的录制</li>
+                <li data-i18n="advancedFinance">转账与账单、支付、红包和数字钱包</li>
+                <li data-i18n="advancedAI">AI 辅助、优惠券与积分</li>
+                <li data-i18n="advancedNetworks">候选方向包括跨网通信和近距离设备互联</li>
+              </ul>
+              <a class="demo-link" href="#demo" data-try="advanced"><span data-i18n="demo">互动体验</span> ↗</a>
+            </article>
+          </div>
+        </div>
+      </section>
     </section>
     <section class="protocols engineering" id="engineering-score" aria-labelledby="score-title">
       <div class="shell protocol-layout">
         <div class="edition-heading">
           <h2 id="score-title" data-i18n="scoreTitle">工程自评</h2>
           <div class="score-total"><strong>75</strong>/100</div>
-          <div class="score-formula">20 + 15 + 15 + 15 + 10 = 75</div>
           <p data-i18n="scoreRule">按 11–12 月回归记录自评。展开查看 20 项依据，已验证各得 5 分，待验计 0 分。</p>
           <div class="score-reference">
             <time datetime="2026-12-22">2026-12-22</time>
@@ -358,7 +459,7 @@
             <summary>
               <span data-i18n="scoreIdentity">身份与会话</span>
               <span class="score-bars" aria-hidden="true"><i></i><i></i><i></i><i class="pending"></i></span>
-              <mark class="score-value score-gap"><b>15</b>/20</mark>
+              <span class="score-value"><b><mark class="score-gap">15</mark></b>/20</span>
             </summary>
             <ul>
               <li><b>+5</b><span data-i18n="scorePassword">iOS 通过 HTTPS 修改密码</span></li>
@@ -371,7 +472,7 @@
             <summary>
               <span data-i18n="scoreRecovery">服务与恢复</span>
               <span class="score-bars" aria-hidden="true"><i></i><i></i><i></i><i class="pending"></i></span>
-              <mark class="score-value score-gap"><b>15</b>/20</mark>
+              <span class="score-value"><b><mark class="score-gap">15</mark></b>/20</span>
             </summary>
             <ul>
               <li><b>+5</b><span data-i18n="scorePostgres">隔离的 PostgreSQL 环境通过 193 项测试</span></li>
@@ -384,7 +485,7 @@
             <summary>
               <span data-i18n="scoreMobile">移动端</span>
               <span class="score-bars" aria-hidden="true"><i></i><i></i><i></i><i class="pending"></i></span>
-              <mark class="score-value score-gap"><b>15</b>/20</mark>
+              <span class="score-value"><b><mark class="score-gap">15</mark></b>/20</span>
             </summary>
             <ul>
               <li><b>+5</b><span data-i18n="scoreInstall">签名应用在 iPhone 安装并启动</span></li>
@@ -397,7 +498,7 @@
             <summary>
               <span data-i18n="scoreDesktop">桌面与互通</span>
               <span class="score-bars" aria-hidden="true"><i></i><i></i><i class="pending"></i><i class="pending"></i></span>
-              <mark class="score-value score-gap"><b>10</b>/20</mark>
+              <span class="score-value"><b><mark class="score-gap">10</mark></b>/20</span>
             </summary>
             <ul>
               <li><b>+5</b><span data-i18n="scoreWindow">在 Mac 实机操作登录窗口</span></li>
@@ -488,150 +589,79 @@
         </dl>
       </div>
     </section>
-    <section class="protocols databases" id="databases" aria-labelledby="databases-title" tabindex="-1">
-      <div class="shell protocol-layout">
-        <div class="edition-heading">
-          <h2 id="databases-title" data-i18n="databases">数据库与版本</h2>
-          <p data-i18n="databasesIntro">Web、移动端和命令行在本机保存消息、待发队列和同步进度，网络恢复后可继续同步。</p>
-          <p data-i18n="databasesKits">嵌入 JobsIMKits 时，本地存储由宿主应用选择。</p>
-          <p data-i18n="databaseDesktop">原生桌面试用版可保存偏好。登录会话仅保存在内存中，未使用本地业务数据库。</p>
-          <ul class="desktop-badges">
-            <li>
-              <strong><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1.5" y="2.5" width="17" height="12" rx="2"/><path d="M6 18h8M10 14v4M2 11h16"/></svg>MacOS 14+</strong>
-              <span>SwiftUI/AppKit</span>
-            </li>
-            <li>
-              <strong><svg width="14" height="14" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><path d="M0 0h7v7H0zM8 0h7v7H8zM0 8h7v7H0zM8 8h7v7H8z"/></svg>WindowsOS</strong>
-              <span>C#/.NET 11 WPF · win-x64</span>
-            </li>
-          </ul>
-        </div>
-        <dl class="protocol-list database-list">
-          <div class="protocol">
-            <dt>Web / H5</dt>
-            <dd>
-              <strong>IndexedDB</strong> <span data-i18n="databaseBrowser">由浏览器提供</span>
-              <p>JobsIM · <span data-i18n="databaseSchema">库结构版本</span> 1</p>
-            </dd>
-          </div>
-          <div class="protocol">
-            <dt>iOS</dt>
-            <dd>
-              <strong>SQLite 3</strong> <span data-i18n="databaseSystem">具体版本随系统变化</span>
-              <p>GRDB.swift 7.11.1</p>
-            </dd>
-          </div>
-          <div class="protocol">
-            <dt>Android</dt>
-            <dd>
-              <strong>SQLite 3.50.1</strong> <span data-i18n="databaseBundled">随应用打包</span>
-              <p class="database-details">
-                <span>Room 2.8.5</span>
-                <span>AndroidX sqlite-bundled 2.7.1</span>
-                <span><span data-i18n="databaseSchema">库结构版本</span> 9</span>
-              </p>
-            </dd>
-          </div>
-          <div class="protocol">
-            <dt>HarmonyOS</dt>
-            <dd>
-              <strong>RDB (SQLite)</strong> <span data-i18n="databaseSystem">具体版本随系统变化</span>
-              <p class="database-details">
-                <span><span data-i18n="databaseMinAPI">最低兼容 API</span> 12</span>
-                <span><span data-i18n="databaseTargetAPI">目标 API</span> 24</span>
-              </p>
-            </dd>
-          </div>
-          <div class="protocol">
-            <dt data-i18n="databaseCLI">命令行</dt>
-            <dd>
-              <strong>SQLite 3.54.1</strong> <span data-i18n="databaseBundled">随应用打包</span>
-              <p class="database-details">
-                <span>modernc.org/sqlite v1.62.0</span>
-                <span><span data-i18n="databaseSchema">库结构版本</span> 4</span>
-              </p>
-            </dd>
-          </div>
-          <div class="protocol">
-            <dt data-i18n="databaseServer">服务端</dt>
-            <dd>
-              <strong>PostgreSQL 19.x</strong> <span data-i18n="databaseNew">新部署</span>
-              <p data-i18n="databaseServerBody">业务数据与恢复日志分库存放。已有实例可沿用 PostgreSQL 18.x。</p>
-            </dd>
-          </div>
-        </dl>
-      </div>
-    </section>
-    <section class="protocols" id="jobs-mobile-db" aria-labelledby="jobs-mobile-db-title" tabindex="-1">
-      <div class="shell protocol-layout mobile-db-layout">
-        <div class="edition-heading">
-          <h2 id="jobs-mobile-db-title"><a class="term" href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></h2>
-          <p data-i18n="mobileDbIntro">跨端嵌入式数据库，让应用在断网时也能读写本地数据。无需部署 JobsIM 服务，即可运行 iOS、Android、Flutter、HarmonyOS 和 Web 示例。</p>
-          <div class="mobile-db-links">
-            <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsMobileDB/代码/接入示例/README.md" data-i18n="mobileDbExamples" target="_blank" rel="noopener">查看五端接入示例</a>
-            <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsMobileDB/README.md" target="_blank" rel="noopener">GitHub ↗</a>
-          </div>
-        </div>
-        <figure class="mobile-db-figure">
-          <figcaption>
-            <strong id="mobile-db-caption" data-i18n="architectureGraph">内部架构图</strong>
-            <a class="section-link" href="#jobs-mobile-db-architecture" data-i18n="mobileDbChart">查看大图</a>
-            <a class="section-link" id="mobile-db-readme" aria-labelledby="jobs-mobile-db-title mobile-db-readme" href="https://github.com/JobsKits/JobsIM/blob/main/README.md#jobs-mobile-db-architecture" target="_blank" rel="noopener">README ↗</a>
-          </figcaption>
-          <div class="diagram-panel">
-            <div class="deployment-chart" id="mobile-db-chart" role="region" tabindex="0" aria-labelledby="jobs-mobile-db-title mobile-db-caption" aria-describedby="architecture-zoom-hint" aria-busy="true"></div>
-            <div class="diagram-status" id="mobile-db-chart-status">
-              <p role="status">图表尚未加载，可先查看上方 README。</p>
-              <button type="button" data-i18n="diagramRetry" hidden>重试加载图表</button>
+    <section id="middleware" aria-labelledby="middleware-title">
+      <h2 class="shell" id="middleware-title" data-i18n="middleware">中间件</h2>
+      <section class="protocols" id="jobs-mobile-db" aria-labelledby="jobs-mobile-db-title" tabindex="-1">
+        <div class="shell protocol-layout mobile-db-layout">
+          <div class="edition-heading">
+            <h3 id="jobs-mobile-db-title"><a class="term" href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></h3>
+            <p data-i18n="mobileDbIntro">跨端嵌入式数据库，让应用在断网时也能读写本地数据。无需部署 JobsIM 服务，即可运行 iOS、Android、Flutter、HarmonyOS 和 Web 示例。</p>
+            <div class="mobile-db-links">
+              <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsMobileDB/代码/接入示例/README.md" data-i18n="mobileDbExamples" target="_blank" rel="noopener">查看五端接入示例</a>
+              <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsMobileDB/README.md" target="_blank" rel="noopener">GitHub ↗</a>
             </div>
           </div>
-        </figure>
-        <dl class="protocol-list">
-          <div class="protocol">
-            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5V19A9 3 0 0 0 21 19V5"></path><path d="M3 12A9 3 0 0 0 21 12"></path></svg></span> <span data-i18n="mobileDbSave">离线保存</span></dt>
-            <dd data-i18n="mobileDbSaveBody">断网时写下一条笔记，应用可以在同一个事务中保存笔记、待同步任务和操作回执。</dd>
-          </div>
-          <div class="protocol">
-            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="m3 15 2 2 4-4"></path></svg></span> <span data-i18n="mobileDbRetry">重启后核对结果</span></dt>
-            <dd data-i18n="mobileDbRetryBody">如果保存后应用意外退出，重启时可以用原操作 ID 查询回执。用同一 ID 再次提交相同内容，仍然只有一条笔记。</dd>
-          </div>
-          <div class="protocol">
-            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"></path><path d="M6.453 15h11.094"></path><path d="M8.5 2h7"></path></svg></span> JobsMobileDB · SQLite 3.53.0</dt>
-            <dd data-i18n="mobileDbScope">当前开发版使用明文存储，仅供隔离测试。JobsIM 不使用 JobsMobileDB 保存聊天记录。</dd>
-          </div>
-        </dl>
-      </div>
-    </section>
-    <section class="protocols" id="jobsim-kits" aria-labelledby="jobsim-kits-title" tabindex="-1">
-      <div class="shell protocol-layout">
-        <div class="edition-heading">
-          <h2 id="jobsim-kits-title"><a class="term" href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></h2>
-          <p data-i18n="kitsBody">把单聊和聊天室加到自己的应用。按宿主平台和开发语言选择源码模块。</p>
-          <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsIMKits/README.md" target="_blank" rel="noopener">GitHub ↗</a>
+          <figure class="mobile-db-figure">
+            <figcaption>
+              <strong id="mobile-db-caption" data-i18n="architectureGraph">内部架构图</strong>
+              <a class="section-link" href="#jobs-mobile-db-architecture" data-i18n="mobileDbChart">查看大图</a>
+              <a class="section-link" id="mobile-db-readme" aria-labelledby="jobs-mobile-db-title mobile-db-readme" href="https://github.com/JobsKits/JobsIM/blob/main/README.md#jobs-mobile-db-architecture" target="_blank" rel="noopener">README ↗</a>
+            </figcaption>
+            <div class="diagram-panel">
+              <div class="deployment-chart" id="mobile-db-chart" role="region" tabindex="0" aria-labelledby="jobs-mobile-db-title mobile-db-caption" aria-describedby="architecture-zoom-hint" aria-busy="true"></div>
+              <div class="diagram-status" id="mobile-db-chart-status">
+                <p role="status">图表尚未加载，可先查看上方 README。</p>
+                <button type="button" data-i18n="diagramRetry" hidden>重试加载图表</button>
+              </div>
+            </div>
+          </figure>
+          <dl class="protocol-list">
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5V19A9 3 0 0 0 21 19V5"></path><path d="M3 12A9 3 0 0 0 21 12"></path></svg></span> <span data-i18n="mobileDbSave">离线保存</span></dt>
+              <dd data-i18n="mobileDbSaveBody">断网时写下一条笔记，应用可以在同一个事务中保存笔记、待同步任务和操作回执。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="m3 15 2 2 4-4"></path></svg></span> <span data-i18n="mobileDbRetry">重启后核对结果</span></dt>
+              <dd data-i18n="mobileDbRetryBody">如果保存后应用意外退出，重启时可以用原操作 ID 查询回执。用同一 ID 再次提交相同内容，仍然只有一条笔记。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"></path><path d="M6.453 15h11.094"></path><path d="M8.5 2h7"></path></svg></span> JobsMobileDB · SQLite 3.53.0</dt>
+              <dd data-i18n="mobileDbScope">当前开发版使用明文存储，仅供隔离测试。JobsIM 不使用 JobsMobileDB 保存聊天记录。</dd>
+            </div>
+          </dl>
         </div>
-        <dl class="protocol-list">
-          <div class="protocol">
-            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg></span> <span data-i18n="oneToOne">单聊</span></dt>
-            <dd data-i18n="oneToOneBody">适合订单沟通、联系客服等一对一场景。可以用浮动入口打开当前页小窗，也可以由宿主打开独立聊天页。</dd>
+      </section>
+      <section class="protocols" id="jobsim-kits" aria-labelledby="jobsim-kits-title" tabindex="-1">
+        <div class="shell protocol-layout">
+          <div class="edition-heading">
+            <h3 id="jobsim-kits-title"><a class="term" href="https://jobskits.github.io/JobsIM/JobsIMKits/" target="_blank" rel="noopener">JobsIMKits</a></h3>
+            <p data-i18n="kitsBody">把单聊和聊天室加到自己的应用。按宿主平台和开发语言选择源码模块。</p>
+            <a class="section-link" href="https://github.com/JobsKits/JobsIM/blob/main/代码/项目依赖/JobsIMKits/README.md" target="_blank" rel="noopener">GitHub ↗</a>
           </div>
-          <div class="protocol">
-            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span> <span data-i18n="room">聊天室</span></dt>
-            <dd data-i18n="roomBody">在宿主页内展示获权群聊。宿主提供明确的群会话与访问授权，成员权限和消息由 JobsIM 服务管理。</dd>
-          </div>
-          <div class="protocol">
-            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"></line><line x1="12" x2="15" y1="14" y2="11"></line><circle cx="12" cy="14" r="8"></circle></svg></span> <span data-i18n="kitsTimeLimit">按业务限制使用时长</span></dt>
-            <dd data-i18n="kitsTimeLimitBody">宿主可根据订单或预约的有效期开放聊天。例如，一次 Web 单聊语音咨询可限时 15 分钟。首次接听后连续倒计时，挂断不暂停，重拨沿用剩余时间，到期自动挂断。</dd>
-          </div>
-          <div class="protocol">
-            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"></path><path d="M12 22V12"></path><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"></path><path d="m7.5 4.27 9 5.15"></path></svg></span> <span data-i18n="native">原生接入</span></dt>
-            <dd data-i18n="nativeBody">iOS 提供 Objective-C 和 Swift 本地 Pod。Android 提供 Java 和 Kotlin 两套 Android Library。HarmonyOS 提供 ArkTS 和仓颉组件。Web 与 Flutter 也可按各自方式接入。</dd>
-          </div>
-          <div class="protocol">
-            <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"></path><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"></circle></svg></span> <span data-i18n="host">宿主职责</span></dt>
-            <dd data-i18n="hostBody">复制 JobsIMKits 目录，按随包 README 接入。宿主管理账号授权和页面导航，独立 JobsIM 实例负责消息、附件与同步。</dd>
-          </div>
-        </dl>
-      </div>
+          <dl class="protocol-list">
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"></path><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"></path></svg></span> <span data-i18n="oneToOne">单聊</span></dt>
+              <dd data-i18n="oneToOneBody">适合订单沟通、联系客服等一对一场景。可以用浮动入口打开当前页小窗，也可以由宿主打开独立聊天页。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></span> <span data-i18n="room">聊天室</span></dt>
+              <dd data-i18n="roomBody">在宿主页内展示获权群聊。宿主提供明确的群会话与访问授权，成员权限和消息由 JobsIM 服务管理。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"></line><line x1="12" x2="15" y1="14" y2="11"></line><circle cx="12" cy="14" r="8"></circle></svg></span> <span data-i18n="kitsTimeLimit">按业务限制使用时长</span></dt>
+              <dd data-i18n="kitsTimeLimitBody">宿主可根据订单或预约的有效期开放聊天。例如，一次 Web 单聊语音咨询可限时 15 分钟。首次接听后连续倒计时，挂断不暂停，重拨沿用剩余时间，到期自动挂断。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"></path><path d="M12 22V12"></path><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"></path><path d="m7.5 4.27 9 5.15"></path></svg></span> <span data-i18n="native">原生接入</span></dt>
+              <dd data-i18n="nativeBody">iOS 提供 Objective-C 和 Swift 本地 Pod。Android 提供 Java 和 Kotlin 两套 Android Library。HarmonyOS 提供 ArkTS 和仓颉组件。Web 与 Flutter 也可按各自方式接入。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"></path><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"></circle></svg></span> <span data-i18n="host">宿主职责</span></dt>
+              <dd data-i18n="hostBody">复制 JobsIMKits 目录，按随包 README 接入。宿主管理账号授权和页面导航，独立 JobsIM 实例负责消息、附件与同步。</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
     </section>
     <section class="deployment" id="deployment" aria-labelledby="deployment-title" tabindex="-1">
       <div class="shell">

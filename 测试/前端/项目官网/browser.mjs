@@ -27,15 +27,14 @@ async function checkContent(page) {
   }
   for (const [selector, count] of [
     [".characteristics article", 4], [".edition", 3], [".edition-badge-planned", 1],
-    ['#communication .protocol', 4], [".database-list .protocol", 6],
+    ['#communication .protocol', 4], [".hero-copy #databases .database-list .protocol", 6],
+    ["#products #demo h3#demo-title", 1], ["#products #editions h3#editions-title", 1],
+    ["#middleware h2#middleware-title", 1], ["#middleware #jobs-mobile-db h3#jobs-mobile-db-title", 1],
+    ["#middleware #jobsim-kits h3#jobsim-kits-title", 1],
     ['#jobs-mobile-db .protocol', 3], ['#jobsim-kits .protocol', 5],
     [".hero-entries a", 3],
   ]) assert.equal(await page.locator(selector).count(), count, selector);
   assert.equal(compact(await page.locator(".database-list").textContent()), compact(source(".database-list").text()));
-  const desktop = await page.locator(".databases .edition-heading").innerText();
-  for (const detail of ["MacOS 14+", "SwiftUI", "AppKit", "WindowsOS", "C#", ".NET 11", "WPF", "win-x64"]) {
-    assert.ok(desktop.includes(detail), "缺少桌面试用版说明 " + detail);
-  }
   const services = source(".service-catalog");
   assert.equal(services.find("[data-service-role]").length, 10);
   assert.doesNotMatch(services.text(), /\d{4}|端口|localhost/i);
@@ -64,28 +63,71 @@ async function checkContent(page) {
   await poster.waitFor();
   assert.equal(await poster.getAttribute("src"), "./Globe.svg");
   await poster.evaluate(image => image.decode());
-  for (const [index, key] of ["selfHosted", "teamwork", "continuity"].entries()) {
-    assert.equal(await current(), String(index));
-    assert.ok(await poster.isVisible());
-    const story = translations["zh-CN"].hero[key];
-    assert.equal(compact(await page.locator("#title").textContent()), compact(story.headline));
-    assert.equal(compact(await page.locator(".hero-intro").textContent()), compact(story.intro));
-    await page.keyboard.press("ArrowRight");
-  }
+  const story = translations["zh-CN"].hero.continuity;
   assert.equal(await current(), "0");
-  await page.keyboard.press("ArrowLeft");
-  assert.equal(await current(), "2");
+  assert.equal(compact(await page.locator("#title").textContent()), compact(story.headline));
+  assert.equal(compact(await page.locator(".hero-intro").textContent()), compact(story.intro));
+  const db = page.locator("#databases");
+  const first = page.locator("#title");
+  const checkSlide = async index => {
+    assert.equal(await current(), String(index));
+    assert.equal(await copy.locator('[data-slide][aria-pressed="true"]').getAttribute("data-slide"), String(index));
+    assert.ok(await poster.isVisible());
+    const [visible, hidden] = index === 0 ? [first, db] : [db, first];
+    assert.ok(await hidden.evaluate(node => !!node.closest("[inert]")));
+    assert.ok(await visible.evaluate(node => !node.closest("[inert]")));
+    await page.waitForFunction(selector => {
+      const item = document.querySelector(selector).getBoundingClientRect();
+      const frame = document.querySelector(".hero-copy").getBoundingClientRect();
+      return item.width > 0 && item.left >= frame.left - 1 && item.right <= frame.right + 1;
+    }, index ? "#databases" : "#title");
+  };
+  await checkSlide(0);
+  await copy.press("ArrowRight");
+  await checkSlide(1);
+  const desktop = await page.locator(".databases .edition-heading").innerText();
+  for (const detail of ["MacOS 14+", "SwiftUI", "AppKit", "WindowsOS", "C#", ".NET 11", "WPF", "win-x64"]) {
+    assert.ok(desktop.includes(detail), "缺少桌面试用版说明 " + detail);
+  }
+  await copy.press("ArrowRight");
+  await checkSlide(0);
+  await copy.press("ArrowLeft");
+  await checkSlide(1);
+  await copy.press("ArrowLeft");
+  await checkSlide(0);
 
-  const box = await page.locator("#title").boundingBox();
-  const x = Math.round(box.x + box.width / 3);
-  const y = Math.round(box.y + box.height / 2);
-  for (const [dx, dy, expected] of [[0, 0, "2"], [0, 9, "2"], [-1, 0, "0"], [1, 0, "2"]]) {
+  for (const [dx, dy, expected] of [[0, 0, 0], [0, 9, 0], [-1, 0, 1], [1, 0, 0]]) {
+    const box = await page.locator(await current() === "0" ? "#title" : "#databases-title").boundingBox();
+    const x = Math.round(box.x + box.width / 3);
+    const y = Math.round(box.y + box.height / 2);
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + dx, y + dy);
     await page.mouse.up();
-    assert.equal(await current(), expected, `文案拖动 ${dx}, ${dy}`);
+    await checkSlide(expected);
   }
+
+  await copy.locator('[data-slide="1"]').click();
+  await checkSlide(1);
+  const details = db.locator(".database-list details");
+  assert.equal(await details.count(), 6);
+  for (const row of await details.all()) {
+    const open = await row.evaluate(el => el.open);
+    await row.locator("summary").press("Enter");
+    assert.equal(await row.evaluate(el => el.open), !open);
+    await row.locator("summary").press("Space");
+    assert.equal(await row.evaluate(el => el.open), open);
+  }
+  await copy.locator('[data-slide="0"]').click();
+  await checkSlide(0);
+  await page.locator('#features a[href="#databases"]').click();
+  await page.waitForURL(url => url.hash === "#databases");
+  await checkSlide(1);
+  await page.reload();
+  await page.locator('.hero[data-story="1"]').waitFor();
+  await checkSlide(1);
+  await page.locator('.sections a[href="#page-top"]').click();
+  await checkSlide(0);
 }
 
 async function checkEditions(page) {
@@ -124,14 +166,16 @@ async function checkEngineeringScore(page) {
     const subtotal = values.reduce((sum, value) => sum + value, 0);
     assert.equal(await section.locator(".score-value").textContent(), subtotal + "/20");
     assert.equal(await section.locator(".score-bars i:not(.pending)").count(), subtotal / 5);
-    assert.equal(await section.locator("summary mark.score-gap").count(), Number(subtotal < 20));
+    const highlights = await section.locator("summary mark.score-gap").allTextContents();
+    assert.deepEqual(highlights, subtotal < 20 ? [String(subtotal)] : [], "只突出未满分项的实得分");
     assert.equal(await list.locator("mark.score-gap").count(), values.filter(value => !value).length);
     assert.equal(await list.locator("li:not(.pending) mark").count(), 0);
     subtotals.push(subtotal);
   }
   const total = subtotals.reduce((sum, points) => sum + points, 0);
   assert.equal(await score.locator(".score-total").textContent(), total + "/100");
-  assert.equal(await score.locator(".score-formula").textContent(), subtotals.join(" + ") + " = " + total);
+  assert.equal(await score.locator(".score-formula").count(), 0);
+  assert.ok(!compact(await score.textContent()).includes(subtotals.join("+") + "=" + total));
   assert.ok((await page.locator('#features a[href="#engineering-score"]').textContent()).endsWith(total + "/100"));
 }
 
@@ -199,9 +243,9 @@ async function checkStickyTitles(page) {
     const failures = [];
     const move = top => window.scrollTo({ top, behavior: "instant" });
     const limit = document.scrollingElement.scrollHeight - innerHeight;
-    for (const title of document.querySelectorAll(".features-title, main h2")) {
+    for (const title of document.querySelectorAll("main > section:not(.hero) h2:not(#middleware-title), #features h3, #demo-title, #editions-title, #jobs-mobile-db-title, #jobsim-kits-title")) {
       move(0);
-      const group = title.closest("section, article");
+      const group = title.closest("section, article, .products");
       const inset = masthead.offsetHeight + (group.matches("article") ? features.offsetHeight : 0);
       const start = title.getBoundingClientRect().top - inset;
       const end = group.getBoundingClientRect().bottom - inset;
@@ -210,7 +254,7 @@ async function checkStickyTitles(page) {
       move(Math.min(start + 60, limit));
       const rect = title.getBoundingClientRect();
       if (Math.abs(masthead.getBoundingClientRect().top) > 1 || Math.abs(rect.top - inset) > 2 ||
-          rect.left < jumps.getBoundingClientRect().right) failures.push(group.id + " 吸顶或避让");
+          rect.right > jumps.getBoundingClientRect().left + 1) failures.push((title.id || group.id) + " 吸顶或避让");
       if (end > limit) continue;
       move(end);
       if (title.getBoundingClientRect().bottom > inset + 2) failures.push(group.id + " 组末退出");
@@ -221,34 +265,70 @@ async function checkStickyTitles(page) {
   assert.deepEqual(failures, []);
 }
 
+async function openNavigation(page, submenu) {
+  if (await page.locator("#main-sections").isHidden()) await page.locator(".menu-toggle").click();
+  if (!submenu) return;
+  const trigger = page.locator(`#main-sections button[aria-controls="${submenu}"]`);
+  await trigger.click();
+  assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+  assert.ok(await page.locator("#" + submenu).isVisible());
+}
+
 async function checkNavigation(page) {
   const nav = page.locator("#main-sections");
   const links = nav.locator('a:not([href="#page-top"])');
-  const groups = page.locator("main > section[aria-label], main h2");
+  const products = nav.locator('button[aria-controls="product-links"]');
+  const middleware = nav.locator('button[aria-controls="middleware-links"]');
+  assert.equal(await nav.locator(':scope > a[href="#features"]').count(), 1);
+  assert.equal(await nav.locator('#feature-links, a[href^="#feature-"], a[href="#databases"]').count(), 0);
+  assert.deepEqual(await nav.locator("#product-links a").evaluateAll(items => items.map(a => a.hash)),
+    ["#products", "#demo", "#editions"]);
+  assert.deepEqual(await nav.locator("#middleware-links a").evaluateAll(items => items.map(a => a.hash)),
+    ["#jobs-mobile-db", "#jobsim-kits"]);
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 840 });
-    for (const language of Object.keys(translations)) {
+    for (const [language, labels] of Object.entries(translations)) {
       await page.selectOption("#language-choice", language);
-      const expected = await groups.evaluateAll(nodes => nodes.map(node => [
-        "#" + (node.closest("article[id],section[id]")?.id ?? node.id),
-        node.getAttribute("aria-label") ?? node.textContent.trim(),
-      ]));
-      assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => [a.hash, a.textContent])), expected,
+      const expected = await page.locator("main > section:not(.hero), #products section[id], #middleware section[id]")
+        .evaluateAll((nodes, overview) => nodes.flatMap(node => {
+          if (node.id === "middleware") return [];
+          const title = node.querySelector("h2,h3");
+          return [["#" + node.id, node.id === "products" ? overview : title.textContent.trim()]];
+        }), labels.productOverview);
+      assert.equal((await products.textContent()).trim(), labels.products);
+      assert.equal((await middleware.textContent()).trim(), labels.middleware);
+      assert.deepEqual(await links.evaluateAll(nodes => nodes.map(a => [a.hash, a.textContent.trim()])), expected,
         width + "px · " + language + " 标题、顺序或目标与导航不一致");
     }
     await page.selectOption("#language-choice", "system");
+    await openNavigation(page, "product-links");
+    await middleware.click();
+    assert.equal(await products.getAttribute("aria-expanded"), "false");
+    assert.equal(await middleware.getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Escape");
+    assert.ok(await nav.locator("#middleware-links").isHidden());
+    assert.ok(await middleware.evaluate(button => document.activeElement === button));
+    await products.press("ArrowDown");
+    assert.equal(await page.evaluate(() => document.activeElement.hash), "#products");
+    await page.keyboard.press("Escape");
+    assert.ok(await products.evaluate(button => document.activeElement === button));
     for (const link of await links.all()) {
       const hash = await link.getAttribute("href");
-      if (width < 1271) await page.locator(".menu-toggle").click();
-      if (hash.startsWith("#feature-")) await nav.locator(".feature-parent button").click();
+      const submenu = await link.evaluate(a => a.closest("#product-links,#middleware-links")?.id);
+      await openNavigation(page, submenu);
       await link.click();
       await page.waitForURL(url => url.hash === hash);
       await page.waitForFunction(hash => {
         const target = document.querySelector(hash);
-        const rect = (target.querySelector("h2") ?? target).getBoundingClientRect();
-        return document.querySelector("#main-sections [aria-current]")?.hash === hash &&
+        const rect = target.querySelector("h2,h3").getBoundingClientRect();
+        return document.querySelector("#main-sections a[aria-current]")?.hash === hash &&
           rect.top >= document.querySelector(".masthead").offsetHeight - 1 && rect.bottom <= innerHeight;
       }, hash, { timeout: 5000 });
+      if (submenu) {
+        assert.ok(await nav.locator("#" + submenu).isHidden());
+        assert.equal(await nav.locator(`button.is-current[aria-controls="${submenu}"]`).count(), 1);
+      }
+      if (width < 1271) assert.ok(await nav.isHidden());
     }
     await checkStickyTitles(page);
   }
@@ -273,7 +353,7 @@ async function checkProducts(page) {
   const nav = page.locator('.sections a[href="#products"]');
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 840 });
-    if (width === 390) await page.locator(".menu-toggle").click();
+    await openNavigation(page, "product-links");
     await nav.click();
     await page.locator('.sections a[href="#products"][aria-current="location"]').waitFor({ state: "attached" });
     assert.equal(new URL(page.url()).hash, "#products");
@@ -286,7 +366,7 @@ async function checkProducts(page) {
   await page.setViewportSize({ width: 1271, height: 840 });
   for (const [language, labels] of Object.entries(translations)) {
     await page.selectOption("#language-choice", language);
-    assert.equal(await nav.textContent(), labels.products);
+    assert.equal((await nav.textContent()).trim(), labels.productOverview);
     assert.ok(await page.locator(".masthead").evaluate(el => {
       const rect = selector => el.querySelector(selector).getBoundingClientRect();
       return rect(".brand").right <= rect(".sections").left && rect(".sections").right <= rect(".header-controls").left
@@ -347,6 +427,7 @@ async function checkMobileDb(page) {
   const labels = svg => svg.locator(".nodeLabel, .edgeLabel").allTextContents();
   const width = svg => svg.evaluate(node => node.getBoundingClientRect().width);
   await topic.selectOption("modules");
+  await openNavigation(page, "middleware-links");
   await page.locator('.sections a[href="#jobs-mobile-db"]').click();
   await inline.waitFor();
   assert.equal(new URL(page.url()).hash, "#jobs-mobile-db");
@@ -440,7 +521,7 @@ try {
     assert.ok(await question.locator("p").first().isVisible());
   }
   assert.deepEqual(errors, []);
-  console.log(`通过 · ${keys.size} 项正文翻译键、工程自评逐项计分与合计、七端产品线、顶栏分组逐项跳转、分组吸顶与组末退出、官网链接、无 WebGL 回退、键盘换页、1 像素横拖、十语三主题与旧偏好迁移、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
+  console.log(`通过 · ${keys.size} 项正文翻译键、工程自评逐项计分与高亮、七端产品线与中间件分组跳转、分组吸顶与组末退出、官网链接、无 WebGL 回退、首屏双页轮播和数据库深链、键盘换页、1 像素横拖、十语三主题与旧偏好迁移、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
 } finally {
   await browser.close();
 }

@@ -36,30 +36,37 @@ async function verify(browser, url) {
   await page.goto(url.href);
   const translations = await page.evaluate(async () => (await import("./translations.js")).translations);
   assert.equal(Object.keys(translations).length, 10);
-  const section = page.locator('section#databases');
+  const section = page.locator('.hero[data-story="1"] .hero-copy section#databases:not([inert])');
   const link = page.locator('.characteristics a[href="#databases"]');
   const copyOf = locator => locator.locator("[data-i18n]").evaluateAll(nodes =>
     nodes.map(el => [el.dataset.i18n, el.textContent]));
   await link.click();
   await page.waitForURL("**/#databases");
-  assert.ok(await page.locator("#databases").evaluate(el => {
+  await section.waitFor();
+  assert.ok(await section.evaluate(el => {
     const top = el.getBoundingClientRect().top;
     return top >= document.querySelector(".masthead").getBoundingClientRect().bottom && top < innerHeight;
   }));
+  const disclosures = section.locator(".database-list details");
+  assert.equal(await disclosures.count(), expected.length);
+  for (const disclosure of await disclosures.all()) {
+    if (!(await disclosure.evaluate(el => el.open))) await disclosure.locator("summary").click();
+    assert.ok(await disclosure.locator("p").isVisible());
+  }
   for (const [locale, labels] of Object.entries(translations)) {
     await page.selectOption("#language-choice", locale);
     assert.equal(await link.textContent(), labels.seeDatabases);
     for (const key of ["mobileDbIntro", "mobileDbChart", "mobileDbExamples", "mobileDbScope", "kitsTimeLimitBody"]) {
       assert.ok(labels[key]?.trim(), locale + " missing " + key);
-      assert.equal(await page.locator(`[data-i18n="${key}"]`).textContent(), labels[key]);
+      assert.equal(await page.locator(`#middleware [data-i18n="${key}"]`).textContent(), labels[key]);
     }
     for (const [key, value] of await copyOf(section)) {
       assert.ok(labels[key]?.trim(), locale + " missing " + key);
       assert.equal(value, labels[key]);
     }
-    const rows = await section.locator("dl > div").evaluateAll(nodes =>
-      nodes.map(el => [el.querySelector("dt").textContent, el.querySelector("strong").textContent,
-        el.querySelector("p").textContent.replace(/\s+/g, " ").trim()]));
+    const rows = await section.locator(".database-list > div").evaluateAll(nodes =>
+      nodes.map(el => [el.querySelector("dt").textContent, el.querySelector("summary strong").textContent,
+        el.querySelector("details[open] p").textContent.replace(/\s+/g, " ").trim()]));
     assert.equal(rows.length, expected.length);
     expected.forEach(([platform, engine, ...details], i) => {
       const [title, name, info] = rows[i];
@@ -75,7 +82,7 @@ async function verify(browser, url) {
       const fits = await section.evaluate(async el => {
         await document.fonts.ready;
         const right = document.querySelector(".website-contact-trigger").getBoundingClientRect().left;
-        return [...el.querySelectorAll("h2, p, dt, dd")].every(node =>
+        return [...el.querySelectorAll("h2, p, dt, dd, summary, .database-scroll, .desktop-badges li")].every(node =>
           node.scrollWidth <= node.clientWidth + 1 && node.getBoundingClientRect().right <= right);
       });
       assert.ok(fits, locale + " at " + width + "px");
@@ -100,7 +107,7 @@ async function verify(browser, url) {
   });
   try {
     await verify(browser, url);
-    console.log("PASS website databases, version declarations, 10 locales, 4 widths, light/dark, no JS");
+    console.log("PASS website database slide, expandable version declarations, 10 locales, 4 widths, light/dark, no JS");
   } finally {
     await browser.close();
   }

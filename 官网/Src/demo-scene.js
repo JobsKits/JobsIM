@@ -142,13 +142,18 @@ export function demoScene(stage) {
     if (dirty) layout();
     if (globe) globe.rotation.set(.26,angle,-.21);
     if (!view) return;
-    const t = start && !reduced.matches ? Math.min(1,(now-start)/860) : 1;
+    const t = start != null && !reduced.matches ? T.MathUtils.clamp((now-start)/860,0,1) : 1;
     if (t===1) start=null;
-    if (globe && t<1) globe.rotation.y+=Math.sin(t*Math.PI)*(direction==="phone" ? .9 : -.9);
-    const at = t===1 ? .5 : direction==="phone" ? t : 1-t;
+    const sign = direction==="desk" ? -1 : 1;
+    if (globe && t<1) globe.rotation.y+=Math.sin(t*Math.PI)*sign*.9;
+    const at = t===1 ? .5 : sign===1 ? t : 1-t;
     const dir = arc.getTangent(at);
     plane.position.copy(arc.getPoint(at));
-    plane.rotation.set(0,Math.sin(t*Math.PI)*.35,Math.atan2(dir.y,dir.x)-.38+(direction==="desk" && t<1 ? Math.PI : 0));
+    // 左飞时水平镜像机翼。按 paperPlane 的机头投影校正航向，停靠后仍面向接收端。
+    const bank = t===1 ? 0 : sign*Math.sin(t*Math.PI)*.35;
+    const heading = t===1 ? .38 : Math.atan2(.34,.47*Math.cos(bank));
+    plane.scale.x=sign*plane.scale.y;
+    plane.rotation.set(0,bank,Math.atan2(dir.y,dir.x)-sign*heading,"ZYX");
     pulse.position.copy(plane.position);
     pulse.visible = plane.visible = stage.dataset.offline !== "true";
     target.hidden = !plane.visible;
@@ -183,9 +188,9 @@ export function demoScene(stage) {
   for (const element of [stage,phone,desk]) observer.observe(element);
   document.addEventListener("visibilitychange",request);
   reduced.addEventListener("change",request);
-  return from => {
+  return (from, animate=true) => {
     direction=from;
-    start=from ? performance.now() : null;
+    start=from && animate ? performance.now() : null;
     request();
   };
 }

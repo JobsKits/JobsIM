@@ -7,14 +7,9 @@ body {
   position: fixed;
   z-index: 5;
   right: max(var(--jump-inset), env(safe-area-inset-right));
-  bottom: max(var(--jump-inset), env(safe-area-inset-bottom));
+  top: calc(var(--nav-height, var(--header-height)) + 10px);
   display: grid;
   gap: 8px;
-}
-
-/* Pages 构建移除了客服，只有带客服的版本需要让出右下角。 */
-body:has([data-website-contact]:not([hidden])) .page-jump {
-  inset: calc(var(--nav-height, var(--header-height)) + 10px) auto auto max(var(--jump-inset), env(safe-area-inset-left));
 }
 
 .page-jump a {
