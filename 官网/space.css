@@ -695,6 +695,9 @@ main .shell {
   justify-content:center; text-align:center; background:#fff; color:#b42332; font-weight:600;
 }
 .im-roster small { color:var(--destructive); }
+.im-roster small:is(:lang(fr),:lang(es),:lang(de)) {
+  padding-inline:1px; font-size:8.5px; letter-spacing:-.02em;
+}
 .im-avatar-stack { display:flex; margin-left:auto; }
 .im-avatar-stack .im-avatar { border:2px solid var(--ui); border-radius:50%; width:28px; height:28px; }
 .im-avatar-stack .im-avatar + .im-avatar { margin-left:-9px; }
