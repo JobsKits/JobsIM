@@ -18,7 +18,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：21（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：23（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、执行与边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -29,6 +29,12 @@ node './验证入口.mjs'
 ```
 
 四个发行版分别按系统名定位部署和反部署脚本，例如 `【RockyLinux】部署.sh/【RockyLinux】部署.sh`。桌面入口夹具让不同系统和动作的替身包共存，核对只调用对应包、目标缺失时拒绝启动。归零夹具另外核对转交给部署脚本的 `reset-database` 和实例参数。
+
+<span id="instance-isolation">**实例和依赖隔离**</span>　从服务器切到本地再返回，检查恢复布局中的端口和 NATS 令牌路径只在对应实例生效。显式指定的令牌路径或地址与目标实例冲突时必须停止。`--state` 和 `JOBS_IM_DEPLOY_STATE` 不读取或删除默认实例的引用。Web 依赖用断链、指向另一工作树的同内容包、缺少 TypeScript 或 Vite 入口分别验证，均须在确认及归零前停止。
+
+```bash
+JOBSIM_LINUX_CASE_FILTER='^instance-|^reset-deploy' node './验证入口.mjs'
+```
 
 [组件官网](../../../../部署/Ubuntu/README.md#component-sites)用例检查源码或依赖缺失时，脚本在归零前停止。用合成页面和实际归档命令核对文件完整性，再模拟子站返回 404 或脚本返回 HTML 的情况，确保九次 HTTPS 检查全部通过后才公布入口。部署结果显示两个直达链接，原三个二维码和浏览器打开顺序保持不变。
 

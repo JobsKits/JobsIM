@@ -18,7 +18,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：57（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：64（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## 一、<span id="systems">平台入口</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -34,6 +34,16 @@
 | Debian | [Debian](./Debian/README.md) | 独立Bash包及成对desktop快捷入口 · [部署流程](./Debian/【Debian】部署.sh/README.md#deployment-flow) · [反部署流程](./Debian/【Debian】反部署.sh/README.md#undeployment-flow) |
 | RockyLinux | [RockyLinux](./RockyLinux/README.md) | 独立Bash包及成对desktop快捷入口 · [部署流程](./RockyLinux/【RockyLinux】部署.sh/README.md#deployment-flow) · [反部署流程](./RockyLinux/【RockyLinux】反部署.sh/README.md#undeployment-flow) |
 | AlibabaCloudLinux | [AlibabaCloudLinux](./AlibabaCloudLinux/README.md) | 独立Bash包及成对desktop快捷入口 · [部署流程](./AlibabaCloudLinux/【AlibabaCloudLinux】部署.sh/README.md#deployment-flow) · [反部署流程](./AlibabaCloudLinux/【AlibabaCloudLinux】反部署.sh/README.md#undeployment-flow) |
+
+<span id="edition-state">**分期部署与目录搬迁**</span>　基础版和标准版各自从本期构建同一套后端、Web 和官网。六个系统在启动前核对 TypeScript、Vite 和本期 JobsMobileDB 的实际目录。两个工作树使用独立实例，默认端口相同。使用默认值时先停止另一期，再启动本期。复制源码时不要复制 `.jobsim-local/`、实例目录或带有旧链接的 `node_modules/`。
+
+| 环境 | 目录调整后的处理 |
+| --- | --- |
+| MacOS 本地调试 | [部署入口](./MacOS/README.md#instance-location)先用 `status` 核对路径。重开基础版时选择保留数据，健康检查通过后再做归零等维护。标准版首次部署使用自己的目录。 |
+| Ubuntu、Debian、RockyLinux、AlibabaCloudLinux | 默认引用按发行版和模式分开。切换本地与正式模式会重新计算实例、端口和 NATS 路径。显式 `--state` 不接管或清理默认引用。 |
+| Windows | [运行与维护](./Windows/README.md)按仓库路径和用户身份隔离。路径改变后保留原实例，在新目录独立初始化。用 `-State` 定位已有的匹配实例。 |
+
+MacOS 和 Linux 在原工作树已移走时核对私有引用、用户及部署身份。旧根 `JobsIM/` 仍在时，仅基础版 `JobsIM/JobsIM@1` 可按父仓子模块登记与 `main` 分支接续。旧根有工程痕迹、原点或资源身份不符、存在反部署断点，都会停止。只读操作保留旧收据，确认运行、停止或备份并取得实例锁后，才留存原归属文件并更新登记。旧目录仍是工程时，不要手改收据或删除锁。
 
 <span id="web-entries"></span>部署通过 HTTPS 检查后，终端打印完整的前端 Web（`/`）、后端管理（`/admin/`）和项目官网（`/website/`）地址。同时打印 [JobsIMKits 与 JobsMobileDB 官网](../官网/README.md#self-hosted-sites)地址。三站随 Web 一起构建，与业务页面同源，无需单独启动进程。改动三维场景源码后，先按[官网构建说明](../官网/README.md#deployment)重新生成 `earth.js`。管理员登录沿用实例权限和多因子验证。[官网源码](../官网/README.md)
 

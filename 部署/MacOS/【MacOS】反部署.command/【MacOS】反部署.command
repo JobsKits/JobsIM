@@ -78,7 +78,7 @@ initialize() {
     REPO="${SCRIPT_DIR}/../../.."; REPO="${REPO:A}"
     resolve_web_source
     REPO_ID="$(printf '%s' "$REPO" | shasum -a 256 | cut -c1-16)"
-    read_instance_reference
+    read_instance_reference || return $?
     SERVER_INSTANCES="$HOME/Library/Application Support/JobsSoftwareProjects/IMServer/Instances"
     LEGACY_INSTANCES="$HOME/Library/Application Support/JobsIM/Instances"
     ENV_ROOT="$HOME/Library/Developer/JobsServices/IMServer/Toolchains"
@@ -144,6 +144,18 @@ require_web_source() {
     for three in "$WEB_SOURCE/node_modules/three" "$REPO/代码/项目依赖/JobsMobileDB/官网/node_modules/three"; do
         if [[ -f "$three/package.json" && -r "$three/package.json" && -s "$three/package.json" &&
               -f "$three/LICENSE" && -r "$three/LICENSE" && -s "$three/LICENSE" ]]; then
+            # npm 可将依赖安装到外部缓存，但本地包必须来自当前工作树。
+            local db="$REPO/代码/项目依赖/JobsMobileDB/代码/项目代码/Packages/Web"
+            [[ "${db:A}" == "$db" && "$WEB_SOURCE/node_modules/@jobs/mobile-db" -ef "$db" ]] || {
+                print -u2 "JobsMobileDB 未指向本工程。请检查 $WEB_SOURCE/node_modules/@jobs/mobile-db。"
+                return 2
+            }
+            for source_file in "$WEB_SOURCE/node_modules"/{typescript/bin/tsc,vite/bin/vite.js} "$db"/{package.json,index.mjs,index.d.ts,vite.cjs,vite.d.ts}; do
+                [[ -f "$source_file" && -r "$source_file" && -s "$source_file" ]] || {
+                    print -u2 "部署所需 Web 依赖缺失或不可读：$source_file"
+                    return 2
+                }
+            done
             return 0
         fi
     done
@@ -346,8 +358,26 @@ parse_arguments() {
             *) print -u2 "未知参数：$1"; return 2 ;;
         esac
     done
-    [[ -z "$DEPLOY_MODE" || "$ACTION" == check || "$ACTION" == plan || "$ACTION" == status ]] || { print -u2 '--mode仅供只读计划，正常部署须经fzf选择。'; return 2; }
+    [[ -z "$DEPLOY_MODE" || "$ACTION" == check || "$ACTION" == plan || "$ACTION" == status ]] || { print -u2 -r -- '--mode仅供只读计划，正常部署须经fzf选择。'; return 2; }
+    case "$DEPLOY_MODE" in
+        ''|local) ;;
+        server) select_server_state || return $? ;;
+        *) print -u2 -r -- '--mode 须为 local 或 server。'; return 2 ;;
+    esac
     configure_instance_paths
+}
+# 计划与实际部署使用同一个正式实例，显式路径始终优先。
+select_server_state() {
+    if [[ "$STATE" == "$DEFAULT_INSTANCE_STATE" && "${EXPLICIT_STATE:-0}" == 0 ]]; then
+        STATE="$STATE-server"
+        if [[ -n "${SERVER_INSTANCES:-}" ]]; then
+            STATE="$SERVER_INSTANCES/$REPO_ID-server"
+            if [[ -e "$LEGACY_INSTANCES/$REPO_ID-server" || -L "$LEGACY_INSTANCES/$REPO_ID-server" ]]; then
+                [[ ! -e "$STATE" && ! -L "$STATE" ]] || { print -u2 '新旧目录同时存在正式实例，请用 --state 明确选择。'; return 2; }
+                STATE="$LEGACY_INSTANCES/$REPO_ID-server"
+            fi
+        fi
+    fi
 }
 # Use the selected instance for database, broker, backup and recovery paths together.
 configure_instance_paths() {
@@ -364,10 +394,12 @@ configure_instance_paths() {
         if [[ -f "$STATE/Application/restore.pending" ]]; then print -u2 '隔离恢复尚未完成；按原operation继续，当前实例不启动。'; return 2; fi
     fi
     default_instance_ports
-    load_restore_layout
+    load_restore_layout || return $?
     BACKUPS="${JOBS_IM_BACKUP_DIR:-$HOME/Documents/JobsIMBackups/${STATE:t}}"
     RECOVERY="${JOBS_IM_RECOVERY_DIR:-${STATE:h}/RecoveryKeys/${STATE:t}}"
-    assert_plain_ancestry "$STATE"; assert_plain_ancestry "$BACKUPS"; assert_plain_ancestry "$RECOVERY"
+    assert_plain_ancestry "$STATE" || return $?
+    assert_plain_ancestry "$BACKUPS" || return $?
+    assert_plain_ancestry "$RECOVERY" || return $?
     STATE="${STATE:A}"; BACKUPS="${BACKUPS:A}"; RECOVERY="${RECOVERY:A}"
     if [[ -e "$STATE/.Deployment/postgresql-19.pending" || -L "$STATE/.Deployment/postgresql-19.pending" ]]; then
         case "$ACTION" in
@@ -446,8 +478,43 @@ find_nats() {
     [[ -x "$NC" ]] || { print -u2 '缺nc，无法做有界NATS认证就绪检查。'; return 2; }
     "$NATS_BIN" --version
 }
+# 旧根仍在时，仅接受父仓把原 JobsIM 子模块移到同名分组下的基础版。
+relocation_source_allowed() {
+    local former="$1" parent marker modules link
+    [[ "$former" == /* && ! -L "$former" ]] || return 1
+    [[ -e "$former" ]] || return 0
+    [[ -d "$former" && -O "$former" && "$former" == */JobsIM &&
+       "$REPO" == "$former/JobsIM@1" && ! -L "$REPO" && -O "$REPO" ]] || return 1
+    for marker in .git .jobsim-local 代码 部署 需求; do
+        [[ ! -e "$former/$marker" && ! -L "$former/$marker" ]] || return 1
+    done
+    parent="${former%/*}"; modules="$parent/.gitmodules"
+    [[ -f "$modules" && ! -L "$modules" && -O "$modules" ]] && command -v git >/dev/null || return 1
+    [[ "$(git -C "$REPO" rev-parse --show-toplevel)" == "$REPO" &&
+       "$(git -C "$REPO" rev-parse --show-superproject-working-tree)" == "$parent" &&
+       "$(git -C "$REPO" symbolic-ref -q HEAD)" == refs/heads/main &&
+       "$(git config --file "$modules" --get submodule.JobsIM.path)" == JobsIM/JobsIM@1 &&
+       "$(git config --file "$modules" --get submodule.JobsIM.branch)" == main ]] || return 1
+    link="$(git -C "$parent" ls-files --stage -- JobsIM/JobsIM@1)" || return 1
+    [[ "$link" == "160000 "*$' 0\tJobsIM/JobsIM@1' ]] || return 1
+    # 仅凭目录布局和复制的引用不能证明原实例归属。
+    [[ ! -e "$STATE/.Deployment/undeploy" && ! -L "$STATE/.Deployment/undeploy" &&
+       -O "$STATE/Application/instance.json" && ! -L "$STATE/Application" ]] || return 1
+    origin_load 1 || return 1
+    [[ -f "$STATE/.Deployment/deployment" && ! -L "$STATE/.Deployment/deployment" &&
+       -O "$STATE/.Deployment/deployment" && "$(cat "$STATE/.Deployment/deployment")" == "$REF_DEPLOYMENT" ]] || return 1
+    owner_registered
+}
+# 核对登记的原文件，兼容同卷设备号变化。
+owner_registered() {
+    local recorded actual
+    recorded="$(awk -F '\t' '$2=="owner" && $3=="f"{print $4}' "$STATE/.Deployment/resources.tsv")" || return 1
+    actual="$(resource_identity "$STATE/owner")" || return 1
+    [[ "${recorded#*:}" == "${actual#*:}" ]]
+}
 # 拒绝其他项目或无收据的非空实例。
 assert_owner() {
+    RELOCATE_OWNER=0; RELOCATE_FROM=""
     if [[ -n "${REF_ID:-}" && "$STATE" == "$DEFAULT_INSTANCE_STATE" ]]; then
         if [[ ! -f "$STATE/Application/instance.json" || -L "$STATE/Application/instance.json" ]]; then
             print -u2 "本机引用对应的原实例缺失，保留引用，不生成替代身份。请找回原实例目录：$STATE"
@@ -458,13 +525,17 @@ assert_owner() {
         bound="$(sed -n 's/.*"deploymentId":[[:space:]]*"\([^"]*\)".*/\1/p' "$STATE/Application/instance.json")"
         [[ "$bound" == "$REF_DEPLOYMENT" ]] || { print -u2 '本机引用与原部署身份不同，拒绝操作。'; return 2; }
     fi
-    if [[ -e "$STATE/owner" ]]; then
+    if [[ -e "$STATE/owner" || -L "$STATE/owner" ]]; then
         [[ -f "$STATE/owner" && ! -L "$STATE/owner" && -O "$STATE/owner" && "$(sed -n '2p' "$STATE/owner")" == "$(id -u)" ]] || { print -u2 '实例收据用户或文件归属不匹配，拒绝操作。'; return 2; }
-        local former actual
+        local former
         former="$(sed -n '1p' "$STATE/owner")"
         if [[ "$former" != "$REPO" ]]; then
-            actual="$(sed -n 's/.*"deploymentId":[[:space:]]*"\([^"]*\)".*/\1/p' "$STATE/Application/instance.json")"
-            [[ -n "$REF_ID" && "$STATE" == "$DEFAULT_INSTANCE_STATE" && "$former" == /* && ! -e "$former" && ! -L "$former" && "$actual" == "$REF_DEPLOYMENT" && -f "$STATE/Application/instance.json" && ! -L "$STATE/Application/instance.json" ]] || { print -u2 '实例属于其他路径且没有匹配的本机搬迁引用，拒绝接管。'; return 2; }
+            [[ -n "${REF_ID:-}" && "$STATE" == "$DEFAULT_INSTANCE_STATE" &&
+               "${EXPLICIT_STATE:-0}" == 0 ]] && relocation_source_allowed "$former" || {
+                print -u2 '原工作树仍在或搬迁凭据不匹配，拒绝接管。请核对分期目录、分支和本机实例引用。'
+                return 2
+            }
+            RELOCATE_FROM="$former"
             RELOCATE_OWNER=1
             print '检测到工作树移动；只读动作保留原收据，确认运行／停止后接续原实例。'
         fi
@@ -492,13 +563,29 @@ read_instance_reference() {
 # 只在获得锁和操作确认后转移路径收据；绝不改变实例或CA。
 apply_owner_relocation() {
     (( RELOCATE_OWNER == 1 )) || return 0
-    (( LOCK_HELD == 1 )) || { print -u2 '缺实例锁，拒绝转移路径收据。'; return 2; }
-    local previous next
-    previous="$(mktemp "$STATE/owner-relocation.XXXXXX")"
-    cp -p -- "$STATE/owner" "$previous"
-    next="$(mktemp "$STATE/owner-new.XXXXXX")"
-    printf '%s\n%s\n' "$REPO" "$(id -u)" > "$next"
-    mv -- "$next" "$STATE/owner"
+    owns_transaction_lock || { print -u2 '缺实例锁，拒绝转移路径收据。'; return 2; }
+    local expected="$RELOCATE_FROM" instance="$REF_ID" deployment="$REF_DEPLOYMENT" backup next
+    read_instance_reference || return $?
+    [[ "$instance" == "$REF_ID" && "$deployment" == "$REF_DEPLOYMENT" ]] || return 2
+    assert_owner || return $?
+    [[ "$RELOCATE_OWNER" == 1 && "$RELOCATE_FROM" == "$expected" ]] || return 2
+    origin_load || return $?
+    owner_registered || { print -u2 '原归属文件与登记不符，保留原件。'; return 2; }
+    # 留存旧 inode，登记更新失败时可连同原文件身份一起恢复。
+    backup="$(mktemp -d "$STATE/.Deployment/owner-relocation.XXXXXX")" || return $?
+    ln -- "$STATE/owner" "$backup/owner" || return $?
+    next="$backup/next"
+    printf '%s\n%s\n' "$REPO" "$(id -u)" > "$next" || return $?
+    local identity ledger="$STATE/.Deployment/resources.tsv"
+    identity="$(resource_identity "$next")" || return 2
+    awk -F '\t' -v OFS='\t' -v id="$identity" '$2=="owner"{$4=id; n++} {print} END{if(n!=1) exit 2}' \
+        "$ledger" > "$backup/resources.tsv" || return $?
+    owns_transaction_lock && [[ "$backup/owner" -ef "$STATE/owner" ]] && owner_registered || return 2
+    mv -- "$next" "$STATE/owner" || return $?
+    if ! mv -- "$backup/resources.tsv" "$ledger"; then
+        mv -- "$backup/owner" "$STATE/owner" || print -u2 "归属回退失败，请保留现场：$backup"
+        return 2
+    fi
     RELOCATE_OWNER=0
     print '已保留旧归属凭据并接续原实例；部署身份、CA及数据未改变。'
 }
@@ -545,7 +632,7 @@ replace_missing_reference() (
 )
 # 默认实例的公开引用不包含密钥，也不写入分发版本。
 write_instance_reference() {
-    [[ "$STATE" == "$DEFAULT_INSTANCE_STATE" ]] || return 0
+    [[ "${EXPLICIT_STATE:-0}" == 0 && "$STATE" == "$DEFAULT_INSTANCE_STATE" ]] || return 0
     local deployment="$1" next
     [[ -z "$REF_DEPLOYMENT" || "$REF_DEPLOYMENT" == "$deployment" ]] || { print -u2 '本机引用与服务端部署身份不同，拒绝替换。'; return 2; }
     [[ ! -L "$REF_DIR" ]] || return 2
@@ -875,7 +962,7 @@ undeploy_delete_plan() {
 }
 # 只移除与本次原点部署身份相同的本机引用。
 remove_instance_reference() {
-    [[ "$STATE" == "$DEFAULT_INSTANCE_STATE" ]] || return 0
+    [[ "${EXPLICIT_STATE:-0}" == 0 && "$STATE" == "$DEFAULT_INSTANCE_STATE" ]] || return 0
     [[ -e "$REF_FILE" || -L "$REF_FILE" ]] || return 0
     local deployment="$(cat "$STATE/.Deployment/deployment" 2>/dev/null || true)"
     [[ -n "$deployment" && -f "$REF_FILE" && ! -L "$REF_FILE" && -O "$REF_FILE" && "$(sed -n '2p' "$REF_FILE")" == "$REPO_ID" && "$(sed -n '3p' "$REF_FILE")" == "$deployment" && "$(sed -n '4p' "$REF_FILE")" == "$(id -u)" ]] || { print -u2 '本机引用不匹配，保留引用；反部署未完成。'; return 2; }
@@ -885,7 +972,7 @@ remove_instance_reference() {
 # 反部署分开选择仅停保留和清理，断点恢复不重新备份或扩大原清理范围。
 undeploy_instance() {
     [[ -d "$STATE" ]] || { print '此state尚未创建，没有反部署对象。'; return 0; }
-    assert_owner
+    assert_owner || return $?
     origin_verify_tree 1 || return $?
     local work="$STATE/.Deployment/undeploy" phase="" page=introduction result
     while true; do
@@ -1908,16 +1995,7 @@ select_im_mode() {
                     return 2
                 fi
                 case "${PUBLIC_HOST:l}" in localhost|127.*|0.0.0.0) print -u2 '正式上线需要可达的服务器地址。'; return 2 ;; esac
-                if [[ "$STATE" == "$DEFAULT_INSTANCE_STATE" && "${EXPLICIT_STATE:-0}" == 0 ]]; then
-                    STATE="$STATE-server"
-                    if [[ -n "${SERVER_INSTANCES:-}" ]]; then
-                        STATE="$SERVER_INSTANCES/$REPO_ID-server"
-                        if [[ -e "$LEGACY_INSTANCES/$REPO_ID-server" || -L "$LEGACY_INSTANCES/$REPO_ID-server" ]]; then
-                            [[ ! -e "$STATE" && ! -L "$STATE" ]] || { print -u2 '新旧目录同时存在正式实例，请用 --state 明确选择。'; return 2; }
-                            STATE="$LEGACY_INSTANCES/$REPO_ID-server"
-                        fi
-                    fi
-                fi
+                select_server_state || return $?
                 log_message '1;36' "正式上线实例目录：$STATE"
                 print '服务器模式使用正式反向代理和证书，须核验外部 HTTPS 信任链及实例身份。'
                 page=reset
@@ -3016,9 +3094,12 @@ prepare_state() {
     (( LOCK_HELD == 1 )) || acquire_lock || return $?
     origin_begin "$existed" || return $?
     local relative
-    for relative in Processes Logs Secrets TLS Application Bin Sockets ToolEnvironment; do origin_directory "$relative"; done
-    mkdir -p "$STATE/Sockets/Main" "$STATE/Sockets/Journal"
-    if [[ ! -f "$STATE/owner" ]]; then printf '%s\n%s\n' "$REPO" "$(id -u)" > "$STATE/owner"; origin_record created owner; fi
+    for relative in Processes Logs Secrets TLS Application Bin Sockets ToolEnvironment; do origin_directory "$relative" || return $?; done
+    mkdir -p "$STATE/Sockets/Main" "$STATE/Sockets/Journal" || return $?
+    if [[ ! -f "$STATE/owner" ]]; then
+        printf '%s\n%s\n' "$REPO" "$(id -u)" > "$STATE/owner" || return $?
+        origin_record created owner || return $?
+    fi
     chmod 700 "$STATE" "$STATE/Secrets" "$STATE/TLS"
 }
 # 老版和新版共用私有的单文件锁收据；用目录、文件 inode 识别并发替换。
@@ -3323,7 +3404,10 @@ prepare_tls() {
         if [[ "$PUBLIC_HOST" =~ '^[0-9.]+$' ]]; then print "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2,IP:$PUBLIC_HOST" > "$tls_stage/server.ext"; else print "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2,DNS:$PUBLIC_HOST" > "$tls_stage/server.ext"; fi
     fi
     printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n' >> "$tls_stage/server.ext"
-    "$OPENSSL" x509 -req -in "$tls_stage/server.csr" -CA "$tls_stage/ca.crt" -CAkey "$tls_stage/ca.key" -CAcreateserial -days 90 -out "$tls_stage/server.crt" -extfile "$tls_stage/server.ext" >> "$STATE/Logs/tls.log" 2>&1 || return $?
+    # 显式生成序列号，避免长路径下 OpenSSL 派生的 .srl 文件名超限。
+    local serial
+    serial="$("$OPENSSL" rand -hex 16)" || return $?
+    "$OPENSSL" x509 -req -in "$tls_stage/server.csr" -CA "$tls_stage/ca.crt" -CAkey "$tls_stage/ca.key" -set_serial "0x$serial" -days 90 -out "$tls_stage/server.crt" -extfile "$tls_stage/server.ext" >> "$STATE/Logs/tls.log" 2>&1 || return $?
     "$OPENSSL" verify -x509_strict -purpose sslserver -CAfile "$tls_stage/ca.crt" "$tls_stage/server.crt" >> "$STATE/Logs/tls.log" 2>&1 || return $?
     # 生成或验真失败只留下私有pending；实例锁内提交前再次确认目标为空。
     rmdir -- "$STATE/TLS" || return $?
@@ -4053,7 +4137,8 @@ run_instance() {
     prepare_session_context || return $?
     terminal_notice
     prepare_im_tools || return $?
-    prepare_state; apply_owner_relocation
+    prepare_state || return $?
+    apply_owner_relocation || return $?
     if [[ "$RESET_COMPLETED" != 1 && -f "$STATE/Application/instance.json" ]]; then
         backup_instance || return $?
         stop_clusters || return $?
@@ -4153,7 +4238,7 @@ sync_running_iphone() {
 # 只读发现工具、归属和状态，不初始化资源。
 read_only() {
     print "动作=${ACTION}；不会创建state、启动/停止服务、生成密钥或安装环境。"
-    assert_owner
+    assert_owner || return $?
     print "源码=$REPO"
     print "state=$STATE"
     print "HTTPS=${HTTPS_PORT}；独立PG=$MAIN_PORT/${JOURNAL_PORT}；内部端口=${ROLE_PORT}～$ROLE_LAST"
@@ -4233,8 +4318,12 @@ dispatch_action() {
         sync-iphone) sync_running_iphone ;;
         undeploy) undeploy_instance ;;
         stop|backup)
-            find_tools; assert_owner; [[ -f "$STATE/owner" ]] || { print '本实例尚未创建；没有停止或清理任何资源。'; return 0; }
-            confirm_action; prepare_state; apply_owner_relocation
+            find_tools || return $?
+            assert_owner || return $?
+            [[ -f "$STATE/owner" ]] || { print '本实例尚未创建；没有停止或清理任何资源。'; return 0; }
+            confirm_action || return $?
+            prepare_state || return $?
+            apply_owner_relocation || return $?
             RUN_ACTIVE=1
             if [[ "$ACTION" == backup || "$NO_BACKUP" == 0 ]]; then
                 backup_instance || return $?

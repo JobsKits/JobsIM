@@ -922,7 +922,9 @@ function Prepare-TLS {
     Invoke-Tool $OpenSSL @('req','-x509','-newkey','rsa:3072','-nodes','-days','365','-keyout',"$staging/ca.key",'-out',"$staging/ca.crt",'-subj','/CN=JobsIM Local Instance CA','-addext','basicConstraints=critical,CA:TRUE','-addext','keyUsage=critical,keyCertSign,cRLSign','-addext','subjectKeyIdentifier=hash')
     Invoke-Tool $OpenSSL @('req','-new','-newkey','rsa:2048','-nodes','-keyout',"$staging/server.key",'-out',"$staging/server.csr",'-subj','/CN=127.0.0.1')
     "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:10.0.2.2`nbasicConstraints=critical,CA:FALSE`nkeyUsage=critical,digitalSignature,keyEncipherment`nextendedKeyUsage=serverAuth`nsubjectKeyIdentifier=hash`nauthorityKeyIdentifier=keyid,issuer" | Set-Content -LiteralPath "$staging/server.ext" -Encoding ascii
-    Invoke-Tool $OpenSSL @('x509','-req','-in',"$staging/server.csr",'-CA',"$staging/ca.crt",'-CAkey',"$staging/ca.key",'-CAcreateserial','-days','90','-out',"$staging/server.crt",'-extfile',"$staging/server.ext")
+    # 与局域网证书使用同一签发方式，避免长路径超出 OpenSSL 自动生成序列号文件名的限制。
+    $serial = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(16))
+    Invoke-Tool $OpenSSL @('x509','-req','-in',"$staging/server.csr",'-CA',"$staging/ca.crt",'-CAkey',"$staging/ca.key",'-set_serial',"0x$serial",'-days','90','-out',"$staging/server.crt",'-extfile',"$staging/server.ext")
     Invoke-Tool $OpenSSL @('verify','-x509_strict','-purpose','sslserver','-CAfile',"$staging/ca.crt","$staging/server.crt")
     # Both calls reject a changed/nonempty destination and never overwrite old keys.
     [IO.Directory]::Delete($tls,$false)
@@ -1866,6 +1868,47 @@ function Resolve-WebSource {
     }
     return $web
 }
+# 实际打开文件，避免只有元数据可读的依赖通过预检。
+function Test-DeploymentSourceFile([string]$Path) {
+    if (![IO.File]::Exists($Path)) { return $false }
+    $stream = $null
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        return $stream.ReadByte() -ge 0
+    } catch [IO.IOException], [UnauthorizedAccessException] {
+        return $false
+    } finally {
+        if ($stream) { $stream.Dispose() }
+    }
+}
+function Assert-WebBuildDependencies([string]$Web) {
+    $db = Join-Path $Repo '代码/项目依赖/JobsMobileDB/代码/项目代码/Packages/Web'
+    $link = Join-Path $Web 'node_modules/@jobs/mobile-db'
+    Assert-PlainPath $db
+    # npm 的目录联接和符号链接都合法，但最终目标必须是本期的包。
+    $samePackage = $false
+    if ([IO.Directory]::Exists($db) -and [IO.Directory]::Exists($link)) {
+        $target = [IO.Directory]::ResolveLinkTarget($link, $true)
+        if ($target -and $target.Exists) {
+            $samePackage = if ($IsWindows) {
+                (Get-ResourceIdentity $target.FullName).objectId -ceq (Get-ResourceIdentity $db).objectId
+            } else {
+                [IO.Path]::TrimEndingDirectorySeparator($target.FullName) -ceq $db
+            }
+        }
+    }
+    if (!$samePackage) {
+        throw "JobsMobileDB 未指向本工程。请检查 $link 并在 $Web 按 package-lock.json 运行 npm ci。"
+    }
+    $files = @(
+        (Join-Path $Web 'node_modules/typescript/bin/tsc')
+        (Join-Path $Web 'node_modules/vite/bin/vite.js')
+        foreach ($name in @('package.json','index.mjs','index.d.ts','vite.cjs','vite.d.ts')) { Join-Path $db $name }
+    )
+    foreach ($file in $files) {
+        if (!(Test-DeploymentSourceFile $file)) { throw "部署所需 Web 依赖缺失、不可读或为空：$file" }
+    }
+}
 # 核对源码后才允许进入数据库归零或服务生命周期。
 function Assert-DeploymentSources {
     $web = Resolve-WebSource
@@ -1894,20 +1937,20 @@ function Assert-DeploymentSources {
     )
     foreach ($source in $sources) {
         Assert-PlainPath $source
-        if (!(Test-Path -LiteralPath $source -PathType Leaf) -or (Get-Item -LiteralPath $source).Length -eq 0) {
-            throw "部署源码预检失败，文件缺失或为空：$source"
+        if (!(Test-DeploymentSourceFile $source)) {
+            throw "部署源码预检失败，文件缺失、不可读或为空：$source"
         }
     }
     $mermaid = Join-Path $web 'node_modules/mermaid/dist/mermaid.min.js'
-    if (!(Test-Path -LiteralPath $mermaid -PathType Leaf) -or (Get-Item -LiteralPath $mermaid).Length -eq 0) {
+    if (!(Test-DeploymentSourceFile $mermaid)) {
         throw "缺少可用的 Web Mermaid 依赖。请在 $web 按 package-lock.json 运行 npm ci，再重新部署。"
     }
     # 允许复用数据库官网缓存，精确版本由 Vite 按 Web 清单核对。
     foreach ($base in @($web,(Join-Path $Repo '代码/项目依赖/JobsMobileDB/官网'))) {
         $manifest=Join-Path $base 'node_modules/three/package.json'
         $license=Join-Path $base 'node_modules/three/LICENSE'
-        if ((Test-Path -LiteralPath $manifest -PathType Leaf) -and (Get-Item -LiteralPath $manifest).Length -gt 0 -and
-            (Test-Path -LiteralPath $license -PathType Leaf) -and (Get-Item -LiteralPath $license).Length -gt 0) {
+        if ((Test-DeploymentSourceFile $manifest) -and (Test-DeploymentSourceFile $license)) {
+            Assert-WebBuildDependencies $web
             Write-DeploymentUrls '部署源码预检通过。' -Style '32'
             return
         }
@@ -3653,6 +3696,9 @@ function Main {
     Show-Introduction
     if($Check){$script:Action='check'};if($Plan){$script:Action='plan'}
     if($Check -and $Plan){throw '-Check/-Plan不可同时使用。'}
+    if ($Mode -and $Action -notin @('check','plan')) {
+        throw '-Mode 仅用于 check 或 plan。部署时请用菜单选择模式，查询或维护已有实例请用 -State 指定实例目录。'
+    }
     $hostChat = $Action -eq 'host-run'
     if ($hostChat -and (!$Yes -or !$HostChatPathSupplied -or
         [IO.Path]::TrimEndingDirectorySeparator($State) -ieq $DefaultLocalState -or $Mode)) {
@@ -3669,6 +3715,7 @@ function Main {
     if(!$IsWindows){throw '真实部署/反部署只支持Windows；当前宿主仅解析/隔离检查。'}
     Confirm-Action
     if($Action -in @('run','host-run')){
+        Assert-DeploymentSources
         Initialize-OwnedConsole
         if ($hostChat) {
             if ([JobsIMOwnedConsole]::GetConsoleCP() -eq 0) { throw '宿主调试需与启动方共享 Windows 控制台。' }
@@ -3683,7 +3730,6 @@ function Main {
             Initialize-HostChatState
         }
         Assert-StatePath;Assert-Owner
-        Assert-DeploymentSources
         $pendingReset = Join-Path $State 'Application/database-reset.pending'
         Assert-PlainPath $pendingReset
         if (Test-Path -LiteralPath $pendingReset) { throw '数据库归零尚未全部完成，请重新运行「数据库数据归零」。' }

@@ -164,7 +164,7 @@ def main():
         command([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-keyout", str(tls / "ca.key"), "-out", str(tls / "ca.crt"), "-subj", "/CN=JobsIM Synthetic Paired Test CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-addext", "subjectKeyIdentifier=hash"])
         command([openssl, "req", "-new", "-newkey", "rsa:2048", "-nodes", "-keyout", str(tls / "server.key"), "-out", str(tls / "server.csr"), "-subj", "/CN=localhost"])
         (tls / "server.ext").write_text(f"subjectAltName=DNS:localhost,DNS:{formal_host},IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n")
-        command([openssl, "x509", "-req", "-in", str(tls / "server.csr"), "-CA", str(tls / "ca.crt"), "-CAkey", str(tls / "ca.key"), "-CAcreateserial", "-days", "2", "-out", str(tls / "server.crt"), "-extfile", str(tls / "server.ext")])
+        command([openssl, "x509", "-req", "-in", str(tls / "server.csr"), "-CA", str(tls / "ca.crt"), "-CAkey", str(tls / "ca.key"), "-set_serial", "0x" + uuid.uuid4().hex, "-days", "2", "-out", str(tls / "server.crt"), "-extfile", str(tls / "server.ext")])
     ports = [free_port() for _ in range(4)]
     role_base = 49101
     while True:
@@ -214,10 +214,14 @@ def main():
             receipt = state / "frontend-build.json"
             if not receipt.is_file() or web_runtime() is None or (state / "Lock").exists():
                 return False
-            console = (report / "部署PTY.log").read_bytes()
-            if not all(label.encode() in console for label in ("前端 Web：", "后端管理：", "项目官网：")):
+            console = (report / "部署PTY.log").read_text(errors="replace")
+            lines = [line.strip() for line in re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", console).splitlines() if line.strip()]
+            public = json.loads(receipt.read_text())["url"].rstrip("/")
+            entries = (("项目官网", "/website/"), ("后端管理", "/admin/"), ("用户端", "/"))
+            pairs = set(zip(lines, lines[1:]))
+            if not all((label, public + route) in pairs for label, route in entries):
                 return False
-            origin = json.loads(receipt.read_text())["url"] if args.local_only else f"https://localhost:{ports[2]}"
+            origin = public if args.local_only else f"https://localhost:{ports[2]}"
             return subprocess.run(["/usr/bin/curl", "--noproxy", "*", "--fail", "--silent", "--cacert", str(state / "TLS/ca.crt"), "--max-time", "1", f"{origin}/api/health"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
         responders = [("部署模式 >", b"\r"), ("本地调试访问方式 >", b"\r")] if args.local_only else [("部署模式 >", b"\x1b[B\r")]
         responders.append(("部署前是否归零", b"\r"))
@@ -225,7 +229,7 @@ def main():
         responders.append(("按回车打开项目官网和后端管理，再进入运行菜单", b"\r"))
         summary["deployment"] = wait_pty(controller, master, report / "部署PTY.log", responders, healthy)
         if not summary["deployment"].get("running"):
-            raise RuntimeError("正式部署未启动；查看PTY原件")
+            raise RuntimeError("部署未就绪，请检查 PTY 日志和本轮入口地址")
         descriptor = json.loads((state / "connection.json").read_text())
         build_receipt = json.loads((state / "frontend-build.json").read_text())
         expected_mode = "debug" if args.local_only else "online"

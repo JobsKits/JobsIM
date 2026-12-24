@@ -25,7 +25,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：102（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：105（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## 一、<span id="entries">成对入口与操作</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -44,7 +44,7 @@ Wi-Fi 地址、证书交付、临时公网确认和部署前归零可按提示�
 
 **请先退出本实例的 CLI**，归零会一并删除当前用户默认目录中本实例所有账号的 CLI [**SQLite**](https://sqlite.org/) 数据（含未发送消息）。业务库备份不含这些数据，选择保留或取消归零时不会删除。
 
-从本目录运行，参数与退出码由快捷入口透传；不依赖调用工作目录：
+三个快捷入口依次在 `%ProgramW6432%\PowerShell\7`、`%ProgramFiles%\PowerShell\7` 和 `PATH` 中查找 `pwsh.exe`，透传参数和退出码。无参双击失败时暂停，带参数调用失败时直接返回。也可从本目录运行以下命令。
 
 ```powershell
 & './【Windows】部署.ps1/【Windows】部署.ps1' -Check
@@ -53,11 +53,15 @@ Wi-Fi 地址、证书交付、临时公网确认和部署前归零可按提示�
 & './【Windows】反部署.ps1/【Windows】反部署.ps1'
 ```
 
-`check / plan / status / help` 为只读结构与计划检查，不联网、不启动工具、不写缓存／密钥／锁。真实动作只在 Windows 执行；`-Mode` 只用于计划，不能绕过正常运行的模式菜单。`-State` 指定明确的外置实例，默认在当前用户 LocalApplicationData 的 `JobsIM/Instances/<项目路径摘要>/local` 或 `server`。两模式默认独立目录；同时运行须另配不冲突端口。
+`check / plan / status / help` 只读，不联网、不启动工具、不写缓存、密钥或锁。真实动作只在 Windows 执行。`-Mode local` 和 `-Mode server` 只能与 `check` 或 `plan` 配合。部署时从菜单选模式。查询状态、停止、备份、归零和反部署遇到 `-Mode` 都会提前退出。
+
+**先核对实例目录。** 默认目录为当前用户 LocalApplicationData 下的 `JobsIM/Instances/<项目路径摘要>/local` 或 `server`。两模式并行时还须分配不同端口。运维默认指向本地调试目录，除非用 `-State` 或 `JOBS_IM_DEPLOY_STATE` 指定外置实例。维护正式实例前，用 `-Plan -Mode server` 核对输出的 `state`，再把实际目录作为 `-State` 参数传入。
+
+**移动工程后**，仓库根路径变化会改变默认实例目录。基础版与标准版也各有自己的默认目录。脚本保留旧实例，拒绝接管收据中项目路径或用户身份不匹配的目录。需要原数据时请先从原工作区备份，勿改写收据或把两期指向同一目录。
 
 ### 1.1、<span id="host-chat-debug-deployment">学术服务平台的独立 Debug 接入</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-学术联合调试只需选择 JobsIMKits 目录，学术部署会自动调用本入口并验证本轮回执。需要独立启动宿主调试服务时，可在 Windows 控制台使用下列命令，随后将 `ACADEMIC_JOBSIM_READY_FILE` 指向该实例根目录中的 `host-chat-ready.json`。使用已有原生 Go、Node、NATS、OpenSSL、系统 curl／tar、工程前端依赖与原生 [**PostgreSQL**](https://www.postgresql.org/) 19.x 工具。Go、Node 和 NATS 可复用已核对的本项目工具缓存。请为调试实例提供独立的绝对目录。脚本生成并记住一组未占用的回环端口，从本实例自己的业务 [**PostgreSQL**](https://www.postgresql.org/)、独立 journal、NATS 和 CA 启动，合成账号只存在于该实例。 [学术服务平台部署说明](../../../学术服务平台/部署/Windows/README.md#jobsim-deployment-modes)
+学术联合调试只需选择 JobsIMKits 目录，学术部署会自动调用本入口并验证本轮回执。需要独立启动宿主调试服务时，可在 Windows 控制台使用下列命令，随后将 `ACADEMIC_JOBSIM_READY_FILE` 指向该实例根目录中的 `host-chat-ready.json`。使用已有原生 Go、Node、NATS、OpenSSL、系统 curl／tar、工程前端依赖与原生 [**PostgreSQL**](https://www.postgresql.org/) 19.x 工具。Go、Node 和 NATS 可复用已核对的本项目工具缓存。请为调试实例提供独立的绝对目录。脚本生成并记住一组未占用的回环端口，从本实例自己的业务 [**PostgreSQL**](https://www.postgresql.org/)、独立 journal、NATS 和 CA 启动，合成账号只存在于该实例。 [学术服务平台部署说明](../../../../学术服务平台/部署/Windows/README.md#jobsim-deployment-modes)
 
 ```powershell
 $jobsIm = Resolve-Path '.\【Windows】部署.ps1\【Windows】部署.ps1'
@@ -67,9 +71,11 @@ $debugState = Join-Path $env:LOCALAPPDATA 'JobsIM\AcademicDebug\local'
 & $jobsIm stop -State $debugState -Yes -NoBackup
 ```
 
-严格 HTTPS 健康通过且网关提供的聊天组件与当前源码一致后，脚本在实例根发布私有 `host-chat-ready.json`，提供 `url`、`caFile`、`bearer`、`deploymentId`。宿主须核对 `host-process.json` 归属、本轮启动身份及严格 HTTPS，才使用收据。收据与密钥由本用户的文件 ACL 保护。宿主关闭时只回收本轮受管进程，正常停止撤回本轮就绪文件并保留调试数据与 CA。强制退出后重新接入时必须重新核验进程及健康。 [学术服务平台需求](../../../学术服务平台/需求/项目需求与开发评审/项目需求与开发评审.md#jobsim-business-bridge)
+严格 HTTPS 健康通过且网关提供的聊天组件与当前源码一致后，脚本在实例根发布私有 `host-chat-ready.json`，提供 `url`、`caFile`、`bearer`、`deploymentId`。宿主须核对 `host-process.json` 归属、本轮启动身份及严格 HTTPS，才使用收据。收据与密钥由本用户的文件 ACL 保护。宿主关闭时只回收本轮受管进程，正常停止撤回本轮就绪文件并保留调试数据与 CA。强制退出后重新接入时必须重新核验进程及健康。 [学术服务平台需求](../../../../学术服务平台/需求/项目需求与开发评审/项目需求与开发评审.md#jobsim-business-bridge)
 
 入口使用同一个 Web 源码目录读取 Node 版本要求、构建页面及核验网关组件。[Web 源码路径](../README.md#web-entries)
+
+进入部署菜单和可选归零前，脚本读取 TypeScript、Vite 和 JobsMobileDB 包的必要文件。`node_modules/@jobs/mobile-db` 可以是目录联接或符号链接，最终目标必须是[本期 JobsMobileDB 的 Web 包](../../代码/项目依赖/JobsMobileDB/代码/项目代码/Packages/Web/)。搬迁后若仍指向旧路径或另一期，在[本期 Web 目录](../../代码/项目代码/项目代码/Web/)按锁文件运行 `npm ci`，重新核对链接后再部署。
 
 磁盘门禁使用 GB，工具版本和采用路径使用紧凑的蓝色边框表格。已有本机受管调试实例可用回车保留数据，从归零方式菜单选「返回」或按 ← 可重新选择。[终端预检](../README.md#terminal-preflight) · [数据库归零](../README.md#database-reset)
 

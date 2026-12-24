@@ -17,13 +17,17 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：13（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：15（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-[测试源码](./生命周期.ps1)验证Windows自包含部署内核的host隔离行为，不执行真实Main。参数、夹具、工具和原生未验范围见[测试说明](../README.md)。
+[测试源码](./生命周期.ps1)验证 Windows 自包含部署内核的宿主隔离行为。参数、夹具、工具和原生未验范围见[测试说明](../README.md)。
 
-静态核对三个快捷入口使用的动作标记。部署和数据库归零通过 `deployment.entry` 定位部署脚本，反部署通过 `undeployment.entry` 定位反部署脚本。每个入口只能匹配一个同名脚本包。
+静态核对三个快捷入口查找 PowerShell 的位置、动作标记、参数传递和失败暂停条件。部署和数据库归零通过 `deployment.entry` 定位部署脚本，反部署通过 `undeployment.entry` 定位反部署脚本。每个入口只能匹配一个同名脚本包。
+
+在隔离实例中切换项目根路径和用户 SID，验证 `owner.json`、`origin.json` 的归属校验与原件保留。检查运维命令误用 `-Mode` 时在读取实例前退出。长路径下用 OpenSSL 首次签发本地证书并校验局域网证书，确认首签无需创建 `ca.srl`。
+
+源码预检覆盖缺少 TypeScript、Vite、JobsMobileDB 包文件和空文件。使用临时符号链接验证本期包可用，拒绝另一目录里的同内容包，并确认预检失败时不会进入部署前的数据归零菜单。Windows 原生目录联接与文件对象身份另须目标机核对。
 
 [组件官网](../../../../部署/Windows/README.md#component-sites)用例模拟双站源码缺失、Web 或数据库官网缓存提供依赖、构建产物为空、入口 404 和脚本收到 HTML。构建及归档工具使用替身，核对无效产物不会发布。检查九个 HTTPS 路径的顺序、两个直达链接、原三个二维码与浏览器打开顺序。
 

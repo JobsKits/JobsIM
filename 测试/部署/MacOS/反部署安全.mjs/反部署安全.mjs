@@ -693,6 +693,18 @@ const cases = [
     ! grep -Fq $'\033' "$LOG_FILE"
     release_lock
   `],
+  ['只读正式计划与正式部署定位一致，显式目录优先', String.raw`
+    DEFAULT_INSTANCE_STATE="$STATE"; PUBLIC_HOST=127.0.0.1; SERVICES=(gateway)
+    JOBS_IM_BACKUP_DIR="$2/备份"; JOBS_IM_RECOVERY_DIR="$2/恢复"
+    parse_arguments plan --mode server
+    [[ "$STATE" == "$DEFAULT_INSTANCE_STATE-server" && ! -e "$STATE" && "$NATS_STORE" == "$STATE/Application/JetStream" ]]
+    parse_arguments status --mode server --state "$2/指定"
+    [[ "$STATE" == "$2/指定" && ! -e "$STATE" ]]
+    if parse_arguments plan --mode invalid 2>"$2/invalid"; then exit 63; else [[ "$?" == 2 ]]; fi
+    grep -Fxq -- '--mode 须为 local 或 server。' "$2/invalid"
+    if parse_arguments stop --mode server 2>"$2/unsupported"; then exit 64; else [[ "$?" == 2 ]]; fi
+    grep -Fq -- '--mode仅供只读计划' "$2/unsupported"
+  `],
   ['正式上线从独立实例重新计算 broker 和备份路径', String.raw`
     MAIN_PORT=16543; JOURNAL_PORT=16544; HTTPS_PORT=9443; ROLE_PORT=18101; NATS_PORT=4222
     NATS_MAX_FILE=536870912; NATS_MAX_MEMORY=33554432; SERVICES=(gateway)
@@ -1689,6 +1701,18 @@ FZF
     mkdir -p "$REPO/代码/项目依赖/JobsMobileDB/官网/node_modules/three"
     for file in package.json LICENSE; do
         print 'isolated dependency' > "$REPO/代码/项目依赖/JobsMobileDB/官网/node_modules/three/$file"
+    done
+    db="$REPO/代码/项目依赖/JobsMobileDB/代码/项目代码/Packages/Web"
+    mkdir -p "$db" "$2/另一工作树" "$2/依赖缓存"/{@jobs,typescript/bin,vite/bin}
+    ln -s "$2/另一工作树" "$2/依赖缓存/@jobs/mobile-db"
+    if require_web_source 2>"$2/跨期误用"; then exit 50; fi
+    grep -Fq 'JobsMobileDB 未指向本工程' "$2/跨期误用"
+    unlink "$2/依赖缓存/@jobs/mobile-db"
+    ln -s "$db" "$2/依赖缓存/@jobs/mobile-db"
+    for file in "$2/依赖缓存"/{typescript/bin/tsc,vite/bin/vite.js} "$db"/{package.json,index.mjs,index.d.ts,vite.cjs,vite.d.ts}; do
+        if require_web_source 2>"$2/缺少本地依赖"; then exit 51; fi
+        grep -Fq "$file:t" "$2/缺少本地依赖"
+        print 'isolated package' > "$file"
     done
     require_web_source
     mv "$REPO/代码/项目依赖/JobsMobileDB/官网/node_modules/three" "$2/依赖缓存/three"

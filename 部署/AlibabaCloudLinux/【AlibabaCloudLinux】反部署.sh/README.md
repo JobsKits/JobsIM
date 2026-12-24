@@ -20,7 +20,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：42（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：43（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 [实施脚本](./【AlibabaCloudLinux】反部署.sh) · [平台说明](../README.md)
 
@@ -70,6 +70,8 @@ flowchart TD
 先选择仅停止保留或进入反部署清理。确认范围后可按回车进入[共用归零流程](../../README.md#database-reset)，输入任意字符后回车跳过。路径、工具与参数见[本平台说明](../README.md)。
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">二、安全与记录 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+
+先按[分期部署](../../README.md#edition-state)核对本期代码、发行版、模式和实例目录。旧工作树变为分组时只允许登记的基础版接续。指定 `--state` 不修改默认引用。
 
 生命周期、资源原点、UID／设备／inode与进程身份直接内嵌；程序、双PG、NATS、TLS和媒体只限本实例。受保护journal／秘密／实例身份文件、共享工具、已有外置归档与恢复钥保留；未知／并发变化不删，部分完成不说全量恢复。执行前阅读[验证与恢复边界](../README.md#前言)。
 

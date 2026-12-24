@@ -199,6 +199,10 @@ jobsim_reset_print_confirmation() {
 
 jobsim_reset_validate_instance() {
     assert_owner || return $?
+    if [[ "${RELOCATE_OWNER:-0}" == 1 ]]; then
+        printf '%s\n' '工作树已移动，请先保留数据完成部署，再按新调试收据归零。' >&2
+        return 2
+    fi
     [[ -f "$STATE/owner" && ! -L "$STATE/owner" && -O "$STATE/owner" &&
        -d "$STATE/Application" && ! -L "$STATE/Application" &&
        -f "$STATE/Application/instance.json" && ! -L "$STATE/Application/instance.json" &&

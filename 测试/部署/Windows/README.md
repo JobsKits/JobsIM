@@ -21,7 +21,7 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、执行与边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-[唯一测试源码](./生命周期.ps1/生命周期.ps1)从真实部署脚本AST导入函数，不执行Main。SID／ACL和服务存活探针使用明确host夹具；原点、快照、逐对象清理、锁、中断恢复及备份判断使用生产函数。OpenSSL加密解密／服务器证书SAN与匹配钥执行真实工具，PG大小元数据／dump／list在相应用例为明确注入，不使用真实数据库。
+[测试源码](./生命周期.ps1/生命周期.ps1)从真实部署脚本的 AST 导入函数。入口参数和取消流程只在隔离环境调用 `Main`，用替身阻断真实部署。SID、ACL 和服务存活探针使用宿主夹具。原点、快照、逐对象清理、锁、中断恢复及备份判断使用生产函数。OpenSSL 加解密、证书 SAN 与匹配钥校验使用真实工具，PG 大小元数据、dump 和 list 使用模拟结果，不接触真实数据库。
 
 ```powershell
 pwsh -NoLogo -NoProfile -File ./生命周期.ps1/生命周期.ps1 -ReportDirectory <外置结果目录>
@@ -33,7 +33,7 @@ pwsh -NoLogo -NoProfile -File ./生命周期.ps1/生命周期.ps1 -ReportDirecto
 
 [归零测试](./生命周期.ps1/README.md)在隔离的 `APPDATA` 中检查 CLI [**SQLite**](https://sqlite.org/) 目录和离线工具参数，模拟预检、备份、业务库清理及 CLI 清理失败。宿主用例验证失败断点和重试顺序，原生 [**Windows**](https://www.microsoft.com/windows/) 文件锁及数据库删除仍需目标机验证。
 
-Tunnel 夹具用受控网络和子进程结果覆盖两项访问菜单、网络预检失败、穿透启动失败、公网页面未通过时阻止发布连接文件、重试成功与隧道晚退回落。PowerShell 宿主验证局域网文件在公网切换后仍采用实例 CA 与局域网 IP，公网描述采用系统信任和 BFF 的实际公网 origin。MacOS 宿主的 Windows 生命周期隔离套件 56 项通过，包含运行中 ngrok 单独确认和临时资料清理。
+Tunnel 夹具用受控网络和子进程结果覆盖两项访问菜单、网络预检失败、穿透启动失败、公网页面未通过时阻止发布连接文件、重试成功与隧道晚退回落。PowerShell 宿主验证局域网文件在公网切换后仍采用实例 CA 与局域网 IP，公网描述采用系统信任和 BFF 的实际公网 origin。MacOS 宿主的 Windows 生命周期隔离套件 76 项通过，覆盖工作区迁移和跨期归属拒绝、运维模式参数校验、长路径首次签发证书、运行中 ngrok 单独确认和临时资料清理。
 
 Quick Tunnel 夹具验证连接注册、DNS 与边缘网关恢复、证书校验失败及部署身份不匹配，以及完成公网验证前阻止发布的顺序。
 
