@@ -112,7 +112,7 @@ const legal = ["three", "topojson-client", "world-atlas", "lucide"].map(pkg =>
 // 只提取个人中心实际展示的本地化文案，客户端改名或缺文案时让构建及时报错。
 function profileLabels(source) {
   const keys = [
-    "personalTabMe myProfile mySaved settings switchAccount addAccount logout logoutConfirmCurrent cancel back",
+    "parkedChats unparkChat favorite removeFavorite personalTabMe myProfile mySaved settings switchAccount addAccount logout logoutConfirmCurrent cancel back",
     "changeAvatar avatarAlbum avatarCamera avatarHistoryDelete avatarHistoryDeleteConfirm avatarVideoLimit avatarCameraUnavailable",
     "search empty username myProfileNickname myProfileQRCode profileQRUnavailable profileIntroductionSection profileSignaturePlaceholder",
     "profileDetailsSection profileUID profileBirthday profileAddress profileBirthdayNotSet profileContactSection profileEmail profilePhone profileUnbound",

@@ -71,6 +71,28 @@ async function checkGlobe(page) {
   await page.locator('.hero[data-story="0"]').waitFor({ timeout: 11000 });
 }
 
+async function checkDevices(page) {
+  const art = page.locator(".product-devices");
+  await art.scrollIntoViewIfNeeded();
+  await art.hover();
+  await page.locator(".product-devices.animating canvas").waitFor();
+  const image = async () => createHash("sha256").update(await art.screenshot()).digest("hex");
+  await page.waitForTimeout(350);
+  const first = await image();
+  await page.waitForTimeout(420);
+  assert.notEqual(first, await image());
+  assert.ok(await art.locator("canvas").evaluate(canvas => !!canvas.getContext("webgl2")));
+  await page.mouse.move(1,1);
+  await page.locator(".product-devices.animating").waitFor({state:"detached"});
+  await art.focus();
+  await page.locator(".product-devices.animating").waitFor();
+  await page.emulateMedia({ reducedMotion:"reduce" });
+  await page.waitForFunction(() => !document.querySelector(".product-devices.animating"));
+  await art.hover();
+  assert.equal(await page.locator(".product-devices.animating").count(), 0);
+  await page.emulateMedia({ reducedMotion:"no-preference" });
+}
+
 async function checkOrbit() {
   const page = await browser.newPage({ locale: "zh-CN", viewport: { width: 1280, height: 720 }, reducedMotion: "no-preference" });
   try {
@@ -224,6 +246,7 @@ try {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await checkGlobe(page);
+  await checkDevices(page);
   await checkOrbit();
   console.log("通过 · 地球拖动、按键、复位、WebGL 上下文恢复、空格暂停与恢复、悬停单圈归位、重入重播与定时切换");
   await checkHost(page);

@@ -135,6 +135,11 @@ async function checkEditions(page) {
   assert.deepEqual(await columns.evaluateAll(nodes => nodes.map(node => node.dataset.edition)),
     ["basic", "standard", "advanced"]);
   assert.deepEqual(await columns.locator(".edition-badge").allTextContents(), ["HOT", "开发中", "规划中..."]);
+  for (const state of ["developing", "planned"]) {
+    const badge = columns.locator(".edition-badge-" + state);
+    assert.deepEqual(await badge.evaluate(node => [getComputedStyle(node).backgroundColor,
+      getComputedStyle(node, "::after").backgroundColor]), ["rgb(255, 255, 255)", "rgb(255, 255, 255)"]);
+  }
   assert.match(await page.locator('[data-i18n="editionsBody"]').innerText(), /标准版继承基础版，进阶版继承标准版/);
   assert.match(await columns.first().innerText(), /收尾测试/);
   const standard = columns.nth(1).locator("ul");

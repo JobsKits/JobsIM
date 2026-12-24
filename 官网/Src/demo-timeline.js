@@ -36,10 +36,11 @@ export function timeline(root) {
     box.scrollTop = top ?? box.scrollHeight;
     box.nextElementSibling.hidden = box.scrollHeight-box.clientHeight-box.scrollTop < 3;
   }
-  function attach(state) {
+  function attach(room) {
     resize.disconnect();
     for (const box of root.querySelectorAll("[data-timeline]")) {
       const side = box.dataset.timeline;
+      const state = room(side);
       positions.set(box,{state,side});
       const track = () => {
         if (!box.isConnected || !box.clientHeight) return;

@@ -297,7 +297,24 @@ a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visib
   clip-path: path("M0 1C4 0 6 3 9 1C9 4 7 5 7 6C8 7 10 7 11 6C10 10 7 13 0 13Z");
   content: "";
 }
-.edition-badge-developing, .edition-badge-planned { color: var(--accent); }
+.edition-badge-developing, .edition-badge-planned {
+  position: relative;
+  padding: .32em .8em;
+  border-radius: 999px;
+  background: #fff;
+  color: #125ba6;
+  box-shadow: 0 0 0 1px #378dea42, 0 2px 6px #123f7d18;
+}
+:is(.edition-badge-developing, .edition-badge-planned)::after {
+  content: "";
+  position: absolute;
+  inset-block-end: -.32em;
+  inset-inline-start: .55em;
+  width: .85em;
+  height: .6em;
+  background: #fff;
+  clip-path: polygon(22% 0, 100% 0, 0 100%);
+}
 .edition h4 { margin-bottom: 8px; font-size: 1rem; }
 .edition ul + h4 { margin-block-start: 20px; }
 .edition-features { margin: 0; padding-inline-start: 1.25em; color: var(--secondary); line-height: 1.65; }
