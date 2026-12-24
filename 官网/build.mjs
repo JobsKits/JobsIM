@@ -5,6 +5,7 @@ import { componentSites } from "./component-sites.mjs";
 import { dirname, join } from "node:path";
 import { build } from "esbuild";
 import { load } from "cheerio";
+import { demoCopy } from "./Src/demo-copy.js";
 
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -89,9 +90,53 @@ for (const [id, selector] of [["deployment", "#deployment-system"], ["architectu
 
 const legal = ["three", "topojson-client", "world-atlas", "lucide"].map(pkg =>
   pkg + "\n" + read(join(here, "node_modules", pkg, "LICENSE"))).join("\n\n");
+// 只取 Web 客户端界面用词，避免把登录、存储或联网代码带入公开站点。
+function clientLabels() {
+  const source = read(join(web, "Src/i18n.ts"));
+  const keys = /const keys\s*=\s*"([^"]+)"/.exec(source)?.[1].split("|");
+  const block = /const rows:[^=]+=(\s*\{[\s\S]*?\n\});/.exec(source)?.[1];
+  if (!keys || !block) throw new Error("Web i18n changed. Review Three.js demo labels.");
+  const selected = [
+    "messages contacts send placeholder offline online pending back favorites settings search",
+    "signIn register recovery username password recoveryCode newPassword showPassword cancel",
+    "attachment attachmentLimit emoji add close download unread group profile logout noResults info pin unpin reply",
+  ].join(" ").split(" ");
+  const words = {};
+  for (const [, lang, line] of block.matchAll(/"?([a-zA-Z-]+)"?:\s*("(?:[^"\\]|\\.)*")/g)) {
+    const row = JSON.parse(line).split("|");
+    words[lang] = Object.fromEntries(selected.map(key => {
+      const label = row[keys.indexOf(key)];
+      if (!label) throw new Error("Missing client label " + lang + " " + key);
+      return [key, label];
+    }));
+  }
+  if (Object.keys(words).length !== 10) throw new Error("Missing demo languages");
+  for (const lang of $("#language-choice option[lang]").toArray().map(node => node.attribs.value)) {
+    if (!words[lang] || Object.values(demoCopy(lang, words)).some(text => !text)) {
+      throw new Error("Review demo labels: " + lang);
+    }
+  }
+  return words;
+}
+
+// 命令行演示只展示真实客户端仍处理的指令。禁止在官网执行进程或导入会话。
+const cli = read(join(web, "../CLI/cmd/jobsim/main.go"));
+for (const name of ["send", "history", "sync", "conversations", "outbox"]) {
+  if (!cli.split("\n").some(line => line.trim().startsWith("case ") && line.includes(JSON.stringify(name)))) {
+    throw new Error("CLI command changed: " + name);
+  }
+}
+if ($("#demo [data-phase]").length !== 3 || $("#editions [data-try]").length !== 3) {
+  throw new Error("Missing JobsIM edition demo");
+}
 const options = { absWorkingDir: here, target: "es2022", format: "iife", bundle: true, minify: true };
 await build({
-  ...options, entryPoints: ["Src/earth.js"], outfile: pages ? join(dist, "earth.js") : "earth.js",
+  ...options, define: {
+    JOBSIM_DEMO_LABELS: JSON.stringify(clientLabels()),
+    // 移动端随包的 CC0 山湖图使用官网尺寸，内嵌后离线和网关无需新增资源路由。
+    JOBSIM_AUTH_BACKGROUND: JSON.stringify("data:image/jpeg;base64," + readFileSync(join(here,"Src/AuthBackground.jpg")).toString("base64")),
+  },
+  entryPoints: ["Src/earth.js"], outfile: pages ? join(dist, "earth.js") : "earth.js",
   banner: { js: "/*!\n" + legal.replaceAll("*/", "* /") + "\n*/" },
 });
 

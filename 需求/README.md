@@ -37,7 +37,7 @@
 
 **基础版测试收尾，标准版已从基础版分支启动，进阶版暂未启动。243 个主验收项仍全部未验收。** 本目录保留编码前全部需求、配套架构、数据库设计、通信图解和验收台账，只维护一套现行需求。工程与实测证据分别见[代码](../代码/项目代码/README.md)、[测试](../测试/README.md)和[实现进度](../.项目相关报告/实现进度/README.md)；[部署交付](./IM需求明细表.md/IM需求明细表.md#guided-installation)明确以李林哲工程现行六系统目录、双击部署／反部署及完整交互为基准；当前原生路线、模式、原点回退、受保护journal及逐系统证据与[部署架构](./IM后端架构表.md/IM后端架构表.md#guided-deployment)和T-44～46／ARCH-33同源核对。工程交付包含项目根`.codegraph`机器索引、可交互终端可见二维码，以及Xcode与磁盘一致的蓝色同步文件夹和有效真机签名；目录显示、源码索引、编译与设备安装分别验收。以下完整能力仍是实施目标，SDK 留到核心代码稳定后，不以文档检查或编译成功代替业务验收。
 
-- **看产品** · [官网产品线](./IM需求明细表.md/IM需求明细表.md#website-products) · [后台注册明细](./IM需求明细表.md/IM需求明细表.md#admin-registrations) · [当前功能与标段](#product-editions) · [完整需求](./IM需求明细表.md/IM需求明细表.md#前言) · [竞品优势吸收](./IM需求明细表.md/IM需求明细表.md#competitive-requirements)
+- **看产品** · [三期交互体验](./IM需求明细表.md/IM需求明细表.md#website-demo) · [官网产品线](./IM需求明细表.md/IM需求明细表.md#website-products) · [后台注册明细](./IM需求明细表.md/IM需求明细表.md#admin-registrations) · [当前功能与标段](#product-editions) · [完整需求](./IM需求明细表.md/IM需求明细表.md#前言) · [竞品优势吸收](./IM需求明细表.md/IM需求明细表.md#competitive-requirements)
 - **看单机同步和视频通话** · [同步热路径、离线一致性、WSS 与基础版 WebRTC](./IM需求明细表.md/IM需求明细表.md#single-node-sync-webrtc)
 - **看常见问题** · [消息防丢、弱网去重与协议选型](./FAQ.md/FAQ.md)
 - **看设计参考** · [产品背景](../.agents/context/PRODUCT.md) · [界面设计](../.agents/context/DESIGN.md)

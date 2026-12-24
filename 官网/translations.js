@@ -125,6 +125,7 @@ export const serviceCatalog = {
 export const translations = {
   "zh-CN": {
     home: "首页",
+    demo: "互动体验",
     deploy: "部署指南",
     explore: "探索功能",
     nav: "导航菜单",
@@ -321,6 +322,7 @@ export const translations = {
   },
   "zh-TW": {
     home: "首頁",
+    demo: "互動體驗",
     deploy: "部署指南",
     explore: "探索功能",
     nav: "導覽選單",
@@ -517,6 +519,7 @@ export const translations = {
   },
   en: {
     home: "Home",
+    demo: "Try it",
     deploy: "Deployment",
     explore: "Explore features",
     nav: "Menu",
@@ -713,6 +716,7 @@ export const translations = {
   },
   ja: {
     home: "ホーム",
+    demo: "体験する",
     deploy: "導入ガイド",
     explore: "機能を見る",
     nav: "メニュー",
@@ -909,6 +913,7 @@ export const translations = {
   },
   fr: {
     home: "Accueil",
+    demo: "Essayer",
     deploy: "Déploiement",
     explore: "Découvrir",
     nav: "Menu",
@@ -1105,6 +1110,7 @@ export const translations = {
   },
   es: {
     home: "Inicio",
+    demo: "Probar",
     deploy: "Despliegue",
     explore: "Ver funciones",
     nav: "Menú",
@@ -1301,6 +1307,7 @@ export const translations = {
   },
   de: {
     home: "Start",
+    demo: "Ausprobieren",
     deploy: "Einrichtung",
     explore: "Funktionen",
     nav: "Menü",
@@ -1497,6 +1504,7 @@ export const translations = {
   },
   ru: {
     home: "Главная",
+    demo: "Попробовать",
     deploy: "Установка",
     explore: "Возможности",
     nav: "Меню",
@@ -1693,6 +1701,7 @@ export const translations = {
   },
   ko: {
     home: "홈",
+    demo: "체험하기",
     deploy: "배포 가이드",
     explore: "기능 살펴보기",
     nav: "메뉴",
@@ -1889,6 +1898,7 @@ export const translations = {
   },
   bo: {
     home: "གཙོ་ངོས།",
+    demo: "ཚོད་ལྟ།",
     deploy: "བཀོད་སྒྲིག",
     explore: "བྱེད་ནུས་ལ་ལྟ།",
     nav: "འདེམས་ཐོ།",
