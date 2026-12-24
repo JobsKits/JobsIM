@@ -350,7 +350,9 @@ fun GroupDialog(model: ChatModel, onDismiss: () -> Unit) {
     var announcement by remember(conversation.id) { mutableStateOf(false) }
     var governance by remember(conversation.id) { mutableStateOf(false) }
     if (governance) GroupScreen(model, conversation.id) { governance = false }
-    LaunchedEffect(conversation.id) { model.loadMembers() }
+    LaunchedEffect(conversation.id, governance) {
+        if (!governance) model.loadMembers(refreshRoles = true)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(conversation.title) },
@@ -402,13 +404,11 @@ fun GroupDialog(model: ChatModel, onDismiss: () -> Unit) {
                     Column {
                         ListItem(
                             headlineContent = { Text(person.name) },
-                            supportingContent = {
-                                Text(
-                                    if (person.id == conversation.ownerId) t("owner")
-                                    else person.username
-                                )
+                            supportingContent = { Text(person.username) },
+                            leadingContent = {
+                                if (conversation.kind == "group") GroupMemberAvatar(model, person, conversation.ownerId)
+                                else ProfileAvatar(person, model)
                             },
-                            leadingContent = { ProfileAvatar(person, model) },
                         )
                         if (
                             conversation.kind == "group" &&

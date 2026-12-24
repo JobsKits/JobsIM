@@ -274,6 +274,7 @@
 "dissolveGroup" = "ཚོགས་པ་གྲོལ།";
 "groupDissolveHelp" = "འཛུལ་བ་དང་སྐུར་བ། སྤྲིན་གྱི་ལོ་རྒྱུས་ལྟ་བ་བཀག ཁྲིམས་མཐུན་རང་གནས་ལོ་རྒྱུས་ཉར། སྤྱིའི་ཕྱིར་འཐེན་མི་བྱེད།";
 "groupAdmin" = "ཚོགས་པའི་དོ་དམ་པ།";
+"groupAdminBadge" = "དོ་དམ་པ།";
 "groupPermissionSettings" = "དབང་ཆའི་སྒྲིག་བཀོད།";
 "groupRenamePermission" = "སུས་ཚོགས་པའི་མིང་བསྒྱུར་ཐུབ།";
 "groupInvitePermission" = "སུས་ཚོགས་མི་གདན་འདྲེན་ཐུབ།";

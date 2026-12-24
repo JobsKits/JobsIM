@@ -275,7 +275,7 @@ class IMListVC: IMBaseVC,
         _ motion: UIEvent.EventSubtype,
         with event: UIEvent?
     ) {
-        if motion == .motionShake, (tabBarController as? IMRootVC)?.parkedChats.clear() == true {
+        if motion == .motionShake, (tabBarController as? IMRootVC)?.parkedChats.clearOnShake() == true {
             return
         }
         if motion == .motionShake, isBatchEditing {
@@ -527,7 +527,19 @@ class IMListVC: IMBaseVC,
         return (rightToLeft ? horizontal > 0 : horizontal < 0) ? 1 : -1
     }
 
-    private func applyFilter() {
+    func refreshDismissedUnread() {
+        guard isViewLoaded, isMessagesTab, !showingMessageResults else {
+            return
+        }
+        applyFilter(notifyTab: false)
+    }
+
+    private func applyFilter(notifyTab: Bool = true) {
+        defer {
+            if inbox, notifyTab {
+                conversationActivityChanged?()
+            }
+        }
         var filtered = allItems
         let namespace = session.namespace
         if isBatchEditing, batchNamespace != namespace {
@@ -562,6 +574,7 @@ class IMListVC: IMBaseVC,
             },
                                        uniquingKeysWith: { first, _ in first })
             let localStates = IMConversationListState.states(in: namespace)
+            let dismissal = (tabBarController as? IMRootVC)?.listDismissal ?? IMConversationListState.ListDismissal()
             let conversations = allItems.compactMap { value -> IMJSON? in
                 let id = value["id"].text
                 let state = localStates[id] ?? .null
@@ -569,9 +582,9 @@ class IMListVC: IMBaseVC,
                 let unread = IMConversationListState.countAfterExplicitRead(value,
                                                                             state: state,
                                                                             in: namespace)
-                var projected = value.setting("personalView",
-                                              personal).setting("unreadCount",
-                                                                unread)
+                var projected = dismissal.applying(to: value,
+                                                   view: personal,
+                                                   unread: unread)
                 if value["kind"].text == "group", IMConversationCell.unreadCount(projected) > 0 {
                     let unreadRows = (try? session.store.list("unread:" + id,
                                                               namespace: namespace)) ?? []
@@ -583,6 +596,7 @@ class IMListVC: IMBaseVC,
                             message["mentionedMe"] == .bool(true)
                                 && message["senderId"].text != namespace.account
                                 && unreadIDs.contains(message["id"].text)
+                                && !dismissal.messages.contains(message["id"].text)
                                 && (marker == .null || IMChatHistoryCutoff.includes(message,
                                                                                     after: marker))
                         }
@@ -592,10 +606,8 @@ class IMListVC: IMBaseVC,
                 guard let cutoff = cutoffs[id] else {
                     return projected
                 }
-                let last = session.cachedMessages(id).last {
-                    IMChatHistoryCutoff.includes($0,
-                                                 after: cutoff) && $0["deleted"] != .bool(true)
-                }
+                let last = IMChatHistoryCutoff.latestAfterDeletion(id,
+                                                                    cutoff: cutoff)
                 if state["deletedFromList"] == .bool(true), last == nil {
                     return nil
                 }
@@ -643,9 +655,6 @@ class IMListVC: IMBaseVC,
                 }
                 filtered.insert(contentsOf: folders,
                                 at: 0)
-            }
-            if conversationScope == .inbox {
-                conversationActivityChanged?()
             }
         }
         if isMessageSearch {
@@ -1390,6 +1399,7 @@ class IMListVC: IMBaseVC,
                 try IMConversationListState.save(["deletedFromList": .bool(true)],
                                                  conversation: id,
                                                  in: namespace)
+                (tabBarController as? IMRootVC)?.parkedChats.remove(id)
                 try session.store.remove(id,
                                          collection: "drafts",
                                          namespace: namespace)
@@ -1470,6 +1480,9 @@ class IMListVC: IMBaseVC,
         } else {
             var fallback = IMConversationListState.states(in: namespace)[conversation]?["fallbackView"].fields ?? [:]
             fallback.merge(changes) { _, latest in latest }
+            if changes["manualUnread"] != nil {
+                fallback["manualUnreadGeneration"] = .string(UUID().uuidString)
+            }
             try IMConversationListState.save(["fallbackView": .object(fallback)],
                                              conversation: conversation,
                                              in: namespace)

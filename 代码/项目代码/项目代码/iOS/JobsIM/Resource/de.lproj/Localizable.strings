@@ -274,6 +274,7 @@
 "dissolveGroup" = "Gruppe auflösen";
 "groupDissolveHelp" = "Beitritt, Versand und Cloud-Verlauf werden gesperrt. Rechtmäßiger lokaler Verlauf bleibt ohne globalen Widerruf erhalten.";
 "groupAdmin" = "Gruppenadministrator";
+"groupAdminBadge" = "Admin";
 "groupPermissionSettings" = "Berechtigungen";
 "groupRenamePermission" = "Wer die Gruppe umbenennen darf";
 "groupInvitePermission" = "Wer Mitglieder einladen darf";

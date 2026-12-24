@@ -31,6 +31,12 @@ final class IMContactsVC: IMBaseVC,
         let chevron: UIImageView?
     }
     private let mode: Mode
+    private let indexWidth: CGFloat = 26
+
+    var floatingButtonInset: CGFloat {
+        return mode == .contacts ? indexWidth : 0
+    }
+
     private let boundNamespace = IMSession.shared.namespace
     private let boundFamily = IMSession.shared.currentCredentialPair?.familyID
     private var people: [IMJSON] = []
@@ -217,7 +223,7 @@ final class IMContactsVC: IMBaseVC,
             make.top.greaterThanOrEqualTo(self.table).offset(3)
             make.bottom.lessThanOrEqualTo(self.table).inset(3)
             make.height.equalTo(self.sectionIndex.preferredHeight).priority(999)
-            make.width.equalTo(26)
+            make.width.equalTo(self.indexWidth)
         }
         if mode == .contacts {
             searchEntry.byAddTo(header) { make in
@@ -351,6 +357,7 @@ final class IMContactsVC: IMBaseVC,
             installCenteredNavigationTitle()
         }
         applyFilter()
+        (tabBarController as? IMRootVC)?.parkedChats.layout()
         startPresencePolling()
     }
     override func viewWillAppear(_ animated: Bool) {
@@ -371,7 +378,7 @@ final class IMContactsVC: IMBaseVC,
     }
     override func syncProjectionChanged() {
         if mode == .groups, ownsContacts, isViewLoaded {
-            table.reloadData()
+            applyFilter()
         }
         refresh.projectionChanged()
         if mode == .contacts { inboxRefresh.projectionChanged() }
@@ -452,7 +459,8 @@ final class IMContactsVC: IMBaseVC,
     private func applyFilter() {
         let stars = IMContactLocalStars.ids(session: session)
         let query = mode == .contacts ? "" : IMUI.searchQuery(search.text)
-        let visible = people.filter {
+        let candidates = mode == .groups ? IMChatHistoryCutoff.listedGroups(people) : people
+        let visible = candidates.filter {
             item in
             (mode == .groups || item["id"] != session.user["id"])
                 && (query.isEmpty
@@ -502,7 +510,7 @@ final class IMContactsVC: IMBaseVC,
             IMContactRequestsVC.pendingRequesterCount(requests,
                                                       user: session.user,
                                                       namespace: boundNamespace),
-            conversations.filter(Self.isActiveGroup).count,
+            IMChatHistoryCutoff.listedGroups(conversations).count,
             people.filter { $0["id"] != session.user["id"] && stars.contains($0["id"].text) }.count,
         ]
         let language = IMStrings.effectiveLanguage
@@ -537,9 +545,6 @@ final class IMContactsVC: IMBaseVC,
         return destinationCounts[index] > 0 || index == 0 && hasRecentlyAddedRequests
     }
 
-    private nonisolated static func isActiveGroup(_ conversation: IMJSON) -> Bool {
-        return conversation["kind"].text == "group" && conversation["state"].text != "dissolved"
-    }
 
     static func sectionKey(_ name: String) -> String {
         guard let first = name.unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(first),

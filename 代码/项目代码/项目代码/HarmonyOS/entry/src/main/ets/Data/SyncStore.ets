@@ -8,6 +8,11 @@ import { SelfRules } from './SelfProtocol';
 import { Message, Rules } from './Models';
 import { SyncCodec, SyncIdentity, SyncControl, SyncPage, SyncProjection, SyncOriginal, SyncProof, SyncCommit, SyncCleanup, SyncJSON, SyncRules } from './SyncProtocol';
 
+export interface MessageBadges {
+  counts: Record<string, number>;
+  manual: Record<string, string>;
+}
+
 export class SyncStore implements SyncStorePort {
   private store: LocalStore;
   private codec: SyncCodec;
@@ -321,10 +326,24 @@ export class SyncStore implements SyncStorePort {
       return Number(rows[0]);
     });
   }
-  async acknowledgeMessageBadge(identity: SyncIdentity): Promise<void> {
+  async messageBadges(identity: SyncIdentity): Promise<MessageBadges> {
+    return this.store.syncAccess(async (db: relationalStore.RdbStore) => {
+      await this.matched(db, identity);
+      const counts: Record<string, number> = {};
+      const rows = await db.querySql('SELECT conversation,count(*) FROM sync_unread WHERE namespace=? AND badgeAcknowledged=0 GROUP BY conversation', [identity.namespace]);
+      try {
+        while (rows.goToNextRow()) { counts[rows.getString(0)] = Number(rows.getString(1)); }
+      } finally { rows.close(); }
+      const raw = await this.value(db, identity.namespace, 'badge-manual-generations');
+      const result: MessageBadges = { counts: counts, manual: JSON.parse(raw || '{}') as Record<string, string> };
+      return result;
+    });
+  }
+  async acknowledgeMessageBadge(identity: SyncIdentity, manual: Record<string, string> = {}): Promise<void> {
     await this.transaction(async (db: relationalStore.RdbStore) => {
       await this.matched(db, identity);
       await db.executeSql('UPDATE sync_unread SET badgeAcknowledged=1 WHERE namespace=? AND badgeAcknowledged=0', [identity.namespace]);
+      await this.set(db, identity.namespace, 'badge-manual-generations', JSON.stringify(manual));
     });
   }
   async readLocal(identity: SyncIdentity, conversation: string): Promise<void> { await this.transaction(async (db: relationalStore.RdbStore) => { await this.matched(db, identity); await db.executeSql('DELETE FROM sync_unread WHERE namespace=? AND conversation=?', [identity.namespace, conversation]); await db.executeSql('UPDATE mention_receipts SET unread=0 WHERE namespace=? AND conversation=?', [identity.namespace, conversation]); }); }

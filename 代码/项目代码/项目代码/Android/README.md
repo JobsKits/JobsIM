@@ -27,15 +27,17 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：78（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：79（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 本页记录 JobsIM 安卓客户端的功能接入和验证范围。
 
 [登录和注册的纸飞机标志](./app/src/main/java/com/jobs/im/MainActivity.kt)在进入或切换到这两个页面时向右上方飞起，0.85 秒内归位。输入文字不会重播，找回密码和关闭系统动画时显示静态标志。
 
-从中间的「消息」进入聊天，手指从左缘向右拖至屏宽的 80%，页面收缩为右侧[悬浮按钮](./app/src/main/java/com/jobs/im/ChatParking.kt)，并按系统设置提供触感反馈。提前松手时，达到 25% 正常返回，否则回弹。只有一个挂起会话时点按直接恢复，多个时点按展开列表。左滑移除该行，剧烈摇动清空全部挂起项，两种操作均保留会话与消息。挂起项只在当前账号的内存中保留。
+从「联系人」或「消息」进入聊天，手指从左缘向右拖至屏宽的 80%，页面收缩为[悬浮按钮](./app/src/main/java/com/jobs/im/ChatParking.kt)。提前松手时，达到 25% 正常返回，否则回弹。按钮可拖动，松手后吸附到较近的屏幕侧边。点按可直接恢复唯一会话，多项时右上角红圈白字显示数量，点按展开带头像的列表。左滑只移除该行，剧烈摇动清空全部挂起项，聊天记录保留。挂起和摇动清空按系统设置提供触感反馈。挂起项只在当前账号的内存中保留。
 
-聊天页首次定位最新消息，前台已显示的消息由当前账号继续确认已读，退出聊天不会中断这次确认。手动未读标记独立保留。收藏和取消收藏只更新对应消息。回归覆盖[手势与已读筛选规则](../../../../测试/前端/Android/Unit/ChatParkingRulesTest.kt)和[模拟器交互](../../../../测试/前端/Android/Instrumentation/NativeChatParkingTest.kt)。
+聊天页首次定位最新消息，退出聊天不会中断已显示消息的已读确认。发送时间单独成行，收藏只更新对应消息。「全部已读」按账号在本机消除消息标签和会话行的现有未读提示，包括已手动标记的提示，保留提及，不生成云端回执。新来信或再次手动标记可重新提示。隐藏或归档的群聊同时从默认消息列表和联系人群聊目录移除，群仍保留。本轮 60 项 JVM 测试和 API 36 模拟器 25 项测试通过，涵盖[手势与已读筛选规则](../../../../测试/前端/Android/Unit/ChatParkingRulesTest.kt)、[双入口挂起及拖动吸附](../../../../测试/前端/Android/Instrumentation/NativeChatParkingTest.kt)和[未读提示](../../../../测试/前端/Android/Instrumentation/MobileInboxRegressionTest.kt)。真机触感与摇动待验。
+
+[群设置](./app/src/main/java/com/jobs/im/ManagementScreens.kt)和[群治理](./app/src/main/java/com/jobs/im/GroupScreen.kt)共用成员头像。群主和管理员的头像右上角显示红色身份文字，普通成员不显示。角色变更经服务端确认后刷新成员和权限，返回群设置时重新读取角色。[角色回归](../../../../测试/前端/Android/Instrumentation/GroupLifecycleTest.kt)覆盖同一成员升为管理员和恢复普通成员后的标识及角色版本。
 
 ## <span id="jobs-mobile-db-isolation">JobsMobileDB 隔离验证</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

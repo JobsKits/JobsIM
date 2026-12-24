@@ -34,16 +34,9 @@ private object AboveTab : PopupPositionProvider {
 }
 
 @Composable
-internal fun RowScope.MobileNavigationItems(model: ChatModel, tab: Int, select: (Int) -> Unit) {
+internal fun RowScope.MobileNavigationItems(model: ChatModel, tab: Int, count: Long, select: (Int) -> Unit) {
     val view = LocalView.current
     val ns = model.storageNamespace
-    val dismissed by key(ns) {
-        remember(ns) { model.tabUnreadAfterDismissal() }.collectAsState(initial = null)
-    }
-    val after = dismissed?.associateBy { it.conversationId }
-    val count = if (after == null) 0L else model.messageTabCounts().entries.sumOf { (id, unread) ->
-        (after[id]?.remaining(unread) ?: unread).toLong()
-    }
     var menu by remember(ns) { mutableStateOf(false) }
     val allRead = MobileChatText.text(model.language, "allRead")
     listOf(1 to "contacts", 0 to "chats", 2 to "settings").forEach { (index, key) ->

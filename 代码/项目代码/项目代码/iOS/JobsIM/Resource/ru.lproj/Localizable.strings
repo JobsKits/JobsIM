@@ -274,6 +274,7 @@
 "dissolveGroup" = "Распустить группу";
 "groupDissolveHelp" = "Вступление, отправка и облачная история будут закрыты. Законная локальная история сохранится без глобального отзыва.";
 "groupAdmin" = "Администратор группы";
+"groupAdminBadge" = "Админ";
 "groupPermissionSettings" = "Разрешения";
 "groupRenamePermission" = "Кто может переименовать группу";
 "groupInvitePermission" = "Кто может приглашать участников";

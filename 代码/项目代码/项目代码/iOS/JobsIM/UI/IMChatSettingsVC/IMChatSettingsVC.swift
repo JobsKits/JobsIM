@@ -51,7 +51,7 @@ final class IMChatSettingsVC: IMBaseVC {
                                          targetID: self.user["id"].text,
                                          targetUserID: self.user["id"].text,
                                          conversationID: self.conversationID))
-    }
+    }.byImage(IMReportComposerVC.makePoliceIcon(pointSize: 20))
     private lazy var reload = IMUI.button(IMStrings.text("reload")) { [weak self] in
         self?.reloadRelationship()
     }

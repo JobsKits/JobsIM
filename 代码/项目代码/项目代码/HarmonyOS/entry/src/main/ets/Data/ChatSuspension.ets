@@ -1,5 +1,17 @@
 // 挂起只记录当前会话内的 ID，标题和访问权限以实时会话列表为准。
 export class ChatSuspension {
+  static limit(value: number, start: number, end: number): number {
+    return Math.min(Math.max(start, end), Math.max(start, value));
+  }
+
+  static dockX(width: number, left: boolean): number {
+    return left ? 12 : Math.max(12, width - 64);
+  }
+
+  static dockY(height: number, ratio: number): number {
+    return 44 + Math.max(0, height - 190) * ChatSuspension.limit(ratio, 0, 1);
+  }
+
   static fromEdge(startX: number): boolean {
     return startX >= 0 && startX <= 48;
   }

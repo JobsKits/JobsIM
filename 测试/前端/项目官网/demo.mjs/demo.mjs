@@ -114,7 +114,11 @@ async function checkAuthSettings(phone) {
   await username.fill("Draft_42");
   await gear.click();
   assert.ok(await phone.locator(".auth-panel").isHidden());
-  await select("theme").selectOption(theme === "light" ? "dark" : "light");
+  assert.equal(await panel.locator('select[data-auth-pref="theme"]').count(),0);
+  const before=await panel.evaluate(node=>getComputedStyle(node).backgroundColor);
+  await select("theme").click();
+  assert.notEqual(await panel.evaluate(node=>getComputedStyle(node).backgroundColor),before);
+  assert.equal(await select("theme").getAttribute("aria-checked"),String(theme==="light"));
   await select("font").selectOption("large");
   await select("language").selectOption("en");
   assert.equal(await panel.locator("strong").innerText(), "Settings");
@@ -125,11 +129,60 @@ async function checkAuthSettings(phone) {
   assert.equal(await page.getAttribute("html", "data-theme"), theme);
   assert.equal(await page.getAttribute("html", "lang"), "zh-CN");
   await gear.click();
-  await select("theme").selectOption(theme);
+  await select("theme").click();
+  assert.equal(await panel.evaluate(node=>getComputedStyle(node).backgroundColor),before);
   await select("language").selectOption("zh-CN");
   await select("font").selectOption("standard");
-  await panel.locator("button").click();
+  await panel.locator('[data-auth-action="back"]').click();
   await username.fill("lin");
+}
+
+async function checkMobileTheme(demo) {
+  const phone = demo.locator('[data-end="phone"]');
+  const desk = demo.locator('[data-end="desk"]');
+  const site = await phone.page().getAttribute("html","data-theme");
+  const theme = site==="dark" ? "light" : "dark";
+  const palette = node => node.evaluate(el=>{
+    const css=getComputedStyle(el);
+    return [css.colorScheme,css.getPropertyValue("--ui"),css.getPropertyValue("--text")];
+  });
+  const desktop = await palette(desk);
+  const toggle = phone.locator('[data-auth-action="theme"]');
+  await phone.locator(".auth-gear").click();
+  await toggle.click();
+  const label=await toggle.locator("span").innerText();
+  const selected=await palette(phone);
+  assert.equal(selected[0],theme);
+  await phone.locator('[data-auth-action="back"]').click();
+  await (await checkPrefill(phone,"lin")).locator("button[type=submit]").click();
+  assert.deepEqual(await palette(phone),selected);
+  assert.deepEqual(await palette(desk),desktop);
+  await action(phone,"group-chat").click();
+  await action(phone,"info").click();
+  const leave=phone.locator('[data-group-action="leave"]');
+  await leave.hover();
+  const colors=await leave.evaluate(el=>[getComputedStyle(el).color,getComputedStyle(el).backgroundColor]);
+  assert.deepEqual(colors,["rgb(180, 35, 50)", "rgb(255, 255, 255)"]);
+  await action(phone,"back").click();
+  await action(phone,"back").click();
+  await action(phone,"profile").click();
+  const row=key=>phone.locator(`[data-profile-action="${key}"]`);
+  await row("settings").click();
+  assert.equal(await phone.locator(".personal-fact").first().locator("span").last().innerText(),label);
+  await row("back").click();
+  await row("logout").click();
+  await action(phone.getByRole("alertdialog"),"auth-login").click();
+  await checkPrefill(phone,"lin");
+  assert.deepEqual(await palette(phone),selected);
+  await phone.locator(".auth-gear").click();
+  assert.equal(await toggle.getAttribute("aria-checked"),String(theme==="dark"));
+  await demo.locator('[data-phase="standard"]').click();
+  assert.equal((await palette(phone))[0],site);
+  await demo.locator('[data-phase="basic"]').click();
+  assert.deepEqual(await palette(phone),selected);
+  await action(demo,"reset").click();
+  assert.equal((await palette(phone))[0],site);
+  assert.deepEqual(await palette(desk),desktop);
 }
 
 async function checkAccount(phone) {
@@ -443,6 +496,164 @@ async function parkCurrent(page,phone) {
   await action(phone,"resume").waitFor();
 }
 
+async function checkChatPicker(demo,send) {
+  await action(demo,"pc").click();
+  await action(demo,"cli").click();
+  const desk=demo.locator('[data-end="desk"]');
+  const direct=desk.locator('[data-chat="direct"]');
+  await send("cli","chat");
+  assert.match(await direct.textContent(),/新建会话.*@lin/);
+  await action(desk,"cancel-cli").click();
+  await send("cli","conversations");
+  assert.doesNotMatch(await desk.locator(".im-output p").last().textContent(),/42|Lin/);
+  await send("cli","chat");
+  await direct.click();
+  assert.equal(await desk.locator("code").textContent(),"alex/chat>");
+  await send("cli","/back");
+  await send("cli","chat");
+  assert.match(await direct.textContent(),/42.*Lin/);
+  await send("cli","2");
+  assert.match(await desk.locator(".im-output p").last().textContent(),/43.*JobsIM/);
+  await send("cli","/back");
+  await action(demo,"macos").click();
+}
+
+async function checkGroupDetails(phone) {
+  const control=name=>phone.locator(`[data-group-action="${name}"]`);
+  const person=(name,user)=>phone.locator(`[data-group-action="${name}"][data-person="${user}"]`);
+  await action(phone,"info").click();
+  assert.match(await person("profile","Lin").innerText(),/群主/);
+  const page=phone.page(), bubble=action(phone,"resume");
+  const report=control("report");
+  await report.scrollIntoViewIfNeeded();
+  const bounds=await phone.boundingBox(), target=await report.boundingBox();
+  for (const fraction of [.25,.75]) {
+    await bubble.hover();
+    await page.mouse.down();
+    await page.mouse.move(bounds.x+bounds.width*fraction,target.y+target.height/2,{steps:6});
+    await page.mouse.up();
+    assert.ok(await report.evaluate(node=>{
+      const text=document.createRange();
+      text.selectNodeContents(node.firstChild);
+      const r=text.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(r.left+7,r.top+8));
+    }),"两侧吸边后仍能点击举报警灯");
+  }
+  assert.ok(await control("leave").evaluate(node=>getComputedStyle(node).color!==getComputedStyle(node).backgroundColor));
+  assert.ok(await control("remove").locator(".im-remove-disc").evaluate(node=>node.offsetWidth===40 && node.offsetWidth===node.offsetHeight && getComputedStyle(node).borderRadius==="50%"));
+  await control("remove").click();
+  await person("select","Maya").click();
+  await control("back").click();
+  assert.ok(await person("profile","Maya").isVisible());
+  await control("admins").click();
+  const search=phone.getByRole("searchbox");
+  await search.fill("alex");
+  assert.ok(await person("admin","Maya").isHidden());
+  await phone.locator(".im-head strong").click();
+  assert.ok(await search.evaluate(field=>field!==document.activeElement));
+  await person("admin","Alex").click();
+  await control("back").click();
+  assert.equal(await phone.locator(".im-avatar-stack .im-avatar").count(),2);
+  assert.equal(await person("profile","Alex").locator("small").innerText(),"管理员");
+  assert.ok(await phone.locator(".im-roster small").evaluateAll(labels=>labels.every(node=>{
+    const [red,green,blue]=getComputedStyle(node).color.match(/\d+/g).map(Number);
+    return red>green && red>blue;
+  })));
+  await person("profile","Alex").click();
+  assert.ok(await phone.locator(".im-registration i").evaluate(node=>getComputedStyle(node,"::after").animationName==="im-clock"));
+  assert.doesNotMatch(await phone.innerText(),/个性签名/);
+  assert.match(await control("report").innerText(),/🚨/);
+  await control("report").click();
+  assert.ok(await control("done").isHidden());
+  await phone.locator(".im-group-info textarea").fill("演示草稿");
+  await control("done").click();
+  assert.ok(await control("done").isHidden());
+  await control("back").click();
+  await control("back").click();
+  await action(phone,"back").click();
+}
+
+async function checkContactParking(page,demo,send) {
+  const phone=demo.locator('[data-end="phone"]'), desk=demo.locator('[data-end="desk"]');
+  const bubble=action(phone,"resume"), messages=action(phone,"messages");
+  await action(phone,"contacts").click();
+  await action(phone,"chat").click();
+  const sheet=phone.locator(".im-chat-sheet");
+  await sheet.scrollIntoViewIfNeeded();
+  const bounds=await sheet.boundingBox();
+  const y=bounds.y+bounds.height*.45;
+  await page.mouse.move(bounds.x+5,y);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width*.63,y,{steps:5});
+  await page.mouse.move(bounds.x-15,y);
+  await page.mouse.up();
+  assert.ok(await sheet.evaluate(node=>getComputedStyle(node).transform==="none"));
+  assert.equal(await phone.locator(".im-underlay").count(),0);
+  await parkCurrent(page,phone);
+  assert.equal(await action(phone,"contacts").getAttribute("aria-pressed"),"true");
+  const frame=await phone.boundingBox();
+  for (const left of [true,false]) {
+    await bubble.hover();
+    await page.mouse.down();
+    await page.mouse.move(frame.x+frame.width*(left ? .25 : .75),frame.y+frame.height*.35,{steps:8});
+    await page.mouse.up();
+    const pos=await bubble.boundingBox();
+    assert.ok(Math.abs(left ? pos.x-frame.x-9 : frame.x+frame.width-pos.x-pos.width-9)<2);
+    assert.ok(Math.abs(pos.y+pos.height/2-frame.y-frame.height*.35)<3);
+  }
+  await action(phone,"groups").click();
+  await action(phone,"group-chat").click();
+  await checkGroupDetails(phone);
+  await parkCurrent(page,phone);
+  const badge=bubble.locator(".im-badge");
+  assert.equal(await badge.textContent(),"2");
+  assert.ok(await badge.evaluate(node=>{
+    const b=node.getBoundingClientRect(), parent=node.parentElement.getBoundingClientRect(), style=getComputedStyle(node);
+    return b.top<parent.top && b.right>parent.right && b.height===b.width &&
+      style.color==="rgb(255, 255, 255)" && style.backgroundColor==="rgb(217, 31, 53)";
+  }));
+  await messages.click();
+  const portrait=async target=>target.locator(":scope > .im-avatar").evaluate(node=>node.outerHTML);
+  await bubble.click();
+  for (const [id,name] of [["direct","chat"],["group","group-chat"]]) {
+    assert.equal(await portrait(phone.locator(`[data-action="resume-item"][data-room="${id}"]`)),await portrait(action(phone,name)));
+  }
+  await action(phone.locator(".im-park-panel"),"close-parking").click();
+  await send("desk","单聊未读");
+  await action(desk,"group-chat").click();
+  await send("desk","群聊未读");
+  await action(phone,"unread").click();
+  assert.equal(await messages.locator(".im-badge").textContent(),"2");
+  await messages.click({button:"right"});
+  await action(phone,"read-all").click();
+  assert.equal(await phone.locator(".im-row .demo-count,.im-tabs .im-badge,.im-row:visible").count(),0);
+  assert.equal(await action(demo,"phone").locator(".demo-count").count(),0);
+  assert.doesNotMatch(await action(phone,"unread").textContent(),/\d/);
+  await send("desk","新增群消息");
+  assert.equal(await messages.locator(".im-badge").textContent(),"1");
+  await action(phone,"group").click();
+  await action(phone,"delete-group").click();
+  await action(phone,"cancel-delete").click();
+  assert.ok(await action(phone,"group-chat").isVisible());
+  await action(phone,"delete-group").click();
+  await action(phone,"confirm-delete").click();
+  assert.equal(await action(phone,"group-chat").count(),0);
+  assert.equal(await badge.count(),0);
+  await action(phone,"contacts").click();
+  await action(phone,"groups").click();
+  assert.equal(await action(phone,"group-chat").count(),0);
+  await send("desk","恢复群聊");
+  await action(phone,"group-chat").click();
+  assert.doesNotMatch(await phone.locator(".im-history").textContent(),/新增群消息/);
+  assert.match(await phone.locator(".im-history").textContent(),/恢复群聊/);
+  assert.match(await desk.locator(".im-history").textContent(),/新增群消息/);
+  await action(phone,"back").click();
+  await action(desk,"messages").click();
+  await bubble.click();
+  await action(phone,"back").click();
+  await action(phone,"all").click();
+}
+
 async function checkParkedRooms(page,demo,send) {
   const phone=demo.locator('[data-end="phone"]'), desk=demo.locator('[data-end="desk"]');
   const panel=phone.locator(".im-park-panel"), bubble=action(phone,"resume");
@@ -549,6 +760,7 @@ async function desktop(page, demo) {
   await checkAccount(phone);
   // 手机登录、退出及找回密码都不能替 PC 登录。
   await enterChat(desk, "desk");
+  await checkChatPicker(demo,send);
   await checkManualInput(demo);
   // 地球与纸飞机共享命中区域，拖动、点击和键盘激活都应保留草稿与会话。
   const plane = action(demo, "fly");
@@ -607,6 +819,8 @@ async function desktop(page, demo) {
 
   const body = marker + ' <b id="injected">& "hi"</b>';
   await send("phone", body);
+  assert.ok(await phone.locator(".im-self .im-body").last().evaluate(bubble=>
+    bubble.querySelector(".im-time").getBoundingClientRect().top>=bubble.querySelector("span").getBoundingClientRect().bottom));
   assert.equal(await messages(desk, body), 1);
   await send("desk", "Web 回信");
   assert.equal(await messages(phone, "Web 回信"), 1);
@@ -698,6 +912,7 @@ async function desktop(page, demo) {
   assert.doesNotMatch(await action(phone,"unread").textContent(),/1/);
   assert.doesNotMatch(await action(phone,"messages").textContent(),/1/);
   await checkParkedRooms(page,demo,send);
+  await checkContactParking(page,demo,send);
   await action(phone,"chat").click();
   await checkScroll(page, demo, send);
   const mediaURLs = await checkMedia(demo);
@@ -876,7 +1091,10 @@ async function check(browser, url, touch) {
     const demo = page.locator("#demo");
     await demo.locator(".demo-live").waitFor();
     await checkAuthEntrance(demo.locator('[data-end="phone"]'), touch);
-    if (!touch) await checkAuthSettings(demo.locator('[data-end="phone"]'));
+    if (!touch) {
+      await checkAuthSettings(demo.locator('[data-end="phone"]'));
+      await checkMobileTheme(demo);
+    }
     if (touch) await narrow(page, demo);
     else await desktop(page, demo);
     await demo.locator('[data-phase="basic"]').click();

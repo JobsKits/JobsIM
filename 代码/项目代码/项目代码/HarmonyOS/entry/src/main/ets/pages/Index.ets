@@ -384,9 +384,19 @@ struct Index {
   @State newGroup: boolean = true;
   @State codes: string[] = [];
   @State messageBadge: number = 0;
+  @State private displayedUnread: Record<string, number> = {};
+  @State private dismissedManual: Record<string, string> = {};
   @State messageMenuOpen: boolean = false;
   @State private suspendedChats: string[] = [];
   @State private suspendedMenuOpen: boolean = false;
+  @State private dockLeft: boolean = false;
+  @State private dockRatio: number = 1;
+  @State private screenWidth: number = 0;
+  @State private screenHeight: number = 0;
+  @State private draggingDock: boolean = false;
+  @State private dockDragX: number = 0;
+  @State private dockDragY: number = 0;
+  private dockMoved: boolean = false;
   @State private chatOffset: number = 0;
   @State private collapsingChat: boolean = false;
   private dragFromEdge: boolean = false;
@@ -920,7 +930,21 @@ struct Index {
     const service = this.groupService; if (!service || this.groupBusy) { return; } let code = this.groupCode; let otp = this.groupOTP; const life = this.groupLife; this.groupCode = ''; this.groupOTP = ''; this.groupBusy = true; this.groupNotice = '';
     service.perform(row, retry, code, otp).then(async (result: string | undefined) => {
       if (life !== this.groupLife) { return; } const operations = await service.list(); if (life !== this.groupLife) { return; } this.groupOperations = operations; this.groupNotice = this.g(result && row.kind === 'join' ? this.groupJoinLabel(result) : result ? 'applied' : 'unknown');
-      if (result) { const conversations = (await this.api().request<ConversationList>('/conversations')).items; if (life !== this.groupLife) { return; } this.conversations = conversations; if (this.conversation) { this.conversation = this.conversations.find((item: Conversation) => item.id === this.conversation?.id); } }
+      if (result) {
+        const rolesChanged = GroupRules.changesRoles(row, this.groupControlId);
+        if (rolesChanged) {
+          this.groupSnapshot = '';
+          this.members = [];
+          this.groupMembersNext = '';
+        }
+        const conversations = (await this.api().request<ConversationList>('/conversations')).items;
+        if (life !== this.groupLife) { return; }
+        this.conversations = conversations;
+        if (this.conversation) {
+          this.conversation = this.conversations.find((item: Conversation) => item.id === this.conversation?.id);
+        }
+        if (rolesChanged) { await this.loadGroupControl(service); }
+      }
     }).catch(async (_error: Error) => { if (life === this.groupLife) { this.groupNotice = this.g('error'); try { const operations = await service.list(); if (life === this.groupLife) { this.groupOperations = operations; } } catch (_) {} } })
       .finally(() => { code = ''; otp = ''; if (life === this.groupLife) { this.groupBusy = false; } });
   }
@@ -2456,13 +2480,22 @@ struct Index {
     });
   }
   private async directConversation(person: User): Promise<void> {
+    const owner = this.presenceIdentity();
     let draft: ConversationDraft = { kind: 'direct', title: person.displayName, memberIds: [person.id] };
     const key = 'direct:' + person.id;
     const previous = await this.store.value(this.operationNamespace(), 'operation:' + key);
     if (previous.length > 0) { draft = JSON.parse((JSON.parse(previous) as PendingOperation).payload) as ConversationDraft; }
     const operation = await this.beginOperation(key, JSON.stringify(draft));
     const row = await this.api().request<Conversation>('/conversations', 'POST', JSON.stringify({ kind: draft.kind, title: draft.title, memberIds: draft.memberIds, requestId: operation.requestId }));
-    await this.finishOperation(key); this.page = 'chats'; await this.open(row);
+    if (!owner || owner !== this.presenceIdentity()) { return; }
+    await this.finishOperation(key);
+    if (owner !== this.presenceIdentity()) { return; }
+    // A contact may create a new chat before the next conversation snapshot arrives.
+    if (!this.selfViews[row.id]?.hidden && !this.conversations.some((current: Conversation) => current.id === row.id)) {
+      this.conversations = [row].concat(this.conversations);
+    }
+    this.page = 'chats';
+    await this.open(row);
   }
   private async contactAction(peer: string, action: string, profileCode: string = ''): Promise<void> {
     if (peer.length === 0 || peer === this.userId) { throw new Error(this.t('members')); }
@@ -2820,6 +2853,10 @@ struct Index {
   }
   private resetSessionView(): void {
     this.clearSuspensions();
+    this.dockLeft = false;
+    this.dockRatio = 1;
+    this.displayedUnread = {};
+    this.dismissedManual = {};
     this.resetChatDrag();
     this.avatarTransfer?.stop(false); this.avatarTransfer = undefined; this.avatarUploading = false;
     this.accountSheetOpen = false; this.savedAccounts = [];
@@ -3993,12 +4030,12 @@ struct Index {
             .backgroundColor(this.bubble())
             .borderRadius(12)
           Column({ space: 4 }) {
-            Text(row.title + (this.selfViews[row.id]?.manualUnread ? ' ●' : '') + ((this.unread[row.id] ?? 0) > 0 ? ' · ' + String(this.unread[row.id]) : ''))
+            Text(row.title + (this.manualBadge(row.id) ? ' ●' : '') + ((this.displayedUnread[row.id] ?? 0) > 0 ? ' · ' + String(this.displayedUnread[row.id]) : ''))
               .fontSize(JobsIMTypeSize.RowTitle * this.fontScale)
               .fontWeight(FontWeight.Medium)
               .fontColor(this.foreground())
               .width('100%')
-            Text(this.t(row.kind === 'group' ? 'group' : 'private') + (this.selfViews[row.id]?.manualUnread ? ' · ' + this.s('manual') : '') + ((this.mentionUnread[row.id] ?? 0) > 0 ? ' · ' + this.t('mentionUnread') + ' ' + String(this.mentionUnread[row.id]) : ''))
+            Text(this.t(row.kind === 'group' ? 'group' : 'private') + (this.manualBadge(row.id) ? ' · ' + this.s('manual') : '') + ((this.mentionUnread[row.id] ?? 0) > 0 ? ' · ' + this.t('mentionUnread') + ' ' + String(this.mentionUnread[row.id]) : ''))
               .fontSize(JobsIMTypeSize.Metadata * this.fontScale)
               .fontColor(this.secondaryText())
               .width('100%')
@@ -4058,7 +4095,8 @@ struct Index {
   }
 
   private contactGroups(): Conversation[] {
-    return this.conversations.filter((row: Conversation) => Rules.currentGroup(row));
+    return this.conversations.filter((row: Conversation) => Rules.currentGroup(row) &&
+      !this.selfViews[row.id]?.hidden && !this.selfViews[row.id]?.archived);
   }
 
   @Builder private groupConversations() {
@@ -4256,6 +4294,25 @@ struct Index {
       if(this.migrationQualified.length>this.migrationShown||this.migrationRows.length>this.migrationShown||this.migrationCandidates.length>this.migrationShown||this.migrationHistory.length>this.migrationShown){Button(this.m('more')).height(48).onClick(()=>this.migrationShown+=20)}
     }.padding(20).width('100%')
   }
+  @Builder private groupMemberHeading(member: GroupMember) {
+    Row({ space: 8 }) {
+      Stack({ alignContent: Alignment.TopEnd }) {
+        Row() {
+          this.contactAvatar(member)
+        }.width('100%').padding({ top: 10 })
+        if (GroupText.roleBadge(this.language, member.role)) {
+          Text(GroupText.roleBadge(this.language, member.role))
+            .fontColor(this.dark ? '#FF8995' : '#A52C40').fontWeight(FontWeight.Medium)
+            .maxLines(1).minFontSize(9).maxFontSize(11 * this.fontScale)
+            .constraintSize({ maxWidth: 68, minHeight: 18 }).padding({ left: 3, right: 3 })
+            .backgroundColor(this.panel()).borderRadius(4)
+        }
+      }.width(68).height(54)
+      Text(member.state === 'tombstoned' ? this.t('unavailableUser') : member.displayName)
+        .layoutWeight(1).fontColor(this.foreground())
+    }.width('100%')
+  }
+
   @Builder private groupToolsPage() {
     Column({ space: 12 }) {
       Button(this.t('back')).height(48).onClick(() => { this.closeGroupTools(); this.page = this.groupControlId ? 'group' : 'settings'; })
@@ -4280,7 +4337,8 @@ struct Index {
       if (this.groupControlId && !this.members.length) { this.emptyWith(() => this.openGroupTools(this.groupControlId)) }
       ForEach(this.members, (member: GroupMember) => {
         Column({ space: 8 }) {
-          Text(member.displayName + ' · ' + member.username).fontColor(this.foreground())
+          this.groupMemberHeading(member)
+          if (member.state !== 'tombstoned') { Text(member.username).fontColor(this.foreground()) }
           if (this.groupOwner() && member.id !== this.userId) {
             Button(this.t('transfer')).height(48).enabled(!this.groupBusy).onClick(() => this.stageGroup('transfer', member))
             Button(this.g(member.role === 'admin' ? 'makeMember' : 'makeAdmin')).height(48).enabled(!this.groupBusy).onClick(() => this.stageGroup('role', member, JSON.stringify({ role: member.role === 'admin' ? 'member' : 'admin' }), this.g(member.role === 'admin' ? 'makeMember' : 'makeAdmin')))
@@ -4291,7 +4349,7 @@ struct Index {
           }
           if (this.groupRecover() && member.state !== 'tombstoned' && member.state !== 'banned') { Button(this.g('recover')).height(48).enabled(!this.groupBusy && /^[0-9]{6}$/.test(this.groupOTP)).onClick(() => this.stageGroup('recover', member)) }
         }.width('100%').padding(12).backgroundColor(this.bubble())
-      }, (member: GroupMember) => member.id + ':' + member.membershipGeneration)
+      }, (member: GroupMember) => GroupRules.memberKey(member))
       if (this.groupMembersNext) { Button(this.t('loadMore')).height(48).enabled(!this.groupBusy).onClick(() => this.groupMore('members')) }
       if (this.groupManager()) {
         Text(this.g('invites')).fontSize(JobsIMTypeSize.SectionTitle * this.fontScale).fontWeight(FontWeight.Medium).fontColor(this.foreground())
@@ -4353,14 +4411,14 @@ struct Index {
       if (this.members.length === 0) { this.emptyWith(() => this.run(async () => this.groupSettings())) }
       ForEach(this.members, (member: GroupMember) => {
         Column({ space: 8 }) {
-          Text((member.state === 'tombstoned' ? this.t('unavailableUser') : member.displayName) + ' · ' + member.role).fontColor(this.foreground())
+          this.groupMemberHeading(member)
           Text(member.id).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.foreground()).copyOption(CopyOptions.LocalDevice)
           if (this.conversation && Rules.writable(this.conversation)) {
             if (member.id === this.userId && this.conversation.ownerId !== this.userId) { this.action('leave', () => this.confirmChange('leave', async () => this.groupAction('leave', member))) }
             if (this.conversation.ownerId === this.userId && member.id !== this.userId) { this.action('transfer', () => this.openGroupTools(this.conversation?.id ?? '')); this.action('remove', () => this.confirmChange('remove', async () => this.groupAction('remove', member))) }
           }
         }
-      }, (member: GroupMember) => member.id + ':' + member.membershipGeneration)
+      }, (member: GroupMember) => GroupRules.memberKey(member))
       if (this.groupMembersNext) { Button(this.t('loadMore')).height(48).onClick(() => this.run(async () => this.loadGroupMembers(true))) }
     }.padding(20).width('100%')
   }
@@ -4437,7 +4495,8 @@ struct Index {
         .copyOption(CopyOptions.LocalDevice)
       }
       Row({ space: 5 }) {
-        Text(this.messageTime(row.createdAt)).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.secondaryText())
+        Text(this.messageTime(row.createdAt)).fontSize(JobsIMTypeSize.Metadata * this.fontScale)
+          .fontColor(this.secondaryText()).maxLines(1)
         if (this.isSentMessage(row)) {
           Text(this.peerReadIDs.includes(row.id) ? '✓✓' : '✓')
             .fontSize(JobsIMTypeSize.Metadata * this.fontScale)
@@ -4836,7 +4895,10 @@ struct Index {
 
   private onChatMotion = (event: sensor.LinearAccelerometerResponse): void => {
     if (!this.listeningForShake || !this.foregroundVisible || !this.appVisible) { return; }
-    if (this.shake.sample(event.x, event.y, event.z, Date.now())) { this.clearSuspensions(); }
+    if (this.shake.sample(event.x, event.y, event.z, Date.now())) {
+      this.clearSuspensions();
+      vibrator.startVibration({ type: 'time', duration: 25 }, { usage: 'touch' }).catch(() => {});
+    }
   };
 
   private stopShakeListener(): void {
@@ -4864,6 +4926,7 @@ struct Index {
 
   private clearSuspensions(): void {
     this.suspendedMenuOpen = false;
+    this.draggingDock = false;
     this.suspendedChats = [];
     this.stopShakeListener();
   }
@@ -4877,7 +4940,9 @@ struct Index {
 
   private pruneSuspendedChats(): void {
     for (const id of this.suspendedChats) {
-      if (!this.conversations.some((row: Conversation) => row.id === id)) { this.unsuspendChat(id); }
+      if (this.selfViews[id]?.hidden || !this.conversations.some((row: Conversation) => row.id === id && Rules.writable(row))) {
+        this.unsuspendChat(id);
+      }
     }
   }
 
@@ -4903,7 +4968,8 @@ struct Index {
 
   private dragChat(event: GestureEvent): void {
     const conversation = this.conversation;
-    if (!this.dragFromEdge || !conversation || this.collapsingChat || this.page !== 'chats' || !this.token || this.syncRestricted ||
+    if (!this.dragFromEdge || !conversation || !Rules.writable(conversation) || this.selfViews[conversation.id]?.hidden ||
+        this.collapsingChat || this.page !== 'chats' || !this.token || this.syncRestricted ||
         this.localEntries || this.videoCall || this.voiceSession || this.recallTarget || this.chatWidth <= 0 ||
         Math.abs(event.offsetY) > Math.abs(event.offsetX) || !this.appVisible || !this.foregroundVisible) { return; }
     this.chatOffset = Math.max(0, event.offsetX);
@@ -4940,6 +5006,13 @@ struct Index {
     this.run(async () => this.open(conversation));
   }
 
+  private suspendedContact(id: string): User | undefined {
+    const room = this.conversations.find((row: Conversation) => row.id === id);
+    if (room?.kind !== 'direct') { return undefined; }
+    const peer = room.memberIds.find((member: string) => member !== this.userId);
+    return this.people.find((user: User) => user.id === peer);
+  }
+
   @Builder private suspendedMenu() {
     Column() {
       Text(this.mobile('suspendedChats')).fontSize(JobsIMTypeSize.Metadata * this.fontScale)
@@ -4947,7 +5020,12 @@ struct Index {
       List() {
         ForEach(this.suspendedChats, (id: string) => {
           ListItem() {
-            Row() {
+            Row({ space: 8 }) {
+              if (this.suspendedContact(id)) {
+                this.contactAvatar(this.suspendedContact(id)!)
+              } else {
+                Image($r('app.media.app_icon')).height(44).width(44).objectFit(ImageFit.Cover).borderRadius(9)
+              }
               Text(this.conversations.find((row: Conversation) => row.id === id)?.title ?? '')
                 .layoutWeight(1).fontColor(this.foreground()).maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -4967,37 +5045,84 @@ struct Index {
     }.width(216).backgroundColor(this.panel()).borderRadius(14).clip(true)
   }
 
+  private moveDock(event: GestureEvent): void {
+    this.dockMoved = true;
+    this.suspendedMenuOpen = false;
+    this.draggingDock = true;
+    this.dockDragX = ChatSuspension.limit(ChatSuspension.dockX(this.screenWidth, this.dockLeft) + event.offsetX,
+      12, this.screenWidth - 64);
+    this.dockDragY = ChatSuspension.limit(ChatSuspension.dockY(this.screenHeight, this.dockRatio) + event.offsetY,
+      44, this.screenHeight - 146);
+  }
+
+  private snapDock(): void {
+    this.dockLeft = this.dockDragX + 26 < this.screenWidth / 2;
+    if (this.screenHeight > 190) { this.dockRatio = (this.dockDragY - 44) / (this.screenHeight - 190); }
+    this.draggingDock = false;
+  }
+
   @Builder private suspendedButton() {
-    Button() {
-      Stack({ alignContent: Alignment.Center }) {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Button() {
         Path({ width: 30, height: 30, commands: 'M 5 4 H 25 Q 29 4 29 8 V 20 Q 29 24 25 24 H 13 L 6 29 V 24 H 5 Q 1 24 1 20 V 8 Q 1 4 5 4 Z' })
           .fill(Color.Transparent).stroke(this.accentText()).strokeWidth(1.8)
-        Text(String(this.suspendedChats.length)).fontColor(this.accentText()).fontSize(13)
-          .fontWeight(FontWeight.Bold).translate({ y: -1 })
+      }.type(ButtonType.Circle).width(52).height(52).backgroundColor(this.bubble())
+        .shadow({ radius: 12, offsetY: 3, color: '#37000000' })
+        .accessibilityText(this.mobile('suspendedChats') + ' ' + this.suspendedChats.length)
+        .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down) { this.dockMoved = false; } })
+        .onClick(() => {
+          if (this.dockMoved || this.draggingDock) { return; }
+          if (this.suspendedChats.length === 1) { this.resumeChat(this.suspendedChats[0]); }
+          else { this.suspendedMenuOpen = !this.suspendedMenuOpen; }
+        })
+      if (this.suspendedChats.length > 1) {
+        Text(this.suspendedChats.length > 99 ? '99+' : String(this.suspendedChats.length))
+          .fontColor(Color.White).fontSize(12).fontWeight(FontWeight.Bold)
+          .height(this.suspendedChats.length < 10 ? 22 : 28).width(this.suspendedChats.length < 10 ? 22 : 28)
+          .textAlign(TextAlign.Center).backgroundColor('#D7192C').borderRadius(14)
+          .translate({ x: 4, y: -4 }).hitTestBehavior(HitTestMode.None)
       }
-    }.type(ButtonType.Circle).width(52).height(52).backgroundColor(this.bubble())
-      .shadow({ radius: 12, offsetY: 3, color: '#37000000' })
-      .position({ x: '100%', y: '100%' }).markAnchor({ x: 68, y: 146 })
-      .accessibilityText(this.mobile('suspendedChats') + ' ' + this.suspendedChats.length)
-      .onClick(() => {
-        if (this.suspendedChats.length === 1) { this.resumeChat(this.suspendedChats[0]); }
-        else { this.suspendedMenuOpen = !this.suspendedMenuOpen; }
-      })
-      .bindPopup(this.suspendedMenuOpen, { builder: this.suspendedMenu, placement: Placement.LeftBottom,
+    }.width(52).height(52)
+      .position({ x: this.draggingDock ? this.dockDragX : ChatSuspension.dockX(this.screenWidth, this.dockLeft),
+        y: this.draggingDock ? this.dockDragY : ChatSuspension.dockY(this.screenHeight, this.dockRatio) })
+      .priorityGesture(PanGesture({ direction: PanDirection.All, distance: 8 })
+        .onActionStart((event: GestureEvent) => this.moveDock(event))
+        .onActionUpdate((event: GestureEvent) => this.moveDock(event))
+        .onActionEnd(() => this.snapDock())
+        .onActionCancel(() => { this.draggingDock = false; }))
+      .bindPopup(this.suspendedMenuOpen, { builder: this.suspendedMenu,
+        placement: this.dockLeft ? Placement.RightBottom : Placement.LeftBottom,
         enableArrow: false, popupColor: this.panel(),
         onStateChange: (event) => { this.suspendedMenuOpen = event.isVisible; } })
+  }
+
+  private manualBadge(id: string): boolean {
+    const view = this.selfViews[id];
+    return view?.manualUnread === true && view.manualUnreadGeneration !== this.dismissedManual[id];
   }
 
   private async refreshMessageBadge(): Promise<void> {
     const identity = this.syncIdentity();
     const generation = ++this.badgeGeneration;
-    const count = await this.syncData.messageBadge(identity);
-    if (generation === this.badgeGeneration && identity.namespace === this.namespace()) { this.messageBadge = count; }
+    const badges = await this.syncData.messageBadges(identity);
+    if (generation !== this.badgeGeneration || identity.namespace !== this.namespace()) { return; }
+    this.displayedUnread = badges.counts;
+    this.dismissedManual = badges.manual;
+    let count = 0;
+    for (const chat of this.conversations) {
+      if (this.selfViews[chat.id]?.hidden || chat.state === 'local_only') { continue; }
+      count += Math.max(badges.counts[chat.id] ?? 0, this.manualBadge(chat.id) ? 1 : 0);
+    }
+    this.messageBadge = count;
   }
   private async acknowledgeMessageBadge(): Promise<void> {
     this.messageMenuOpen = false;
     const identity = this.syncIdentity();
-    await this.syncData.acknowledgeMessageBadge(identity);
+    const manual: Record<string, string> = {};
+    for (const id of Object.keys(this.selfViews)) {
+      if (this.selfViews[id].manualUnread) { manual[id] = this.selfViews[id].manualUnreadGeneration; }
+    }
+    await this.syncData.acknowledgeMessageBadge(identity, manual);
     if (identity.namespace === this.namespace()) { await this.refreshMessageBadge(); }
   }
   private showMessageMenu(): void {
@@ -5103,8 +5228,8 @@ struct Index {
             .borderRadius(this.collapsingChat ? 100 : 0).clip(true)
             .scale({ x: this.collapsingChat ? 52 / Math.max(52, this.chatWidth) : 1,
               y: this.collapsingChat ? 52 / Math.max(52, this.chatHeight) : 1 })
-            .translate({ x: this.collapsingChat ? this.chatWidth / 2 - 42 : this.chatOffset,
-              y: this.collapsingChat ? this.chatHeight / 2 - 42 : 0 })
+            .translate({ x: this.collapsingChat ? ChatSuspension.dockX(this.screenWidth, this.dockLeft) + 26 - this.chatWidth / 2 : this.chatOffset,
+              y: this.collapsingChat ? ChatSuspension.dockY(this.screenHeight, this.dockRatio) + 26 - this.chatHeight / 2 - 24 : 0 })
             .gesture(PanGesture({ direction: PanDirection.Right, distance: 12 })
               .onActionStart((event: GestureEvent) => this.beginChatDrag(event))
               .onActionUpdate((event: GestureEvent) => this.dragChat(event))
@@ -5176,5 +5301,9 @@ struct Index {
       VideoCall({ bridge: this.videoCall, titleText: this.videoTitle(), closeText: this.t('back'), errorText: this.t('featureUnavailable') })
     }
     }.width('100%').height('100%')
+      .onAreaChange((_: Area, area: Area) => {
+        this.screenWidth = Number(area.width);
+        this.screenHeight = Number(area.height);
+      })
   }
 }

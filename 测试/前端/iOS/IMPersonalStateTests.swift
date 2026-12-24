@@ -454,6 +454,76 @@ final class IMPersonalStateTests: XCTestCase {
                                epoch: "8"))
     }
 
+    func testRosterOnlyMarksOwnerAndAdministratorsAndRemovesOldRoles() throws {
+        let cell = IMGroupRosterCell(style: .default,
+                                      reuseIdentifier: nil)
+        func view(
+            in root: UIView,
+            named id: String
+        ) -> UIView? {
+            if root.accessibilityIdentifier == id {
+                return root
+            }
+            for child in root.subviews {
+                if let match = view(in: child,
+                                    named: id) {
+                    return match
+                }
+            }
+            return nil
+        }
+        func render(_ role: String) {
+            let people: [IMJSON] = [
+                .object(["id": .string("a"), "username": .string("A"), "role": .string("owner")]),
+                .object(["id": .string("b"), "username": .string("B"), "role": .string(role)]),
+                .object(["id": .string("c"), "username": .string("C"), "role": .string("member")])
+            ]
+            cell.configure(members: people,
+                           ownerID: "a",
+                           open: { _ in },
+                           remove: {},
+                           add: {})
+            cell.frame = CGRect(x: 0,
+                                y: 0,
+                                width: 340,
+                                height: 204)
+            cell.layoutIfNeeded()
+        }
+        render("admin")
+        for (id, key) in [("a", "owner"), ("b", "groupAdminBadge")] {
+            let tile = try XCTUnwrap(view(in: cell,
+                                          named: "group.member." + id))
+            let badge = try XCTUnwrap(view(in: tile,
+                                           named: "group.member." + id + ".role") as? UILabel)
+            XCTAssertEqual(badge.text?.trimmingCharacters(in: .whitespaces), IMStrings.text(key))
+            XCTAssertEqual(badge.textColor, IMUI.destructiveText)
+            XCTAssertEqual(badge.frame.maxX, tile.bounds.maxX, accuracy: 1)
+            XCTAssertLessThanOrEqual(badge.frame.minY, 0)
+        }
+        XCTAssertNil(view(in: cell,
+                          named: "group.member.c.role"))
+        for action in ["add", "remove"] {
+            let tile = try XCTUnwrap(view(in: cell,
+                                          named: "group.roster." + action))
+            let disc = try XCTUnwrap(tile.subviews.first { $0.layer.cornerRadius == 25 })
+            XCTAssertEqual(disc.bounds.width, 50)
+            XCTAssertEqual(disc.bounds.height, 50)
+        }
+        render("member")
+        XCTAssertNil(view(in: cell,
+                          named: "group.member.b.role"))
+    }
+
+    func testReversingParkingDragDoesNotCrossLeftEdge() {
+        let progress = [0, 250, 80, -12].map {
+            IMChatParkingGesture.progress(translation: CGFloat($0),
+                                          width: 400)
+        }
+        XCTAssertEqual(progress, [0, 0.625, 0.2, 0])
+        XCTAssertEqual(IMChatParkingGesture.destination(fraction: progress[3],
+                                                        cancelled: false), .chat)
+    }
+
     func testParkingThresholdAndCancellation() {
         XCTAssertEqual(IMChatParkingGesture.destination(fraction: 0.24,
                                                         cancelled: false), .chat)
@@ -476,8 +546,16 @@ final class IMPersonalStateTests: XCTestCase {
         parking.park(first)
         let button = root.view.subviews.first { $0.accessibilityIdentifier == "chat.parked" }
         XCTAssertEqual(button?.accessibilityValue, "2")
+        let badge = button?.subviews.compactMap { $0 as? IMUnreadCountBadge }.first
+        XCTAssertEqual(badge?.text, "2")
+        XCTAssertEqual(badge?.isHidden, false)
+        XCTAssertEqual(badge?.textColor, UIColor.white)
+        XCTAssertTrue((badge?.frame.minY ?? 1) <= 0)
+        XCTAssertTrue((badge?.frame.midX ?? 0) > (button?.bounds.midX ?? 0))
+        XCTAssertEqual(badge?.frame.width, badge?.frame.height)
         parking.remove("room-A")
         XCTAssertEqual(button?.accessibilityValue, "1")
+        XCTAssertEqual(badge?.isHidden, true)
         root.motionEnded(.motionShake,
                          with: nil)
         XCTAssertNil(button?.superview)

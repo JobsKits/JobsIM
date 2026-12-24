@@ -106,6 +106,9 @@ class GroupTools(private val database: ChatDatabase, private val scope: Coroutin
     }
     fun reload() = run { env, revision ->
         loadOperations(env, revision)
+        loadControl(env, revision)
+    }
+    private suspend fun loadControl(env: GroupEnvironment, revision: Int) {
         if (conversation.isNotEmpty()) {
             val value = api().request("/conversations/$conversation/governance"); check(env, revision)
             for (field in listOf("version", "membershipGeneration", "roleGeneration")) require(GroupRules.counter(value.getString(field)).isNotEmpty())
@@ -197,7 +200,27 @@ class GroupTools(private val database: ChatDatabase, private val scope: Coroutin
         if (result.has("token")) { require(original.kind=="invite"); val id = SyncWire.id(result.opt("id")); val token=result.getString("token"); require(token.matches(Regex(Regex.escape(id)+"\\.[A-Za-z0-9_-]{43}"))); tokens[id] = token; result.remove("token") }
         val public = JSONObject()
         for (field in listOf("requestId", "status", "action", "version", "id", "expiresAt", "maxUses", "uses", "approvalRequired", "revokedAt", "state", "membershipGeneration", "targetId")) if (result.has(field)) public.put(field, result.get(field))
-        save(original, original.copy(state = "applied", result = public.toString()), env, revision); loadOperations(env, revision); notice = if(original.kind=="join") when(public.optString("state")){"pending"->"joinPending";"approved"->"joinApproved";"rejected"->"joinRejected";else->"applied"} else "applied"; updated()
+        save(original, original.copy(state = "applied", result = public.toString()), env, revision)
+        loadOperations(env, revision)
+        notice = if (original.kind == "join") when (public.optString("state")) {
+            "pending" -> "joinPending"
+            "approved" -> "joinApproved"
+            "rejected" -> "joinRejected"
+            else -> "applied"
+        } else "applied"
+        val rolesChanged = original.kind == "governance" && original.conversation == conversation &&
+            JSONObject(original.body).optString("action") in setOf("role", "transfer", "recover")
+        if (rolesChanged) {
+            // A confirmed role change invalidates both the avatar label and the available actions.
+            snapshot = ""
+            members.clear()
+            membersNext = ""
+        }
+        updated()
+        if (rolesChanged) {
+            check(env, revision)
+            loadControl(env, revision)
+        }
     }
     fun share(id: String): String { val token = tokens[id] ?: error("GROUP_INVITE_RELOAD_REQUIRED"); return GroupRules.code(GroupInvitation(environment().deployment, conversation, id, token)) }
 }

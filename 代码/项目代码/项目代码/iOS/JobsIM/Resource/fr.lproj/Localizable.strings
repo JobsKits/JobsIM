@@ -274,6 +274,7 @@
 "dissolveGroup" = "Dissoudre le groupe";
 "groupDissolveHelp" = "Adhésion, envoi et historique cloud seront bloqués. L’historique local licite reste conservé, sans révocation globale.";
 "groupAdmin" = "Administrateur du groupe";
+"groupAdminBadge" = "Admin";
 "groupPermissionSettings" = "Autorisations";
 "groupRenamePermission" = "Qui peut renommer le groupe";
 "groupInvitePermission" = "Qui peut inviter des membres";

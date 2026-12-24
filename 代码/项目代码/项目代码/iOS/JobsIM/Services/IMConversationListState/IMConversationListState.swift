@@ -291,6 +291,28 @@ enum IMConversationListState {
                                          namespace: namespace))?.first ?? .null
     }
 
+    // 与 Tab 共用同一批来信的消除边界，手动标记只影响列表，重复标记会生成新代次。
+    struct ListDismissal: Equatable {
+        var incoming = [String: Int]()
+        var manual = [String: IMJSON]()
+        var messages = Set<String>()
+
+        func applying(
+            to item: IMJSON,
+            view: IMJSON,
+            unread: IMJSON
+        ) -> IMJSON {
+            let id = item["id"].text
+            let suppressed = view["manualUnread"] == .bool(true)
+                && manual[id]?.text == view["manualUnreadGeneration"].text
+            let personal = suppressed ? view.setting("manualUnread", .bool(false)) : view
+            let count = incoming[id].map { IMJSON.number(Decimal($0)) }
+                ?? (suppressed && unread == .string("•") ? .number(0) : unread)
+            return item.setting("personalView", personal)
+                .setting("unreadCount", count)
+        }
+    }
+
     // Only the remaining dismissal is durable. A fresh direct result is always required to display a server total.
     static func reconciledNotice(
         _ notice: IMJSON,
@@ -330,8 +352,25 @@ enum IMConversationListState {
         var markers = previous["rooms"].fields
         let previousIDs = Set(previous["messages"].list.map(\.text))
         let ids = Set(rooms.values.flatMap { $0.incoming.keys })
+        var listRooms = [String: IMJSON]()
+        var manual = [String: IMJSON]()
+        let views: [IMJSON]
+        if session.personalStatesEnabled {
+            views = try session.store.list("self:conversation_view",
+                                           namespace: namespace)
+        } else {
+            views = states(in: namespace).map { id, state in
+                return state["fallbackView"].setting("conversationId", .string(id))
+            }
+        }
+        for view in views where view["manualUnread"] == .bool(true) {
+            manual[view["conversationId"].text] = .string(view["manualUnreadGeneration"].text)
+        }
         for (id, room) in rooms {
             let old = markers[id] ?? .null
+            if room.count > 0 || previous["listRooms"][id] == .string(room.generation) {
+                listRooms[id] = .string(room.generation)
+            }
             if room.exactCount != nil, room.count > room.incoming.count {
                 markers[id] = .object(["count": .string(String(room.count)),
                                        "sourceCount": .string(String(room.count)),
@@ -350,6 +389,8 @@ enum IMConversationListState {
         }
         try session.store.save([.object(["id": .string("dismissed"),
                                          "rooms": .object(markers),
+                                         "listRooms": .object(listRooms),
+                                         "manual": .object(manual),
                                          "messages": .array(ids.sorted().map(IMJSON.string))])],
                                collection: "message-tab-notices",
                                namespace: namespace)

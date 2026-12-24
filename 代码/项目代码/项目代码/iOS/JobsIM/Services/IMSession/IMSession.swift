@@ -2071,6 +2071,22 @@ final class IMSession {
         return await task.value
     }
 
+    // Use the same authorized directory as Contacts. Never look up a stranger to fill a menu row.
+    func parkedContactProfiles() -> [String: IMJSON] {
+        let stored = (try? store.list("contacts",
+                                      namespace: namespace)) ?? []
+        let own = user["id"].text.lowercased()
+        var profiles = [String: IMJSON]()
+        for person in stored + directContacts {
+            let id = person.firstText("peerId",
+                                      "id").lowercased()
+            if !id.isEmpty, id != own {
+                profiles[id] = person
+            }
+        }
+        return profiles
+    }
+
     func contactsSnapshot(synchronize: Bool = true) async -> [IMJSON] {
         let ns = namespace
         if demo {

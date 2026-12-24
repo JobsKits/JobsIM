@@ -42,8 +42,9 @@ class NativeChatParkingTest {
         }
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-        val first = Conversation(UUID.randomUUID().toString(), "One")
-        val second = Conversation(UUID.randomUUID().toString(), "Two")
+        val peer = Person(UUID.randomUUID().toString(), "My contact", "friend")
+        val first = Conversation(UUID.randomUUID().toString(), "One", memberIds = listOf(peer.id))
+        val second = Conversation(UUID.randomUUID().toString(), "Two", kind = "group")
         lateinit var model: ChatModel
 
         fun node(root: AccessibilityNodeInfo?, title: String): AccessibilityNodeInfo? {
@@ -100,6 +101,14 @@ class NativeChatParkingTest {
                 model.language = "en"
                 model.userId = UUID.randomUUID().toString()
                 model.conversations.addAll(listOf(first, second))
+                model.contacts.add(peer)
+                assertEquals(peer, model.parkedPeer(first))
+                assertNull(model.parkedPeer(second))
+                assertEquals(listOf(second), model.contactGroups)
+                model.selfState.views[second.id] = JSONObject().put("hidden", true)
+                assertTrue(model.contactGroups.isEmpty())
+                assertFalse(model.listedConversations().contains(second))
+                model.selfState.views.clear()
                 model.selected = first
                 activity.setContent { JobsIM(model) }
             }
@@ -110,12 +119,19 @@ class NativeChatParkingTest {
             assertEquals(first.id, model.selected?.id)
             assertTrue(model.parkedChats.isEmpty())
             move(width / 16, width * 9 / 10, middle)
-            waitFor("Parked chats, One")
+            val docked = waitFor("Parked chats, One")
+            move(docked.centerX(), width / 5, docked.centerY())
+            SystemClock.sleep(400)
+            val moved = waitFor("Parked chats, One")
+            assertTrue("Float should snap to the left edge: $moved", moved.centerX() < width / 4)
             assertNull(model.selected)
+            tap(Strings.text("en", "contacts"))
+            tap(Strings.text("en", "group"))
             tap("Two")
             waitFor(Strings.text("en", "back"))
+            val edgeY = middle - (70 * context.resources.displayMetrics.density).toInt()
             SystemClock.sleep(280)
-            move(width / 16, width * 9 / 10, middle)
+            move(width / 16, width * 9 / 10, edgeY)
             repeat(150) { if (model.busy || model.selected != null) SystemClock.sleep(30) }
             assertEquals(listOf(second.id, first.id), model.parkedChats.map { it.id })
             tap("Parked chats, 2")

@@ -26,7 +26,19 @@ final class IMGroupMemberSelectionVC: IMBaseVC,
     private lazy var search = IMUI.searcher(placeholder: IMStrings.text("search"),
                                             identifier: "group.memberPicker.search",
                                             onChange: { [weak self] in self?.filter($0) },
-                                            onSubmit: { [weak self] in self?.filter($0) })
+                                            onSubmit: { [weak self] text in
+                                                self?.filter(text)
+                                                self?.view.byEndEditing(true)
+                                            })
+    private lazy var dismissKeyboardTap = UITapGestureRecognizer.byConfig {
+        [weak self] (gesture: UITapGestureRecognizer) in
+        guard let self, search.textField.isFirstResponder,
+              !search.bounds.contains(gesture.location(in: search)) else {
+            return
+        }
+        search.dismissKeyboard()
+    }
+        .byCancelsTouchesInView(false)
     private lazy var table = UITableView.make()
         .byRegisterCellOnID(CellCls: IMConversationCell.self,
                             ID: "group.memberPicker")
@@ -67,9 +79,11 @@ final class IMGroupMemberSelectionVC: IMBaseVC,
     override func viewDidLoad() {
         screenTitle = IMStrings.text(titleKey)
         super.viewDidLoad()
+        view.jobs_addGestureRetView(dismissKeyboardTap)
         search.byAddTo(content) { make in
-            make.top.left.right.equalToSuperview().inset(12)
-            make.height.equalTo(48)
+            make.top.equalToSuperview().inset(6)
+            make.left.right.equalToSuperview().inset(4)
+            make.height.equalTo(IMUI.searchInputHeight)
         }
         table.byAddTo(content) { make in
             make.top.equalTo(self.search.snp.bottom).offset(6)

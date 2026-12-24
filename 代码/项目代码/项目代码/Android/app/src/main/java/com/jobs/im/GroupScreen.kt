@@ -6,12 +6,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -20,6 +22,30 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import java.time.Instant
 import org.json.JSONObject
+
+@Composable
+internal fun GroupMemberAvatar(model: ChatModel, person: Person, ownerId: String = "") {
+    val label = GroupText.roleBadge(model.language, person, ownerId)
+    Box(Modifier.width(68.dp).height(54.dp)) {
+        ProfileAvatar(person, model, Modifier.align(Alignment.BottomStart))
+        if (label != null) {
+            Surface(
+                modifier = Modifier.align(Alignment.TopEnd),
+                color = MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.extraSmall,
+            ) {
+                Text(
+                    label,
+                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun GroupScreen(model: ChatModel, conversation: String = "", onClose: () -> Unit) {
@@ -79,7 +105,10 @@ fun GroupScreen(model: ChatModel, conversation: String = "", onClose: () -> Unit
                 if (conversation.isNotEmpty() && state.members.isEmpty()) item { EmptyPanel(model) { state.reload() } }
                 items(state.members, key = { it.id }) { person ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(person.name + " · " + person.username)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GroupMemberAvatar(model, person)
+                            Text(person.name + " · " + person.username)
+                        }
                         if (owner && person.id != model.userId) {
                             Row { TextButton(onClick = { stage("transfer", person, label = t("transfer") + " · " + person.name) }, enabled = !state.busy) { Text(t("transfer")) }
                                 TextButton(onClick = { stage("role", person, JSONObject().put("role", if (person.role == "admin") "member" else "admin"), t(if (person.role == "admin") "makeMember" else "makeAdmin") + " · " + person.name) }, enabled = !state.busy) { Text(t(if (person.role == "admin") "makeMember" else "makeAdmin")) } }

@@ -11,6 +11,17 @@ export interface GroupCodec { encode: (text: string) => string; decode: (text: s
 export interface GroupRepository { list: () => Promise<GroupIntent[]>; insert: (row: GroupIntent) => Promise<void>; replace: (before: GroupIntent, after: GroupIntent) => Promise<void>; }
 export interface GroupPorts { environment: GroupEnvironment; current: () => boolean; uuid: () => string; repository: GroupRepository; codec: GroupCodec; request: (route: string, method: string, body: string) => Promise<string>; }
 export class GroupRules {
+  static memberKey(member: GroupMember): string {
+    // Role changes do not start a new membership. Rebuild rows and their action closures together.
+    return [member.id, member.membershipGeneration, member.roleGeneration ?? '', member.role,
+      member.profileVersion ?? '', member.state ?? ''].join(':');
+  }
+
+  static changesRoles(row: GroupIntent, conversation: string): boolean {
+    return row.kind === 'governance' && row.conversation === conversation &&
+      ['role', 'transfer', 'recover'].includes(SyncJSON.parse(row.body).get('action').string());
+  }
+
   static fail(code: string = 'GROUP_INVALID'): never { throw new Error(code); }
   static invitation(text: string, deployment: string, codec: GroupCodec): GroupInvitation {
     if (!text.startsWith('JobsIM-Invite-1:') || text.length > 4096) { GroupRules.fail(); }

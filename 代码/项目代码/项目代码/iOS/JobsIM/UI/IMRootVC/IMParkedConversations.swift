@@ -7,6 +7,9 @@
 
 import UIKit
 import JobsIMCore
+import JobsByUIKit
+import JobsSwiftDSL
+import SnapKit
 
 /// The root belongs to one sign-in. Keep references only, never a chat controller or message text.
 @MainActor
@@ -22,7 +25,12 @@ final class IMParkedConversations: NSObject,
     private let family = IMSession.shared.currentCredentialPair?.familyID
     private var entries = [Entry]()
     private var menuRows = [IMJSON]()
-    private let button = UIButton(type: .system)
+    private let button = UIButton.sys()
+    private let countBadge = IMUnreadCountBadge()
+    private var dockRight = true
+    private var verticalPosition: CGFloat = 0.5
+    private var dragOrigin: CGPoint?
+    private static let diameter: CGFloat = 52
     private let backdrop = UIControl()
     private let table = UITableView()
     private let panel = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
@@ -40,7 +48,15 @@ final class IMParkedConversations: NSObject,
                                            height: 3)
         button.setImage(UIImage(systemName: "bubble.left.and.bubble.right.fill"),
                         for: .normal)
-        button.titleLabel?.font = .preferredFont(forTextStyle: .caption1)
+        button.clipsToBounds = false
+        countBadge.accessibilityIdentifier = "chat.parked.count"
+        countBadge.adjustsFontSizeToFitWidth = true
+        countBadge.minimumScaleFactor = 0.65
+        button.addSubview(countBadge)
+        let pan = UIPanGestureRecognizer(target: self,
+                                         action: #selector(dragButton))
+        pan.maximumNumberOfTouches = 1
+        button.addGestureRecognizer(pan)
         button.addTarget(self,
                          action: #selector(open),
                          for: .touchUpInside)
@@ -55,6 +71,8 @@ final class IMParkedConversations: NSObject,
         panel.clipsToBounds = true
         table.backgroundColor = .clear
         table.accessibilityIdentifier = "chat.parked.list"
+        table.register(IMParkedRoomCell.self,
+                       forCellReuseIdentifier: "parked")
         table.rowHeight = 56
         table.dataSource = self
         table.delegate = self
@@ -67,6 +85,59 @@ final class IMParkedConversations: NSObject,
         return root?.representsCurrentSession == true && family == IMSession.shared.currentCredentialPair?.familyID
     }
 
+    // Store a relative height so rotations and changes to the safe area keep the same dock.
+    private func travel(in view: UIView) -> CGRect {
+        let safe = view.safeAreaLayoutGuide.layoutFrame
+        let navigation = root?.selectedViewController as? UINavigationController
+        let contacts = navigation?.topViewController as? IMContactsVC
+        let rightInset = contacts?.floatingButtonInset ?? 0
+        let margin = Self.diameter / 2 + 12
+        let top = safe.minY + margin
+        let bottom = min(safe.maxY, root?.tabBar.frame.minY ?? safe.maxY) - margin
+        return CGRect(x: safe.minX + margin,
+                      y: top,
+                      width: max(0, safe.width - 2 * margin - rightInset),
+                      height: max(0, bottom - top))
+    }
+
+    func center(in container: UIView) -> CGPoint {
+        return button.convert(CGPoint(x: button.bounds.midX,
+                                      y: button.bounds.midY),
+                              to: container)
+    }
+
+    @objc private func dragButton(_ gesture: UIPanGestureRecognizer) {
+        guard let view = button.superview, current else {
+            return
+        }
+        if gesture.state == .began {
+            dragOrigin = button.center
+        }
+        guard let origin = dragOrigin else {
+            return
+        }
+        let limits = travel(in: view)
+        let delta = gesture.translation(in: view)
+        let point = CGPoint(x: min(limits.maxX, max(limits.minX, origin.x + delta.x)),
+                            y: min(limits.maxY, max(limits.minY, origin.y + delta.y)))
+        switch gesture.state {
+        case .began, .changed:
+            button.center = point
+            return
+        case .ended:
+            dockRight = point.x >= limits.midX
+            verticalPosition = (point.y - limits.minY) / max(1, limits.height)
+        default:
+            break
+        }
+        dragOrigin = nil
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.22,
+                       delay: 0,
+                       options: [.curveEaseOut, .beginFromCurrentState, .allowUserInteraction]) {
+            self.layout()
+        }
+    }
+
     func layout() {
         guard let view = root?.viewIfLoaded, !entries.isEmpty else {
             return
@@ -76,18 +147,27 @@ final class IMParkedConversations: NSObject,
             return
         }
         let safe = view.safeAreaLayoutGuide.layoutFrame
-        button.frame = CGRect(x: safe.maxX - 64,
-                              y: safe.midY - 26,
-                              width: 52,
-                              height: 52)
+        let limits = travel(in: view)
+        if dragOrigin == nil {
+            button.bounds.size = CGSize(width: Self.diameter,
+                                        height: Self.diameter)
+            button.center = CGPoint(x: dockRight ? limits.maxX : limits.minX,
+                                    y: limits.minY + limits.height * verticalPosition)
+        }
+        let height = min(28, max(22, countBadge.intrinsicContentSize.height))
+        let width = min(46, max(height, countBadge.intrinsicContentSize.width))
+        countBadge.frame = CGRect(x: Self.diameter + 5 - width,
+                                  y: -5,
+                                  width: width,
+                                  height: height)
         view.bringSubviewToFront(button)
         if backdrop.superview != nil {
             view.bringSubviewToFront(backdrop)
             backdrop.frame = view.bounds
             let height = min(CGFloat(menuRows.count) * table.rowHeight, safe.height * 0.67)
-            let width = min(310, safe.width - 40)
-            panel.frame = CGRect(x: safe.maxX - width - 16,
-                                 y: safe.midY - height / 2,
+            let width = max(0, min(310, safe.width - 40))
+            panel.frame = CGRect(x: dockRight ? safe.maxX - width - 16 : safe.minX + 16,
+                                 y: min(safe.maxY - height, max(safe.minY, button.center.y - height / 2)),
                                  width: width,
                                  height: height)
             table.frame = panel.bounds
@@ -115,6 +195,14 @@ final class IMParkedConversations: NSObject,
         update()
     }
 
+    func clearOnShake() -> Bool {
+        guard current, clear() else {
+            return false
+        }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        return true
+    }
+
     func clear() -> Bool {
         guard !entries.isEmpty else {
             return false
@@ -127,6 +215,7 @@ final class IMParkedConversations: NSObject,
     private func update() {
         close()
         guard !entries.isEmpty, let root else {
+            dragOrigin = nil
             button.removeFromSuperview()
             return
         }
@@ -135,8 +224,8 @@ final class IMParkedConversations: NSObject,
         }
         button.accessibilityLabel = IMStrings.text("parkedChats")
         button.accessibilityValue = String(entries.count)
-        button.setTitle(entries.count > 1 ? " \(entries.count)" : nil,
-                        for: .normal)
+        countBadge.show(count: entries.count > 1 ? entries.count : 0)
+        countBadge.accessibilityLabel = nil
         layout()
     }
 
@@ -171,11 +260,23 @@ final class IMParkedConversations: NSObject,
         guard let root, current else {
             return
         }
-        menuRows = rooms()
+        let session = IMSession.shared
+        let contacts = session.parkedContactProfiles()
+        menuRows = rooms().map { room in
+            guard room["kind"].text == "direct" else {
+                return room
+            }
+            let peer = room["peer"]
+            let ids = [peer["id"].text, room["peerId"].text] + room["memberIds"].list.map(\.text)
+            let profile = ids.lazy.compactMap { contacts[$0.lowercased()] }.first ?? peer
+            return room.setting("peer",
+                                profile)
+        }
         guard !menuRows.isEmpty else {
             _ = clear()
             return
         }
+        button.isHidden = true
         root.view.addSubview(backdrop)
         layout()
         table.reloadData()
@@ -195,6 +296,7 @@ final class IMParkedConversations: NSObject,
 
     @objc private func close() {
         backdrop.removeFromSuperview()
+        button.isHidden = false
         menuRows.removeAll()
     }
 
@@ -226,18 +328,11 @@ final class IMParkedConversations: NSObject,
         _ tableView: UITableView,
         cellForRowAt indexPath: IndexPath
     ) -> UITableViewCell {
-        let cell = tableView.dequeueReusableCell(withIdentifier: "parked")
-            ?? UITableViewCell(style: .default,
-                               reuseIdentifier: "parked")
-        let room = menuRows[indexPath.row]
-        var content = cell.defaultContentConfiguration()
-        content.text = IMChatVC.displayTitle(conversation: room,
-                                             members: [],
-                                             currentUserID: IMSession.shared.user["id"].text)
-        content.image = UIImage(systemName: room["kind"].text == "group" ? "person.3.fill" : "person.fill")
-        content.imageProperties.tintColor = IMUI.green
-        cell.contentConfiguration = content
-        cell.backgroundColor = .clear
+        guard let cell = tableView.dequeueReusableCell(withIdentifier: "parked",
+                                                       for: indexPath) as? IMParkedRoomCell else {
+            return UITableViewCell()
+        }
+        cell.configure(menuRows[indexPath.row])
         return cell
     }
 
@@ -259,5 +354,49 @@ final class IMParkedConversations: NSObject,
             done(true)
         }
         return UISwipeActionsConfiguration(actions: [action])
+    }
+}
+
+@MainActor
+private final class IMParkedRoomCell: UITableViewCell {
+    private lazy var portrait = IMAvatarView.make(pointSize: 38)
+    private lazy var name = IMUI.label("",
+                                       style: .body).byNumberOfLines(1)
+
+    override init(
+        style: UITableViewCell.CellStyle,
+        reuseIdentifier: String?
+    ) {
+        super.init(style: style,
+                   reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        portrait.byAddTo(contentView) { make in
+            make.leading.equalToSuperview().inset(14)
+            make.centerY.equalToSuperview()
+            make.width.height.equalTo(38)
+        }
+        name.byAddTo(contentView) { [unowned self] make in
+            make.leading.equalTo(self.portrait.snp.trailing).offset(10)
+            make.centerY.equalToSuperview()
+            make.trailing.equalToSuperview().inset(14)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is unavailable")
+    }
+
+    func configure(_ room: IMJSON) {
+        let direct = room["kind"].text == "direct"
+        let title = IMChatVC.displayTitle(conversation: room,
+                                          members: [],
+                                          currentUserID: IMSession.shared.user["id"].text)
+        name.byText(title)
+        accessibilityIdentifier = "chat.parked.room." + room["id"].text
+        accessibilityLabel = title
+        let profile = direct && room["peer"] != .null ? room["peer"] : room
+        portrait.accessibilityIdentifier = "chat.parked.avatar." + room["id"].text
+        portrait.show(profile,
+                      showsContactInitial: direct)
     }
 }

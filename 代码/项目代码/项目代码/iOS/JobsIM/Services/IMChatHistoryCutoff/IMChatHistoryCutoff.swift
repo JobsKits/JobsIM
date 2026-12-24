@@ -99,6 +99,35 @@ enum IMChatHistoryCutoff {
         return !date.isEmpty && date > cutoff["createdAt"].text
     }
 
+    static func latestAfterDeletion(
+        _ conversation: String,
+        cutoff: IMJSON
+    ) -> IMJSON? {
+        return IMSession.shared.cachedMessages(conversation).last {
+            $0["deleted"] != .bool(true) && includes($0,
+                                                     after: cutoff)
+        }
+    }
+
+    // Deletion changes the local list, not membership. Both directories reopen
+    // a row only when the message list has a new preview past the same boundary.
+    static func listedGroups(_ groups: [IMJSON]) -> [IMJSON] {
+        let namespace = IMSession.shared.namespace
+        let markers = forAccount(namespace)
+        let states = IMConversationListState.states(in: namespace)
+        return groups.filter { group in
+            let id = group["id"].text
+            guard group["kind"].text == "group", group["state"].text != "dissolved" else {
+                return false
+            }
+            guard let cutoff = markers[id], states[id]?["deletedFromList"] == .bool(true) else {
+                return true
+            }
+            return latestAfterDeletion(id,
+                                       cutoff: cutoff) != nil
+        }
+    }
+
     static func clear(
         _ messages: [IMJSON],
         conversation: String,

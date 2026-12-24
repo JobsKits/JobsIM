@@ -274,6 +274,7 @@
 "dissolveGroup" = "Disolver grupo";
 "groupDissolveHelp" = "Se detendrán el ingreso, los envíos y el acceso al historial en la nube. Se conserva el historial local legítimo sin retirada global.";
 "groupAdmin" = "Administrador del grupo";
+"groupAdminBadge" = "Admin";
 "groupPermissionSettings" = "Permisos";
 "groupRenamePermission" = "Quién puede cambiar el nombre del grupo";
 "groupInvitePermission" = "Quién puede invitar a miembros";

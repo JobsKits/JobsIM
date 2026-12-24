@@ -4,32 +4,32 @@ export function installParking(phone, current, navigate) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   phone.addEventListener("pointerdown",event => {
     const sheet = event.target.closest(".im-chat-sheet");
-    if (!event.isPrimary || event.button || !sheet || !current().fromMessages ||
+    if (!event.isPrimary || event.button || !sheet || current().mobile!=="chat" ||
         event.clientX-phone.getBoundingClientRect().left > 32 ||
         event.target.closest("button,input,textarea,video,audio,a")) return;
     drag = {sheet, id:event.pointerId, start:event.clientX, y:event.clientY, width:phone.clientWidth};
   });
   function finish(event) {
     if (!drag || event.pointerId!==drag.id) return;
+    if (event.type==="lostpointercapture" && event.target!==drag.sheet) return;
     const {sheet, start, width, moving, id} = drag;
     drag = null;
     if (!sheet.isConnected || !moving) return;
     if (sheet.hasPointerCapture(id)) sheet.releasePointerCapture(id);
-    const fraction = event.type==="pointercancel" ? 0 : (event.clientX-start)/width;
+    const fraction = event.type==="pointercancel" || event.type==="lostpointercapture" ? 0 : (event.clientX-start)/width;
     const park = fraction>=.8;
     if (park) navigator.vibrate?.(25);
-    const end = park ? "translateX(calc(50% - 30px)) scale(.095)" :
-      fraction>=.25 ? "translateX(100%)" : "none";
+    if (fraction<.25) {
+      sheet.style.transform="";
+      phone.querySelector(".im-underlay")?.remove();
+      return;
+    }
+    const end = park ? "translateX(calc(50% - 30px)) scale(.095)" : "translateX(100%)";
     const animation = sheet.animate([{transform:sheet.style.transform}, {transform:end}],
       {duration:reduced.matches ? 0 : 220, easing:"ease-out", fill:"forwards"});
     animation.onfinish = () => {
       if (!sheet.isConnected) return;
-      if (fraction>=.25) navigate(park);
-      else {
-        sheet.style.transform="";
-        animation.cancel();
-        phone.querySelector(".im-underlay")?.remove();
-      }
+      navigate(park);
     };
   }
   phone.addEventListener("pointermove",event => {
@@ -54,6 +54,7 @@ export function installParking(phone, current, navigate) {
   });
   phone.addEventListener("pointerup",finish);
   phone.addEventListener("pointercancel",finish);
+  phone.addEventListener("lostpointercapture",finish);
 }
 
 // Browser previews cannot depend on device motion. Offer the same clear-all operation explicitly.
@@ -65,8 +66,16 @@ export function clearParkingLabel(lang) {
   }[lang] ?? "Unpark all";
 }
 
-export function parkingGestures(phone, openList) {
-  let hold, swipe, held=false;
+// Store the vertical fraction so the shortcut follows the phone when its frame resizes.
+export function dockShortcut(button, position={left:false,y:.5}) {
+  button.style.left=position.left ? "9px" : "calc(100% - 51px)";
+  button.style.top=`clamp(36px, calc(${position.y*100}% - 21px), calc(100% - 116px))`;
+}
+
+export function parkingGestures(phone, current, openList, openReads) {
+  let hold, swipe, drag, held=false;
+  const triggers='.im-parked,.im-tabs [data-action="messages"]';
+  const present=button=>button.matches(".im-parked") ? openList() : openReads();
   // A touch release after the long press can synthesize a click on the newly opened row.
   phone.addEventListener("click",event=>{
     if (!held || !event.detail) return;
@@ -75,21 +84,28 @@ export function parkingGestures(phone, openList) {
     event.stopPropagation();
   },true);
   phone.addEventListener("contextmenu",event=>{
-    if (!event.target.closest(".im-parked")) return;
+    const button=event.target.closest(triggers);
+    if (!button) return;
     event.preventDefault();
+    if (drag?.moving) return;
     clearTimeout(hold);
+    drag=null;
     held=true;
-    openList();
+    present(button);
   });
   phone.addEventListener("pointerdown",event=>{
     held=false;
     if (!event.isPrimary || event.button) return;
-    const trigger=event.target.closest(".im-parked");
+    const trigger=event.target.closest(triggers);
     if (trigger) {
+      if (trigger.matches(".im-parked")) {
+        drag={button:trigger,id:event.pointerId,x:event.clientX,y:event.clientY,left:trigger.offsetLeft,top:trigger.offsetTop};
+      }
       hold=setTimeout(()=>{
         if (!trigger.isConnected) return;
+        drag=null;
         held=true;
-        openList();
+        present(trigger);
       },500);
       return;
     }
@@ -98,6 +114,19 @@ export function parkingGestures(phone, openList) {
     swipe={button,id:event.pointerId,x:event.clientX,y:event.clientY};
   });
   phone.addEventListener("pointermove",event=>{
+    if (drag && drag.id===event.pointerId) {
+      const {button,id,x,y,left,top}=drag;
+      const dx=event.clientX-x, dy=event.clientY-y;
+      if (!button.isConnected || (!drag.moving && Math.hypot(dx,dy)<6)) return;
+      clearTimeout(hold);
+      if (!drag.moving) {
+        drag.moving=true;
+        button.setPointerCapture(id);
+      }
+      button.style.left=`${Math.max(9,Math.min(phone.clientWidth-button.offsetWidth-9,left+dx))}px`;
+      button.style.top=`${Math.max(36,Math.min(phone.clientHeight-116,top+dy))}px`;
+      return;
+    }
     if (!swipe || swipe.id!==event.pointerId) return;
     const {button,id,x,y}=swipe;
     const dx=x-event.clientX;
@@ -114,6 +143,21 @@ export function parkingGestures(phone, openList) {
   });
   function finish(event) {
     clearTimeout(hold);
+    if (drag && drag.id===event.pointerId) {
+      const {button,id,moving}=drag;
+      drag=null;
+      if (!moving || !button.isConnected) return;
+      if (button.hasPointerCapture(id)) button.releasePointerCapture(id);
+      held=true;
+      if (event.type==="pointerup") {
+        current().parkingPosition={
+          left:button.offsetLeft+button.offsetWidth/2<phone.clientWidth/2,
+          y:(button.offsetTop+button.offsetHeight/2)/phone.clientHeight,
+        };
+      }
+      dockShortcut(button,current().parkingPosition);
+      return;
+    }
     if (!swipe || swipe.id!==event.pointerId) return;
     const {button,id,x,moving}=swipe;
     swipe=null;

@@ -132,7 +132,12 @@ data class NativeScope(
     val reason: String,
 )
 
-data class TabUnreadAfterDismissal(val conversationId: String, val incoming: Int, val dismissed: Int?) {
+data class TabUnreadAfterDismissal(
+    val conversationId: String,
+    val incoming: Int,
+    val dismissed: Int?,
+    val manualGeneration: String? = null,
+) {
     fun remaining(unread: Int): Int {
         val increase = dismissed?.let { unread - it } ?: 0
         return maxOf(incoming, increase).coerceIn(0, unread)
@@ -143,7 +148,8 @@ data class TabUnreadAfterDismissal(val conversationId: String, val incoming: Int
 abstract class Messages {
     // This local presentation cursor is independent of message read receipts.
     @Query("""SELECT substr(mark.`key`, length(:namespace) + length('|tab-unread|') + 1) AS conversationId,
-            COUNT(m.id) AS incoming, CAST(json_extract(mark.payload, '$.count') AS INTEGER) AS dismissed
+            COUNT(m.id) AS incoming, CAST(json_extract(mark.payload, '$.count') AS INTEGER) AS dismissed,
+            json_extract(mark.payload, '$.manual') AS manualGeneration
         FROM sync_records mark LEFT JOIN messages m ON m.namespace = :namespace
             AND mark.`key` = :namespace || '|tab-unread|' || m.conversationId
             AND m.senderId != :user AND m.state = 'received' AND m.retracted = 0 AND m.contentUnavailable = 0
@@ -157,20 +163,26 @@ abstract class Messages {
 
     @Query("""INSERT OR REPLACE INTO sync_records (`key`, namespace, kind, payload)
         SELECT :namespace || '|tab-unread|' || :conversation, :namespace || '|tab', 'tab-unread',
-               json_object('at', COALESCE(MAX(createdAt), 0), 'ids', json_group_array(id), 'count', :unread)
+               json_object('at', COALESCE(MAX(createdAt), 0), 'ids', json_group_array(id),
+                           'count', :unread, 'manual', :generation)
         FROM messages WHERE namespace = :namespace AND conversationId = :conversation
           AND senderId != :user AND state = 'received'
           AND createdAt = (SELECT MAX(createdAt) FROM messages
               WHERE namespace = :namespace AND conversationId = :conversation
                 AND senderId != :user AND state = 'received')""")
-    abstract suspend fun dismissConversationTabUnread(namespace: String, conversation: String, user: String, unread: Int)
+    abstract suspend fun dismissConversationTabUnread(namespace: String, conversation: String, user: String, unread: Int, generation: String?)
 
     @Query("UPDATE operations SET payload = :payload WHERE namespace = :namespace AND purpose = 'avatar' AND requestId = :id")
     abstract suspend fun markAvatarCancellation(namespace: String, id: String, payload: String)
 
     @Transaction
-    open suspend fun dismissMessageTabUnread(namespace: String, counts: Map<String, Int>, user: String) {
-        counts.forEach { (id, count) -> dismissConversationTabUnread(namespace, id, user, count) }
+    open suspend fun dismissMessageTabUnread(
+        namespace: String,
+        counts: Map<String, Int>,
+        user: String,
+        manual: Map<String, String> = emptyMap(),
+    ) {
+        counts.forEach { (id, count) -> dismissConversationTabUnread(namespace, id, user, count, manual[id]) }
     }
 
     @Query("SELECT * FROM messages WHERE namespace=:namespace AND id>:after AND state NOT IN('pending','frozen') AND retracted=0 AND forwarded=0 AND contentUnavailable=0 AND contentVersion!='' ORDER BY id LIMIT :limit")

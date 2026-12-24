@@ -169,6 +169,16 @@ fun JobsIM(model: ChatModel = viewModel()) {
 private fun Home(model: ChatModel) {
     fun t(key: String) = Strings.text(model.language, key)
     var tab by remember { mutableIntStateOf(0) }
+    val dock = remember(model.storageNamespace) { ChatDock() }
+    val dismissed by key(model.storageNamespace, model.userId) {
+        remember { model.tabUnreadAfterDismissal() }.collectAsState(initial = null)
+    }
+    val cursors = remember(dismissed) { dismissed?.associateBy { it.conversationId } }
+    fun badge(id: String, raw: Int) = if (cursors == null) 0 else cursors[id]?.remaining(raw) ?: raw
+    fun manual(id: String): Boolean {
+        val generation = model.manualUnreadGeneration(id) ?: return false
+        return cursors != null && cursors[id]?.manualGeneration != generation
+    }
     LaunchedEffect(model.userId) { if (model.userId.isBlank()) tab = 0 }
     val authenticationVisible = model.addingAccount || model.userId.isBlank() && tab != 2
     val settingsList = rememberLazyListState()
@@ -317,7 +327,7 @@ private fun Home(model: ChatModel) {
         connection = true
     }
     Scaffold(
-        modifier = chatParkingGesture(model, tab == 0 && !authenticationVisible && videoCall == null),
+        modifier = chatParkingGesture(model, dock, (tab == 0 || tab == 1) && !authenticationVisible && videoCall == null),
         topBar = {
             TopAppBar(
                 colors =
@@ -407,7 +417,10 @@ private fun Home(model: ChatModel) {
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
-                    MobileNavigationItems(model, tab) {
+                    val count = model.messageTabCounts().entries.sumOf { (id, raw) ->
+                        maxOf(badge(id, raw), if (manual(id)) 1 else 0).toLong()
+                    }
+                    MobileNavigationItems(model, tab, count) {
                         tab = it
                         requestInbox = false
                         groupDirectoryOpen = false
@@ -690,6 +703,7 @@ private fun Home(model: ChatModel) {
                         }
                         if (listedChats.isEmpty()) item { Empty(model) }
                         items(listedChats, key = { it.id }) { c ->
+                            val unread = badge(c.id, model.unreadCount(c.id))
                             ListItem(
                                 headlineContent = {
                                     Text(c.title, style = MaterialTheme.typography.titleMedium)
@@ -697,13 +711,13 @@ private fun Home(model: ChatModel) {
                                 supportingContent = {
                                     Text(
                                         (if (c.kind == "group") t("group") else t("private")) +
-                                            (if (model.selfState.views[c.id]?.opt("manualUnread") == true) " · " + t("manualUnread") else ""),
+                                            (if (manual(c.id)) " · " + t("manualUnread") else ""),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 },
                                 leadingContent = { Avatar(c.title) },
-                                overlineContent = if (model.unreadCount(c.id) > 0) {
-                                    { Badge { Text(model.unreadCount(c.id).toString()) } }
+                                overlineContent = if (unread > 0) {
+                                    { Badge { Text(unread.toString()) } }
                                 } else null,
                                 trailingContent = if (editingChats && canEditChats) {
                                     {
@@ -726,7 +740,7 @@ private fun Home(model: ChatModel) {
         }
     }
     if (!authenticationVisible && videoCall == null) {
-        ParkedChatButton(model) { chat ->
+        ParkedChatButton(model, dock) { chat ->
             query = ""
             tab = 0
             model.open(chat)

@@ -1,10 +1,11 @@
 import { createElement, ArrowUp, ArrowDown, BatteryFull, Check, CheckCheck, ChevronLeft, ContactRound, Globe, LogOut, Pin, Reply, Search, X, MessageCircle, Monitor,
-  RotateCcw, Settings, Smartphone, Star, Terminal, Users, Video, Wifi, WifiOff } from "lucide";
+  RotateCcw, Settings, Smartphone, Star, Terminal, Trash2, Users, Video, Wifi, WifiOff } from "lucide";
 import { authScreen, authAction, changeAuthPreference, submitAuth } from "./demo-auth.js";
 import { bindProfile, profileAction, profileScreen, profileTab, releaseProfile } from "./demo-profile.js";
 import { createMedia, mediaTools, mediaBubble, mediaLabel, releaseMedia } from "./demo-media.js";
 import { timeline, wallpaper } from "./demo-timeline.js";
-import { installParking, parkingGestures, clearParkingLabel } from "./demo-parking.js";
+import { installParking, parkingGestures, clearParkingLabel, dockShortcut } from "./demo-parking.js";
+import { bindGroupDetails, groupDetails, initialGroup } from "./demo-group.js";
 import { demoScene } from "./demo-scene.js";
 import { demoCopy } from "./demo-copy.js";
 
@@ -19,7 +20,6 @@ const button = (action, label, picture, pressed, extra = "") =>
   `<button type="button" data-action="${action}" ${pressed === undefined ? "" : `aria-pressed="${pressed}"`} ${extra}>
     ${picture ? icon(picture) : ""}${escapeText(label)}</button>`;
 const peer = side => side === "phone" ? "Alex" : "Lin";
-const avatar = name => `<b class="im-avatar im-${name}" aria-hidden="true">${name[0]}</b>`;
 const opposite = side => side === "phone" ? "desk" : "phone";
 const terminals = {phone:Smartphone, pc:Monitor, web:Globe};
 const modes = {macos:"MacOS", windowsos:"WindowsOS", cli:"CLI"};
@@ -32,7 +32,7 @@ function clock() {
 }
 
 function conversation() {
-  return {share:false, scroll:{}, reply:{}, pin:{}, attachments:{},
+  return {share:false, clearedThrough:0, scroll:{}, reply:{}, pin:{}, attachments:{},
     drafts:{phone:"",desk:"",cli:""}, unread:{phone:0,desk:0}};
 }
 
@@ -42,7 +42,7 @@ function session(phase) {
     channel:phase === "basic" ? "macos" : "web", pc:"macos", desktop:"login", completed:{},
     filter:"", search:"", category:"all", menu:{}, parked:[],
     selected:{phone:"direct",desk:"direct"}, rooms:{direct:conversation(),group:conversation()},
-    recent:{phone:[],desk:[]},
+    groupInfo:initialGroup(), recent:{phone:[],desk:[]},
     focus:phase === "basic" ? "phone" : "web", offline:false,
     list:[],
     logs:[], cli:{chat:false,history:[],index:0,staged:"",error:""}, unread:{}, notice:"", devices:{mic:0,camera:0,speaker:0}, weak:false, size:50, index:0,
@@ -63,18 +63,43 @@ export function mountDemo() {
   let s = session(phase);
   sessions.set(phase,s);
   bindProfile(phone, () => s.profile);
-  const roomId=side=>side==="cli" || (side==="desk" && s.channel==="cli") ? "direct" : s.selected[side];
+  const deskInGroup=()=>s.groupInfo.members.includes("Alex");
+  bindGroupDetails(phone,()=>s,render,name=>{
+    s.groupInfo.members=s.groupInfo.members.filter(member=>member!==name);
+    s.groupInfo.admins.delete(name);
+    if (name!=="Alex") return;
+    s.selected.desk="direct";
+    s.rooms.group.unread.desk=0;
+    s.cli.picking=null;
+    if (s.cli.room==="group") {
+      s.cli.chat=false;
+      s.cli.room="direct";
+    }
+  });
+  const roomId=side=>side==="cli" ? "direct" : side==="desk" && s.channel==="cli" ?
+    s.cli.room ?? "direct" : s.selected[side];
   const room=side=>s.rooms[roomId(side)];
   const roomName=(side,id)=>id==="group" ? "JobsIM · "+w.group : peer(side);
-  const roomIcon=(side,id)=>id==="group" ? `<b class="im-avatar im-team">${icon(Users)}</b>` : avatar(peer(side));
+  const avatar=name=>{
+    const photo=name==="Lin" && s.profile.avatar;
+    const picture=photo && !photo.video ? `<img alt="" draggable="false" src="${escapeText(photo.url)}">` : name[0];
+    return `<b class="im-avatar im-${name}" aria-hidden="true">${picture}</b>`;
+  };
+  // Reuse the same portraits in the directory, chat details and parked rows.
+  const roomIcon=(side,id)=>id==="group" ?
+    `<b class="im-avatar im-team" aria-hidden="true">${s.groupInfo.members.map(avatar).join("")}</b>` : avatar(peer(side));
   installParking(phone, () => s, parked => {
-    s.mobile="messages";
+    s.mobile=s.chatOrigin ?? "messages";
     if (parked) s.parked=[s.selected.phone,...s.parked.filter(id=>id!==s.selected.phone)];
     s.search="";
     s.menu={};
     render();
   });
-  parkingGestures(phone,()=>showParking(true));
+  parkingGestures(phone,()=>s,()=>showParking(true),()=>{
+    s.readMenu=true;
+    render();
+    phone.querySelector('[data-action="read-all"]')?.focus({preventScroll:true});
+  });
   live.hidden = false;
   const fly = demoScene(stage);
 
@@ -134,7 +159,7 @@ export function mountDemo() {
   function history(side) {
     let date="";
     return s.list.map((item,i) => {
-      if (item.room!==roomId(side)) return "";
+      if (item.room!==roomId(side) || (side==="phone" && i < room(side).clearedThrough)) return "";
       const own = item.from===side;
       if (item.pending && !own) return "";
       const day = new Date(item.created).toLocaleDateString(lang(),{dateStyle:"medium"});
@@ -156,7 +181,8 @@ export function mountDemo() {
     }).join("");
   }
   function last(side,id) {
-    const item = s.list.findLast(item => item.room===id && (!item.pending || item.from===side));
+    const item = s.list.findLast((item,i) => item.room===id && (!item.pending || item.from===side) &&
+      !(side==="phone" && i < s.rooms[id].clearedThrough));
     return item ? display(item,side) : "";
   }
   function chat(side) {
@@ -178,37 +204,74 @@ export function mountDemo() {
       ${count ? `<b class="demo-count">${count}</b>` : ""}</button>`;
   }
   function directory() {
-    const contacts=s.mobile==="contacts", count=s.unread.phone || 0;
-    const filters=contacts ? "" : `<div class="im-segments">${["all","unread","group"].map(id=>
-      button(id,w[id]+(id==="unread" && count ? " "+count : ""),null,s.category===id)).join("")}</div>`;
+    const labels=JOBSIM_PROFILE_LABELS[lang()];
+    const contacts=s.mobile==="contacts", groups=s.mobile==="groups", count=s.unread.phone;
+    const filters=contacts ? button("groups",labels.groupChats,Users) : groups ? "" :
+      `<div class="im-segments">${["all","unread","group"].map(id=>
+        button(id,w[id]+(id==="unread" && count ? " "+count : ""),null,s.category===id)).join("")}</div>`;
+    const group=s.rooms.group.hidden || contacts ? "" : `<div class="im-group-row">
+      ${conversationRow("phone","group")}
+      ${button("delete-group","",Trash2,undefined,`aria-label="${escapeText(labels.deleteAction)}"`)}
+    </div>`;
     return `<div class="im-directory">
       <label>${icon(Search)}<input type="search" aria-label="${w.search}" placeholder="${w.search}" value="${escapeText(s.search)}"></label>
       ${filters}
-      ${conversationRow("phone","direct",contacts)}
-      ${contacts ? "" : conversationRow("phone","group")}
+      ${groups ? "" : conversationRow("phone","direct",contacts)}
+      ${group}
       <small class="im-no-results" hidden>${w.noResults}</small></div>`;
+  }
+
+  function clearPhoneChat(thread) {
+    thread.drafts.phone="";
+    thread.scroll.phone=null;
+    delete thread.reply.phone;
+    releaseMedia(thread.attachments.phone);
+    delete thread.attachments.phone;
+  }
+  function removeGroup() {
+    const thread=s.rooms.group;
+    thread.hidden=true;
+    thread.clearedThrough=s.list.length;
+    thread.unread.phone=0;
+    clearPhoneChat(thread);
+    s.parked=s.parked.filter(id=>id!=="group");
+    if (!s.parked.length) s.parkingOpen=false;
   }
 
   function phoneScreen() {
     const status=`<div class="im-island"><time>${clock()}</time><b></b><span>${icon(s.offline ? WifiOff : Wifi)}${icon(BatteryFull)}</span></div>`;
     if (authPages.includes(s.mobile)) return status+authScreen(lang(),s.mobile,s.completed.phone,"phone",s.appearance);
-    const inChat=s.mobile==="chat", details=s.mobile==="info";
+    const inChat=s.mobile==="chat", details=s.mobile==="info", groups=s.mobile==="groups";
+    const labels=JOBSIM_PROFILE_LABELS[lang()];
     const name=escapeText(roomName("phone",s.selected.phone));
     const head = `<header class="im-head">
-      ${inChat || details ? button("back","",ChevronLeft,undefined,`aria-label="${w.back}"`) : ""}
-      <strong>${inChat ? `${name}<small>${s.offline ? w.offline : w.online}</small>` : w[s.mobile]}</strong>
+      ${inChat || details || groups ? button("back","",ChevronLeft,undefined,`aria-label="${w.back}"`) : ""}
+      <strong>${inChat ? `${name}<small>${s.offline ? w.offline : w.online}</small>` : groups ? labels.groupChats : w[s.mobile]}</strong>
       ${inChat ? button("info","",Settings,undefined,`aria-label="${w.settings}"`) : ""}</header>`;
     if (inChat) return status+'<div class="im-chat-sheet">'+head+chat("phone")+'</div>';
-    const card=`<div class="im-profile">${roomIcon("phone",s.selected.phone)}<b>${name}</b>${s.selected.phone==="group" ? "Lin · Alex · Maya" : "@alex"}</div>`;
-    if (details) return status+head+card+`<label class="im-receipts">${w.readSharing}<input type="checkbox" data-share ${room("phone").share ? "checked" : ""}></label>`;
+    if (details) {
+      const receipts=`<label class="im-receipts">${w.readSharing}<input type="checkbox" data-share ${room("phone").share ? "checked" : ""}></label>`;
+      if (s.selected.phone==="group") return status+groupDetails(s.groupInfo,labels,avatar,receipts,w.local);
+      return status+head+`<div class="im-profile">${roomIcon("phone","direct")}<b>${name}</b>@alex</div>`+receipts;
+    }
     const personal=s.mobile==="profile";
-    if (personal) s.profile.saved=Array.from(s.saved ?? [],item=>display(item,"phone")).reverse();
+    if (personal) {
+      s.profile.theme=s.appearance.theme;
+      s.profile.saved=Array.from(s.saved ?? [],item=>display(item,"phone")).reverse();
+    }
     const content=personal ? profileScreen(lang(),s.profile) : head+`<div class="im-list">${directory()}</div>`;
-    return `${status}${content}<div class="im-tabs">
+    const menu=s.readMenu ? `<div class="im-read-menu">${button("read-all",labels.messageTabDismissAll,CheckCheck)}</div>` : "";
+    const confirmation=s.deleteGroup ? `<div class="im-park-mask">
+      <div class="im-delete-chat" role="alertdialog" aria-label="${escapeText(labels.deleteAction)}">
+        <b>${escapeText(roomName("phone","group"))}</b><p>${escapeText(labels.conversationListDeleteHelp)}</p>
+        ${button("cancel-delete",labels.cancel)}${button("confirm-delete",labels.deleteAction)}
+      </div></div>` : "";
+    return `${status}${content}${menu}<div class="im-tabs">
       ${button("contacts",w.contacts,ContactRound,s.mobile==="contacts")}
-      ${button("messages",w.messages+(s.unread.phone ? " "+s.unread.phone : ""),MessageCircle,s.mobile==="messages")}
+      <button type="button" data-action="messages" aria-pressed="${s.mobile==="messages"}" aria-expanded="${!!s.readMenu}">
+        ${icon(MessageCircle)}${escapeText(w.messages)}${s.unread.phone ? `<b class="im-badge">${s.unread.phone}</b>` : ""}</button>
       ${profileTab(lang(),personal,s.profile)}
-    </div>`;
+    </div>${confirmation}`;
   }
   function selector(kind, title, variants, current) {
     return `<label>${title}<select data-pref="${kind}">${variants.map(([id,name]) =>
@@ -238,7 +301,7 @@ export function mountDemo() {
     return `<div class="im-work">
       <div class="im-rail"><div class="im-brand">JobsIM</div>
         ${web ? "" : `<input type="search" class="im-filter" aria-label="${w.search}" placeholder="${w.search}" value="${escapeText(s.filter)}">`}
-        ${["direct","group"].map(id=>conversationRow("desk",id,false,current==="messages" && id===s.selected.desk)).join("")}
+        ${(deskInGroup() ? ["direct","group"] : ["direct"]).map(id=>conversationRow("desk",id,false,current==="messages" && id===s.selected.desk)).join("")}
         ${web && phase!=="basic" ? button("devices",w.devices,Video,current==="devices")+
           button("favorites",w.favorites,Star,current==="favorites") : ""}
         <div class="im-owner">${avatar("Alex")} Alex
@@ -255,7 +318,30 @@ export function mountDemo() {
   }
   function cliGuide() {
     return s.cli.chat ? w.command+" · /sync · /outbox · /error · /back" :
-      w.command+" · help · chat 42 · send 42 …";
+      w.command+" · help · chat · chat 42 · send 42 …";
+  }
+  const cliNumber=id=>id==="group" ? "43" : "42";
+  function openCLIChat(id) {
+    if (id==="group" && !deskInGroup()) return printLine({error:true,result:w.noResults});
+    if (s.offline) {
+      s.cli.error=w.offline;
+      printLine({error:true,result:w.offline});
+      return;
+    }
+    s.cli.picking=null;
+    s.cli.chat=true;
+    s.cli.room=id;
+    if (id==="direct") s.directStarted=true;
+    printLine({result:cliNumber(id)+"  "+roomName("desk",id)+"\n"+cliGuide()});
+  }
+  function cliPicker() {
+    const labels=JOBSIM_PROFILE_LABELS[lang()];
+    const rows=s.cli.picking.map((id,i)=>{
+      const label=id==="direct" && !s.directStarted ? labels.newChat+"  @lin" :
+        cliNumber(id)+"  "+roomName("desk",id);
+      return button("choose-cli",(i+1)+"  "+label,null,undefined,`data-choice="${i}" data-chat="${id}"`);
+    }).join("");
+    return `<div class="im-cli-picker">${rows}${button("cancel-cli",labels.cancel)}</div>`;
   }
   function terminal() {
     return `<div class="im-terminal"><b>JobsIM · CLI</b>
@@ -265,7 +351,7 @@ export function mountDemo() {
         const output=row.items ? row.items.map(item => peer(opposite(item.from))+" > "+display(item,"desk")).join("\n") : row.result;
         const kind=row.error ? "error" : row.items?.length ? "message" : "info";
         return `<p data-line="${kind}">${label}${label && output ? "\n" : ""}${escapeText(output || "")}</p>`;
-      }).join("") || `<p data-line="info">${escapeText(cliGuide())}</p>`}</div>${compose("cli")}</div>`;
+      }).join("") || `<p data-line="info">${escapeText(cliGuide())}</p>`}</div>${s.cli.picking ? cliPicker() : ""}${compose("cli")}</div>`;
   }
 
   // 互动区可能在首屏之外，首次看到设备时才播放入场。
@@ -305,13 +391,16 @@ export function mountDemo() {
     phone.querySelector(s.parkingOpen ? ".im-park-open" : ".im-parked")?.focus({preventScroll:true});
   }
   function renderParking() {
-    phone.querySelectorAll(".im-parked,.im-park-mask").forEach(node=>node.remove());
+    phone.querySelectorAll(".im-parked,.im-park-mask:has(.im-park-panel)").forEach(node=>node.remove());
     if (!s.parked.length || authPages.includes(s.mobile)) return;
     const {parkedChats,unparkChat}=JOBSIM_PROFILE_LABELS[lang()];
     const count=s.parked.length;
     const hint=escapeText(parkedChats+" · "+(count===1 ? roomName("phone",s.parked[0]) : count));
-    phone.insertAdjacentHTML("beforeend",button("resume",count>1 ? String(count) : "",MessageCircle,undefined,
+    phone.insertAdjacentHTML("beforeend",button("resume","",MessageCircle,undefined,
       `class="im-parked" aria-label="${hint}" title="${hint}" aria-expanded="${!!s.parkingOpen}"`));
+    const shortcut=phone.querySelector(".im-parked");
+    if (count>1) shortcut.insertAdjacentHTML("beforeend",`<b class="im-badge">${count}</b>`);
+    dockShortcut(shortcut,s.parkingPosition);
     if (!s.parkingOpen) return;
     const rows=s.parked.map(id=>`<div class="im-park-row">
         <button type="button" data-action="unpark" data-room="${id}" aria-label="${escapeText(unparkChat+" · "+roomName("phone",id))}">${escapeText(unparkChat)}</button>
@@ -368,6 +457,7 @@ export function mountDemo() {
     get(".demo-tools").innerHTML=button("network",s.offline ? w.restore : w.disconnect,s.offline ? Wifi : WifiOff)+
       button("reset",w.reset,RotateCcw);
     phone.hidden=compact.matches && s.focus!=="phone";
+    phone.dataset.themeChoice=s.appearance.theme ?? "";
     desk.hidden=compact.matches && s.focus==="phone";
     renderDevice(phone,s.mobile,"phone",phoneScreen);
     renderParking();
@@ -395,7 +485,9 @@ export function mountDemo() {
   }
 
   function delivered(item) {
-    if (item.from==="phone" && s.channel==="cli" && item.room==="direct") printLine({items:[item]});
+    if (item.from==="phone" && item.room==="group" && !deskInGroup()) return;
+    if (item.from==="phone" && s.channel==="cli" && item.room===roomId("desk")) printLine({items:[item]});
+    if (item.room==="group" && item.from==="desk") s.rooms.group.hidden=false;
     s.rooms[item.room].unread[opposite(item.from)]++;
     const to=item.from==="desk" ? "phone" : s.channel==="web" ? "web" : "pc";
     s.notice=`${to==="pc" ? modes[s.pc] : w[to]} · ${w.arrived}`;
@@ -405,11 +497,13 @@ export function mountDemo() {
     fly(item.from);
     if (to==="web") s.page="messages";
   }
-  function send(side,text,attachment) {
-    const item={room:roomId(side),from:side,text,attachment,quote:room(side).reply[side],secret:phase==="advanced",pending:s.offline,
+  function send(side,text,attachment,id=roomId(side)) {
+    const cli=side==="desk" && s.channel==="cli";
+    if (id==="direct") s.directStarted=true;
+    const item={room:id,from:side,text,attachment,quote:cli ? null : room(side).reply[side],secret:phase==="advanced",pending:s.offline,
       created:Date.now(),time:clock()};
     if (attachment) delete room(side).attachments[side];
-    delete room(side).reply[side];
+    if (!cli) delete room(side).reply[side];
     s.jump=side;
     s.list.push(item);
     if (!s.offline) delivered(item);
@@ -419,29 +513,41 @@ export function mountDemo() {
     s.logs.push(row);
     if (s.logs.length>24) s.logs.shift();
   }
-  function command(raw) {
+  function command(raw,shortcut=false) {
     const cli=s.cli;
+    if (cli.picking && !shortcut) {
+      if (raw==="/back") cli.picking=null;
+      else if (/^[12]$/.test(raw) && cli.picking[Number(raw)-1]) openCLIChat(cli.picking[Number(raw)-1]);
+      else printLine({error:true,result:cli.picking.map((_,i)=>i+1).join(" / ")+" · /back"});
+      return;
+    }
     const log={prompt:prompt(),cmd:raw};
     const text=/^send 42 (.+)$/u.exec(raw)?.[1]?.trim();
-    const query=cli.chat && ["/sync","/outbox"].includes(raw) ? (raw==="/sync" ? "sync 42" : "outbox") : raw;
+    const selected=cli.room ?? "direct";
+    const query=cli.chat && ["/sync","/outbox"].includes(raw) ? (raw==="/sync" ? "sync "+cliNumber(selected) : "outbox") : raw;
     let recall=raw;
     if (raw==="help" || raw==="/help") log.result=cliGuide()+"\n"+queries.join(" · ");
-    else if (raw==="chat 42" && !cli.chat) {
-      cli.chat=true;
-      log.result=cliGuide();
+    else if (raw==="chat" && !cli.chat) {
+      if (s.offline) log.error=log.result=cli.error=w.offline;
+      else cli.picking=!deskInGroup() ? ["direct"] : s.directStarted ? ["direct","group"] : ["group","direct"];
+    } else if (/^chat (42|43)$/.test(raw) && !cli.chat) {
+      openCLIChat(raw==="chat 43" ? "group" : "direct");
+      log.cmd="";
     } else if (raw==="/back" && cli.chat) {
       cli.chat=false;
+      cli.room="direct";
       log.result=cliGuide();
     } else if (raw==="/error") {
       log.result=cli.error || cliGuide();
       log.error=!!cli.error;
-    } else if (query==="conversations") log.result="42  Lin";
-    else if (query==="history 42" || query==="sync 42") {
+    } else if (query==="conversations") log.result=(s.directStarted ? "42  Lin\n" : "")+(deskInGroup() ? "43  "+roomName("desk","group") : "");
+    else if (/^(history|sync) (42|43)$/.test(query)) {
       if (s.offline) log.error=log.result=cli.error=w.offline;
-      else log.items=s.list.filter(m=>m.room==="direct" && !m.pending);
-    } else if (query==="outbox") log.items=s.list.filter(m=>m.room==="direct" && m.pending && m.from==="desk");
+      else if (query.endsWith("43") && !deskInGroup()) log.error=log.result=cli.error=w.noResults;
+      else log.items=s.list.filter(m=>cliNumber(m.room)===query.slice(-2) && !m.pending);
+    } else if (query==="outbox") log.items=s.list.filter(m=>m.room===selected && m.pending && m.from==="desk");
     else if (text || (cli.chat && (!raw.startsWith("/") || raw.startsWith("//") || /^\/say .+/u.test(raw)))) {
-      send("desk",text || raw.replace(/^\/say |^\/(?=\/)/u,""));
+      send("desk",text || raw.replace(/^\/say |^\/(?=\/)/u,""),null,text ? "direct" : selected);
       // Do not retain a second copy of the body in the command log or input history.
       recall=text ? "send 42 " : "";
       log.cmd=text ? "send 42 …" : "";
@@ -476,7 +582,7 @@ export function mountDemo() {
   }
 
   function choose(next) {
-    s.parkingOpen=false;
+    s.parkingOpen=s.readMenu=s.deleteGroup=false;
     phase=next;
     if (!sessions.has(phase)) sessions.set(phase,session(phase));
     s=sessions.get(phase);
@@ -492,6 +598,7 @@ export function mountDemo() {
       const filtered=side==="phone" && s.mobile==="messages" &&
         ((s.category==="group" && id!=="group") || (s.category==="unread" && !s.rooms[id].unread.phone));
       row.hidden=filtered || !match;
+      if (row.parentElement.classList.contains("im-group-row")) row.parentElement.hidden=row.hidden;
     }
     const empty=phone.querySelector(".im-no-results");
     if (empty) empty.hidden=!!phone.querySelector(".im-directory .im-row:not([hidden])");
@@ -525,6 +632,16 @@ export function mountDemo() {
         (event.key==="ArrowUp" || event.key==="ArrowDown")) {
       event.preventDefault();
       return recallCommand(event.target,event.key==="ArrowUp" ? -1 : 1);
+    }
+    if (event.key==="Escape" && s.cli.picking && desk.contains(event.target)) {
+      event.preventDefault();
+      s.cli.picking=null;
+      return render();
+    }
+    if (event.key==="Escape" && (s.readMenu || s.deleteGroup)) {
+      event.preventDefault();
+      s.readMenu=s.deleteGroup=false;
+      return render();
     }
     if (event.key==="Escape" && s.parkingOpen) {
       event.preventDefault();
@@ -642,14 +759,27 @@ export function mountDemo() {
     const control=event.target.closest("button");
     if (!control || control.type==="submit") return;
     if (control.dataset.mediaAction) return media.mediaAction(control,lang());
-    if (control.dataset.authAction) return authAction(control);
+    if (control.dataset.authAction) return authAction(control,s.appearance);
     if (control.dataset.profileAction) return profileAction(control,lang(),s.profile);
     const {action,phase:next,index}=control.dataset;
     if (next) return choose(next);
     if (!action) return;
+    s.readMenu=s.deleteGroup=false;
+    if (action==="read-all") {
+      for (const thread of Object.values(s.rooms)) thread.unread.phone=0;
+      return render();
+    }
+    if (action==="delete-group" || action==="cancel-delete" || action==="confirm-delete") {
+      s.deleteGroup=action==="delete-group";
+      if (action==="confirm-delete") removeGroup();
+      render();
+      phone.querySelector('[data-action="cancel-delete"]')?.focus({preventScroll:true});
+      return;
+    }
     if (action==="resume" && s.parked.length>1) return showParking(true);
     if (action==="close-parking") return showParking(false);
     if (action==="clear-parking" || action==="unpark") {
+      if (action==="clear-parking" && s.parked.length) navigator.vibrate?.(25);
       s.parked=action==="clear-parking" ? [] : s.parked.filter(id=>id!==control.dataset.room);
       return showParking(false);
     }
@@ -680,12 +810,11 @@ export function mountDemo() {
           s.parked=[];
           s.parkingOpen=false;
           s.selected.phone="direct";
+          delete s.parkingPosition;
+          s.groupInfo=initialGroup();
           for (const thread of Object.values(s.rooms)) {
-            thread.drafts.phone="";
-            delete thread.reply.phone;
+            clearPhoneChat(thread);
             delete thread.pin.phone;
-            releaseMedia(thread.attachments.phone);
-            delete thread.attachments.phone;
           }
           s.saved?.clear();
           releaseProfile(s.profile);
@@ -705,7 +834,9 @@ export function mountDemo() {
       }
       if (!s.notice) fly(s.focus==="phone" ? "phone" : "desk",false);
     } else if (action==="reset") return reset();
-    else if (action==="cmd") command(queries[control.dataset.cmd]);
+    else if (action==="cmd") command(queries[control.dataset.cmd],true);
+    else if (action==="choose-cli") openCLIChat(s.cli.picking[Number(control.dataset.choice)]);
+    else if (action==="cancel-cli") s.cli.picking=null;
     else if (action==="reveal") {
       const item=s.list[index];
       if (!item || s.offline || item.until || item.expired) return;
@@ -722,13 +853,18 @@ export function mountDemo() {
       if (action==="resume" || action==="resume-item" || control.dataset.room) {
         const id=control.dataset.room ?? s.parked[0];
         if (!s.rooms[id]) return;
-        s.fromMessages=action.startsWith("resume") || s.mobile==="messages";
+        s.chatOrigin=action.startsWith("resume") ? "messages" : s.mobile;
         s.parked=s.parked.filter(entry=>entry!==id);
         s.parkingOpen=false;
         s.selected.phone=id;
         s.mobile="chat";
       } else {
-        s.mobile=action==="back" ? (s.mobile==="info" ? "chat" : "messages") : action;
+        if (action==="back") {
+          s.mobile=s.mobile==="info" ? "chat" : s.mobile==="groups" ? "contacts" : s.chatOrigin ?? "messages";
+        } else {
+          if (action==="info") s.groupInfo={admins:s.groupInfo.admins,members:s.groupInfo.members};
+          s.mobile=action;
+        }
       }
       s.search="";
     } else if (control.dataset.room) {

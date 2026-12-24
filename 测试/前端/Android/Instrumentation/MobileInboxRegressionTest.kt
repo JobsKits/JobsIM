@@ -35,9 +35,10 @@ class MobileInboxRegressionTest {
             val store = database.messages()
             store.put(first)
             store.putState(ConversationState(ns + "|room", ns, "room", "1:1", unread = 1))
-            store.dismissMessageTabUnread(ns, mapOf("room" to 1), "me")
+            store.dismissMessageTabUnread(ns, mapOf("room" to 1), "me", mapOf("room" to "7"))
             val dismissed = store.tabUnreadAfterDismissal(ns, "me").first().single()
             assertEquals(0, dismissed.remaining(1))
+            assertEquals("7", dismissed.manualGeneration)
             assertEquals(1, dismissed.remaining(2))
             assertEquals(1, store.state(ns, "room")!!.unread)
         }
@@ -49,9 +50,11 @@ class MobileInboxRegressionTest {
                 store.put(first.copy(key = "$ns|two", id = "two"))
                 store.put(first.copy(key = "$ns|retracted", id = "retracted", createdAt = 22, retracted = true))
                 assertEquals(1, store.tabUnreadAfterDismissal(ns, "me").first().single().incoming)
+                assertEquals("7", store.tabUnreadAfterDismissal(ns, "me").first().single().manualGeneration)
                 assertTrue(store.tabUnreadAfterDismissal(ns + "-other", "me").first().isEmpty())
                 store.dismissMessageTabUnread(ns, mapOf("room" to 1), "me")
                 assertEquals(0, store.tabUnreadAfterDismissal(ns, "me").first().single().incoming)
+                assertNull(store.tabUnreadAfterDismissal(ns, "me").first().single().manualGeneration)
                 assertEquals(1, store.state(ns, "room")!!.unread)
             } finally {
                 store.eraseAccountMessages(ns)

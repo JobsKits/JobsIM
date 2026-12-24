@@ -274,6 +274,7 @@
 "dissolveGroup" = "Dissolve group";
 "groupDissolveHelp" = "Joining, sending and cloud history access will stop. Lawful local history remains and is not globally retracted.";
 "groupAdmin" = "Group administrator";
+"groupAdminBadge" = "Admin";
 "groupPermissionSettings" = "Permissions";
 "groupRenamePermission" = "Who can rename the group";
 "groupInvitePermission" = "Who can invite members";

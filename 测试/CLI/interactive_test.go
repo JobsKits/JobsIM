@@ -57,6 +57,8 @@ func TestHelpConversationPickerAndChatCancel(t *testing.T) {
 			t.Errorf("menu sent an unexpected %s", r.Method)
 		}
 		switch r.URL.Path {
+		case "/api/contacts":
+			fmt.Fprint(w, `{"items":[]}`)
 		case "/api/conversations":
 			fmt.Fprintf(w, `{"items":[{"id":"%s","kind":"direct","title":"同事"},{"id":"%s","kind":"group","title":"读书会"}]}`, incomingID, groupID)
 		case "/api/conversations/" + groupID + "/messages":
@@ -149,5 +151,116 @@ func TestTemporaryMenuLabelsPreserveAccountActions(t *testing.T) {
 				t.Fatalf("wrong action for %s", input)
 			}
 		}
+	}
+}
+
+func TestChatPickerFriendWithoutConversation(t *testing.T) {
+	var writes, opened atomic.Int32
+	owner := identityForTest().UserID
+	c := socialFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/bootstrap":
+			serveAdmissionMetadata(w, r)
+		case "GET /api/contacts":
+			fmt.Fprintf(w, `{"items":[{"id":%q,"username":"self"},{"id":"malformed","username":"invalid"},{"id":%q,"username":"JobsMe"},{"id":%q,"username":"JobsMe"}]}`, owner, socialPeer, socialPeer)
+		case "GET /api/conversations":
+			fmt.Fprint(w, `{"items":[]}`)
+		case "POST /api/conversations":
+			writes.Add(1)
+			var body struct {
+				Kind, RequestID string
+				MemberIDs       []string
+			}
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Kind != "direct" || !syncUUIDPattern.MatchString(body.RequestID) || strings.Join(body.MemberIDs, ",") != socialPeer {
+				t.Error("wrong direct chat payload")
+			}
+			fmt.Fprintf(w, `{"id":%q,"kind":"direct","memberIds":[%q,%q]}`, incomingID, socialPeer, owner)
+		case "GET /api/conversations/" + incomingID + "/messages":
+			opened.Add(1)
+			fmt.Fprint(w, `{"items":[],"cursor":"1:0"}`)
+		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c.store = testStore(t, filepath.Join(t.TempDir(), "chat.sqlite"), "1")
+	defer c.store.close()
+	c.token = "fixture"
+	out, err := socialRun(t, c, "chat", "", "\n")
+	if err != nil || strings.Count(out, "@JobsMe") != 1 || strings.Contains(out, "@self") || strings.Contains(out, "@invalid") || writes.Load() != 0 || opened.Load() != 0 {
+		t.Fatalf("cancel mutated chat or listed invalid users: %q %v", out, err)
+	}
+	out, err = socialRun(t, c, "chat", "", "1\n/back\n")
+	if err != nil || writes.Load() != 1 || opened.Load() != 1 || !strings.Contains(out, "@JobsMe") {
+		t.Fatalf("friend selection: %q %v", out, err)
+	}
+}
+
+func TestChatPickerKeepsExistingAndGroupMembersSeparate(t *testing.T) {
+	const groupID = "33333333-3333-4333-8333-333333333333"
+	const other = "44444444-4444-4444-8444-444444444444"
+	var opened, directory atomic.Int32
+	owner := identityForTest().UserID
+	c := socialFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			t.Errorf("opening an existing chat caused %s", r.Method)
+		}
+		switch r.URL.Path {
+		case "/api/bootstrap":
+			serveAdmissionMetadata(w, r)
+		case "/api/contacts":
+			directory.Add(1)
+			fmt.Fprintf(w, `{"items":[{"id":%q,"username":"Alex"},{"id":%q,"username":"Robin"}]}`, socialPeer, other)
+		case "/api/conversations":
+			fmt.Fprintf(w, `{"items":[{"id":%q,"kind":"direct","memberIds":[%q,%q]},{"id":%q,"kind":"group","title":"Group","memberIds":[%q,%q,%q]}]}`, incomingID, owner, socialPeer, groupID, owner, other, socialPeer)
+		case "/api/conversations/" + incomingID + "/messages":
+			opened.Add(1)
+			fmt.Fprint(w, `{"items":[],"cursor":"1:0"}`)
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	})
+	c.store = testStore(t, filepath.Join(t.TempDir(), "chat.sqlite"), "1")
+	defer c.store.close()
+	c.token = "fixture"
+	out, err := socialRun(t, c, "members", "", "\n")
+	if err != nil || directory.Load() != 0 || strings.Contains(out, "@") || !strings.Contains(out, "Group") {
+		t.Fatalf("group-only menu: %q %v", out, err)
+	}
+	out, err = socialRun(t, c, "chat", "", "1\n/back\n")
+	if err != nil || opened.Load() != 1 || strings.Count(out, "发起单聊") != 1 || !strings.Contains(out, "发起单聊  @Robin") || !strings.Contains(out, "单聊  @Alex") || !strings.Contains(out, "Group") {
+		t.Fatalf("picker mixed groups or duplicated a direct chat: %q %v", out, err)
+	}
+}
+
+func TestChatPickerUnavailableContactsDoesNotPretendEmpty(t *testing.T) {
+	var empty atomic.Bool
+	c := socialFixture(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			t.Errorf("unexpected %s", r.Method)
+		}
+		switch r.URL.Path {
+		case "/api/contacts":
+			http.Error(w, `{"code":"TEMPORARY"}`, http.StatusServiceUnavailable)
+		case "/api/conversations":
+			if empty.Load() {
+				fmt.Fprint(w, `{"items":[]}`)
+			} else {
+				fmt.Fprintf(w, `{"items":[{"id":%q,"kind":"group","title":"Group"}]}`, incomingID)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	c.token = "fixture"
+	out, err := socialRun(t, c, "chat", "", "\n")
+	if err != nil || !strings.Contains(out, "Group") {
+		t.Fatalf("existing menu hidden: %q %v", out, err)
+	}
+	empty.Store(true)
+	out, err = socialRun(t, c, "chat", "", "\n")
+	if err == nil || strings.Contains(out, "暂无") {
+		t.Fatalf("contact failure presented as empty: %q %v", out, err)
 	}
 }
