@@ -23,7 +23,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：126（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：127（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## 一、<span id="entry">当前交付与入口</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -58,7 +58,7 @@ JOBS_IM_DEPLOY_COLOR=always ./【MacOS】双击部署（快捷入口）.command
 
 ### 1.1、<span id="host-chat-debug-deployment">学术服务平台的独立 Debug 接入</span>
 
-学术联合调试只需选择 JobsIMKits 目录，学术部署会自动调用本入口并验证本轮回执。需要独立启动宿主调试服务时，使用 `host-run --yes --state <独立绝对目录>` 运行部署主入口，再将 `ACADEMIC_JOBSIM_READY_FILE` 指向该实例根目录中的 `host-chat-ready.json`。服务只绑定 `https://127.0.0.1:<端口>`，使用独立业务数据库、journal 数据库和 NATS。首次运行自动挑选可用端口。操作者也可通过 `JOBS_IM_HTTPS_PORT`、`JOBS_IM_PG_PORT`、`JOBS_IM_JOURNAL_PORT`、`JOBS_IM_INTERNAL_PORT`、`JOBS_IM_NATS_PORT` 指定端口。重启同一调试实例沿用其已保存端口，换端口时使用另一独立 `--state`。部署复用本机受管工具，待当前 Web 组件经严格 TLS 和字节核验后才宣布就绪。 [MacOS 部署主入口](./【MacOS】部署.command/【MacOS】部署.command) · [学术服务平台部署说明](../../../学术服务平台/部署/MacOS/README.md#jobsim-deployment-modes)
+学术联合调试只需选择 JobsIMKits 目录，学术部署会自动调用本入口并验证本轮回执。需要独立启动宿主调试服务时，使用 `host-run --yes --state <独立绝对目录>` 运行部署主入口，再将 `ACADEMIC_JOBSIM_READY_FILE` 指向该实例根目录中的 `host-chat-ready.json`。服务只绑定 `https://127.0.0.1:<端口>`，使用独立业务数据库、journal 数据库和 NATS。首次运行自动挑选可用端口。操作者也可通过 `JOBS_IM_HTTPS_PORT`、`JOBS_IM_PG_PORT`、`JOBS_IM_JOURNAL_PORT`、`JOBS_IM_INTERNAL_PORT`、`JOBS_IM_NATS_PORT` 指定端口。重启同一调试实例沿用其已保存端口，换端口时使用另一独立 `--state`。部署复用本机受管工具，待当前 Web 组件经严格 TLS 和字节核验后才宣布就绪。 [MacOS 部署主入口](./【MacOS】部署.command/【MacOS】部署.command) · [学术服务平台部署说明](../../../../学术服务平台/部署/MacOS/README.md#jobsim-deployment-modes)
 
 JobsIM 在标记后的专用实例内生成并配对 `customer`、`customer2` 与 `admin` 的合成聊天账号。凭据存放在该实例的私有目录。`host-chat-ready.json` 为模式 `0600` 的运行期交接文件，包含 `url`、`caFile`、`bearer`、`deploymentId`。宿主后端以专用 CA 验证 JobsIM HTTPS，浏览器和 iOS 模拟器只使用宿主自己的服务地址。关闭宿主运行终端时回收本轮 JobsIM 进程和交接收据，数据库与 CA 随独立实例保留。
 
@@ -141,6 +141,8 @@ flowchart TD
 - 选择「本地调试」和访问方式后，若原引用还在但整个调试实例已缺失，选择「从零部署新的调试实例」会创建空数据库和新证书。默认取消。检测到残留实例、同名正式实例、显式指定其他路径或使用 `--yes` 时不会自动切换。
 - 新服务通过健康检查、写好连接文件后，脚本将旧引用留存为 `.jobsim-local/previous-*.ref`，再更新 `.jobsim-local/instance.ref`。旧备份单独保留。旧账户和附件不会导入，请重新注册并重新构建绑定旧身份的调试应用。
 - 后续重开先加密备份，再沿用当前实例和证书。移动同一工作树时保留私有引用，由脚本核对原部署身份和路径归属。
+
+从原工程调整为[分期目录](../README.md#edition-state)后，先在基础版执行 `status`。看到工作树移动提示时，双击部署并选择「仅局域网」，保留数据，等本轮服务就绪。`check`、`plan`、`status` 可用 `--mode server` 查看正式实例路径。原文件在实例的 `.Deployment/owner-relocation.*/owner` 中留存。部署入口核对并更新收据与资源登记，反部署仍按登记的原归属处理。
 
 MacOS 实例原点收据 `.Deployment/origin` 核对当前用户、实例路径以及卷 UUID 和 inode。同卷、同目录的设备编号变化不影响新格式收据。旧格式收据在下一次确认操作并持有实例事务锁后核对原实例。旧设备编号变化时，再核对已绑定的部署 ID 和登记的全部顶层资源。校验通过才更新原点格式，原资源登记保留。`check`、`plan`、`status` 不迁移收据。校验失败时停止操作并保留现场。
 

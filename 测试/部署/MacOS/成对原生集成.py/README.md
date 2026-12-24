@@ -18,7 +18,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：10（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：11（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、运行与授权范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -27,6 +27,8 @@
 严格 HTTPS 检查还会逐字节对照 [JobsIMKits 与 JobsMobileDB 官网](../../../../官网/README.md#self-hosted-sites)首页、脚本、测评索引和示例文件，核对脚本响应类型。
 
 覆盖服务器模式的工具／版本检查、原生双 PG/NATS、外置 SAN 证书、Go/Web 构建、严格 TLS 双账户聊天及保护性反部署。确认程序已撤回、端口释放、业务数据库与 Application 保留，并核对独立 journal 及匹配钥。归零加密归档由[隔离归零测试](../数据库数据归零.py)验证。公网Quick、真实终端GUI关闭、跨机灾备和生产保护由独立实测界定，不由本入口的本地通过推断。
+
+健康检查去掉终端控制序列后，逐项核对「项目官网」「后端管理」「用户端」和紧接的本轮收据地址，再通过严格 HTTPS 验证服务。合成测试证书显式指定序列号，兼容长路径。
 
 聊天验证从当前 PATH、Homebrew 稳定入口和 JobsIM 用户级工具目录发现 Node。可在初始 PATH 缺少 Node 的进程中检查部署入口的工具发现逻辑。
 

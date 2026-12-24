@@ -40,7 +40,7 @@
 ./MacOS/【MacOS】双击反部署（快捷入口）.command --stop
 ```
 
-**实现参考**　[JobsIM 的部署入口](../../JobsIM/部署/README.md#systems)和[本机流程](../../JobsIM/部署/MacOS/README.md)，独立实现本组件的检查、安装、升级、诊断和恢复。部署成功要以实际转发或组网结果为依据。
+**实现参考**　[JobsIM 的部署入口](https://github.com/JobsKits/JobsIM/blob/main/部署/README.md#systems)和[本机流程](https://github.com/JobsKits/JobsIM/blob/main/部署/MacOS/README.md)，独立实现本组件的检查、安装、升级、诊断和恢复。部署成功要以实际转发或组网结果为依据。
 
 > 前六种沿用 JobsIM 平台范围。后两种来自工程部署规范。具体版本、架构和通过情况按实际机器补填。下表为目标矩阵，具体入口和已实现能力见各系统说明。
 

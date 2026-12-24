@@ -18,7 +18,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：13（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：14（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、执行与边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -27,6 +27,8 @@
 ```bash
 node './验证入口.mjs/验证入口.mjs'
 ```
+
+[实例和依赖隔离](./验证入口.mjs/README.md#instance-isolation)用临时工作树核对本地与服务器模式切换、显式实例保护，以及 Web 依赖误连其他分期时能否在归零前停止。
 
 构建计时核对原地秒数刷新、构建输出、Ctrl+C 清理及重定向纯文本日志。伪终端验证用例复用 Python 3 与 Bash 4 或更新版本。
 

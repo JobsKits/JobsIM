@@ -73,6 +73,12 @@ Test-Case 'Windows shortcuts resolve a single matching action package' {
     )
     foreach ($route in $routes) {
         $launcher = Get-Content -LiteralPath (Join-Path $platform $route.launcher) -Raw
+        $action = if ($route.launcher -eq '【Windows】数据库数据归零.cmd') { 'reset-database ' } else { '' }
+        Assert-True ($launcher.Contains('%ProgramW6432%\PowerShell\7\pwsh.exe') -and
+            $launcher.Contains('%ProgramFiles%\PowerShell\7\pwsh.exe') -and
+            $launcher.Contains('%%~$PATH:P')) "PowerShell lookup differs for $($route.launcher)"
+        Assert-True ($launcher.Contains('"%shortcut_engine%" -NoLogo -NoProfile -File "%shortcut_target%" ' + $action + '%*')) "Wrong command for $($route.launcher)"
+        Assert-True ($launcher.Contains('if "%~1"=="" if not "%shortcut_result%"=="0" pause')) "An unattended failure can pause $($route.launcher)"
         $opposite = if ($route.marker -eq 'deployment.entry') { 'undeployment.entry' } else { 'deployment.entry' }
         Assert-True ($launcher.Contains('if exist "%%~fD\' + $route.marker + '"')) "Wrong action marker for $($route.launcher)"
         Assert-True ($launcher.Contains('if not exist "%%~fD\' + $opposite + '"')) "Conflicting markers accepted by $($route.launcher)"
@@ -99,6 +105,37 @@ Test-Case 'PowerShell pair parses and shares lifecycle with explicit deployment-
     $e=$null;$t=$null;[void][Management.Automation.Language.Parser]::ParseFile($other,[ref]$t,[ref]$e)
     Assert-True (!$e.Count) 'Undeployment parser failed.'
 }
+Test-Case 'A plan mode cannot change or misreport the instance of an operational command' {
+    function Show-Introduction {}
+    function Assert-StatePath { throw 'An invalid mode reached instance inspection.' }
+    $Check=$false
+    $Plan=$false
+    foreach ($Mode in @('local','server')) {
+        foreach ($Action in @('run','host-run','status','stop','backup','reset-database','undeploy')) {
+            $message = try { Main; '' } catch { $_.Exception.Message }
+            Assert-True ($message.StartsWith('-Mode') -and $message.Contains('-State')) "Unsafe or ambiguous -Mode for $Action."
+        }
+    }
+}
+Test-Case 'A moved repository or another edition cannot claim the old Windows instance' {
+    New-FixtureState 'edition-ownership'
+    $current = $Repo
+    $receipts = @((Join-Path $State 'owner.json'),(Join-Path $State 'origin.json'))
+    $before = (Get-FileHash -LiteralPath $receipts).Hash -join ','
+    foreach ($Action in @('run','status','stop','backup','reset-database','undeploy')) {
+        $Repo = $current
+        Assert-Owner
+        Assert-Rejected {
+            function Get-CurrentOwnerSID { return 'OTHER-FIXTURE-SID' }
+            Assert-Owner
+        }
+        foreach ($Repo in @((Split-Path $current -Parent),($current + '-other-edition'))) {
+            Assert-Rejected { Assert-Owner }
+        }
+    }
+    $after = (Get-FileHash -LiteralPath $receipts).Hash -join ','
+    Assert-True ($before -ceq $after) 'The existing receipt was changed.'
+}
 Test-Case 'Cancelable database configuration and pending resets leave the old instance untouched' {
     $mainDefinition=$ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Main'},$true)
     # Exercise the actual Windows Main on the host with only its platform check and dependencies isolated.
@@ -111,15 +148,20 @@ Test-Case 'Cancelable database configuration and pending resets leave the old in
     function Initialize-HostChatState([switch]$ForRun) {}
     function Confirm-Action {}
     function Initialize-OwnedConsole {}
-    function Select-RunMode {}
+    function Select-RunMode {
+        if ($scenario -eq 'sources') { throw 'Missing dependencies reached the optional reset menu.' }
+    }
     function Assert-Owner {}
-    function Assert-DeploymentSources {}
+    function Assert-DeploymentSources {
+        if ($scenario -eq 'sources') { throw 'fixture: missing source' }
+    }
     function Select-DatabaseRoute {
         if ($scenario -eq 'route') { throw 'fixture: route canceled' }
     }
     function Select-PostgresTools { throw 'fixture: tools canceled' }
     function Request-HostStop { throw 'Requested a stop before database configuration was complete.' }
     foreach ($case in @(
+        @{scenario='sources';message='fixture: missing source'},
         @{scenario='route';message='fixture: route canceled'},
         @{scenario='tools';message='fixture: tools canceled'},
         @{scenario='pending';message='数据库归零尚未全部完成*'}
@@ -227,9 +269,49 @@ Test-Case 'deployment source preflight rejects missing website assets without wr
     [IO.Directory]::CreateDirectory($three) | Out-Null
     [IO.File]::WriteAllText((Join-Path $three 'package.json'), 'isolated manifest')
     [IO.File]::WriteAllText((Join-Path $three 'LICENSE'), 'isolated license')
+    $db = Join-Path $Repo '代码/项目依赖/JobsMobileDB/代码/项目代码/Packages/Web'
+    $link = Join-Path $web 'node_modules/@jobs/mobile-db'
+    [IO.Directory]::CreateDirectory((Split-Path $link -Parent)) | Out-Null
+    [IO.Directory]::CreateDirectory($db) | Out-Null
+    function Connect-FixturePackage([string]$Target) {
+        if ($IsWindows) {
+            New-Item -ItemType Junction -Path $link -Target $Target | Out-Null
+        } else {
+            [IO.Directory]::CreateSymbolicLink($link, $Target) | Out-Null
+        }
+    }
+    $errorMessage = try { Assert-DeploymentSources; '' } catch { $_.Exception.Message }
+    Assert-True ($errorMessage.Contains('JobsMobileDB') -and $errorMessage.Contains($link)) 'Missing local package link was accepted.'
+    Connect-FixturePackage $db
+    $files = @(
+        (Join-Path $web 'node_modules/typescript/bin/tsc')
+        (Join-Path $web 'node_modules/vite/bin/vite.js')
+        foreach ($name in @('package.json','index.mjs','index.d.ts','vite.cjs','vite.d.ts')) { Join-Path $db $name }
+    )
+    foreach ($file in $files) {
+        $errorMessage = try { Assert-DeploymentSources; '' } catch { $_.Exception.Message }
+        Assert-True ($errorMessage.Contains($file)) "Missing Web dependency was accepted: $file"
+        [IO.Directory]::CreateDirectory((Split-Path $file -Parent)) | Out-Null
+        [IO.File]::WriteAllText($file,'fixture')
+    }
     Assert-DeploymentSources
     [IO.Directory]::Move($three,(Join-Path $web 'node_modules/three'))
     Assert-DeploymentSources
+    [IO.File]::WriteAllText($files[0],'')
+    Assert-Rejected { Assert-DeploymentSources }
+    [IO.File]::WriteAllText($files[0],'fixture')
+    [IO.Directory]::Delete($link)
+    $otherEdition = Join-Path $fixture '另一期/JobsMobileDB/Packages/Web'
+    [IO.Directory]::CreateDirectory($otherEdition) | Out-Null
+    foreach ($item in [IO.Directory]::GetFiles($db)) {
+        [IO.File]::Copy($item,(Join-Path $otherEdition ([IO.Path]::GetFileName($item))))
+    }
+    Connect-FixturePackage $otherEdition
+    $errorMessage = try { Assert-DeploymentSources; '' } catch { $_.Exception.Message }
+    Assert-True ($errorMessage.Contains('JobsMobileDB') -and $errorMessage.Contains($link)) 'An identical package from another edition was accepted.'
+    [IO.Directory]::Delete($link)
+    [IO.Directory]::CreateDirectory($link) | Out-Null
+    Assert-Rejected { Assert-DeploymentSources }
     Assert-True (!(Test-Path -LiteralPath $State)) 'Passed preflight created instance state.'
 }
 Test-Case 'Web archive requires both component websites before publication' {
@@ -1494,13 +1576,15 @@ Test-Case 'Windows certificate sharing requires explicit runtime consent and cle
     Remove-LanHandoff
 }
 Test-Case 'Windows LAN issues a strict SAN certificate and leaves original TLS unchanged' {
-    New-FixtureState 'lan-certificate'
+    # Force the full first-signing CA path past OpenSSL's automatic serial filename limit.
+    New-FixtureState ('lan-certificate-' + ('x' * 120))
     $script:Mode='local';$script:AccessMode='loopback';$script:BindAddress='127.0.0.1';$script:LanTLSDirectory=''
     function Get-FreeDiskBytes([string]$Path){ return 8L*1024*1024*1024 }
     $script:OpenSSL=if($env:JOBS_IM_OPENSSL){$env:JOBS_IM_OPENSSL}else{(Get-Command openssl -CommandType Application|Select-Object -First 1).Source}
     $tls=Join-Path $State 'TLS'
     [IO.Directory]::CreateDirectory($tls)|Out-Null
     Prepare-TLS
+    Assert-True (!(Test-Path -LiteralPath (Join-Path $tls 'ca.srl'))) 'Initial signing relied on a CA serial sidecar.'
     $proof=@(Get-ChildItem -LiteralPath $tls -File | Sort-Object Name | Get-FileHash | ForEach-Object Hash)
     $script:AccessMode='lan';$script:BindAddress='192.168.50.77'
     $leaf=Resolve-BackendCertificate

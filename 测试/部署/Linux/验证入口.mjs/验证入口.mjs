@@ -147,7 +147,72 @@ printf '%s\n' "$phase" >> "$TRACE"
 MOCK_GO
 chmod 700 "$JOBS_IM_GO"
 `;
+// 每个用例只解析临时工作树，不启动服务，也不使用宿主的实例或凭据。
+const instanceFixture=String.raw`
+export HOME="$WORK/case-$CASE/私有目录"
+export XDG_STATE_HOME="$HOME/state"
+unset JOBS_IM_DEPLOY_MODE JOBS_IM_DEPLOY_STATE JOBS_IM_BACKUP_DIR JOBS_IM_RECOVERY_DIR
+unset JOBS_IM_NATS_URL JOBS_IM_NATS_TOKEN_FILE JOBS_IM_NATS_PORT JOBS_IM_PG_PORT JOBS_IM_JOURNAL_PORT
+unset JOBS_IM_HTTPS_PORT JOBS_IM_INTERNAL_PORT JOBS_IM_PUBLIC_HOST
+discover_roles() { REPO="$WORK/case-$CASE/JobsIM/JobsIM@1"; SERVICES=(identity journal sync); }
+if [[ "$(uname -s)" == Darwin ]]; then
+  # 这里仅用已经规范化的临时绝对路径，MacOS 的 realpath 不支持 -m。
+  realpath() { [[ "$1" == -m && "$2" == -- && "$3" == "$WORK/"* ]] && printf '%s\n' "$3"; }
+fi
+initialize
+mkdir -p "$REPO"
+`;
 const cases=[
+['instance-mode-switch-recomputes-nats',instanceFixture+String.raw`
+  parse_arguments
+  server="$STATE"
+  [[ "$server" == *-"$DISTRO"-server && "$JOBS_IM_NATS_TOKEN_FILE" == "$server/Secrets/nats.token" ]]
+  DEPLOY_MODE=local
+  configure_mode_state
+  local_state="$STATE"
+  mkdir -p "$local_state"
+  printf '%s\n' format=1 main_port=17543 journal_port=17544 https_port=10443 role_port=19101 nats_port=4322 public_host=127.0.0.1 > "$STATE/restore-layout.conf"
+  parse_arguments
+  [[ "$STATE" == *-"$DISTRO"-local && "$JOBS_IM_NATS_URL" == nats://127.0.0.1:4322 ]]
+  [[ "$JOBS_IM_NATS_TOKEN_FILE" == "$local_state/Secrets/nats.token" && "$MAIN_PORT" == 17543 ]]
+  DEPLOY_MODE=server
+  parse_arguments
+  [[ "$STATE" == "$server" && "$JOBS_IM_NATS_TOKEN_FILE" == "$server/Secrets/nats.token" ]]
+  [[ "$JOBS_IM_NATS_URL" == nats://127.0.0.1:4222 && "$MAIN_PORT,$JOURNAL_PORT,$HTTPS_PORT,$ROLE_PORT" == 16543,16544,9443,18101 ]]
+  JOBS_IM_NATS_TOKEN_FILE="$server/Secrets/custom.token"
+  initialize
+  parse_arguments
+  [[ "$JOBS_IM_NATS_TOKEN_FILE" == "$server/Secrets/custom.token" ]]
+  if parse_arguments --mode local; then exit 74; fi
+  unset JOBS_IM_NATS_TOKEN_FILE
+  JOBS_IM_NATS_URL=nats://127.0.0.1:4222
+  initialize
+  if parse_arguments --mode local; then exit 75; fi
+`],
+['instance-explicit-state-preserves-default-reference',instanceFixture+String.raw`
+  parse_arguments
+  original="$REF_FILE"
+  mkdir -p "$REF_DIR"
+  printf 'invalid\n' > "$original"
+  if parse_arguments; then exit 74; fi
+  explicit="$HOME/显式 实例"
+  parse_arguments --state "$explicit"
+  [[ "$STATE" == "$explicit" && -z "$DEFAULT_INSTANCE_STATE$REF_ID$REF_FILE" ]]
+  mkdir -p "$STATE/.Deployment"
+  deployed=00000000-0000-4000-8000-000000000001
+  printf 'deployment=%s\n' "$deployed" > "$STATE/.Deployment/resources.v1"
+  REF_ID=0123456789abcdef
+  REF_FILE="$original"
+  printf 'JobsIM-instance-ref-v1\n%s\n%s\n%s\n' "$REF_ID" "$deployed" "$(id -u)" > "$original"
+  remove_matching_reference
+  [[ -f "$original" ]]
+  JOBS_IM_DEPLOY_STATE="$explicit"
+  initialize
+  parse_arguments
+  [[ "$STATE" == "$explicit" && -z "$DEFAULT_INSTANCE_STATE$REF_ID$REF_FILE" ]]
+  if prepare_state; then exit 75; fi
+  [[ ! -e "$STATE/owner" && ! -e "$STATE/Processes" && -f "$original" ]]
+`],
 ['reset-cli-no-profile-no-go',cliResetFixture+String.raw`
   jobsim_reset_apply
   [[ "$(cat "$TRACE")" == sql && ! -e "$PENDING" ]]
@@ -329,6 +394,27 @@ RESET_FIXTURE
   mkdir -p "$three"
   printf 'isolated manifest\n' > "$three/package.json"
   printf 'isolated license\n' > "$three/LICENSE"
+  db="$REPO/代码/项目依赖/JobsMobileDB/代码/项目代码/Packages/Web"
+  mkdir -p "$db" "$web/node_modules/@jobs"
+  for item in package.json index.mjs index.d.ts vite.cjs vite.d.ts; do
+    printf 'fixture\n' > "$db/$item"
+  done
+  cp -R "$db" "$WORK/另一工作树"
+  for target in "$WORK/旧目录" "$WORK/另一工作树"; do
+    ln -s "$target" "$web/node_modules/@jobs/mobile-db"
+    if run_instance 2>"$WORK/wrong-db"; then exit 78; else [[ "$?" == 2 ]]; fi
+    grep -Fq 'JobsMobileDB' "$WORK/wrong-db"
+    [[ ! -e "$TRACE" && ! -e "$STATE" ]]
+    unlink "$web/node_modules/@jobs/mobile-db"
+  done
+  ln -s "$db" "$web/node_modules/@jobs/mobile-db"
+  for item in typescript/bin/tsc vite/bin/vite.js; do
+    if run_instance 2>"$WORK/missing-compiler"; then exit 78; else [[ "$?" == 2 ]]; fi
+    grep -Fq "$item" "$WORK/missing-compiler"
+    [[ ! -e "$TRACE" && ! -e "$STATE" ]]
+    mkdir -p "$(dirname "$web/node_modules/$item")"
+    printf 'fixture\n' > "$web/node_modules/$item"
+  done
   check_deployment_sources
   mv "$three" "$WORK/npm-cache/three"
   if run_instance; then exit 78; else [[ "$?" == 47 ]]; fi

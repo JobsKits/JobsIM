@@ -22,7 +22,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：84（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：85（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、入口与运行边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -48,6 +48,8 @@
 ```
 
 磁盘门禁使用 GB，工具版本和采用路径使用紧凑的蓝色边框表格。已有本机受管调试实例可用回车保留数据，从归零方式菜单选「返回」或按 ← 可重新选择。[终端预检](../README.md#terminal-preflight) · [数据库归零](../README.md#database-reset)
+
+**分期与模式**　按[分期部署](../README.md#edition-state)检查工作树和实例。切换模式时重算端口、NATS 地址与密钥文件路径。显式实例独立处理。搬迁后首次部署保留数据，收到本期调试收据后再归零。启动前核对当前工作树的 JobsMobileDB、TypeScript 和 Vite。
 
 <span id="component-sites">**组件官网**</span>　部署结果提供本实例的 `/website/JobsIMKits/` 和 `/website/JobsMobileDB/` 直达链接。两个子站与主站一起构建，沿用原来三个二维码和浏览器打开顺序。若缺少 [**Three.js**](https://threejs.org/) 依赖，请在 [Web 源码目录](../../代码/项目代码/项目代码/Web/) 按锁文件执行 `npm ci`。构建也可复用 `代码/项目依赖/JobsMobileDB/官网` 内版本一致的依赖。
 

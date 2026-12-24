@@ -24,7 +24,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：246（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：247（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 <img src="./代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
@@ -66,6 +66,8 @@ JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务�
 [构建与发布](./.github/Distribution/README.md)交付五个服务端与 Web 平台包，另验收 `代码/项目依赖/` 内的 JobsIMKits 和 JobsMobileDB。四个组件各有独立工程和发布流程，详见[项目依赖](./代码/项目依赖/README.md)。前后端、iOS 与 Pages 工作流独立保留。`发布包/` 留给本地编译、调试和离线部署，各级 `.项目相关报告/` 仅供本机查阅，两者都由 Git 忽略。版本发布默认创建草稿。
 
 ## 二、<span id="deployment">分平台部署流程</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+**基础版和标准版分别部署。**　[分期部署与目录搬迁](./部署/README.md#edition-state)说明六系统如何选择实例、保留原数据和检查本期 Web 依赖。两期使用默认端口时分开运行。
 
 服务可部署于 MacOS、Windows 和四个 Linux 发行版。MacOS 双击入口默认启用[终端配色](./部署/MacOS/README.md#terminal-colors)，区分阶段、成功、警告与错误，日志保留纯文本。[各系统入口](./部署/README.md#systems)列出成对的部署与反部署流程图。脚本包与包内脚本同名，例如 `【RockyLinux】部署.sh` 和 `【RockyLinux】反部署.sh`。调试可只开放局域网，也可在证明 HTTPS 回源后开启临时穿透。正式模式使用正式域名和证书。[完整部署说明](./部署/README.md) · [MacOS 现有双库升级](./部署/MacOS/【MacOS】部署.command/README.md#postgresql-upgrade)
 
