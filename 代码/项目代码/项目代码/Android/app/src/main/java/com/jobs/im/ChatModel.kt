@@ -98,7 +98,10 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     private var contactGroupDirectory by mutableStateOf<List<Conversation>?>(null)
     private var contactGroupRead = 0L
     val contactGroups: List<Conversation>
-        get() = contactGroupDirectory ?: conversations.filter { it.kind == "group" }
+        get() = (contactGroupDirectory ?: conversations).filter { chat ->
+            val view = selfState.views[chat.id]
+            chat.kind == "group" && view?.opt("hidden") != true && view?.opt("archived") != true
+        }
     val people = mutableStateListOf<Person>()
     val contacts = mutableStateListOf<Person>()
     private var contactStars by mutableStateOf<Pair<String, Set<String>>?>(null)
@@ -773,11 +776,16 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
 
     internal fun tabUnreadAfterDismissal() = liveDb.messages().tabUnreadAfterDismissal(namespace, userId)
 
+    internal fun manualUnreadGeneration(id: String): String? = selfState.views[id]
+        ?.takeIf { it.opt("manualUnread") == true }?.optString("manualUnreadGeneration")
+
     internal fun dismissMessageTabUnread() {
         val ns = namespace
         val user = userId
-        val counts = messageTabCounts().filterValues { it > 0 }
-        viewModelScope.launch { liveDb.messages().dismissMessageTabUnread(ns, counts, user) }
+        val all = messageTabCounts()
+        val manual = all.keys.mapNotNull { id -> manualUnreadGeneration(id)?.let { id to it } }.toMap()
+        val counts = all.filter { (id, count) -> count > 0 || id in manual }
+        viewModelScope.launch { liveDb.messages().dismissMessageTabUnread(ns, counts, user, manual) }
     }
 
     fun unreadDescription(conversation: String): String {
@@ -1475,6 +1483,12 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             focusRequest = ""
             focusedMessage = ""
         }
+    }
+
+    internal fun parkedPeer(chat: Conversation): Person? {
+        if (chat.kind != "direct") return null
+        val peer = chat.memberIds.firstOrNull { it != userId } ?: return null
+        return contacts.firstOrNull { it.id == peer } ?: profiles[peer] ?: Person(peer, chat.title, "")
     }
 
     internal fun canParkConversation(id: String): Boolean {
@@ -2758,7 +2772,9 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         val confirmed = conversation(result, title)
         if (!group) {
             reload()
-            selectConversation(conversations.find { it.id == id } ?: confirmed)
+            requireCurrent(stamp)
+            if (conversations.none { it.id == id }) conversations.add(0, confirmed)
+            selectConversation(conversations.first { it.id == id })
             loadMessages(selected!!, loadDraft = true)
             return@job
         }
@@ -2768,15 +2784,20 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         } finally {
             requireCurrent(stamp)
             contactGroupRead++
-            contactGroupDirectory = listOf(confirmed) + contactGroups.filterNot { it.id == id }
+            contactGroupDirectory = listOf(confirmed) + (contactGroupDirectory ?: conversations).filter { it.kind == "group" && it.id != id }
             selectConversation(conversations.find { it.id == id } ?: confirmed)
         }
         loadMessages(selected!!, loadDraft = true)
     }
 
-    fun loadMembers(more: Boolean = false) = job {
+    fun loadMembers(more: Boolean = false, refreshRoles: Boolean = false) = job {
         val conversation = selected ?: return@job
         val stamp = generation
+        if (refreshRoles && !more && conversation.kind == "group") {
+            // Returning from governance must not expose earlier roles if the fresh read fails.
+            members.clear()
+            membersNext = ""
+        }
         val cursor = if (more) membersNext else ""
         if (more && cursor.isEmpty()) return@job
         if (cursor.isNotEmpty()) SyncWire.id(cursor)

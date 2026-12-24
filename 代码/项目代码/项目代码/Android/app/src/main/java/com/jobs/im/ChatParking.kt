@@ -17,6 +17,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
@@ -28,6 +29,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -40,8 +43,14 @@ import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+@Stable
+internal class ChatDock {
+    var left by mutableStateOf(false)
+    var heightFraction by mutableFloatStateOf(.5f)
+}
+
 @Composable
-internal fun chatParkingGesture(model: ChatModel, enabled: Boolean): Modifier {
+internal fun chatParkingGesture(model: ChatModel, dock: ChatDock, enabled: Boolean): Modifier {
     val id = model.selected?.id ?: return Modifier
     if (!enabled || !model.foreground || !model.canParkConversation(id)) return Modifier
     val owner = model.storageNamespace
@@ -108,8 +117,9 @@ internal fun chatParkingGesture(model: ChatModel, enabled: Boolean): Modifier {
         .graphicsLayer {
             val progress = motion
             val shrink = ((progress - 0.42f) / 0.58f).coerceIn(0f, 1f)
-            val targetX = size.width / 2f - 40.dp.toPx()
+            val targetX = (size.width / 2f - 40.dp.toPx()) * if (dock.left) -1f else 1f
             translationX = size.width * progress * (1f - shrink) + targetX * shrink
+            translationY = (size.height - 184.dp.toPx()).coerceAtLeast(0f) * (dock.heightFraction - .5f) * shrink
             scaleX = 1f - shrink * (1f - 56.dp.toPx() / size.width)
             scaleY = 1f - shrink * (1f - 56.dp.toPx() / size.height)
             alpha = 1f - shrink * shrink
@@ -117,7 +127,7 @@ internal fun chatParkingGesture(model: ChatModel, enabled: Boolean): Modifier {
 }
 
 @Composable
-internal fun ParkedChatButton(model: ChatModel, onOpen: (Conversation) -> Unit) {
+internal fun ParkedChatButton(model: ChatModel, dock: ChatDock, onOpen: (Conversation) -> Unit) {
     val chats = model.parkedChats
     if (chats.isEmpty() || model.addingAccount || !model.foreground) return
     val owner = model.storageNamespace
@@ -131,8 +141,33 @@ internal fun ParkedChatButton(model: ChatModel, onOpen: (Conversation) -> Unit) 
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }
     }
-    Box(Modifier.fillMaxSize().padding(end = 12.dp), contentAlignment = Alignment.CenterEnd) {
-        Box {
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(horizontal = 12.dp, vertical = 64.dp)) {
+        val bounds = with(LocalDensity.current) {
+            Offset((maxWidth - 56.dp).toPx().coerceAtLeast(0f), (maxHeight - 56.dp).toPx().coerceAtLeast(0f))
+        }
+        val anchor = Offset(if (dock.left) 0f else bounds.x, dock.heightFraction * bounds.y)
+        var drag by remember(owner, bounds) { mutableStateOf<Offset?>(null) }
+        val x by animateFloatAsState(drag?.x ?: anchor.x, if (drag == null) tween(180) else snap(), label = "dock")
+        Box(Modifier.absoluteOffset { IntOffset(x.roundToInt(), (drag?.y ?: anchor.y).roundToInt()) }
+            .pointerInput(owner, bounds) {
+                detectDragGestures(
+                    onDragStart = { expanded = false; drag = Offset(x, dock.heightFraction * bounds.y) },
+                    onDragCancel = { drag = null },
+                    onDragEnd = {
+                        drag?.let { position ->
+                            dock.left = position.x < bounds.x / 2f
+                            if (bounds.y > 0) dock.heightFraction = position.y / bounds.y
+                        }
+                        drag = null
+                    },
+                ) { change, delta ->
+                    // Consume only after touch slop so releasing a drag cannot open a chat.
+                    change.consume()
+                    val next = (drag ?: Offset.Zero) + delta
+                    drag = Offset(next.x.coerceIn(0f, bounds.x), next.y.coerceIn(0f, bounds.y))
+                }
+            }) {
             val title = chats.singleOrNull()?.title ?: chats.size.toString()
             Surface(
                 shape = CircleShape,
@@ -151,17 +186,16 @@ internal fun ParkedChatButton(model: ChatModel, onOpen: (Conversation) -> Unit) 
                     ).semantics { contentDescription = "$label, $title" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    BadgedBox(
-                        modifier = Modifier.clearAndSetSemantics {},
-                        badge = {
-                            if (chats.size > 1) Badge(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ) { Text(chats.size.toString()) }
-                        },
-                    ) {
-                        Icon(Icons.Default.Email, null)
-                    }
+                    Icon(Icons.Default.Email, null)
+                }
+            }
+            if (chats.size > 1) {
+                Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp)
+                    .size(if (chats.size < 10) 22.dp else 28.dp)
+                    .background(Color(0xFFD7192C), CircleShape)
+                    .clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                    Text(if (chats.size > 99) "99+" else chats.size.toString(),
+                        color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                 }
             }
             DropdownMenu(
@@ -205,7 +239,11 @@ internal fun ParkedChatButton(model: ChatModel, onOpen: (Conversation) -> Unit) 
                             }
                             DropdownMenuItem(
                                 text = { Text(chat.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                leadingIcon = { Avatar(chat.title) },
+                                leadingIcon = {
+                                    val peer = model.parkedPeer(chat)
+                                    if (peer != null) ProfileAvatar(peer, model, presence = model.contactPresence[peer.id])
+                                    else Avatar(chat.title)
+                                },
                                 enabled = !model.busy,
                                 onClick = {
                                     expanded = false

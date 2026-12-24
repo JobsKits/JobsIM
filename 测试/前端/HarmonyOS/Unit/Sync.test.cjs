@@ -327,13 +327,17 @@ test('tab acknowledgement preserves conversation unread, migrates legacy rows, a
   await insert(f.identity.namespace, 'previous');
   await insert(other.namespace, 'other-user');
   await f.store.open();
-  await f.store.acknowledgeMessageBadge(f.identity);
+  assert.deepEqual((await f.store.messageBadges(f.identity)).counts, { [f.conversation.id]: 1 });
+  await f.store.acknowledgeMessageBadge(f.identity, { [f.conversation.id]: '7' });
+  assert.deepEqual(await f.store.messageBadges(f.identity), { counts: {}, manual: { [f.conversation.id]: '7' } });
+  assert.deepEqual((await f.store.messageBadges(other)).manual, {});
   assert.equal(await f.store.messageBadge(f.identity), 0);
   assert.equal(await f.store.unread(f.identity, f.conversation.id), 1);
   assert.equal(await f.store.messageBadge(other), 1);
   await f.store.open();
   await insert(f.identity.namespace, 'previous');
   await insert(f.identity.namespace, 'new');
+  assert.deepEqual((await f.store.messageBadges(f.identity)).counts, { [f.conversation.id]: 1 });
   assert.equal(await f.store.messageBadge(f.identity), 1);
   assert.equal(await f.store.unread(f.identity, f.conversation.id), 2);
   await f.store.readLocal(f.identity, f.conversation.id);
@@ -361,6 +365,12 @@ test('reading the active chat again after sync consumes its new unread only', ()
 
 test('chat suspension requires a horizontal 80% drag and deduplicates without editing conversations', () => {
   assert.equal(ChatSuspension.fromEdge(18), true);
+  assert.equal(ChatSuspension.dockX(400, true), 12);
+  assert.equal(ChatSuspension.dockX(400, false), 336);
+  assert.equal(ChatSuspension.dockY(800, -1), 44);
+  assert.equal(ChatSuspension.dockY(800, 2), 654);
+  assert.equal(ChatSuspension.dockY(140, 0.5), 44);
+  assert.equal(ChatSuspension.dockY(500, 0.5), 199);
   assert.equal(ChatSuspension.fromEdge(100), false);
   assert.equal(ChatSuspension.back(100, 10, 400), true);
   assert.equal(ChatSuspension.back(10, 12, 400), false);

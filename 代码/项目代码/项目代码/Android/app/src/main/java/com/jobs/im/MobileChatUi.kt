@@ -122,7 +122,7 @@ internal fun MessageFooter(row: MessageRow, language: String, showReceipt: Boole
         DateFormat.getTimeInstance(DateFormat.SHORT, Locale.forLanguageTag(language)).format(Date(row.createdAt))
     }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(time, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+        Text(time, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (showReceipt) {
             val color = if (peerRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)

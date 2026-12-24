@@ -1,6 +1,30 @@
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),path=require('node:path');
 const work=process.env.JOBS_IM_GROUP_HOST,{GroupTools,GroupRules}=require(path.join(work,'GroupTools.js')),{GroupText}=require(path.join(work,'GroupText.js')),{ApiFailure}=require(path.join(work,'Models.js'));
 const uuid=()=>crypto.randomUUID(),codec={encode:text=>Buffer.from(text).toString('base64'),decode:text=>new TextDecoder('utf-8',{fatal:true}).decode(Buffer.from(text,'base64'))};
+test('member badges reflect promotions and demotions without changing membership', () => {
+  const user = { id: uuid(), membershipGeneration: '2', roleGeneration: '3', role: 'member' };
+  const admin = { ...user, role: 'admin' };
+  assert.notEqual(GroupRules.memberKey(user), GroupRules.memberKey(admin));
+  assert.notEqual(GroupRules.memberKey(admin), GroupRules.memberKey({ ...admin, roleGeneration: '4' }));
+  assert.equal(GroupText.roleBadge('zh-Hans', 'owner'), '群主');
+  assert.equal(GroupText.roleBadge('zh-Hans', 'admin'), '管理员');
+  for (const language of Object.keys(GroupText.rows)) {
+    const owner = GroupText.roleBadge(language, 'owner');
+    const manager = GroupText.roleBadge(language, 'admin');
+    assert.ok(owner && owner !== 'ownerBadge');
+    assert.ok(manager && manager !== 'adminBadge');
+    assert.notEqual(owner, manager);
+    assert.equal(GroupText.roleBadge(language, 'member'), '');
+    assert.equal(GroupText.roleBadge(language, ''), '');
+  }
+  const conversation = uuid();
+  const operation = { kind: 'governance', conversation };
+  for (const action of ['role', 'transfer', 'recover', 'mute']) {
+    const row = { ...operation, body: JSON.stringify({ action }) };
+    assert.equal(GroupRules.changesRoles(row, conversation), action !== 'mute');
+    assert.equal(GroupRules.changesRoles(row, uuid()), false);
+  }
+});
 function fixture(){
  const rows=[],calls=[],results=new Map();let current=true,mode='ok',lookupError='',next='';
  const e={profile:uuid(),deployment:uuid(),user:uuid(),epoch:'1',namespace:'',family:uuid()};e.namespace=['live',e.profile,e.deployment,e.user,e.epoch,uuid(),'personal'].join('|');
