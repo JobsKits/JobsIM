@@ -1634,6 +1634,58 @@ final class IMUITests: XCTestCase {
         XCTAssertTrue(badge.waitForNonExistence(timeout: 5))
     }
 
+    func testDismissAllClearsUnreadFilterAndAllowsAnotherManualMark() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "light"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launch()
+        defer {
+            app.terminate()
+        }
+        let messages = app.tabBars.buttons["消息"]
+        XCTAssertTrue(messages.waitForExistence(timeout: 10))
+        messages.tap()
+        let badge = app.staticTexts["messages.unreadCount"]
+        let lin = app.tables.cells["conversation.lin"]
+        let studio = app.tables.cells["conversation.studio"]
+        func markUnread(_ row: XCUIElement) {
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            row.press(forDuration: 0.8)
+            let unread = app.buttons["标为未读"]
+            XCTAssertTrue(unread.waitForExistence(timeout: 5))
+            unread.tap()
+            XCTAssertTrue(badge.waitForExistence(timeout: 5))
+        }
+        markUnread(lin)
+        markUnread(studio)
+        XCTAssertEqual(badge.label, "未读 2")
+        app.descendants(matching: .any)["messages.filter.1"].tap()
+        XCTAssertTrue(lin.label.contains("未读 1"))
+        XCTAssertTrue(studio.label.contains("未读 1"))
+        messages.press(forDuration: 0.9)
+        let dismiss = app.buttons["messages.dismissTabBadge"]
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+        dismiss.tap()
+        XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(badge.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["empty.state"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["messages.filter.1"].isSelected)
+        app.descendants(matching: .any)["messages.filter.0"].tap()
+        XCTAssertTrue(lin.waitForExistence(timeout: 5))
+        XCTAssertFalse(lin.label.contains("未读"))
+        XCTAssertFalse(studio.label.contains("未读"))
+        markUnread(lin)
+        XCTAssertEqual(badge.label, "未读 1")
+        XCTAssertTrue(lin.label.contains("未读 1"))
+        XCTAssertFalse(studio.label.contains("未读"))
+        lin.press(forDuration: 0.8)
+        let clear = app.buttons["标为已读"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.tap()
+        XCTAssertTrue(badge.waitForNonExistence(timeout: 5))
+    }
+
     func testDemoHideConversationRequiresConfirmationAndCanRestore() {
         continueAfterFailure = false
         let app = XCUIApplication()

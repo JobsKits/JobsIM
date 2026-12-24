@@ -32,7 +32,7 @@ final class IMUserProfileVC: IMBaseVC,
         case contactValue(IMProfileContactKind, String)
     }
 
-    private enum Section: Int {
+    private enum Section {
         case identity, introduction, details, contacts
 
         var heading: String? {
@@ -90,7 +90,11 @@ final class IMUserProfileVC: IMBaseVC,
     private var addressAwaitingSave = false
     private var editableField: String?
     private let draftCollection = "profile-editing-draft"
-    private var rows: [[Row]] = []
+    private struct FormSection: Equatable {
+        let id: Section
+        let rows: [Row]
+    }
+    private var sections: [FormSection] = []
     private var collapsedSections = Set<Section>()
     private lazy var table = UITableView.make(style: .insetGrouped)
         .byDataSource(self)
@@ -329,14 +333,26 @@ final class IMUserProfileVC: IMBaseVC,
             return values.map { .contactValue(kind,
                                               $0) }
         }
-        let current: [[Row]] = [identity, [.signature], facts] + (contacts.isEmpty ? [] : [contacts])
-        if rows != current {
-            let sameForm = rows.count == current.count && rows.prefix(3) == current.prefix(3)
-            let changedSections = sameForm
-                ? IndexSet(rows.indices.filter { rows[$0] != current[$0] }) : IndexSet()
-            rows = current
-            if sameForm {
-                table.reloadSections(changedSections,
+        var current = [FormSection(id: .identity,
+                                   rows: identity)]
+        if isCurrentUser || !profile["signature"].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            current.append(FormSection(id: .introduction,
+                                       rows: [.signature]))
+        } else {
+            signatureSectionHeader = nil
+        }
+        current.append(FormSection(id: .details,
+                                   rows: facts))
+        if !contacts.isEmpty {
+            current.append(FormSection(id: .contacts,
+                                       rows: contacts))
+        }
+        if sections != current {
+            let contactsOnly = sections.last?.id == .contacts && current.last?.id == .contacts
+                && sections.dropLast() == current.dropLast()
+            sections = current
+            if contactsOnly {
+                table.reloadSections(IndexSet(integer: current.count - 1),
                                      with: .none)
             } else {
                 table.byReloadData()
@@ -348,8 +364,8 @@ final class IMUserProfileVC: IMBaseVC,
 
     private func refreshVisibleRows(_ selection: [Row]) {
         var visible: [IndexPath] = []
-        for (section, group) in rows.enumerated() where sectionIsExpanded(section) {
-            for (index, row) in group.enumerated() where selection.contains(row) {
+        for (section, group) in sections.enumerated() where sectionIsExpanded(section) {
+            for (index, row) in group.rows.enumerated() where selection.contains(row) {
                 let path = IndexPath(row: index,
                                      section: section)
                 if table.cellForRow(at: path) != nil {
@@ -382,28 +398,26 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return rows.count
+        return sections.count
     }
 
     func tableView(
         _ tableView: UITableView,
         numberOfRowsInSection section: Int
     ) -> Int {
-        return sectionIsExpanded(section) ? rows[section].count : 0
+        return sectionIsExpanded(section) ? sections[section].rows.count : 0
     }
 
     private func sectionIsExpanded(_ rawSection: Int) -> Bool {
-        guard let section = Section(rawValue: rawSection) else {
-            return true
-        }
-        return !collapsedSections.contains(section)
+        return !collapsedSections.contains(sections[rawSection].id)
     }
 
     func tableView(
         _ tableView: UITableView,
         viewForHeaderInSection index: Int
     ) -> UIView? {
-        guard let section = Section(rawValue: index), let heading = section.heading else {
+        let section = sections[index].id
+        guard let heading = section.heading else {
             return nil
         }
         let expanded = sectionIsExpanded(index)
@@ -425,7 +439,8 @@ final class IMUserProfileVC: IMBaseVC,
         _ tableView: UITableView,
         heightForHeaderInSection section: Int
     ) -> CGFloat {
-        guard let group = Section(rawValue: section), let heading = group.heading else {
+        let group = sections[section].id
+        guard let heading = group.heading else {
             return 12
         }
         let title = group == .introduction ? signatureSectionTitle : IMStrings.text(heading)
@@ -436,7 +451,7 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func toggleSection(_ section: Section) {
-        guard section.heading != nil, rows.indices.contains(section.rawValue) else {
+        guard section.heading != nil, let index = sections.firstIndex(where: { $0.id == section }) else {
             return
         }
         let isCollapsing = collapsedSections.insert(section).inserted
@@ -451,7 +466,7 @@ final class IMUserProfileVC: IMBaseVC,
         } else {
             collapsedSections.remove(section)
         }
-        table.reloadSections(IndexSet(integer: section.rawValue),
+        table.reloadSections(IndexSet(integer: index),
                              with: UIAccessibility.isReduceMotionEnabled ? .none : .automatic)
     }
 
@@ -459,7 +474,7 @@ final class IMUserProfileVC: IMBaseVC,
         _ tableView: UITableView,
         heightForRowAt indexPath: IndexPath
     ) -> CGFloat {
-        let row = rows[indexPath.section][indexPath.row]
+        let row = sections[indexPath.section].rows[indexPath.row]
         if row == .signature {
             return signatureEditorHeight + 16
         }
@@ -483,7 +498,7 @@ final class IMUserProfileVC: IMBaseVC,
         _ tableView: UITableView,
         cellForRowAt indexPath: IndexPath
     ) -> UITableViewCell {
-        switch rows[indexPath.section][indexPath.row] {
+        switch sections[indexPath.section].rows[indexPath.row] {
         case .avatar:
             let cell = infoCell("changeAvatar",
                                 symbol: nil,
@@ -526,9 +541,10 @@ final class IMUserProfileVC: IMBaseVC,
             return cell
         case .registered:
             return infoCell("profileRegisteredAt",
-                            symbol: "calendar",
+                            symbol: nil,
                             identifier: "profile.profileRegisteredAt",
                             detail: registeredAt,
+                            icon: IMProfileClockView(),
                             multiline: true)
         case .birthday:
             let date = Self.birthdayDisplay(birthday)
@@ -584,6 +600,7 @@ final class IMUserProfileVC: IMBaseVC,
         symbol: String?,
         identifier: String,
         detail: String? = nil,
+        icon: UIView? = nil,
         navigable: Bool = false,
         multiline: Bool = false
     ) -> UITableViewCell {
@@ -611,7 +628,12 @@ final class IMUserProfileVC: IMBaseVC,
         }
         let content = IMUI.stack(spacing: 16).byAxis(.horizontal)
             .byAlignment(.center)
-        if let symbol {
+        if let icon {
+            content.byAddArrangedSubview(icon)
+            icon.snp.makeConstraints { make in
+                make.size.equalTo(20)
+            }
+        } else if let symbol {
             content.byAddArrangedSubview(formIcon(symbol))
         }
         content.byAddArrangedSubview(labels)
@@ -651,7 +673,7 @@ final class IMUserProfileVC: IMBaseVC,
         guard isCurrentUser, hasCurrentContext, !unavailable else {
             return
         }
-        switch rows[indexPath.section][indexPath.row] {
+        switch sections[indexPath.section].rows[indexPath.row] {
         case .avatar:
             view.byEndEditing(true)
             avatarService.presentChooser(from: self,
@@ -707,7 +729,8 @@ final class IMUserProfileVC: IMBaseVC,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
     )
         -> UISwipeActionsConfiguration? {
-        guard isCurrentUser, !unavailable, !birthday.isEmpty, rows[indexPath.section][indexPath.row] == .birthday else {
+        guard isCurrentUser, !unavailable, !birthday.isEmpty,
+              sections[indexPath.section].rows[indexPath.row] == .birthday else {
             return nil
         }
         let action = UIContextualAction.makeConversationAction(title: IMStrings.text("profileClearBirthday"),

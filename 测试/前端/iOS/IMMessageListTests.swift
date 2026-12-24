@@ -486,7 +486,7 @@ final class IMMessageListTests: XCTestCase {
         XCTAssertFalse(cell.observableMessageView.isHidden)
     }
 
-    func testChatTimestampFollowsTextAndSharesTheVoiceDurationRow() throws {
+    func testOutgoingTimestampAlwaysUsesSeparateRow() throws {
         let cell = IMMessageCell(style: .default, reuseIdentifier: nil)
         cell.frame = CGRect(x: 0, y: 0, width: 285, height: 230)
         let createdAt = "2026-11-29T08:09:43.000Z"
@@ -505,12 +505,25 @@ final class IMMessageListTests: XCTestCase {
         cell.configure(message, own: true, receipt: "✓✓")
         cell.layoutIfNeeded()
         let body = try XCTUnwrap(labels(in: cell).first { $0.attributedText?.string.hasPrefix(text) == true })
-        XCTAssertEqual(body.attributedText?.string, text + "\u{00A0}\u{00A0}" + timestamp + "\u{00A0}\u{00A0}✓✓")
+        XCTAssertEqual(body.attributedText?.string, text)
         XCTAssertGreaterThan(body.bounds.height, 24)
-        let metadata = (body.accessibilityElements as? [UIAccessibilityElement])?.first {
-            $0.accessibilityIdentifier == "message.metadata"
+        func checkOwnTime(below content: UILabel, receipt: String = "") throws {
+            cell.layoutIfNeeded()
+            let labels = labels(in: cell).filter { $0.accessibilityIdentifier == "message.metadata" }
+            XCTAssertEqual(labels.count, 1)
+            let time = try XCTUnwrap(labels.first)
+            XCTAssertEqual(time.text, timestamp + (receipt.isEmpty ? "" : "\u{00A0}\u{00A0}" + receipt))
+            XCTAssertGreaterThanOrEqual(time.convert(time.bounds,
+                                                     to: cell).minY,
+                                        content.convert(content.bounds,
+                                                        to: cell).maxY)
         }
-        XCTAssertEqual(metadata?.accessibilityLabel, timestamp + "  ✓✓")
+        try checkOwnTime(below: body, receipt: "✓✓")
+        cell.configure(message.setting("text", .string("🙃😇")), own: true, receipt: "✓")
+        XCTAssertEqual(body.text, "🙃😇")
+        try checkOwnTime(below: body, receipt: "✓")
+        cell.updateReceipt("✓✓")
+        try checkOwnTime(below: body, receipt: "✓✓")
 
         let voice = message.setting("type", .string("audio")).setting("attachmentId", .string("media"))
         cell.configure(voice, own: true, voiceDuration: 2.5)
@@ -518,6 +531,7 @@ final class IMMessageListTests: XCTestCase {
             $0.accessibilityIdentifier == "message.voice.duration"
         })
         XCTAssertEqual(outgoingDuration.text, "0:02")
+        try checkOwnTime(below: outgoingDuration)
         cell.prepareForReuse()
         cell.configure(voice, own: false)
         XCTAssertEqual(outgoingDuration.text, "–:––")
@@ -545,6 +559,9 @@ final class IMMessageListTests: XCTestCase {
         let person = IMJSON.object(["id": .string("sender"), "username": .string("lin")])
         let card = message.setting("senderId", person["id"]).setting("contactCard", .bool(true))
         for cardText in ["林\n@lin", "林"] {
+            cell.configure(card.setting("text", .string(cardText)), own: true, sender: person)
+            let last = cardText.components(separatedBy: "\n").last
+            try checkOwnTime(below: XCTUnwrap(labels(in: cell).first { $0.text == last }))
             cell.configure(card.setting("text", .string(cardText)), own: false, sender: person)
             cell.layoutIfNeeded()
             let lastLine = cardText.components(separatedBy: "\n").last ?? ""

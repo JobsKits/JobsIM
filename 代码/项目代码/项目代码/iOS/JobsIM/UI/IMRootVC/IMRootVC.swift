@@ -79,7 +79,7 @@ final class IMRootVC: UITabBarController,
         _ motion: UIEvent.EventSubtype,
         with event: UIEvent?
     ) {
-        if motion == .motionShake, parkedChats.clear() {
+        if motion == .motionShake, parkedChats.clearOnShake() {
             return
         }
         super.motionEnded(motion,
@@ -104,6 +104,7 @@ final class IMRootVC: UITabBarController,
     private var messageCountRefreshRequested = false
     private var displayedBadgeRooms = [String: IMConversationListState.TabRoom]()
     private var displayedBadgeFamily: String?
+    private(set) var listDismissal = IMConversationListState.ListDismissal()
     private lazy var messageHold = UILongPressGestureRecognizer.byConfig { [weak self] (gesture: UILongPressGestureRecognizer) in
         self?.showMessageActions(gesture)
     }
@@ -333,6 +334,7 @@ final class IMRootVC: UITabBarController,
         _ tabBarController: UITabBarController,
         didSelect viewController: UIViewController
     ) {
+        parkedChats.layout()
         updatePersonalTab(selected: viewController === viewControllers?.last)
         guard let item = viewController.tabBarItem else {
             return
@@ -397,14 +399,26 @@ final class IMRootVC: UITabBarController,
                                              namespace: namespace)
         }
         let ids = Set(notice["messages"].list.map(\.text))
-        pendingIncomingCount = rooms.values.reduce(0) { $0 + min($1.count, Int.max - $0) }
+        var dismissal = IMConversationListState.ListDismissal(manual: notice["manual"].fields,
+                                                               messages: ids)
         let count = rooms.reduce(0) { sum, entry in
             let visible = entry.value.visible(since: notice["rooms"][entry.key],
                                               dismissedIDs: ids)
+            if notice["listRooms"][entry.key] == .string(entry.value.generation) {
+                dismissal.incoming[entry.key] = visible
+            }
             return sum + min(visible, Int.max - sum)
         }
+        pendingIncomingCount = count
         tabBar.items?[Self.messagesTabIndex].badgeValue = count == 0 ? nil : String(count)
-        ((viewControllers?[Self.messagesTabIndex] as? UINavigationController)?.topViewController as? IMBaseVC)?.refreshTabBackTitle()
+        let navigation = viewControllers?[Self.messagesTabIndex] as? UINavigationController
+        if dismissal != listDismissal {
+            listDismissal = dismissal
+            for case let list as IMListVC in navigation?.viewControllers ?? [] {
+                list.refreshDismissedUnread()
+            }
+        }
+        (navigation?.topViewController as? IMBaseVC)?.refreshTabBackTitle()
     }
 
     private var messageTabFrame: CGRect {
@@ -447,21 +461,36 @@ final class IMRootVC: UITabBarController,
     }
 
     private func showMessageActions(_ gesture: UILongPressGestureRecognizer) {
-        guard gesture.state == .began, representsCurrentSession, presentedViewController == nil else {
+        guard gesture.state == .began else {
+            return
+        }
+        presentMessageActions()
+    }
+
+    func presentMessageActions() {
+        guard representsCurrentSession, presentedViewController == nil else {
             return
         }
         let anchor = messageTabFrame
+        let family = IMSession.shared.currentCredentialPair?.familyID
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         IMUI.playWhoosh()
         let menu = UIViewController()
         let button = IMUI.button(IMStrings.text("messageTabDismissAll")) { [weak self, weak menu] in
             guard let self, self.representsCurrentSession else { return }
             let namespace = IMSession.shared.namespace
-            guard self.displayedBadgeFamily == IMSession.shared.currentCredentialPair?.familyID else { return }
+            guard family == IMSession.shared.currentCredentialPair?.familyID,
+                  self.displayedBadgeRooms.isEmpty || self.displayedBadgeFamily == family else {
+                return
+            }
             do {
-                try IMConversationListState.dismissTabRooms(self.displayedBadgeRooms,
+                // 首次直读可能尚未返回，此时只消除本机已有记录，不等待网络后把新来信一并消掉。
+                let rooms = self.displayedBadgeRooms.isEmpty
+                    ? IMConversationListState.tabRooms(in: namespace) : self.displayedBadgeRooms
+                try IMConversationListState.dismissTabRooms(rooms,
                                                            in: namespace)
-                self.displayMessageCounts(self.displayedBadgeRooms, in: namespace)
+                self.displayMessageCounts(rooms,
+                                          in: namespace)
                 menu?.dismiss(animated: true)
             } catch {
                 if let menu { IMUI.presentFailure(error, on: menu, title: nil) }

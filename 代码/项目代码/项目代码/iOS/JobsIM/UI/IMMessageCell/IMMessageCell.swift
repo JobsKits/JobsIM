@@ -984,7 +984,7 @@ final class IMMessageCell: UITableViewCell,
         let voice = voiceID != nil
         let foreground = own ? JobsCor.white : IMUI.foreground
         let captionColor = foreground.withAlphaComponent(0.94)
-        let status = voice ? "" : statusDetail
+        let status = voice && !own ? "" : statusDetail
         let timeFields = [timestamp, receipt].filter { !$0.isEmpty }
         let spoken = ([status] + timeFields).filter { !$0.isEmpty }.joined(separator: "  ")
         let time = timeFields.joined(separator: "\u{00A0}\u{00A0}")
@@ -1000,7 +1000,26 @@ final class IMMessageCell: UITableViewCell,
                                                length: receipt.utf16.count))
         }
 
-        if voice {
+        if own {
+            // Keep time and delivery marks together below every outgoing content type.
+            voiceMetadata.byHidden(true)
+            detail.byAccessibilityIdentifier("message.metadata")
+                .byAttributedString(footer)
+                .byHidden(footer.length == 0)
+                .byAccessibilityLabel(spoken)
+            if let card = displayedCard {
+                cardButton.byAccessibilityLabel([IMStrings.text("composerContactCard"), card.nickname, card.username]
+                    .filter { !$0.isEmpty }
+                    .joined(separator: "，"))
+            } else if !body.isHidden {
+                body.byAttributedString(textWithMetadata(bodyText,
+                                                         style: .body,
+                                                         color: foreground,
+                                                         footer: NSAttributedString(string: "")))
+                bodyAccessibility.accessibilityLabel = callMessage?.preview ?? bodyText
+                body.accessibilityElements = bodyText.isEmpty ? [] : [bodyAccessibility]
+            }
+        } else if voice {
             voiceMetadata.byAttributedString(footer)
                 .byHidden(footer.length == 0)
                 .byAccessibilityLabel(spoken)

@@ -17,6 +17,42 @@ import JobsAvatarInitials  // 头像缩写与配色
 
 @MainActor
 final class IMCompletionTests: XCTestCase {
+    func testPeerProfileSkipsEmptySignatureAndKeepsCollapsibleDetailsWithClock() throws {
+        for signature in ["", "  \n\t", "See you tomorrow"] {
+            let person = IMJSON.object([
+                "id": .string(UUID().uuidString),
+                "username": .string("peer"),
+                "signature": .string(signature),
+                "createdAt": .string("2026-11-14T08:21:00Z"),
+            ])
+            let page = IMUserProfileVC(user: person)
+            page.loadViewIfNeeded()
+            let table = try XCTUnwrap(page.content.subviews.compactMap { $0 as? UITableView }.first)
+            let hasSignature = signature == "See you tomorrow"
+            let detailsIndex = hasSignature ? 2 : 1
+            XCTAssertEqual(page.numberOfSections(in: table), detailsIndex + 1)
+            if hasSignature {
+                let header = page.tableView(table,
+                                            viewForHeaderInSection: 1)
+                XCTAssertEqual(header?.accessibilityIdentifier, "profile.section.profileIntroductionSection")
+            }
+            let header = try XCTUnwrap(page.tableView(table,
+                                                      viewForHeaderInSection: detailsIndex) as? UIButton)
+            XCTAssertEqual(header.accessibilityIdentifier, "profile.section.profileDetailsSection")
+            let path = IndexPath(row: 1,
+                                 section: detailsIndex)
+            let registered = page.tableView(table,
+                                            cellForRowAt: path)
+            XCTAssertEqual(registered.accessibilityIdentifier, "profile.profileRegisteredAt")
+            let stack = try XCTUnwrap(registered.contentView.subviews.compactMap { $0 as? UIStackView }.first)
+            XCTAssertTrue(stack.arrangedSubviews.first is IMProfileClockView)
+            header.sendActions(for: .touchUpInside)
+            XCTAssertEqual(page.tableView(table, numberOfRowsInSection: detailsIndex), 0)
+            header.sendActions(for: .touchUpInside)
+            XCTAssertEqual(page.tableView(table, numberOfRowsInSection: detailsIndex), 2)
+        }
+    }
+
     func testFriendSearchProfileKeepsCustomLabelsInDarkMode() throws {
         let person = IMJSON.object([
             "id": .string(UUID().uuidString),

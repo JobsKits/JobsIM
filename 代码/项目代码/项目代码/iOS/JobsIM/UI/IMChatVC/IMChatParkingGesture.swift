@@ -15,6 +15,13 @@ final class IMChatParkingGesture: NSObject,
         case chat, list, parked
     }
 
+    static func progress(
+        translation: CGFloat,
+        width: CGFloat
+    ) -> CGFloat {
+        return min(1, max(0, translation / max(1, width)))
+    }
+
     static func destination(
         fraction: CGFloat,
         cancelled: Bool
@@ -27,7 +34,9 @@ final class IMChatParkingGesture: NSObject,
 
     private weak var page: IMChatVC?
     private weak var tabs: IMRootVC?
+    private var preview: UIView?
     private var insertedList: UIView?
+    private var overlay: UIView?
     private var suspended = [UIGestureRecognizer]()
     private var finishing = false
     private lazy var pan = UIPanGestureRecognizer(target: self,
@@ -37,9 +46,10 @@ final class IMChatParkingGesture: NSObject,
         on page: IMChatVC,
         in tabs: IMRootVC
     ) {
-        guard pan.view == nil, tabs.selectedIndex == IMRootVC.messagesTabIndex,
-              let navigation = page.navigationController,
-              navigation.viewControllers.dropLast().last is IMListVC else {
+        guard pan.view == nil, let navigation = page.navigationController,
+              navigation === tabs.selectedViewController,
+              let previous = navigation.viewControllers.dropLast().last,
+              previous is IMListVC || previous is IMContactsVC else {
             return
         }
         self.page = page
@@ -80,21 +90,43 @@ final class IMChatParkingGesture: NSObject,
         }
         if gesture.state == .began {
             page.view.endEditing(true)
-            if let list = navigation.viewControllers.dropLast().last?.view, list.superview == nil {
-                list.frame = page.view.frame
-                container.insertSubview(list,
-                                        belowSubview: page.view)
-                insertedList = list
+            // UIKit owns the controller frame. Move a temporary snapshot so a cancelled
+            // drag cannot leave a translated frame after a keyboard or navigation layout.
+            guard let image = page.view.snapshotView(afterScreenUpdates: false),
+                  let list = navigation.viewControllers.dropLast().last?.view else {
+                return
             }
+            let cover = UIView(frame: page.view.frame)
+            cover.isUserInteractionEnabled = false
+            cover.clipsToBounds = true
+            cover.backgroundColor = IMUI.background
+            if list.superview == nil {
+                list.frame = cover.bounds
+                cover.addSubview(list)
+                insertedList = list
+            } else if let previous = list.snapshotView(afterScreenUpdates: false) {
+                previous.frame = cover.bounds
+                cover.addSubview(previous)
+            }
+            image.frame = cover.bounds
+            cover.addSubview(image)
+            container.insertSubview(cover,
+                                    aboveSubview: page.view)
+            preview = image
+            overlay = cover
         }
-        let width = max(1, container.bounds.width)
-        let fraction = min(1, max(0, gesture.translation(in: container).x / width))
+        guard let preview, let overlay else {
+            return
+        }
+        let width = max(1, overlay.bounds.width)
+        let fraction = Self.progress(translation: gesture.translation(in: container).x,
+                                     width: width)
         let cancelled = gesture.state == .cancelled || gesture.state == .failed || page.parkableRoom == nil
         let target = Self.destination(fraction: fraction,
                                       cancelled: cancelled)
         if !cancelled, gesture.state != .ended, target != .parked {
-            page.view.transform = CGAffineTransform(translationX: width * fraction,
-                                                     y: 0)
+            preview.transform = CGAffineTransform(translationX: width * fraction,
+                                                   y: 0)
             return
         }
         finishing = true
@@ -102,18 +134,24 @@ final class IMChatParkingGesture: NSObject,
         if parked, let room = page.parkableRoom {
             tabs.parkedChats.park(room)
         }
-        let end = parked ? CGAffineTransform(translationX: width / 2 - 38,
-                                             y: 0).scaledBy(x: 52 / width,
-                                                            y: 52 / page.view.bounds.height)
-            : CGAffineTransform(translationX: target == .chat ? 0 : width,
-                                y: 0)
+        let end: CGAffineTransform
+        if parked {
+            let dock = tabs.parkedChats.center(in: overlay)
+            end = CGAffineTransform(translationX: dock.x - overlay.bounds.midX,
+                                    y: dock.y - overlay.bounds.midY)
+                .scaledBy(x: 52 / width,
+                          y: 52 / max(1, overlay.bounds.height))
+        } else {
+            end = CGAffineTransform(translationX: target == .chat ? 0 : width,
+                                    y: 0)
+        }
         UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.22,
                        delay: 0,
                        options: [.curveEaseOut, .beginFromCurrentState]) {
-            page.view.transform = end
-            page.view.alpha = parked ? 0.1 : 1
+            preview.transform = end
+            preview.alpha = parked ? 0.1 : 1
         } completion: { [weak self] _ in
-            guard let self, finishing else {
+            guard let self, finishing, self.overlay === overlay else {
                 return
             }
             insertedList?.removeFromSuperview()
@@ -128,7 +166,8 @@ final class IMChatParkingGesture: NSObject,
         insertedList?.removeFromSuperview()
         insertedList = nil
         finishing = false
-        page?.viewIfLoaded?.transform = .identity
-        page?.viewIfLoaded?.alpha = 1
+        overlay?.removeFromSuperview()
+        overlay = nil
+        preview = nil
     }
 }

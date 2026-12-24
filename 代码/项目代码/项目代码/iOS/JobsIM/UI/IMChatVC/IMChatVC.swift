@@ -766,7 +766,7 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func confirmLatestRecall() -> Bool {
-        if chatTabs?.parkedChats.clear() == true {
+        if chatTabs?.parkedChats.clearOnShake() == true {
             return true
         }
         guard UIApplication.shared.applicationState == .active, view.window != nil,

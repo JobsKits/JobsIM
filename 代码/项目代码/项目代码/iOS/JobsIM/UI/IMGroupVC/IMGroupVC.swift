@@ -23,6 +23,9 @@ final class IMGroupVC: IMBaseVC,
     private let boundNamespace = IMSession.shared.namespace
     private let boundFamily = IMSession.shared.currentCredentialPair?.familyID
     private var members: [IMJSON] = []
+    private var administratorPreview: [IMJSON] = []
+    private var previewTask: Task<Void, Never>?
+    private static let previewLimit = 4
     private var governance: IMJSON = .null
     private var hasPendingGovernance = false
     private var exiting = false
@@ -140,6 +143,11 @@ final class IMGroupVC: IMBaseVC,
         requestReload()
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        previewTask?.cancel()
+    }
+
     override func syncProjectionChanged() {
         guard session.namespace == boundNamespace, let pair = session.currentCredentialPair,
               pair.familyID == boundFamily, pair.permitsCachedHistory(at: Date()),
@@ -169,6 +177,7 @@ final class IMGroupVC: IMBaseVC,
     }
     private func reload() async {
         let namespace = session.namespace
+        previewTask?.cancel()
         defer {
             table.pullDownStop()
         }
@@ -223,9 +232,88 @@ final class IMGroupVC: IMBaseVC,
             members = page?["items"].list ?? []
             memberCursor = page?["nextCursor"].text ?? ""
         }
-        guard session.namespace == namespace else { return }
+        guard session.namespace == namespace, session.currentCredentialPair?.familyID == boundFamily else { return }
+        refreshAdministratorPreview()
         table.reloadData()
         table.byReloadEmptyViewAuto()
+    }
+
+    private func refreshAdministratorPreview() {
+        previewTask?.cancel()
+        administratorPreview = []
+        guard permissionActions.contains("groupManageAdmins") else {
+            return
+        }
+        administratorPreview = Array(members.lazy.filter { $0["role"].text == "admin" }.prefix(Self.previewLimit))
+        guard !memberCursor.isEmpty, administratorPreview.count < Self.previewLimit else {
+            return
+        }
+        // The visible roster is paged. Resolve only the missing faces without expanding that roster.
+        let id = conversation["id"].text
+        let start = memberCursor
+        previewTask = Task { [weak self] in
+            var cursor = start
+            while let self, !Task.isCancelled, !cursor.isEmpty, administratorPreview.count < Self.previewLimit,
+                  session.namespace == boundNamespace, session.currentCredentialPair?.familyID == boundFamily {
+                guard let page = try? await groups.read(id,
+                                                        suffix: "members?limit=50&after=" + cursor),
+                      !Task.isCancelled, session.namespace == boundNamespace,
+                      session.currentCredentialPair?.familyID == boundFamily,
+                      let row = permissionActions.firstIndex(of: "groupManageAdmins") else {
+                    return
+                }
+                let next = page["nextCursor"].text
+                guard next.isEmpty || next > cursor else {
+                    return
+                }
+                cursor = next
+                let remaining = Self.previewLimit - administratorPreview.count
+                let additional = page["items"].list.lazy.filter { $0["role"].text == "admin" }.prefix(remaining)
+                if !additional.isEmpty {
+                    administratorPreview += additional
+                    let path = IndexPath(row: row,
+                                         section: 2)
+                    if let cell = table.cellForRow(at: path) {
+                        showAdministrators(in: cell)
+                    }
+                }
+            }
+        }
+    }
+
+    private func showAdministrators(in cell: UITableViewCell) {
+        guard !administratorPreview.isEmpty else {
+            return
+        }
+        let side: CGFloat = 30
+        let step: CGFloat = 20
+        let width = side + step * CGFloat(administratorPreview.count - 1)
+        let stack = UIView.jobsMake { view in
+            view.byFrame(CGRect(x: 0,
+                                y: 0,
+                                width: width,
+                                height: side))
+                .byUserInteractionEnabled(false)
+                .byAccessibilityIdentifier("group.admins.preview")
+        }
+        for (index, member) in administratorPreview.enumerated() {
+            let avatar = IMAvatarView.make(pointSize: side)
+            avatar.show(member,
+                        showsContactInitial: true)
+            avatar.byBorderWidth(1.5)
+                .byBorderColor(IMUI.panel)
+                .byIsAccessibilityElement(false)
+                .byAddTo(stack) { make in
+                    make.leading.equalToSuperview().offset(step * CGFloat(index))
+                    make.centerY.equalToSuperview()
+                    make.width.height.equalTo(side)
+                }
+        }
+        cell.byAccessoryView(stack)
+        cell.accessibilityValue = administratorPreview.map {
+            $0.firstText("displayName",
+                         "username")
+        }.joined(separator: ", ")
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {
@@ -273,6 +361,7 @@ final class IMGroupVC: IMBaseVC,
                 ? { [weak self] in self?.showMemberPicker("removeMember") } : nil
             let add: (() -> Void)? = canAddMembers ? { [weak self] in self?.showMemberPicker("addMember") } : nil
             cell.configure(members: members,
+                           ownerID: conversation["ownerId"].text,
                            open: { [weak self] in self?.showMemberProfile($0) },
                            remove: remove,
                            add: add)
@@ -292,15 +381,25 @@ final class IMGroupVC: IMBaseVC,
         if indexPath.section == 2, let field = policyField(key) {
             let value = governance["policy"][field].text
             cell.bySecondaryText(IMStrings.text(permissionLabel(value.isEmpty ? defaultPermission(field) : value)))
+        } else if key == "groupManageAdmins" {
+            showAdministrators(in: cell)
+        } else if key == "report" {
+            cell.byImage(IMReportComposerVC.makePoliceIcon(pointSize: 20))
         } else if key == "leave" || key == "dissolveGroup" {
-            cell.textLabel?.byTextColor(IMAccountDeletionVC.destructiveColor)
             cell.bySelectionStyle(exiting ? .none : .default)
+            // The list uses a content configuration. Changing textLabel alone leaves the themed foreground in place.
+            var label = UIListContentConfiguration.cell()
+            label.text = IMStrings.text(key == "leave" ? "groupLeaveChat" : key)
+            label.textProperties.font = IMUI.font(.body)
+            label.textProperties.color = IMUI.destructiveText
             if key == "leave" {
-                cell.textLabel?.byTextAlignment(.center)
-                    .byTextColor(IMUI.leaveGroupText)
+                label.textProperties.alignment = .center
+                label.textProperties.color = IMUI.leaveGroupText
                 cell.byIMThemeBackground(normal: .white,
                                          selected: IMUI.leaveGroupSelection)
             }
+            cell.automaticallyUpdatesContentConfiguration = false
+            cell.contentConfiguration = label
         }
         return cell
     }
@@ -341,6 +440,7 @@ final class IMGroupVC: IMBaseVC,
                 }
                 members += page["items"].list
                 memberCursor = page["nextCursor"].text
+                refreshAdministratorPreview()
                 table.reloadData()
             }
         } else if key == "rename" {

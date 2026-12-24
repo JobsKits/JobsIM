@@ -274,6 +274,7 @@
 "dissolveGroup" = "グループを解散";
 "groupDissolveHelp" = "参加・送信・クラウド履歴へのアクセスが停止します。適法なローカル履歴は残り、全体撤回されません。";
 "groupAdmin" = "グループ管理者";
+"groupAdminBadge" = "管理者";
 "groupPermissionSettings" = "権限設定";
 "groupRenamePermission" = "グループ名を変更できるユーザー";
 "groupInvitePermission" = "メンバーを招待できるユーザー";

@@ -38,6 +38,7 @@ final class IMGroupRosterCell: UITableViewCell {
 
     func configure(
         members: [IMJSON],
+        ownerID: String,
         open: @escaping (IMJSON) -> Void,
         remove: (() -> Void)?,
         add: (() -> Void)?
@@ -51,9 +52,12 @@ final class IMGroupRosterCell: UITableViewCell {
             avatar.show(member,
                         showsContactInitial: true)
             avatar.byUserInteractionEnabled(false)
+            let role = Self.roleTitle(member,
+                                      ownerID: ownerID)
             return tile(title: name,
                         identifier: "group.member." + member["id"].text,
-                        avatar: avatar) { open(member) }
+                        avatar: avatar,
+                        role: role) { open(member) }
         }
         if let remove {
             items.append(control(title: "removeMember",
@@ -84,24 +88,45 @@ final class IMGroupRosterCell: UITableViewCell {
         }
     }
 
+    static func roleTitle(
+        _ member: IMJSON,
+        ownerID: String
+    ) -> String? {
+        let role = member["role"].text
+        if role == "owner" || (role.isEmpty && !ownerID.isEmpty && member["id"].text == ownerID) {
+            return IMStrings.text("owner")
+        }
+        if role == "admin" {
+            return IMStrings.text("groupAdminBadge")
+        }
+        return nil
+    }
+
     private func control(
         title: String,
         symbol: String,
         identifier: String,
         action: @escaping () -> Void
     ) -> UIView {
-        let icon = UIImageView.jobsMake {
+        // SF Symbols has different intrinsic heights for minus and plus. Draw both discs on square views.
+        let disc = UIView.jobsMake {
+            $0.byBackgroundColor(IMUI.selection)
+                .byCornerRadius(Self.avatarSize / 2)
+                .byClipsToBounds(true)
+                .byUserInteractionEnabled(false)
+        }
+        UIImageView.jobsMake {
             $0.byImage(symbol.sysImg(pointSize: 21,
                                      weight: .medium))
                 .byTintColor(IMUI.green)
                 .byContentMode(.center)
-                .byBackgroundColor(IMUI.selection)
-                .byCornerRadius(Self.avatarSize / 2)
                 .byUserInteractionEnabled(false)
+        }.byAddTo(disc) { make in
+            make.center.equalToSuperview()
         }
         return tile(title: IMStrings.text(title),
                     identifier: identifier,
-                    avatar: icon,
+                    avatar: disc,
                     action: action)
     }
 
@@ -109,15 +134,37 @@ final class IMGroupRosterCell: UITableViewCell {
         title: String,
         identifier: String,
         avatar: UIView,
+        role: String? = nil,
         action: @escaping () -> Void
     ) -> UIView {
         let button = UIButton.sys()
             .byAccessibilityIdentifier(identifier)
-            .byAccessibilityLabel(title)
+            .byAccessibilityLabel([title, role].compactMap { $0 }.joined(separator: " · "))
             .onTap { _ in action() }
         avatar.byAddTo(button) { make in
             make.top.centerX.equalToSuperview()
             make.width.height.equalTo(Self.avatarSize)
+        }
+        if let role {
+            let badge = IMUI.label(" " + role + " ",
+                                   style: .caption2,
+                                   color: IMUI.destructiveText)
+                .byNumberOfLines(1)
+                .byTextAlignment(.center)
+                .byAdjustsFontSizeToFitWidth(true)
+                .byMinimumScaleFactor(0.65)
+                .byBackgroundColor(IMUI.panel)
+                .byCornerRadius(5)
+                .byClipsToBounds(true)
+                .byIsAccessibilityElement(false)
+                .byUserInteractionEnabled(false)
+                .byAccessibilityIdentifier(identifier + ".role")
+            badge.byAddTo(button) { make in
+                make.top.equalTo(avatar.snp.top).offset(-4)
+                make.trailing.equalToSuperview()
+                make.width.lessThanOrEqualToSuperview()
+                make.height.greaterThanOrEqualTo(16)
+            }
         }
         let name = IMUI.label(title,
                               style: .caption2,

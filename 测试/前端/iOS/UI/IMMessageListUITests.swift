@@ -53,6 +53,91 @@ final class IMMessageListUITests: XCTestCase {
         }
     }
 
+    func testContactsCanParkAndMoveBetweenBothEdges() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "dark"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launch()
+        defer {
+            app.terminate()
+        }
+        let contacts = app.tables["contacts.list"]
+        let friend = contacts.cells["conversation.lin"]
+        let second = contacts.cells["conversation.chen"]
+        let title = app.descendants(matching: .any)["chat.title"].firstMatch
+        let bubble = app.buttons["chat.parked"]
+        let menu = app.tables["chat.parked.list"]
+
+        func swipe(_ fraction: CGFloat) {
+            let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04,
+                                                                      dy: 0.43))
+            let target = app.coordinate(withNormalizedOffset: CGVector(dx: fraction,
+                                                                        dy: 0.43))
+            left.press(forDuration: 0.08,
+                       thenDragTo: target,
+                       withVelocity: .default,
+                       thenHoldForDuration: 0.15)
+        }
+
+        func move(
+            x: CGFloat,
+            y: CGFloat
+        ) {
+            let origin = bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5,
+                                                                          dy: 0.5))
+            let target = app.coordinate(withNormalizedOffset: CGVector(dx: x,
+                                                                        dy: y))
+            origin.press(forDuration: 0.08,
+                         thenDragTo: target,
+                         withVelocity: .default,
+                         thenHoldForDuration: 0.12)
+        }
+
+        XCTAssertTrue(friend.waitForExistence(timeout: 12))
+        friend.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        let initialTitle = title.frame
+        swipe(0.17)
+        XCTAssertEqual(title.frame.midX, initialTitle.midX, accuracy: 1)
+        XCTAssertFalse(bubble.exists)
+        swipe(0.96)
+        XCTAssertTrue(bubble.waitForExistence(timeout: 5))
+        XCTAssertTrue(contacts.waitForExistence(timeout: 5))
+        move(x: 0.29, y: 0.74)
+        XCTAssertTrue(contacts.exists)
+        XCTAssertFalse(title.exists)
+        XCTAssertLessThan(bubble.frame.minX, 22)
+        XCTAssertGreaterThan(bubble.frame.midY, app.frame.midY)
+        XCTAssertTrue(second.waitForExistence(timeout: 5))
+        second.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        swipe(0.97)
+        XCTAssertTrue(contacts.waitForExistence(timeout: 5))
+        XCTAssertEqual(bubble.value as? String, "2")
+        XCTAssertLessThan(bubble.frame.minX, 22)
+        move(x: 0.68, y: 0.36)
+        // The alphabet index keeps the outermost 29 points on the contacts tab.
+        XCTAssertGreaterThan(bubble.frame.maxX, app.frame.maxX - 42)
+        XCTAssertLessThanOrEqual(bubble.frame.maxX, app.frame.maxX - 30)
+        XCTAssertFalse(menu.exists)
+        let count = XCTAttachment(screenshot: app.screenshot())
+        count.name = "contacts-parked-right-badge"
+        count.lifetime = .keepAlways
+        add(count)
+        bubble.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertTrue(menu.cells["chat.parked.room.chen"].exists)
+        XCTAssertTrue(menu.cells["chat.parked.room.lin"].exists)
+        let preview = XCTAttachment(screenshot: app.screenshot())
+        preview.name = "parked-contact-portraits"
+        preview.lifetime = .keepAlways
+        add(preview)
+        menu.cells["chat.parked.room.lin"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(bubble.value as? String, "1")
+    }
+
     func testDemoParkAndResumeChatsFromMessageTab() {
         continueAfterFailure = false
         let app = XCUIApplication()

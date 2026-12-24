@@ -36,8 +36,14 @@ final class IMReportComposerVC: IMBaseVC,
     private var mediaTiles: [UIButton] = []
     private weak var draggedTile: UIButton?
     private var dragOrigin: CGPoint = .zero
-    private lazy var navigationTitle = IMRootVC.makeNavigationTitle(screenTitle,
-                                                                    symbol: "light.beacon.max.fill")
+    private lazy var navigationTitle = IMUI.label("🚨 " + screenTitle,
+                                                 style: .headline)
+        .byNumberOfLines(1)
+        .byAccessibilityLabel(screenTitle)
+    private lazy var doneEditing = UIBarButtonItem.make(title: IMStrings.text("done"))
+        .onTap { [weak self] _ in
+            self?.reason.resignFirstResponder()
+        }
     private lazy var reasonContainer = UIView.jobsMake { _ in }
     private lazy var reason = UITextView.jobsMake {
         view in
@@ -136,6 +142,7 @@ final class IMReportComposerVC: IMBaseVC,
     override func viewDidLoad() {
         screenTitle = IMStrings.text("report")
         super.viewDidLoad()
+        navigationTitle.accessibilityTraits.insert(.header)
         IMRootVC.installNavigationTitle(navigationTitle,
                                         on: self)
         scroll.byAddTo(content) { [unowned self] make in
@@ -182,12 +189,20 @@ final class IMReportComposerVC: IMBaseVC,
         }
     }
 
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        gk_navRightBarButtonItem = doneEditing
+    }
+
+    func textViewDidEndEditing(_ textView: UITextView) {
+        gk_navRightBarButtonItem = nil
+    }
+
     func textViewDidChange(_ textView: UITextView) {
         refreshReason()
     }
 
     static func makePoliceIcon(pointSize: CGFloat = 23) -> UIImage {
-        let symbol = "👮" as NSString
+        let symbol = "🚨" as NSString
         let attributes: [NSAttributedString.Key: Any] = [.font: JobsFont.systemFont(ofSize: pointSize)]
         let textSize = symbol.size(withAttributes: attributes)
         let size = CGSize(width: ceil(textSize.width),

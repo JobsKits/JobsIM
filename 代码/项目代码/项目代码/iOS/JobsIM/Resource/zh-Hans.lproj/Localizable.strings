@@ -287,6 +287,7 @@
 "dissolveGroup" = "解散群聊";
 "groupDissolveHelp" = "解散后停止加入、发送和云端历史访问；合法本地历史保留，不会作为全局撤回清除。";
 "groupAdmin" = "群管理员";
+"groupAdminBadge" = "管理员";
 "groupPermissionSettings" = "权限设置";
 "groupRenamePermission" = "谁可以修改群名";
 "groupInvitePermission" = "谁可以邀请成员";

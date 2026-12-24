@@ -274,6 +274,7 @@
 "dissolveGroup" = "그룹 해산";
 "groupDissolveHelp" = "가입, 전송 및 클라우드 기록 접근이 중단됩니다. 적법한 로컬 기록은 전체 철회 없이 유지됩니다.";
 "groupAdmin" = "그룹 관리자";
+"groupAdminBadge" = "관리자";
 "groupPermissionSettings" = "권한 설정";
 "groupRenamePermission" = "그룹 이름을 변경할 수 있는 사람";
 "groupInvitePermission" = "멤버를 초대할 수 있는 사람";
