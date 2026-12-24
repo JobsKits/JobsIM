@@ -69,6 +69,17 @@ post_install do |installer|
   project.save
   check = Xcodeproj::Project.open(project.path)
   raise 'Pods根对象异常' unless check.root_object.isa == 'PBXProject' && check.root_object.uuid == root_uuid
+
+  # 工作区迁移后，新旧两份锁文件可能完全一致，配置却仍指向原目录或另一期。
+  support = File.realpath(File.join(__dir__, 'Pods', 'Target Support Files')) + File::SEPARATOR
+  check.targets.each do |target|
+    target.build_configurations.each do |config|
+      path = config.base_configuration_reference&.real_path
+      next if path&.file? && path.realpath.to_s.start_with?(support)
+
+      raise "#{target.name} #{config.name} 未引用本工作区的 xcconfig，请在当前 iOS 目录重新准备依赖。路径：#{path}"
+    end
+  end
 end
 
 post_integrate do |installer|

@@ -1957,7 +1957,7 @@ III-02强保护专项采用[完整灾备架构](../IM后端架构表.md/IM后端
 
 #### 9.2.2、<span id="mobile-build-regression">移动端构建回归</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-- 增删或移动 iOS 本地 Pod 源文件后，使用 CocoaPods 更新实际开发工作区的编译清单，核对文件所属 target，并以用户从 Xcode 打开的同一工作区构建 JobsIM。锁文件一致时也需核对新增编译单元是否已入清单。
+- 移动分期工作区、变更模板路径或增删移动 iOS 本地 Pod 源文件后，逐期用 CocoaPods 刷新实际工作区。即使两份锁文件一致，也要核对编译单元所属 target 和 Debug、Release 的配置文件路径，确认每个 Pods target 都从本期读取配置，再通过同一工作区构建 JobsIM。
 - iOS 依赖准备和 Podfile 使用相同的 Swift 基础工程定位规则，安装外部依赖无需 `Vendor` 目录或模板的 `Pods` 副本。
 - 本轮逐端验证 JobsIM iOS、Android、HarmonyOS 的实际产物、Flutter 宿主包，以及本次涉及的 OC 新旧、Swift UIKit、SwiftUI 和 Flutter 组件 Demo。报告记录各端构建类型及签名状态。
 
