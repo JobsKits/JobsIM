@@ -119,7 +119,7 @@ export function authScreen(lang, page, completed, device = "phone", appearance =
     aria-label="${w.settings}">${icon(Settings)}</button>` : "";
   // method=dialog 在没有提交处理器时也不会把模拟表单发送给页面所在的服务器。
   return `<div class="im-auth" lang="${lang}" data-device="${device}"
-    data-theme-choice="${appearance.theme ?? ""}" data-font="${appearance.font ?? "standard"}"${background}>
+    data-font="${appearance.font ?? "standard"}"${background}>
     ${settings}${brand}
     <div class="auth-panel">
       <form data-auth="${page}" method="dialog" novalidate autocomplete="off" aria-label="${title}">
@@ -138,7 +138,7 @@ export function authScreen(lang, page, completed, device = "phone", appearance =
   </div>`;
 }
 
-// 同原生未登录设置，仅在当前演示的认证页预览，不写官网偏好或真实服务器配置。
+// 登录设置只影响当前演示手机，不写官网偏好或真实服务器配置。
 function showSettings(auth, focus = "button") {
   const w = JOBSIM_PROFILE_LABELS[auth.lang];
   const row = (key, values, selected) => `<label>${w[key]}
@@ -146,13 +146,15 @@ function showSettings(auth, focus = "button") {
       new Option(name, value, selected === value).outerHTML).join("")}</select></label>`;
   const options = key => [...document.querySelectorAll(`#${key}-choice option`)]
     .filter(option => option.value !== "system").map(option => [option.value, option.textContent]);
+  const theme=auth.closest("[data-end=phone]").dataset.themeChoice || document.documentElement.dataset.theme;
   auth.classList.remove("auth-enter");
   auth.querySelector(".auth-settings")?.remove();
   auth.insertAdjacentHTML("beforeend", `<div class="auth-settings">
     <div class="im-head"><button type="button" aria-label="${w.back}" data-auth-action="back">${icon(ChevronLeft)}</button>
       <strong>${w.settings}</strong></div>
     <h4>${w.settingsBasic}</h4>
-    ${row("theme", options("theme"), auth.dataset.themeChoice || document.documentElement.dataset.theme)}
+    <button type="button" class="auth-theme" data-auth-action="theme" data-auth-pref="theme"
+      role="switch" aria-checked="${theme==="dark"}">${w.settingsTheme}<span>${w[theme]}</span></button>
     ${row("language", options("language"), auth.lang)}
     ${row("font", ["small", "standard", "large"].map(size => [size, w[size]]), auth.dataset.font)}
   </div>`);
@@ -164,7 +166,6 @@ export function changeAuthPreference(select, appearance, completed) {
   const auth = select.closest(".im-auth");
   const key = select.dataset.authPref;
   appearance[key] = select.value;
-  if (key === "theme") auth.dataset.themeChoice = select.value;
   if (key === "font") auth.dataset.font = select.value;
   if (key !== "language") return;
   if (select.value === document.documentElement.lang) delete appearance.language;
@@ -182,7 +183,16 @@ export function changeAuthPreference(select, appearance, completed) {
   showSettings(screen, '[data-auth-pref="language"]');
 }
 
-export function authAction(button) {
+export function authAction(button,appearance) {
+  if (button.dataset.authAction === "theme") {
+    const auth=button.closest(".im-auth");
+    const dark=button.getAttribute("aria-checked")!=="true";
+    appearance.theme=dark ? "dark" : "light";
+    auth.closest("[data-end=phone]").dataset.themeChoice=appearance.theme;
+    button.setAttribute("aria-checked",String(dark));
+    button.querySelector("span").textContent=JOBSIM_PROFILE_LABELS[auth.lang][appearance.theme];
+    return;
+  }
   if (button.dataset.authAction === "settings") return showSettings(button.closest(".im-auth"));
   if (button.dataset.authAction === "back") {
     const auth = button.closest(".im-auth");

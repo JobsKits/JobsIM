@@ -65,7 +65,7 @@ function preferences(w, profile) {
   const toggle = key => `<label>${w[key]}<input type="checkbox" role="switch" data-personal="${key}"
     ${profile[key] ? "checked" : ""}></label>`;
   return section(w.settingsBasic,
-    fact(w.theme, preference("theme-choice")) + fact(w.language, preference("language-choice")) +
+    fact(w.theme, w[profile.theme] || preference("theme-choice")) + fact(w.language, preference("language-choice")) +
     fact(w.font, w.standard) + toggle("notifications") + toggle("notificationPreview")) +
     section(w.settingsPrivacyGroup, toggle("shareLocation") + toggle("usernameSearchAllowed") + fact(w.joinGroup, "")) +
     section(w.settingsAccountGroup, fact(w.devices, "1") + fact(w.settingsAccountSecurity, "") + fact(w.myReports, "0")) +

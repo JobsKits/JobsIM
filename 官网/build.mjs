@@ -112,6 +112,8 @@ const legal = ["three", "topojson-client", "world-atlas", "lucide"].map(pkg =>
 // 只提取个人中心实际展示的本地化文案，客户端改名或缺文案时让构建及时报错。
 function profileLabels(source) {
   const keys = [
+    "done members removeMember owner report reportReason groupAdminBadge groupManageAdmins groupLeaveChat groupOwnerLeaveHelp profileRegisteredAt",
+    "light dark settingsTheme newChat groupChats messageTabDismissAll deleteAction conversationListDeleteHelp",
     "parkedChats unparkChat favorite removeFavorite personalTabMe myProfile mySaved settings switchAccount addAccount logout logoutConfirmCurrent cancel back",
     "changeAvatar avatarAlbum avatarCamera avatarHistoryDelete avatarHistoryDeleteConfirm avatarVideoLimit avatarCameraUnavailable",
     "search empty username myProfileNickname myProfileQRCode profileQRUnavailable profileIntroductionSection profileSignaturePlaceholder",
@@ -158,7 +160,7 @@ function clientLabels() {
 
 // 命令行演示只展示真实客户端仍处理的指令。禁止在官网执行进程或导入会话。
 const cli = read(join(web, "../CLI/cmd/jobsim/main.go"));
-for (const name of ["send", "history", "sync", "conversations", "outbox"]) {
+for (const name of ["send", "history", "sync", "conversations", "outbox", "chat"]) {
   if (!cli.split("\n").some(line => line.trim().startsWith("case ") && line.includes(JSON.stringify(name)))) {
     throw new Error("CLI command changed: " + name);
   }
