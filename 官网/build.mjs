@@ -90,6 +90,24 @@ for (const [id, selector] of [["deployment", "#deployment-system"], ["architectu
 
 const legal = ["three", "topojson-client", "world-atlas", "lucide"].map(pkg =>
   pkg + "\n" + read(join(here, "node_modules", pkg, "LICENSE"))).join("\n\n");
+// 只提取个人中心实际展示的本地化文案，客户端改名或缺文案时让构建及时报错。
+function profileLabels(source) {
+  const keys = [
+    "personalTabMe myProfile mySaved settings switchAccount addAccount logout logoutConfirmCurrent cancel back",
+    "changeAvatar avatarAlbum avatarCamera avatarHistoryDelete avatarHistoryDeleteConfirm avatarVideoLimit avatarCameraUnavailable",
+    "search empty username myProfileNickname myProfileQRCode profileQRUnavailable profileIntroductionSection profileSignaturePlaceholder",
+    "profileDetailsSection profileUID profileBirthday profileAddress profileBirthdayNotSet profileContactSection profileEmail profilePhone profileUnbound",
+    "settingsBasic theme language font standard small large notifications notificationPreview settingsPrivacyGroup shareLocation",
+    "usernameSearchAllowed joinGroup settingsAccountGroup devices settingsAccountSecurity myReports settingsStorageGroup settingsDataTools",
+  ].join(" ").split(" ");
+  const labels = new Map([...source.matchAll(/^"([\w]+)"\s*=\s*("(?:[^"\\]|\\.)*");/gm)].map(([, key, value]) => [key, value]));
+  return Object.fromEntries(keys.map(key => {
+    const label = labels.get(key);
+    if (!label) throw new Error("Missing iOS profile label " + key);
+    return [key, JSON.parse(label)];
+  }));
+}
+
 // 只取 Web 客户端界面用词，避免把登录、存储或联网代码带入公开站点。
 function clientLabels() {
   const source = read(join(web, "Src/i18n.ts"));
@@ -98,7 +116,7 @@ function clientLabels() {
   if (!keys || !block) throw new Error("Web i18n changed. Review Three.js demo labels.");
   const selected = [
     "messages contacts send placeholder offline online pending back favorites settings search",
-    "signIn register recovery username password recoveryCode newPassword showPassword cancel",
+    "signIn register recovery username password newPassword showPassword cancel",
     "attachment attachmentLimit emoji add close download unread group profile logout noResults info pin unpin reply",
   ].join(" ").split(" ");
   const words = {};
@@ -129,10 +147,17 @@ for (const name of ["send", "history", "sync", "conversations", "outbox"]) {
 if ($("#demo [data-phase]").length !== 3 || $("#editions [data-try]").length !== 3) {
   throw new Error("Missing JobsIM edition demo");
 }
+const demoLabels = clientLabels();
+const profileTranslations = Object.fromEntries(Object.keys(demoLabels).map(lang => {
+  const locale = { "zh-CN":"zh-Hans", "zh-TW":"zh-Hant" }[lang] ?? lang;
+  const resource = join(web, "../iOS/JobsIM/Resource", locale + ".lproj", "Localizable.strings");
+  return [lang, profileLabels(read(resource))];
+}));
 const options = { absWorkingDir: here, target: "es2022", format: "iife", bundle: true, minify: true };
 await build({
   ...options, define: {
-    JOBSIM_DEMO_LABELS: JSON.stringify(clientLabels()),
+    JOBSIM_DEMO_LABELS: JSON.stringify(demoLabels),
+    JOBSIM_PROFILE_LABELS: JSON.stringify(profileTranslations),
     // 移动端随包的 CC0 山湖图使用官网尺寸，内嵌后离线和网关无需新增资源路由。
     JOBSIM_AUTH_BACKGROUND: JSON.stringify("data:image/jpeg;base64," + readFileSync(join(here,"Src/AuthBackground.jpg")).toString("base64")),
   },

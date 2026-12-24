@@ -37,7 +37,7 @@ JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务�
 - 联系人、私聊、群聊及文本、照片、语音、视频和文件消息。
 - [**WebRTC**](https://www.w3.org/TR/webrtc/) 一对一通话。iOS 和 Web 的单聊可选语音或视频，[CLI](./代码/项目代码/项目代码/CLI/README.md#cli-calls) 在本机浏览器检测设备后拨打或接听。Android 和 HarmonyOS 支持视频。[验证范围](./.项目相关报告/资产盘点/README.md#direct-calls-20261217)
 - 弱网或断线时保留待发队列，重连后按游标同步。
-- [官网三期互动](./官网/index.html#demo)无需注册。移动端可模拟登录、注册和找回密码，或以游客身份进入空会话。可在移动端、PC 端和 Web 端手动收发消息与附件，体验断网重连。标准版可切换 Web 通话设备和收藏分页。进阶版仅预览私密消息到期。操作均为[本页模拟](./官网/README.md#demo)。
+- [官网三期互动](./官网/index.html#demo)无需注册。移动端和原生 PC 端各自预填虚拟账号与密码，分别点「登录」即可体验。可模拟注册、找回密码，并从手机个人中心查看档案、收藏、设置及切换账号。可在移动端、PC 端和 Web 端手动收发消息与附件，体验断网重连。标准版可切换 Web 通话设备和收藏分页。进阶版仅预览私密消息到期。操作均为[本页模拟](./官网/README.md#demo)。
 - [官网产品线](./官网/README.md#products)按移动端、原生桌面端、浏览器和命令行介绍七种客户端。选择平台可查看对应的使用说明。[GitHub Pages 官网](https://jobskits.github.io/JobsIM/)由[独立工作流](./.github/workflows/jobsim-pages.yml)在每次推送 `main` 后构建发布，详见[发布与验证](./官网/README.md#github-pages)。
 - [官网工程自评](./官网/index.html#engineering-score)为 **75/100**。抽查 20 个检查点，15 项已有验证记录。详见[分项与待验范围](./官网/README.md#engineering-score)。
 - [MacOS](./代码/项目代码/项目代码/MacOS/README.md) 和 [WindowsOS](./代码/项目代码/项目代码/WindowsOS/README.md) 原生桌面客户端可独立连接服务器，试用账号登录、联系人、私聊和群聊。[调试版](./.项目相关报告/资产盘点/README.md#desktop-debug-deployment)自动填入当前部署地址并配置公开 CA。打开登录页可看到[纸飞机绕行落位](./.项目相关报告/资产盘点/原生桌面/JobsIM-Flight.mp4)。调试连接默认收起，可找回密码、选择记住密码或从历史选择账号。登录后在左上角打开[切换账号](./.项目相关报告/资产盘点/原生桌面/iOS功能对照.md#account-switch)，点「添加其他账户」可同时登录同一服务上的多个账号。各自的聊天和草稿独立，重启应用后需重新登录。用「设置」管理个人资料、隐私、设备、账号安全和数据。[与 iOS 的对照](./.项目相关报告/资产盘点/原生桌面/iOS功能对照.md#desktop-status) · [各端试用范围](./.项目相关报告/资产盘点/README.md#native-desktop)

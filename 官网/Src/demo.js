@@ -1,6 +1,7 @@
 import { createElement, ArrowUp, ArrowDown, BatteryFull, Check, CheckCheck, ChevronLeft, ContactRound, Globe, LogOut, Pin, Reply, Search, X, MessageCircle, Monitor,
   RotateCcw, Settings, Smartphone, Star, Terminal, Video, Wifi, WifiOff } from "lucide";
 import { authScreen, authAction, submitAuth } from "./demo-auth.js";
+import { bindProfile, profileAction, profileScreen, profileTab, releaseProfile } from "./demo-profile.js";
 import { createMedia, mediaTools, mediaBubble, mediaLabel, releaseMedia } from "./demo-media.js";
 import { timeline, wallpaper } from "./demo-timeline.js";
 import { demoScene } from "./demo-scene.js";
@@ -31,7 +32,8 @@ function clock() {
 
 function session(phase) {
   return {
-    page:phase === "standard" ? "devices" : "messages", mobile:"login", channel:"web", pc:"macos",
+    page:phase === "standard" ? "devices" : "messages", mobile:"login", profile:{},
+    channel:phase === "basic" ? "macos" : "web", pc:"macos", desktop:"login", completed:{},
     filter:"", search:"", category:"all", share:false, scroll:{}, reply:{}, pin:{}, menu:{},
     attachments:{}, recent:{phone:[],desk:[]},
     focus:phase === "basic" ? "phone" : "web", offline:false, drafts:{phone:"",desk:"",cli:""},
@@ -53,6 +55,7 @@ export function mountDemo() {
   const sessions = new Map();
   let s = session(phase);
   sessions.set(phase,s);
+  bindProfile(phone, () => s.profile);
   live.hidden = false;
   const fly = demoScene(stage);
 
@@ -155,7 +158,7 @@ export function mountDemo() {
 
   function phoneScreen() {
     const status=`<div class="im-island"><time>${clock()}</time><b></b><span>${icon(s.offline ? WifiOff : Wifi)}${icon(BatteryFull)}</span></div>`;
-    if (authPages.includes(s.mobile)) return status+authScreen(lang(),s.mobile,s.completed);
+    if (authPages.includes(s.mobile)) return status+authScreen(lang(),s.mobile,s.completed.phone);
     const inChat=s.mobile==="chat", details=s.mobile==="info";
     const head = `<header class="im-head">
       ${inChat || details ? button("back","",ChevronLeft,undefined,`aria-label="${w.back}"`) : ""}
@@ -164,11 +167,12 @@ export function mountDemo() {
     if (inChat) return status+head+chat("phone");
     const card = name=>`<div class="im-profile">${avatar(name)}<b>${name}</b>@${name.toLowerCase()}</div>`;
     if (details) return status+head+card("Alex")+`<label class="im-receipts">${w.readSharing}<input type="checkbox" data-share ${s.share ? "checked" : ""}></label>`;
-    const list = s.mobile==="profile" ? card("Lin")+button("auth-login",w.logout,LogOut) : directory();
-    return `${status}${head}<div class="im-list">${list}</div><div class="im-tabs">
+    const personal=s.mobile==="profile";
+    const content=personal ? profileScreen(lang(),s.profile) : head+`<div class="im-list">${directory()}</div>`;
+    return `${status}${content}<div class="im-tabs">
       ${button("contacts",w.contacts,ContactRound,s.mobile==="contacts")}
       ${button("messages",w.messages+(s.unread.phone ? " "+s.unread.phone : ""),MessageCircle,s.mobile==="messages")}
-      <button type="button" data-action="profile" aria-pressed="${s.mobile==="profile"}">${avatar("Lin")}Lin</button>
+      ${profileTab(lang(),personal,s.profile)}
     </div>`;
   }
   function selector(kind, title, variants, current) {
@@ -203,7 +207,9 @@ export function mountDemo() {
           ${avatar("Lin")}<span>Lin<small>${escapeText(last("desk"))}</small></span></button>
         ${web && phase!=="basic" ? button("devices",w.devices,Video,current==="devices")+
           button("favorites",w.favorites,Star,current==="favorites") : ""}
-        <div class="im-owner">${avatar("Alex")} Alex</div>
+        <div class="im-owner">${avatar("Alex")} Alex
+          ${web ? "" : button("auth-login","",LogOut,undefined,`aria-label="${w.logout}" title="${w.logout}"`)}
+        </div>
       </div>
       <div class="im-pane"><div class="im-head"><strong>${label}</strong>
         <small>${s.offline ? w.offline : w.online}</small></div>
@@ -218,6 +224,26 @@ export function mountDemo() {
         if (row.items) output=row.items.map(item => peer(opposite(item.from))+"  "+display(item,"desk")).join("\n") || "[]";
         return `<p><b>&gt; ${escapeText(row.cmd)}</b>\n${escapeText(output)}</p>`;
       }).join("") || `<p>${w.command}\nconversations · history 42 · sync 42\noutbox · send 42 …</p>`}</div>${compose("cli")}</div>`;
+  }
+
+  // 另一端收发时保留正在编辑的表单，模拟密码只在输入控件里存在。
+  function renderDevice(screen, page, device, content) {
+    const preserve=authPages.includes(page) || page==="profile";
+    const key=preserve ? [phase,page,device,lang()].join("/") : "";
+    if (key && screen.dataset.screenKey===key && screen.childElementCount) {
+      const signal=screen.querySelector(".im-island span");
+      if (signal) signal.innerHTML=icon(s.offline ? WifiOff : Wifi)+icon(BatteryFull);
+      return;
+    }
+    const from=screen.querySelector("form[data-auth]")?.dataset.auth;
+    screen.innerHTML=content();
+    screen.dataset.screenKey=key;
+    const rail=screen.querySelector(".auth-rail");
+    if (rail && from && (from==="register")!==(page==="register") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const distance=screen.querySelector("form[data-auth]").offsetWidth;
+      rail.animate([{transform:`translateX(${from==="register" ? -distance : distance}px)`},
+        {transform:"none"}],{duration:250,easing:"ease-out"});
+    }
   }
 
   function render() {
@@ -260,25 +286,13 @@ export function mountDemo() {
       button("reset",w.reset,RotateCcw);
     phone.hidden=compact.matches && s.focus!=="phone";
     desk.hidden=compact.matches && s.focus==="phone";
-    // 在另一端操作时不要销毁正在填写的模拟表单，也不将密码写入演示状态。
-    const authKey=authPages.includes(s.mobile) ? [phase,s.mobile,lang()].join("/") : "";
-    if (!authKey || authKey!==phone.dataset.authKey || !phone.childElementCount) {
-      const from=phone.querySelector("form[data-auth]")?.dataset.auth;
-      phone.innerHTML=phoneScreen();
-      // 自托管由网关根目录供应 Logo，离线与 Pages 使用站内相对路径。
-      if (authKey) phone.querySelector(".im-auth img").src=document.querySelector('link[rel="icon"]').href;
-      const rail=phone.querySelector(".auth-rail");
-      if (rail && from && (from==="register")!==(s.mobile==="register") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        const distance=phone.querySelector("form[data-auth]").offsetWidth;
-        rail.animate([{transform:`translateX(${from==="register" ? -distance : distance}px)`},
-          {transform:"none"}],{duration:250,easing:"ease-out"});
-      }
-      phone.dataset.authKey=authKey;
-    } else {
-      phone.querySelector(".im-island span").innerHTML=icon(s.offline ? WifiOff : Wifi)+icon(BatteryFull);
-    }
+    renderDevice(phone,s.mobile,"phone",phoneScreen);
     desk.dataset.channel=s.channel;
-    desk.innerHTML=s.channel==="cli" ? terminal() : webScreen();
+    const pcLogin=["macos","windowsos"].includes(s.channel) && authPages.includes(s.desktop);
+    renderDevice(desk,pcLogin ? s.desktop : null,s.channel,()=>{
+      if (pcLogin) return authScreen(lang(),s.desktop,s.completed.desk,s.channel);
+      return s.channel==="cli" ? terminal() : webScreen();
+    });
     filterConversations();
     for (const field of root.querySelectorAll("textarea.im-editor")) resizeEditor(field);
     feeds.attach(s);
@@ -410,8 +424,10 @@ export function mountDemo() {
     if (form.dataset.auth) {
       const result=submitAuth(form,lang());
       if (!result) return;
-      s.completed=result==="login" ? form.dataset.auth : null;
-      s.mobile=result==="chat" ? "messages" : result;
+      const side=form.closest("[data-end]").dataset.end;
+      s.completed[side]=result==="login" ? form.dataset.auth : null;
+      if (side==="phone") s.mobile=result==="chat" ? "messages" : result;
+      else s.desktop=result;
       render();
       return;
     }
@@ -453,11 +469,13 @@ export function mountDemo() {
   function reset() {
     clearTimeout(timer);
     for (const state of sessions.values()) {
+      releaseProfile(state.profile);
       for (const attachment of Object.values(state.attachments)) releaseMedia(attachment);
       for (const item of state.list) releaseMedia(item.attachment);
     }
     sessions.clear();
     phone.replaceChildren();
+    desk.replaceChildren();
     choose(phase);
   }
   root.addEventListener("click",event => {
@@ -465,6 +483,7 @@ export function mountDemo() {
     if (!control || control.type==="submit") return;
     if (control.dataset.mediaAction) return media.mediaAction(control,lang());
     if (control.dataset.authAction) return authAction(control);
+    if (control.dataset.profileAction) return profileAction(control,lang(),s.profile);
     const {action,phase:next,index}=control.dataset;
     if (next) return choose(next);
     if (!action) return;
@@ -476,10 +495,21 @@ export function mountDemo() {
     s.notice="";
     if (switching) switchView(action);
     else if (action.startsWith("auth-")) {
-      s.completed=null;
-      s.mobile=action==="auth-skip" ? "chat" : action.slice(5);
-      s.search="";
-      s.category="all";
+      const page=action.slice(5);
+      if (!authPages.includes(page)) return;
+      s.completed[side]=null;
+      if (side==="phone") {
+        if (s.mobile==="profile") {
+          releaseProfile(s.profile);
+          s.profile={};
+        }
+        s.mobile=page;
+        s.search="";
+        s.category="all";
+      } else {
+        s.desktop=page;
+        s.filter="";
+      }
     } else if (action==="network") {
       s.offline=!s.offline;
       for (const item of s.list) {
@@ -507,7 +537,7 @@ export function mountDemo() {
     render();
     if (switching && !compact.matches) {
       const target=s.focus==="phone" ? phone : desk;
-      target.querySelector(".im-editor,.im-panel select")?.focus({preventScroll:true});
+      target.querySelector(".im-editor,.im-panel select,form[data-auth] [type=submit]")?.focus({preventScroll:true});
     }
     if (action==="reply") editor(side)?.focus({preventScroll:true});
     if (action==="back" || action==="chat") phone.querySelector("button")?.focus({preventScroll:true});

@@ -30,6 +30,70 @@ async function checkControls(demo) {
   assert.equal(await demo.locator('.im-suggest, [data-action="quick"], [data-platform], .im-pane .im-head select, .im-island select').count(), 0);
 }
 
+async function checkPrefill(device, account) {
+  const login = device.locator('form[data-auth="login"]');
+  assert.ok(await login.isVisible());
+  assert.equal(await action(device, "auth-skip").count(), 0);
+  assert.equal(await device.locator(".im-feed, .im-editor").count(), 0);
+  assert.equal(await login.locator('[name="username"]').inputValue(), account);
+  const password = login.locator('[name="password"]');
+  assert.equal(await password.getAttribute("type"), "password");
+  assert.ok((await password.inputValue()).length >= 15);
+  if (account === "lin") await checkStatusBar(device);
+  return login;
+}
+
+async function checkStatusBar(phone) {
+  assert.ok(await phone.evaluate(screen => {
+    const auth = screen.querySelector(".im-auth"), status = screen.querySelector(".im-island");
+    return getComputedStyle(auth).backgroundImage !== "none"
+      && Math.abs(auth.getBoundingClientRect().top - status.getBoundingClientRect().top) <= 1
+      && getComputedStyle(status).backgroundColor === "rgba(0, 0, 0, 0)";
+  }), "移动端认证页的背景图应延伸到透明状态栏");
+}
+
+async function enterChat(device, side) {
+  const login = await checkPrefill(device, side === "phone" ? "lin" : "alex");
+  await login.locator("button[type=submit]").click();
+  assert.ok(await login.isHidden());
+  if (side === "phone") await action(device, "chat").click();
+  assert.ok(await form(device, side).isVisible());
+}
+
+async function checkPersonalCenter(phone) {
+  await action(phone.locator(".im-tabs"), "profile").click();
+  const center = phone.locator(".im-personal");
+  const row = key => center.locator(`[data-profile-action="${key}"]`);
+  assert.ok(await center.isVisible() && await row("avatar").isVisible());
+  await row("avatar").click();
+  await row("camera").click();
+  assert.match(await center.getByRole("alertdialog").innerText(), /无法使用相机/);
+  await row("cancel").click();
+  await row("avatar").click();
+  await center.locator("[data-avatar-file]").setInputFiles(image);
+  const avatar = await row("avatar").locator('img[src^="blob:"]').getAttribute("src");
+  await checkBlob(phone.page(), avatar, true);
+  await row("profile").click();
+  await center.locator('[data-personal="nickname"]').fill("Lin_42");
+  await row("back").click();
+  assert.match(await center.locator(".personal-identity").innerText(), /Lin_42/);
+  for (const key of ["saved", "settings"]) {
+    await row(key).click();
+    await row("back").click();
+  }
+  await row("switchAccount").click();
+  await row("current").click();
+  await row("logout").click();
+  const confirm = center.getByRole("alertdialog");
+  assert.ok(await confirm.isVisible());
+  await row("cancel").click();
+  assert.ok(await confirm.isHidden());
+  await row("logout").click();
+  await action(confirm, "auth-login").click();
+  await checkBlob(phone.page(), avatar, false);
+  await checkPrefill(phone, "lin");
+}
+
 async function checkAccount(phone) {
   const auth = mode => phone.locator(`form[data-auth="${mode}"]`);
   const login = auth("login"), register = auth("register"), forgot = auth("forgot");
@@ -38,36 +102,36 @@ async function checkAccount(phone) {
     for (const [name, value] of Object.entries(values)) await panel.locator(`input[name="${name}"]`).fill(value);
     await panel.locator("button[type=submit]").click();
   };
-  const blankLogin = async () => {
-    assert.ok(await login.isVisible());
-    assert.equal(await login.locator('[name="username"]').inputValue(), "");
-    assert.equal(await login.locator('[name="password"]').inputValue(), "");
-  };
-  await blankLogin();
+  const visibility = login.locator('[data-auth-action="visibility"]');
+  await visibility.click();
+  assert.equal(await login.locator('[name="password"]').getAttribute("type"), "text");
+  await visibility.click();
+  await checkPrefill(phone, "lin");
   await action(phone, "auth-register").click();
+  await checkStatusBar(phone);
+  assert.equal(await register.locator('[name="password"]').inputValue(), "");
   await fill(register, { username: account, password, confirm: password + "x" });
   assert.ok(await phone.locator("[role=alert]").isVisible());
   await fill(register, { username: account, password, confirm: password });
-  await blankLogin();
+  await checkPrefill(phone, "lin");
   assert.match(await login.locator("[role=status]").innerText(), /注册.*模拟完成/);
   await action(phone, "auth-forgot").click();
-  assert.equal(await forgot.locator('[name="code"]').inputValue(), "");
-  await fill(forgot, { username: account, code: "wrong", password });
+  await checkStatusBar(phone);
+  assert.equal(await forgot.locator('[name="code"]').count(), 0);
+  assert.doesNotMatch(await forgot.innerText(), /恢复码|DEMO-42/);
+  assert.equal(await forgot.locator('[name="password"]').inputValue(), "");
+  await fill(forgot, { username: account, password, confirm: password + "x" });
   assert.ok(await phone.locator("[role=alert]").isVisible());
-  await fill(forgot, { username: account, code: "DEMO-42", password });
-  await blankLogin();
+  await fill(forgot, { username: account, password, confirm: password });
+  await checkPrefill(phone, "lin");
   assert.match(await login.locator("[role=status]").innerText(), /找回密码.*模拟完成/);
   await fill(login, { username: "x", password });
   assert.ok(await phone.locator("[role=alert]").isVisible());
   await fill(login, { username: account, password });
   assert.ok(await login.isHidden());
+  const persisted = await phone.page().evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie]));
+  assert.ok(!persisted.includes(account) && !persisted.includes(password));
   await action(phone, "chat").click();
-  assert.ok(await form(phone, "phone").isVisible());
-}
-
-async function skipLogin(phone) {
-  assert.ok(await phone.locator('form[data-auth="login"]').isVisible());
-  await action(phone, "auth-skip").click();
   assert.ok(await form(phone, "phone").isVisible());
 }
 
@@ -348,11 +412,22 @@ async function desktop(page, demo) {
   assert.ok(await phone.isVisible() && await desk.isVisible());
   assert.deepEqual((await demo.locator(".demo-view button").allTextContents()).map(text => text.trim()),
     ["移动端", "PC 端", "Web 端"]);
-  await skipLogin(phone);
+  assert.equal(await desk.getAttribute("data-channel"), "macos");
+  await checkPrefill(desk, "alex");
+  await action(desk, "auth-register").click();
+  assert.equal(await desk.locator('[name="username"]').inputValue(), "");
+  await action(desk, "auth-login").click();
+  await action(desk, "auth-forgot").click();
+  assert.equal(await desk.locator('[name="code"]').count(), 0);
+  await desk.locator('[name="username"]').fill("Alex_42");
+  await enterChat(phone, "phone");
+  assert.equal(await desk.locator('[name="username"]').inputValue(), "Alex_42");
+  await action(desk, "auth-login").click();
   await action(phone, "back").press("Enter");
-  await action(phone.locator(".im-tabs"), "profile").click();
-  await action(phone, "auth-login").click();
+  await checkPersonalCenter(phone);
   await checkAccount(phone);
+  // 手机登录、退出及找回密码都不能替 PC 登录。
+  await enterChat(desk, "desk");
   await checkManualInput(demo);
   // 地球与纸飞机共享命中区域，拖动、点击和键盘激活都应保留草稿与会话。
   const plane = action(demo, "fly");
@@ -448,7 +523,7 @@ async function desktop(page, demo) {
   const mediaURLs = await checkMedia(demo);
 
   await choose("standard");
-  await skipLogin(phone);
+  await enterChat(phone, "phone");
   assert.equal(await messages(phone, marker), 0);
   for (const key of ["camera", "mic", "speaker"]) await desk.locator(`[data-pref="${key}"]`).selectOption("1");
   assert.equal(await desk.locator(".im-call").getAttribute("data-usb"), "1");
@@ -463,13 +538,19 @@ async function desktop(page, demo) {
   await action(desk, "prev").click();
   assert.ok(await action(desk, "prev").isDisabled());
   await action(desk, "messages").click();
+  await action(demo, "pc").click();
+  await enterChat(desk, "desk");
+  await action(demo, "web").click();
   await checkManualInput(demo);
   await send("desk", "标准版回信");
   assert.equal(await messages(phone, "标准版回信"), 1);
 
   await choose("advanced");
-  await skipLogin(phone);
+  await enterChat(phone, "phone");
   assert.match(await demo.locator("#demo-guide").textContent(), /规划.*5/);
+  await action(demo, "pc").click();
+  await enterChat(desk, "desk");
+  await action(demo, "web").click();
   await checkManualInput(demo);
   const secret = "限时预览 " + marker;
   await send("phone", secret);
@@ -494,7 +575,8 @@ async function desktop(page, demo) {
   for (const url of mediaURLs) await checkBlob(page, url, false);
   assert.equal(await demo.locator(".im-bubble").count(), 0);
   assert.equal(await messages(phone, marker), 0);
-  await skipLogin(phone);
+  await checkPrefill(desk, "alex");
+  await enterChat(phone, "phone");
   await page.setViewportSize({ width: 390, height: 844 });
   await action(demo, "web").click();
   assert.ok(await phone.isHidden() && await desk.isVisible());
@@ -511,12 +593,20 @@ async function desktop(page, demo) {
 async function narrow(page, demo) {
   assert.equal(await demo.locator(".has-model").count(), 0);
   assert.ok(await demo.locator("canvas").evaluate(canvas => !canvas.getContext("webgl2")));
-  await skipLogin(demo.locator('[data-end="phone"]'));
+  const phone = demo.locator('[data-end="phone"]'), desk = demo.locator('[data-end="desk"]');
+  const languages = await page.locator("#language-choice option[lang]").evaluateAll(nodes => nodes.map(n => n.value));
+  assert.equal(languages.length, 10);
+  for (const lang of languages) {
+    await page.selectOption("#language-choice", lang);
+    const login = await checkPrefill(phone, "lin");
+    assert.doesNotMatch(await login.innerText(), /undefined/);
+    assert.ok(await login.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "登录表单溢出 " + lang);
+  }
+  await page.selectOption("#language-choice", "zh-CN");
+  await enterChat(phone, "phone");
   const input = form(demo, "phone");
   await input.fill(marker);
   const labels = new Set();
-  const languages = await page.locator("#language-choice option[lang]").evaluateAll(nodes => nodes.map(n => n.value));
-  assert.equal(languages.length, 10);
   for (const lang of languages) {
     await page.selectOption("#language-choice", lang);
     assert.equal(await page.getAttribute("html", "lang"), lang);
@@ -536,7 +626,16 @@ async function narrow(page, demo) {
   await page.locator('html[data-theme="dark"]').waitFor();
   assert.equal(await input.inputValue(), marker);
   await submit(demo, "phone").tap();
-  assert.equal(await action(demo, "web").locator(".demo-count").textContent(), "1");
+  assert.equal(await action(demo, "pc").locator(".demo-count").textContent(), "1");
+  await action(demo, "pc").tap();
+  await checkPrefill(desk, "alex");
+  assert.ok(!(await desk.innerText()).includes(marker));
+  await action(demo, "windowsos").tap();
+  const login = await checkPrefill(desk, "alex");
+  await login.locator("button[type=submit]").tap();
+  assert.ok((await desk.locator(".im-feed").textContent()).includes(marker));
+  await action(demo, "macos").tap();
+  assert.ok(await form(desk, "desk").isVisible());
   await action(demo, "web").tap();
   assert.equal(await demo.locator(".demo-count").count(), 0);
   assert.ok(await input.isHidden());
@@ -565,7 +664,7 @@ async function narrow(page, demo) {
     assert.equal(await demo.locator("[data-end]:visible").count(), 1);
     assert.equal(await demo.locator('[data-phase][aria-pressed="true"]').getAttribute("data-phase"), phase);
     await action(demo, "phone").tap();
-    if (phase !== "basic") await skipLogin(demo.locator('[data-end="phone"]'));
+    if (phase !== "basic") await enterChat(phone, "phone");
     assert.ok(await input.isVisible());
   }
 }
@@ -599,7 +698,9 @@ async function check(browser, url, touch) {
     await page.reload();
     await demo.locator(".demo-live").waitFor();
     assert.ok(!(await demo.textContent()).includes(marker));
-    assert.ok(await demo.locator('[data-end="phone"] form[data-auth="login"]').isVisible());
+    await checkPrefill(demo.locator('[data-end="phone"]'), "lin");
+    await action(demo, "pc").click();
+    await checkPrefill(demo.locator('[data-end="desk"]'), "alex");
     assert.deepEqual(errors, []);
     console.log("通过", url === entry ? "离线" : web ? "自托管" : "Pages", touch ? "触控与无 WebGL 回退" : "三维与三期交互");
   } finally {
