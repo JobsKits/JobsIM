@@ -12,7 +12,8 @@ const { SyncEngine } = require(path.join(work, 'SyncEngine.js'));
 const { SelfRules } = require(path.join(work, 'SelfProtocol.js'));
 const { SelfState } = require(path.join(work, 'SelfState.js'));
 const { SelfText } = require(path.join(work, 'SelfText.js'));
-const { ApiFailure } = require(path.join(work, 'Models.js'));
+const { ApiFailure, Rules } = require(path.join(work, 'Models.js'));
+const { ChatSuspension, ChatShake } = require(path.join(work, 'ChatSuspension.js'));
 const uuid = () => crypto.randomUUID();
 const codec = {
   bytes: text => new Uint8Array(Buffer.from(text, 'utf8')),
@@ -340,3 +341,65 @@ test('tab acknowledgement preserves conversation unread, migrates legacy rows, a
   assert.equal(await f.store.messageBadge(f.identity), 0);
   assert.equal(await f.store.messageBadge(other), 1);
 }));
+
+test('reading the active chat again after sync consumes its new unread only', () => withFixture(async f => {
+  const insert = (id, chat) => f.rows('INSERT INTO sync_unread(namespace,id,conversation) VALUES(?,?,?)',
+    [f.identity.namespace, id, chat]);
+  const id = f.conversation.id;
+  const other = uuid();
+  await insert('opened', id);
+  await insert('elsewhere', other);
+  await f.store.readLocal(f.identity, id);
+  assert.equal(await f.store.messageBadge(f.identity), 1);
+  await insert('delivered-while-visible', id);
+  assert.equal(await f.store.messageBadge(f.identity), 2);
+  await f.store.readLocal(f.identity, id);
+  assert.equal(await f.store.unread(f.identity, id), 0);
+  assert.equal(await f.store.unread(f.identity, other), 1);
+  assert.equal(await f.store.messageBadge(f.identity), 1);
+}));
+
+test('chat suspension requires a horizontal 80% drag and deduplicates without editing conversations', () => {
+  assert.equal(ChatSuspension.fromEdge(18), true);
+  assert.equal(ChatSuspension.fromEdge(100), false);
+  assert.equal(ChatSuspension.back(100, 10, 400), true);
+  assert.equal(ChatSuspension.back(10, 12, 400), false);
+  assert.equal(ChatSuspension.threshold(319, 0, 400), false);
+  assert.equal(ChatSuspension.threshold(320, 10, 400), true);
+  assert.equal(ChatSuspension.threshold(330, 280, 400), false);
+  assert.equal(ChatSuspension.threshold(-400, 0, 400), false);
+  assert.equal(ChatSuspension.threshold(400, 0, 0), false);
+  const ids = ['A', 'B'];
+  const next = ChatSuspension.add(ids, 'B');
+  assert.deepEqual(next, ['B', 'A']);
+  assert.deepEqual(ChatSuspension.remove(next, 'A'), ['B']);
+  assert.deepEqual(ids, ['A', 'B']);
+});
+
+test('favorite indicators follow only available rows and leave neighbouring media untouched', () => {
+  const media = Object.freeze({id: 'video', type: 'video', favorite: true});
+  const rows = [media, {id: 'text', favorite: false}, {id: 'deleted', deleted: true, favorite: true},
+    {id: 'unavailable', contentUnavailable: true, favorite: true}];
+  assert.deepEqual([...Rules.favoriteIDs(rows)], ['video']);
+  rows[1] = {id: 'text', favorite: true};
+  assert.deepEqual([...Rules.favoriteIDs(rows)], ['video', 'text']);
+  rows[1] = {id: 'text', favorite: false};
+  assert.deepEqual([...Rules.favoriteIDs(rows)], ['video']);
+  assert.equal(rows[0], media);
+});
+
+test('shake requires alternating strong peaks in a short interval and respects foreground reset', () => {
+  const shake = new ChatShake();
+  for (let i = 0; i < 4; i++) {
+    assert.equal(shake.sample(i % 2 ? 9 : -9, 3, 4, i * 100), false);
+    assert.equal(shake.sample(26, 0, 0, i * 100), false);
+  }
+  assert.equal(shake.sample(-24, 0, 0, 1200), false);
+  assert.equal(shake.sample(24, 0, 0, 1300), false);
+  shake.reset();
+  assert.equal(shake.sample(-24, 0, 0, 1400), false);
+  assert.equal(shake.sample(25, 0, 0, 1410), false);
+  assert.equal(shake.sample(25, 0, 0, 1500), false);
+  assert.equal(shake.sample(-22, 1, -2, 1600), true);
+  assert.equal(shake.sample(26, 0, 0, 1700), false);
+});

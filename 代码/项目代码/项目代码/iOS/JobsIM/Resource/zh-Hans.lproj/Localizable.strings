@@ -1,3 +1,6 @@
+"retryChatRead" = "重试已读回执";
+"parkedChats" = "挂起的会话";
+"unparkChat" = "移除挂起";
 "messages" = "消息";
 "contacts" = "联系人";
 "saved" = "收藏";

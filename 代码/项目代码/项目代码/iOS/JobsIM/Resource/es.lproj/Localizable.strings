@@ -1,3 +1,6 @@
+"retryChatRead" = "Reintentar confirmación de lectura";
+"parkedChats" = "Chats en espera";
+"unparkChat" = "Quitar";
 "messages" = "Mensajes";
 "contacts" = "Contactos";
 "saved" = "Guardados";

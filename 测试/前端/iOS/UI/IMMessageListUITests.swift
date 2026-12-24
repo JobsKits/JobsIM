@@ -53,6 +53,68 @@ final class IMMessageListUITests: XCTestCase {
         }
     }
 
+    func testDemoParkAndResumeChatsFromMessageTab() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--demo", "--language", "zh-Hans", "--theme", "light"]
+        app.launchEnvironment["JOBS_IM_SYNC_INJECTED_TESTS"] = "1"
+        app.launch()
+        defer {
+            app.terminate()
+        }
+
+        let messages = app.tabBars.buttons["消息"]
+        let direct = app.tables.cells["conversation.lin"]
+        let group = app.tables.cells["conversation.studio"]
+        let title = app.descendants(matching: .any)["chat.title"].firstMatch
+        let button = app.buttons["chat.parked"]
+        let menu = app.tables["chat.parked.list"]
+        func drag(to fraction: CGFloat) {
+            XCTAssertTrue(title.waitForExistence(timeout: 8))
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.035,
+                                                                       dy: 0.54))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: fraction,
+                                                                     dy: 0.54))
+            start.press(forDuration: 0.08,
+                        thenDragTo: end,
+                        withVelocity: .default,
+                        thenHoldForDuration: 0.25)
+        }
+
+        XCTAssertTrue(messages.waitForExistence(timeout: 15))
+        messages.tap()
+        XCTAssertTrue(direct.waitForExistence(timeout: 8))
+        direct.tap()
+        drag(to: 0.95)
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        button.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertFalse(button.exists)
+        XCTAssertFalse(menu.exists)
+        drag(to: 0.95)
+        XCTAssertTrue(group.waitForExistence(timeout: 5))
+        group.tap()
+        drag(to: 0.95)
+        XCTAssertTrue(direct.waitForExistence(timeout: 5))
+        XCTAssertEqual(button.value as? String, "2")
+        button.tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertEqual(menu.cells.count, 2)
+        menu.cells.firstMatch.swipeLeft()
+        let remove = menu.buttons["移除挂起"].firstMatch
+        if remove.exists {
+            remove.tap()
+        }
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(button.value as? String, "1")
+        XCTAssertTrue(group.exists)
+        button.tap()
+        drag(to: 0.52)
+        XCTAssertTrue(direct.waitForExistence(timeout: 5))
+        XCTAssertFalse(button.exists)
+    }
+
     func testDemoChatRetainsHistoryAcrossBackgroundAndReturn() {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -360,6 +360,7 @@ final class IMSession {
     private var syncObservers: [UUID: @MainActor () -> Void] = [:]
     private var activeOriginalSends = Set<String>()
     private var selfStateBusy = Set<String>()
+    private var queuedVisibleIDs = [String: Set<String>]()
     private var locallyObserved = Set<String>()
     var accountSelectionID = UUID()
     var profileMutationInProgress = false
@@ -632,6 +633,7 @@ final class IMSession {
         authoritative = nil
         authoritativeFamily = nil
         discardForwardViews()
+        queuedVisibleIDs.removeAll()
         locallyObserved.removeAll()
         contactDirectoryRead?.task.cancel()
         contactDirectoryRead = nil
@@ -1748,19 +1750,58 @@ final class IMSession {
         membershipGeneration: String
     ) async {
         guard personalStatesEnabled, activeConversation == conversation, !ids.isEmpty,
-            !selfStateBusy.contains("observe:" + conversation)
-        else {
+              let family = currentCredentialPair?.familyID else {
             return
         }
         let ns = namespace
-        selfStateBusy.insert("observe:" + conversation)
-        defer {
-            selfStateBusy.remove("observe:" + conversation)
+        let key = [ns.key, family, conversation, membershipGeneration].joined(separator: ":") + ":"
+        let unseen = ids.filter { !locallyObserved.contains(key + $0) }
+        guard !unseen.isEmpty else {
+            return
         }
+        // Accept only rows observed on screen. Navigation can finish before the receipt round trip.
+        queuedVisibleIDs[key, default: []].formUnion(unseen)
+        guard selfStateBusy.insert(key).inserted else {
+            return
+        }
+        defer {
+            selfStateBusy.remove(key)
+            queuedVisibleIDs.removeValue(forKey: key)
+        }
+        while let batch = queuedVisibleIDs.removeValue(forKey: key),
+              namespace == ns, currentCredentialPair?.familyID == family, personalStatesEnabled {
+            let pending = batch.filter { !locallyObserved.contains(key + $0) }
+            guard !pending.isEmpty else {
+                continue
+            }
+            let sorted = pending.sorted()
+            for start in stride(from: 0,
+                                to: sorted.count,
+                                by: 200) {
+                guard namespace == ns, currentCredentialPair?.familyID == family, personalStatesEnabled else {
+                    return
+                }
+                await commitVisibleMessages(Array(sorted[start...].prefix(200)),
+                                            conversation: conversation,
+                                            membershipGeneration: membershipGeneration,
+                                            family: family,
+                                            observationKey: key)
+            }
+        }
+    }
+
+    private func commitVisibleMessages(
+        _ ids: [String],
+        conversation: String,
+        membershipGeneration: String,
+        family: String,
+        observationKey: String
+    ) async {
+        let ns = namespace
         do {
             let read = try await action("conversations/" + conversation + "/read",
                                         method: "GET")
-            guard namespace == ns, activeConversation == conversation,
+            guard namespace == ns, currentCredentialPair?.familyID == family, personalStatesEnabled,
                 read["userId"].text == ns.account, read["scopeId"].text == ns.deploymentID,
                 read["sourceContextId"] == .string("personal"),
                 read["revisionEpoch"].text == ns.restoreEpoch,
@@ -1774,28 +1815,48 @@ final class IMSession {
             _ = try IMSyncProtocol.counter(read["membershipGeneration"])
             try IMPersonalStateService.requireObservedMembership(read,
                                                                  original: membershipGeneration)
-            let observationKey = ns.key + ":" + read["membershipGeneration"].text + ":"
-            let unique = Array(Set(ids)).sorted().filter { !locallyObserved.contains(observationKey + $0) }
-            if unique.isEmpty {
-                return
+            let path = "conversations/" + conversation + "/read"
+            let service = IMPersonalStateService(session: self)
+            // Reconcile the saved requestId before opening a new batch. Never substitute newer IDs.
+            if let original = try service.operations(conversation: conversation).first(where: {
+                $0["path"].text == path && $0["state"] == .string("pending") && $0["method"] == .string("PUT")
+            }) {
+                let recovered = try await service.resume(original,
+                                                         retry: false)
+                try service.requireCurrent()
+                if recovered["current"] == .bool(true),
+                   recovered["result"]["membershipGeneration"] == read["membershipGeneration"] {
+                    for id in recovered["result"]["observedMessageIds"].list {
+                        locallyObserved.insert(observationKey + id.text)
+                    }
+                    notifySync()
+                }
             }
-            guard unique.count <= 200 else {
-                try IMSyncProtocol.refuse()
+            let unique = ids.filter { !locallyObserved.contains(observationKey + $0) }
+            guard !unique.isEmpty else {
+                await synchronizeAuthoritatively()
+                return
             }
             for id in unique {
                 _ = try IMSyncProtocol.id(.string(id))
             }
-            let result = try await writePersonalState(path: "conversations/" + conversation + "/read",
+            let result = try await writePersonalState(path: path,
                                                       method: "PUT",
                                                       conversation: conversation,
                                                       body: ["revisionEpoch": .string(ns.restoreEpoch),
                                                              "membershipGeneration": read["membershipGeneration"],
                                                              "observedMessageIds": .array(unique.map(IMJSON.string))])
+            guard namespace == ns, currentCredentialPair?.familyID == family else {
+                return
+            }
             if result["current"] == .bool(true), result["result"]["membershipGeneration"] == read["membershipGeneration"] {
                 for id in result["result"]["observedMessageIds"].list {
                     locallyObserved.insert(observationKey + id.text)
                 }
+                notifySync()
             }
+            // The tab also consumes self:read_state and self:read_observation, not just unread:<id>.
+            await synchronizeAuthoritatively()
         } catch {
             if namespace == ns {
                 lastError = error.localizedDescription

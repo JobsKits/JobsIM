@@ -18,7 +18,7 @@ fs.mkdirSync(base, { recursive: true });
 const work = fs.mkdtempSync(path.join(base, 'Authoritative-'));
 const data = path.join(root, '代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data');
 const hashes = {};
-for (const name of ['NativeStorageBudget', 'Models', 'SyncProtocol', 'SelfProtocol', 'SelfState', 'SelfText', 'SyncEngine', 'SyncStore', 'SyncText', 'MigrationProtocol', 'MigrationStore', 'ReceiptCleanup']) {
+for (const name of ['NativeStorageBudget', 'Models', 'SyncProtocol', 'SelfProtocol', 'SelfState', 'SelfText', 'SyncEngine', 'SyncStore', 'SyncText', 'MigrationProtocol', 'MigrationStore', 'ReceiptCleanup', 'ChatSuspension']) {
   const file = path.join(data, name + '.ets');
   const source = fs.readFileSync(file, 'utf8');
   hashes[path.relative(root, file)] = crypto.createHash('sha256').update(source).digest('hex');
@@ -27,7 +27,7 @@ for (const name of ['NativeStorageBudget', 'Models', 'SyncProtocol', 'SelfProtoc
   fs.writeFileSync(path.join(work, name + '.js'), result.outputText);
   fs.writeFileSync(path.join(work, name + '.ts'), source);
 }
-const pure = ['Models.ts', 'SyncProtocol.ts', 'SelfProtocol.ts', 'SyncEngine.ts', 'SyncText.ts'].map(name => path.join(work, name));
+const pure = ['Models.ts', 'SyncProtocol.ts', 'SelfProtocol.ts', 'SyncEngine.ts', 'SyncText.ts', 'ChatSuspension.ts'].map(name => path.join(work, name));
 const program = ts.createProgram(pure, { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, strict: true, skipLibCheck: true, noEmit: true });
 const errors = ts.getPreEmitDiagnostics(program);
 fs.writeFileSync(path.join(work, 'TypeDiagnostics.txt'), errors.map(item => ts.flattenDiagnosticMessageText(item.messageText, ' ')).join('\n'));

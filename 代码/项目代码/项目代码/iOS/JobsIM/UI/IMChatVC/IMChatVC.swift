@@ -86,6 +86,15 @@ final class IMChatVC: IMBaseVC,
     private var pinWriting = false
     private var hasPinSnapshot = false
     private var previewsPin = false
+    private let parking = IMChatParkingGesture()
+    var parkableRoom: IMJSON? {
+        guard hasCurrentConversationIdentity, !readOnly, !cloudHistoryUnavailable,
+              selectedMessageIDs == nil, recordingHold == nil, !isForwardingSelection,
+              presentedViewController == nil, ["direct", "group"].contains(conversation["kind"].text) else {
+            return nil
+        }
+        return conversation
+    }
     private var observationTask: Task<Void, Never>?
     private var replyID: String?
     private var replyReference = IMJSON.null
@@ -302,6 +311,33 @@ final class IMChatVC: IMBaseVC,
         .byTextAlignment(.center)
         .byAccessibilityIdentifier("chat.activity")
         .byNumberOfLines(0)
+        .byHidden(true)
+    private var pendingRead: IMJSON?
+    private lazy var retryRead: UIButton = IMUI.button(IMStrings.text("retryChatRead")) { [weak self] in
+        guard let self, let original = self.pendingRead, self.hasCurrentConversationIdentity,
+              self.session.activeConversation == self.conversationID,
+              self.conversation["membershipGeneration"] == original["body"]["membershipGeneration"] else {
+            return
+        }
+        self.retryRead.isEnabled = false
+        self.perform { [weak self] in
+            guard let self, self.hasCurrentConversationIdentity else {
+                return
+            }
+            defer {
+                self.retryRead.isEnabled = true
+            }
+            let service = IMPersonalStateService(session: self.session)
+            _ = try await service.resume(original,
+                                         retry: true)
+            try service.requireCurrent()
+            self.pendingRead = nil
+            self.retryRead.byHidden(true)
+            await self.session.synchronizeAuthoritatively()
+            self.observeVisibleRows()
+        }
+    }.byTitleFont(IMUI.font(.caption1))
+        .byAccessibilityIdentifier("chat.retryRead")
         .byHidden(true)
     private lazy var retryConnection = IMUI.button(IMStrings.text("messagesConnectionRetry")) {
         IMSyncCoordinator.shared.retryConnection()
@@ -703,6 +739,12 @@ final class IMChatVC: IMBaseVC,
                           trackNewMessages: false)
             _ = scrollToPinnedMessage(localSearchResult)
         }
+        if let chatTabs, let parkableRoom {
+            chatTabs.parkedChats.remove(parkableRoom["id"].text)
+            parking.install(on: self,
+                            in: chatTabs)
+        }
+        observeVisibleRows(immediate: true)
         startLocationPolling()
         startPresencePolling()
         prepareVisibleVoiceWaveforms()
@@ -724,6 +766,9 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func confirmLatestRecall() -> Bool {
+        if chatTabs?.parkedChats.clear() == true {
+            return true
+        }
         guard UIApplication.shared.applicationState == .active, view.window != nil,
               navigationController?.topViewController === self, presentedViewController == nil,
               selectedMessageIDs == nil, !isForwardingSelection,
@@ -752,6 +797,7 @@ final class IMChatVC: IMBaseVC,
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        parking.uninstall()
         if isMovingFromParent || navigationController?.isBeingDismissed == true {
             videoUploads.interrupt()
         }
@@ -1045,7 +1091,7 @@ final class IMChatVC: IMBaseVC,
         }
         assembleComposer()
         let header = IMUI.stack(spacing: 2)
-            .byAddArrangedSubviews([voiceBar, statusNote, retryConnection, note, pinBar, groupInvitationNotices])
+            .byAddArrangedSubviews([voiceBar, statusNote, retryConnection, retryRead, note, pinBar, groupInvitationNotices])
             .byAddTo(content) { make in
                 make.top.equalToSuperview()
                 make.leading.trailing.equalToSuperview().inset(10)
@@ -1322,6 +1368,7 @@ final class IMChatVC: IMBaseVC,
         updateActivityLabel()
         updateComposerNote()
         if stillVisible {
+            observeVisibleRows()
             await refreshPins()
             await refreshPeerReceipts()
             await refreshGroupInvitationNotices()
@@ -1382,6 +1429,11 @@ final class IMChatVC: IMBaseVC,
             $0["id"].text == conversationID
         }
         let trackNewMessages = metadata != nil
+        if let metadata, conversation["membershipGeneration"].text.isEmpty,
+           !metadata["membershipGeneration"].text.isEmpty {
+            conversation = conversation.setting("membershipGeneration",
+                                                metadata["membershipGeneration"])
+        }
         if let metadata, conversation["kind"].text == "group", metadata != conversation {
             conversation = metadata
             updateConversationTitle()
@@ -1678,6 +1730,21 @@ final class IMChatVC: IMBaseVC,
         })
     }
 
+    // Bookmark state belongs to the menu. Reusing the bubbles keeps media and scroll anchors intact.
+    static func sameMessagePresentation(
+        _ previous: [IMJSON],
+        _ next: [IMJSON]
+    ) -> Bool {
+        guard previous.count == next.count else {
+            return false
+        }
+        return zip(previous, next).allSatisfy { old, new in
+            old == new || old.setting("favorite",
+                                      .null) == new.setting("favorite",
+                                                           .null)
+        }
+    }
+
     private func applyMessages(
         _ received: [IMJSON],
         trackNewMessages: Bool,
@@ -1706,11 +1773,14 @@ final class IMChatVC: IMBaseVC,
             latestNoticeIDs.removeAll()
         }
         let timeZone = TimeZone.current
-        let rowsChanged = updated != items || timeZone != timelineTimeZone
-        guard rowsChanged || focusMessageID != nil || senderProfilesChanged else {
+        if focusMessageID == nil, !senderProfilesChanged, timeZone == timelineTimeZone,
+           Self.sameMessagePresentation(items,
+                                        updated) {
+            items = updated
             updateLatestNotice()
             return
         }
+        let rowsChanged = updated != items || timeZone != timelineTimeZone
 
         applyingMessages = true
         defer {
@@ -1883,12 +1953,14 @@ final class IMChatVC: IMBaseVC,
         }
     }
 
-    private func observeVisibleRows() {
+    private func observeVisibleRows(immediate: Bool = false) {
         observationTask?.cancel()
         let originalMembership = conversation["membershipGeneration"].text
         observationTask = Task { [weak self] in
             do {
-                try await Task.sleep(for: .milliseconds(250))
+                if !immediate {
+                    try await Task.sleep(for: .milliseconds(160))
+                }
             } catch {
                 return
             }
@@ -1914,15 +1986,32 @@ final class IMChatVC: IMBaseVC,
                 let message = self.items[index.row]
                 guard message["senderId"] != self.session.user["id"],
                     message["deleted"] != .bool(true), message["contentUnavailable"] != .bool(true),
+                    message["forwardUnavailable"] != .bool(true),
                     (try? IMSyncProtocol.id(message["id"])) != nil
                 else {
                     return nil
                 }
                 return message["id"].text
             }
+            // Cancel only a pending visibility check, never a validated read operation.
+            self.observationTask = nil
             await self.session.observeVisibleMessages(visible,
                                                       conversation: self.conversationID,
                                                       membershipGeneration: originalMembership)
+            guard self.hasCurrentConversationIdentity, self.session.personalStatesEnabled,
+                  self.session.activeConversation == self.conversationID else {
+                return
+            }
+            let personal = IMPersonalStateService(session: self.session)
+            let operations = try? personal.operations(conversation: self.conversationID)
+            self.pendingRead = operations?.first {
+                $0["state"] == .string("pending") && $0["path"].text.hasSuffix("/read")
+                    && IMPersonalStateService.mayRetryObservation($0,
+                                                                  visible: Set(visible),
+                                                                  membership: .string(originalMembership),
+                                                                  epoch: self.boundNamespace.restoreEpoch)
+            }
+            self.retryRead.byHidden(self.pendingRead == nil)
         }
     }
 
@@ -2580,9 +2669,23 @@ final class IMChatVC: IMBaseVC,
                 guard let self, self.session.namespace == self.boundNamespace else {
                     return
                 }
+                let removing = key == "favorite" && item["favorite"] == .bool(true)
                 _ = try await self.session.action(path + "/" + key,
-                                                  method: key == "favorite" && item["favorite"] == .bool(true) ? "DELETE" : "PUT")
-                await self.refresh()
+                                                  method: removing ? "DELETE" : "PUT")
+                guard self.hasCurrentConversationIdentity else {
+                    return
+                }
+                if key == "favorite" {
+                    if let row = self.items.firstIndex(where: { $0["id"] == item["id"] }) {
+                        self.items[row] = self.items[row].setting("favorite",
+                                                                .bool(!removing))
+                    }
+                    if !self.session.demo {
+                        await self.session.synchronizeAuthoritatively()
+                    }
+                } else {
+                    await self.refresh()
+                }
             }
         }
     }

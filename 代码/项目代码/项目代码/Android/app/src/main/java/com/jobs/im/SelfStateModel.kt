@@ -9,6 +9,12 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun visibleReadIds(rows: List<MessageRow>, namespace: String, conversation: String, keys: Set<String>) =
+    rows.asSequence().filter {
+        it.namespace == namespace && it.conversationId == conversation && it.key in keys &&
+            it.state == "received" && !it.retracted && !it.contentUnavailable && !it.forwardUnavailable
+    }.map { it.id }.distinct().toList()
+
 class SelfStateModel(
     private val database: ChatDatabase,
     private val identity: () -> SyncIdentity?,
@@ -77,7 +83,7 @@ class SelfStateModel(
         }
         pending.clear(); pending.addAll(intents)
         // Sparse observations are applicable only to their captured membership, not the next join.
-        observations.values.filter { it.opt("currentlyApplicable") == true }.forEach {
+        observations.values.filter { it.opt("currentlyApplicable") == true && it.opt("eligibleAtObservation") == true }.forEach {
             observed.add("${original.namespace}|${it.getString("conversationId")}|${it.getString("membershipGeneration")}|${it.getString("messageId")}")
         }
     }
@@ -146,6 +152,14 @@ class SelfStateModel(
                 return
             }
             store.finish(original.identity, attempted, response) { current(original) }
+            requireCurrent(original)
+            if (attempted.kind == "read_state" && response.getBoolean("current")) {
+                val member = attempted.body.getString("membershipGeneration")
+                val ids = attempted.body.getJSONArray("observedMessageIds")
+                for (i in 0 until ids.length()) {
+                    observed.add("${original.namespace}|${attempted.conversation}|$member|${ids.getString(i)}")
+                }
+            }
             problem = if (response.opt("status") == "retired") "DRAFT_RETIRED" else ""
             readCurrent(original, api, attempted.kind, attempted.conversation)
         } catch (error: Exception) {
@@ -199,12 +213,14 @@ class SelfStateModel(
         if (!enabled || ids.isEmpty()) return@serialized
         val api = capability(original)
         val previous = store.pending(original.identity).firstOrNull { it.kind == "read_state" && it.conversation == conversation.id }
-        if (previous != null) { execute(original, previous, api); return@serialized }
+        // Reconcile an interrupted read first. Its receipt only covers the old batch.
+        if (previous != null) execute(original, previous, api)
         val metadata = api.request("/conversations/${conversation.id}")
         requireCurrent(original)
         if (metadata.opt("id") != conversation.id) SyncWire.fail("SELF_STATE_CONTEXT_CHANGED")
         val member = SyncWire.counter(metadata.opt("membershipGeneration"))
-        if (member == "0") SyncWire.fail("QUALIFICATION_CHANGED")
+        if (member == "0" || conversation.membershipGeneration.isNotEmpty() && conversation.membershipGeneration != member)
+            SyncWire.fail("QUALIFICATION_CHANGED")
         val visible = ids.distinct().filter { "${original.namespace}|${conversation.id}|$member|$it" !in observed }.take(200)
         if (visible.isEmpty()) return@serialized
         visible.forEach { SyncWire.id(it) }
@@ -213,7 +229,6 @@ class SelfStateModel(
         val body = JSONObject().put("requestId", UUID.randomUUID().toString()).put("revisionEpoch", original.epoch)
             .put("membershipGeneration", member).put("observedMessageIds", JSONArray(visible))
         execute(original, prepare(original, "read_state", conversation.id, "PUT", body), api)
-        visible.forEach { observed.add("${original.namespace}|${conversation.id}|$member|$it") }
     }
 
     suspend fun saveDraft(conversation: String, text: String, reply: MessageRow?, clear: Boolean = false) = serialized { original ->

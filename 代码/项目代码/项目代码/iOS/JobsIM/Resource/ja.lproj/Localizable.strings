@@ -1,3 +1,6 @@
+"retryChatRead" = "既読通知を再送";
+"parkedChats" = "保留中のチャット";
+"unparkChat" = "保留を解除";
 "messages" = "メッセージ";
 "contacts" = "連絡先";
 "saved" = "保存済み";

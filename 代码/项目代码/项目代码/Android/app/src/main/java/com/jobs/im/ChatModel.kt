@@ -58,6 +58,10 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     private var accountRecords by mutableStateOf(loadSavedAccounts())
     internal val savedAccounts get() = accountRecords.filter { it.visible && it.binding == sessionBinding().copy(profile = it.binding.profile) }
     var selected by mutableStateOf<Conversation?>(null)
+    private var parkedIds by mutableStateOf(emptyList<String>())
+    internal val parkedChats: List<Conversation>
+        get() = if (parkedIds.isEmpty()) emptyList() else
+            ChatParkingRules.available(parkedIds, conversations.filter { selfState.views[it.id]?.opt("hidden") != true })
     var reply by mutableStateOf<MessageRow?>(null)
     var draft by mutableStateOf("")
     var draftReady by mutableStateOf(false)
@@ -377,6 +381,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         features["authoritative_sync"] == true || syncIdentity()?.let { syncEngine.responsibility(it) } == true
 
     private fun restrictCloud() {
+        parkedIds = emptyList()
         chatVoiceDurations.clear()
         chatAlbumUploads.display(null)
         resetPresence()
@@ -666,6 +671,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     }
 
     private fun clearIdentity(forgetSession: Boolean = true) {
+        parkedIds = emptyList()
         chatVoiceDurations.clear()
         chatAlbumUploads.display(null)
         stopLiveSync()
@@ -840,13 +846,25 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         info = Strings.text(language, "copied")
     }
 
-    suspend fun observeVisible(keys: Set<String>) {
-        val conversation = selected ?: return
+    suspend fun observeVisible(conversationId: String, keys: Set<String>) {
+        val conversation = selected?.takeIf { it.id == conversationId } ?: return
         if (!foreground || !syncReady || !selfState.enabled) return
-        val ids = messages.filter { it.key in keys && it.conversationId == conversation.id && it.state == "received" &&
-            !it.retracted && !it.contentUnavailable && !it.forwardUnavailable }.map { it.id }
-        try { selfState.observe(conversation, ids) } catch (error: CancellationException) { throw error }
-        catch (error: Exception) { showFailure(error) }
+        val stamp = generation
+        val ns = namespace
+        val ids = visibleReadIds(messages, ns, conversationId, keys)
+        if (ids.isEmpty()) return
+        // A visible page may disappear before the server confirms its read. Keep that request alive.
+        viewModelScope.launch {
+            try {
+                selfState.observe(conversation, ids)
+                val count = liveDb.messages().state(ns, conversationId)?.unread ?: 0
+                if (generation == stamp && namespace == ns && syncReady) unread[conversationId] = count
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (generation == stamp && namespace == ns) showFailure(error)
+            }
+        }.join()
     }
 
     internal fun serverAddressHistory(): List<String> = runCatching {
@@ -1188,6 +1206,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         requireCurrent(stamp)
         conversations.clear()
         conversations.addAll(next)
+        parkedIds = parkedChats.map { it.id }
         val oldSelection = selected
         if (oldSelection != null) {
             val listed = next.find { it.id == oldSelection.id }
@@ -1284,6 +1303,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             .map { conversation(it.getJSONObject("value"), Strings.text(language, "private")) }
         conversations.clear()
         conversations.addAll(next)
+        parkedIds = parkedChats.map { it.id }
         val blocked = available.firstOrNull { it.getJSONObject("ref").opt("kind") == "relationship" }
             ?.optJSONObject("value")?.optJSONArray("items") ?: JSONArray()
         val blockedIds = (0 until blocked.length()).map { blocked.getJSONObject(it).getString("peerId") }.toSet()
@@ -1440,6 +1460,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     }
 
     private fun selectConversation(conversation: Conversation) {
+        removeParkedChat(conversation.id)
         clearForwardApprovals()
         announcement.reset()
         Snapshot.withMutableSnapshot {
@@ -1454,6 +1475,26 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             focusRequest = ""
             focusedMessage = ""
         }
+    }
+
+    internal fun canParkConversation(id: String): Boolean {
+        val chat = selected ?: return false
+        return chat.id == id && userId.isNotBlank() && !addingAccount && ChatParkingRules.canPark(chat) &&
+            selfState.views[id]?.opt("hidden") != true && conversations.any { it.id == id && ChatParkingRules.canPark(it) }
+    }
+
+    internal fun parkConversation(id: String) {
+        if (!canParkConversation(id)) return
+        parkedIds = ChatParkingRules.park(parkedIds, id)
+        closeConversation()
+    }
+
+    internal fun removeParkedChat(id: String) {
+        parkedIds = parkedIds - id
+    }
+
+    internal fun clearParkedChats() {
+        parkedIds = emptyList()
     }
 
     fun closeConversation() {
@@ -2296,7 +2337,29 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
 
     fun retry(row: MessageRow) = job { submit(row) }
 
-    fun action(row: MessageRow, action: String, value: String = "") = job {
+    private val savingFavorites = mutableStateMapOf<String, Unit>()
+
+    internal fun isSavingFavorite(row: MessageRow) = row.key in savingFavorites
+
+    private fun messageAction(row: MessageRow, action: String, block: suspend () -> Unit): Job {
+        if (action != "favorite") return job(block = block)
+        if (busy || isSavingFavorite(row)) return viewModelScope.launch {}
+        val stamp = generation
+        savingFavorites[row.key] = Unit
+        return viewModelScope.launch {
+            try {
+                block()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (stamp == generation) showFailure(error)
+            } finally {
+                savingFavorites.remove(row.key)
+            }
+        }
+    }
+
+    fun action(row: MessageRow, action: String, value: String = "") = messageAction(row, action) {
         require(row.namespace == namespace)
         require((!row.contentUnavailable && !row.forwardUnavailable) || action == "retract") {
             "CONTENT_UNAVAILABLE"
@@ -2340,11 +2403,24 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         synchronization.withLock {
             requireCurrent(stamp)
             val cursor = liveDb.messages().state(ns, row.conversationId)?.cursor ?: "$restoreEpoch:0"
-            liveDb.messages().page(ns, row.conversationId, restoreEpoch, cursor, listOf(current), userId, foreground && selected?.id == row.conversationId)
+            liveDb.messages().page(ns, row.conversationId, restoreEpoch, cursor, listOf(current), userId,
+                action != "favorite" && foreground && selected?.id == row.conversationId)
         }
         if (current.retracted) drainGlobalCleanup()
         requireCurrent(stamp)
-        selected?.let { loadMessages(it) }
+        if (action == "favorite" && !current.retracted) {
+            val stored = liveDb.messages().one(ns, current.id) ?: return@messageAction
+            requireCurrent(stamp)
+            if (selected?.id != row.conversationId || stored.retracted || stored.contentUnavailable) return@messageAction
+            val index = messages.indexOfFirst { it.key == stored.key }
+            if (index < 0) return@messageAction
+            val visible = messages[index]
+            if (visible.retracted || visible.contentUnavailable || BigInteger(visible.version) > BigInteger(stored.version)) return@messageAction
+            if (current.forwarded && stored.version == current.version) verifiedForwards[current.id] = current
+            messages[index] = if (current.forwarded && stored.version == current.version) current else stored
+        } else {
+            selected?.let { loadMessages(it) }
+        }
     }
 
     fun findPeople(query: String) = job {

@@ -3782,7 +3782,7 @@ export default function App() {
         </AdminWorkspace>
       ) : !session ? (
         <main className="auth-entry-content" inert={!!modal}>
-          <img src="/Logo.svg" alt="" width="44" height="44" />
+          <img className="auth-logo" src="/Logo.svg" alt="" width="44" height="44" />
           <h1>JobsIM</h1>
           <p>{t(booted ? online ? "loginHint" : "connectionError" : "working")}</p>
           <div className="auth-entry-actions">
@@ -4823,7 +4823,11 @@ export default function App() {
               </div>
             </> : authFormOpen ? (
               <>
-                <img src="/Logo.svg" width="44" height="44" alt="JobsIM" />
+                <img
+                  key={modal}
+                  className={!administrationEntry && !changingInitialPassword && modal !== "recovery" ? "auth-logo" : undefined}
+                  src="/Logo.svg" width="44" height="44" alt="JobsIM"
+                />
                 <h2 id="modal-title">{changingInitialPassword ? passwordChangeLabel(locale, "submit") : t(modal)}</h2>
                 <p role="status">{changingInitialPassword ? (authNotice || passwordChangeLabel(locale, "initial")) : administrationEntry && modal === "signIn" && features.admin_totp_required === false
                   ? debugAdminPrefillHelp[locale] ?? debugAdminPrefillHelp.en

@@ -72,6 +72,20 @@ final class IMRootVC: UITabBarController,
         }
     }
 
+    lazy var parkedChats = IMParkedConversations(root: self)
+    override var canBecomeFirstResponder: Bool { true }
+
+    override func motionEnded(
+        _ motion: UIEvent.EventSubtype,
+        with event: UIEvent?
+    ) {
+        if motion == .motionShake, parkedChats.clear() {
+            return
+        }
+        super.motionEnded(motion,
+                          with: event)
+    }
+
     var preferredIndex = 0
     var restoresSettings = false
     private let namespaceKey = IMSession.shared.namespace.key
@@ -211,6 +225,9 @@ final class IMRootVC: UITabBarController,
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        if presentedViewController == nil, selectedViewController?.children.last is IMListVC {
+            becomeFirstResponder()
+        }
         listenForCalls()
     }
 
@@ -308,6 +325,7 @@ final class IMRootVC: UITabBarController,
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        parkedChats.layout()
         updatePersonalTab()
     }
 

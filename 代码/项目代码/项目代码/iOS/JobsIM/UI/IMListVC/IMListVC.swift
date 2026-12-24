@@ -275,6 +275,9 @@ class IMListVC: IMBaseVC,
         _ motion: UIEvent.EventSubtype,
         with event: UIEvent?
     ) {
+        if motion == .motionShake, (tabBarController as? IMRootVC)?.parkedChats.clear() == true {
+            return
+        }
         if motion == .motionShake, isBatchEditing {
             setBatchEditing(false)
         } else {

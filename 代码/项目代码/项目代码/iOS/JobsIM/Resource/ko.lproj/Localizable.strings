@@ -1,3 +1,6 @@
+"retryChatRead" = "읽음 확인 다시 보내기";
+"parkedChats" = "보류한 대화";
+"unparkChat" = "보류 해제";
 "messages" = "메시지";
 "contacts" = "연락처";
 "saved" = "저장됨";

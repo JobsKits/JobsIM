@@ -31,6 +31,7 @@ class SelfStateTest {
         val resultBodies = mutableListOf<JSONObject>()
         val requests = mutableListOf<String>()
         var dropPreference = false
+        var dropRead = false
         var notFound = false
         var preferenceVersion = "0"
         var preset = "standard"
@@ -65,6 +66,11 @@ class SelfStateTest {
             } }
         fun source() = JSONObject().put("id", message).put("conversationId", conversation).put("contentVersion", sourceVersion)
             .put("replyAdmission", "dr1.original")
+        fun readResult(body: JSONObject) = JSONObject().put("operationId", message).put("status", "applied").put("current", currentResult)
+            .put("result", JSONObject().put("revisionEpoch", "1").put("version", "1").put("membershipGeneration", member)
+                .put("readPoint", JSONObject().put("epoch", "0").put("sequence", "0"))
+                .put("observedMessageIds", body.getJSONArray("observedMessageIds")).put("countStatus", "not_computed")
+                .put("continuityStatus", "gap").put("hasMoreEligible", true).put("hasUnorderedEligible", false))
 
         val api = object : Api("https://android-self-state.invalid") {
             override suspend fun request(path: String, method: String, data: JSONObject?): JSONObject {
@@ -83,6 +89,10 @@ class SelfStateTest {
                 val body = JSONObject((data ?: throw AssertionError("Missing original body")).toString())
                 if (path.endsWith("-results")) {
                     resultBodies.add(body)
+                    if (path.endsWith("/read-results")) {
+                        if (notFound) throw ApiFailure(404, "READ_OPERATION_NOT_FOUND")
+                        return readResult(body)
+                    }
                     if (notFound) throw ApiFailure(404, "PREFERENCE_OPERATION_NOT_FOUND")
                     return JSONObject().put("operationId", body.getString("requestId")).put("status", "applied").put("current", currentResult)
                         .put("result", JSONObject().put("revisionEpoch", "1").put("version", "1").put("fontPreset", body.getString("fontPreset")))
@@ -95,11 +105,10 @@ class SelfStateTest {
                         JSONObject().put("operationId", body.getString("requestId")).put("status", "applied").put("current", true)
                             .put("result", JSONObject().put("revisionEpoch", "1").put("version", "1").put("fontPreset", preset))
                     }
-                    "/conversations/$conversation/read" -> JSONObject().put("operationId", uuid()).put("status", "applied").put("current", true)
-                        .put("result", JSONObject().put("revisionEpoch", "1").put("version", "1").put("membershipGeneration", member)
-                            .put("readPoint", JSONObject().put("epoch", "0").put("sequence", "0"))
-                            .put("observedMessageIds", body.getJSONArray("observedMessageIds")).put("countStatus", "not_computed")
-                            .put("continuityStatus", "gap").put("hasMoreEligible", true).put("hasUnorderedEligible", false))
+                    "/conversations/$conversation/read" -> {
+                        if (dropRead) throw IOException("Injected lost read receipt")
+                        readResult(body)
+                    }
                     "/conversations/$conversation/view" -> {
                         if (conflict) throw ApiFailure(409, "MANUAL_UNREAD_CHANGED")
                         manual = body.getJSONObject("changes").optBoolean("manualUnread", manual)
@@ -205,6 +214,25 @@ class SelfStateTest {
         assertEquals(2, f.writes.size)
         assertTrue(SyncWire.same(f.writes[0].second, f.writes[1].second))
         assertEquals(2, f.resultBodies.size)
+    }
+
+    @Test fun earlierReceiptDoesNotSwallowNewlyVisibleRows() = fixture { f, _ ->
+        val model = f.model()
+        model.activate(true, true)
+        val chat = Conversation(f.conversation, "fixture", membershipGeneration = "1")
+        val next = uuid()
+        f.dropRead = true
+        try { model.observe(chat, listOf(f.message)); fail("Lost response") } catch (_: IOException) { }
+        f.dropRead = false
+        f.notFound = true
+        try { model.observe(chat, listOf(next)); fail("Missing receipt") } catch (e: ApiFailure) { assertEquals(404, e.status) }
+        assertEquals(1, f.writes.size)
+        f.notFound = false
+        model.observe(chat, listOf(f.message, next))
+        assertEquals(2, f.writes.size)
+        assertTrue(f.resultBodies.all { SyncWire.same(f.writes.first().second, it) })
+        assertEquals(JSONArray(listOf(next)).toString(), f.writes.last().second.getJSONArray("observedMessageIds").toString())
+        assertTrue(model.pending.isEmpty())
     }
 
     @Test fun sparseVisibleObservationDoesNotClearIndependentManualUnreadAndConflictFreezesOriginal() = fixture { f, _ ->

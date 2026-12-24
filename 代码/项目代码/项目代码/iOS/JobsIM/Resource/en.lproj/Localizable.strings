@@ -1,3 +1,6 @@
+"retryChatRead" = "Retry read receipt";
+"parkedChats" = "Parked chats";
+"unparkChat" = "Unpark";
 "messages" = "Messages";
 "contacts" = "Contacts";
 "saved" = "Saved";
