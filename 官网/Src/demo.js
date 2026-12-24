@@ -351,7 +351,7 @@ export function mountDemo() {
     if (!sessions.has(phase)) sessions.set(phase,session(phase));
     s=sessions.get(phase);
     render();
-    fly();
+    fly(s.focus==="phone" ? "phone" : "desk",false);
   }
   function filterConversations() {
     const match=(side,query) => ("@"+peer(side)+" "+last(side)).toLowerCase().includes(query.trim().toLowerCase());
@@ -493,8 +493,10 @@ export function mountDemo() {
     const selected=s.list[s.menu[side]];
     s.menu={};
     s.notice="";
-    if (switching) switchView(action);
-    else if (action.startsWith("auth-")) {
+    if (switching) {
+      switchView(action);
+      fly(s.focus==="phone" ? "phone" : "desk",false);
+    } else if (action.startsWith("auth-")) {
       const page=action.slice(5);
       if (!authPages.includes(page)) return;
       s.completed[side]=null;
@@ -515,7 +517,7 @@ export function mountDemo() {
       for (const item of s.list) {
         if (!s.offline && item.pending) { item.pending=false; delivered(item); }
       }
-      if (!s.notice) fly();
+      if (!s.notice) fly(s.focus==="phone" ? "phone" : "desk",false);
     } else if (action==="reset") return reset();
     else if (action==="cmd") command(queries[control.dataset.cmd]);
     else if (action==="reveal") {

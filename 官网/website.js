@@ -6,7 +6,9 @@ const language = document.querySelector("#language-choice");
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const hero = document.querySelector(".hero");
-const storyKeys = ["selfHosted", "teamwork", "continuity"];
+const stories = hero.querySelector(".stories");
+const slides = [...stories.children];
+const slideButtons = [...hero.querySelectorAll("[data-slide]")];
 const heroTitle = hero.querySelector("#title");
 const heroIntro = hero.querySelector(".hero-intro");
 const heroCopy = hero.querySelector(".hero-copy");
@@ -51,9 +53,10 @@ const localized = [
 })));
 
 let locale = "zh-CN";
-let activeSlide = 0;
+let activeSlide = location.hash === "#databases" ? 1 : 0;
+let readingSlide = false;
 let carouselTimer;
-let heroOnScreen = false;
+let heroOnScreen = typeof IntersectionObserver !== "function";
 let drag;
 let mermaidLoader;
 let diagramRenderQueue = Promise.resolve();
@@ -114,23 +117,16 @@ function updateLanguage() {
     }
   }
   document.querySelector(".locale").textContent = language.querySelector(`option[value="${locale}"]`).textContent;
-  // Size the story area to the tallest translation. The buttons stay put on autoplay.
-  const stories = hero.querySelector(".stories");
-  stories.querySelectorAll("[aria-hidden]").forEach(el => el.remove());
-  storyKeys.forEach((key, index) => {
-    const story = translations[root.lang].hero[key];
-    const sample = document.createElement("div");
-    sample.setAttribute("aria-hidden", "true");
-    const heading = document.createElement("div");
-    heading.className = "story-title";
-    const intro = document.createElement("p");
-    intro.className = "story-intro";
-    setLines(heading, story.headline, index);
-    intro.textContent = story.intro;
-    sample.append(heading, intro);
-    stories.append(sample);
-  });
-  updateSlidePresentation();
+  const { headline, intro } = translate("hero").continuity;
+  if (locale.startsWith("zh")) {
+    const firstLine = locale === "zh-TW" ? 5 : 3;
+    const tail = document.createElement("span");
+    tail.textContent = headline.slice(firstLine);
+    heroTitle.replaceChildren(headline.slice(0, firstLine), tail);
+  } else {
+    heroTitle.textContent = headline;
+  }
+  heroIntro.textContent = intro;
   renderVisibleCharts();
   websiteContact?.updateLabels();
 }
@@ -142,31 +138,6 @@ function updateTheme() {
   document.querySelector('meta[name="theme-color"]').content =
     root.dataset.theme === "dark" ? "#050b18" : "#f7faff";
   renderVisibleCharts();
-}
-
-function setLines(node, copy, index) {
-  if (!root.lang.startsWith("zh")) {
-    node.textContent = copy;
-  } else {
-    const firstLine = [5, 5, root.lang === "zh-TW" ? 5 : 3][index];
-    const tail = document.createElement("span");
-    tail.textContent = copy.slice(firstLine);
-    node.replaceChildren(copy.slice(0, firstLine), tail);
-  }
-}
-
-function updateSlidePresentation() {
-  const stories = translate("hero");
-  const story = stories[storyKeys[activeSlide]] ?? stories.selfHosted;
-  setLines(heroTitle, story.headline, activeSlide);
-  heroIntro.textContent = story.intro;
-  hero.dataset.story = activeSlide;
-  if (!reducedMotion.matches) {
-    for (const node of [heroTitle, heroIntro]) {
-      node.animate([{opacity:.45,transform:"translateX(12px)"},{opacity:1,transform:"none"}],
-        { duration:440, easing:"cubic-bezier(.18,.8,.28,1)" });
-    }
-  }
 }
 
 function initializeEntryQRPreview(links) {
@@ -223,6 +194,8 @@ function initializeEntryQRPreview(links) {
     }
     const cardCenterX = (card.left + card.right) / 2;
     const cardCenterY = (card.top + card.bottom) / 2;
+    // 三个入口都优先在正上方预览，允许缩小，避免左侧空白更大时跳到整排左边。
+    const priority = { above: 0, below: 1, left: 2, right: 2 };
     const placement = spaces.map(([side, x1, y1, x2, y2]) => {
       const size = Math.floor(Math.min(256, x2 - x1, y2 - y1));
       const centeredX = Math.max(x1, Math.min(x2 - size, cardCenterX - size / 2));
@@ -232,7 +205,7 @@ function initializeEntryQRPreview(links) {
       const distance = Math.hypot(x + size / 2 - cardCenterX, y + size / 2 - cardCenterY);
       return { side, size, x, y, distance };
     }).filter(({ size }) => size >= card.width + 28)
-      .sort((a, b) => b.size - a.size || a.distance - b.distance)[0];
+      .sort((a, b) => priority[a.side] - priority[b.side] || b.size - a.size || a.distance - b.distance)[0];
     if (!placement) return false;
     const { side, size, x, y } = placement;
     preview.dataset.side = side;
@@ -400,39 +373,79 @@ function initializeDeploymentEntryQRs() {
 
 function scheduleSlide() {
   clearTimeout(carouselTimer);
-  if (storyKeys.length < 2 || drag || !heroOnScreen || document.hidden ||
-      reducedMotion.matches || hero.hasAttribute("data-paused") || hero.hasAttribute("data-rotating") || heroCopy.matches(":focus-visible")) return;
-  carouselTimer = setTimeout(() => moveSlide(slideIndex(activeSlide + 1)), slideInterval);
+  if (drag || readingSlide || !heroOnScreen || document.hidden || reducedMotion.matches ||
+      hero.hasAttribute("data-paused") || hero.hasAttribute("data-rotating") ||
+      heroCopy.matches(":focus-visible") || heroCopy.querySelector(":focus-visible") ||
+      slides[activeSlide].querySelector("details[open]")) return;
+  carouselTimer = setTimeout(() => moveSlide(1 - activeSlide), slideInterval);
 }
 
-function slideIndex(index) {
-  return (index + storyKeys.length) % storyKeys.length;
+function slidePosition(percent) {
+  return `translateX(${percent}%)`;
 }
 
-function moveSlide(index) {
+function moveSlide(index, direction = 1, offset = 0) {
+  const previous = activeSlide;
+  if (index !== previous && slides[previous].contains(document.activeElement)) {
+    heroCopy.focus({ preventScroll: true });
+  }
   activeSlide = index;
-  updateSlidePresentation();
+  hero.dataset.story = index;
+  slides.forEach((slide, i) => {
+    const hidden = i !== index;
+    slide.inert = hidden;
+    if (hidden) slide.setAttribute("aria-hidden", "true");
+    else slide.removeAttribute("aria-hidden");
+    slideButtons[i].setAttribute("aria-pressed", String(!hidden));
+
+    // 两页共用一条轨道，松手时从实际拖到的位置继续滑行。
+    const from = (i === previous ? 0 : direction * 100) + offset;
+    const to = hidden ? (index === previous ? direction : -direction) * 100 : 0;
+    slide.getAnimations().forEach(animation => animation.cancel());
+    slide.style.transform = "";
+    if (from !== to && !reducedMotion.matches) {
+      slide.animate([{ transform: slidePosition(from) }, { transform: slidePosition(to) }],
+        { duration: 360, easing: "cubic-bezier(.2,.7,.3,1)" });
+    }
+  });
   scheduleSlide();
 }
 
 function beginDrag(event) {
-  if (drag || !event.isPrimary || event.button !== 0 || event.target.closest(".actions,.stage") || heroEntries?.contains(event.target)) return;
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-  hero.setPointerCapture(event.pointerId);
+  if (drag || !event.isPrimary || event.button !== 0 || event.target.closest("a,button,summary")) return;
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, width: stories.clientWidth, offset: 0 };
+  stories.setPointerCapture(event.pointerId);
   hero.classList.add("is-dragging");
   scheduleSlide();
+}
+
+function followDrag(event) {
+  if (event.pointerId !== drag?.id) return;
+  const dx = event.clientX - drag.x;
+  if (!drag.offset && Math.abs(dx) <= Math.abs(event.clientY - drag.y)) return;
+  drag.offset = Math.max(-100, Math.min(100, 100 * dx / drag.width));
+  slides.forEach((slide, i) => {
+    slide.getAnimations().forEach(animation => animation.cancel());
+    const origin = i === activeSlide ? 0 : dx < 0 ? 100 : -100;
+    slide.style.transform = slidePosition(origin + drag.offset);
+  });
 }
 
 function endDrag(event) {
   if (event.pointerId !== drag?.id) return;
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
+  const { offset } = drag;
   drag = undefined;
   hero.classList.remove("is-dragging");
-  if (event.type === "pointerup" && Math.abs(dx) > Math.abs(dy)) {
-    moveSlide(slideIndex(activeSlide + (dx < 0 ? 1 : -1)));
-  } else {
-    scheduleSlide();
+  const change = event.type === "pointerup" && Math.abs(dx) > Math.abs(dy);
+  moveSlide(change ? 1 - activeSlide : activeSlide, (offset || dx) < 0 ? 1 : -1, offset);
+}
+
+function followSlideLink(hash) {
+  if (hash === "#databases" || hash === "#page-top") {
+    const index = hash === "#databases" ? 1 : 0;
+    if (index !== activeSlide) moveSlide(index, index ? 1 : -1);
   }
 }
 
@@ -569,27 +582,46 @@ window.addEventListener("languagechange", () => {
   if (language.value === "system") updateLanguage();
 });
 
-if (storyKeys.length > 1) {
+function initializeCarousel() {
   hero.classList.add("is-carousel");
+  heroCopy.querySelector(".story-switch").hidden = false;
+  moveSlide(activeSlide);
+  slideButtons.forEach((button, index) => {
+    button.addEventListener("click", () => moveSlide(index, index ? 1 : -1));
+  });
+  for (const link of document.querySelectorAll('a[href="#databases"],a[href="#page-top"]')) {
+    link.addEventListener("click", event => {
+      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) followSlideLink(link.hash);
+    });
+  }
+  window.addEventListener("hashchange", () => followSlideLink(location.hash));
   hero.addEventListener("motionchange", scheduleSlide);
   heroCopy.addEventListener("keydown", event => {
-    if (event.target !== heroCopy || drag) return;
-    if (event.key === " ") {
+    if (drag) return;
+    if (event.key === " " && event.target === heroCopy) {
       event.preventDefault();
       hero.toggleAttribute("data-paused");
       hero.dispatchEvent(new Event("motionchange"));
     } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
-      const step = event.key === "ArrowRight" ? 1 : -1;
-      moveSlide(slideIndex(activeSlide + step));
+      moveSlide(1 - activeSlide, event.key === "ArrowRight" ? 1 : -1);
     }
   });
-  for (const event of ["focus","blur"]) {
+  for (const event of ["focusin", "focusout"]) {
     heroCopy.addEventListener(event, () => requestAnimationFrame(scheduleSlide));
   }
-  hero.addEventListener("pointerdown", beginDrag);
+  for (const event of ["pointerenter", "pointerleave"]) {
+    heroCopy.addEventListener(event, pointer => {
+      readingSlide = pointer.pointerType === "mouse" && pointer.type === "pointerenter";
+      scheduleSlide();
+    });
+  }
+  stories.addEventListener("toggle", scheduleSlide, true);
+  stories.addEventListener("scroll", scheduleSlide, true);
+  stories.addEventListener("pointerdown", beginDrag);
+  stories.addEventListener("pointermove", followDrag);
   for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
-    hero.addEventListener(event, endDrag);
+    stories.addEventListener(event, endDrag);
   }
   document.addEventListener("visibilitychange", scheduleSlide);
   reducedMotion.addEventListener("change", scheduleSlide);
@@ -598,9 +630,10 @@ if (storyKeys.length > 1) {
       heroOnScreen = entry.isIntersecting;
       scheduleSlide();
     });
-    heroObserver.observe(hero);
+    heroObserver.observe(stories);
   }
 }
+initializeCarousel();
 
 for (const view of chartViews) {
   const render = () => {
@@ -864,61 +897,69 @@ for (const button of document.querySelectorAll("[data-website-contact]")) {
 
 const get = selector => document.querySelector(selector);
 const menu = get(".menu-toggle");
-const featureToggle = get(".feature-parent button");
-const featureLinks = get("#feature-links");
-function showFeatures(open) {
-  featureToggle.setAttribute("aria-expanded", String(open));
-  featureLinks.hidden = !open;
+const navigation = get("#main-sections");
+const groupButtons = [...navigation.querySelectorAll("button[aria-controls]")];
+const groupLinks = button => document.getElementById(button.getAttribute("aria-controls"));
+function openGroup(button) {
+  for (const item of groupButtons) {
+    item.setAttribute("aria-expanded", String(item === button));
+    groupLinks(item).hidden = item !== button;
+  }
 }
-featureToggle.onclick = () => showFeatures(featureLinks.hidden);
 function expand(show) {
-  if (!show) showFeatures(false);
+  if (!show) openGroup(null);
   menu.setAttribute("aria-expanded", String(show));
-  get(".sections").classList.toggle("is-open", show);
+  navigation.classList.toggle("is-open", show);
 }
 menu.onclick = event => {
   const open = menu.getAttribute("aria-expanded") !== "true";
   expand(open);
-  if (open && event.detail === 0) get(".sections a").focus();
+  if (open && event.detail === 0) navigation.querySelector("a").focus();
 };
+for (const button of groupButtons) {
+  button.onclick = () => openGroup(groupLinks(button).hidden ? button : null);
+  button.addEventListener("keydown", event => {
+    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    openGroup(button);
+    const items = groupLinks(button).querySelectorAll("a");
+    items[event.key === "ArrowUp" ? items.length - 1 : 0].focus();
+  });
+}
 document.addEventListener("click", event => {
-  if (!menu.contains(event.target) && !featureToggle.contains(event.target)) expand(false);
+  if (!event.target.closest(".menu-toggle,.section-menu button")) expand(false);
 });
 document.addEventListener("focusin", event => {
-  if (!event.target.closest(".feature-menu")) showFeatures(false);
   if (!event.target.closest(".menu-toggle,.sections")) expand(false);
+  else if (!event.target.closest(".section-menu")) openGroup(null);
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
-  if (!featureLinks.hidden) {
-    showFeatures(false);
-    featureToggle.focus();
+  const current = groupButtons.find(button => !groupLinks(button).hidden);
+  if (current) {
+    openGroup(null);
+    current.focus();
   } else if (menu.getAttribute("aria-expanded") === "true") {
     expand(false);
     menu.focus();
   }
 });
-matchMedia("(max-width:1270px)").addEventListener("change", event => {
-  if (!event.matches) expand(false);
-});
+matchMedia("(max-width:1270px)").addEventListener("change", () => expand(false));
 const links = [...document.querySelectorAll(".sections a")];
 // 目录始终定位到组的静态起点，吸顶后的标题不再代表原始位置。
 const targets = links.map(link => get(link.hash));
 const architectureTopic = get("#architecture-topic");
 const architectureSection = get("#architecture");
+const middleware = get("#middleware");
+const servicesLink = get('.sections a[href="#services"]');
 const mobileDbLink = get('.sections a[href="#jobs-mobile-db"]');
 const masthead = get(".masthead");
 function scrollSpy() {
   const last = window.scrollY + innerHeight >= document.documentElement.scrollHeight - 3;
   const marker = Math.max(innerHeight * 0.32, masthead.offsetHeight + 32);
   let current = last ? links.at(-1) : links[targets.findLastIndex(el => el.getBoundingClientRect().top <= marker)];
-  // 同行卡片共用滚动位置。窄屏卡片很短，跳转后也应优先标出刚选的标题。
-  const selected = links.find(link => link.hash === location.hash);
-  if (current && featureLinks.contains(current)) current = get("#features-link");
-  if (selected && featureLinks.contains(selected)) {
-    const top = get(selected.hash).getBoundingClientRect().top;
-    if (top >= masthead.offsetHeight - 1 && top <= marker) current = selected;
-  }
+  // 中间件总标题与第一项之间的留白也属于中间件。
+  if (current === servicesLink && middleware.getBoundingClientRect().top <= marker) current = mobileDbLink;
   if (!last && location.hash === mobileDbHash && architectureTopic.value === "mobile-db") {
     const bounds = architectureSection.getBoundingClientRect();
     if (bounds.top <= marker && marker < bounds.bottom) current = mobileDbLink;
@@ -927,6 +968,9 @@ function scrollSpy() {
     if (link === current) link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");
   });
+  for (const button of groupButtons) {
+    button.classList.toggle("is-current", Boolean(current && groupLinks(button).contains(current)));
+  }
 }
 new ResizeObserver(() => {
   root.style.setProperty("--nav-height", masthead.offsetHeight + "px");

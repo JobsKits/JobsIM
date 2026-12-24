@@ -5,7 +5,7 @@ const { chromium } = require(process.env.JOBSIM_PLAYWRIGHT_MODULE || "playwright
 
 async function checkReadmeAlignment(page) {
   for (const id of ["deployment", "architecture"]) {
-    const controls = page.locator(`section[aria-labelledby="${id}"] .deployment-controls`);
+    const controls = page.locator(`section#${id}[aria-labelledby="${id}-title"] .deployment-controls`);
     const row = await controls.boundingBox();
     const link = await controls.getByRole("link").boundingBox();
     assert.ok(Math.abs(row.x + row.width - link.x - link.width) < 1, `${id} README should align right`);
@@ -48,7 +48,7 @@ async function checkCharts(browser, webURL, out) {
     await page.selectOption("#architecture-topic", "forwarding");
     await page.locator('#architecture-chart svg[aria-label^="转发引用生命周期"]').waitFor();
     await checkReadmeAlignment(page);
-    await page.locator('[data-i18n="mobileDbChart"]').click();
+    await page.locator('#middleware #jobs-mobile-db [data-i18n="mobileDbChart"]').click();
     await page.locator('#architecture-chart svg[aria-label^="JobsMobileDB"]').waitFor();
     assert.match(await page.locator("#architecture-readme").getAttribute("href"), /README[.]md#jobs-mobile-db-architecture$/);
     await checkReadmeAlignment(page);
