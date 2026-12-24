@@ -135,6 +135,8 @@ func TestPresenceRenewsDuringNestedInput(t *testing.T) {
 					cliSyncJSON(w, 200, map[string]any{"deploymentId": "test-deployment", "restoreEpoch": "1"})
 				case "/api/conversations/" + socialPeer + "/messages":
 					cliSyncJSON(w, 200, map[string]any{"items": []any{}, "cursor": "1:0"})
+				case "/api/contacts":
+					cliSyncJSON(w, 200, map[string]any{"items": []any{}})
 				case "/api/conversations":
 					cliSyncJSON(w, 200, map[string]any{"items": []any{map[string]string{"id": socialPeer, "kind": "direct", "title": "peer"}}})
 				case "/api/users":

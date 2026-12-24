@@ -22,10 +22,41 @@ var chatMenu = []menuItem{
 	{"/error", "查看上次错误详情", "Show last error details"},
 }
 
+// Match by member IDs, never by a display name shared by several contacts.
+func (c *client) directPeer(chat localConversation) string {
+	if chat.Kind != "direct" || len(chat.MemberIDs) != 2 {
+		return ""
+	}
+	for i, id := range chat.MemberIDs {
+		peer := chat.MemberIDs[1-i]
+		if id == c.user && peer != c.user && syncUUIDPattern.MatchString(peer) {
+			return peer
+		}
+	}
+	return ""
+}
+
 func (c *client) chooseConversation(members bool) error {
 	records, err := c.conversationRecords()
 	if err != nil {
 		return err
+	}
+	var contacts socialContacts
+	var contactsErr error
+	names := make(map[string]string)
+	if !members {
+		contactsErr = c.call("GET", "/api/contacts", nil, &contacts)
+		if contactsErr != nil {
+			if c.token == "" {
+				return contactsErr
+			}
+			contacts.Items = nil
+		}
+		for _, friend := range contacts.Items {
+			if friend.ID != c.user && syncUUIDPattern.MatchString(friend.ID) {
+				names[friend.ID] = friend.label()
+			}
+		}
 	}
 	var ids, labels []string
 	for _, raw := range records {
@@ -43,6 +74,13 @@ func (c *client) chooseConversation(members bool) error {
 		switch item.Kind {
 		case "direct":
 			kind = tr("单聊", "Direct")
+			peer := c.directPeer(item.localConversation)
+			if label, ok := names[peer]; ok {
+				if item.Title == "" {
+					item.Title = label
+				}
+				delete(names, peer)
+			}
 		case "group":
 			kind = tr("群聊", "Group")
 		case "self":
@@ -53,16 +91,42 @@ func (c *client) chooseConversation(members bool) error {
 		ids = append(ids, item.ID)
 		labels = append(labels, fmt.Sprintf("%s  %s  %s", kind, terminalText(item.Title), item.ID))
 	}
+	if contactsErr != nil {
+		if len(ids) == 0 {
+			return contactsErr
+		}
+		reportError(tr("暂时无法读取好友，仅显示已有会话。", "Friends unavailable. Showing existing conversations only."))
+	}
+	// Keep the server's conversation order, then append friends without a direct chat.
+	existing := len(ids)
+	for _, friend := range contacts.Items {
+		if label, ok := names[friend.ID]; ok {
+			ids = append(ids, friend.ID)
+			labels = append(labels, tr("发起单聊", "Start direct chat")+"  "+label)
+			delete(names, friend.ID)
+		}
+	}
 	if len(ids) == 0 {
-		notice(tr("暂无符合条件的会话。输入 help 发起单聊或创建群聊。", "No matching conversation. Type help to start a chat."))
+		if members {
+			notice(tr("暂无群聊。输入 group 创建群聊。", "No groups. Type group to create one."))
+		} else {
+			notice(tr("暂无会话或好友。输入 add-friend 添加好友。", "No conversations or friends. Type add-friend to add a friend."))
+		}
 		return nil
 	}
-	i, err := c.chooseOption(tr("选择会话", "Choose a conversation"), labels)
+	title := tr("选择会话或好友", "Choose a conversation or friend")
+	if members {
+		title = tr("选择群聊", "Choose a group")
+	}
+	i, err := c.chooseOption(title, labels)
 	if err != nil || i < 0 {
 		return err
 	}
 	if members {
 		return c.command("members", ids[i])
+	}
+	if i >= existing {
+		return c.createAndOpenChat("direct", []string{ids[i]})
 	}
 	notice(labels[i])
 	return c.chat(ids[i])
@@ -113,6 +177,10 @@ func (c *client) startChat(kind string) error {
 		labels = append(labels[:i], labels[i+1:]...)
 		ids = append(ids[:i], ids[i+1:]...)
 	}
+	return c.createAndOpenChat(kind, selected)
+}
+
+func (c *client) createAndOpenChat(kind string, selected []string) error {
 	requestID, err := syncNewUUID()
 	if err != nil {
 		return err
@@ -129,7 +197,8 @@ func (c *client) startChat(kind string) error {
 	if err = c.call("POST", "/api/conversations", body, &conversation); err != nil {
 		return err
 	}
-	if conversation.Kind != kind || !syncUUIDPattern.MatchString(conversation.ID) {
+	if conversation.Kind != kind || !syncUUIDPattern.MatchString(conversation.ID) ||
+		(kind == "direct" && (len(selected) != 1 || c.directPeer(conversation) != selected[0])) {
 		return errors.New(tr("未能确认会话，请先查看会话列表。", "Conversation unconfirmed. Check the conversation list."))
 	}
 	notice(tr("进入会话", "Opening conversation"), conversation.ID)
