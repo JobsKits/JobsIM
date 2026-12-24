@@ -1000,7 +1000,24 @@ async function narrow(page, demo) {
     assert.ok(await login.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "登录表单溢出 " + lang);
   }
   await page.selectOption("#language-choice", "zh-CN");
-  await enterChat(phone, "phone");
+  await (await checkPrefill(phone, "lin")).locator("button[type=submit]").click();
+  await action(phone, "group-chat").click();
+  await action(phone, "info").click();
+  for (const lang of languages) {
+    await page.selectOption("#language-choice", lang);
+    const roles=phone.locator(".im-roster small");
+    assert.equal(await roles.count(), 2);
+    assert.ok(await roles.evaluateAll(labels=>labels.every(label=>{
+      const avatar=label.parentElement.querySelector(".im-avatar").getBoundingClientRect();
+      const badge=label.getBoundingClientRect();
+      return label.textContent.trim() && label.scrollWidth<=label.clientWidth+1 &&
+        badge.top<=avatar.top && badge.right>=avatar.right-1;
+    })), "群身份标识被截断或偏离头像右上角 " + lang);
+  }
+  await page.selectOption("#language-choice", "zh-CN");
+  await action(phone, "back").click();
+  await action(phone, "back").click();
+  await action(phone, "chat").click();
   await parkCurrent(page,phone);
   const bubble=action(phone,"resume");
   const b=await bubble.boundingBox();
