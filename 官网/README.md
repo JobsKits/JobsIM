@@ -20,27 +20,29 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：75（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：76（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## 一、<span id="deployment">构建与访问</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
 介绍页说明三个版本的主要能力。每次改动先维护[现行版本需求](../需求/IM需求明细表.md/IM需求明细表.md#edition-profiles)，在同一任务核对官网版本标题与功能范围，并同步受影响的文案。网页随 JobsIM Web 一起打包，由同一 HTTPS 网关在 `/website/` 发布。Web 客户端使用 `/`，管理端使用 `/admin/`。
 
-<span id="demo">**三期互动体验**</span>　打开[官网](./index.html#demo)，从首屏、顶栏或任一版本栏进入。顶部只分移动端、PC 端、Web 端。宽屏左右对话，窄屏切换视图，未读数字标出接收端。拖动地球可旋转，点击纸飞机只播放动画。聊天从空会话开始，任何终端都不会代填或代发。无 WebGL 2 时仍能用屏幕内的控件。体验仅保存在当前页面，三期分别保留输入与状态。重置或刷新清空，不调用业务接口、系统命令、音视频设备或访客咨询。
+<span id="demo">**三期互动体验**</span>　打开[官网](./index.html#demo)，从首屏、顶栏或任一版本栏进入。顶部只分移动端、PC 端、Web 端。宽屏左右对话，窄屏切换视图，未读数字标出接收端。拖动地球可旋转，点击纸飞机只播放动画。聊天从空会话开始，聊天框不预填、不代发。无 WebGL 2 时仍能用屏幕内的控件。体验仅保存在当前页面，三期分别保留输入与状态。重置或刷新清空，不调用业务接口、系统命令、音视频设备或访客咨询。
 
 | 标段 | 可以动手试的操作 | 实现与边界 |
 | --- | --- | --- |
-| I 基础版 | 移动端可试登录、注册、找回密码，或选择「游客直接体验」。手写消息、发附件、从另一端回复。可断网后发出，恢复连接看同一条消息到达。CLI 支持 `history 42`、`sync 42`、`outbox`，发送需手动输入 `send 42 文本` | [命令来源](../代码/项目代码/项目代码/CLI/cmd/jobsim/main.go)和[弱网语义](../需求/IM需求明细表.md/IM需求明细表.md#weak-network-message-contract)。只模拟已具备发送资格的对话，指令回显示例经过精简 |
+| I 基础版 | 移动端和 PC 端已预填不同的虚拟账号及密码，分别点「登录」即可进入。可体验注册和找回密码。手写消息、发附件、从另一端回复。可断网后发出，恢复连接看同一条消息到达。CLI 支持 `history 42`、`sync 42`、`outbox`，发送需手动输入 `send 42 文本` | [命令来源](../代码/项目代码/项目代码/CLI/cmd/jobsim/main.go)和[弱网语义](../需求/IM需求明细表.md/IM需求明细表.md#weak-network-message-contract)。只模拟已具备发送资格的对话，指令回显示例经过精简 |
 | II 标准版 | 在 Web 端选择麦克风、摄像头与扬声器，切换弱网，打开收藏修改分页 | 对照 standard 分支的 VideoCallDevices 和 LookupMembership。50 条起步，免费等级 2、150 条上限是演示样例。移动端和 CLI 保留基础操作 |
 | III 进阶版 | 手动发送文字或附件，接收端点开后观察五秒倒计时和两端到期 | 规划预览。按 [FE-061](../需求/IM需求明细表.md/IM需求明细表.md#private-open-contract)展示打开与过期。五秒是示例值，不提供真实加密、鉴权或安全删除 |
 
-**移动端**合并展示 iOS、Android 和 HarmonyOS，按 [iOS 登录页](../代码/项目代码/项目代码/iOS/JobsIM/UI/IMAuthVC/README.md)和[聊天页](../代码/项目代码/项目代码/iOS/JobsIM/UI/IMChatVC/README.md)的布局缩放。点击登录卡片侧栏进入注册，忘记密码时点「找回密码」，手动输入页面给出的演示恢复码。请只填虚构资料。账号页只校验格式，记住密码仅演示开关，不保存凭据，不创建账号或更改密码。登录后选 Alex 进入聊天，游客直接进入同一会话。返回可切换联系人、消息和个人中心。
+**移动端**合并展示 iOS、Android 和 HarmonyOS，按 [iOS 登录页](../代码/项目代码/项目代码/iOS/JobsIM/UI/IMAuthVC/README.md)和[聊天页](../代码/项目代码/项目代码/iOS/JobsIM/UI/IMChatVC/README.md)的布局缩放。山湖背景铺到状态栏。直接点「登录」后选择 Alex 进入空会话，返回可切换联系人、消息和个人中心。侧栏打开注册，找回密码只演示用户名、新密码、确认密码。表单仅校验格式，记住密码只演示开关，不保存凭据，不创建账号或更改密码。实际客户端的找回验证不受影响。
+
+**个人中心**参照 [iOS 个人中心](../代码/项目代码/项目代码/iOS/JobsIM/UI/IMPersonalCenterVC/IMPersonalCenterVC.swift)。点击头像选择本地图片或短视频，下拉头像查看历史。分组展示我的档案、我的收藏、设置和切换账号，退出登录需要确认。昵称、头像及设置仅在本页模拟，退出或重置时清除。子页只演示部分操作，不访问相机和真实账号。
 
 **收发消息**时点表情插入草稿，点「＋」选照片、视频、音频、文件、个人名片或手填位置。先核对附件，再点发送，也可取消。音频从本地文件导入，不录音、不定位、不上传。普通非视频附件上限 64 MiB。点图片可放大，媒体使用浏览器支持的格式。长按或右键普通消息可引用回复或置顶。回看历史时来信保留位置，拖动滚动条、点向下箭头或发送自己的消息可回到底部。
 
-**PC 端**展开 MacOS、WindowsOS 和 CLI，返回时保留最近模式。MacOS 用 ⌘ Return 发送，WindowsOS 用 Enter 发送、Shift + Enter 换行。**Web 端**可直接切换。电脑端的多个视图共用 Alex 的会话，手机端为 Lin。实际客户端覆盖范围见[产品线](#products)。
+**PC 端**展开 MacOS、WindowsOS 和 CLI，返回时保留最近模式。基础版右侧默认 MacOS 登录页。MacOS 和 WindowsOS 共用 Alex 的 PC 登录状态，与手机端 Lin 分开。MacOS 用 ⌘ Return 发送，WindowsOS 用 Enter 发送、Shift + Enter 换行。**Web 端**可直接切换。电脑端的多个视图共用 Alex 的会话，手机端为 Lin。实际客户端覆盖范围见[产品线](#products)。
 
-[交互逻辑](./Src/demo.js)、[账号页](./Src/demo-auth.js)、[附件](./Src/demo-media.js)、[时间线](./Src/demo-timeline.js)、[模型](./Src/demo-scene.js)和[十语场景](./Src/demo-copy.js)随地球资源一起打包。[构建入口](./build.mjs)提取当前 Web 的基础界面用词，检查三期入口与 CLI 命令。[官网登录背景](./Src/AuthBackground.jpg)取自 [iOS 随包山湖图](../代码/项目代码/项目代码/iOS/README.md)，原作者 James Wheeler，CC0。官网将长边缩至 1100 像素后内嵌到场景包。每次前端变化按[维护规则](../AGENTS.md#website-demo)更新行为，执行[变更检查](../测试/前端/项目官网/check-demo.mjs/README.md)与[交互回归](../测试/前端/项目官网/demo.mjs/README.md)。
+[交互逻辑](./Src/demo.js)、[账号页](./Src/demo-auth.js)、[个人中心](./Src/demo-profile.js)、[附件](./Src/demo-media.js)、[时间线](./Src/demo-timeline.js)、[模型](./Src/demo-scene.js)和[十语场景](./Src/demo-copy.js)随地球资源一起打包。[构建入口](./build.mjs)提取当前 Web 的基础界面用词和 iOS 个人中心十语文案，检查三期入口与 CLI 命令。[官网登录背景](./Src/AuthBackground.jpg)取自 [iOS 随包山湖图](../代码/项目代码/项目代码/iOS/README.md)，原作者 James Wheeler，CC0。官网将长边缩至 1100 像素后内嵌到场景包。每次前端变化按[维护规则](../AGENTS.md#website-demo)更新行为，执行[变更检查](../测试/前端/项目官网/check-demo.mjs/README.md)与[交互回归](../测试/前端/项目官网/demo.mjs/README.md)。
 
 <span id="github-pages">**GitHub Pages 自动发布**</span>
 

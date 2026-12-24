@@ -82,7 +82,7 @@ ruby Scripts/PrepareDependencies.rb
 ruby Scripts/Build.rb <模拟器UUID>
 ```
 
-拉取涉及本地 Pod 源文件增删或移动的改动后，应在当前工程目录重新执行依赖准备。由 CocoaPods 刷新实际工作区的编译文件清单，随后通过 `JobsIM.xcworkspace` 构建。锁文件一致时，新增源文件也可能需要重新挂载。[移动端构建回归](../../../../.项目相关报告/资产盘点/README.md#mobile-build-regression-assets-20261128)
+<span id="relocate-pods">**迁移工作区后**</span>　移动或重命名分期目录、改变模板位置、增删移动本地 Pod 源文件后，在每一期的 iOS 目录分别运行 `ruby Scripts/PrepareDependencies.rb`，再打开 [JobsIM.xcworkspace](./JobsIM.xcworkspace) 构建。出现 `Unable to open base configuration reference file` 时先看路径是否仍指向旧目录。两份锁文件相同也可能残留旧引用。安装时会核对各 Pods target 的 Debug、Release 配置是否落在本工作区的 `Pods/Target Support Files/`，请勿跨期复制 Pods。[移动端构建回归](../../../../.项目相关报告/资产盘点/README.md#mobile-build-regression-assets-20261128)
 
 先取得部署终端输出的 `frontend-build.json`，再用 [**Xcode**](https://developer.apple.com/xcode) 打开 `JobsIM.xcworkspace` 并选择 JobsIM Scheme。默认 Mac 实例的收据可自动找到，其他实例可传入构建输入。局域网 Debug 包同时包含公开的 `部署地址.json` 和 `信任证书.crt`，成功连通且实例身份吻合后才建立连接。具体入口见[工程脚本](./Scripts/README.md#examples)。
 
@@ -133,7 +133,7 @@ API使用统一 `/api` 契约；交互请求超时4秒，媒体120秒。当前�
 | [Podfile](./Podfile) · [官方 CDN 下载重试](./Scripts/ScriptsByPods/README.md#trunk-retry) | `pod install` 和 `pod update` 在解析依赖前同步加载 <u>[**Swift**](https://www.swift.org/)</u> 模板中 `Scripts/ScriptsByPods/【MacOS】🌐CocoaPods源自动选择.command/jobs_cocoapods_source.rb/jobs_cocoapods_source.rb`。仅注册官方 trunk 的请求重试，保留固定 CDN。基础和完整模式都生效 | HTTP/2 帧或流错误时，同一地址后续重试使用 HTTP/1.1。沿用原重试次数和缓存。提示随命令输出，模块缺失或不兼容时告警并继续原下载流程，最终失败仍由 CocoaPods 返回 |
 | [PrepareDependencies.rb](./Scripts/PrepareDependencies.rb) | 手动准备或刷新依赖。先定位本人模板，工程缺失时运行生成器，再从本目录执行 `pod install` | 更新 `Pods/`、工作区及锁文件。模板不可用、生成或安装失败时停止，错误随终端输出。已有 `Vendor/` 不参与安装 |
 | `Scripts/GenerateProject.rb` | 首次生成；已有工程时原位维护同步目录及签名，保留 target UUID、Pod 集成、测试引用和既有共享 Scheme | 主 `JobsIM` 使用 [**Xcode**](https://developer.apple.com/xcode) 16+ 文件系统同步组；重复运行幂等，不在每次构建自动覆盖，也不执行 pod install |
-| `Podfile`／`Podfile.deps` | 逐行声明依赖。`post_install` 为 JobsMobileDB 和组件测试保留 <u>[**Swift**](https://www.swift.org/)</u> 6，排除模板组件根目录中的 `Package.swift`，并维护两份 Ruby 文件的唯一引用，核对 `PBXProject` 根 UUID。`post_integrate` 将资源脚本的宿主扫描目录限定在 `JobsIM/`，每次构建合并 App 图集和 Pods 声明的图集 | Pods 工作区使用 <u>[**Swift**](https://www.swift.org/)</u> 基座 DSL 与 Block 的 `Core`，业务网络使用 `JobsNetworking/Core` 和 `Async`。安装时由 [**CocoaPods**](https://cocoapods.org/) 重建编译清单，数据库从本工程的 `JobsByPods` 加载 |
+| `Podfile`／`Podfile.deps` | 逐行声明依赖。`post_install` 为 JobsMobileDB 和组件测试保留 <u>[**Swift**](https://www.swift.org/)</u> 6，排除模板组件根目录中的 `Package.swift`，并维护两份 Ruby 文件的唯一引用，核对 `PBXProject` 根 UUID 以及各 target 的 [xcconfig 路径](#relocate-pods)。`post_integrate` 将资源脚本的宿主扫描目录限定在 `JobsIM/`，每次构建合并 App 图集和 Pods 声明的图集 | Pods 工作区使用 <u>[**Swift**](https://www.swift.org/)</u> 基座 DSL 与 Block 的 `Core`，业务网络使用 `JobsNetworking/Core` 和 `Async`。安装时由 [**CocoaPods**](https://cocoapods.org/) 重建编译清单，数据库从本工程的 `JobsByPods` 加载 |
 | `Scripts/Build.rb` | 手动build，`--test`运行原生数据／UI测试，支持重复`--only=<测试标识>`定向筛选；build默认JobsIM Native，test默认无系统root的JobsIM Instance Trust，或显式UUID | `build/DerivedData`及build/test.log；test使用`build/Results`唯一显式结果路径避免[**Xcode**](https://developer.apple.com/xcode)默认轮换，失败返回真实退出码，不清理其他项目或删除历史产物 |
 | [EmbedDeployment.rb](./Scripts/EmbedDeployment.rb) | 主目标「JobsIM Deployment Input」在编译源码前通过系统 Ruby 和 OpenSSL 同步校验收据。优先使用显式收据或目录，自动查找按[新旧实例规则](./Scripts/README.md#examples)核对部署身份 | 覆盖包内 `部署地址.json`，局域网 Debug 写入 `信任证书.crt`，公网构建移除旧 CA。双目录冲突或资料无效时停止构建，日志见 Xcode 构建报告。无显式输入的隔离模拟器测试可清除这两项并跳过 |
 
