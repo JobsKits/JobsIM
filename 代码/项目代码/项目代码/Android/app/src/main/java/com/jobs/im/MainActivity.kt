@@ -1,5 +1,6 @@
 package com.jobs.im
 
+import android.animation.ValueAnimator
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -7,7 +8,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -37,12 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -60,7 +66,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -184,8 +190,9 @@ private fun Home(model: ChatModel) {
     var mentions by remember { mutableStateOf(false) }
     var shareLocation by remember(model.storageNamespace, model.selected?.id) { mutableStateOf(false) }
     var announcementSource by remember { mutableStateOf<MessageRow?>(null) }
-    val messageList = rememberLazyListState()
     val selected = model.selected
+    val messageList = remember(model.storageNamespace, selected?.id) { LazyListState() }
+    var positioned by remember(messageList) { mutableStateOf(false) }
     var albumPickerOwner by remember { mutableStateOf<ChatAlbumOwner?>(null) }
     var pickedAlbum by remember { mutableStateOf<Pair<android.net.Uri, ChatAlbumOwner>?>(null) }
     val album = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -212,6 +219,14 @@ private fun Home(model: ChatModel) {
         }
     }
     val visibleMessages = model.messages.filter { query.isBlank() || it.text.contains(query, true) }
+    LaunchedEffect(messageList) {
+        if (selected == null) return@LaunchedEffect
+        val last = snapshotFlow { model.messages.lastIndex }.first { it >= 0 }
+        if (query.isBlank() && model.focusRequest.isEmpty() && model.focusedMessage.isEmpty()) {
+            messageList.scrollToItem(last)
+        }
+        positioned = true
+    }
     val albumVideos = model.chatAlbumVideos.filter { query.isBlank() || it.name.contains(query, true) }
     val albumTail = albumVideos.lastOrNull()?.id
     LaunchedEffect(model.storageNamespace, selected?.id, selected?.sendAdmission,
@@ -274,12 +289,16 @@ private fun Home(model: ChatModel) {
             }
         }
     }
-    LaunchedEffect(selected?.id, model.selfObservationRevision, model.selfState.enabled) {
-        snapshotFlow { messageList.layoutInfo.visibleItemsInfo.map { it.key.toString() }.toSet() }
-            .collectLatest { keys ->
-                kotlinx.coroutines.delay(350)
-                model.observeVisible(keys)
-            }
+    LaunchedEffect(messageList, positioned, model.foreground, model.selfObservationRevision, model.selfState.enabled) {
+        if (!positioned || !model.foreground || !model.selfState.enabled || selected == null) return@LaunchedEffect
+        snapshotFlow {
+            val layout = messageList.layoutInfo
+            layout.visibleItemsInfo.filter {
+                it.offset < layout.viewportEndOffset && it.offset + it.size > layout.viewportStartOffset
+            }.map { it.key.toString() }.toSet()
+        }.collect { keys ->
+            model.observeVisible(selected.id, keys)
+        }
     }
     LaunchedEffect(model.focusRequest) { if (model.focusRequest.isNotEmpty()) query = "" }
     LaunchedEffect(model.focusRequest, visibleMessages.map { it.key }) {
@@ -298,6 +317,7 @@ private fun Home(model: ChatModel) {
         connection = true
     }
     Scaffold(
+        modifier = chatParkingGesture(model, tab == 0 && !authenticationVisible && videoCall == null),
         topBar = {
             TopAppBar(
                 colors =
@@ -705,6 +725,13 @@ private fun Home(model: ChatModel) {
             }
         }
     }
+    if (!authenticationVisible && videoCall == null) {
+        ParkedChatButton(model) { chat ->
+            query = ""
+            tab = 0
+            model.open(chat)
+        }
+    }
     videoCall?.takeIf { model.videoCallEligible(it.conversation) }?.let { target ->
         VideoCallScreen(model, target) { videoCall = null }
     }
@@ -825,7 +852,7 @@ private fun Home(model: ChatModel) {
 }
 
 @Composable
-private fun Avatar(name: String) {
+internal fun Avatar(name: String) {
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = MaterialTheme.shapes.small,
@@ -913,7 +940,8 @@ private fun MessageBubble(
     var confirmRecall by remember { mutableStateOf(false) }
     val outgoing = row.senderId == model.userId
     val canRecall = outgoing && !row.retracted && row.state == "received"
-    val poster by produceState<android.graphics.Bitmap?>(null, row, model.storageNamespace) {
+    val media = remember(row) { row.copy(favorite = false) }
+    val poster by produceState<android.graphics.Bitmap?>(null, media, model.storageNamespace) {
         value = try {
             model.chatVideoPoster(row)
         } catch (cancelled: CancellationException) {
@@ -922,7 +950,7 @@ private fun MessageBubble(
             null
         }
     }
-    val voiceDuration by produceState<Long?>(null, row, model.storageNamespace) {
+    val voiceDuration by produceState<Long?>(null, media, model.storageNamespace) {
         value = try {
             model.chatVoiceDuration(row)
         } catch (cancelled: CancellationException) {
@@ -1172,7 +1200,7 @@ private fun MessageBubble(
                     TextButton(onClick = { model.action(row, "reaction") }, enabled = !model.busy) {
                         Text(t("react"))
                     }
-                    TextButton(onClick = { model.action(row, "favorite") }, enabled = !model.busy) {
+                    TextButton(onClick = { model.action(row, "favorite") }, enabled = !model.busy && !model.isSavingFavorite(row)) {
                         Text(t("favorite"))
                     }
                 }
@@ -1233,6 +1261,34 @@ private fun MessageBubble(
     }
 }
 
+@Composable
+private fun AuthenticationLogo(mode: String, modifier: Modifier) {
+    val flight = remember(mode) {
+        Animatable(if (mode == "recover" || !ValueAnimator.areAnimatorsEnabled()) 0f else -1f)
+    }
+    LaunchedEffect(flight) {
+        if (flight.value != 0f) {
+            flight.animateTo(0f, keyframes {
+                durationMillis = 850
+                -1f at 0 using FastOutSlowInEasing
+                0.5f at 550 using FastOutSlowInEasing
+            })
+        }
+    }
+    Image(
+        painter = painterResource(R.drawable.jobsim_logo),
+        contentDescription = null,
+        modifier = modifier.size(44.dp).graphicsLayer {
+            val phase = flight.value
+            translationX = 12.dp.toPx() * phase
+            translationY = -8.dp.toPx() * phase
+            rotationZ = 8f * phase
+            scaleX = 1f + phase * (if (phase < 0f) 0.99f else 0.2f)
+            scaleY = scaleX
+        },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Authentication(model: ChatModel, onConnect: () -> Unit) {
@@ -1255,6 +1311,7 @@ private fun Authentication(model: ChatModel, onConnect: () -> Unit) {
             .padding(horizontal = 24.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        AuthenticationLogo(mode, Modifier.align(Alignment.CenterHorizontally))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(t("welcome"), style = MaterialTheme.typography.headlineLarge)
             Text(

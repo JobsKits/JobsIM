@@ -94,6 +94,44 @@ async function checkPersonalCenter(phone) {
   await checkPrefill(phone, "lin");
 }
 
+async function checkAuthEntrance(phone, reduced) {
+  await phone.locator(".auth-enter").waitFor();
+  const animations = await phone.locator(".auth-panel").evaluate(panel =>
+    [panel, panel.querySelector("img")].map(node => getComputedStyle(node).animationName));
+  assert.deepEqual(animations, reduced ? ["none", "none"] : ["im-auth-pop", "im-auth-flight"]);
+  assert.ok(await phone.locator(".auth-note").evaluate(note =>
+    note.textContent === "仅本页模拟，不保存。请勿输入真实账号或密码。" &&
+    note.clientHeight <= Math.ceil(parseFloat(getComputedStyle(note).lineHeight)) &&
+    note.scrollWidth <= note.clientWidth + 1), "演示提示应完整显示一行");
+}
+
+async function checkAuthSettings(phone) {
+  const page = phone.page();
+  const theme = await page.getAttribute("html", "data-theme");
+  const gear = phone.locator(".auth-gear"), panel = phone.locator(".auth-settings");
+  const select = key => panel.locator(`[data-auth-pref="${key}"]`);
+  const username = phone.locator('input[name="username"]');
+  await username.fill("Draft_42");
+  await gear.click();
+  assert.ok(await phone.locator(".auth-panel").isHidden());
+  await select("theme").selectOption(theme === "light" ? "dark" : "light");
+  await select("font").selectOption("large");
+  await select("language").selectOption("en");
+  assert.equal(await panel.locator("strong").innerText(), "Settings");
+  await select("language").press("Escape");
+  assert.ok(await gear.evaluate(el => document.activeElement === el));
+  assert.equal(await username.inputValue(), "Draft_42");
+  assert.equal(await phone.locator(".im-auth").getAttribute("data-font"), "large");
+  assert.equal(await page.getAttribute("html", "data-theme"), theme);
+  assert.equal(await page.getAttribute("html", "lang"), "zh-CN");
+  await gear.click();
+  await select("theme").selectOption(theme);
+  await select("language").selectOption("zh-CN");
+  await select("font").selectOption("standard");
+  await panel.locator("button").click();
+  await username.fill("lin");
+}
+
 async function checkAccount(phone) {
   const auth = mode => phone.locator(`form[data-auth="${mode}"]`);
   const login = auth("login"), register = auth("register"), forgot = auth("forgot");
@@ -108,6 +146,7 @@ async function checkAccount(phone) {
   await visibility.click();
   await checkPrefill(phone, "lin");
   await action(phone, "auth-register").click();
+  await checkAuthEntrance(phone, false);
   await checkStatusBar(phone);
   assert.equal(await register.locator('[name="password"]').inputValue(), "");
   await fill(register, { username: account, password, confirm: password + "x" });
@@ -392,6 +431,88 @@ async function intercept(context, url, errors) {
   });
 }
 
+async function parkCurrent(page,phone) {
+  const sheet=phone.locator(".im-chat-sheet");
+  await sheet.scrollIntoViewIfNeeded();
+  const bounds=await sheet.boundingBox();
+  await page.mouse.move(bounds.x+5,bounds.y+bounds.height*.43);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width*.90,bounds.y+bounds.height*.43,{steps:10});
+  await sheet.waitFor({state:"detached"});
+  await page.mouse.up();
+  await action(phone,"resume").waitFor();
+}
+
+async function checkParkedRooms(page,demo,send) {
+  const phone=demo.locator('[data-end="phone"]'), desk=demo.locator('[data-end="desk"]');
+  const panel=phone.locator(".im-park-panel"), bubble=action(phone,"resume");
+  const row=id=>panel.locator(`[data-action="resume-item"][data-room="${id}"]`);
+  await action(phone,"chat").click();
+  await form(demo,"phone").fill("单聊草稿");
+  await form(demo,"desk").fill("对端单聊草稿");
+  await parkCurrent(page,phone);
+  await action(phone,"group").click();
+  assert.ok(await action(phone,"chat").isHidden());
+  await action(phone,"all").click();
+  await action(phone,"group-chat").click();
+  assert.equal(await form(demo,"phone").inputValue(),"");
+  assert.equal(await phone.locator(".im-bubble").count(),0);
+  await send("phone","群内互动");
+  assert.doesNotMatch(await desk.locator(".im-history").textContent(),/群内互动/);
+  assert.equal(await action(desk,"group-chat").locator(".demo-count").textContent(),"1");
+  await action(desk,"group-chat").click();
+  assert.equal(await form(demo,"desk").inputValue(),"");
+  assert.match(await desk.locator(".im-history").textContent(),/群内互动/);
+  await send("desk","群内回复");
+  assert.match(await phone.locator(".im-history").textContent(),/群内回复/);
+  await form(demo,"phone").fill("群草稿");
+  await parkCurrent(page,phone);
+  await bubble.click();
+  assert.equal(await action(panel,"resume-item").count(),2);
+  await page.keyboard.press("Escape");
+  assert.ok(await panel.isHidden());
+  await bubble.click();
+  const bounds=await row("group").boundingBox();
+  const y=bounds.y+bounds.height*.5;
+  await page.mouse.move(bounds.x+bounds.width*.87,y);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width*.1,y,{steps:8});
+  await page.mouse.up();
+  assert.ok(await panel.isHidden() && await form(demo,"phone").isHidden());
+  await bubble.click({button:"right"});
+  assert.equal(await action(panel,"resume-item").count(),1);
+  assert.ok(await row("direct").isVisible());
+  await action(panel,"close-parking").click();
+  await action(phone,"group-chat").click();
+  assert.equal(await form(demo,"phone").inputValue(),"群草稿");
+  assert.match(await phone.locator(".im-history").textContent(),/群内回复/);
+  await parkCurrent(page,phone);
+  await bubble.click();
+  await row("direct").click();
+  assert.equal(await form(demo,"phone").inputValue(),"单聊草稿");
+  await form(demo,"phone").fill("");
+  await action(desk,"messages").click();
+  assert.equal(await form(demo,"desk").inputValue(),"对端单聊草稿");
+  await form(demo,"desk").fill("");
+  for (const device of [phone,desk]) assert.doesNotMatch(await device.locator(".im-history").textContent(),/群内互动|群内回复/);
+  await parkCurrent(page,phone);
+  await bubble.click();
+  await action(panel,"clear-parking").click();
+  assert.equal(await bubble.count(),0);
+
+  await action(phone,"group-chat").click();
+  await parkCurrent(page,phone);
+  await action(phone,"profile").click();
+  await phone.locator('[data-profile-action="logout"]').click();
+  await action(phone.getByRole("alertdialog"),"auth-login").click();
+  await enterChat(phone,"phone");
+  await action(phone,"back").click();
+  assert.equal(await bubble.count(),0);
+  await action(phone,"group-chat").click();
+  assert.equal(await form(demo,"phone").inputValue(),"");
+  await action(phone,"back").click();
+}
+
 async function desktop(page, demo) {
   const phone = demo.locator('[data-end="phone"]');
   const desk = demo.locator('[data-end="desk"]');
@@ -502,14 +623,58 @@ async function desktop(page, demo) {
 
   await action(demo, "pc").press("Enter");
   await action(demo, "cli").press("Enter");
+  const cliInput = form(demo, "cli");
+  const cliPrompt = desk.locator(".im-terminal code");
+  const log = desk.locator(".im-output");
+  assert.equal(await cliPrompt.textContent(), "alex>");
+  await send("cli", "help");
+  const info = log.locator('[data-line="info"]').last();
+  assert.match(await info.textContent(), /chat 42/);
+  assert.ok(await info.evaluate(node => {
+    const [r,g,b] = getComputedStyle(node).color.match(/\d+/g).map(Number);
+    return g > r && g > b;
+  }));
+  await send("cli", "无效命令");
+  const error = log.locator('[data-line="error"]').last();
+  assert.match(await error.textContent(), /命令无法识别/);
+  assert.ok(await error.evaluate(node => {
+    const [r,g,b] = getComputedStyle(node).color.match(/\d+/g).map(Number);
+    return r > g && r > b;
+  }));
+  await cliInput.fill("send 42 临时草稿");
+  await cliInput.press("ArrowUp");
+  assert.equal(await cliInput.inputValue(), "help");
+  await cliInput.press("ArrowDown");
+  assert.equal(await cliInput.inputValue(), "send 42 临时草稿");
+  await send("cli", "chat 42");
+  assert.equal(await cliPrompt.textContent(), "alex/chat>");
+  await cliInput.fill("先写一半");
+  await send("phone", "主动送达 CLI");
+  assert.equal(await log.locator("p").filter({hasText:"主动送达 CLI"}).count(), 1);
+  assert.equal(await cliInput.inputValue(), "先写一半");
+  await send("cli", "终端直接回复");
+  assert.equal(await messages(phone, "终端直接回复"), 1);
+  await cliInput.press("ArrowUp");
+  assert.ok(!(await cliInput.inputValue()).includes("终端直接回复"));
+  await send("cli", "/back");
+  assert.equal(await cliPrompt.textContent(), "alex>");
   await send("cli", "history 42");
   assert.ok((await desk.locator(".im-output").textContent()).includes(body));
   assert.equal(await demo.locator("#injected").count(), 0);
   await send("cli", "send 42 CLI 回信");
+  assert.doesNotMatch(await log.locator("p").last().textContent(), /OK|confirmed|clientMsgId/);
   assert.equal(await messages(phone, "CLI 回信"), 1);
   await action(demo, "web").click();
   assert.equal(await messages(desk, "CLI 回信"), 1);
   const bubble = phone.locator(".im-body").last();
+  await bubble.click({ button: "right" });
+  const originalBody = await bubble.elementHandle();
+  await action(phone, "bookmark").click();
+  assert.ok(await originalBody.evaluate(node => node.isConnected));
+  await bubble.click({ button: "right" });
+  assert.match(await action(phone, "bookmark").textContent(), /取消收藏/);
+  await action(phone, "bookmark").click();
+  assert.ok(await originalBody.evaluate(node => node.isConnected));
   await bubble.click({ button: "right" });
   await action(phone, "pin").click();
   assert.ok((await phone.locator(".im-pin").textContent()).includes("CLI 回信"));
@@ -519,6 +684,21 @@ async function desktop(page, demo) {
   assert.equal(await form(demo,"phone").inputValue(), "");
   await send("phone","引用回复");
   assert.ok((await desk.locator("blockquote").textContent()).includes("CLI 回信"));
+  await action(phone,"back").click();
+  await action(phone,"messages").click();
+  await action(phone,"chat").click();
+  await parkCurrent(page,phone);
+  await send("desk","挂起期间来信");
+  assert.equal(await phone.locator(".im-row .demo-count").textContent(),"1");
+  await action(phone,"profile").click();
+  await action(phone,"resume").click();
+  assert.equal(await messages(phone,"挂起期间来信"),1);
+  await action(phone,"back").click();
+  assert.equal(await phone.locator(".demo-count,.im-parked").count(),0);
+  assert.doesNotMatch(await action(phone,"unread").textContent(),/1/);
+  assert.doesNotMatch(await action(phone,"messages").textContent(),/1/);
+  await checkParkedRooms(page,demo,send);
+  await action(phone,"chat").click();
   await checkScroll(page, demo, send);
   const mediaURLs = await checkMedia(demo);
 
@@ -571,12 +751,14 @@ async function desktop(page, demo) {
   await checkExpiringImage(demo);
   await demo.locator('[data-phase="basic"]').click();
   for (const url of mediaURLs) await checkBlob(page, url, true);
+  await parkCurrent(page,phone);
   await action(demo, "reset").click();
   for (const url of mediaURLs) await checkBlob(page, url, false);
   assert.equal(await demo.locator(".im-bubble").count(), 0);
   assert.equal(await messages(phone, marker), 0);
   await checkPrefill(desk, "alex");
   await enterChat(phone, "phone");
+  assert.equal(await action(phone,"resume").count(),0);
   await page.setViewportSize({ width: 390, height: 844 });
   await action(demo, "web").click();
   assert.ok(await phone.isHidden() && await desk.isVisible());
@@ -604,6 +786,16 @@ async function narrow(page, demo) {
   }
   await page.selectOption("#language-choice", "zh-CN");
   await enterChat(phone, "phone");
+  await parkCurrent(page,phone);
+  const bubble=action(phone,"resume");
+  const b=await bubble.boundingBox();
+  const cdp=await page.context().newCDPSession(page);
+  // A long press may emit a click at the same coordinates on the newly mounted row.
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
+  await phone.locator(".im-park-panel").waitFor();
+  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  await cdp.detach();
+  await action(phone,"resume-item").tap();
   const input = form(demo, "phone");
   await input.fill(marker);
   const labels = new Set();
@@ -683,6 +875,8 @@ async function check(browser, url, touch) {
     await page.locator('.hero a[href="#demo"]').click();
     const demo = page.locator("#demo");
     await demo.locator(".demo-live").waitFor();
+    await checkAuthEntrance(demo.locator('[data-end="phone"]'), touch);
+    if (!touch) await checkAuthSettings(demo.locator('[data-end="phone"]'));
     if (touch) await narrow(page, demo);
     else await desktop(page, demo);
     await demo.locator('[data-phase="basic"]').click();

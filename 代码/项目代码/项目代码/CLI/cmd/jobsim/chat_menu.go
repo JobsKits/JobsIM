@@ -19,6 +19,7 @@ var chatMenu = []menuItem{
 	{"/video-call", "视频通话", "Video call"},
 	{"/answer-call", "查看来电", "Check incoming call"},
 	{"/back", "返回主菜单", "Back to commands"},
+	{"/error", "查看上次错误详情", "Show last error details"},
 }
 
 func (c *client) chooseConversation(members bool) error {
@@ -53,17 +54,17 @@ func (c *client) chooseConversation(members bool) error {
 		labels = append(labels, fmt.Sprintf("%s  %s  %s", kind, terminalText(item.Title), item.ID))
 	}
 	if len(ids) == 0 {
-		fmt.Println(tr("暂无符合条件的会话。输入 help 发起单聊或创建群聊。", "No matching conversation. Type help to start a chat."))
+		notice(tr("暂无符合条件的会话。输入 help 发起单聊或创建群聊。", "No matching conversation. Type help to start a chat."))
 		return nil
 	}
-	i, err := pickOne(tr("选择会话", "Choose a conversation"), labels)
+	i, err := c.chooseOption(tr("选择会话", "Choose a conversation"), labels)
 	if err != nil || i < 0 {
 		return err
 	}
 	if members {
 		return c.command("members", ids[i])
 	}
-	fmt.Println(labels[i])
+	notice(labels[i])
 	return c.chat(ids[i])
 }
 
@@ -81,7 +82,7 @@ func (c *client) startChat(kind string) error {
 		}
 	}
 	if len(ids) == 0 || kind == "group" && len(ids) < 2 {
-		fmt.Println(tr("请先添加好友。创建群聊至少需要选择两位好友。", "Add friends first. Creating a group requires at least two friends."))
+		notice(tr("请先添加好友。创建群聊至少需要选择两位好友。", "Add friends first. Creating a group requires at least two friends."))
 		return nil
 	}
 	var selected []string
@@ -94,7 +95,7 @@ func (c *client) startChat(kind string) error {
 				options = append([]string{tr("完成选择，填写群名", "Done, enter group name")}, labels...)
 			}
 		}
-		i, err := pickOne(title, options)
+		i, err := c.chooseOption(title, options)
 		if err != nil || i < 0 {
 			return err
 		}
@@ -108,7 +109,7 @@ func (c *client) startChat(kind string) error {
 		if kind == "direct" {
 			break
 		}
-		fmt.Println(tr("已选择", "Selected"), labels[i])
+		notice(tr("已选择", "Selected"), labels[i])
 		labels = append(labels[:i], labels[i+1:]...)
 		ids = append(ids[:i], ids[i+1:]...)
 	}
@@ -118,7 +119,7 @@ func (c *client) startChat(kind string) error {
 	}
 	body := map[string]any{"kind": kind, "requestId": requestID, "memberIds": selected}
 	if kind == "group" {
-		title, err := promptLine(c.reader, tr("输入群名并回车建群，留空取消 > ", "Enter group name to create, blank to cancel > "))
+		title, err := c.commandPrompt(tr("输入群名并回车建群，留空取消 > ", "Enter group name to create, blank to cancel > "))
 		if err != nil || title == "" {
 			return err
 		}
@@ -131,6 +132,6 @@ func (c *client) startChat(kind string) error {
 	if conversation.Kind != kind || !syncUUIDPattern.MatchString(conversation.ID) {
 		return errors.New(tr("未能确认会话，请先查看会话列表。", "Conversation unconfirmed. Check the conversation list."))
 	}
-	fmt.Println(tr("进入会话", "Opening conversation"), conversation.ID)
+	notice(tr("进入会话", "Opening conversation"), conversation.ID)
 	return c.chat(conversation.ID)
 }

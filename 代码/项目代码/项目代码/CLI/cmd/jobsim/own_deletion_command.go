@@ -91,7 +91,7 @@ func readOwnDeletionSecret(reader *bufio.Reader, restricted bool) (ownDeletionSe
 	var e error
 	recovery := false
 	if restricted {
-		fmt.Print(tr("选择验证方式。使用密码请输入 password，使用恢复码请输入 recovery：", "Use password or recovery code? Enter password or recovery: "))
+		promptText(tr("选择验证方式。使用密码请输入 password，使用恢复码请输入 recovery：", "Use password or recovery code? Enter password or recovery: "))
 		kind, read := reader.ReadString('\n')
 		if read != nil {
 			return s, read
@@ -122,8 +122,8 @@ func readOwnDeletionSecret(reader *bufio.Reader, restricted bool) (ownDeletionSe
 	return s, e
 }
 func ownDeletionConfirmation(reader *bufio.Reader, label string) error {
-	fmt.Println(label)
-	fmt.Print(tr("输入小写 confirm 继续，输入其他内容或直接回车取消：", "Type confirm to proceed; any other text cancels: "))
+	notice(label)
+	promptText(tr("输入小写 confirm 继续，输入其他内容或直接回车取消：", "Type confirm to proceed; any other text cancels: "))
 	line, e := reader.ReadString('\n')
 	if e != nil {
 		return e
@@ -188,7 +188,7 @@ func (c *client) ownDeletionCommand(cmd, args string) (bool, error) {
 			return true, e
 		}
 	}
-	fmt.Println(tr("原请求 ID：", "Original request:"), o.Meta.ID)
+	notice(tr("原请求 ID：", "Original request:"), o.Meta.ID)
 	s, e := readOwnDeletionSecret(c.reader, restricted)
 	if e != nil {
 		return true, e
@@ -255,7 +255,7 @@ func (c *client) runOwnDeletionResume(dataDirectory, trust string, args []string
 	if len(args) != 2 && !(len(args) == 1 && args[0] == "account-deletions") {
 		return fmt.Errorf("deletion-reconcile|deletion-retry|deletion-query|deletion-cancel|deletion-cancel-retry ORIGINAL_REQUEST_ID; account-deletions")
 	}
-	fmt.Print(tr("用户名：", "Username: "))
+	promptText(tr("用户名：", "Username: "))
 	username, e := reader.ReadString('\n')
 	if e != nil {
 		return e

@@ -338,6 +338,21 @@ final class IMPersonalStateService {
         }
     }
 
+    /// A missing result can be retried only after observing every original row again.
+    static func mayRetryObservation(
+        _ original: IMJSON,
+        visible: Set<String>,
+        membership: IMJSON,
+        epoch: String
+    ) -> Bool {
+        let body = original["body"]
+        let ids = body["observedMessageIds"].list.map { $0.text }
+        return original["method"] == .string("PUT")
+            && body["revisionEpoch"] == .string(epoch)
+            && body["membershipGeneration"] == membership
+            && !ids.isEmpty && Set(ids).isSubset(of: visible)
+    }
+
     static func requireObservedMembership(
         _ read: IMJSON,
         original: String

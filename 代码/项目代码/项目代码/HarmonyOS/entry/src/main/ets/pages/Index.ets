@@ -20,6 +20,7 @@ import { SyncStore } from '../Data/SyncStore';
 import { SyncEngine, SyncEnginePorts } from '../Data/SyncEngine';
 import { LiveSync } from '../Data/LiveSync';
 import { ActiveCall, VideoCall, VideoCallBridge } from '../components/VideoCall';
+import { AuthLogo } from '../components/AuthLogo';
 import { SyncIdentity, SyncJSON, SyncRules } from '../Data/SyncProtocol';
 import { SyncText } from '../Data/SyncText';
 import { PresenceText } from '../Data/PresenceText';
@@ -59,6 +60,9 @@ import abilityAccessCtrl, { Permissions } from '@ohos.abilityAccessCtrl';
 import geoLocationManager from '@ohos.geoLocationManager';
 import image from '@ohos.multimedia.image';
 import vibrator from '@ohos.vibrator';
+import sensor from '@ohos.sensor';
+import settings from '@ohos.settings';
+import { ChatSuspension, ChatShake } from '../Data/ChatSuspension';
 import { playTabTick } from '../Data/TabFeedback';
 import photoAccessHelper from '@ohos.file.photoAccessHelper';
 import fileUri from '@ohos.file.fileuri';
@@ -300,7 +304,8 @@ struct Index {
   @State groupTitle: string = '';
   @State groupNewMember: string = '';
   @State groupNewOwner: string = '';
-  @State rows: Message[] = [];
+  @State @Watch('refreshFavoriteState') rows: Message[] = [];
+  @State private favoriteIDs: Set<string> = new Set<string>();
   @State editingConversations: boolean = false;
   @State selectedConversations: string[] = [];
   private visibleOutgoing: Set<string> = new Set();
@@ -380,6 +385,16 @@ struct Index {
   @State codes: string[] = [];
   @State messageBadge: number = 0;
   @State messageMenuOpen: boolean = false;
+  @State private suspendedChats: string[] = [];
+  @State private suspendedMenuOpen: boolean = false;
+  @State private chatOffset: number = 0;
+  @State private collapsingChat: boolean = false;
+  private dragFromEdge: boolean = false;
+  private chatWidth: number = 0;
+  private chatHeight: number = 0;
+  private suspensionGeneration: number = 0;
+  private shake: ChatShake = new ChatShake();
+  private listeningForShake: boolean = false;
   @State sendingText: boolean = false;
   @State sendingMessageIDs: string[] = [];
   @State starredContactIds: string[] = [];
@@ -466,6 +481,7 @@ struct Index {
   private abilityVisibilityChanged(): void { if (!this.appVisible) { this.resetChatPanels(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.stopSync(); this.stopPolling(); } else if (this.foregroundVisible) { this.startPolling(); if(this.page==='migration'){this.openMigration(false);} if(this.page==='receipts'){this.openReceipt();} } }
   private stopSync(): void { this.syncLife++; this.synchronizer?.cancel(); this.synchronizer = undefined; this.syncKey = ''; }
   private startPolling(): void {
+    this.updateShakeListener();
     this.startPresence();
     if (this.pollTimer >= 0) { return; }
     this.syncPollAt = 0;
@@ -525,6 +541,8 @@ struct Index {
     this.run(async () => this.reload());
   }
   private stopPolling(): void {
+    this.stopShakeListener();
+    this.resetChatDrag();
     this.closeVideoCall();
     this.stopPresence(true);
     this.closeLiveSync();
@@ -659,6 +677,7 @@ struct Index {
     this.persistDraft();
   }
   onBackPress(): boolean {
+    if (this.suspendedMenuOpen) { this.suspendedMenuOpen = false; return true; }
     if (this.page === 'connect' && this.addAccountFamily) { this.page = 'auth'; return true; }
     if (this.page === 'auth' && this.addAccountFamily) {
       if (this.mode === 'login') {
@@ -1467,6 +1486,7 @@ struct Index {
       this.selectedConversations = this.selectedConversations.filter((id: string) => editable.has(id));
       if (editable.size === 0) { this.exitConversationEdit(); }
     }
+    this.pruneSuspendedChats();
     const selection = this.conversation;
     if (selection) {
       const stamp = this.auth?.stamp();
@@ -1493,7 +1513,11 @@ struct Index {
       }
       if (current) {
         const rows = await this.visibleRows(current.id);
-        if (stillSelected()) { this.conversation = current; this.rows = rows; }
+        if (stillSelected()) {
+          this.conversation = current;
+          this.rows = rows;
+          await this.readVisibleChat(current, namespace);
+        }
       } else if (stillSelected()) {
         this.conversation = undefined;
         this.rows = [];
@@ -1563,8 +1587,23 @@ struct Index {
     this.contactDirectoryRead = pending;
     return pending;
   }
+  // 消息页每次提交新的可见快照时，一并消费该会话的本地角标。手动标记与云端回执仍独立。
+  private async readVisibleChat(conversation: Conversation, namespace: string): Promise<void> {
+    if (this.conversation?.id !== conversation.id || this.page !== 'chats' || conversation.state === 'local_only' ||
+        namespace !== this.namespace() || !this.appVisible || !this.foregroundVisible || this.syncRestricted) { return; }
+    const id = conversation.id;
+    const identity = this.syncIdentity();
+    await this.syncData.readLocal(identity, id);
+    if (namespace !== this.namespace()) { return; }
+    this.mentionUnread[id] = 0;
+    this.unread[id] = 0;
+    await this.refreshMessageBadge();
+  }
+
   private async open(conversation: Conversation): Promise<void> {
     this.lookupFocusId = '';
+    this.resetChatDrag();
+    this.unsuspendChat(conversation.id);
     const changing = this.conversation?.id !== conversation.id;
     if (changing) { this.resetChatPanels(); this.chatVideoMarks = []; }
     this.conversation = conversation;
@@ -1581,14 +1620,13 @@ struct Index {
     }
     for (const cached of await this.store.list(namespace, conversation.id, false)) { if (cached.forwarded) { await this.clearForwardSidecar(cached.id); } }
     await this.store.maskForwards(namespace, conversation.id);
-    this.rows = await this.store.list(namespace, conversation.id, false);
-    if (changing) { await this.loadChatVideoMarks(namespace, conversation.id); }
+    const rows = await this.store.list(namespace, conversation.id, false);
+    if (namespace !== this.namespace() || this.conversation?.id !== conversation.id) { return; }
+    this.rows = rows;
+    await this.readVisibleChat(conversation, namespace);
     await this.store.setValue(namespace, 'unread:' + conversation.id, '0', false);
-    await this.store.readMentions(namespace, conversation.id, false);
-    await this.syncData.readLocal(this.syncIdentity(), conversation.id);
-    const mentions = JSON.parse(JSON.stringify(this.mentionUnread)) as Record<string, number>; mentions[conversation.id] = 0; this.mentionUnread = mentions;
-    const counts = JSON.parse(JSON.stringify(this.unread)) as Record<string, number>; counts[conversation.id] = 0; this.unread = counts;
-    await this.refreshMessageBadge();
+    if (changing) { await this.loadChatVideoMarks(namespace, conversation.id); }
+    if (namespace !== this.namespace() || this.conversation?.id !== conversation.id) { return; }
     await this.syncConversation(conversation);
   }
   private async syncConversation(conversation: Conversation): Promise<void> {
@@ -1598,11 +1636,13 @@ struct Index {
     if (namespace !== this.namespace()) { return; }
     this.forwardViews.clear();
     this.syncRestricted = false;
-    if (this.conversation?.id === conversation.id) { await this.syncData.readLocal(this.syncIdentity(), conversation.id); }
     this.historyMore = this.synchronizer?.hasMore ?? false;
     await this.refreshForwardProjections(conversation);
     if (this.conversation?.id === conversation.id) {
-      this.rows = await this.visibleRows(conversation.id);
+      const rows = await this.visibleRows(conversation.id);
+      if (namespace !== this.namespace() || this.conversation?.id !== conversation.id) { return; }
+      this.rows = rows;
+      await this.readVisibleChat(conversation, namespace);
       await this.refreshPeerRead(conversation);
     }
   }
@@ -1918,6 +1958,7 @@ struct Index {
   }
 
   private leaveChat(): void {
+    this.resetChatDrag();
     this.closeVideoCall();
     this.chatTools = false;
     this.resetChatPanels();
@@ -2060,6 +2101,13 @@ struct Index {
     this.recallTarget = undefined;
   }
 
+  // ForEach 保持消息 ID 不变，独立更新收藏按钮，避免重新创建正在播放的媒体。
+  private refreshFavoriteState(): void {
+    const ids = Rules.favoriteIDs(this.rows);
+    if (ids.size === this.favoriteIDs.size && Array.from(ids).every((id: string) => this.favoriteIDs.has(id))) { return; }
+    this.favoriteIDs = ids;
+  }
+
   private async messageAction(row: Message, action: string): Promise<void> {
     if (this.conversation?.state === 'local_only') { return; }
     if (this.conversation && !Rules.writable(this.conversation) && action !== 'favorite') { return; }
@@ -2072,7 +2120,7 @@ struct Index {
     let method = http.RequestMethod.POST;
     let tail = '';
     if (action === 'pin') { copy.pinned = !copy.pinned; method = copy.pinned ? http.RequestMethod.PUT : http.RequestMethod.DELETE; tail = '/pin'; }
-    if (action === 'favorite') { copy.favorite = !copy.favorite; method = copy.favorite ? http.RequestMethod.PUT : http.RequestMethod.DELETE; tail = '/favorite'; }
+    if (action === 'favorite') { copy.favorite = !this.favoriteIDs.has(row.id); method = copy.favorite ? http.RequestMethod.PUT : http.RequestMethod.DELETE; tail = '/favorite'; }
     if (action === 'retract') {
       if (this.conversation?.id !== row.conversationId || !this.isSentMessage(row) || this.recallRemaining(row) === 0) { return; }
       copy.deleted = true; copy.text = ''; method = http.RequestMethod.DELETE;
@@ -2090,7 +2138,18 @@ struct Index {
     if (namespace !== this.namespace() || life !== this.syncLife || !await this.syncData.canShow(identity, guard, row.id)) { return; }
     await this.store.put(this.namespace(), copy, false);
     await this.drainSyncCleanup();
-    if (this.conversation) { this.rows = await this.store.list(this.namespace(), this.conversation.id, false); }
+    if (namespace !== this.namespace() || this.conversation?.id !== row.conversationId) { return; }
+    const visible = await this.visibleRows(row.conversationId);
+    if (namespace !== this.namespace() || this.conversation?.id !== row.conversationId) { return; }
+    if (action === 'favorite') {
+      const index = this.rows.findIndex((item: Message) => item.id === row.id);
+      const saved = visible.find((item: Message) => item.id === row.id);
+      if (index >= 0 && saved) {
+        this.rows[index] = saved;
+        return;
+      }
+    }
+    this.rows = visible;
   }
   private async attach(): Promise<void> {
     const conversation = this.conversation;
@@ -2760,6 +2819,8 @@ struct Index {
     if (this.token.length > 0) { await this.reload(); }
   }
   private resetSessionView(): void {
+    this.clearSuspensions();
+    this.resetChatDrag();
     this.avatarTransfer?.stop(false); this.avatarTransfer = undefined; this.avatarUploading = false;
     this.accountSheetOpen = false; this.savedAccounts = [];
     this.connectionFailed = false;
@@ -3541,6 +3602,7 @@ struct Index {
   }
   @Builder private authentication() {
     Column({ space: 18 }) {
+      AuthLogo({ mode: this.mode })
       Text(this.t('welcome')).fontSize(JobsIMTypeSize.Welcome * this.fontScale).fontWeight(FontWeight.Bold).fontColor(this.foreground()).width('100%')
       Text(this.t('connectionHelp')).fontSize(JobsIMTypeSize.Body * this.fontScale).fontColor(this.secondaryText()).width('100%')
       Flex({ wrap: FlexWrap.Wrap }) { ForEach(['login', 'register', 'recover'], (key: string) => { Button(this.t(key)).type(ButtonType.Normal).backgroundColor(this.mode === key ? '#287C66' : this.bubble()).fontColor(this.mode === key ? '#FFFFFF' : this.foreground()).height(48).margin({ right: 8, bottom: 8 }).enabled(!this.busy).onClick(() => { this.mode = key; this.code = ''; this.authNotice = ''; }) }) }
@@ -4539,8 +4601,28 @@ struct Index {
             if (!row.deleted) { this.action('report', () => { this.reportType = 'message'; this.reportTarget = row.id; this.reportReason = ''; this.page = 'reports'; }) }
             if (!row.deleted && !(row.contentUnavailable || row.forwardUnavailable) && row.reactions.length > 0) { Text(row.reactions.map((reaction: Reaction) => reaction.emoji).join(' ')).fontColor(this.foreground()) }
             if (row.mentionedMe && !row.deleted && !(row.contentUnavailable || row.forwardUnavailable)) { Text(this.t('mentionedYou')).fontColor(this.accentText()) }
-            if (row.pinned || row.favorite) { Text((row.pinned ? this.t('pin') : '') + ' ' + (row.favorite ? this.t('favorite') : '')).fontColor(this.accentText()) }
-            if (this.conversation?.state !== 'local_only' && !row.deleted && !(row.contentUnavailable || row.forwardUnavailable)) { Flex({ wrap: FlexWrap.Wrap }) { ForEach(this.conversation && Rules.writable(this.conversation) ? ['reply', 'react', 'pin', 'favorite'] : ['favorite'], (action: string) => { Button(this.t(action)).height(48).type(ButtonType.Normal).borderRadius(10).fontSize(JobsIMTypeSize.Control * this.fontScale).backgroundColor(this.panel()).fontColor(this.accentText()).onClick(() => this.run(async () => this.messageAction(row, action))) }); if (row.senderId === this.userId && this.conversation && Rules.writable(this.conversation)) { ForEach(row.forwarded ? ['retract'] : ['edit', 'retract'], (action: string) => { Button(this.t(action)).height(48).type(ButtonType.Normal).borderRadius(10).fontSize(JobsIMTypeSize.Control * this.fontScale).backgroundColor(this.panel()).fontColor(this.accentText()).onClick(() => { if (action === 'retract') { this.confirmRecall(row); } else { this.run(async () => this.messageAction(row, action)); } }) }) } } }
+            if (row.pinned) { Text(this.t('pin')).fontColor(this.accentText()) }
+            if (this.conversation?.state !== 'local_only' && !row.deleted && !(row.contentUnavailable || row.forwardUnavailable)) {
+              Flex({ wrap: FlexWrap.Wrap }) {
+                ForEach(this.conversation && Rules.writable(this.conversation) ? ['reply', 'react', 'pin', 'favorite'] : ['favorite'], (action: string) => {
+                  Button((action === 'favorite' ? (this.favoriteIDs.has(row.id) ? '★ ' : '☆ ') : '') + this.t(action))
+                    .height(48).type(ButtonType.Normal).borderRadius(10).fontSize(JobsIMTypeSize.Control * this.fontScale)
+                    .backgroundColor(action === 'favorite' && this.favoriteIDs.has(row.id) ? this.bubble() : this.panel())
+                    .fontColor(this.accentText())
+                    .onClick(() => this.run(async () => this.messageAction(row, action)))
+                })
+                if (row.senderId === this.userId && this.conversation && Rules.writable(this.conversation)) {
+                  ForEach(row.forwarded ? ['retract'] : ['edit', 'retract'], (action: string) => {
+                    Button(this.t(action)).height(48).type(ButtonType.Normal).borderRadius(10)
+                      .fontSize(JobsIMTypeSize.Control * this.fontScale).backgroundColor(this.panel()).fontColor(this.accentText())
+                      .onClick(() => {
+                        if (action === 'retract') { this.confirmRecall(row); }
+                        else { this.run(async () => this.messageAction(row, action)); }
+                      })
+                  })
+                }
+              }
+            }
             if (this.conversation?.kind === 'group' && this.conversation.ownerId === this.userId && Rules.writable(this.conversation) && this.announcementsSupported && !row.deleted && !(row.contentUnavailable || row.forwardUnavailable) && row.state !== 'pending' && row.state !== 'frozen') { this.action('announcementSet', () => this.run(async () => this.stageAnnouncement(row))) }
             if (this.conversation?.state !== 'local_only' && !row.deleted && !(row.contentUnavailable || row.forwardUnavailable) && row.state !== 'pending' && row.state !== 'frozen' && this.forwardingSupported) { this.action('forward', () => this.run(async () => this.selectForward(row))) }
             if (row.forwarded) { Text(this.t('forwarded')).fontColor(this.foreground()) }
@@ -4752,6 +4834,160 @@ struct Index {
     return this.page === 'chats' && !!this.conversation && this.connectionFailed;
   }
 
+  private onChatMotion = (event: sensor.LinearAccelerometerResponse): void => {
+    if (!this.listeningForShake || !this.foregroundVisible || !this.appVisible) { return; }
+    if (this.shake.sample(event.x, event.y, event.z, Date.now())) { this.clearSuspensions(); }
+  };
+
+  private stopShakeListener(): void {
+    if (!this.listeningForShake) { return; }
+    this.listeningForShake = false;
+    this.shake.reset();
+    try {
+      sensor.off(sensor.SensorId.LINEAR_ACCELEROMETER, this.onChatMotion);
+    } catch (_) {}
+  }
+
+  private updateShakeListener(): void {
+    if (!this.suspendedChats.length || !this.foregroundVisible || !this.appVisible || !this.token) {
+      this.stopShakeListener();
+      return;
+    }
+    if (this.listeningForShake) { return; }
+    try {
+      sensor.on(sensor.SensorId.LINEAR_ACCELEROMETER, this.onChatMotion, { interval: 40000000 });
+      this.listeningForShake = true;
+    } catch (_) {
+      // 无传感器时仍可从列表逐条移除。
+    }
+  }
+
+  private clearSuspensions(): void {
+    this.suspendedMenuOpen = false;
+    this.suspendedChats = [];
+    this.stopShakeListener();
+  }
+
+  private unsuspendChat(id: string): void {
+    if (!this.suspendedChats.includes(id)) { return; }
+    this.suspendedChats = ChatSuspension.remove(this.suspendedChats, id);
+    if (this.suspendedChats.length < 2) { this.suspendedMenuOpen = false; }
+    this.updateShakeListener();
+  }
+
+  private pruneSuspendedChats(): void {
+    for (const id of this.suspendedChats) {
+      if (!this.conversations.some((row: Conversation) => row.id === id)) { this.unsuspendChat(id); }
+    }
+  }
+
+  private resetChatDrag(): void {
+    this.suspensionGeneration++;
+    this.dragFromEdge = false;
+    this.chatOffset = 0;
+    this.collapsingChat = false;
+  }
+
+  private beginChatDrag(event: GestureEvent): void {
+    const finger = event.fingerList[0];
+    this.dragFromEdge = !!finger && ChatSuspension.fromEdge(finger.localX - event.offsetX);
+    this.dragChat(event);
+  }
+
+  private endChatDrag(event: GestureEvent): void {
+    if (this.collapsingChat) { return; }
+    if (this.dragFromEdge && this.chatOffset > 0 && ChatSuspension.back(event.offsetX, event.offsetY, this.chatWidth)) {
+      this.leaveChat();
+    } else { this.resetChatDrag(); }
+  }
+
+  private dragChat(event: GestureEvent): void {
+    const conversation = this.conversation;
+    if (!this.dragFromEdge || !conversation || this.collapsingChat || this.page !== 'chats' || !this.token || this.syncRestricted ||
+        this.localEntries || this.videoCall || this.voiceSession || this.recallTarget || this.chatWidth <= 0 ||
+        Math.abs(event.offsetY) > Math.abs(event.offsetX) || !this.appVisible || !this.foregroundVisible) { return; }
+    this.chatOffset = Math.max(0, event.offsetX);
+    if (!ChatSuspension.threshold(event.offsetX, event.offsetY, this.chatWidth)) { return; }
+    const generation = ++this.suspensionGeneration;
+    const namespace = this.namespace();
+    const finish = (): void => {
+      if (generation !== this.suspensionGeneration) { return; }
+      if (namespace === this.namespace() && this.conversation?.id === conversation.id && this.page === 'chats') {
+        this.suspendedChats = ChatSuspension.add(this.suspendedChats, conversation.id);
+        this.leaveChat();
+        this.updateShakeListener();
+      } else { this.resetChatDrag(); }
+    };
+    vibrator.startVibration({ type: 'time', duration: 25 }, { usage: 'touch' }).catch(() => {});
+    const context = this.getUIContext().getHostContext();
+    try {
+      if (context && Number(settings.getValueSync(context, settings.display.ANIMATOR_DURATION_SCALE, '1')) > 0) {
+        this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut, onFinish: finish }, () => {
+          this.collapsingChat = true;
+        });
+        return;
+      }
+    } catch (_) {}
+    finish();
+  }
+
+  private resumeChat(id: string): void {
+    if (this.busy || this.localEntries || this.syncRestricted || !this.token) { return; }
+    this.suspendedMenuOpen = false;
+    const conversation = this.conversations.find((row: Conversation) => row.id === id);
+    if (!conversation) { this.unsuspendChat(id); return; }
+    this.selectHomePage('chats');
+    this.run(async () => this.open(conversation));
+  }
+
+  @Builder private suspendedMenu() {
+    Column() {
+      Text(this.mobile('suspendedChats')).fontSize(JobsIMTypeSize.Metadata * this.fontScale)
+        .fontColor(this.secondaryText()).padding(10)
+      List() {
+        ForEach(this.suspendedChats, (id: string) => {
+          ListItem() {
+            Row() {
+              Text(this.conversations.find((row: Conversation) => row.id === id)?.title ?? '')
+                .layoutWeight(1).fontColor(this.foreground()).maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              Button('×').type(ButtonType.Circle).width(44).height(44)
+                .fontColor(this.accentText()).backgroundColor(Color.Transparent)
+                .accessibilityText(this.mobile('unsuspendChat')).onClick(() => this.unsuspendChat(id))
+            }.width('100%').height(52).padding({left: 14, right: 4})
+              .onClick(() => this.resumeChat(id))
+              .gesture(PanGesture({ direction: PanDirection.Left, distance: 12 })
+                .onActionEnd((event: GestureEvent) => {
+                  if (event.offsetX <= -60) { this.unsuspendChat(id); }
+                }))
+          }
+        }, (id: string) => id)
+      }.width('100%').height(Math.min(this.suspendedChats.length, 5) * 52)
+        .divider({ strokeWidth: 1, color: this.separator() })
+    }.width(216).backgroundColor(this.panel()).borderRadius(14).clip(true)
+  }
+
+  @Builder private suspendedButton() {
+    Button() {
+      Stack({ alignContent: Alignment.Center }) {
+        Path({ width: 30, height: 30, commands: 'M 5 4 H 25 Q 29 4 29 8 V 20 Q 29 24 25 24 H 13 L 6 29 V 24 H 5 Q 1 24 1 20 V 8 Q 1 4 5 4 Z' })
+          .fill(Color.Transparent).stroke(this.accentText()).strokeWidth(1.8)
+        Text(String(this.suspendedChats.length)).fontColor(this.accentText()).fontSize(13)
+          .fontWeight(FontWeight.Bold).translate({ y: -1 })
+      }
+    }.type(ButtonType.Circle).width(52).height(52).backgroundColor(this.bubble())
+      .shadow({ radius: 12, offsetY: 3, color: '#37000000' })
+      .position({ x: '100%', y: '100%' }).markAnchor({ x: 68, y: 146 })
+      .accessibilityText(this.mobile('suspendedChats') + ' ' + this.suspendedChats.length)
+      .onClick(() => {
+        if (this.suspendedChats.length === 1) { this.resumeChat(this.suspendedChats[0]); }
+        else { this.suspendedMenuOpen = !this.suspendedMenuOpen; }
+      })
+      .bindPopup(this.suspendedMenuOpen, { builder: this.suspendedMenu, placement: Placement.LeftBottom,
+        enableArrow: false, popupColor: this.panel(),
+        onStateChange: (event) => { this.suspendedMenuOpen = event.isVisible; } })
+  }
+
   private async refreshMessageBadge(): Promise<void> {
     const identity = this.syncIdentity();
     const generation = ++this.badgeGeneration;
@@ -4839,7 +5075,7 @@ struct Index {
       .width('100%')
       .borderWidth({ bottom: this.page === 'friends' ? 0 : 1 })
       .borderColor(this.separator())
-      if (this.busy) { LoadingProgress().width(28).height(28).color('#287C66') }
+      if (this.busy && !(this.page === 'chats' && this.conversation)) { LoadingProgress().width(28).height(28).color('#287C66') }
       if (this.showsChatConnectionRetry()) {
         Button(this.mobile('chatConnectionRetry')).type(ButtonType.Normal).width('100%').constraintSize({ minHeight: 48 })
           .fontSize(JobsIMTypeSize.Control * this.fontScale).fontColor(this.accentText()).backgroundColor(this.bubble())
@@ -4851,8 +5087,29 @@ struct Index {
       }
       Stack() {
         if (this.page === 'chats' && this.conversation) {
-          ChatPattern({ dark: this.dark })
-          this.conversationView()
+          if (this.chatOffset > 0 || this.collapsingChat) {
+            Scroll() { this.chats() }
+              .width('100%').height('100%').align(Alignment.Top)
+              .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+          }
+          Stack() {
+            ChatPattern({ dark: this.dark })
+            this.conversationView()
+          }.width('100%').height('100%')
+            .onAreaChange((_: Area, area: Area) => {
+              this.chatWidth = Number(area.width);
+              this.chatHeight = Number(area.height);
+            })
+            .borderRadius(this.collapsingChat ? 100 : 0).clip(true)
+            .scale({ x: this.collapsingChat ? 52 / Math.max(52, this.chatWidth) : 1,
+              y: this.collapsingChat ? 52 / Math.max(52, this.chatHeight) : 1 })
+            .translate({ x: this.collapsingChat ? this.chatWidth / 2 - 42 : this.chatOffset,
+              y: this.collapsingChat ? this.chatHeight / 2 - 42 : 0 })
+            .gesture(PanGesture({ direction: PanDirection.Right, distance: 12 })
+              .onActionStart((event: GestureEvent) => this.beginChatDrag(event))
+              .onActionUpdate((event: GestureEvent) => this.dragChat(event))
+              .onActionEnd((event: GestureEvent) => this.endChatDrag(event))
+              .onActionCancel(() => { if (!this.collapsingChat) { this.resetChatDrag(); } }))
         } else {
         Scroll() { Column() {
         if (this.page === 'connect') { this.connectionForm() }
@@ -4911,6 +5168,9 @@ struct Index {
       .borderColor(this.separator())
       }
     }.height('100%').width('100%').backgroundColor(this.surface()).padding({ top: 24, bottom: 16 })
+    if (this.suspendedChats.length > 0 && this.token && !this.localEntries && !this.addAccountFamily &&
+        !this.syncRestricted && !this.authVisible() && !this.videoCall && !this.recallTarget &&
+        !this.deletionPaused() && !this.passwordPaused()) { this.suspendedButton() }
     if (this.recallTarget) { this.recallConfirmation() }
     if (this.videoCall) {
       VideoCall({ bridge: this.videoCall, titleText: this.videoTitle(), closeText: this.t('back'), errorText: this.t('featureUnavailable') })

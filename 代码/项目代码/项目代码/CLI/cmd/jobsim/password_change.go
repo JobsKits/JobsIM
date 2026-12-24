@@ -506,7 +506,7 @@ func (c *client) passwordChangeCommand(cmd, args string) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	fmt.Println(tr("原改密请求 ID：", "Original password-change request:"), o.ID, tr("请按原请求输入相同的新旧密码。客户端不会保存密码。", "; re-enter the exact original pair; passwords are never saved."))
+	notice(tr("原改密请求 ID：", "Original password-change request:"), o.ID, tr("请按原请求输入相同的新旧密码。客户端不会保存密码。", "; re-enter the exact original pair; passwords are never saved."))
 	proof, err := readPasswordChangeProof(c.reader)
 	if err != nil {
 		return true, err
@@ -573,7 +573,7 @@ func (c *client) runPasswordChangeResume(dataDirectory, trust string, args []str
 	if len(args) != 2 && !(len(args) == 1 && args[0] == "password-changes") {
 		return fmt.Errorf("password-change-reconcile|password-change-retry ORIGINAL_REQUEST_ID; password-changes")
 	}
-	fmt.Print(tr("用户名：", "Username: "))
+	promptText(tr("用户名：", "Username: "))
 	username, err := reader.ReadString('\n')
 	if err != nil {
 		return err
@@ -606,7 +606,7 @@ func (c *client) runPasswordChangeResume(dataDirectory, trust string, args []str
 	if err != nil {
 		return err
 	}
-	fmt.Println(tr("原改密请求 ID：", "Original password-change request:"), o.ID, tr("匿名查询原请求结果不会登录账号，也不会替换已有会话。", "; anonymous original-result lookup does not log in or replace a family."))
+	notice(tr("原改密请求 ID：", "Original password-change request:"), o.ID, tr("匿名查询原请求结果不会登录账号，也不会替换已有会话。", "; anonymous original-result lookup does not log in or replace a family."))
 	proof, err := readPasswordChangeProof(reader)
 	if err != nil {
 		return err

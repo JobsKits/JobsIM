@@ -1,9 +1,10 @@
 import { createElement, ArrowUp, ArrowDown, BatteryFull, Check, CheckCheck, ChevronLeft, ContactRound, Globe, LogOut, Pin, Reply, Search, X, MessageCircle, Monitor,
-  RotateCcw, Settings, Smartphone, Star, Terminal, Video, Wifi, WifiOff } from "lucide";
-import { authScreen, authAction, submitAuth } from "./demo-auth.js";
+  RotateCcw, Settings, Smartphone, Star, Terminal, Users, Video, Wifi, WifiOff } from "lucide";
+import { authScreen, authAction, changeAuthPreference, submitAuth } from "./demo-auth.js";
 import { bindProfile, profileAction, profileScreen, profileTab, releaseProfile } from "./demo-profile.js";
 import { createMedia, mediaTools, mediaBubble, mediaLabel, releaseMedia } from "./demo-media.js";
 import { timeline, wallpaper } from "./demo-timeline.js";
+import { installParking, parkingGestures, clearParkingLabel } from "./demo-parking.js";
 import { demoScene } from "./demo-scene.js";
 import { demoCopy } from "./demo-copy.js";
 
@@ -30,15 +31,21 @@ function clock() {
   return new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
 }
 
+function conversation() {
+  return {share:false, scroll:{}, reply:{}, pin:{}, attachments:{},
+    drafts:{phone:"",desk:"",cli:""}, unread:{phone:0,desk:0}};
+}
+
 function session(phase) {
   return {
-    page:phase === "standard" ? "devices" : "messages", mobile:"login", profile:{},
+    page:phase === "standard" ? "devices" : "messages", mobile:"login", profile:{}, appearance:{},
     channel:phase === "basic" ? "macos" : "web", pc:"macos", desktop:"login", completed:{},
-    filter:"", search:"", category:"all", share:false, scroll:{}, reply:{}, pin:{}, menu:{},
-    attachments:{}, recent:{phone:[],desk:[]},
-    focus:phase === "basic" ? "phone" : "web", offline:false, drafts:{phone:"",desk:"",cli:""},
+    filter:"", search:"", category:"all", menu:{}, parked:[],
+    selected:{phone:"direct",desk:"direct"}, rooms:{direct:conversation(),group:conversation()},
+    recent:{phone:[],desk:[]},
+    focus:phase === "basic" ? "phone" : "web", offline:false,
     list:[],
-    logs:[], unread:{}, notice:"", devices:{mic:0,camera:0,speaker:0}, weak:false, size:50, index:0,
+    logs:[], cli:{chat:false,history:[],index:0,staged:"",error:""}, unread:{}, notice:"", devices:{mic:0,camera:0,speaker:0}, weak:false, size:50, index:0,
   };
 }
 
@@ -56,6 +63,18 @@ export function mountDemo() {
   let s = session(phase);
   sessions.set(phase,s);
   bindProfile(phone, () => s.profile);
+  const roomId=side=>side==="cli" || (side==="desk" && s.channel==="cli") ? "direct" : s.selected[side];
+  const room=side=>s.rooms[roomId(side)];
+  const roomName=(side,id)=>id==="group" ? "JobsIM · "+w.group : peer(side);
+  const roomIcon=(side,id)=>id==="group" ? `<b class="im-avatar im-team">${icon(Users)}</b>` : avatar(peer(side));
+  installParking(phone, () => s, parked => {
+    s.mobile="messages";
+    if (parked) s.parked=[s.selected.phone,...s.parked.filter(id=>id!==s.selected.phone)];
+    s.search="";
+    s.menu={};
+    render();
+  });
+  parkingGestures(phone,()=>showParking(true));
   live.hidden = false;
   const fly = demoScene(stage);
 
@@ -66,8 +85,8 @@ export function mountDemo() {
   const media = createMedia({
     root,
     setDraft(side,attachment) {
-      releaseMedia(s.attachments[side]);
-      s.attachments[side]=attachment;
+      releaseMedia(room(side).attachments[side]);
+      room(side).attachments[side]=attachment;
       render();
     },
     insertText(side,text) {
@@ -75,7 +94,7 @@ export function mountDemo() {
       const start=field.selectionStart, end=field.selectionEnd;
       if (field.value.length-end+start+text.length>field.maxLength) return;
       field.setRangeText(text,start,end,"end");
-      s.drafts[side]=field.value;
+      room(side).drafts[side]=field.value;
       s.recent[side]=[text,...s.recent[side].filter(value=>value!==text)].slice(0,40);
       render();
       editor(side).focus({preventScroll:true});
@@ -85,17 +104,17 @@ export function mountDemo() {
 
   function compose(side) {
     const cli = side==="cli";
-    const placeholder = cli ? "send 42 …" : side==="desk" && s.channel!=="web" ?
+    const placeholder = cli ? (s.cli.chat ? w.placeholder : "send 42 …") : side==="desk" && s.channel!=="web" ?
       w.send+(s.channel==="macos" ? " · ⌘ Return" : " · Enter") : w.placeholder;
     const attrs = `class="im-editor" aria-label="${escapeText(placeholder)}" maxlength="300" placeholder="${escapeText(placeholder)}" spellcheck="false" autocomplete="off"`;
-    const draft = s.attachments[side];
-    const quote = s.reply[side];
+    const draft = room(side).attachments[side];
+    const quote = room(side).reply[side];
     return `<form class="im-compose" data-side="${side}" autocomplete="off">
       ${quote ? `<div class="im-quote"><span>${escapeText(display(quote,side))}</span>${button("unquote","",X,undefined,`aria-label="${w.cancel}"`)}</div>` : ""}
-      ${cli ? "<code>&gt;</code>" : mediaTools(side,lang(),draft,s.recent[side])}
-      ${cli ? `<input ${attrs} value="${escapeText(s.drafts[side])}">` :
-        `<textarea rows="1" ${attrs}>${escapeText(s.drafts[side])}</textarea>`}
-      <button type="submit" aria-label="${escapeText(w.send)}" ${s.drafts[side].trim() || draft ? "" : "disabled"}>
+      ${cli ? `<code>${escapeText(prompt())}</code>` : mediaTools(side,lang(),draft,s.recent[side])}
+      ${cli ? `<input ${attrs} value="${escapeText(room(side).drafts[side])}">` :
+        `<textarea rows="1" ${attrs}>${escapeText(room(side).drafts[side])}</textarea>`}
+      <button type="submit" aria-label="${escapeText(w.send)}" ${room(side).drafts[side].trim() || draft ? "" : "disabled"}>
         ${side==="phone" ? w.send : icon(ArrowUp)}</button>
     </form>`;
   }
@@ -104,9 +123,18 @@ export function mountDemo() {
     if (item.secret && item.from!==side && !item.until) return w.reveal;
     return item.attachment ? mediaLabel(item.attachment,lang()) : item.text;
   }
+  function options(side, item) {
+    const labels=JOBSIM_PROFILE_LABELS[lang()];
+    const saved=s.saved?.has(item);
+    return `<div class="im-options" role="menu">
+      ${button("reply",w.reply,Reply)}${button("pin",room(side).pin[side]===item ? w.unpin : w.pin,Pin)}
+      ${side==="phone" ? button("bookmark",saved ? labels.removeFavorite : labels.favorite,Star,saved) : ""}
+      ${button("dismiss","",X,undefined,`aria-label="${w.close}"`)}</div>`;
+  }
   function history(side) {
     let date="";
     return s.list.map((item,i) => {
+      if (item.room!==roomId(side)) return "";
       const own = item.from===side;
       if (item.pending && !own) return "";
       const day = new Date(item.created).toLocaleDateString(lang(),{dateStyle:"medium"});
@@ -121,20 +149,18 @@ export function mountDemo() {
       const tick = own && !item.pending ? icon(item.read ? CheckCheck : Check) : "";
       const meta = `<small class="im-time">${item.pending ? w.pending : item.time}${tick}</small>`;
       const menu = !item.secret && !item.pending ? `data-message="${i}" tabindex="0" aria-haspopup="menu"` : "";
-      const actions=s.menu[side]===i ? `<div class="im-options" role="menu">
-        ${button("reply",w.reply,Reply)}${button("pin",s.pin[side]===item ? w.unpin : w.pin,Pin)}
-        ${button("dismiss","",X,undefined,`aria-label="${w.close}"`)}</div>` : "";
+      const actions=s.menu[side]===i ? options(side,item) : "";
       return `${dateLabel}<div class="im-bubble ${own ? "im-self" : ""}">
         ${side==="phone" ? avatar(own ? "Lin" : "Alex") : ""}
         <div class="im-body" ${menu}>${quote}${attachment}<span>${text}</span>${timer}${meta}${actions}</div></div>`;
     }).join("");
   }
-  function last(side) {
-    const item = s.list.findLast(item => !item.pending || item.from===side);
+  function last(side,id) {
+    const item = s.list.findLast(item => item.room===id && (!item.pending || item.from===side));
     return item ? display(item,side) : "";
   }
   function chat(side) {
-    const pin=s.pin[side];
+    const pin=room(side).pin[side];
     const pinned=pin ? `<div class="im-pin">${icon(Pin)}<span>${w.pinned} · ${escapeText(display(pin,side))}</span>
       ${button("unpin","",X,undefined,`aria-label="${w.unpin}"`)}</div>` : "";
     const content = history(side) || (side==="phone" ? "" : `<div class="im-empty">${icon(MessageCircle)}${escapeText(w.empty)}</div>`);
@@ -144,6 +170,13 @@ export function mountDemo() {
       </div>${compose(side)}`;
   }
 
+  function conversationRow(side,id,contacts=false,selected=false) {
+    const count=(side==="desk" ? desk : phone).hidden ? 0 : s.rooms[id].unread[side];
+    const action=id==="group" ? "group-chat" : side==="phone" ? "chat" : "messages";
+    return `<button type="button" class="im-row" data-action="${action}" data-room="${id}" ${side==="desk" ? `aria-pressed="${selected}"` : ""}>
+      ${roomIcon(side,id)}<span>${escapeText(roomName(side,id))}<small>${contacts ? "@alex" : escapeText(last(side,id))}</small></span>
+      ${count ? `<b class="demo-count">${count}</b>` : ""}</button>`;
+  }
   function directory() {
     const contacts=s.mobile==="contacts", count=s.unread.phone || 0;
     const filters=contacts ? "" : `<div class="im-segments">${["all","unread","group"].map(id=>
@@ -151,23 +184,25 @@ export function mountDemo() {
     return `<div class="im-directory">
       <label>${icon(Search)}<input type="search" aria-label="${w.search}" placeholder="${w.search}" value="${escapeText(s.search)}"></label>
       ${filters}
-      <button type="button" class="im-row" data-action="chat">${avatar("Alex")}
-        <span>Alex<small>${contacts ? "@alex" : escapeText(last("phone"))}</small></span>${count ? `<b class="demo-count">${count}</b>` : ""}</button>
+      ${conversationRow("phone","direct",contacts)}
+      ${contacts ? "" : conversationRow("phone","group")}
       <small class="im-no-results" hidden>${w.noResults}</small></div>`;
   }
 
   function phoneScreen() {
     const status=`<div class="im-island"><time>${clock()}</time><b></b><span>${icon(s.offline ? WifiOff : Wifi)}${icon(BatteryFull)}</span></div>`;
-    if (authPages.includes(s.mobile)) return status+authScreen(lang(),s.mobile,s.completed.phone);
+    if (authPages.includes(s.mobile)) return status+authScreen(lang(),s.mobile,s.completed.phone,"phone",s.appearance);
     const inChat=s.mobile==="chat", details=s.mobile==="info";
+    const name=escapeText(roomName("phone",s.selected.phone));
     const head = `<header class="im-head">
       ${inChat || details ? button("back","",ChevronLeft,undefined,`aria-label="${w.back}"`) : ""}
-      <strong>${inChat ? `Alex<small>${s.offline ? w.offline : w.online}</small>` : w[s.mobile]}</strong>
+      <strong>${inChat ? `${name}<small>${s.offline ? w.offline : w.online}</small>` : w[s.mobile]}</strong>
       ${inChat ? button("info","",Settings,undefined,`aria-label="${w.settings}"`) : ""}</header>`;
-    if (inChat) return status+head+chat("phone");
-    const card = name=>`<div class="im-profile">${avatar(name)}<b>${name}</b>@${name.toLowerCase()}</div>`;
-    if (details) return status+head+card("Alex")+`<label class="im-receipts">${w.readSharing}<input type="checkbox" data-share ${s.share ? "checked" : ""}></label>`;
+    if (inChat) return status+'<div class="im-chat-sheet">'+head+chat("phone")+'</div>';
+    const card=`<div class="im-profile">${roomIcon("phone",s.selected.phone)}<b>${name}</b>${s.selected.phone==="group" ? "Lin · Alex · Maya" : "@alex"}</div>`;
+    if (details) return status+head+card+`<label class="im-receipts">${w.readSharing}<input type="checkbox" data-share ${room("phone").share ? "checked" : ""}></label>`;
     const personal=s.mobile==="profile";
+    if (personal) s.profile.saved=Array.from(s.saved ?? [],item=>display(item,"phone")).reverse();
     const content=personal ? profileScreen(lang(),s.profile) : head+`<div class="im-list">${directory()}</div>`;
     return `${status}${content}<div class="im-tabs">
       ${button("contacts",w.contacts,ContactRound,s.mobile==="contacts")}
@@ -199,12 +234,11 @@ export function mountDemo() {
   function webScreen() {
     const web=s.channel==="web";
     const current=web ? s.page : "messages";
-    const label = current==="messages" ? "Lin" : w[current];
+    const label = current==="messages" ? escapeText(roomName("desk",s.selected.desk)) : w[current];
     return `<div class="im-work">
       <div class="im-rail"><div class="im-brand">JobsIM</div>
         ${web ? "" : `<input type="search" class="im-filter" aria-label="${w.search}" placeholder="${w.search}" value="${escapeText(s.filter)}">`}
-        <button class="im-row" type="button" data-action="messages" aria-pressed="${current==="messages"}">
-          ${avatar("Lin")}<span>Lin<small>${escapeText(last("desk"))}</small></span></button>
+        ${["direct","group"].map(id=>conversationRow("desk",id,false,current==="messages" && id===s.selected.desk)).join("")}
         ${web && phase!=="basic" ? button("devices",w.devices,Video,current==="devices")+
           button("favorites",w.favorites,Star,current==="favorites") : ""}
         <div class="im-owner">${avatar("Alex")} Alex
@@ -216,15 +250,32 @@ export function mountDemo() {
         ${current==="devices" ? equipment() : current==="favorites" ? favorites() : chat("desk")}
       </div></div>`;
   }
-  function terminal() {
-    return `<div class="im-terminal"><b>jobsim · CLI</b>
-      <div class="im-command">${queries.map((cmd,i) => button("cmd",cmd,null,undefined,`data-cmd="${i}"`)).join("")}</div>
-      <div class="im-output" tabindex="0">${s.logs.map(row => {
-        let output = row.result;
-        if (row.items) output=row.items.map(item => peer(opposite(item.from))+"  "+display(item,"desk")).join("\n") || "[]";
-        return `<p><b>&gt; ${escapeText(row.cmd)}</b>\n${escapeText(output)}</p>`;
-      }).join("") || `<p>${w.command}\nconversations · history 42 · sync 42\noutbox · send 42 …</p>`}</div>${compose("cli")}</div>`;
+  function prompt() {
+    return peer("phone").toLowerCase()+(s.cli.chat ? "/chat" : "")+">";
   }
+  function cliGuide() {
+    return s.cli.chat ? w.command+" · /sync · /outbox · /error · /back" :
+      w.command+" · help · chat 42 · send 42 …";
+  }
+  function terminal() {
+    return `<div class="im-terminal"><b>JobsIM · CLI</b>
+      <div class="im-command">${queries.map((cmd,i) => button("cmd",cmd,null,undefined,`data-cmd="${i}"`)).join("")}</div>
+      <div class="im-output" tabindex="0" role="log">${s.logs.map(row => {
+        const label=row.cmd ? `<b>${escapeText(row.prompt)} ${escapeText(row.cmd)}</b>` : "";
+        const output=row.items ? row.items.map(item => peer(opposite(item.from))+" > "+display(item,"desk")).join("\n") : row.result;
+        const kind=row.error ? "error" : row.items?.length ? "message" : "info";
+        return `<p data-line="${kind}">${label}${label && output ? "\n" : ""}${escapeText(output || "")}</p>`;
+      }).join("") || `<p data-line="info">${escapeText(cliGuide())}</p>`}</div>${compose("cli")}</div>`;
+  }
+
+  // 互动区可能在首屏之外，首次看到设备时才播放入场。
+  const entry = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      target.querySelector(".im-auth")?.classList.add("auth-enter");
+      entry.unobserve(target);
+    }
+  }, {threshold:0.25});
 
   // 另一端收发时保留正在编辑的表单，模拟密码只在输入控件里存在。
   function renderDevice(screen, page, device, content) {
@@ -238,6 +289,8 @@ export function mountDemo() {
     const from=screen.querySelector("form[data-auth]")?.dataset.auth;
     screen.innerHTML=content();
     screen.dataset.screenKey=key;
+    entry.unobserve(screen);
+    if (page==="login" || page==="register") entry.observe(screen);
     const rail=screen.querySelector(".auth-rail");
     if (rail && from && (from==="register")!==(page==="register") && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const distance=screen.querySelector("form[data-auth]").offsetWidth;
@@ -246,10 +299,36 @@ export function mountDemo() {
     }
   }
 
+  function showParking(open) {
+    s.parkingOpen=open && s.parked.length>0;
+    renderParking();
+    phone.querySelector(s.parkingOpen ? ".im-park-open" : ".im-parked")?.focus({preventScroll:true});
+  }
+  function renderParking() {
+    phone.querySelectorAll(".im-parked,.im-park-mask").forEach(node=>node.remove());
+    if (!s.parked.length || authPages.includes(s.mobile)) return;
+    const {parkedChats,unparkChat}=JOBSIM_PROFILE_LABELS[lang()];
+    const count=s.parked.length;
+    const hint=escapeText(parkedChats+" · "+(count===1 ? roomName("phone",s.parked[0]) : count));
+    phone.insertAdjacentHTML("beforeend",button("resume",count>1 ? String(count) : "",MessageCircle,undefined,
+      `class="im-parked" aria-label="${hint}" title="${hint}" aria-expanded="${!!s.parkingOpen}"`));
+    if (!s.parkingOpen) return;
+    const rows=s.parked.map(id=>`<div class="im-park-row">
+        <button type="button" data-action="unpark" data-room="${id}" aria-label="${escapeText(unparkChat+" · "+roomName("phone",id))}">${escapeText(unparkChat)}</button>
+        <button type="button" class="im-park-open" data-action="resume-item" data-room="${id}">${roomIcon("phone",id)}<span>${escapeText(roomName("phone",id))}</span></button>
+      </div>`).join("");
+    phone.insertAdjacentHTML("beforeend",`<div class="im-park-mask">
+      ${button("close-parking","",null,undefined,`class="im-park-dismiss" aria-label="${escapeText(w.close)}"`)}
+      <div class="im-park-panel" role="dialog" aria-label="${escapeText(parkedChats)}">
+        <header><b>${escapeText(parkedChats)}</b>${button("close-parking","",X,undefined,`aria-label="${escapeText(w.close)}"`)}</header>
+        ${rows}${button("clear-parking",clearParkingLabel(lang()))}
+      </div></div>`);
+  }
+
   function render() {
     feeds.capture();
     if (s.jump) {
-      s.scroll[s.jump]=null;
+      room(s.jump).scroll[s.jump]=null;
       delete s.jump;
     }
     const focused = document.activeElement;
@@ -265,10 +344,14 @@ export function mountDemo() {
     plane.title=w.fly;
     plane.setAttribute("aria-label",plane.title);
     if (s.mobile==="chat" && (!compact.matches || s.focus==="phone")) {
-      delete s.unread.phone;
-      if (s.share && !s.offline && s.scroll.phone==null) {
-        for (const item of s.list) if (item.from==="desk" && !item.pending && !item.secret) item.read=true;
+      room("phone").unread.phone=0;
+      if (room("phone").share && !s.offline && room("phone").scroll.phone==null) {
+        for (const item of s.list) if (item.room===roomId("phone") && item.from==="desk" && !item.pending && !item.secret) item.read=true;
       }
+    }
+    s.unread.phone=s.rooms.direct.unread.phone+s.rooms.group.unread.phone;
+    if ((!compact.matches || s.focus!=="phone") && (s.channel==="web" ? s.page==="messages" : s.channel==="cli" || !authPages.includes(s.desktop))) {
+      room("desk").unread.desk=0;
     }
     if (!compact.matches) {
       delete s.unread.web;
@@ -287,6 +370,7 @@ export function mountDemo() {
     phone.hidden=compact.matches && s.focus!=="phone";
     desk.hidden=compact.matches && s.focus==="phone";
     renderDevice(phone,s.mobile,"phone",phoneScreen);
+    renderParking();
     desk.dataset.channel=s.channel;
     const pcLogin=["macos","windowsos"].includes(s.channel) && authPages.includes(s.desktop);
     renderDevice(desk,pcLogin ? s.desktop : null,s.channel,()=>{
@@ -295,7 +379,7 @@ export function mountDemo() {
     });
     filterConversations();
     for (const field of root.querySelectorAll("textarea.im-editor")) resizeEditor(field);
-    feeds.attach(s);
+    feeds.attach(room);
     const output=desk.querySelector(".im-output");
     if (output) output.scrollTop=output.scrollHeight;
     get(".demo-status").textContent=s.notice || (s.offline ? w.offline : "");
@@ -311,42 +395,88 @@ export function mountDemo() {
   }
 
   function delivered(item) {
+    if (item.from==="phone" && s.channel==="cli" && item.room==="direct") printLine({items:[item]});
+    s.rooms[item.room].unread[opposite(item.from)]++;
     const to=item.from==="desk" ? "phone" : s.channel==="web" ? "web" : "pc";
     s.notice=`${to==="pc" ? modes[s.pc] : w[to]} · ${w.arrived}`;
-    if ((compact.matches && s.focus!==to) || (to==="phone" && s.mobile!=="chat")) {
+    if (to!=="phone" && compact.matches && s.focus!==to) {
       s.unread[to]=(s.unread[to] || 0)+1;
     }
     fly(item.from);
     if (to==="web") s.page="messages";
   }
   function send(side,text,attachment) {
-    const item={from:side,text,attachment,quote:s.reply[side],secret:phase==="advanced",pending:s.offline,
+    const item={room:roomId(side),from:side,text,attachment,quote:room(side).reply[side],secret:phase==="advanced",pending:s.offline,
       created:Date.now(),time:clock()};
-    if (attachment) delete s.attachments[side];
-    delete s.reply[side];
+    if (attachment) delete room(side).attachments[side];
+    delete room(side).reply[side];
     s.jump=side;
     s.list.push(item);
     if (!s.offline) delivered(item);
     else s.notice=w.pending;
   }
-  function command(raw) {
-    const text = /^send 42 (.+)$/u.exec(raw)?.[1]?.trim();
-    const log={cmd:raw};
-    if (text) {
-      send("desk",text);
-      if (phase==="advanced") log.cmd="send 42 •••";
-      log.result=s.offline ? w.pending : "OK";
-    } else if (raw==="conversations") log.result="42  Lin";
-    else if (raw==="history 42" || raw==="sync 42") {
-      if (s.offline) log.result=w.offline;
-      else log.items=s.list.filter(m=>!m.pending);
-    }
-    else if (raw==="outbox") log.items=s.list.filter(m=>m.pending && m.from==="desk");
-    else log.result=w.command+" · conversations / history 42 / sync 42 / outbox / send 42 …";
-    s.logs.push(log);
+  function printLine(row) {
+    s.logs.push(row);
     if (s.logs.length>24) s.logs.shift();
   }
+  function command(raw) {
+    const cli=s.cli;
+    const log={prompt:prompt(),cmd:raw};
+    const text=/^send 42 (.+)$/u.exec(raw)?.[1]?.trim();
+    const query=cli.chat && ["/sync","/outbox"].includes(raw) ? (raw==="/sync" ? "sync 42" : "outbox") : raw;
+    let recall=raw;
+    if (raw==="help" || raw==="/help") log.result=cliGuide()+"\n"+queries.join(" · ");
+    else if (raw==="chat 42" && !cli.chat) {
+      cli.chat=true;
+      log.result=cliGuide();
+    } else if (raw==="/back" && cli.chat) {
+      cli.chat=false;
+      log.result=cliGuide();
+    } else if (raw==="/error") {
+      log.result=cli.error || cliGuide();
+      log.error=!!cli.error;
+    } else if (query==="conversations") log.result="42  Lin";
+    else if (query==="history 42" || query==="sync 42") {
+      if (s.offline) log.error=log.result=cli.error=w.offline;
+      else log.items=s.list.filter(m=>m.room==="direct" && !m.pending);
+    } else if (query==="outbox") log.items=s.list.filter(m=>m.room==="direct" && m.pending && m.from==="desk");
+    else if (text || (cli.chat && (!raw.startsWith("/") || raw.startsWith("//") || /^\/say .+/u.test(raw)))) {
+      send("desk",text || raw.replace(/^\/say |^\/(?=\/)/u,""));
+      // Do not retain a second copy of the body in the command log or input history.
+      recall=text ? "send 42 " : "";
+      log.cmd=text ? "send 42 …" : "";
+      if (s.offline) {
+        log.error=true;
+        log.result=w.pending+" · /error";
+        cli.error=w.offline+" · "+w.pending;
+      }
+    } else {
+      recall="";
+      log.cmd="";
+      log.error=true;
+      log.result=lang()==="zh-CN" ? "命令无法识别，请输入 help 查看菜单" :
+        lang()==="zh-TW" ? "無法辨識指令，請輸入 help 查看選單" : w.command+" · help";
+      cli.error=log.result;
+    }
+    if (log.cmd || log.result || log.items) printLine(log);
+    if (recall && cli.history.at(-1)!==recall) {
+      cli.history.push(recall);
+      if (cli.history.length>50) cli.history.shift();
+    }
+    cli.index=cli.history.length;
+    cli.staged="";
+  }
+  function recallCommand(field,direction) {
+    const cli=s.cli;
+    if (cli.index===cli.history.length) cli.staged=field.value;
+    cli.index=Math.max(0,Math.min(cli.history.length,cli.index+direction));
+    field.value=room("cli").drafts.cli=cli.history[cli.index] ?? cli.staged;
+    field.setSelectionRange(field.value.length,field.value.length);
+    field.form.querySelector("button[type=submit]").disabled=!field.value.trim();
+  }
+
   function choose(next) {
+    s.parkingOpen=false;
     phase=next;
     if (!sessions.has(phase)) sessions.set(phase,session(phase));
     s=sessions.get(phase);
@@ -354,20 +484,24 @@ export function mountDemo() {
     fly(s.focus==="phone" ? "phone" : "desk",false);
   }
   function filterConversations() {
-    const match=(side,query) => ("@"+peer(side)+" "+last(side)).toLowerCase().includes(query.trim().toLowerCase());
-    const row=desk.querySelector(".im-rail .im-row");
-    if (row) row.hidden=!match("desk",s.filter);
-    const mobile=phone.querySelector(".im-directory .im-row");
-    if (!mobile) return;
-    const filtered=s.mobile==="messages" && (s.category==="group" || (s.category==="unread" && !s.unread.phone));
-    mobile.hidden=filtered || !match("phone",s.search);
-    phone.querySelector(".im-no-results").hidden=!mobile.hidden;
+    for (const row of root.querySelectorAll(".im-row[data-room]")) {
+      const side=row.closest("[data-end]").dataset.end;
+      const id=row.dataset.room;
+      const query=side==="phone" ? s.search : s.filter;
+      const match=("@"+roomName(side,id)+" "+last(side,id)).toLowerCase().includes(query.trim().toLowerCase());
+      const filtered=side==="phone" && s.mobile==="messages" &&
+        ((s.category==="group" && id!=="group") || (s.category==="unread" && !s.rooms[id].unread.phone));
+      row.hidden=filtered || !match;
+    }
+    const empty=phone.querySelector(".im-no-results");
+    if (empty) empty.hidden=!!phone.querySelector(".im-directory .im-row:not([hidden])");
   }
   function openMenu(el) {
     if (!el?.isConnected) return;
     const side=el.closest("[data-end]").dataset.end;
+    get(".im-options")?.remove();
     s.menu={[side]:Number(el.dataset.message)};
-    render();
+    el.insertAdjacentHTML("beforeend",options(side,s.list[s.menu[side]]));
     get(".im-options button")?.focus({preventScroll:true});
   }
   let hold;
@@ -387,6 +521,19 @@ export function mountDemo() {
     root.addEventListener(name,()=>clearTimeout(hold));
   }
   root.addEventListener("keydown",event => {
+    if (!event.isComposing && event.target.matches('[data-side="cli"] .im-editor') &&
+        (event.key==="ArrowUp" || event.key==="ArrowDown")) {
+      event.preventDefault();
+      return recallCommand(event.target,event.key==="ArrowUp" ? -1 : 1);
+    }
+    if (event.key==="Escape" && s.parkingOpen) {
+      event.preventDefault();
+      return showParking(false);
+    }
+    if (event.key==="Escape" && event.target.closest(".auth-settings")) {
+      event.preventDefault();
+      return authAction(phone.querySelector('[data-auth-action="back"]'));
+    }
     if (event.key==="Escape" && get(".im-options")) {
       s.menu={};
       return render();
@@ -408,21 +555,31 @@ export function mountDemo() {
     }
   });
   root.addEventListener("input",event => {
+    if (event.target.closest(".personal-search")) {
+      const rows=phone.querySelectorAll(".im-saved-row");
+      for (const row of rows) row.hidden=!row.textContent.toLowerCase().includes(event.target.value.toLowerCase());
+      phone.querySelector(".personal-empty").hidden=Array.from(rows).some(row=>!row.hidden);
+      return;
+    }
     if (event.target.matches(".im-filter,.im-directory input")) {
       s[event.target.matches(".im-filter") ? "filter" : "search"]=event.target.value;
       return filterConversations();
     }
     if (!event.target.matches(".im-editor")) return;
     const form=event.target.form, side=form.dataset.side;
-    s.drafts[side]=event.target.value;
-    form.querySelector("button[type=submit]").disabled=!event.target.value.trim() && !s.attachments[side];
+    if (side==="cli") {
+      s.cli.index=s.cli.history.length;
+      s.cli.staged="";
+    }
+    room(side).drafts[side]=event.target.value;
+    form.querySelector("button[type=submit]").disabled=!event.target.value.trim() && !room(side).attachments[side];
     resizeEditor(event.target);
   });
   root.addEventListener("submit",event => {
     event.preventDefault();
     const form=event.target;
     if (form.dataset.auth) {
-      const result=submitAuth(form,lang());
+      const result=submitAuth(form,form.closest(".im-auth").lang);
       if (!result) return;
       const side=form.closest("[data-end]").dataset.end;
       s.completed[side]=result==="login" ? form.dataset.auth : null;
@@ -434,17 +591,18 @@ export function mountDemo() {
     const side=form.dataset.side;
     if (!side) return;
     const text=editor(side).value.trim();
-    if (!text && !s.attachments[side]) return;
+    if (!text && !room(side).attachments[side]) return;
     if (side==="cli") command(text);
-    else send(side,text,s.attachments[side]);
-    s.drafts[side]="";
+    else send(side,text,room(side).attachments[side]);
+    room(side).drafts[side]="";
     render();
     editor(side)?.focus({preventScroll:true});
   });
   root.addEventListener("change",event => {
+    if (event.target.dataset.authPref) return changeAuthPreference(event.target,s.appearance,s.completed.phone);
     if (event.target.hasAttribute("data-media-input")) return media.mediaChange(event.target,lang());
     if (event.target.hasAttribute("data-share")) {
-      s.share=event.target.checked;
+      room("phone").share=event.target.checked;
       return;
     }
     const key=event.target.dataset.pref;
@@ -470,7 +628,9 @@ export function mountDemo() {
     clearTimeout(timer);
     for (const state of sessions.values()) {
       releaseProfile(state.profile);
-      for (const attachment of Object.values(state.attachments)) releaseMedia(attachment);
+      for (const thread of Object.values(state.rooms)) {
+        for (const attachment of Object.values(thread.attachments)) releaseMedia(attachment);
+      }
       for (const item of state.list) releaseMedia(item.attachment);
     }
     sessions.clear();
@@ -487,13 +647,28 @@ export function mountDemo() {
     const {action,phase:next,index}=control.dataset;
     if (next) return choose(next);
     if (!action) return;
+    if (action==="resume" && s.parked.length>1) return showParking(true);
+    if (action==="close-parking") return showParking(false);
+    if (action==="clear-parking" || action==="unpark") {
+      s.parked=action==="clear-parking" ? [] : s.parked.filter(id=>id!==control.dataset.room);
+      return showParking(false);
+    }
     if (action==="fly") return fly(s.focus==="phone" ? "phone" : "desk");
     const side=control.closest("[data-end]")?.dataset.end;
     const switching=Object.hasOwn(terminals,action) || Object.hasOwn(modes,action);
     const selected=s.list[s.menu[side]];
     s.menu={};
     s.notice="";
+    if (action==="bookmark" && selected && side==="phone") {
+      s.saved ??= new Set();
+      if (!s.saved.delete(selected)) s.saved.add(selected);
+      const bubble=control.closest(".im-body");
+      control.closest(".im-options").remove();
+      bubble.focus({preventScroll:true});
+      return;
+    }
     if (switching) {
+      s.parkingOpen=false;
       switchView(action);
       fly(s.focus==="phone" ? "phone" : "desk",false);
     } else if (action.startsWith("auth-")) {
@@ -502,6 +677,17 @@ export function mountDemo() {
       s.completed[side]=null;
       if (side==="phone") {
         if (s.mobile==="profile") {
+          s.parked=[];
+          s.parkingOpen=false;
+          s.selected.phone="direct";
+          for (const thread of Object.values(s.rooms)) {
+            thread.drafts.phone="";
+            delete thread.reply.phone;
+            delete thread.pin.phone;
+            releaseMedia(thread.attachments.phone);
+            delete thread.attachments.phone;
+          }
+          s.saved?.clear();
           releaseProfile(s.profile);
           s.profile={};
         }
@@ -527,14 +713,27 @@ export function mountDemo() {
       schedule();
     } else if (action==="weak") s.weak=!s.weak;
     else if (action==="prev" || action==="next") s.index+=action==="next" ? 1 : -1;
-    else if (action==="reply") s.reply[side]=selected;
-    else if (action==="unquote") delete s.reply[side];
-    else if (action==="pin" || action==="unpin") s.pin[side]=s.pin[side]===selected ? null : selected;
+    else if (action==="reply") room(side).reply[side]=selected;
+    else if (action==="unquote") delete room(side).reply[side];
+    else if (action==="pin" || action==="unpin") room(side).pin[side]=room(side).pin[side]===selected ? null : selected;
     else if (action==="dismiss") s.menu={};
     else if (["all","unread","group"].includes(action)) s.category=action;
     else if (side==="phone") {
-      s.mobile=action==="back" ? (s.mobile==="info" ? "chat" : "messages") : action;
+      if (action==="resume" || action==="resume-item" || control.dataset.room) {
+        const id=control.dataset.room ?? s.parked[0];
+        if (!s.rooms[id]) return;
+        s.fromMessages=action.startsWith("resume") || s.mobile==="messages";
+        s.parked=s.parked.filter(entry=>entry!==id);
+        s.parkingOpen=false;
+        s.selected.phone=id;
+        s.mobile="chat";
+      } else {
+        s.mobile=action==="back" ? (s.mobile==="info" ? "chat" : "messages") : action;
+      }
       s.search="";
+    } else if (control.dataset.room) {
+      s.selected.desk=control.dataset.room;
+      s.page="messages";
     } else if (s.channel==="web") s.page=action;
     render();
     if (switching && !compact.matches) {
@@ -542,7 +741,7 @@ export function mountDemo() {
       target.querySelector(".im-editor,.im-panel select,form[data-auth] [type=submit]")?.focus({preventScroll:true});
     }
     if (action==="reply") editor(side)?.focus({preventScroll:true});
-    if (action==="back" || action==="chat") phone.querySelector("button")?.focus({preventScroll:true});
+    if (side==="phone" && (action==="back" || control.dataset.room || action==="resume")) phone.querySelector("button")?.focus({preventScroll:true});
   });
 
   function resizeEditor(field) {

@@ -428,6 +428,77 @@ final class IMPersonalStateTests: XCTestCase {
         XCTAssertTrue(IMConversationListState.tabNotice(in: session.namespace) == .null)
     }
 
+    func testInterruptedReadRequiresEveryOriginalRowInTheSameMembership() {
+        let original: IMJSON = .object([
+            "method": .string("PUT"),
+            "body": .object(["requestId": .string("original"),
+                             "membershipGeneration": .string("2"),
+                             "revisionEpoch": .string("7"),
+                             "observedMessageIds": .array([.string("a"), .string("b")])])
+        ])
+        func allowed(
+            _ visible: Set<String>,
+            generation: String = "2",
+            epoch: String = "7"
+        ) -> Bool {
+            return IMPersonalStateService.mayRetryObservation(original,
+                                                               visible: visible,
+                                                               membership: .string(generation),
+                                                               epoch: epoch)
+        }
+        XCTAssertTrue(allowed(["a", "b", "c"]))
+        XCTAssertFalse(allowed(["b", "c"]))
+        XCTAssertFalse(allowed(["a", "b"],
+                               generation: "3"))
+        XCTAssertFalse(allowed(["a", "b"],
+                               epoch: "8"))
+    }
+
+    func testParkingThresholdAndCancellation() {
+        XCTAssertEqual(IMChatParkingGesture.destination(fraction: 0.24,
+                                                        cancelled: false), .chat)
+        XCTAssertEqual(IMChatParkingGesture.destination(fraction: 0.25,
+                                                        cancelled: false), .list)
+        XCTAssertEqual(IMChatParkingGesture.destination(fraction: 0.80,
+                                                        cancelled: false), .parked)
+        XCTAssertEqual(IMChatParkingGesture.destination(fraction: 0.95,
+                                                        cancelled: true), .chat)
+    }
+
+    func testParkedButtonDeduplicatesAndClearsOnlyEntries() {
+        let root = IMRootVC()
+        root.loadViewIfNeeded()
+        let first: IMJSON = .object(["id": .string("room-A")])
+        let second: IMJSON = .object(["id": .string("room-B")])
+        let parking = root.parkedChats
+        parking.park(first)
+        parking.park(second)
+        parking.park(first)
+        let button = root.view.subviews.first { $0.accessibilityIdentifier == "chat.parked" }
+        XCTAssertEqual(button?.accessibilityValue, "2")
+        parking.remove("room-A")
+        XCTAssertEqual(button?.accessibilityValue, "1")
+        root.motionEnded(.motionShake,
+                         with: nil)
+        XCTAssertNil(button?.superview)
+        XCTAssertFalse(parking.clear())
+    }
+
+    func testOnlyFavoriteChangesKeepRenderedMessages() {
+        let message: IMJSON = .object(["id": .string("A"), "text": .string("Hi")])
+        let marked = message.setting("favorite",
+                                     .bool(true))
+        XCTAssertTrue(IMChatVC.sameMessagePresentation([message],
+                                                       [marked]))
+        XCTAssertTrue(IMChatVC.sameMessagePresentation([marked],
+                                                       [message]))
+        XCTAssertFalse(IMChatVC.sameMessagePresentation([marked],
+                                                        [message.setting("text",
+                                                                         .string("New"))]))
+        XCTAssertFalse(IMChatVC.sameMessagePresentation([marked],
+                                                        []))
+    }
+
     func testMessageBatchEditingShakeRestoresNormalMode() async throws {
         let session = IMSession.shared
         let previous = (session.demo, session.user)

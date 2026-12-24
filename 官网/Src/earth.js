@@ -1,4 +1,5 @@
 import * as T from "three";
+import { mountProductScene } from "./product-scene.js";
 import { earth, network, orbit, addAtmosphere, createGlow } from "./globe.js";
 
 const stage = document.querySelector(".stage");
@@ -151,3 +152,4 @@ if (context) start(context);
 // 独立于首页的 WebGL 上下文，保留无图形加速时的交互。
 import { mountDemo } from "./demo.js";
 mountDemo();
+mountProductScene(reduce);

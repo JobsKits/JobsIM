@@ -1,4 +1,4 @@
-import { CircleArrowLeft, CircleUserRound, CircleX, Eye, EyeOff, createElement } from "lucide";
+import { ChevronLeft, CircleArrowLeft, CircleUserRound, CircleX, Eye, EyeOff, Settings, createElement } from "lucide";
 
 // 只复用客户端文案和外观。演示不接入账户、密码管理或部署实例。
 const accounts = {
@@ -94,7 +94,8 @@ function desktopTabs(w, page) {
   </div>`;
 }
 
-export function authScreen(lang, page, completed, device = "phone") {
+export function authScreen(lang, page, completed, device = "phone", appearance = {}) {
+  lang = appearance.language || lang;
   const w = labels(lang);
   const mobile = device === "phone", login = page === "login", register = page === "register";
   const account = login ? accounts[mobile ? "phone" : "desktop"] : null;
@@ -114,9 +115,12 @@ export function authScreen(lang, page, completed, device = "phone") {
     ${icon(login ? CircleUserRound : CircleArrowLeft)}<span>${login ? w.join : w.return}</span>
   </button>` : "";
   const background = mobile ? ` style="background-image:url('${JOBSIM_AUTH_BACKGROUND}')"` : "";
+  const settings = mobile ? `<button type="button" class="auth-gear" data-auth-action="settings"
+    aria-label="${w.settings}">${icon(Settings)}</button>` : "";
   // method=dialog 在没有提交处理器时也不会把模拟表单发送给页面所在的服务器。
-  return `<div class="im-auth" data-device="${device}"${background}>
-    ${brand}
+  return `<div class="im-auth" lang="${lang}" data-device="${device}"
+    data-theme-choice="${appearance.theme ?? ""}" data-font="${appearance.font ?? "standard"}"${background}>
+    ${settings}${brand}
     <div class="auth-panel">
       <form data-auth="${page}" method="dialog" novalidate autocomplete="off" aria-label="${title}">
         ${heading}
@@ -134,7 +138,58 @@ export function authScreen(lang, page, completed, device = "phone") {
   </div>`;
 }
 
+// 同原生未登录设置，仅在当前演示的认证页预览，不写官网偏好或真实服务器配置。
+function showSettings(auth, focus = "button") {
+  const w = JOBSIM_PROFILE_LABELS[auth.lang];
+  const row = (key, values, selected) => `<label>${w[key]}
+    <select data-auth-pref="${key}">${values.map(([value, name]) =>
+      new Option(name, value, selected === value).outerHTML).join("")}</select></label>`;
+  const options = key => [...document.querySelectorAll(`#${key}-choice option`)]
+    .filter(option => option.value !== "system").map(option => [option.value, option.textContent]);
+  auth.classList.remove("auth-enter");
+  auth.querySelector(".auth-settings")?.remove();
+  auth.insertAdjacentHTML("beforeend", `<div class="auth-settings">
+    <div class="im-head"><button type="button" aria-label="${w.back}" data-auth-action="back">${icon(ChevronLeft)}</button>
+      <strong>${w.settings}</strong></div>
+    <h4>${w.settingsBasic}</h4>
+    ${row("theme", options("theme"), auth.dataset.themeChoice || document.documentElement.dataset.theme)}
+    ${row("language", options("language"), auth.lang)}
+    ${row("font", ["small", "standard", "large"].map(size => [size, w[size]]), auth.dataset.font)}
+  </div>`);
+  auth.scrollTop = 0;
+  auth.querySelector(".auth-settings " + focus).focus({preventScroll:true});
+}
+
+export function changeAuthPreference(select, appearance, completed) {
+  const auth = select.closest(".im-auth");
+  const key = select.dataset.authPref;
+  appearance[key] = select.value;
+  if (key === "theme") auth.dataset.themeChoice = select.value;
+  if (key === "font") auth.dataset.font = select.value;
+  if (key !== "language") return;
+  if (select.value === document.documentElement.lang) delete appearance.language;
+  // 切换语言保留已输入的演示表单，密码不进入状态、HTML 或浏览器存储。
+  const form = auth.querySelector("form");
+  const next = document.createElement("template");
+  next.innerHTML = authScreen(select.value, form.dataset.auth, completed, "phone", appearance);
+  const screen = next.content.firstElementChild;
+  for (const input of screen.querySelectorAll("input")) {
+    const previous = form.elements[input.name];
+    if (input.type === "checkbox") input.checked = previous.checked;
+    else input.value = previous.value;
+  }
+  auth.replaceWith(screen);
+  showSettings(screen, '[data-auth-pref="language"]');
+}
+
 export function authAction(button) {
+  if (button.dataset.authAction === "settings") return showSettings(button.closest(".im-auth"));
+  if (button.dataset.authAction === "back") {
+    const auth = button.closest(".im-auth");
+    button.closest(".auth-settings").remove();
+    auth.querySelector(".auth-gear").focus({preventScroll:true});
+    return;
+  }
   const input = button.closest(".auth-field").querySelector("input");
   if (button.dataset.authAction === "clear") {
     input.value = "";

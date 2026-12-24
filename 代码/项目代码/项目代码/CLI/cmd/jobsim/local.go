@@ -142,7 +142,11 @@ func (c *client) queueAndSend(p pending) error {
 		return err
 	}
 	if err := c.transmit(p); err != nil {
-		fmt.Fprintln(os.Stderr, tr("待确认的原消息 ID：", "Pending original ID:"), p.ClientMsgID)
+		if c.liveChat != nil {
+			c.liveChat.pendingID = p.ClientMsgID
+		} else {
+			reportError(tr("待确认的原消息 ID：", "Pending original ID:"), p.ClientMsgID)
+		}
 		return err
 	}
 	return nil
@@ -306,14 +310,14 @@ func (c *client) syncHistory(conversation, cursor string) error {
 		Cursor string            `json:"cursor"`
 	}
 	if err := c.call("GET", "/api/conversations/"+url.PathEscape(conversation)+"/messages?after="+url.QueryEscape(cursor)+"&limit=200", nil, &page); err != nil {
-		if isAPIStatus(err, 401, 403, 409) {
+		if c.liveChat != nil || isAPIStatus(err, 401, 403, 409) {
 			return err
 		}
 		cached, localErr := c.store.history(conversation)
 		if localErr != nil {
 			return err
 		}
-		fmt.Fprintln(os.Stderr, tr("当前离线，仅显示此账号的本地缓存。", "Offline; displaying only this account's local cache."))
+		reportError(tr("当前离线，仅显示此账号的本地缓存。", "Offline; displaying only this account's local cache."))
 		if localErr = printJSON(map[string]any{"source": "local_cache", "items": cached, "restoreEpoch": c.epoch}); localErr != nil {
 			return localErr
 		}
@@ -321,6 +325,13 @@ func (c *client) syncHistory(conversation, cursor string) error {
 	}
 	if err := c.store.savePage(conversation, page.Cursor, page.Items); err != nil {
 		return err
+	}
+	if c.liveChat != nil {
+		items, err := c.store.history(conversation)
+		if err != nil {
+			return err
+		}
+		return c.liveChat.display(items)
 	}
 	return printJSON(page)
 }

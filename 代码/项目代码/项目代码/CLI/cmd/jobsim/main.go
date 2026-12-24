@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -43,6 +44,9 @@ type client struct {
 	lookup       *lookupSession
 	auth         *authManager
 	syncMu       sync.Mutex
+	promptMu     sync.Mutex
+	inCommand    bool
+	liveChat     *chatScreen
 }
 
 func id() string {
@@ -53,10 +57,13 @@ func id() string {
 	return hex.EncodeToString(b)
 }
 func main() {
+	restore := enableTerminalOutput()
 	if e := run(); e != nil && !errors.Is(e, errExitCLI) {
-		fmt.Fprintln(os.Stderr, errorText(e))
+		reportError(errorText(e))
+		restore()
 		os.Exit(1)
 	}
+	restore()
 }
 func run() error {
 	dataDirectory := flag.String("data-dir", "", tr("本地私有数据目录，默认使用用户配置目录", "Private local state root; defaults to the user configuration directory"))
@@ -115,7 +122,7 @@ func run() error {
 	if c.deployment == "" {
 		return errors.New(tr("缺少实例标识", "instance identity absent"))
 	}
-	fmt.Println(tr("JobsIM 实例", "JobsIM instance:"), terminalText(fmt.Sprint(boot["name"])), terminalText(c.deployment))
+	notice(tr("JobsIM 实例", "JobsIM instance:"), terminalText(fmt.Sprint(boot["name"])), terminalText(c.deployment))
 	c.reader = consoleInput
 	if len(args) == 0 || oneOf(args[0], "interactive", "help") {
 		return c.accountLobby(*dataDirectory, trust, boot, len(args) > 0 && args[0] == "help")
@@ -189,7 +196,7 @@ func (c *client) accountSession(action, dataDirectory, trust string, boot map[st
 	}
 	defer func() {
 		if e := c.auth.logout(); e != nil {
-			fmt.Fprintln(os.Stderr, errorText(e))
+			reportError(errorText(e))
 		}
 	}()
 	installation, e := installationIdentity(filepath.Join(root, "JobsIM", "CLI", profile))
@@ -221,16 +228,19 @@ func (c *client) accountSession(action, dataDirectory, trust string, boot map[st
 	}
 	if authority || responsible {
 		if e = c.authoritativeSync(); e != nil {
-			fmt.Fprintln(os.Stderr, tr("权威同步受限", "Authoritative synchronization is restricted:"), errorText(e))
+			reportError(tr("权威同步受限", "Authoritative synchronization is restricted:"), errorText(e))
 		}
 	}
 	if action == "register" && interactive {
-		fmt.Println(tr("注册成功，账号已保存在服务器。", "Account created on the server."))
+		notice(tr("注册成功，账号已保存在服务器。", "Account created on the server."))
 	}
 	if c.auth.temporary {
-		fmt.Println(tr("已登录。凭据只在本进程有效，下次启动需要重新验证。", "Authenticated. Explicit temporary session; credentials remain in this process and restarting requires verified authentication."))
+		notice(tr("已登录。凭据只在本进程有效，下次启动需要重新验证。", "Authenticated. Explicit temporary session; credentials remain in this process and restarting requires verified authentication."))
 	} else {
-		fmt.Println(tr("已登录。系统凭据库保护刷新凭据，退出会撤销本次会话。结果未知时请重新验证。", "Authenticated. System credentials protect refresh; quit revokes this session. Unknown results require verified reauthentication."))
+		notice(tr("已登录。系统凭据库保护刷新凭据，退出会撤销本次会话。结果未知时请重新验证。", "Authenticated. System credentials protect refresh; quit revokes this session. Unknown results require verified reauthentication."))
+	}
+	if interactive || isConsole() {
+		defer c.startPresence()()
 	}
 	return c.sessionLoop()
 }
@@ -288,6 +298,12 @@ func (c *client) callWithToken(method, path string, body any, out any, token str
 	req, e := http.NewRequest(method, c.base+path, src)
 	if e != nil {
 		return e
+	}
+	// Keep a slow idle probe from delaying /back or a newly entered line.
+	if c.liveChat != nil && method == "GET" && req.URL.Path == "/api/sync/changes" && req.URL.Query().Get("limit") == "1" {
+		ctx, cancel := context.WithTimeout(req.Context(), 2*time.Second)
+		defer cancel()
+		req = req.WithContext(ctx)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if err := c.receiptRequestHeaders(req); err != nil {

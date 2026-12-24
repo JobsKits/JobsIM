@@ -52,6 +52,11 @@ export interface MemberList { items: GroupMember[]; nextCursor?: string; }
 export interface ReopenResult { current: boolean; generation: string; }
 export interface PendingOperation { requestId: string; payload: string; }
 export class Rules {
+  static favoriteIDs(rows: Message[]): Set<string> {
+    return new Set<string>(rows.filter((row: Message) => row.favorite && !row.deleted && !row.contentUnavailable && !row.forwardUnavailable)
+      .map((row: Message) => row.id));
+  }
+
   static lookupPath(kind: string, query: string, conversation: string, cursor: string): string {
     if (kind !== 'favorites' && kind !== 'search') { throw new Error('Invalid lookup kind'); }
     let path = '/' + kind + '?limit=50';

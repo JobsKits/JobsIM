@@ -1230,6 +1230,16 @@ select {
 .auth-modal > img {
   margin: 0 0 12px;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .auth-logo {
+    animation: auth-logo-flight 850ms ease-in-out;
+  }
+  @keyframes auth-logo-flight {
+    0% { transform: translate(-12%, 12%) rotate(-9deg) scale(.92); }
+    55% { transform: translate(12%, -12%) rotate(5deg) scale(1.04); }
+    100% { transform: none; }
+  }
+}
 .auth-return {
   width: 100%;
   min-height: 44px;

@@ -27,9 +27,15 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：75（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：78（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 本页记录 JobsIM 安卓客户端的功能接入和验证范围。
+
+[登录和注册的纸飞机标志](./app/src/main/java/com/jobs/im/MainActivity.kt)在进入或切换到这两个页面时向右上方飞起，0.85 秒内归位。输入文字不会重播，找回密码和关闭系统动画时显示静态标志。
+
+从中间的「消息」进入聊天，手指从左缘向右拖至屏宽的 80%，页面收缩为右侧[悬浮按钮](./app/src/main/java/com/jobs/im/ChatParking.kt)，并按系统设置提供触感反馈。提前松手时，达到 25% 正常返回，否则回弹。只有一个挂起会话时点按直接恢复，多个时点按展开列表。左滑移除该行，剧烈摇动清空全部挂起项，两种操作均保留会话与消息。挂起项只在当前账号的内存中保留。
+
+聊天页首次定位最新消息，前台已显示的消息由当前账号继续确认已读，退出聊天不会中断这次确认。手动未读标记独立保留。收藏和取消收藏只更新对应消息。回归覆盖[手势与已读筛选规则](../../../../测试/前端/Android/Unit/ChatParkingRulesTest.kt)和[模拟器交互](../../../../测试/前端/Android/Instrumentation/NativeChatParkingTest.kt)。
 
 ## <span id="jobs-mobile-db-isolation">JobsMobileDB 隔离验证</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 

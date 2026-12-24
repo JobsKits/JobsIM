@@ -81,7 +81,8 @@ function panel(w, profile) {
   if (page === "settings") return header + preferences(w, profile);
   return header + `<label class="personal-search">${icon(Search)}
     <input type="search" autocomplete="off" placeholder="${w.search}" aria-label="${w.search}"></label>
-    <div class="personal-empty">${icon(Bookmark)}${w.empty}</div>`;
+    ${(profile.saved ?? []).map(label => `<p class="im-saved-row">${icon(Bookmark)}${text(label)}</p>`).join("")}
+    <div class="personal-empty" ${profile.saved?.length ? "hidden" : ""}>${icon(Bookmark)}${w.empty}</div>`;
 }
 
 export function profileScreen(lang, profile = {}) {

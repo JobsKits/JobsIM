@@ -18,6 +18,7 @@ final class IMAuthVC: IMBaseVC,
 
     var onReturnToApp: (() -> Void)?
 
+    private static let logoFlightKey = "auth.logo.flight"
     private var mode = "login"
     private var requestID = UUID().uuidString
     private var inputSignature = ""
@@ -290,6 +291,11 @@ final class IMAuthVC: IMBaseVC,
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        removeNotification(UIAccessibility.reduceMotionStatusDidChangeNotification.rawValue)
+        onNotification(UIAccessibility.reduceMotionStatusDidChangeNotification.rawValue,
+                       queue: .main) { [weak self] _ in
+            self?.logo.layer.removeAnimation(forKey: Self.logoFlightKey)
+        }
         removeNotification(UIResponder.keyboardDidChangeFrameNotification.rawValue)
         onNotification(UIResponder.keyboardDidChangeFrameNotification.rawValue,
                        queue: .main) { [weak self] notification in
@@ -320,6 +326,7 @@ final class IMAuthVC: IMBaseVC,
         guard !UIAccessibility.isReduceMotionEnabled else {
             return
         }
+        playLogoFlight()
         panel.byTransform(CGAffineTransform(scaleX: 0.01,
                                             y: 0.01))
         UIView.jobsAnimateKeyframes(1,
@@ -337,6 +344,8 @@ final class IMAuthVC: IMBaseVC,
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        removeNotification(UIAccessibility.reduceMotionStatusDidChangeNotification.rawValue)
+        logo.layer.removeAnimation(forKey: Self.logoFlightKey)
         removeNotification(UIResponder.keyboardDidChangeFrameNotification.rawValue)
         removeNotification(IMSession.rememberedLoginScopeDidChange.rawValue,
                            object: session)
@@ -685,6 +694,33 @@ final class IMAuthVC: IMBaseVC,
                            on: self)
     }
 
+    private func playLogoFlight() {
+        logo.layer.removeAnimation(forKey: Self.logoFlightKey)
+        guard mode != "recover", !UIAccessibility.isReduceMotionEnabled else {
+            return
+        }
+        let start = CGAffineTransform(translationX: -12,
+                                      y: 8)
+            .rotated(by: -0.14)
+            .scaledBy(x: 0.01,
+                      y: 0.01)
+        let crest = CGAffineTransform(translationX: 6,
+                                      y: -4)
+            .rotated(by: 0.07)
+            .scaledBy(x: 1.1,
+                      y: 1.1)
+        let curve = CAMediaTimingFunction(name: .easeInEaseOut)
+        let flight = CAKeyframeAnimation(keyPath: "transform")
+            .byValues([start, crest, .identity].map { transform in
+                NSValue(caTransform3D: CATransform3DMakeAffineTransform(transform))
+            })
+            .byKeyTimes([0, 0.65, 1])
+            .byTimingFunctions([curve, curve])
+            .byDuration(0.85)
+        logo.layer.add(flight,
+                       forKey: Self.logoFlightKey)
+    }
+
     private func selectMode(
         _ value: String,
         animated: Bool = true
@@ -696,6 +732,7 @@ final class IMAuthVC: IMBaseVC,
         if view.window != nil {
             view.layoutIfNeeded()
         }
+        let modeChanged = mode != value
         mode = value
         if value != "login", restoredUsername != nil {
             password.byText("")
@@ -747,6 +784,9 @@ final class IMAuthVC: IMBaseVC,
         }
         guard view.window != nil else {
             return
+        }
+        if animated && modeChanged {
+            playLogoFlight()
         }
         if animated && !UIAccessibility.isReduceMotionEnabled {
             UIView.jobsAnimateWithSpring(0.7,

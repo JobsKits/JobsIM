@@ -6,7 +6,6 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"time"
 	"unicode/utf8"
 )
@@ -53,10 +52,10 @@ func (c *client) ownProfile(edit bool, key string) error {
 	}
 	fields := original.fields()
 	if !edit {
-		fmt.Println(tr("用户名", "Username"), "@"+terminalText(original.Username))
-		fmt.Println(tr("用户编号", "User ID"), terminalText(original.ID))
+		notice(tr("用户名", "Username"), "@"+terminalText(original.Username))
+		notice(tr("用户编号", "User ID"), terminalText(original.ID))
 		for _, field := range fields {
-			fmt.Println(field.label, terminalText(field.value))
+			notice(field.label, terminalText(field.value))
 		}
 		return nil
 	}
@@ -65,7 +64,7 @@ func (c *client) ownProfile(edit bool, key string) error {
 		for _, field := range fields {
 			labels = append(labels, field.label)
 		}
-		i, err := pickOne(tr("修改哪一项个人资料？", "Choose a profile field"), labels)
+		i, err := c.chooseOption(tr("修改哪一项个人资料？", "Choose a profile field"), labels)
 		if err != nil || i < 0 {
 			return err
 		}
@@ -80,7 +79,7 @@ func (c *client) ownProfile(edit bool, key string) error {
 }
 
 func (c *client) editProfileField(original socialProfile, field profileField) error {
-	fmt.Println(tr("当前", "Current"), field.label, terminalText(field.value))
+	notice(tr("当前", "Current"), field.label, terminalText(field.value))
 	hint := tr("（最多 200 字，/clear 清空，留空取消）", " (up to 200 characters, /clear to remove, blank to cancel)")
 	switch field.key {
 	case "displayName":
@@ -88,7 +87,7 @@ func (c *client) editProfileField(original socialProfile, field profileField) er
 	case "birthday":
 		hint = tr("（YYYY-MM-DD，/clear 清空，留空取消）", " (YYYY-MM-DD, /clear to remove, blank to cancel)")
 	}
-	value, err := promptLine(c.reader, field.label+hint+" > ")
+	value, err := c.commandPrompt(field.label + hint + " > ")
 	if err != nil || value == "" {
 		return err
 	}
@@ -96,7 +95,7 @@ func (c *client) editProfileField(original socialProfile, field profileField) er
 		value = ""
 	}
 	if value == field.value {
-		fmt.Println(tr("内容没有变化。", "No changes."))
+		notice(tr("内容没有变化。", "No changes."))
 		return nil
 	}
 	count := utf8.RuneCountInString(value)
@@ -124,7 +123,7 @@ func (c *client) editProfileField(original socialProfile, field profileField) er
 	}
 	for _, saved := range updated.fields() {
 		if updated.ID == original.ID && saved.key == field.key && saved.value == value {
-			fmt.Println(tr("已更新", "Updated"), field.label)
+			notice(tr("已更新", "Updated"), field.label)
 			return nil
 		}
 	}
