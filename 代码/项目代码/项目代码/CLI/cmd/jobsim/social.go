@@ -43,14 +43,14 @@ func (c *client) socialCommand(cmd, args string) (bool, error) {
 			return true, err
 		}
 		if cmd == "friends" {
-			fmt.Printf(tr("好友列表（%d）\n", "Friends (%d)\n"), len(contacts.Items))
+			notice(fmt.Sprintf(tr("好友列表（%d）", "Friends (%d)"), len(contacts.Items)))
 			for _, u := range contacts.Items {
-				fmt.Println(u.label())
+				notice(u.label())
 			}
 		} else {
-			fmt.Printf(tr("好友申请（%d）\n", "Friend requests (%d)\n"), len(contacts.Requests))
+			notice(fmt.Sprintf(tr("好友申请（%d）", "Friend requests (%d)"), len(contacts.Requests)))
 			for _, r := range contacts.Requests {
-				fmt.Println(r.label(c.user))
+				notice(r.label(c.user))
 			}
 		}
 		return true, nil
@@ -112,7 +112,7 @@ func friendRequestState(state string) string {
 func (c *client) addFriend(query string) error {
 	if query == "" {
 		var err error
-		query, err = promptLine(c.reader, tr("输入用户名关键词，@用户名 精确查找，留空取消 > ", "Search username, @name for exact match, blank to cancel > "))
+		query, err = c.commandPrompt(tr("输入用户名关键词，@用户名 精确查找，留空取消 > ", "Search username, @name for exact match, blank to cancel > "))
 		if err != nil || query == "" {
 			return err
 		}
@@ -132,10 +132,10 @@ func (c *client) addFriend(query string) error {
 		labels = append(labels, u.label())
 	}
 	if len(ids) == 0 {
-		fmt.Println(tr("没有找到可通过用户名添加的用户。", "No matching user accepts requests by username."))
+		notice(tr("没有找到可通过用户名添加的用户。", "No matching user accepts requests by username."))
 		return nil
 	}
-	i, err := pickOne(tr("选择用户并发送好友申请", "Select a user to send a friend request"), labels)
+	i, err := c.chooseOption(tr("选择用户并发送好友申请", "Select a user to send a friend request"), labels)
 	if err != nil || i < 0 {
 		return err
 	}
@@ -148,9 +148,9 @@ func (c *client) addFriend(query string) error {
 		}
 		switch result.State {
 		case "pending":
-			fmt.Println(tr("好友申请已发送，等待对方处理。", "Friend request sent. Waiting for a response."))
+			notice(tr("好友申请已发送，等待对方处理。", "Friend request sent. Waiting for a response."))
 		case "accepted":
-			fmt.Println(tr("你们已经是好友。", "You are already friends."))
+			notice(tr("你们已经是好友。", "You are already friends."))
 		default:
 			return errors.New(tr("未能确认申请结果，请查看好友申请。", "Could not confirm the result. Check friend requests."))
 		}
@@ -176,10 +176,10 @@ func (c *client) resolveFriendRequest(accept bool, requestID string) error {
 			}
 		}
 		if len(ids) == 0 {
-			fmt.Println(tr("没有待处理的好友申请。", "No incoming requests to review."))
+			notice(tr("没有待处理的好友申请。", "No incoming requests to review."))
 			return nil
 		}
-		i, err := pickOne(title, labels)
+		i, err := c.chooseOption(title, labels)
 		if err != nil || i < 0 {
 			return err
 		}
@@ -197,6 +197,6 @@ func (c *client) resolveFriendRequest(accept bool, requestID string) error {
 	if result.State != expected {
 		return errors.New(tr("未能确认处理结果，请重新查看好友申请。", "Could not confirm the result. Check friend requests again."))
 	}
-	fmt.Println(tr("好友申请", "Friend request"), friendRequestState(result.State))
+	notice(tr("好友申请", "Friend request"), friendRequestState(result.State))
 	return nil
 }

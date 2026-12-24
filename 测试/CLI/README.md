@@ -28,7 +28,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：39（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：40（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、SQLite 与故障边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -41,6 +41,8 @@ node 运行测试.mjs/运行测试.mjs
 ### 1.1、<span id="cli-interactive">中文菜单与账号交互</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
 [账号测试](./auth_interaction_test.go)区分明确拒绝和认证结果未知，核对恢复码与管理员重置凭据发往各自的接口。[选择与聊天测试](./interactive_test.go)覆盖中文别名、编号回退、取消、进入群聊及建群。[好友与资料测试](./social_test.go)核对申请、资料修改、取消和版本变化。现有英文交互脚本显式传 `--lang en`。
+
+[交互终端回归](./interactive_chat_screen_test.go)覆盖 ↑／↓ 调取菜单命令、过滤私密输入、来信期间保留草稿、权威增量消息去重、隐藏不可用正文、发送成功静默、错误脱敏和管道回执兼容。[在线状态回归](./presence_test.go)覆盖在线上报、续期和退出。阻塞在添加好友、选择会话、聊天帮助和待发原消息 ID 输入时，由隔离服务返回 `ACCESS_EXPIRED`，验证刷新后恢复上报，并检查迟到的响应不会覆盖退出或切换后的身份。回归使用临时数据库与隔离服务，真机跨端联验另计。操作见[终端聊天](../../代码/项目代码/项目代码/CLI/README.md#terminal-chat)。
 
 [通话测试](./calls_test.go)检查设备检测未通过时禁止信令、回环地址与来源校验、一次性票据、单聊和媒体类型限制。默认回归无需麦克风或摄像头。浏览器连接、权限及物理设备需另验，操作见[单聊通话](../../代码/项目代码/项目代码/CLI/README.md#cli-calls)。
 

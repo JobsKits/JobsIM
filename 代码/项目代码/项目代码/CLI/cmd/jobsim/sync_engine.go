@@ -376,6 +376,9 @@ func (c *client) reconcileReadOnly(p pending) error {
 	if err = c.store.drainSyncCleanup(); err != nil {
 		return err
 	}
+	if c.liveChat != nil {
+		return nil
+	}
 	return printJSON(map[string]any{"source": "read_only_original_result", "clientMsgId": p.ClientMsgID, "messageId": m.ID, "confirmed": true})
 }
 
@@ -629,6 +632,9 @@ func (c *client) syncCommand(cmd, args string) (bool, error) {
 		items, err := c.store.history(parts[0])
 		if err != nil {
 			return true, err
+		}
+		if c.liveChat != nil {
+			return true, c.liveChat.display(items)
 		}
 		return true, printJSON(map[string]any{"source": "authoritative_sync", "items": items, "restoreEpoch": c.epoch, "qualifiedAck": false})
 	}

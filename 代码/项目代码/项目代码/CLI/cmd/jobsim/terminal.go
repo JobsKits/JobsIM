@@ -33,7 +33,7 @@ func tr(zh, en string) string {
 }
 
 func promptLine(reader *bufio.Reader, prompt string) (string, error) {
-	fmt.Print(prompt)
+	promptText(prompt)
 	line, err := reader.ReadString('\n')
 	return strings.TrimSpace(line), err
 }
@@ -67,7 +67,7 @@ func pickOne(title string, labels []string) (int, error) {
 				return index, nil
 			}
 		}
-		fmt.Println(tr("fzf 不可用，改用编号选择。", "fzf unavailable. Choose by number."))
+		notice(tr("fzf 不可用，改用编号选择。", "fzf unavailable. Choose by number."))
 	}
 	return numberedChoice(consoleInput, title, labels)
 }
@@ -100,9 +100,9 @@ func fzfChoice(binary, title string, labels []string) (int, error) {
 }
 
 func numberedChoice(reader *bufio.Reader, title string, labels []string) (int, error) {
-	fmt.Println(terminalText(title))
+	notice(terminalText(title))
 	for i, label := range labels {
-		fmt.Printf("  %2d  %s\n", i+1, terminalText(label))
+		notice(fmt.Sprintf("  %2d  %s", i+1, terminalText(label)))
 	}
 	line, err := promptLine(reader, tr("输入编号，直接回车返回 > ", "Number, Enter to go back > "))
 	if err != nil || line == "" {

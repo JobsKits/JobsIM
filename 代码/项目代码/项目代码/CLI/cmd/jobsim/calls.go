@@ -9,7 +9,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -75,7 +74,7 @@ func (c *client) openCall(cmd, conversation string) error {
 	if !bootstrap.Features[target.Mode+"_calls"] {
 		return errors.New(tr("当前服务器尚未启用该通话方式。", "The server does not support this call mode."))
 	}
-	fmt.Println(tr("请在本机浏览器检测设备并确认通话。关闭通话页或按 Ctrl+C 返回。", "Check devices and confirm in your browser. Close the page or press Ctrl+C to return."))
+	notice(tr("请在本机浏览器检测设备并确认通话。关闭通话页或按 Ctrl+C 返回。", "Check devices and confirm in your browser. Close the page or press Ctrl+C to return."))
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	return c.runCall(ctx, target, func(link string) error {
@@ -102,10 +101,10 @@ func (c *client) callTarget(cmd, conversation string) (callTarget, error) {
 		}
 		if v.Direction != "incoming" || v.State != "ringing" || !oneOf(v.Mode, "audio", "video") || !syncUUIDPattern.MatchString(v.ID) ||
 			!syncUUIDPattern.MatchString(v.Conversation) || (conversation != "" && v.Conversation != conversation) {
-			fmt.Println(tr("暂无匹配的来电。", "No matching incoming call."))
+			notice(tr("暂无匹配的来电。", "No matching incoming call."))
 			return callTarget{}, nil
 		}
-		fmt.Println(tr("来电会话", "Incoming conversation"), v.Conversation)
+		notice(tr("来电会话", "Incoming conversation"), v.Conversation)
 		return v, nil
 	}
 	records, err := c.conversationRecords()
@@ -127,7 +126,7 @@ func (c *client) callTarget(cmd, conversation string) (callTarget, error) {
 		return callTarget{}, errors.New(tr("仅支持与好友单聊通话，请先建立单聊。", "Choose an existing direct chat with a friend."))
 	}
 	if conversation == "" {
-		i, err := pickOne(tr("选择通话对象", "Choose a direct chat"), labels)
+		i, err := c.chooseOption(tr("选择通话对象", "Choose a direct chat"), labels)
 		if err != nil || i < 0 {
 			return callTarget{}, err
 		}

@@ -21,7 +21,7 @@ func secretInput(reader *bufio.Reader, label string) ([]byte, error) {
 		if prepareErr != nil {
 			return nil, prepareErr
 		}
-		fmt.Print(label)
+		promptText(label)
 		value, err = term.ReadPassword(fd)
 		restoreErr := term.Restore(fd, previous)
 		fmt.Println()
@@ -29,7 +29,7 @@ func secretInput(reader *bufio.Reader, label string) ([]byte, error) {
 			err = restoreErr
 		}
 	} else {
-		fmt.Print(label)
+		promptText(label)
 		value, err = reader.ReadBytes('\n')
 		value = bytes.TrimSuffix(bytes.TrimSuffix(value, []byte("\n")), []byte("\r"))
 	}
@@ -71,7 +71,7 @@ func (c *client) recoverWithCredential(path, field, prompt string) error {
 		return errors.New(tr("没有输入找回凭据，已取消", "No recovery credential entered, canceled"))
 	}
 	if chinese() {
-		fmt.Println("重置密码需要 15 至 128 个字符，留空取消。")
+		notice("重置密码需要 15 至 128 个字符，留空取消。")
 	}
 	password, err := secretInput(c.reader, tr("新密码：", "New password: "))
 	if err != nil {

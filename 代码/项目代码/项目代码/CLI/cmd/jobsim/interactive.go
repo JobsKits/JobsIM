@@ -6,9 +6,7 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"io"
-	"os"
 	"strings"
 )
 
@@ -104,12 +102,13 @@ func readAction(line, title string, items []menuItem) (string, string, error) {
 
 func (c *client) accountLobby(root, trust string, boot map[string]any, showMenu bool) error {
 	items := interactiveAccountMenu()
+	var history commandHistory
 	for {
-		fmt.Println(tr("输入 help 打开菜单，或输入 登录、注册、忘记密码、退出。使用管理员重置凭据请输入 reset-password。", "Type help for the menu, or login, register, recover, reset-password, quit."))
+		notice(tr("输入 help 打开菜单，或输入 登录、注册、忘记密码、退出。使用管理员重置凭据请输入 reset-password。", "Type help for the menu, or login, register, recover, reset-password, quit."))
 		line := "help"
 		var err error
 		if !showMenu {
-			line, err = promptLine(c.reader, "jobsim> ")
+			line, err = history.read(c.reader, "jobsim> ", nil, nil)
 			if errors.Is(err, io.EOF) {
 				return nil
 			}
@@ -123,6 +122,7 @@ func (c *client) accountLobby(root, trust string, boot map[string]any, showMenu 
 			err = errors.New(tr("只需输入命令，按提示填写账号。请勿把密码写在命令中。", "Enter only the command. Never include passwords."))
 		}
 		if err == nil {
+			history.remember(action, items)
 			switch action {
 			case "quit", "exit":
 				return nil
@@ -133,22 +133,23 @@ func (c *client) accountLobby(root, trust string, boot map[string]any, showMenu 
 			session := &client{base: c.base, http: c.http, deployment: c.deployment, epoch: c.epoch, reader: c.reader}
 			err = session.accountSession(action, root, trust, boot, isConsole())
 			if err == nil && oneOf(action, "recover", "reset-password") {
-				fmt.Println(tr("密码已重置，请使用新密码登录。", "Password reset. Sign in with your new password."))
+				notice(tr("密码已重置，请使用新密码登录。", "Password reset. Sign in with your new password."))
 			}
 		}
 		if errors.Is(err, errExitCLI) {
 			return nil
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, errorText(err))
+			reportError(errorText(err))
 		}
 	}
 }
 
 func (c *client) sessionLoop() error {
-	fmt.Println(tr("输入 help 打开好友、资料、单聊和群聊菜单。输入 logout 退出登录，quit 退出程序。", "Type help for friends, profile and chat. Use logout to sign out, quit to exit."))
-	for c.token != "" {
-		line, err := promptLine(c.reader, "jobsim> ")
+	var history commandHistory
+	notice(tr("输入 help 打开好友、资料、单聊和群聊菜单。输入 logout 退出登录，quit 退出程序。", "Type help for friends, profile and chat. Use logout to sign out, quit to exit."))
+	for c.sessionActive() {
+		line, err := history.read(c.reader, c.sessionPrompt(false), nil, nil)
 		if errors.Is(err, io.EOF) {
 			return errExitCLI
 		}
@@ -157,6 +158,7 @@ func (c *client) sessionLoop() error {
 		}
 		cmd, args, err := readAction(line, tr("功能帮助", "Help"), sessionMenu)
 		if err == nil {
+			history.remember(cmd, sessionMenu)
 			switch cmd {
 			case "quit", "exit":
 				return errExitCLI
@@ -165,35 +167,38 @@ func (c *client) sessionLoop() error {
 			case "":
 				continue
 			case "login", "register", "recover", "reset-password", "注册", "忘记密码":
-				fmt.Println(tr("请先输入 logout 退出当前账号，再输入 help 选择账号操作。", "Sign out with logout, then type help for account actions."))
+				notice(tr("请先输入 logout 退出当前账号，再输入 help 选择账号操作。", "Sign out with logout, then type help for account actions."))
 			default:
-				err = c.command(cmd, args)
+				err = c.runSessionCommand(cmd, args)
+				if err == nil {
+					history.record(cmd)
+				}
 			}
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, errorText(err))
+			reportError(errorText(err))
 		}
 	}
 	return nil
 }
 
 func printReference() {
-	fmt.Println("jobsim --server URL [--ca CA.pem] [--lang zh|en] [--fzf PATH] interactive")
-	fmt.Println(tr("在 jobsim> 输入 help 打开菜单。登录后输入 chat 选择单聊或群聊，输入 /back 返回。", "Type help at jobsim>. After login, use chat to select a direct or group conversation, /back to return."))
-	fmt.Println(tr("账号命令", "Account commands"), "· login, register, recover, reset-password, reauthenticate, bootstrap, password-changes, password-change-reconcile ID, password-change-retry ID")
-	fmt.Println(tr("登录后可用", "After login"))
-	fmt.Println(tr("账号和好友", "Account and friends"), "· account-delete, account-deletions, deletion-reconcile, deletion-retry, deletion-query, deletion-cancel, deletion-cancel-retry, password-change, password-changes, password-change-reconcile, password-change-retry, recovery-codes, friends, requests, add-friend, accept-friend, reject-friend, profile, edit-profile")
-	fmt.Println(tr("用户与关系", "Contacts"), "· users, contacts, relationship, request, reopen, operations, resume, accept, reject, remove-contact, block, unblock")
-	fmt.Println(tr("单聊与群聊", "Chats"), "· direct, group, members, add-member, remove-member, rename, transfer")
-	fmt.Println(tr("一对一通话（浏览器检测设备后确认）", "Direct calls (confirm in the browser after device checks)"), "· audio-call [ID], video-call [ID], answer-call")
-	fmt.Println(tr("群管理", "Group management"), "· group-policy, group-change, group-recover, group-operations, group-check, group-retry, group-invites, invite-code, create-invite, revoke-invite, join-group, group-applications, group-approve, group-reject, leave")
-	fmt.Println(tr("会话及同步", "History and sync"), "· conversations, chat, history, sync, sync-status, sync-schema, local-history, cached, draft, drafts, font, view, read")
-	fmt.Println(tr("跨端草稿", "Cloud drafts"), "· cloud-draft, cloud-draft-set, cloud-draft-reply, cloud-draft-clear, cloud-draft-adopt, cloud-draft-recover, self-operations, resume-self")
-	fmt.Println(tr("导出", "Export"), "· data-export, data-exports, data-export-status, data-export-reconcile, data-export-retry, data-export-cancel, data-export-download")
-	fmt.Println(tr("迁移", "Migration"), "· migration-capabilities, migration-pair, migration-create, migration-import, migration-list, migration-status, migration-retry, migration-cancel, migration-history, migration-file")
-	fmt.Println(tr("回执", "Receipt"), "· receipt-context, receipt-profiles, receipt-target, retention, retention-set, retention-operations, retention-retry")
-	fmt.Println(tr("存储与收取", "Storage"), "· storage-status, storage-declare, receive-text, receive-message, receive-object, receive-object-file, receipt-file-status, receipts, reconcile-receipt, retry-receipt")
-	fmt.Println(tr("发送与文件", "Sending and files"), "· message, send, forward, retry, reconcile, outbox, upload, download, download-forward")
-	fmt.Println(tr("消息管理", "Messages"), "· edit, retract, react, pin, favorite, search, favorites, more, open-result")
-	fmt.Println(tr("公告与退出", "Announcements and exit"), "· mention, announcement, announce, clear-announcement, announcement-operations, resume-announcement, logout, quit")
+	notice("jobsim --server URL [--ca CA.pem] [--lang zh|en] [--fzf PATH] interactive")
+	notice(tr("在 jobsim> 输入 help 打开菜单。登录后输入 chat 选择单聊或群聊，输入 /back 返回。", "Type help at jobsim>. After login, use chat to select a direct or group conversation, /back to return."))
+	notice(tr("账号命令", "Account commands"), "· login, register, recover, reset-password, reauthenticate, bootstrap, password-changes, password-change-reconcile ID, password-change-retry ID")
+	notice(tr("登录后可用", "After login"))
+	notice(tr("账号和好友", "Account and friends"), "· account-delete, account-deletions, deletion-reconcile, deletion-retry, deletion-query, deletion-cancel, deletion-cancel-retry, password-change, password-changes, password-change-reconcile, password-change-retry, recovery-codes, friends, requests, add-friend, accept-friend, reject-friend, profile, edit-profile")
+	notice(tr("用户与关系", "Contacts"), "· users, contacts, relationship, request, reopen, operations, resume, accept, reject, remove-contact, block, unblock")
+	notice(tr("单聊与群聊", "Chats"), "· direct, group, members, add-member, remove-member, rename, transfer")
+	notice(tr("一对一通话（浏览器检测设备后确认）", "Direct calls (confirm in the browser after device checks)"), "· audio-call [ID], video-call [ID], answer-call")
+	notice(tr("群管理", "Group management"), "· group-policy, group-change, group-recover, group-operations, group-check, group-retry, group-invites, invite-code, create-invite, revoke-invite, join-group, group-applications, group-approve, group-reject, leave")
+	notice(tr("会话及同步", "History and sync"), "· conversations, chat, history, sync, sync-status, sync-schema, local-history, cached, draft, drafts, font, view, read")
+	notice(tr("跨端草稿", "Cloud drafts"), "· cloud-draft, cloud-draft-set, cloud-draft-reply, cloud-draft-clear, cloud-draft-adopt, cloud-draft-recover, self-operations, resume-self")
+	notice(tr("导出", "Export"), "· data-export, data-exports, data-export-status, data-export-reconcile, data-export-retry, data-export-cancel, data-export-download")
+	notice(tr("迁移", "Migration"), "· migration-capabilities, migration-pair, migration-create, migration-import, migration-list, migration-status, migration-retry, migration-cancel, migration-history, migration-file")
+	notice(tr("回执", "Receipt"), "· receipt-context, receipt-profiles, receipt-target, retention, retention-set, retention-operations, retention-retry")
+	notice(tr("存储与收取", "Storage"), "· storage-status, storage-declare, receive-text, receive-message, receive-object, receive-object-file, receipt-file-status, receipts, reconcile-receipt, retry-receipt")
+	notice(tr("发送与文件", "Sending and files"), "· message, send, forward, retry, reconcile, outbox, upload, download, download-forward")
+	notice(tr("消息管理", "Messages"), "· edit, retract, react, pin, favorite, search, favorites, more, open-result")
+	notice(tr("公告与退出", "Announcements and exit"), "· mention, announcement, announce, clear-announcement, announcement-operations, resume-announcement, logout, quit")
 }

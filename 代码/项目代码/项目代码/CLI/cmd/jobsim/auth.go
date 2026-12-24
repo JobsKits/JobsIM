@@ -511,15 +511,15 @@ func (m *authManager) authenticate(mode string, reader *bufio.Reader) error {
 		} else {
 			passwordPrompt = "请设置注册密码："
 			if capability.PasswordMinimum > 0 {
-				fmt.Printf("注册密码至少需要 %d 个字符。\n", capability.PasswordMinimum)
+				notice(fmt.Sprintf("注册密码至少需要 %d 个字符。", capability.PasswordMinimum))
 			}
 		}
 	}
 	if m.confirmWithPassword {
 		if intent.Mode == "register" {
-			fmt.Println(tr("注册成功后账号会保留在服务器。", "Your account will remain on the server."))
+			notice(tr("注册成功后账号会保留在服务器。", "Your account will remain on the server."))
 		}
-		fmt.Println(tr("输入密码并回车即选择仅本次登录，退出后需重新登录。输入不回显，留空取消。",
+		notice(tr("输入密码并回车即选择仅本次登录，退出后需重新登录。输入不回显，留空取消。",
 			"Enter a password to sign in for this session only. Sign in again after exit. Input is hidden. Leave blank to cancel."))
 	}
 	password, err := secretInput(reader, passwordPrompt)

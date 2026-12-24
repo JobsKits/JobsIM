@@ -589,7 +589,7 @@ func (c *client) migrationCommand(cmd, args string) (bool, error) {
 		if _, e = s.cliMigrationChange(b, current, o.ID, &o, nil); e != nil {
 			return true, e
 		}
-		fmt.Println(tr("原迁移请求 ID：", "Original migration request:"), o.ID)
+		notice(tr("原迁移请求 ID：", "Original migration request:"), o.ID)
 		var result any
 		if o.Kind == "pair" {
 			result, e = c.cliMigrationPairingIntent(o, b, current, true)
