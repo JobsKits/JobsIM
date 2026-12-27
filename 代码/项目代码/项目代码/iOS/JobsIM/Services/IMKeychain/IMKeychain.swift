@@ -11,6 +11,7 @@ import Foundation
 struct IMKeychain {
 
     private struct KeychainError: LocalizedError {
+
         let status: OSStatus
         var errorDescription: String? {
             return "Keychain OSStatus \(status)"
@@ -36,8 +37,9 @@ struct IMKeychain {
         guard status == errSecSuccess else {
             throw KeychainError(status: status)
         }
-        guard let data = result as? Data, let value = String(data: data,
-                                                             encoding: .utf8) else {
+        guard let data = result as? Data,
+              let value = String(data: data,
+                                 encoding: .utf8) else {
             throw KeychainError(status: errSecDecode)
         }
         return value
@@ -65,7 +67,9 @@ struct IMKeychain {
         let update = SecItemUpdate(query as CFDictionary,
                                    attributes as CFDictionary)
         if update == errSecItemNotFound {
-            let insert = SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary,
+            let insert = SecItemAdd(query.merging(attributes) { _, new in
+                new
+            } as CFDictionary,
                                     nil)
             guard insert == errSecSuccess else {
                 throw KeychainError(status: insert)

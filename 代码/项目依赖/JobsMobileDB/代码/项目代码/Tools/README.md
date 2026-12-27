@@ -29,9 +29,9 @@ node 代码/项目代码/Tools/Sync.mjs
 
 ## 二、<span id="宿主目录与同步顺序">宿主目录与同步顺序</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-默认按 `JobsProds/JobsMobileDB` 或 `JobsProds/JobsIM/代码/项目依赖/JobsMobileDB`、`JobsBaseConfig` 和 `JobsOCBaseConfigDemo@ByPods` 的相邻布局定位，可传 `--base` 和 `--pods` 指定两个外部目录。新 OC 工程通过 [**CocoaPods**](https://cocoapods.org/) 引入，旧 OC 是唯一例外，在主目标编译桥接并链接同一份静态库。
+默认按 `JobsProds/JobsMobileDB`、`JobsBaseConfig` 和 `JobsOCBaseConfigDemo@ByPods` 的相邻布局定位，可传 `--base` 和 `--pods` 指定两个外部目录。独立仓检查 `JobsIM/JobsIM@1` 和 `JobsIM/JobsIM@2`，在各期 `代码/项目依赖/JobsMobileDB` 内执行时只检查所在期。新 OC 工程通过 [**CocoaPods**](https://cocoapods.org/) 引入，旧 OC 是唯一例外，在主目标编译桥接并链接同一份静态库。
 
-**苹果端**　<u>[**Swift**](https://www.swift.org/)</u> 的两个靶场、JobsIM 客户端和独立示例均在 `Podfile.deps` 引入 `JobsByPods/JobsMobileDB@Pods`，组件源为[通用组件](../Packages/Apple/README.md)。检查依赖声明、`Stability`、锁文件和主工程链接，拒绝回流的 `Package.swift` 及旧包引用。更新组件后，在受影响的宿主执行 `pod install` 并通过工作区复测。纯 OC 新工程与[独立回执示例](../../接入示例/Apple/CocoaPods/README.md)使用[演示组件](../Packages/CocoaPods/README.md)。[桌面示例](../../接入示例/Apple/MacOS/README.md)直接链接源码目标。
+**苹果端**　<u>[**Swift**](https://www.swift.org/)</u> UIKit 靶场通过 `Podfile.deps` 引入 `JobsModules/JobsMobileDB@Pods`。旧版基座只有 `JobsByPods/` 时仍按本地 Pod 校验。新版同目录保留独立的 `Package.swift`，供其他宿主选择，当前主工程和 `JobsAllPods` 均不再链接第二份数据库。SwiftUI 靶场、JobsIM 客户端和独立示例沿用 `JobsByPods/JobsMobileDB@Pods`，只允许本地 Pod。UIKit 靶场保留宿主生成的 README、官网与验证记录，同步工具校验三种接入入口和记录格式并更新摘要。同步时按宿主路径校验[通用组件](../Packages/Apple/README.md)、说明与官网、`Stability`、锁文件及主工程链接。更新组件后，在受影响的宿主执行 `pod install` 并通过工作区复测。纯 OC 新工程与[独立回执示例](../../接入示例/Apple/CocoaPods/README.md)使用[演示组件](../Packages/CocoaPods/README.md)。[桌面示例](../../接入示例/Apple/MacOS/README.md)直接链接源码目标。
 
 **更新顺序**　从[核心](../Core/Database.cpp)和[演示源码](../../接入示例/Cpp/README.md)构建受影响的制品。刷新包内编译输入和相同架构的切片，更新需要变化的依赖声明和锁文件。进入 `代码/项目代码/`，用 `cmake -DOUT="$PWD/Packages/Android/Native/Source.tar.gz" -P ../接入示例/Cpp/Package.cmake` 生成源码包，鸿蒙包使用相同归档。返回项目根后先检查差异，再运行以下命令。
 

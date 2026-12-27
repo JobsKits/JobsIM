@@ -12,6 +12,7 @@ export interface SyncIdentity { namespace: string; profile: string; deployment: 
 export interface SyncBinding { scopeId: string; principalId: string; sourceContextId: string; restoreEpoch: string; deviceId: string; storeGeneration: string; streamId: string; }
 export interface SyncControl {
   schema?: string;
+  more?: boolean;
   identity: SyncIdentity; physical: string; registration: string; stream: string; guard: string;
   position: string; cursor: string; permission: string; classification: string; restriction: string;
   snapshotRequest: string; manifest: string;

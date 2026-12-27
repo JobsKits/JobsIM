@@ -9,6 +9,7 @@ import XCTest
 
 @MainActor
 final class ExampleUITests: XCTestCase {
+
     func testOfflineRecovery() {
         let app = XCUIApplication()
         app.launch()
@@ -26,14 +27,17 @@ final class ExampleUITests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(pending.waitForExistence(timeout: 10))
-        XCTAssertEqual(app.staticTexts["token"].label, token)
+        XCTAssertEqual(app.staticTexts["token"].label,
+                       token)
         app.buttons["read"].tap()
         XCTAssertTrue(app.staticTexts["reopened"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["token"].label, token)
+        XCTAssertEqual(app.staticTexts["token"].label,
+                       token)
         XCTAssertTrue(pending.waitForExistence(timeout: 5))
         ack.tap()
         XCTAssertTrue(app.staticTexts["sent"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["token"].label, token)
+        XCTAssertEqual(app.staticTexts["token"].label,
+                       token)
         XCTAssertFalse(ack.isEnabled)
     }
 }

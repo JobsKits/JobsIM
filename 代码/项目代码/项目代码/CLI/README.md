@@ -34,7 +34,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：198（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：200（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 <img src="../Web/Public/Logo.svg" width="72" alt="JobsIM">
 
@@ -59,12 +59,12 @@ jobsim --server https://实例入口 --ca /该实例受控CA.pem interactive
 
 | 要做的事 | 操作与结果 |
 | --- | --- |
-| 注册或登录 | 输入 `注册` 或 `register`，填写用户名并设置密码。缺少凭据助手时可在菜单选「注册（账号保留，仅本次登录）」。输入密码并回车确认，密码不回显，留空取消。看到「注册成功」即可使用此账号。以后输入 `登录` 或 `login`。 |
-| 忘记密码 | 有个人恢复码选 `recover`，有管理员签发的重置凭据选 `reset-password`。两种凭据不能混用。输入用户名、对应凭据和新密码，成功后重新登录。两者都没有时需联系实例管理员。 |
+| 注册或登录 | 输入 `注册` 或 `register`，交互终端要求输入用户名并确认密码。若启用注册图形验证码，按终端图案输入五位数字，输入 `r` 换图。注册成功后若已开启绑定，交互终端询问是否继续，回车跳过，输入 `?` 可查看绑定说明。邮箱按前缀和域名分步输入。交互终端输入手机号前，先在[国家和地区列表](./cmd/jobsim/calling_codes.go)选择国旗、名称及区号，再填本地号码。脚本可直接传国际号码或用 `?` 打开编号选择。每通道发码后需等 60 秒，短信体验接受任意非空输入，仅保存未验证号码，通道接入状态仅在管理后台展示。缺少凭据助手时可在菜单选「注册（账号保留，仅本次登录）」。输入密码并回车确认，密码不回显，留空取消。看到「注册成功」即可使用此账号。以后输入 `登录` 或 `login`。 |
+| 忘记密码 | 输入 `recover` 按脱敏提示填写已验证的联系方式，服务端确认匹配后才发送验证码。验证成功后输入新密码并确认。普通用户注册、登录、找回和修改密码共用当前实例的下限。调试实例至少 4 个字符，线上实例至少 15 个字符。管理员改密仍需至少 15 个字符。功能关闭或无可用绑定时，打开终端给出的当前实例客服地址。原有个人恢复码和管理员凭据分别走 `recovery-code` 和 `reset-password`。 |
 | 准备恢复码 | 登录后输入 `recovery-codes` 并验证当前密码。新码只显示一次，旧码失效，请妥善保存。 |
 | 添加好友 | 输入 `add-friend`，按用户名搜索并选中对方，回车发送申请。例子为 `add-friend @alice`，按完整用户名查找。 |
 | 查看和处理申请 | `requests` 查看收发记录，`accept-friend` 或 `reject-friend` 选择待处理的来信，`friends` 查看好友列表。 |
-| 个人资料 | `profile` 查看本人资料。`edit-profile` 选择昵称、个性签名、生日或地址，输入新值后回车保存。留空取消，`/clear` 清除可选项。 |
+| 个人资料 | `profile` 查看本人资料。`edit-profile` 选择昵称、个性签名、生日或地址，输入新值后回车保存。留空取消，`/clear` 清除可选项。输入 `profile-contacts` 查看本人邮箱和电话，按提示用 `add`、`replace`、`remove` 或 `verify` 新增、修改、删除或验证。只有标注「已验证」的联系方式可以用于找回，改动后须重新验证。短信入口取决于后端通道。 |
 | 语音通话、视频通话 | `audio-call` 或 `video-call` 选择已有单聊，可在命令后直接填写会话 ID。`answer-call` 查看当前来电，在浏览器中检测设备后选择接听或拒绝。 |
 | 切换账号或退出 | 在部署入口输入 `logout` 回到账号菜单。`quit` 退出客户端，原部署窗口继续管理服务。 |
 
@@ -204,6 +204,10 @@ quit／logout立即停本端，尽力删除该安全存储会话条目并撤原f
 
 ## 七、<span id="authoritative-sync">权威快照与增量</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
+[连续增量](./cmd/jobsim/sync_engine.go)每页提交成功再续拉，8 页或页间累计 2 秒后让出 50 毫秒。单次 `sync` 最多执行 8 轮，尚未追平时返回 `SYNC_CATCHING_UP`，由聊天定时器或下次手动 `sync` 续拉。末页最多只读查单 32 条，轮转位置与本页同步写入 SQLite。历史中旧记录在前，已知顺序按创建代际、创建序号、消息 ID 排列，待发和冻结在后，首尾两段分别按创建时间和消息 ID 排列。
+
+用 `sync-status` 查看 `catchingUp`、`paused` 和 `retryAt`（毫秒时间戳）。补同步期间暂停依赖权限的发送。断连、无进展、限流或 `SYNC_STREAM_INCOMPLETE` 保留已提交位置，重试遵守 `Retry-After`。遇到 `SYNC_EVENT_TOO_LARGE` 或 `SYNC_METADATA_TOO_LARGE`，聊天定时器停止重拉，服务修复后用 `sync` 恢复。
+
 最初的[源码检查点](../../../../.项目相关报告/测试/CLI/20261116-权威同步/README.md)原样保留。资源恢复后的[本地编译回归](../../../../.项目相关报告/测试/CLI/20261116-权威同步编译回归/20261116-113743-192d48/README.md)已完成 MacOS arm64 Go 构建及正式 overlay 运行器：45 个顶层本地测试通过（旧 31＋新 sync 14），0 失败，真实 HTTPS／原生凭据库 2 项按本轮范围跳过。仅新隔离 binary，不更新旧发行产物；该本地轮未执行真实服务；后续固定57专项见本节末尾，跨系统原生仍未验证。
 
 `sync` 当前按实时能力安全选择schema2，未支持S2且尚无S2责任时保持schema1；已有S2不降级。`sync-status`只读本机元数据，`sync 会话ID`／`history 会话ID`展示已安装的权威历史。不承担责任时先核实时authoritative_sync／sync_jetstream；旧服务拒绝本次同步，不写新责任。首次持久承担后，能力关闭、缺页或未知不得退回旧轮询。原profile installation 32hex、Auth MessageStore、namespace文件名保持不变；同步另在每个SQLite保存独立canonical UUID physical generation，登记后缺失不能以新UUID绕过原设备围栏。
@@ -318,13 +322,13 @@ ZIP流写目标目录0600私有`.part`，完整count／SHA、ZIP结束记录及�
 
 ## 十一、<span id="own-password-change">本人主动改密</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-使用[后端2.3合同](../../后端/Go/接口契约/README.md#own-password-change)，新建需当前实例实时`own_password_change:true`与原已登录本人；密码验证／管理员TOTP由服务端执行，不使用恢复码替代。新密码由服务端按NFC规则校验；CLI不trim／截断，只作UTF8、字节上限和二次输入一致性检查。证明只由TTY读取，不接密码参数，不持久密码对／OTP／无钥密码请求hash。
+使用[后端2.3合同](../../后端/Go/接口契约/README.md#own-password-change)，新建需当前实例实时`own_password_change:true`与原已登录本人；密码验证／管理员TOTP由服务端执行，不使用恢复码替代。新密码由服务端按NFC规则校验；CLI不trim／截断，校验 UTF-8、长度及二次输入一致性。证明只由TTY读取，不接密码参数，不持久密码对／OTP／无钥密码请求hash。
 
 | 入口 | 行为与原责任 |
 | --- | --- |
-| 登录后 `password-change` | 捕获原family／profile／本人／device／epoch／physical UUID／namespace，非秘密nonce责任先写Authentication SQLite WAL／FULL；提示当前／新密码及确认，先匿名纯查原结果，再以原捕获AT首写，不自动refresh |
+| 登录后 `password-change` | 捕获原family／profile／本人／device／epoch／physical UUID／namespace，非秘密nonce责任先写Authentication SQLite WAL／FULL；普通账号只输入新密码并确认，管理员还需动态码，先匿名纯查原结果，再以原捕获AT首写，不自动refresh |
 | `password-changes` | 列本人原nonce、设备／epoch、状态与最后结果；没有可用proof或密码查看功能 |
-| `password-change-reconcile 原请求ID` | 重新输入原规范化密码对，始终匿名原结果纯查，404／429／未知不创建／重投，不触发业务刷新 |
+| `password-change-reconcile 原请求ID` | 按原请求重新输入新密码并确认，旧版请求保留原密码核对，始终匿名原结果纯查，404／429／未知不创建／重投，不触发业务刷新 |
 | `password-change-retry 原请求ID` | 用户明确原单续跑；先匿名纯查，已prepared仅匿名续尾。首请求未到达而仍为原捕获family时，可在重核cap／token／完整namespace后附原AT首次授权；缺原上下文则匿名，401／404继续保责任，不借后来family |
 | 顶层 `jobsim ... password-change-reconcile 原请求ID`／`password-change-retry 原请求ID`／`password-changes` | 按同原server／CA／deployment形成profile，提示用户名后只打开该账户非秘密元数据锁，不读vault、不登录或激活family；重启由本人重输原证明，顶层重试为匿名，不能授权尚未见过的新操作 |
 

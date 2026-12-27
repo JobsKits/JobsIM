@@ -1,4 +1,5 @@
-import { ChevronLeft, CircleArrowLeft, CircleUserRound, CircleX, Eye, EyeOff, Settings, createElement } from "lucide";
+import { mailAddress, hasProof, checkCaptcha, demoCaptcha, linking, mailPanel, postSupport, supportChat, verificationLabels } from "./demo-verification.js";
+import { ChevronLeft, CircleArrowLeft, CircleUserRound, CircleX, LockKeyhole, ShieldCheck, Eye, EyeOff, Settings, createElement } from "lucide";
 
 // 只复用客户端文案和外观。演示不接入账户、密码管理或部署实例。
 const accounts = {
@@ -9,52 +10,52 @@ const fields = ["tagline", "notice", "join", "return", "remember", "confirm", "m
 const translations = {
   "zh-CN": [
     "让消息回到人与人之间。", "仅本页模拟，不保存。请勿输入真实账号或密码。", "新用户注册", "返回登录",
-    "记住密码", "确认密码", "两次输入内容不一致", "密码须为 15～128 个字符", "请输入演示密码", "模拟完成",
+    "记住密码", "确认密码", "两次输入内容不一致", "密码须为 {min}～128 个字符", "请输入演示密码", "模拟完成",
     "清除输入", "隐藏密码", "连接到 JobsIM",
   ],
   "zh-TW": [
     "讓訊息回到人與人之間。", "僅本頁模擬，不儲存。請勿輸入真實帳號或密碼。", "新用戶註冊", "返回登入",
-    "記住密碼", "確認密碼", "兩次輸入的密碼不一致", "密碼須為 15～128 個字元", "請輸入示範密碼", "模擬完成",
+    "記住密碼", "確認密碼", "兩次輸入的密碼不一致", "密碼須為 {min}～128 個字元", "請輸入示範密碼", "模擬完成",
     "清除輸入", "隱藏密碼", "連線到 JobsIM",
   ],
   en: [
     "A quieter place for conversation.", "Local demo. Nothing is saved. Use made-up details only.", "Create account", "Back to sign in",
-    "Remember password", "Confirm password", "Passwords do not match", "Use 15–128 characters", "Enter a demo password", "Demo complete",
+    "Remember password", "Confirm password", "Passwords do not match", "Use {min}–128 characters", "Enter a demo password", "Demo complete",
     "Clear input", "Hide password", "Connect to JobsIM",
   ],
   ja: [
     "人と人をつなぐ、静かな会話。", "このページだけの体験です。保存されません。架空の情報を入力してください。", "新規登録", "ログインに戻る",
-    "パスワードを記憶", "パスワードの確認", "パスワードが一致しません", "パスワードは15～128文字です", "体験用パスワードを入力してください", "体験完了",
+    "パスワードを記憶", "パスワードの確認", "パスワードが一致しません", "パスワードは{min}～128文字です", "体験用パスワードを入力してください", "体験完了",
     "入力を消去", "パスワードを隠す", "JobsIM に接続",
   ],
   fr: [
     "Un lieu plus calme pour discuter.", "Démo locale sans enregistrement. Utilisez des données fictives.", "Créer un compte", "Retour à la connexion",
-    "Mémoriser le mot de passe", "Confirmer", "Les mots de passe ne correspondent pas", "De 15 à 128 caractères", "Saisissez un mot de passe fictif", "Simulation terminée",
+    "Mémoriser le mot de passe", "Confirmer", "Les mots de passe ne correspondent pas", "De {min} à 128 caractères", "Saisissez un mot de passe fictif", "Simulation terminée",
     "Effacer la saisie", "Masquer le mot de passe", "Connexion à JobsIM",
   ],
   es: [
     "Un lugar tranquilo para conversar.", "Demo local sin guardar datos. Usa solo datos ficticios.", "Crear cuenta", "Volver al inicio de sesión",
-    "Recordar contraseña", "Confirmar clave", "Las contraseñas no coinciden", "De 15 a 128 caracteres", "Escribe una contraseña ficticia", "Simulación completada",
+    "Recordar contraseña", "Confirmar clave", "Las contraseñas no coinciden", "De {min} a 128 caracteres", "Escribe una contraseña ficticia", "Simulación completada",
     "Borrar entrada", "Ocultar contraseña", "Conectar a JobsIM",
   ],
   de: [
     "Ein ruhiger Ort für Gespräche.", "Lokale Demo ohne Speicherung. Nur erfundene Daten verwenden.", "Konto anlegen", "Zurück zur Anmeldung",
-    "Passwort merken", "Bestätigen", "Die Passwörter stimmen nicht überein", "15–128 Zeichen", "Bitte ein Testpasswort eingeben", "Simulation abgeschlossen",
+    "Passwort merken", "Bestätigen", "Die Passwörter stimmen nicht überein", "{min}–128 Zeichen", "Bitte ein Testpasswort eingeben", "Simulation abgeschlossen",
     "Eingabe löschen", "Passwort ausblenden", "Mit JobsIM verbinden",
   ],
   ru: [
     "Спокойное место для общения.", "Локальное демо без сохранения. Вводите только вымышленные данные.", "Создать аккаунт", "Вернуться ко входу",
-    "Запомнить пароль", "Повтор пароля", "Пароли не совпадают", "От 15 до 128 символов", "Введите тестовый пароль", "Симуляция завершена",
+    "Запомнить пароль", "Повтор пароля", "Пароли не совпадают", "От {min} до 128 символов", "Введите тестовый пароль", "Симуляция завершена",
     "Очистить ввод", "Скрыть пароль", "Подключение к JobsIM",
   ],
   ko: [
     "사람과 사람을 잇는 편안한 대화.", "이 페이지에서만 실행되며 저장되지 않습니다. 가상 정보만 입력하세요.", "회원 가입", "로그인으로",
-    "비밀번호 기억", "비밀번호 확인", "비밀번호가 일치하지 않습니다", "비밀번호는 15~128자로 입력하세요", "체험용 비밀번호를 입력하세요", "체험 완료",
+    "비밀번호 기억", "비밀번호 확인", "비밀번호가 일치하지 않습니다", "비밀번호는 {min}~128자로 입력하세요", "체험용 비밀번호를 입력하세요", "체험 완료",
     "입력 지우기", "비밀번호 숨기기", "JobsIM 연결",
   ],
   bo: [
     "མི་དང་མིའི་འཕྲིན།", "ཤོག་ངོས་འདིར་ཚོད་ལྟ་ཙམ་ཡིན། ཉར་ཚགས་མི་བྱེད། གནས་ཚུལ་ངོ་མ་མ་འགོད།", "ཐོ་བཀོད།", "ཕྱིར་འཛུལ།",
-    "གསང་ཨང་ཉར་ཚགས།", "གསང་ཨང་གཏན་འཁེལ།", "གསང་ཚིག་གཉིས་མི་མཐུན།", "ཡིག་འབྲུ་15 ནས་128 བར།", "ཚོད་ལྟའི་གསང་ཨང་འཇུག་རོགས།", "ཚོད་ལྟ་གྲུབ།",
+    "གསང་ཨང་ཉར་ཚགས།", "གསང་ཨང་གཏན་འཁེལ།", "གསང་ཚིག་གཉིས་མི་མཐུན།", "ཡིག་འབྲུ་{min} ནས་128 བར།", "ཚོད་ལྟའི་གསང་ཨང་འཇུག་རོགས།", "ཚོད་ལྟ་གྲུབ།",
     "འཇུག་བྲིས་སུབ།", "གསང་ཨང་སྦེད།", "JobsIM མཐུད།",
   ],
 };
@@ -62,7 +63,7 @@ const translations = {
 function labels(lang) {
   const row = translations[lang];
   if (row?.length !== fields.length) throw new Error("Missing authentication copy for " + lang);
-  return { ...JOBSIM_DEMO_LABELS[lang], ...Object.fromEntries(fields.map((key, i) => [key, row[i]])) };
+  return { ...verificationLabels(lang), ...JOBSIM_DEMO_LABELS[lang], ...Object.fromEntries(fields.map((key, i) => [key, row[i]])) };
 }
 
 function icon(name) {
@@ -73,19 +74,19 @@ function icon(name) {
 
 function field(name, label, w, account, mobile) {
   const secret = name !== "username";
-  const clear = mobile ? `<button type="button" data-auth-action="clear"
+  const clear = mobile || secret ? `<button type="button" data-auth-action="clear"
     aria-label="${w.clear} · ${label}">${icon(CircleX)}</button>` : "";
   const toggle = secret ? `<button type="button" data-auth-action="visibility"
     aria-label="${w.showPassword} · ${label}" data-alternate="${w.hide} · ${label}">${icon(EyeOff)}</button>` : "";
-  return `<div class="auth-field">
-    <input type="${secret ? "password" : "text"}" name="${name}" placeholder="${label}" aria-label="${label}"
+  return `<small data-error="${name}" role="alert" hidden></small><div class="auth-field">
+    <span class="demo-prefix">${icon(secret ? LockKeyhole : CircleUserRound)}</span><input type="${secret ? "password" : "text"}" name="${name}" placeholder="${label}" aria-label="${label}"
       value="${account?.[name] ?? ""}" autocomplete="${secret ? "new-password" : "off"}"
       autocorrect="off" autocapitalize="none" spellcheck="false" required>${clear}${toggle}
   </div>`;
 }
 
 function desktopTabs(w, page) {
-  if (page === "forgot") {
+  if (!["login","register"].includes(page)) {
     return `<button type="button" data-action="auth-login">${icon(CircleArrowLeft)}${w.return}</button>`;
   }
   return `<div class="auth-switch">
@@ -94,23 +95,41 @@ function desktopTabs(w, page) {
   </div>`;
 }
 
-export function authScreen(lang, page, completed, device = "phone", appearance = {}) {
+export function authScreen(lang, page, completed, device, appearance, identity) {
   lang = appearance.language || lang;
   const w = labels(lang);
   const mobile = device === "phone", login = page === "login", register = page === "register";
   const account = login ? accounts[mobile ? "phone" : "desktop"] : null;
-  const title = login ? w.signIn : register ? w.register : w.recovery;
+  const side = mobile ? "phone" : "desk";
+  if (page==="prompt" || page==="link") {
+    return `<div class="im-auth" lang="${lang}" data-device="${device}"><div class="auth-panel">
+      <form method="dialog" novalidate data-auth="${page}" autocomplete="off">${linking(lang,page,identity,side)}</form>
+    </div></div>`;
+  }
+  const title = login ? w.signIn : register ? w.register : page === "change" ? w.passwordChange : w.recovery;
+  const user = field("username", w.username, w, account, mobile);
+  const password = field("password", login || register ? w.password : w.newPassword, w, account, mobile);
+  const confirmLabel = register ? ({"zh-CN":"密码二次确认", "zh-TW":"密碼二次確認"}[lang] ?? w.confirm) : w.confirm;
+  const pair = password + field("confirm", confirmLabel, w, account, mobile);
+  const submit = '<button type="submit">' + title + '</button>';
+  let fields;
+  if (page === "support") fields = supportChat(lang);
+  else if (page === "forgot") {
+    fields = mailPanel(lang,page,identity,side) + '<div data-new-password hidden>' + pair + submit + '</div>';
+  } else if (page === "change") fields = pair + submit;
+  else if (register) fields = user + pair + (identity.captcha ? demoCaptcha(w, icon(ShieldCheck)) : "") + submit;
+  else fields = user + password;
   const logo = document.createElement("img");
   logo.src = document.querySelector('link[rel="icon"]').href;
   logo.alt = mobile ? "JobsIM" : "";
-  const brand = mobile ? "" : `<div class="auth-brand">${logo.outerHTML}<strong>JobsIM</strong><span>${w.tagline}</span></div>`;
-  const heading = mobile ? `${logo.outerHTML}<strong>${title}</strong>` : `
+  const brand = mobile || device === "cli" ? "" : `<div class="auth-brand">${logo.outerHTML}<strong>JobsIM</strong><span>${w.tagline}</span></div>`;
+  const heading = device === "cli" ? "" : mobile ? `${logo.outerHTML}<strong>${title}</strong>` : `
     ${device === "windowsos" ? `<strong>${page === "forgot" ? title : w.welcome}</strong>` : ""}
     ${desktopTabs(w, page)}`;
   const help = login ? `<div class="auth-assistance">
     <label><input type="checkbox" name="remember">${w.remember}</label>
     <button type="button" data-action="auth-forgot">${w.recovery}</button>
-  </div>` : `<small>${w.length}</small>`;
+  </div>${submit}` : "";
   const rail = mobile ? `<button type="button" class="auth-rail" data-action="${login ? "auth-register" : "auth-login"}">
     ${icon(login ? CircleUserRound : CircleArrowLeft)}<span>${login ? w.join : w.return}</span>
   </button>` : "";
@@ -124,13 +143,9 @@ export function authScreen(lang, page, completed, device = "phone", appearance =
     <div class="auth-panel">
       <form data-auth="${page}" method="dialog" novalidate autocomplete="off" aria-label="${title}">
         ${heading}
-        ${completed ? `<small class="auth-success" role="status">✓ ${completed === "register" ? w.register : w.recovery} · ${w.done}</small>` : ""}
-        ${field("username", w.username, w, account, mobile)}
-        ${field("password", page === "forgot" ? w.newPassword : w.password, w, account, mobile)}
-        ${login ? "" : field("confirm", w.confirm, w, account, mobile)}
+        ${completed ? `<small class="auth-success" role="status">✓ ${completed === "register" ? w.register : completed === "change" ? w.passwordChange : w.recovery} · ${w.done}</small>` : ""}
+        ${fields}
         ${help}
-        <small role="alert" hidden></small>
-        <button type="submit">${title}</button>
         <small class="auth-note">${w.notice}</small>
       </form>
       ${rail}
@@ -162,25 +177,30 @@ function showSettings(auth, focus = "button") {
   auth.querySelector(".auth-settings " + focus).focus({preventScroll:true});
 }
 
-export function changeAuthPreference(select, appearance, completed) {
+export function changeAuthPreference(select, appearance, completed, identity) {
   const auth = select.closest(".im-auth");
   const key = select.dataset.authPref;
   appearance[key] = select.value;
   if (key === "font") auth.dataset.font = select.value;
   if (key !== "language") return;
-  if (select.value === document.documentElement.lang) delete appearance.language;
+  auth.closest("[data-end=phone]").lang = select.value;
   // 切换语言保留已输入的演示表单，密码不进入状态、HTML 或浏览器存储。
   const form = auth.querySelector("form");
   const next = document.createElement("template");
-  next.innerHTML = authScreen(select.value, form.dataset.auth, completed, "phone", appearance);
+  next.innerHTML = authScreen(select.value, form.dataset.auth, completed, "phone", appearance, identity);
   const screen = next.content.firstElementChild;
-  for (const input of screen.querySelectorAll("input")) {
+  restoreAuthInputs(form, screen);
+  auth.replaceWith(screen);
+  showSettings(screen, '[data-auth-pref="language"]');
+}
+
+export function restoreAuthInputs(form, screen) {
+  for (const input of screen.querySelectorAll("form[data-auth] input[name]")) {
     const previous = form.elements[input.name];
+    if (!previous || input.name === "code" || input.name === "imageCode") continue;
     if (input.type === "checkbox") input.checked = previous.checked;
     else input.value = previous.value;
   }
-  auth.replaceWith(screen);
-  showSettings(screen, '[data-auth-pref="language"]');
 }
 
 export function authAction(button,appearance) {
@@ -215,26 +235,84 @@ export function authAction(button,appearance) {
   button.innerHTML = icon(visible ? Eye : EyeOff);
 }
 
-export function submitAuth(form, lang) {
+function warning(input, message = "") {
+  const error = input.form.querySelector(`[data-error="${input.name}"]`);
+  if (!error) return;
+  error.hidden = !message;
+  error.textContent = message;
+  if (message) input.setAttribute("aria-invalid","true");
+  else input.removeAttribute("aria-invalid");
+}
+
+const commonPasswords = new Set(["passwordpassword", "123456789012345", "1234567890123456", "qwertyuiopasdfgh", "letmeinletmeinletmein"]);
+
+function passwordError(input, w) {
+  const secret = input.value.normalize("NFC");
+  if (!secret.trim()) return w.missing;
+  const length = Array.from(secret).length;
+  const minimum = 4; // All page-local account flows simulate the debug instance.
+  if (length < minimum || length > 128) return w.length.replace("{min}", minimum);
+  return commonPasswords.has(secret.toLowerCase()) ? w.weakPassword : "";
+}
+
+function confirmationError(input, w) {
+  const password = input.form.elements.password;
+  return password.value.normalize("NFC") !== input.value.normalize("NFC") ? w.mismatch : passwordError(input,w);
+}
+
+export function bindAuth(root) {
+  root.addEventListener("focusin", event => {
+    const input = event.target;
+    if (!input.matches('form[data-auth] input[name="confirm"]')) return;
+    const password = input.form.elements.password;
+    warning(password,passwordError(password,labels(input.closest(".im-auth").lang)));
+  });
+  root.addEventListener("focusout", event => {
+    const input = event.target;
+    if (!input.matches('form[data-auth] input[name="confirm"]') || !input.value) return;
+    // 避免新提示在点击清除或提交时推开按钮。
+    if (event.relatedTarget?.matches?.('button[type="submit"], button[data-auth-action="clear"]')) return;
+    warning(input,confirmationError(input,labels(input.closest(".im-auth").lang)));
+  });
+  root.addEventListener("input", event => {
+    const input = event.target;
+    if (input.form?.dataset.auth === "login") {
+      const form=input.form;
+      form.querySelector("[type=submit]").disabled=!form.elements.username.value.trim() || !form.elements.password.value;
+    }
+    if (!input.matches("form[data-auth] .auth-field input")) return;
+    warning(input);
+    if (input.name === "password" && input.form.elements.confirm) warning(input.form.elements.confirm);
+  });
+}
+
+export function submitAuth(form, lang, identity) {
   const page = form.dataset.auth;
+  const side = form.closest("[data-end]").dataset.end;
+  if (page === "support") return postSupport(form);
+  if (page === "prompt" || page === "link") return;
   const w = labels(lang);
   const { username, password, confirm } = form.elements;
-  const alert = form.querySelector('[role="alert"]');
-  const invalid = (input, message) => {
-    input.setAttribute("aria-invalid", "true");
-    alert.textContent = message;
-    alert.hidden = false;
-    input.focus();
-  };
-  form.querySelector('[aria-invalid="true"]')?.removeAttribute("aria-invalid");
-  if (!/^[a-zA-Z0-9_]{3,32}$/.test(username.value)) {
-    return invalid(username, `${w.username} · 3–32 · A–Z a–z 0–9 _`);
+  const mail = form.querySelector(".demo-mail");
+  if (page === "forgot") {
+    const account = identity.contacts.get(identity.recovery[side]);
+    const address = mailAddress(mail);
+    if (!identity.enabled || !account?.verified || address !== account.email || !hasProof(mail)) {
+      mail.querySelector("[data-mail-status]").textContent = w.wrong;
+      return;
+    }
   }
-  const secret = password.value.normalize("NFC");
-  if (!secret.trim()) return invalid(password, w.missing);
-  const length = Array.from(secret).length;
-  if (page !== "login" && (length < 15 || length > 128)) return invalid(password, w.length);
-  if (page !== "login" && secret !== confirm.value.normalize("NFC")) return invalid(confirm, w.mismatch);
+  if (username) warning(username, /^[a-zA-Z0-9_]{3,32}$/.test(username.value) ? "" : w.username+" · 3–32 · A–Z a–z 0–9 _");
+  warning(password, passwordError(password, w));
+  if (confirm) warning(confirm, confirmationError(confirm, w));
+  const first = form.querySelector('[aria-invalid="true"]');
+  if (first) return first.focus();
+  if (page === "login") identity.active[side] = username.value;
+  if (page === "register") {
+    if (!checkCaptcha(form)) return;
+    identity.registered[side]=username.value;
+    if (identity.enabled || identity.sms) return "prompt";
+  }
   form.reset();
   return page === "login" ? "chat" : "login";
 }

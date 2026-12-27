@@ -8,7 +8,6 @@
 "forgotPassword" = "¿Olvidaste la contraseña?";
 "loginHistory" = "Historial de acceso";
 "resetGrant" = "Permiso de restablecimiento";
-"recoveryPasswordHelp" = "Usa entre 15 y 128 caracteres y un máximo de 512 bytes en UTF-8.";
 "recoveryRejected" = "El código de recuperación o el permiso no es válido o ha caducado.";
 "loginStorageFailure" = "No se puede acceder al llavero. Revisa los permisos del Mac.";
 "accountArchive" = "Exportar datos de la cuenta (JSON)";

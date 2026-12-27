@@ -13,13 +13,17 @@ import JobsByUIKit           // UIKit 控件与配置封装
 import JobsSwiftDSL          // 链式配置扩展
 
 struct IMContactCard {
+
     let nickname: String
     let username: String
     let sender: IMJSON
 
     var text: String {
-        return [nickname, username.isEmpty ? "" : "@" + username]
-            .filter { !$0.isEmpty }
+        return [nickname,
+                username.isEmpty ? "" : "@" + username]
+            .filter {
+                !$0.isEmpty
+            }
             .joined(separator: "\n")
     }
 
@@ -33,9 +37,12 @@ struct IMContactCard {
         _ item: IMJSON,
         sender: IMJSON
     ) -> IMContactCard? {
-        guard item["type"].text == "text", !item["senderId"].text.isEmpty,
-              item["senderId"] == sender["id"], item["deleted"] != .bool(true),
-              item["contentUnavailable"] != .bool(true), item["forwarded"] != .bool(true) else {
+        guard item["type"].text == "text",
+              !item["senderId"].text.isEmpty,
+              item["senderId"] == sender["id"],
+              item["deleted"] != .bool(true),
+              item["contentUnavailable"] != .bool(true),
+              item["forwarded"] != .bool(true) else {
             return nil
         }
         let text = item["text"].text
@@ -43,7 +50,8 @@ struct IMContactCard {
         if item["contactCard"] == .bool(true) {
             let parts = text.split(separator: "\n",
                                    omittingEmptySubsequences: false)
-            if let last = parts.last, last.hasPrefix("@") {
+            if let last = parts.last,
+               last.hasPrefix("@") {
                 return IMContactCard(nickname: parts.dropLast().joined(separator: "\n"),
                                      username: String(last.dropFirst()),
                                      sender: sender)
@@ -53,7 +61,9 @@ struct IMContactCard {
                                  sender: sender)
         }
         // Older clients sent only the sender's nickname and @username as a regular text message.
-        guard !known.nickname.isEmpty, !known.username.isEmpty, known.text == text else {
+        guard !known.nickname.isEmpty,
+              !known.username.isEmpty,
+              known.text == text else {
             return nil
         }
         return known
@@ -62,6 +72,7 @@ struct IMContactCard {
 
 @MainActor
 final class IMContactCardDetailVC: IMBaseVC {
+
     let messageID: String
     private let message: IMJSON
     private let card: IMContactCard
@@ -124,7 +135,9 @@ final class IMContactCardDetailVC: IMBaseVC {
                                                                                   right: 20))
             make.width.equalTo(self.scroll.frameLayoutGuide).offset(-40)
         }
-        avatar.snp.makeConstraints { $0.width.height.equalTo(74) }
+        avatar.snp.makeConstraints {
+            $0.width.height.equalTo(74)
+        }
         render(card.sender.setting("username",
                                    .string(card.username))
             .setting("displayName",
@@ -163,7 +176,9 @@ final class IMContactCardDetailVC: IMBaseVC {
     func invalidate() {
         request?.cancel()
         expiration?.cancel()
-        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        rows.arrangedSubviews.forEach {
+            $0.removeFromSuperview()
+        }
         dismiss(animated: true)
     }
 
@@ -179,7 +194,8 @@ final class IMContactCardDetailVC: IMBaseVC {
             let structured = message["contactCard"] == .bool(true)
             let includeDemoDetails = message["contactCardDetails"] == .bool(true)
             var profile: IMJSON
-            if structured, !session.demo {
+            if structured,
+               !session.demo {
                 profile = try await session.action("messages/" + messageID + "/contact-card",
                                                    method: "GET")
                 if let current = try? await session.fetchUserProfile(card.sender["id"].text),
@@ -215,7 +231,8 @@ final class IMContactCardDetailVC: IMBaseVC {
                                               .null)
                 }
             }
-            guard canUpdate, profile["id"] == card.sender["id"] else {
+            guard canUpdate,
+                  profile["id"] == card.sender["id"] else {
                 return
             }
             render(profile,
@@ -233,15 +250,21 @@ final class IMContactCardDetailVC: IMBaseVC {
     ) -> IMJSON {
         let binding = profile["contactBindings"][kind.rawValue]
         let verified = binding["state"].text == "bound" ? binding["value"].text : ""
-        let values = [verified] + details.listed(kind).filter { $0 != verified }
-        return .array(values.filter { !$0.isEmpty }.map(IMJSON.string))
+        let values = [verified] + details.listed(kind).filter {
+            $0 != verified
+        }
+        return .array(values.filter {
+            !$0.isEmpty
+        }.map(IMJSON.string))
     }
 
     private func render(
         _ profile: IMJSON,
         includeDetails: Bool
     ) {
-        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        rows.arrangedSubviews.forEach {
+            $0.removeFromSuperview()
+        }
         avatar.show(profile)
         rows.addArrangedSubview(avatarRow)
         addRow("username",
@@ -258,9 +281,13 @@ final class IMContactCardDetailVC: IMBaseVC {
                        .locale(Locale(identifier: IMStrings.effectiveLanguage))))
         }
         addRow("profileEmail",
-               profile["emails"].list.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n"))
+               profile["emails"].list.map(\.text).filter {
+                   !$0.isEmpty
+               }.joined(separator: "\n"))
         addRow("profilePhone",
-               profile["phones"].list.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n"))
+               profile["phones"].list.map(\.text).filter {
+                   !$0.isEmpty
+               }.joined(separator: "\n"))
         addRow("contactCardAddress",
                profile["address"].text)
     }
@@ -272,17 +299,16 @@ final class IMContactCardDetailVC: IMBaseVC {
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return
         }
-        rows.addArrangedSubview(IMUI.stack(spacing: 4).byAddArrangedSubviews([
-            IMUI.label(IMStrings.text(key),
-                       style: .caption1,
-                       color: IMUI.secondary),
-            IMUI.label(value,
-                       style: .body).byAccessibilityIdentifier("chat.contactCard." + key),
-        ]))
+        rows.addArrangedSubview(IMUI.stack(spacing: 4).byAddArrangedSubviews([IMUI.label(IMStrings.text(key),
+                                                                                         style: .caption1,
+                                                                                         color: IMUI.secondary),
+                                                                              IMUI.label(value,
+                                                                                         style: .body).byAccessibilityIdentifier("chat.contactCard." + key),]))
     }
 
     private func showQRCode(_ profile: IMJSON) async {
-        guard let seconds = TimeInterval(profile["qrExpires"].text), seconds.isFinite else {
+        guard let seconds = TimeInterval(profile["qrExpires"].text),
+              seconds.isFinite else {
             return
         }
         let generated = IMProfileQRPayload.url(kind: .contact,
@@ -290,8 +316,12 @@ final class IMContactCardDetailVC: IMBaseVC {
                                                code: profile["qrCode"].text)
         let link = generated ?? profile["qrLink"].text
         let expires = Date(timeIntervalSince1970: seconds)
-        guard expires > Date(), !link.isEmpty, let bytes = await qrRenderer.render(link),
-              canUpdate, expires > Date(), let image = UIImage(data: bytes) else {
+        guard expires > Date(),
+              !link.isEmpty,
+              let bytes = await qrRenderer.render(link),
+              canUpdate,
+              expires > Date(),
+              let image = UIImage(data: bytes) else {
             return
         }
         let code = UIImageView.jobsMake {
@@ -303,11 +333,10 @@ final class IMContactCardDetailVC: IMBaseVC {
         code.accessibilityLabel = IMStrings.text("contactCardQRCode")
         code.layer.magnificationFilter = .nearest
         let group = IMUI.stack(spacing: 6).byAlignment(.leading)
-            .byAddArrangedSubviews([
-                IMUI.label(IMStrings.text("contactCardQRCode"),
-                           style: .caption1,
-                           color: IMUI.secondary), code,
-            ])
+            .byAddArrangedSubviews([IMUI.label(IMStrings.text("contactCardQRCode"),
+                                               style: .caption1,
+                                               color: IMUI.secondary),
+                                    code,])
         rows.addArrangedSubview(group)
         code.snp.makeConstraints { make in
             make.width.equalTo(224).priority(.high)

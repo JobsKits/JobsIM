@@ -25,24 +25,34 @@ final class IMGroupGovernanceVC: IMBaseVC,
     private var members: [IMJSON] = []
     private var invitations: [IMJSON] = []
     private var applications: [IMJSON] = []
-    private var cursors = ["", "", ""]
+    private var cursors = ["",
+                           "",
+                           ""]
     private var original = false
     private var task: Task<Void, Never>?
     private var namespace: IMNamespace?
     private var manager: Bool {
-        return ["owner", "admin"].contains(observed["role"].text) && observed["state"].text == "active"
+        return ["owner",
+                "admin"].contains(observed["role"].text) && observed["state"].text == "active"
     }
     private var actions: [String] {
         if conversation.isEmpty {
-            return ["joinGroup", "groupJoinHelp"]
+            return ["joinGroup",
+                    "groupJoinHelp"]
         }
-        var keys = ["reload", "groupPolicyHelp"]
+        var keys = ["reload",
+                    "groupPolicyHelp"]
         if original {
-            keys += ["checkGroupOriginal", "retryGroupOriginal"]
+            keys += ["checkGroupOriginal",
+                     "retryGroupOriginal"]
         } else if observed["canRecover"] == .bool(true) {
             keys += ["recoverGroup"]
         } else if observed["role"].text == "owner" && observed["state"].text == "active" {
-            keys += ["groupMuteAll", "groupSlowSeconds", "groupCapacity", "createInvite", "dissolveGroup"]
+            keys += ["groupMuteAll",
+                     "groupSlowSeconds",
+                     "groupCapacity",
+                     "createInvite",
+                     "dissolveGroup"]
         } else if manager {
             keys += ["createInvite"]
         }
@@ -87,7 +97,8 @@ final class IMGroupGovernanceVC: IMBaseVC,
     }
 
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
-        guard task == nil, namespace == session.namespace else {
+        guard task == nil,
+              namespace == session.namespace else {
             return
         }
         table.isUserInteractionEnabled = false
@@ -119,7 +130,8 @@ final class IMGroupGovernanceVC: IMBaseVC,
             return
         }
         let value = try await service.load(conversation)
-        guard namespace == session.namespace, !Task.isCancelled else {
+        guard namespace == session.namespace,
+              !Task.isCancelled else {
             return
         }
         observed = value
@@ -127,8 +139,11 @@ final class IMGroupGovernanceVC: IMBaseVC,
         members = []
         invitations = []
         applications = []
-        cursors = ["", "", ""]
-        if ["active", "owner_unavailable"].contains(observed["state"].text) {
+        cursors = ["",
+                   "",
+                   ""]
+        if ["active",
+            "owner_unavailable"].contains(observed["state"].text) {
             try await page(0)
             if manager {
                 try await page(1)
@@ -139,10 +154,13 @@ final class IMGroupGovernanceVC: IMBaseVC,
     }
 
     private func page(_ index: Int) async throws {
-        let suffix = ["members", "invites", "join-requests"][index]
+        let suffix = ["members",
+                      "invites",
+                      "join-requests"][index]
         let value = try await service.read(conversation,
                                            suffix: suffix + "?limit=50&after=" + cursors[index])
-        guard namespace == session.namespace, !Task.isCancelled else {
+        guard namespace == session.namespace,
+              !Task.isCancelled else {
             return
         }
         cursors[index] = value["nextCursor"].text
@@ -163,7 +181,9 @@ final class IMGroupGovernanceVC: IMBaseVC,
         _ tableView: UITableView,
         titleForHeaderInSection section: Int
     ) -> String? {
-        return section == 0 ? nil : IMStrings.text(["members", "groupInvites", "groupApplications"][section - 1])
+        return section == 0 ? nil : IMStrings.text(["members",
+                                                    "groupInvites",
+                                                    "groupApplications"][section - 1])
     }
 
     func tableView(
@@ -173,7 +193,9 @@ final class IMGroupGovernanceVC: IMBaseVC,
         guard section > 0 else {
             return actions.count
         }
-        let count = [members.count, invitations.count, applications.count][section - 1]
+        let count = [members.count,
+                     invitations.count,
+                     applications.count][section - 1]
         return max(count,
                    1) + (cursors[section - 1].isEmpty ? 0 : 1)
     }
@@ -190,7 +212,7 @@ final class IMGroupGovernanceVC: IMBaseVC,
             let key = actions[indexPath.row]
             cell.byText(IMStrings.text(key))
             if key == "groupMuteAll" {
-                cell.bySecondaryText(IMStrings.text(observed["policy"]["muteAll"] == .bool(true) ? "enabled" : "disabled"))
+                cell.bySecondaryText(IMStrings.text(observed["policy"]["muteAll"] == .bool(true) ? "on" : "off"))
             } else if key == "groupSlowSeconds" {
                 cell.bySecondaryText(observed["policy"]["slowSeconds"].text + " s")
             } else if key == "groupCapacity" {
@@ -198,7 +220,9 @@ final class IMGroupGovernanceVC: IMBaseVC,
             }
             return cell
         }
-        let rows = [members, invitations, applications][indexPath.section - 1]
+        let rows = [members,
+                    invitations,
+                    applications][indexPath.section - 1]
         if rows.isEmpty {
             return IMEmptyStateCell.make { [weak self] in
                 self?.run { [weak self] in
@@ -235,7 +259,9 @@ final class IMGroupGovernanceVC: IMBaseVC,
             action(actions[indexPath.row])
             return
         }
-        let rows = [members, invitations, applications][indexPath.section - 1]
+        let rows = [members,
+                    invitations,
+                    applications][indexPath.section - 1]
         if rows.isEmpty {
             run { [weak self] in
                 try await self?.reload()
@@ -260,15 +286,16 @@ final class IMGroupGovernanceVC: IMBaseVC,
                                                    approve: true)
                     try await self?.reload()
                 }
-            }), (IMStrings.text("reject"), { [weak self] in
-                self?.run {
-                    try await self?.service.decide(self?.conversation ?? "",
-                                                   observed: self?.observed ?? .null,
-                                                   requestID: row["id"].text,
-                                                   approve: false)
-                    try await self?.reload()
-                }
-            })],
+            }),
+                    (IMStrings.text("reject"), { [weak self] in
+                        self?.run {
+                            try await self?.service.decide(self?.conversation ?? "",
+                                                           observed: self?.observed ?? .null,
+                                                           requestID: row["id"].text,
+                                                           approve: false)
+                            try await self?.reload()
+                        }
+                    })],
                    anchor: tableView.cellForRow(at: indexPath))
         }
     }
@@ -286,27 +313,31 @@ final class IMGroupGovernanceVC: IMBaseVC,
                 }
             }
         } else if key == "recoverGroup" {
-            let choices = members.filter { $0["id"] != self.session.user["id"] || $0["state"].text != "tombstoned" }
-                .filter { $0["state"].text.isEmpty || $0["state"].text == "active" }
+            let choices = members.filter {
+                $0["id"] != self.session.user["id"] || $0["state"].text != "tombstoned"
+            }
+                .filter {
+                    $0["state"].text.isEmpty || $0["state"].text == "active"
+                }
                 .map { member in
                     return (member.firstText("displayName",
                                              "username"), { [weak self] in
-                        guard let self else {
-                            return
-                        }
-                        let snapshot = self.observed
-                        IMUI.prompt(self,
-                                    title: IMStrings.text("authOTP"),
-                                    secure: true) { otp in
-                            self.run {
-                                _ = try await self.service.recover(self.conversation,
-                                                                   observed: snapshot,
-                                                                   target: member,
-                                                                   otp: otp)
-                                try await self.reload()
-                            }
-                        }
-                    })
+                                                 guard let self else {
+                                                     return
+                                                 }
+                                                 let snapshot = self.observed
+                                                 IMUI.prompt(self,
+                                                             title: IMStrings.text("authOTP"),
+                                                             secure: true) { otp in
+                                                     self.run {
+                                                         _ = try await self.service.recover(self.conversation,
+                                                                                            observed: snapshot,
+                                                                                            target: member,
+                                                                                            otp: otp)
+                                                         try await self.reload()
+                                                     }
+                                                 }
+                                             })
                 }
             choose(choices,
                    anchor: view)
@@ -323,7 +354,7 @@ final class IMGroupGovernanceVC: IMBaseVC,
                         return
                     }
                     if key == "retryGroupOriginal",
-                        try self.service.pending(self.conversation)?["payload"]["action"].text == "recover" {
+                       try self.service.pending(self.conversation)?["payload"]["action"].text == "recover" {
                         IMUI.prompt(self,
                                     title: IMStrings.text("authOTP"),
                                     secure: true) { otp in
@@ -337,7 +368,8 @@ final class IMGroupGovernanceVC: IMBaseVC,
                     } else {
                         let result = try await self.service.reconcile(self.conversation,
                                                                       retry: key == "retryGroupOriginal")
-                        if result?["action"] == .string("dissolve"), let onDissolved = self.onDissolved {
+                        if result?["action"] == .string("dissolve"),
+                           let onDissolved = self.onDissolved {
                             onDissolved()
                             return
                         }
@@ -352,7 +384,9 @@ final class IMGroupGovernanceVC: IMBaseVC,
             IMUI.prompt(self,
                         title: IMStrings.text("inviteUses"),
                         value: "1") { [weak self] text in
-                guard let uses = Int(text), (1...10000).contains(uses), let self else {
+                guard let uses = Int(text),
+                      (1...10000).contains(uses),
+                      let self else {
                     return
                 }
                 self.run {
@@ -360,7 +394,8 @@ final class IMGroupGovernanceVC: IMBaseVC,
                                                               route: "invites",
                                                               body: [
                                                                   "version": self.observed["version"], "membershipGeneration": self.observed["membershipGeneration"],
-                                                                  "roleGeneration": self.observed["roleGeneration"], "expiresAt": .string(ISO8601DateFormatter.make().string(from: Date().addingTimeInterval(7 * 86400))),
+                                                                  "roleGeneration": self.observed["roleGeneration"], "expiresAt": .string(ISO8601DateFormatter.make()
+                                                                      .string(from: Date().addingTimeInterval(7 * 86400))),
                                                                   "maxUses": .number(Decimal(uses)), "approvalRequired": .bool(true),
                                                               ])
                     try await self.reload()
@@ -381,8 +416,9 @@ final class IMGroupGovernanceVC: IMBaseVC,
             IMUI.prompt(self,
                         title: IMStrings.text(key),
                         value: observed["policy"][field].text) { [weak self] text in
-                guard let self, let value = Int(text),
-                    (field == "maxMembers" ? 2...10000 : 0...3600).contains(value) else {
+                guard let self,
+                      let value = Int(text),
+                      (field == "maxMembers" ? 2...10000 : 0...3600).contains(value) else {
                     return
                 }
                 self.settings(slow: field == "slowSeconds" ? value : nil,
@@ -398,8 +434,12 @@ final class IMGroupGovernanceVC: IMBaseVC,
     ) {
         change("settings",
                values: ["muteAll": .bool(mute ?? (observed["policy"]["muteAll"] == .bool(true))),
-                                           "slowSeconds": slow.map { .number(Decimal($0)) } ?? observed["policy"]["slowSeconds"],
-                                           "maxMembers": capacity.map { .number(Decimal($0)) } ?? observed["policy"]["maxMembers"]])
+                                           "slowSeconds": slow.map {
+                                               .number(Decimal($0))
+                                           } ?? observed["policy"]["slowSeconds"],
+                                           "maxMembers": capacity.map {
+                                               .number(Decimal($0))
+                                           } ?? observed["policy"]["maxMembers"]])
     }
 
     private func change(
@@ -417,7 +457,8 @@ final class IMGroupGovernanceVC: IMBaseVC,
                                               action: action,
                                               changes: values,
                                               target: target)
-            if action == "dissolve", let onDissolved = self.onDissolved {
+            if action == "dissolve",
+               let onDissolved = self.onDissolved {
                 onDissolved()
                 return
             }
@@ -429,7 +470,10 @@ final class IMGroupGovernanceVC: IMBaseVC,
         _ member: IMJSON,
         anchor: UIView?
     ) {
-        guard manager, !original, member["id"] != session.user["id"], member["role"].text != "owner" else {
+        guard manager,
+              !original,
+              member["id"] != session.user["id"],
+              member["role"].text != "owner" else {
             return
         }
         var choices: [(String, () -> Void)] = []
@@ -455,7 +499,8 @@ final class IMGroupGovernanceVC: IMBaseVC,
         if member["role"].text != "admin" || observed["role"].text == "owner" {
             choices.append((IMStrings.text("muteMember"), { [weak self] in
                 self?.change("mute",
-                             values: ["mutedUntil": .string(ISO8601DateFormatter.make().string(from: Date().addingTimeInterval(3600)))],
+                             values: ["mutedUntil": .string(ISO8601DateFormatter.make()
+                                 .string(from: Date().addingTimeInterval(3600)))],
                              target: member)
             }))
             choices.append((IMStrings.text("unmuteMember"), { [weak self] in
@@ -473,21 +518,23 @@ final class IMGroupGovernanceVC: IMBaseVC,
         anchor: UIView?
     ) {
         choose([(IMStrings.text("copyInvite"), { [weak self] in
-            guard let self, let code = try? self.service.invitationCode(self.conversation,
-                                                                        invite: invite) else {
+            guard let self,
+                  let code = try? self.service.invitationCode(self.conversation,
+                                                              invite: invite) else {
                 return
             }
             UIPasteboard.general.string = code
             IMUI.alert(self,
                        message: IMStrings.text("copied"))
-        }), (IMStrings.text("revokeInvite"), { [weak self] in
-            self?.run {
-                try await self?.service.revoke(self?.conversation ?? "",
-                                               observed: self?.observed ?? .null,
-                                               invite: invite["id"].text)
-                try await self?.reload()
-            }
-        })],
+        }),
+                (IMStrings.text("revokeInvite"), { [weak self] in
+                    self?.run {
+                        try await self?.service.revoke(self?.conversation ?? "",
+                                                       observed: self?.observed ?? .null,
+                                                       invite: invite["id"].text)
+                        try await self?.reload()
+                    }
+                })],
                anchor: anchor)
     }
 

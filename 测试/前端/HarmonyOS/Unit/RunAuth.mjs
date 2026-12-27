@@ -16,7 +16,7 @@ fs.mkdirSync(workRoot, { recursive: true });
 const work = fs.mkdtempSync(path.join(workRoot, 'AuthRules-'));
 const data = path.join(repository, '代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data');
 const hashes = {};
-for (const name of ['Models', 'Strings', 'AuthCoordinator', 'SyncProtocol', 'SelfProtocol', 'ExportProtocol', 'Api']) {
+for (const name of ['Models', 'ContactVerification', 'PhoneDirectory', 'Strings', 'AuthCoordinator', 'SyncProtocol', 'SelfProtocol', 'ExportProtocol', 'Api']) {
   const file = path.join(data, name + '.ets');
   const source = fs.readFileSync(file, 'utf8');
   const result = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS }, reportDiagnostics: true, fileName: name + '.ts' });
@@ -35,7 +35,7 @@ for (const relative of ['代码/项目代码/项目代码/HarmonyOS/entry/src/ma
   ...['RunAuth.mjs', 'Policies.test.mjs', 'Auth.test.cjs', 'AuthApi.test.cjs'].map(file => '测试/前端/HarmonyOS/Unit/' + file)]) {
   hashes[relative] = crypto.createHash('sha256').update(fs.readFileSync(path.join(repository, relative))).digest('hex');
 }
-const program = ts.createProgram(['Models.ts', 'AuthCoordinator.ts'].map(file => path.join(work, file)), {
+const program = ts.createProgram(['Models.ts', 'ContactVerification.ts', 'PhoneDirectory.ts', 'AuthCoordinator.ts'].map(file => path.join(work, file)), {
   target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS, strict: true, skipLibCheck: true, noEmit: true
 });
 const diagnostics = ts.getPreEmitDiagnostics(program);

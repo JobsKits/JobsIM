@@ -12,6 +12,7 @@ import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMContactService {
+
     private let session = IMSession.shared
     private static let deletedIncomingRequests = "contact-request-deletions"
     private static let log = Logger(subsystem: "JobsIM",
@@ -20,7 +21,9 @@ final class IMContactService {
     static func hiddenIncomingRequestIDs(namespace: IMNamespace) -> Set<String> {
         let records = (try? IMSession.shared.store.list(deletedIncomingRequests,
                                                         namespace: namespace)) ?? []
-        return Set(records.map { $0["id"].text })
+        return Set(records.map {
+            $0["id"].text
+        })
     }
 
     func deleteIncomingRequest(_ id: String) async throws {
@@ -32,11 +35,13 @@ final class IMContactService {
         if !session.demo {
             let result = try await session.action("contacts/requests/" + id,
                                                   method: "DELETE")
-            guard result["deleted"] == .bool(true), result["id"].text.lowercased() == id.lowercased() else {
+            guard result["deleted"] == .bool(true),
+                  result["id"].text.lowercased() == id.lowercased() else {
                 throw IMSession.SessionError.invalidInstance
             }
         }
-        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+        guard session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family else {
             throw IMSession.SessionError.noInstance
         }
         // A previously fetched snapshot may still arrive after successful deletion.
@@ -52,8 +57,8 @@ final class IMContactService {
         let key = "request:" + userID
         return try session.store.list("contact-outbox",
                                       namespace: session.namespace).first {
-            $0["id"].text == key
-        }
+                                          $0["id"].text == key
+                                      }
     }
 
     static func localizedSubmissionFailure(_ error: Error) -> String {
@@ -62,21 +67,29 @@ final class IMContactService {
             return IMStrings.text(error is URLError ? "contactRequestNetwork" : "contactRequestRetry")
         }
         switch failure.code {
+        /// 提示联系人申请过于频繁。
         case "CONTACT_RATE_LIMITED":
             return IMStrings.text("contactRequestRateLimited")
+        /// 提示已有待处理的申请，避免重复发送。
         case "CONTACT_REQUEST_PENDING":
             return IMStrings.text("contactRequestAlreadyPending")
+        /// 提示双方已是好友。
         case "CONTACT_ALREADY_FRIEND":
             return IMStrings.text("contactRequestAlreadyFriends")
+        /// 重复使用验证信息或申请已失效时提示请求冲突。
         case "IDEMPOTENCY_CONFLICT", "CONTACT_VERIFICATION_ALREADY_USED", "REQUEST_STALE":
             return IMStrings.text("contactRequestConflict")
+        /// 提示用户检查联系人验证信息。
         case "CONTACT_VERIFICATION_INVALID":
             return IMStrings.text("contactVerificationHint")
+        /// 提示当前不允许发起联系人申请。
         case "REQUEST_NOT_ALLOWED", "SELF_CONTACT":
             return IMStrings.text("contactRequestNotAllowed")
+        /// 将用户名搜索和个人码错误交给资料发现服务解释。
         case "USERNAME_DISCOVERY_DISABLED", "PROFILE_CODE_EXPIRED", "PROFILE_CODE_SELF", "PROFILE_CODE_OWNER_UNAVAILABLE",
             "PROFILE_CODE_UNAVAILABLE", "PROFILE_CODE_PURPOSE":
             return IMProfileDiscoveryService.localizedFailure(failure)
+        /// 按是否存在网络错误区分连接失败和普通申请失败。
         default:
             return IMStrings.text(failure.transportFailure != nil || failure.status == 0
                 ? "contactRequestNetwork" : "contactRequestRetry")
@@ -106,10 +119,15 @@ final class IMContactService {
         profileCode: String = "",
         verificationUploadChanged: ((Bool) -> Void)? = nil
     ) async throws {
-        guard ["request", "remove", "block", "unblock", "reopen"].contains(kind) else {
+        guard ["request",
+               "remove",
+               "block",
+               "unblock",
+               "reopen"].contains(kind) else {
             try IMSyncProtocol.refuse("CONTACT_ACTION_UNSUPPORTED")
         }
-        if kind == "request", !userID.isEmpty,
+        if kind == "request",
+           !userID.isEmpty,
            userID.caseInsensitiveCompare(session.user["id"].text) == .orderedSame {
             throw IMAPIError(status: 400,
                              code: "SELF_CONTACT",
@@ -129,8 +147,8 @@ final class IMContactService {
             } else if kind == "block" || kind == "unblock" {
                 if let person = try session.store.list("contacts",
                                                        namespace: ns).first(where: {
-                    $0["id"].text == userID
-                }) {
+                                                           $0["id"].text == userID
+                                                       }) {
                     try session.store.save([person.setting("blockedByMe",
                                                            .bool(kind == "block"))],
                                            collection: "contacts",
@@ -141,7 +159,8 @@ final class IMContactService {
                     "id": .string(UUID().uuidString), "requesterId": session.user["id"],
                     "recipientId": .string(userID), "requester": session.user,
                     "state": .string("pending"),
-                    "createdAt": .string(ISO8601DateFormatter.make().string(from: Date())),
+                    "createdAt": .string(ISO8601DateFormatter.make()
+                        .string(from: Date())),
                     "verificationText": .string(verificationText ?? ""),
                 ]
                 if !verificationFiles.isEmpty {
@@ -158,20 +177,23 @@ final class IMContactService {
         let ns = session.namespace
         let family = session.currentCredentialPair?.familyID
         try await session.verifyRestoreEpoch()
-        guard session.namespace == ns, session.currentCredentialPair?.familyID == family else {
+        guard session.namespace == ns,
+              session.currentCredentialPair?.familyID == family else {
             throw IMSession.SessionError.noInstance
         }
         let key = kind + ":" + userID
         let pending = try session.store.list("contact-outbox",
                                              namespace: ns).first {
-            $0["id"].text == key
-        }
+                                                 $0["id"].text == key
+                                             }
         let requestID = pending?["requestId"].text ?? UUID().uuidString
         var operation = pending ?? IMJSON.object([
             "id": .string(key), "requestId": .string(requestID), "userId": .string(userID),
             "kind": .string(kind),
         ])
-        if kind == "request", pending == nil, verificationText != nil || !verificationFiles.isEmpty {
+        if kind == "request",
+           pending == nil,
+           verificationText != nil || !verificationFiles.isEmpty {
             let text = (verificationText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard text.unicodeScalars.count <= 500 else {
                 throw IMAPIError(status: 400,
@@ -185,12 +207,15 @@ final class IMContactService {
                     throw IMSession.SessionError.noInstance
                 }
                 verificationUploadChanged?(true)
-                defer { verificationUploadChanged?(false) }
+                defer {
+                    verificationUploadChanged?(false)
+                }
                 var attachments: [IMJSON] = []
                 for file in verificationFiles {
                     let upload = try await uploadVerification(file,
                                                               pair: pair)
-                    guard session.namespace == ns, session.currentCredentialPair?.familyID == family else {
+                    guard session.namespace == ns,
+                          session.currentCredentialPair?.familyID == family else {
                         throw IMSession.SessionError.noInstance
                     }
                     attachments.append(.object([
@@ -237,7 +262,9 @@ final class IMContactService {
             if operation["verificationText"] != .null {
                 body["verificationText"] = operation["verificationText"]
             }
-            let ids = Self.verificationAttachments(in: operation).map { $0["id"] }
+            let ids = Self.verificationAttachments(in: operation).map {
+                $0["id"]
+            }
             if ids.count > 1 {
                 body["verificationAttachmentIds"] = .array(ids)
             } else if let id = ids.first {
@@ -249,7 +276,8 @@ final class IMContactService {
                                                     method: method,
                                                     body: body,
                                                     synchronizationFamily: family)
-            guard session.namespace == ns, session.currentCredentialPair?.familyID == family else {
+            guard session.namespace == ns,
+                  session.currentCredentialPair?.familyID == family else {
                 return
             }
             if kind == "request" {
@@ -258,7 +286,8 @@ final class IMContactService {
                                      code: "CONTACT_ALREADY_FRIEND",
                                      message: "Existing friendship")
                 }
-                guard response["state"].text == "pending", UUID(uuidString: response["id"].text) != nil else {
+                guard response["state"].text == "pending",
+                      UUID(uuidString: response["id"].text) != nil else {
                     throw IMAPIError(status: 0,
                                      code: "CONTACT_REQUEST_RESPONSE_INVALID",
                                      message: "Missing pending request receipt")
@@ -268,8 +297,14 @@ final class IMContactService {
                                      collection: "contact-outbox",
                                      namespace: ns)
         } catch {
-            if session.namespace == ns, session.currentCredentialPair?.familyID == family,
-                let failure = error as? IMAPIError, [400, 403, 404, 409, 410].contains(failure.status) {
+            if session.namespace == ns,
+               session.currentCredentialPair?.familyID == family,
+               let failure = error as? IMAPIError,
+               [400,
+                403,
+                404,
+                409,
+                410].contains(failure.status) {
                 try session.store.save([operation.setting("failureCode",
                                                           .string(failure.code))],
                                        collection: "contact-history",
@@ -297,9 +332,12 @@ final class IMContactService {
                                             "name": file.url.lastPathComponent, "size": String(file.size), "sha256": file.digest,
                                         ])
         }
-        guard upload["protocol"].text == "stable-upload-v1", upload["uploadState"].text == "committed",
-            upload["requestId"].text == file.id, UUID(uuidString: upload["id"].text) != nil,
-            upload["sha256"].text.lowercased() == file.digest, upload["size"].text == String(file.size)
+        guard upload["protocol"].text == "stable-upload-v1",
+              upload["uploadState"].text == "committed",
+              upload["requestId"].text == file.id,
+              UUID(uuidString: upload["id"].text) != nil,
+              upload["sha256"].text.lowercased() == file.digest,
+              upload["size"].text == String(file.size)
         else {
             throw IMSession.SessionError.invalidInstance
         }

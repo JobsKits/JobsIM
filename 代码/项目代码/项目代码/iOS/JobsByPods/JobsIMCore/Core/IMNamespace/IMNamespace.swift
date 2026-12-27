@@ -38,9 +38,15 @@ public struct IMNamespace: Hashable,
     }
 
     public var key: String {
-        var components = [profile, account, demo ? "demo" : "formal", restoreEpoch]
-        if !demo, !deploymentID.isEmpty || !sourceContextID.isEmpty || !deviceID.isEmpty {
-            components += [deploymentID, sourceContextID, deviceID]
+        var components = [profile,
+                          account,
+                          demo ? "demo" : "formal",
+                          restoreEpoch]
+        if !demo,
+           !deploymentID.isEmpty || !sourceContextID.isEmpty || !deviceID.isEmpty {
+            components += [deploymentID,
+                           sourceContextID,
+                           deviceID]
         }
         let raw = components.joined(separator: "\u{0}")
         return SHA256.hash(data: Data(raw.utf8)).map {

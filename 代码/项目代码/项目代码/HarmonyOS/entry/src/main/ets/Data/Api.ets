@@ -62,7 +62,8 @@ export class Api {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       let code = '';
       try { code = (JSON.parse(value) as ErrorResponse).error.code; } catch (_) {}
-      throw new ApiFailure(response.statusCode, code || 'HTTP_ERROR');
+      const retry = response.headers?.['retry-after'] ?? response.headers?.['Retry-After'];
+      throw new ApiFailure(response.statusCode, code || 'HTTP_ERROR', typeof retry === 'string' ? retry : '');
     }
     try { return JSON.parse(value.length > 0 ? value : '{}') as T; }
     catch (_error) { throw new ApiFailure(0, 'INVALID_RESPONSE'); }
@@ -95,9 +96,33 @@ export class Api {
     }
   }
   async request<T>(path: string, method: rcp.HttpMethod = 'GET', body: string = ''): Promise<T> {
-    const publicPath = ['/bootstrap', '/auth/register', '/auth/login', '/auth/refresh', '/auth/reauthenticate', '/auth/recover'].includes(path);
+    const publicPath = path.startsWith('/auth/contact/') || ['/bootstrap', '/auth/captcha', '/auth/register', '/auth/login', '/auth/refresh', '/auth/reauthenticate', '/auth/recover'].includes(path);
     if (publicPath) { return this.requestRaw<T>(path, method, body, ''); }
     return this.authorized<T>((token: string) => this.requestRaw<T>(path, method, body, token));
+  }
+  // Never attach an account token or reuse its cookies for an anonymous consultation.
+  private consultation: string = '';
+  async visitor<T>(path: string, body: string = ''): Promise<T> {
+    if (!['', '/history', '/messages'].includes(path)) { throw new Error('INVALID_CONSULTATION_PATH'); }
+    const session = this.session(7000);
+    try {
+      const headers: rcp.RequestHeaders = {
+        'Origin': this.base, 'X-JobsIM-Website': 'contact', 'Content-Type': 'application/json', 'Accept': 'application/json'
+      };
+      if (this.consultation) { headers['Cookie'] = this.consultation; }
+      const result = await session.fetch(new rcp.Request(this.base + '/api/website-contact' + path,
+        body.length ? 'POST' : 'GET', headers, body.length ? body : undefined));
+      const decoded = this.decode<T>(result);
+      if (path === '') {
+        const raw = result.headers?.['set-cookie'] ?? result.headers?.['Set-Cookie'];
+        const cookie = (typeof raw === 'string' ? raw : raw?.[0] ?? '').split(';')[0];
+        if (!/^__Secure-jobsim_consultation_[A-Za-z0-9_-]{16}=[A-Za-z0-9_-]{43}$/.test(cookie)) {
+          throw new Error('CONSULTATION_UNAVAILABLE');
+        }
+        this.consultation = cookie;
+      }
+      return decoded;
+    } finally { session.close(); }
   }
   private async requestRaw<T>(path: string, method: rcp.HttpMethod, body: string, token: string): Promise<T> {
     const session = this.session(5000);

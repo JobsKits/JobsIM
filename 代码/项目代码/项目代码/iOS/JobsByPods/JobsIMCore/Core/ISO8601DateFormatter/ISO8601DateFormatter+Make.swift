@@ -8,9 +8,9 @@
 import Foundation
 
 extension ISO8601DateFormatter {
+
     public static func make(options: ISO8601DateFormatter.Options = [.withInternetDateTime])
-        -> ISO8601DateFormatter
-    {
+        -> ISO8601DateFormatter {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = options
         return formatter

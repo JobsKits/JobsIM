@@ -47,6 +47,8 @@ CREATE TABLE IF NOT EXISTS auth.contact_binding_challenges(
 	value_digest bytea NOT NULL,value_ciphertext bytea NOT NULL,code_digest bytea NOT NULL,
 	expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),delivered_at timestamptz,
 	attempts smallint NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 5),confirmed_at timestamptz);
+ALTER TABLE auth.contact_binding_challenges ADD COLUMN IF NOT EXISTS simulated boolean NOT NULL DEFAULT false;
+ALTER TABLE auth.contact_binding_challenges ADD COLUMN IF NOT EXISTS remote_id text NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS contact_binding_challenges_owner ON auth.contact_binding_challenges(user_id,created_at);
 CREATE INDEX IF NOT EXISTS contact_binding_challenges_expiry ON auth.contact_binding_challenges(expires_at);
 `
@@ -61,9 +63,10 @@ type verifiedContactBinding struct {
 }
 
 type verifiedContactBindings struct {
-	Email    []verifiedContactBinding `json:"email"`
-	Phone    []verifiedContactBinding `json:"phone"`
-	Delivery map[string]bool          `json:"delivery"`
+	Simulated bool                     `json:"simulated,omitempty"`
+	Email     []verifiedContactBinding `json:"email"`
+	Phone     []verifiedContactBinding `json:"phone"`
+	Delivery  map[string]bool          `json:"delivery"`
 }
 
 func normalizeContactBinding(kind, supplied string) (string, bool) {
@@ -109,16 +112,22 @@ func (a *App) listContactBindings(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	return a.respondContactBindingList(w, r, user.ID)
+	return a.respondContactBindingList(w, r, user.ID, false)
 }
 
-func (a *App) respondContactBindingList(w http.ResponseWriter, r *http.Request, user string) error {
+func (a *App) respondContactBindingList(w http.ResponseWriter, r *http.Request, user string, simulated bool) error {
+	switches, err := a.bindingSwitches(r.Context())
+	if err != nil {
+		return err
+	}
+	mailEnabled := switches.Email && a.Config.ContactBindingDelivery.verifier("email") != nil
 	list := verifiedContactBindings{
-		Email: []verifiedContactBinding{},
-		Phone: []verifiedContactBinding{},
+		Simulated: simulated,
+		Email:     []verifiedContactBinding{},
+		Phone:     []verifiedContactBinding{},
 		Delivery: map[string]bool{
-			"email": a.Config.ContactBindingDelivery.provider("email") != nil,
-			"phone": a.Config.ContactBindingDelivery.provider("phone") != nil,
+			"email": mailEnabled,
+			"phone": switches.SMS && a.Config.ContactBindingDelivery.provider("phone") != nil,
 		},
 	}
 	rows, err := a.DB.Query(r.Context(), `
@@ -176,8 +185,12 @@ func (a *App) issueContactBindingChallenge(w http.ResponseWriter, r *http.Reques
 	if !valid {
 		return fail(http.StatusBadRequest, "INVALID_CONTACT_BINDING", "Enter a valid email or international phone number")
 	}
-	provider := a.Config.ContactBindingDelivery.provider(request.Kind)
-	if provider == nil {
+	if err = a.requireFeature(r.Context(), contactCapability(request.Kind)); err != nil {
+		return err
+	}
+	provider := a.Config.ContactBindingDelivery.verifier(request.Kind)
+	simulated := request.Kind == "phone" && provider == nil
+	if provider == nil && !simulated {
 		return contactBindingDeliveryUnavailable()
 	}
 	valueDigest := a.contactBindingDigest(request.Kind, value)
@@ -185,6 +198,9 @@ func (a *App) issueContactBindingChallenge(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 	if err = a.rate(r.Context(), "profile-contact-issue-value:"+request.Kind+":"+stringBase64(valueDigest), 2); err != nil {
+		return err
+	}
+	if err = a.reserveContactSend(w, r, request.Kind, user.ID, value); err != nil {
 		return err
 	}
 	random, err := rand.Int(rand.Reader, big.NewInt(1000000))
@@ -201,19 +217,35 @@ func (a *App) issueContactBindingChallenge(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return err
 	}
-	if err = provider.send(r.Context(), request.Kind, value, challengeID, code, expiresAt); err != nil {
-		// The pending challenge cannot be used when delivery was not acknowledged.
-		return contactBindingDeliveryUnavailable()
+	remote := ""
+	if !simulated {
+		if provider.AppID != "" {
+			receipt, e := provider.emailOperation(r.Context(), "send", challengeID, "jobsim_bind", map[string]string{"email": value, "method": "code", "purpose": "jobsim_bind"})
+			if e != nil {
+				return e
+			}
+			remote = receipt.RequestID
+			if receipt.ExpiresAt.Before(expiresAt) {
+				expiresAt = receipt.ExpiresAt
+			}
+		} else if err = provider.send(r.Context(), request.Kind, value, challengeID, code, expiresAt); err != nil {
+			// The pending challenge cannot be used when delivery was not acknowledged.
+			return contactBindingDeliveryUnavailable()
+		}
 	}
-	tag, err := a.DB.Exec(r.Context(), `UPDATE auth.contact_binding_challenges SET delivered_at=clock_timestamp()
-		WHERE id=$1 AND expires_at>clock_timestamp()`, challengeID)
+	tag, err := a.DB.Exec(r.Context(), `UPDATE auth.contact_binding_challenges SET delivered_at=clock_timestamp(),remote_id=$2,expires_at=$3,simulated=$4
+  WHERE id=$1 AND expires_at>clock_timestamp()`, challengeID, remote, expiresAt, simulated)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() != 1 {
 		return contactBindingDeliveryUnavailable()
 	}
-	respond(w, http.StatusCreated, map[string]any{"challengeId": challengeID, "expiresAt": expiresAt})
+	out := map[string]any{"challengeId": challengeID, "expiresAt": expiresAt}
+	if simulated {
+		out["simulated"] = true
+	}
+	respond(w, http.StatusCreated, out)
 	return nil
 }
 
@@ -264,19 +296,73 @@ func (a *App) verifyContactBindingChallenge(w http.ResponseWriter, r *http.Reque
 	if err = decode(r, &request); err != nil {
 		return err
 	}
-	if !validAssetID(request.ChallengeID) || !contactCode.MatchString(request.Code) {
+	if !validAssetID(request.ChallengeID) || strings.TrimSpace(request.Code) == "" || utf8.RuneCountInString(request.Code) > 128 {
 		return invalidContactBindingCode()
 	}
 	if err = a.rate(r.Context(), "profile-contact-verify:"+user.ID, 24); err != nil {
 		return err
 	}
-	if err = a.confirmContactBinding(r.Context(), user, token, request.ChallengeID, request.Code); err != nil {
+	delivery, err := a.verifyBindingDelivery(r.Context(), user, token, request.ChallengeID, request.Code)
+	if err != nil {
 		return err
 	}
-	return a.respondContactBindingList(w, r, user.ID)
+	if delivery.simulated {
+		if err = a.acknowledgeSMS(r.Context(), user, token, request.ChallengeID); err != nil {
+			return err
+		}
+		return a.respondContactBindingList(w, r, user.ID, true)
+	}
+	if err = a.confirmContactBinding(r.Context(), user, token, request.ChallengeID, request.Code, delivery.remoteID); err != nil {
+		return err
+	}
+	return a.respondContactBindingList(w, r, user.ID, false)
 }
 
-func (a *App) confirmContactBinding(ctx context.Context, user User, token, id, code string) error {
+type bindingDelivery struct {
+	remoteID  string
+	simulated bool
+}
+
+// Reserve one attempt before calling the mail service. Do not hold SQL locks over HTTPS.
+func (a *App) verifyBindingDelivery(ctx context.Context, user User, token, id, code string) (bindingDelivery, error) {
+	var kind, remote string
+	var simulated bool
+	var encrypted []byte
+	err := a.DB.QueryRow(ctx, `SELECT c.kind,c.remote_id,c.value_ciphertext,c.simulated FROM auth.contact_binding_challenges c
+ JOIN auth.sessions s ON c.user_id=s.user_id AND c.family_id=s.family_id AND c.restore_epoch=s.restore_epoch
+ WHERE c.id=$1 AND c.user_id=$2 AND s.token_digest=$3 AND c.delivered_at IS NOT NULL AND c.expires_at>clock_timestamp()`, id, user.ID, tokenDigest(token)).Scan(&kind, &remote, &encrypted, &simulated)
+	if err != nil {
+		return bindingDelivery{}, invalidContactBindingCode()
+	}
+	if err = a.requireFeature(ctx, contactCapability(kind)); err != nil {
+		return bindingDelivery{}, err
+	}
+	if simulated && kind == "phone" {
+		return bindingDelivery{simulated: true}, nil
+	}
+	if !contactCode.MatchString(code) {
+		return bindingDelivery{}, invalidContactBindingCode()
+	}
+	if remote == "" {
+		return bindingDelivery{}, nil
+	}
+	p := a.Config.ContactBindingDelivery.verifier(kind)
+	if p == nil || p.AppID == "" {
+		return bindingDelivery{}, contactBindingDeliveryUnavailable()
+	}
+	address, err := a.unseal(encrypted, a.contactBindingAAD("profile-contact-challenge", user.ID, kind, id))
+	if err != nil {
+		return bindingDelivery{}, invalidContactBindingCode()
+	}
+	result, err := a.DB.Exec(ctx, `UPDATE auth.contact_binding_challenges SET attempts=attempts+1
+ WHERE id=$1 AND attempts<5 AND confirmed_at IS NULL AND expires_at>clock_timestamp()`, id)
+	if err != nil || result.RowsAffected() != 1 {
+		return bindingDelivery{}, invalidContactBindingCode()
+	}
+	return bindingDelivery{remoteID: remote}, p.verifyEmail(ctx, remote, "jobsim_bind", address, code)
+}
+
+func (a *App) confirmContactBinding(ctx context.Context, user User, token, id, code string, verifiedRemote ...string) error {
 	tx, err := a.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -288,19 +374,20 @@ func (a *App) confirmContactBinding(ctx context.Context, user User, token, id, c
 	}
 	var kind string
 	var encrypted, valueDigest, codeDigest []byte
+	var remote string
 	var attempts int
 	var confirmed bool
-	err = tx.QueryRow(ctx, `SELECT kind,value_ciphertext,value_digest,code_digest,attempts,confirmed_at IS NOT NULL
+	err = tx.QueryRow(ctx, `SELECT kind,value_ciphertext,value_digest,code_digest,attempts,confirmed_at IS NOT NULL,remote_id
 		FROM auth.contact_binding_challenges WHERE id=$1 AND user_id=$2 AND family_id=$3 AND restore_epoch=$4
-		AND delivered_at IS NOT NULL AND expires_at>clock_timestamp() FOR UPDATE`, id, user.ID, family, user.RestoreEpoch).
-		Scan(&kind, &encrypted, &valueDigest, &codeDigest, &attempts, &confirmed)
-	if err == pgx.ErrNoRows || attempts >= 5 {
+		AND NOT simulated AND delivered_at IS NOT NULL AND expires_at>clock_timestamp() FOR UPDATE`, id, user.ID, family, user.RestoreEpoch).
+		Scan(&kind, &encrypted, &valueDigest, &codeDigest, &attempts, &confirmed, &remote)
+	if err == pgx.ErrNoRows || (remote == "" && attempts >= 5) || (remote != "" && (len(verifiedRemote) != 1 || remote != verifiedRemote[0] || confirmed)) {
 		return invalidContactBindingCode()
 	}
 	if err != nil {
 		return err
 	}
-	if !hmac.Equal(codeDigest, keyedDigest(a.Config.Key, "contact-binding-code:"+id, []byte(code))) {
+	if remote == "" && !hmac.Equal(codeDigest, keyedDigest(a.Config.Key, "contact-binding-code:"+id, []byte(code))) {
 		if !confirmed {
 			if _, err = tx.Exec(ctx, `UPDATE auth.contact_binding_challenges SET attempts=attempts+1 WHERE id=$1`, id); err != nil {
 				return err
@@ -414,7 +501,7 @@ func (a *App) projectLegacyContactClaims(ctx context.Context, tx pgx.Tx) error {
 }
 
 func clearAccountContactBindings(ctx context.Context, tx pgx.Tx, user string) error {
-	for _, table := range []string{"contact_bindings", "contact_binding_items", "contact_binding_claims", "contact_binding_challenges"} {
+	for _, table := range []string{"contact_bindings", "contact_binding_items", "contact_binding_claims", "contact_binding_challenges", "contact_proofs"} {
 		var exists bool
 		if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, "auth."+table).Scan(&exists); err != nil {
 			return err

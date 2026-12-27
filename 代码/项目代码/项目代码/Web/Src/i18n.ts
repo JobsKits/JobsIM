@@ -379,10 +379,25 @@ const capabilityLabels: Record<string, Record<string, string>> = {
   ko: { capabilityCurrentState: "현재 상태", capabilityAfterSubmit: "저장 후", capabilityResultUnknown: "변경이 아직 확인되지 않았습니다. 원래 결과를 확인하세요.", capabilityReloaded: "설정 상태를 새로 고쳤습니다. 다시 시도하기 전에 변경할 설정을 확인하세요." },
   bo: { capabilityCurrentState: "ད་ལྟའི་གནས་སྟངས།", capabilityAfterSubmit: "ཉར་ཚགས་བྱས་རྗེས།", capabilityResultUnknown: "འགྱུར་བ་འདི་ད་དུང་ངེས་གཏན་བྱས་མེད། སྔར་གྱི་འབྲས་བུ་ཞིབ་བཤེར་བྱོས།", capabilityReloaded: "སྒྲིག་སྟངས་གསར་སྒྱུར་བྱས་ཟིན། བསྒྱུར་རྒྱུའི་སྒྲིག་སྟངས་ཞིབ་བཤེར་བྱོས།" },
 };
+const syncLabels: Record<string, Record<string, string>> = {
+  "zh-CN": { catchingUp: "补同步中", syncPaused: "同步暂停" },
+  "zh-TW": { catchingUp: "補同步中", syncPaused: "同步暫停" },
+  en: { catchingUp: "Catching up", syncPaused: "Sync paused" },
+  ja: { catchingUp: "差分を同期中", syncPaused: "同期を一時停止" },
+  fr: { catchingUp: "Synchronisation", syncPaused: "Synchro en pause" },
+  es: { catchingUp: "Sincronizando", syncPaused: "Sincronización en pausa" },
+  de: { catchingUp: "Synchronisiere", syncPaused: "Sync pausiert" },
+  ru: { catchingUp: "Синхронизация", syncPaused: "Синхронизация приостановлена" },
+  ko: { catchingUp: "동기화 중", syncPaused: "동기화 일시 중지" },
+  bo: { catchingUp: "མཉམ་སྒྲིག་བྱེད་བཞིན།", syncPaused: "མཉམ་སྒྲིག་སྐབས་འཇོག" },
+};
+import { contactLabels } from "./ContactLabels";
 export const translate = (locale: string, key: string) =>
   key === "adminEntryDenied"
     ? (adminEntryDenied[locale] ?? adminEntryDenied.en)
-    : originalMessageLabels[locale]?.[key] ?? originalMessageLabels.en[key] ??
+    : contactLabels[locale]?.[key] ?? contactLabels.en[key] ??
+      syncLabels[locale]?.[key] ?? syncLabels.en[key] ??
+      originalMessageLabels[locale]?.[key] ?? originalMessageLabels.en[key] ??
       splashLabels[locale]?.[key] ?? splashLabels.en[key] ??
       adminLoginLabels[locale]?.[key] ?? adminLoginLabels.en[key] ??
       adminWebsiteContactLabels[locale]?.[key] ?? adminWebsiteContactLabels.en[key] ??

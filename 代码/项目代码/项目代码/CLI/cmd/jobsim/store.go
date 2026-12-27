@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -173,6 +174,7 @@ func openStore(path string, identity localIdentity, epoch string) (*localStore, 
 	}
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS outbox(client_msg_id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,payload TEXT NOT NULL,payload_hash TEXT NOT NULL,restore_epoch TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN('pending','confirmed','frozen')),server_id TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,freeze_reason TEXT NOT NULL DEFAULT '');
+ CREATE INDEX IF NOT EXISTS outbox_sync_review ON outbox(restore_epoch,client_msg_id) WHERE state!='confirmed';
  CREATE TABLE IF NOT EXISTS messages(epoch TEXT NOT NULL,id TEXT NOT NULL,conversation_id TEXT NOT NULL,created_at TEXT NOT NULL,payload TEXT NOT NULL,PRIMARY KEY(epoch,id));
  CREATE INDEX IF NOT EXISTS message_history ON messages(epoch,conversation_id,created_at,id);
  CREATE TABLE IF NOT EXISTS cursors(epoch TEXT NOT NULL,conversation_id TEXT NOT NULL,cursor TEXT NOT NULL,PRIMARY KEY(epoch,conversation_id));
@@ -314,15 +316,27 @@ func (s *localStore) enqueue(p pending) error {
 	return tx.Commit()
 }
 func (s *localStore) outbox() (map[string]pending, error) {
-	rows, err := s.db.Query("SELECT payload,state,freeze_reason,payload_hash FROM outbox ORDER BY created_at,client_msg_id")
+	items, err := s.readOutbox("ORDER BY created_at,client_msg_id")
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]pending, len(items))
+	for _, item := range items {
+		result[item.ClientMsgID] = item
+	}
+	return result, nil
+}
+
+func (s *localStore) readOutbox(clause string, args ...any) ([]pending, error) {
+	rows, err := s.db.Query("SELECT client_msg_id,payload,state,freeze_reason,payload_hash FROM outbox "+clause, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	result := map[string]pending{}
+	var result []pending
 	for rows.Next() {
-		var raw, state, reason, digest string
-		if err = rows.Scan(&raw, &state, &reason, &digest); err != nil {
+		var id, raw, state, reason, digest string
+		if err = rows.Scan(&id, &raw, &state, &reason, &digest); err != nil {
 			return nil, err
 		}
 		var p pending
@@ -333,13 +347,13 @@ func (s *localStore) outbox() (map[string]pending, error) {
 		if reason != "" {
 			p.FreezeReason = reason
 		}
-		if operationDigest(p) != digest {
+		if p.ClientMsgID != id || operationDigest(p) != digest {
 			return nil, fmt.Errorf("local outbox payload hash mismatch; nothing sent")
 		}
 		if p.DeploymentID != s.identity.DeploymentID || p.UserID != s.identity.UserID {
 			return nil, fmt.Errorf("local outbox identity mismatch")
 		}
-		result[p.ClientMsgID] = p
+		result = append(result, p)
 	}
 	return result, rows.Err()
 }
@@ -544,7 +558,60 @@ func (s *localStore) history(conversation string) ([]json.RawMessage, error) {
 		}
 		result = append(result, json.RawMessage(raw))
 	}
-	return result, rows.Err()
+	return orderMessageHistory(result), rows.Err()
+}
+
+// Legacy rows are a separate prefix. Parse decimal counters once, never through float64.
+func orderMessageHistory(raw []json.RawMessage) []json.RawMessage {
+	type item struct {
+		body        json.RawMessage
+		id, created string
+		bucket      int
+		epoch, seq  uint64
+	}
+	rows := make([]item, len(raw))
+	for i, body := range raw {
+		var v struct {
+			ID, CreationEpoch, CreationSequence, CreatedAt string
+			Pending, Frozen                                bool
+		}
+		if err := json.Unmarshal(body, &v); err != nil {
+			rows[i] = item{body: body}
+			continue
+		}
+		e, _ := syncCounter(v.CreationEpoch)
+		q, _ := syncCounter(v.CreationSequence)
+		bucket := 1
+		if v.Pending || v.Frozen {
+			bucket = 2
+		} else if e == 0 || q == 0 {
+			bucket = 0
+		}
+		rows[i] = item{body: body, id: v.ID, created: v.CreatedAt, bucket: bucket, epoch: e, seq: q}
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		if a.bucket != b.bucket {
+			return a.bucket < b.bucket
+		}
+		if a.bucket != 1 {
+			if a.created != b.created {
+				return a.created < b.created
+			}
+			return a.id < b.id
+		}
+		if a.epoch != b.epoch {
+			return a.epoch < b.epoch
+		}
+		if a.seq != b.seq {
+			return a.seq < b.seq
+		}
+		return a.id < b.id
+	})
+	for i, row := range rows {
+		raw[i] = row.body
+	}
+	return raw
 }
 func (s *localStore) draft(conversation, text string) error {
 	_, err := s.db.Exec("INSERT INTO drafts(epoch,conversation_id,text,updated_at) VALUES(?,?,?,?) ON CONFLICT(epoch,conversation_id) DO UPDATE SET text=excluded.text,updated_at=excluded.updated_at", s.epoch, conversation, text, time.Now().UTC().Format(time.RFC3339Nano))

@@ -10,6 +10,7 @@ import JobsIMCore  // 即时通讯基础模型与协议
 
 @MainActor
 final class IMContactsRefresh {
+
     private let isCurrent: () -> Bool
     private let load: (Bool) async -> [IMJSON]
     private let apply: ([IMJSON]) -> Void
@@ -70,7 +71,9 @@ final class IMContactsRefresh {
                 }
             }
             let rows = await self.load(synchronize)
-            guard !Task.isCancelled, self.generation == original, self.isCurrent() else {
+            guard !Task.isCancelled,
+                  self.generation == original,
+                  self.isCurrent() else {
                 return
             }
             self.apply(rows)

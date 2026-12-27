@@ -9,6 +9,7 @@ import UIKit
 import JXSegmentedView  // 分页分段控件
 
 final class IMConversationFilterDataSource: JXSegmentedTitleDataSource {
+
     private static let reuseIdentifier = "conversationFilter"
 
     override func registerCellClass(in segmentedView: JXSegmentedView) {

@@ -11,6 +11,7 @@ import AVFoundation
 import JobsMediaGrid  // 媒体网格与预览
 
 struct IMContactRequestMediaItem: Sendable {
+
     let file: IMContactVerificationFile
     let thumbnail: UIImage?
 
@@ -32,7 +33,9 @@ struct IMContactRequestMediaItem: Sendable {
             generator.maximumSize = CGSize(width: 360,
                                            height: 360)
             let result = try? await generator.image(at: .zero)
-            thumbnail = result.map { UIImage(cgImage: $0.image) }
+            thumbnail = result.map {
+                UIImage(cgImage: $0.image)
+            }
         } else {
             thumbnail = await photo(at: file.url,
                                     maxPixelSize: 360)
@@ -64,6 +67,7 @@ struct IMContactRequestMediaItem: Sendable {
 }
 
 enum IMContactRequestGridMedia {
+
     static func placeholder(
         id: String,
         isVideo: Bool,
@@ -109,7 +113,9 @@ enum IMContactRequestGridMedia {
                                  options: .mappedIfSafe)
             let source = CGImageSourceCreateWithData(bytes as CFData,
                                                      nil)
-            let animated = item.kind.mediaType == .animatedImage || source.map { CGImageSourceGetCount($0) > 1 } == true
+            let animated = item.kind.mediaType == .animatedImage || source.map {
+                CGImageSourceGetCount($0) > 1
+            } == true
             return JobsMediaGridItem(id: item.id,
                                      kind: animated ? .animatedImage(bytes) : .image(bytes))
         }.value

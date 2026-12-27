@@ -19,15 +19,17 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：47（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：51（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
-测试代码独立放在本目录，生产 Go 工程不复制测试文件。当前结果覆盖已经运行的基础切片；单一现行需求中的完整 I、跨故障域强保护及全量功能验收仍须继续完成，不以这里的通过数替代产品验收。
+跨服务测试集中在本目录。需要直接访问内部对象的包内测试随 [**Go**](https://go.dev/) 模块维护，生产构建不包含测试文件。当前结果覆盖已经运行的基础切片；单一现行需求中的完整 I、跨故障域强保护及全量功能验收仍须继续完成，不以这里的通过数替代产品验收。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、离线单元测试与编译</span><!-- jobs-toc:heading-end -->
 
 完整原件收讫使用[独立专项入口](./接口/object_receipts.mjs/README.md)，区分纯规则与真实数据库夹具，不访问TLS服务；验证报告与尚在补齐的范围见[中央检查点](../../.项目相关报告/测试/后端/20261116-完整对象收讫/README.md)。
 
-本人主动改密使用[专项入口](./接口/password_change.mjs/README.md)，当前4纯规则／12真实PG及62d3生产构建通过；[中央检查点](../../.项目相关报告/测试/后端/20261116-本人主动改密/README.md)保留原Cookie失败与输入冻结。生产auth／journal同随机PG库、message／governance显式进程夹具，不证明HTTPS、独立双集群恢复或五端入口。
+本人主动改密使用[专项入口](./接口/password_change.mjs/README.md)。[原检查点](../../.项目相关报告/测试/后端/20261116-本人主动改密/README.md)记录当时 4 项纯规则、12 项数据库用例及 62d3 生产构建的结果，保留原 Cookie 失败与输入冻结。
+
+[改密请求解码](./接口/password_change_test.go)按 NFC 规范化后的码点验证下限。[密码流程回归](./接口/contact_recovery_test.go)通过下方外置测试运行器加载，在隔离数据库中分别检查调试模式 3／4 和线上模式 14／15 的边界、原单查询、恢复码和一次性重置凭据、新密码登录、管理员与宿主代注册老师的限制。验证码找回使用本地模拟投递服务。身份与日志服务共用随机测试库，服务间请求在进程内转发，未覆盖外部投递、真实客户端及独立双集群恢复。
 
 从仓库根目录运行 `python3 测试/后端/运行测试.py --go <Go可执行文件>`。运行器用临时 Go overlay 挂载 [安全测试](./security_test.go)与 `接口/` 内全部 `*_test.go`，按实际文件计数，覆盖安全、头像、发送围栏、刷新、同步、本人状态／草稿、收讫、正式导出、改密及注销普通准入门禁。测试通过覆盖层挂载到后端根包。重复文件名会拒绝覆盖；没有显式隔离环境时，数据库／真实角色用例仍按各自门禁跳过。默认随后兼容运行 CLI 的 `outbox_test.go` 冒烟测试，CLI完整15份外置用例应使用[独立入口](../CLI/运行测试.mjs/运行测试.mjs)；`--backend-only` 可仅运行后端，避免跨端任务重复执行。不会将测试写入工程源目录。
 
@@ -44,6 +46,12 @@
 [转发网关外置测试](./接口/forward_gateway_test.go)同样通过overlay挂载。常规执行核公开路径持锁模式；显式`JOBS_IM_FORWARD_JSON_FIXTURE=<独立转发域私密夹具>`才连真实角色HTTP／PG验证history／search／favorites／announcement／message-results整个JSON写出期间仍持围栏、客户端取消排空、伪造内部证明不能跳锁，以及外层SH之后出现marker不触发内部嵌套提升自锁。另一项仅进程内注入principal RPC503，验证精确GET／history／结果200空占位、搜索收藏503及同version精确GET恢复，不冒充部署服务真实故障；对应[临时投影证据](../../.项目相关报告/测试/后端/转发临时资格投影恢复实测.json)。私密夹具生成与真实慢TLS客户端步骤见[持锁专项](./接口/forward_fences.py/README.md)。
 
 后端工程独立执行 `go build ./...` 与 `go vet ./...`；依赖由工程 `go.mod`／`go.sum` 锁定并保留校验，不要求全局修改 Go 环境。
+
+**<span id="voip-tests">iOS 来电推送 · FE-052／BE-014／BE-015</span>**　在[后端模块](../../代码/项目代码/后端/Go/README.md#ios-voip)目录运行 `go test -count=1 -v -run '^TestVoIP' .`。[包内用例](../../代码/项目代码/后端/Go/voip_test.go)默认检查未配置、环境与令牌校验、请求头、载荷、过期和设备失效响应，不访问真实推送服务。
+
+数据库用例需另设 `JOBS_IM_TEST_VOIP_DATABASE_URL`，指向全新、无 `auth` 模式的本机隔离 [**PostgreSQL**](https://www.postgresql.org/) 19 测试库。库名须以 `jobsim_voip_test_` 开头，仅用私有 Unix 套接字或回环地址，不带备用连接。测试创建模式、合成账号和会话，保留数据库供核对，下一次换新库。未设置时明确跳过。
+
+基础版和标准版均已在 MacOS 运行三组用例。真实路由 `POST /api/calls` 和身份服务配合隔离数据库，验证发布失败不推、首次创建唤醒、重试去重、换号和轮换后的旧撤销隔离、设备撤销清除登记。成员校验、邀请消息写入、独立日志服务和推送发送端使用测试替身。真实 [**APNs**](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns) 受理、真机锁屏／冷启动／强退、异机抢答和双向媒体仍按[系统来电需求](../../需求/IM需求明细表.md/IM需求明细表.md#ios-system-incoming)分项取证。
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、真实 HTTP、数据库与恢复</span><!-- jobs-toc:heading-end -->
 

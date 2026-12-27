@@ -99,5 +99,33 @@ class IsolationTest {
     fun allTenLanguagesHaveEveryControlLabel() {
         assertEquals(10, Strings.languages.size)
         assertTrue(Strings.complete())
+        for (language in Strings.languages.keys) {
+            assertEquals(language, MobileSettings.language(language))
+            for (key in listOf("login", "register", "recover", "authFailed", "verified", "settings",
+                "contactAddMedia", "contactDragDelete", "videoCallTitle", "videoCallUnavailable") + MobileSettings.themes) {
+                val text = Strings.text(language, key)
+                assertNotEquals("$language/$key", key, text)
+                assertTrue("$language/$key", text.isNotBlank())
+            }
+            if (language != "en") {
+                for (key in listOf("contactAddMedia", "videoCallTitle", "videoCallUnavailable")) {
+                    assertNotEquals(language, Strings.text("en", key), Strings.text(language, key))
+                }
+            }
+        }
+        assertEquals("zh-Hans", MobileSettings.language("unsupported"))
+    }
+
+    @Test
+    fun fixedThemesIgnoreSystemUpdatesAndSystemTracksThem() {
+        assertEquals(listOf("system", "light", "dark"), MobileSettings.themes)
+        for (systemDark in listOf(false, true, false)) {
+            assertFalse(MobileSettings.isDark(MobileSettings.theme("light"), systemDark))
+            assertTrue(MobileSettings.isDark(MobileSettings.theme("dark"), systemDark))
+            for (value in listOf(null, "system", "glass")) {
+                assertEquals("system", MobileSettings.theme(value))
+                assertEquals(systemDark, MobileSettings.isDark(MobileSettings.theme(value), systemDark))
+            }
+        }
     }
 }

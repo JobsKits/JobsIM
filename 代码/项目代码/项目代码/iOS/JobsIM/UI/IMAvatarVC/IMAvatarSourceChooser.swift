@@ -17,6 +17,7 @@ import JobsPhotoSourceSheet  // 媒体来源选择面板
 
 @MainActor
 enum IMAvatarSourceChooser {
+
     static func present(
         from presenter: UIViewController,
         transfer: IMAvatarService.Transfer,
@@ -33,24 +34,26 @@ enum IMAvatarSourceChooser {
                                      cancelTitle: IMStrings.text("cancel"),
                                      accessibilityIdentifierPrefix: "avatar.source",
                                      onAlbum: { [weak presenter] in
-            guard let presenter else {
-                return
-            }
-            PermissionCenter.ensure(.photoLibraryReadWrite,
-                                    from: presenter) { [weak presenter] in
-                guard let presenter, presenter.viewIfLoaded?.window != nil,
-                      presenter.presentedViewController == nil else {
-                    return
-                }
-                showAlbum(from: presenter,
-                          transfer: transfer,
-                          videoPreparation: videoPreparation,
-                          videoPreparationFailed: videoPreparationFailed,
-                          onImage: onImage)
-            }
-        },
+                                         guard let presenter else {
+                                             return
+                                         }
+                                         PermissionCenter.ensure(.photoLibraryReadWrite,
+                                                                 from: presenter) { [weak presenter] in
+                                             guard let presenter,
+                                                   presenter.viewIfLoaded?.window != nil,
+                                                   presenter.presentedViewController == nil else {
+                                                 return
+                                             }
+                                             showAlbum(from: presenter,
+                                                       transfer: transfer,
+                                                       videoPreparation: videoPreparation,
+                                                       videoPreparationFailed: videoPreparationFailed,
+                                                       onImage: onImage)
+                                         }
+                                     },
                                      onCamera: { [weak presenter] in
-                                         guard let presenter, presenter.viewIfLoaded?.window != nil else {
+                                         guard let presenter,
+                                               presenter.viewIfLoaded?.window != nil else {
                                              return
                                          }
                                          guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
@@ -83,19 +86,25 @@ enum IMAvatarSourceChooser {
     ) {
         let configuration = PHPickerConfiguration(photoLibrary: .shared())
             .bySelectionLimit(1)
-            .byFilter(.any(of: [.images, .videos]))
+            .byFilter(.any(of: [.images,
+                                .videos]))
             .byPreferredAssetRepresentationMode(.current)
         let picker = PHPickerViewController(configuration: configuration)
             .byTarget(presenter)
             .didFinishPicking { [weak presenter] _, picker, results in
                 picker.dismiss(animated: true) { [weak presenter] in
-                    guard let presenter, let provider = results.first?.itemProvider else {
+                    guard let presenter,
+                          let provider = results.first?.itemProvider else {
                         return
                     }
                     let identifiers = provider.registeredTypeIdentifiers
-                    let preferred = identifiers.first { UTType($0)?.conforms(to: .gif) == true }
+                    let preferred = identifiers.first {
+                        UTType($0)?.conforms(to: .gif) == true
+                    }
                         ?? identifiers.first { identifier in
-                            guard let type = UTType(identifier) else { return false }
+                            guard let type = UTType(identifier) else {
+                                return false
+                            }
                             return type.conforms(to: .image) || type.conforms(to: .movie)
                         }
                     guard let preferred else {
@@ -109,21 +118,29 @@ enum IMAvatarSourceChooser {
                     }
                     transfer.fileLoad = provider.loadFileRepresentation(forTypeIdentifier: preferred) { [weak presenter] url, _ in
                         if selectedVideo {
-                            let movie = url.flatMap { stageVideo($0) }
+                            let movie = url.flatMap {
+                                stageVideo($0)
+                            }
                             Task { @MainActor [weak presenter] in
                                 guard !transfer.cancelled else {
-                                    if let movie { try? FileManager.default.removeItem(at: movie) }
+                                    if let movie {
+                                        try? FileManager.default.removeItem(at: movie)
+                                    }
                                     return
                                 }
                                 transfer.encoding = Task { @MainActor [weak presenter] in
-                                    defer { transfer.encoding = nil }
+                                    defer {
+                                        transfer.encoding = nil
+                                    }
                                     let encoded: Data?
                                     if let movie {
                                         encoded = await IMAvatarVideoWorker.shared.encode(movie)
                                     } else {
                                         encoded = nil
                                     }
-                                    if !transfer.cancelled, let encoded, presenter != nil {
+                                    if !transfer.cancelled,
+                                       let encoded,
+                                       presenter != nil {
                                         onImage(encoded,
                                                 .mpeg4Movie,
                                                 movie)
@@ -132,7 +149,9 @@ enum IMAvatarSourceChooser {
                                         if let movie {
                                             try? FileManager.default.removeItem(at: movie)
                                         }
-                                        if !transfer.cancelled, let presenter, presenter.viewIfLoaded?.window != nil {
+                                        if !transfer.cancelled,
+                                           let presenter,
+                                           presenter.viewIfLoaded?.window != nil {
                                             IMUI.alert(presenter,
                                                        message: IMStrings.text("avatarVideoLimit"))
                                         }
@@ -141,9 +160,12 @@ enum IMAvatarSourceChooser {
                             }
                             return
                         }
-                        let image = url.flatMap { readAlbumImage($0) }
+                        let image = url.flatMap {
+                            readAlbumImage($0)
+                        }
                         Task { @MainActor [weak presenter] in
-                            guard let presenter, presenter.viewIfLoaded?.window != nil else {
+                            guard let presenter,
+                                  presenter.viewIfLoaded?.window != nil else {
                                 return
                             }
                             if let (bytes, type) = image {
@@ -183,10 +205,14 @@ enum IMAvatarSourceChooser {
             return nil
         }
         let limit = 2 * 1024 * 1024
-        if [.gif, .png, .jpeg].contains(type),
+        if [.gif,
+            .png,
+            .jpeg].contains(type),
            let count = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
            (1...limit).contains(count),
-           let bytes = try? Data(contentsOf: url), !bytes.isEmpty, bytes.count <= limit {
+           let bytes = try? Data(contentsOf: url),
+           !bytes.isEmpty,
+           bytes.count <= limit {
             return (bytes, type)
         }
         // Preserve GIF animation, and use a bounded JPEG for large still images or HEIC.
@@ -210,7 +236,8 @@ enum IMAvatarSourceChooser {
         CGImageDestinationAddImage(encoder,
                                    thumbnail,
                                    [kCGImageDestinationLossyCompressionQuality: 0.78] as CFDictionary)
-        guard CGImageDestinationFinalize(encoder), (1...limit).contains(data.length) else {
+        guard CGImageDestinationFinalize(encoder),
+              (1...limit).contains(data.length) else {
             return nil
         }
         return (data as Data, .jpeg)
@@ -226,12 +253,14 @@ enum IMAvatarSourceChooser {
                          460 / edge)
         let size = CGSize(width: image.size.width * factor,
                           height: image.size.height * factor)
-        let scaled = UIGraphicsImageRenderer.make(size: size).image { _ in
-            image.draw(in: CGRect(origin: .zero,
-                                  size: size))
-        }
+        let scaled = UIGraphicsImageRenderer.make(size: size)
+            .image { _ in
+                image.draw(in: CGRect(origin: .zero,
+                                      size: size))
+            }
         guard let bytes = scaled.jpegData(compressionQuality: 0.82),
-              !bytes.isEmpty, bytes.count <= 2 * 1024 * 1024 else {
+              !bytes.isEmpty,
+              bytes.count <= 2 * 1024 * 1024 else {
             return nil
         }
         return bytes
@@ -239,6 +268,7 @@ enum IMAvatarSourceChooser {
 }
 
 extension AVURLAsset {
+
     static func make(url: URL) -> AVURLAsset {
         AVURLAsset(url: url)
     }

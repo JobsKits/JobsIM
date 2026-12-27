@@ -30,9 +30,9 @@
 
 | 源码 | 行为 | 写入与失败边界 |
 | --- | --- | --- |
-| [PrepareDependencies.rb](./PrepareDependencies.rb) | 定位模板的 `JobsByPods`，仅在工程缺失时运行生成器。执行 `pod install`，按[依赖清单](../Podfile.deps)接入本地组件与独立测试，外部依赖由 CocoaPods 安装。[**GRDB**](https://github.com/groue/GRDB.swift) 使用[带 SHA-256 的官方归档](../Dependencies/GRDB.source.json) | 更新 `Pods/`、锁文件和工作区。模板缺失、生成或安装失败即退出，错误写到终端。无需预装模板第三方库 |
+| [PrepareDependencies.rb](./PrepareDependencies.rb) | 优先定位模板的 `JobsModules`，旧模板回退到 `JobsByPods`，仅在工程缺失时运行生成器。执行 `pod install`，按[依赖清单](../Podfile.deps)接入本地组件与独立测试，外部依赖由 CocoaPods 安装。[**GRDB**](https://github.com/groue/GRDB.swift) 使用[带 SHA-256 的官方归档](../Dependencies/GRDB.source.json) | 更新 `Pods/`、锁文件和工作区。模板缺失、生成或安装失败即退出，错误写到终端。无需预装模板第三方库 |
 | [GenerateProject.rb](./GenerateProject.rb) | 首次建立工程及共享 Scheme；已有工程时原位维护主 App 同步目录、测试引用与签名配置 | 不运行 `pod install`，不重装依赖；保留现有 target UUID、Pods 集成、测试资源、基础 xcconfig 和已有共享 Scheme |
-| [EmbedDeployment.rb](./EmbedDeployment.rb) | 主 App 的编译前阶段读取健康部署生成的 `frontend-build.json`。打包白名单内的地址描述，Debug 局域网包另打包公开 CA | 缺收据或端口、格式或签发属性不匹配时阻断。显式隔离模拟器测试可以无地址构建 |
+| [EmbedDeployment.rb](./EmbedDeployment.rb) | 主 App 的编译前阶段读取本期 `部署地址.json` 或指定的 `frontend-build.json`。打包白名单内的地址描述，Debug 局域网包另打包公开 CA | 缺收据或端口、格式或签发属性不匹配时阻断。显式隔离模拟器测试可以无地址构建 |
 | [SimulatorCapture/Build.rb](./SimulatorCapture/Build.rb) | 带有效部署收据的模拟器构建编译、签名并打开 [Mac 助手](./SimulatorCapture/JobsIMCapture.swift)，可单独执行。使用 macOS 14 及以上的系统框架 | 安装在当前用户 `~/Library/Application Support/JobsIM/SimulatorCapture/`，未配置的隔离构建和 iPhone 包不包含助手。仅[本机进程间通信](./SimulatorCapture/SimulatorBroker.swift)，不注册开机启动项 |
 | [Build.rb](./Build.rb) | 对指定模拟器执行 build 或 test，可用重复 `--only=` 定向测试 | 写入工程 `build/DerivedData`、日志及唯一命名的测试结果；返回真实构建退出码，不清理历史结果或其它工程 |
 
@@ -47,9 +47,10 @@ JOBS_SWIFT_TEMPLATE="<Swift 基础工程源码目录>" ruby Scripts/PrepareDepen
 # 新建或维护工程配置；不会运行 pod install。
 ruby Scripts/GenerateProject.rb
 
-# 先运行后端部署。当前 Mac 的默认实例收据可自动发现。
-JOBS_IM_FRONTEND_BUILD_RECEIPT="<部署终端列出的 frontend-build.json>" ruby Scripts/Build.rb <模拟器UUID>
+# 部署就绪后，手动选择本期工程构建。
 ruby Scripts/Build.rb <模拟器UUID>
+# 如需指定其他部署收据，可改用下行。
+JOBS_IM_FRONTEND_BUILD_RECEIPT="<部署终端列出的 frontend-build.json>" ruby Scripts/Build.rb <模拟器UUID>
 # 隔离测试可以使用无预填地址的模拟器包。
 ruby Scripts/Build.rb --test <模拟器UUID>
 ruby Scripts/Build.rb --test <模拟器UUID> --only=JobsIMTests/IMSessionTests
@@ -60,9 +61,9 @@ ruby Scripts/Build.rb --test <模拟器UUID> --only=JobsIMTests/IMMobileDBProbeT
 
 构建不传 UUID 时，build 查找名为 `JobsIM Native` 的可用模拟器，test 查找 `JobsIM Instance Trust`；找不到即退出，不创建或重置用户模拟器。日志位于 `build/build.log` 或 `build/test.log`，测试结果位于 `build/Results/`。本入口固定使用 `platform=iOS Simulator`，不接受真机 UDID 作为真机构建捷径。
 
-[**Xcode**](https://developer.apple.com/xcode) 直接运行同样经过编译前阶段。其他部署主机提供收据时可把 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 传给 [**Xcode**](https://developer.apple.com/xcode)。Debug 证书默认取收据邻近的 `TLS/ca.crt`，也可显式传入 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE`。普通真机或发布构建须使用实际部署材料。隔离模拟器的 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1` 测试入口保留手动配置场景。
+[**Xcode**](https://developer.apple.com/xcode) 手动运行同样经过编译前阶段。无显式收据或实例目录时，iOS 优先读取本期 `../../../../../.jobsim-local/mobile/部署地址.json`。局域网 Debug 同时读取同目录的 `信任证书.crt`，核对私有 IPv4、证书有效期和 SHA256 指纹。目录存在但资料不完整时停止构建。正式部署只打包地址和实例身份。显式收据的 Debug 证书默认取相邻的 `TLS/ca.crt`，也可传入 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE`。隔离模拟器使用 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1` 可跳过自动查找。
 
-自动查找使用 `.jobsim-local/instance.ref` 的实例 ID，无引用时取仓库路径摘要。`~/Library/Application Support/` 下新目录为 `JobsSoftwareProjects/IMServer/Instances/<实例 ID>`，旧目录为 `JobsIM/Instances/<实例 ID>`。两处同时存在时停止自动选择。可通过 `JOBS_IM_DEPLOY_STATE` 指定实例目录，或用优先级更高的 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 指定收据。更换部署身份后需重新构建调试包。
+自动查找本期局域网资料时，如有 `.jobsim-local/instance.ref`，须核对调试实例身份。正式部署使用独立的服务器实例。没有移动端资料目录时，沿用原实例 ID 查找规则，无引用时取仓库路径摘要。`~/Library/Application Support/` 下新目录为 `JobsSoftwareProjects/IMServer/Instances/<实例 ID>`，旧目录为 `JobsIM/Instances/<实例 ID>`。两处同时存在时停止自动选择。可通过 `JOBS_IM_DEPLOY_STATE` 指定实例目录，或用优先级更高的 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 指定收据。更换部署身份后需重新构建调试包。
 
 ## 三、<span id="project-model">同步目录与签名</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -70,7 +71,7 @@ ruby Scripts/Build.rb --test <模拟器UUID> --only=JobsIMTests/IMMobileDBProbeT
 
 生成器使用 `PBXFileSystemSynchronizedRootGroup` 对应物理 `JobsIM/`，由 <u>[**Swift**](https://www.swift.org/)</u> 源码、Assets 和十语 `.lproj` 自动形成 App 成员。`App`、`Resource`、`Services`、`UI` 及下级目录随磁盘变化；`Resource/Info.plist`、`Resource/Simulator.entitlements` 保持可见，但排除自动资源成员资格，继续由构建设置引用。现有工程迁移会移除这些物理文件的旧显式引用，避免重复编译或复制；测试源码和夹具仍归原测试 target。
 
-App 和测试 target 使用现有团队 `K5692KLW75`、Automatic 签名及原 Bundle ID。真机允许正常代码签名；只有模拟器使用 `-` 临时签名及模拟器 entitlements。真机从 `JobsIM.xcworkspace` 的 JobsIM Scheme 选择已连接设备运行，需匹配的有效开发身份、描述文件及手机开发者信任，不修改 Bundle ID 或创建新账号来绕过签名问题。
+新工程默认使用团队 `K5692KLW75`、Automatic 签名及原 Bundle ID。原位生成保留已选团队和推送开关覆盖值。[主应用的签名与注册](../README.md#system-calls)按团队共用 `JOBS_APNS_ENABLED`，当前个人团队和模拟器默认关闭，其他团队默认开启。真机允许正常代码签名；只有模拟器使用 `-` 临时签名及模拟器 entitlements。真机从 `JobsIM.xcworkspace` 的 JobsIM Scheme 选择已连接设备运行，需匹配的有效开发身份、描述文件及手机开发者信任，不修改 Bundle ID 或创建新账号来绕过签名问题。
 
 ## 四、<span id="validation">实际验证与边界</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

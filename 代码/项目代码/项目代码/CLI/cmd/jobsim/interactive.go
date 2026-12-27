@@ -17,9 +17,10 @@ type menuItem struct{ command, zh, en string }
 var accountMenu = []menuItem{
 	{"login", "登录", "Sign in"},
 	{"register", "注册", "Create an account"},
-	{"recover", "忘记密码（使用个人恢复码）", "Forgot password (recovery code)"},
+	{"recover", "忘记密码（邮箱验证或在线客服）", "Forgot password (verification or support)"},
 	{"reset-password", "忘记密码（管理员签发的重置凭据）", "Forgot password (administrator-issued reset grant)"},
 	{"reauthenticate", "重新验证身份", "Reauthenticate"},
+	{"recovery-code", "使用个人恢复码", "Use recovery code"},
 	{"quit", "退出", "Quit"},
 }
 
@@ -68,6 +69,8 @@ var sessionMenu = []menuItem{
 	{"audio-call", "语音通话", "Voice call"},
 	{"video-call", "视频通话", "Video call"},
 	{"answer-call", "查看来电", "Check incoming call"},
+	{"profile-contacts", "联系方式", "Profile contact details"},
+	{"password-change", "修改密码", "Change password"},
 	{"commands", "查看命令列表", "Command reference"},
 	{"logout", "退出登录", "Sign out"},
 	{"quit", "退出", "Quit"},
@@ -130,9 +133,12 @@ func (c *client) accountLobby(root, trust string, boot map[string]any, showMenu 
 				continue
 			}
 			// Share connection settings only. Session credentials, stores and locks belong to one account.
-			session := &client{base: c.base, http: c.http, deployment: c.deployment, epoch: c.epoch, reader: c.reader}
+			session := &client{
+				base: c.base, http: c.http, deployment: c.deployment, epoch: c.epoch,
+				passwordPolicy: c.passwordPolicy, reader: c.reader,
+			}
 			err = session.accountSession(action, root, trust, boot, isConsole())
-			if err == nil && oneOf(action, "recover", "reset-password") {
+			if err == nil && oneOf(action, "recovery-code", "reset-password") {
 				notice(tr("密码已重置，请使用新密码登录。", "Password reset. Sign in with your new password."))
 			}
 		}
@@ -185,9 +191,9 @@ func (c *client) sessionLoop() error {
 func printReference() {
 	notice("jobsim --server URL [--ca CA.pem] [--lang zh|en] [--fzf PATH] interactive")
 	notice(tr("在 jobsim> 输入 help 打开菜单。登录后输入 chat 选择单聊或群聊，输入 /back 返回。", "Type help at jobsim>. After login, use chat to select a direct or group conversation, /back to return."))
-	notice(tr("账号命令", "Account commands"), "· login, register, recover, reset-password, reauthenticate, bootstrap, password-changes, password-change-reconcile ID, password-change-retry ID")
+	notice(tr("账号命令", "Account commands"), "· login, register, recover, recovery-code, reset-password, reauthenticate, bootstrap, password-changes, password-change-reconcile ID, password-change-retry ID")
 	notice(tr("登录后可用", "After login"))
-	notice(tr("账号和好友", "Account and friends"), "· account-delete, account-deletions, deletion-reconcile, deletion-retry, deletion-query, deletion-cancel, deletion-cancel-retry, password-change, password-changes, password-change-reconcile, password-change-retry, recovery-codes, friends, requests, add-friend, accept-friend, reject-friend, profile, edit-profile")
+	notice(tr("账号和好友", "Account and friends"), "· account-delete, account-deletions, deletion-reconcile, deletion-retry, deletion-query, deletion-cancel, deletion-cancel-retry, password-change, password-changes, password-change-reconcile, password-change-retry, recovery-codes, friends, requests, add-friend, accept-friend, reject-friend, profile, edit-profile, profile-contacts")
 	notice(tr("用户与关系", "Contacts"), "· users, contacts, relationship, request, reopen, operations, resume, accept, reject, remove-contact, block, unblock")
 	notice(tr("单聊与群聊", "Chats"), "· direct, group, members, add-member, remove-member, rename, transfer")
 	notice(tr("一对一通话（浏览器检测设备后确认）", "Direct calls (confirm in the browser after device checks)"), "· audio-call [ID], video-call [ID], answer-call")

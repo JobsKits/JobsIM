@@ -19,7 +19,9 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 @MainActor
 final class IMProfileQRCodeVC: IMBaseVC,
                                UIDocumentPickerDelegate {
+
     private struct Section {
+
         let header: IMCollapsibleHeader
         let panel: UIStackView
         let surface: UIButton
@@ -28,6 +30,7 @@ final class IMProfileQRCodeVC: IMBaseVC,
     }
 
     private struct Brand: Equatable {
+
         let username: String
         let avatarPaths: [String]
     }
@@ -54,7 +57,9 @@ final class IMProfileQRCodeVC: IMBaseVC,
         screenTitle = IMStrings.text("myProfileQRCode")
         rightActions = [scanFlow.makeButton(identifier: "profile.qrScan")]
         super.viewDidLoad()
-        scroll.byAddTo(content) { $0.edges.equalToSuperview() }
+        scroll.byAddTo(content) {
+            $0.edges.equalToSuperview()
+        }
         list.byAddTo(scroll) { make in
             make.edges.equalTo(self.scroll.contentLayoutGuide).inset(20)
             make.width.equalTo(self.scroll.frameLayoutGuide).offset(-40)
@@ -62,7 +67,8 @@ final class IMProfileQRCodeVC: IMBaseVC,
         for kind in IMProfileQRKind.allCases {
             let section = makeSection(kind)
             sections[kind] = section
-            list.byAddArrangedSubviews([section.header.button, section.panel])
+            list.byAddArrangedSubviews([section.header.button,
+                                        section.panel])
         }
         onNotification(IMProfileQRCodeCache.didChange.rawValue,
                        queue: .main) { [weak self] _ in
@@ -92,8 +98,7 @@ final class IMProfileQRCodeVC: IMBaseVC,
         let saveAction = UIAccessibilityCustomAction(name: IMStrings.text("profileQRSavePhoto")) { [weak self] _ in
             return self?.saveCode(kind) ?? false
         }
-        let surface = UIButton.sys()
-            .byBackgroundColor(.white)
+        let surface = UIButton.sys().byBackgroundColor(.white)
             .byCornerRadius(10)
             .byAccessibilityLabel(title)
             .byAccessibilityCustomActions([saveAction])
@@ -129,7 +134,8 @@ final class IMProfileQRCodeVC: IMBaseVC,
             .byNumberOfLines(0)
             .byAccessibilityIdentifier("profile.qr.remaining." + kind.rawValue)
         let panel = IMUI.stack(spacing: 8)
-            .byAddArrangedSubviews([surface, remaining])
+            .byAddArrangedSubviews([surface,
+                                    remaining])
             .byHidden(!expanded.contains(kind))
         if kind == .file {
             panel.byAddArrangedSubview(offers)
@@ -189,15 +195,19 @@ final class IMProfileQRCodeVC: IMBaseVC,
     }
 
     private func profileDidChange() {
-        guard isShowingPage, (try? discovery.requireCurrent()) != nil else {
+        guard isShowingPage,
+              (try? discovery.requireCurrent()) != nil else {
             refreshVisibleCodes()
             return
         }
         let profile = session.displayedUser
         let full = profile["avatarURL"].text
         let thumb = profile["avatarThumbnailURL"].text
-        let paths = (profile["contentType"].text == "video/mp4" ? [thumb] : [thumb, full])
-            .filter { !$0.isEmpty }
+        let paths = (profile["contentType"].text == "video/mp4" ? [thumb] : [thumb,
+                                                                             full])
+            .filter {
+                !$0.isEmpty
+            }
         let next = Brand(username: profile["username"].text,
                          avatarPaths: paths)
         guard brand != next else {
@@ -214,7 +224,8 @@ final class IMProfileQRCodeVC: IMBaseVC,
         }.first
         renderedCodes.removeAll()
         refreshVisibleCodes()
-        guard profileAvatar == nil, !paths.isEmpty else {
+        guard profileAvatar == nil,
+              !paths.isEmpty else {
             return
         }
         avatarTask = Task { [weak self] in
@@ -223,7 +234,9 @@ final class IMProfileQRCodeVC: IMBaseVC,
                                                         namespace: namespace,
                                                         maxPixelSize: 288,
                                                         own: true)
-                guard let self, !Task.isCancelled, self.brand == next,
+                guard let self,
+                      !Task.isCancelled,
+                      self.brand == next,
                       (try? self.discovery.requireCurrent()) != nil else {
                     return
                 }
@@ -245,7 +258,8 @@ final class IMProfileQRCodeVC: IMBaseVC,
                 continue
             }
             let value = current ? codeCache.code(for: kind) : nil
-            if let value, let brand {
+            if let value,
+               let brand {
                 if renderedCodes[kind]?.source !== value.image {
                     let avatar = profileAvatar ?? IMAvatarView.fallbackImage
                     renderedCodes[kind] = (value.image, Self.makeCodeArtwork(value.image,
@@ -278,46 +292,48 @@ final class IMProfileQRCodeVC: IMBaseVC,
                             size: code.size)
         return UIGraphicsImageRenderer(size: bounds.size,
                                        format: format).image { context in
-            let canvas = context.cgContext
-            canvas.interpolationQuality = .none
-            code.draw(in: bounds)
-            // Keep the issuer's QR quiet zone, and use the H correction level for the centered artwork.
-            let side = bounds.width * 0.28
-            let card = CGRect(x: bounds.midX - side / 2,
-                              y: bounds.midY - side / 2,
-                              width: side,
-                              height: side)
-            UIColor.white.setFill()
-            UIBezierPath(roundedRect: card,
-                         cornerRadius: side * 0.10).fill()
-            let photoSize = side * 0.56
-            let photoRect = CGRect(x: card.midX - photoSize / 2,
-                                   y: card.minY + side * 0.07,
-                                   width: photoSize,
-                                   height: photoSize)
-            if let image = avatar?.images?.first ?? avatar, image.size.width > 0, image.size.height > 0 {
-                canvas.saveGState()
-                UIBezierPath(roundedRect: photoRect,
-                             cornerRadius: photoSize * 0.16).addClip()
-                let scale = max(photoSize / image.size.width,
-                                photoSize / image.size.height)
-                let width = image.size.width * scale
-                let height = image.size.height * scale
-                canvas.interpolationQuality = .high
-                image.draw(in: CGRect(x: photoRect.midX - width / 2,
-                                      y: photoRect.midY - height / 2,
-                                      width: width,
-                                      height: height))
-                canvas.restoreGState()
-            }
-            let textRect = CGRect(x: card.minX + side * 0.06,
-                                  y: card.minY + side * 0.68,
-                                  width: side * 0.88,
-                                  height: side * 0.29)
-            drawUsername(username,
-                         in: textRect,
-                         fontSize: side * 0.14)
-        }
+                                           let canvas = context.cgContext
+                                           canvas.interpolationQuality = .none
+                                           code.draw(in: bounds)
+                                           // Keep the issuer's QR quiet zone, and use the H correction level for the centered artwork.
+                                           let side = bounds.width * 0.28
+                                           let card = CGRect(x: bounds.midX - side / 2,
+                                                             y: bounds.midY - side / 2,
+                                                             width: side,
+                                                             height: side)
+                                           UIColor.white.setFill()
+                                           UIBezierPath(roundedRect: card,
+                                                        cornerRadius: side * 0.10).fill()
+                                           let photoSize = side * 0.56
+                                           let photoRect = CGRect(x: card.midX - photoSize / 2,
+                                                                  y: card.minY + side * 0.07,
+                                                                  width: photoSize,
+                                                                  height: photoSize)
+                                           if let image = avatar?.images?.first ?? avatar,
+                                              image.size.width > 0,
+                                              image.size.height > 0 {
+                                               canvas.saveGState()
+                                               UIBezierPath(roundedRect: photoRect,
+                                                            cornerRadius: photoSize * 0.16).addClip()
+                                               let scale = max(photoSize / image.size.width,
+                                                               photoSize / image.size.height)
+                                               let width = image.size.width * scale
+                                               let height = image.size.height * scale
+                                               canvas.interpolationQuality = .high
+                                               image.draw(in: CGRect(x: photoRect.midX - width / 2,
+                                                                     y: photoRect.midY - height / 2,
+                                                                     width: width,
+                                                                     height: height))
+                                               canvas.restoreGState()
+                                           }
+                                           let textRect = CGRect(x: card.minX + side * 0.06,
+                                                                 y: card.minY + side * 0.68,
+                                                                 width: side * 0.88,
+                                                                 height: side * 0.29)
+                                           drawUsername(username,
+                                                        in: textRect,
+                                                        fontSize: side * 0.14)
+                                       }
     }
 
     private static func drawUsername(
@@ -380,7 +396,8 @@ final class IMProfileQRCodeVC: IMBaseVC,
     }
 
     private func updateCountdown() {
-        guard isShowingPage, !expanded.isEmpty else {
+        guard isShowingPage,
+              !expanded.isEmpty else {
             countdown?.stop()
             countdown = nil
             return
@@ -416,10 +433,13 @@ final class IMProfileQRCodeVC: IMBaseVC,
 
     @discardableResult
     private func saveCode(_ kind: IMProfileQRKind) -> Bool {
-        guard !savingCode, viewIfLoaded?.window != nil,
+        guard !savingCode,
+              viewIfLoaded?.window != nil,
               (try? discovery.requireCurrent()) != nil,
-              let value = codeCache.code(for: kind), let artwork = renderedCodes[kind],
-              artwork.source === value.image, let png = artwork.image.pngData() else {
+              let value = codeCache.code(for: kind),
+              let artwork = renderedCodes[kind],
+              artwork.source === value.image,
+              let png = artwork.image.pngData() else {
             refreshVisibleCodes()
             return false
         }
@@ -428,9 +448,12 @@ final class IMProfileQRCodeVC: IMBaseVC,
             guard let self else {
                 return
             }
-            defer { self.savingCode = false }
+            defer {
+                self.savingCode = false
+            }
             let authorization = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-            guard self.viewIfLoaded?.window != nil, self.navigationController?.topViewController === self,
+            guard self.viewIfLoaded?.window != nil,
+                  self.navigationController?.topViewController === self,
                   (try? self.discovery.requireCurrent()) != nil else {
                 return
             }
@@ -462,7 +485,9 @@ final class IMProfileQRCodeVC: IMBaseVC,
     }
 
     private func updateOfferPolling() {
-        guard isShowingPage, expanded.contains(.file), !session.demo,
+        guard isShowingPage,
+              expanded.contains(.file),
+              !session.demo,
               (try? discovery.requireCurrent()) != nil else {
             offersTask?.cancel()
             offersTask = nil
@@ -499,7 +524,10 @@ final class IMProfileQRCodeVC: IMBaseVC,
             let result = try await session.action("media/profile-files",
                                                   method: "GET")
             try discovery.requireCurrent()
-            guard !Task.isCancelled, expanded.contains(.file) else { return }
+            guard !Task.isCancelled,
+                  expanded.contains(.file) else {
+                return
+            }
             for view in offers.arrangedSubviews {
                 offers.removeArrangedSubview(view)
                 view.removeFromSuperview()
@@ -518,7 +546,9 @@ final class IMProfileQRCodeVC: IMBaseVC,
 
     private func showOffer(_ offer: IMJSON) {
         let id = offer["id"].text
-        guard UUID(uuidString: id) != nil else { return }
+        guard UUID(uuidString: id) != nil else {
+            return
+        }
         if offer["accepted"] == .bool(true) {
             exportOffer(offer)
             return
@@ -546,7 +576,9 @@ final class IMProfileQRCodeVC: IMBaseVC,
         accepted: Bool
     ) {
         perform { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             try self.discovery.requireCurrent()
             _ = try await self.session.action("media/profile-files/" + offer["id"].text,
                                               method: "PUT",
@@ -562,7 +594,9 @@ final class IMProfileQRCodeVC: IMBaseVC,
 
     private func exportOffer(_ offer: IMJSON) {
         perform { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             try self.discovery.requireCurrent()
             self.clearExport()
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,
@@ -609,6 +643,7 @@ final class IMProfileQRCodeVC: IMBaseVC,
 
 enum IMProfileQRKind: String,
                       CaseIterable {
+
     case contact
     case file
 
@@ -622,19 +657,32 @@ enum IMProfileQRKind: String,
 }
 
 struct IMProfileQRPayload {
+
     let kind: IMProfileQRKind
     let deployment: String
     let code: String
 
     init?(_ value: String) {
-        guard value.utf8.count <= 1000, let uri = URLComponents(string: value),
-              uri.scheme == "jobsim", uri.host == "profile-code", uri.query == nil, uri.fragment == nil,
-              uri.user == nil, uri.password == nil, uri.port == nil
-        else { return nil }
+        guard value.utf8.count <= 1000,
+              let uri = URLComponents(string: value),
+              uri.scheme == "jobsim",
+              uri.host == "profile-code",
+              uri.query == nil,
+              uri.fragment == nil,
+              uri.user == nil,
+              uri.password == nil,
+              uri.port == nil
+        else {
+            return nil
+        }
         let parts = uri.path.split(separator: "/")
-        guard parts.count == 3, let kind = IMProfileQRKind(rawValue: String(parts[0])),
-              UUID(uuidString: String(parts[1])) != nil, Self.isOpaqueCode(String(parts[2]))
-        else { return nil }
+        guard parts.count == 3,
+              let kind = IMProfileQRKind(rawValue: String(parts[0])),
+              UUID(uuidString: String(parts[1])) != nil,
+              Self.isOpaqueCode(String(parts[2]))
+        else {
+            return nil
+        }
         self.kind = kind
         deployment = String(parts[1])
         code = String(parts[2])
@@ -645,7 +693,10 @@ struct IMProfileQRPayload {
         deployment: String,
         code: String
     ) -> String? {
-        guard UUID(uuidString: deployment) != nil, isOpaqueCode(code) else { return nil }
+        guard UUID(uuidString: deployment) != nil,
+              isOpaqueCode(code) else {
+            return nil
+        }
         return "jobsim://profile-code/" + kind.rawValue + "/" + deployment + "/" + code
     }
 

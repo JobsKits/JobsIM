@@ -10,6 +10,7 @@ import GRDB  // 使用现有 GRDB 驱动复测队列与连接池
 
 @main
 enum AppleProbe {
+
     static let query = "SELECT body FROM records WHERE namespace=? AND collection=? ORDER BY "
     static let page = query + "ordering DESC,id DESC LIMIT 50"
     static let old = query + "ordering,id"
@@ -56,11 +57,13 @@ enum AppleProbe {
             let begin = now()
             let rows = try Row.fetchAll(db,
                                         sql: query,
-                                        arguments: ["a", "hot"])
+                                        arguments: ["a",
+                                                    "hot"])
             let fetched = now()
             let values = try rows.map { row in
-                return try JSONDecoder.make().decode(IMJSON.self,
-                                                     from: row["body"] as Data)
+                return try JSONDecoder.make()
+                    .decode(IMJSON.self,
+                            from: row["body"] as Data)
             }
             let end = now()
             let recent = query == old ? Array(values.suffix(50).reversed()) : values
@@ -91,7 +94,8 @@ enum AppleProbe {
         last: Int
     ) throws {
         try db.execute(sql: "INSERT OR IGNORE INTO records SELECT * FROM staging WHERE rowid BETWEEN ? AND ?",
-                       arguments: [first, last])
+                       arguments: [first,
+                                   last])
         try db.execute(sql: "UPDATE progress SET position=? WHERE namespace='a'",
                        arguments: [last])
     }
@@ -115,7 +119,8 @@ enum AppleProbe {
             }
             let steps = try Row.fetchAll(db,
                                          sql: "EXPLAIN QUERY PLAN " + query,
-                                         arguments: ["a", "hot"])
+                                         arguments: ["a",
+                                                     "hot"])
             return steps.map { row in
                 return row["detail"] as String
             }
@@ -192,7 +197,9 @@ enum AppleProbe {
 
     static func main() async throws {
         let seed = CommandLine.arguments[1]
-        let modes = ["original", "page", "split"]
+        let modes = ["original",
+                     "page",
+                     "split"]
         for round in 0 ..< 3 {
             for step in 0 ..< 3 {
                 let path = NSTemporaryDirectory() + "/JobsIM-" + UUID().uuidString + ".db"

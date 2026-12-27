@@ -1,6 +1,8 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import java.net.URI
+import java.nio.file.Files
+import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.Base64
@@ -11,9 +13,28 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-val buildReceipt = providers.environmentVariable("JOBS_IM_FRONTEND_BUILD_RECEIPT").orNull?.takeIf { it.isNotBlank() }?.let { path ->
+val allowUnconfigured = providers.environmentVariable("JOBS_IM_ALLOW_UNCONFIGURED_BUILD").orNull == "1"
+val explicitReceipt = providers.environmentVariable("JOBS_IM_FRONTEND_BUILD_RECEIPT").orNull?.takeIf { it.isNotBlank() }
+val explicitState = providers.environmentVariable("JOBS_IM_DEPLOY_STATE").orNull?.takeIf { it.isNotBlank() }
+val mobileDirectory = rootProject.file("../../../../.jobsim-local/mobile")
+val useMobileFiles = !allowUnconfigured && explicitReceipt == null && explicitState == null &&
+    (mobileDirectory.exists() || Files.isSymbolicLink(mobileDirectory.toPath()))
+val receiptFile = when {
+    explicitReceipt != null -> file(explicitReceipt)
+    explicitState != null -> file(explicitState).resolve("frontend-build.json")
+    useMobileFiles -> mobileDirectory.resolve("部署地址.json")
+    else -> null
+}
+val buildReceipt = receiptFile?.let { path ->
+    if (useMobileFiles) {
+        require(mobileDirectory.isDirectory && !Files.isSymbolicLink(mobileDirectory.toPath()) &&
+            !Files.isSymbolicLink(mobileDirectory.parentFile.toPath()) &&
+            path.isFile && !Files.isSymbolicLink(path.toPath()) && path.length() in 1L..4096L) {
+            "Invalid JobsIM mobile deployment receipt. Deploy this workspace again."
+        }
+    }
     val receipt = runCatching {
-        JsonSlurper().parseText(providers.fileContents(layout.projectDirectory.file(path)).asText.get()) as? Map<*, *>
+        JsonSlurper().parseText(providers.fileContents(layout.projectDirectory.file(path.path)).asText.get()) as? Map<*, *>
     }.getOrNull()
     val mode = receipt?.get("mode") as? String
     val url = receipt?.get("url") as? String
@@ -24,28 +45,64 @@ val buildReceipt = providers.environmentVariable("JOBS_IM_FRONTEND_BUILD_RECEIPT
         origin.userInfo == null && origin.rawPath.isEmpty() && origin.rawQuery == null && origin.rawFragment == null) {
         "JOBS_IM_FRONTEND_BUILD_RECEIPT must contain a public deployment receipt with an explicit HTTPS port."
     }
-    Triple(mode.orEmpty(), url.orEmpty(), id.orEmpty())
+    if (useMobileFiles) {
+        require(id.matches(Regex("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"))) {
+            "Invalid JobsIM mobile deployment ID."
+        }
+        if (mode == "debug") {
+            val octets = origin.host.split('.').mapNotNull { it.toIntOrNull() }
+            require(octets.size == 4 && octets.joinToString(".") == origin.host && octets.all { it in 0..255 } &&
+                (octets[0] == 10 || octets[0] == 192 && octets[1] == 168 ||
+                    octets[0] == 172 && octets[1] in 16..31)) {
+                "JobsIM mobile debug deployments require a private IPv4 address."
+            }
+        }
+    }
+    receipt
 }
 
-val debugPublicCA = providers.environmentVariable("JOBS_IM_FRONTEND_PUBLIC_CA_FILE").orNull
-    ?.takeIf { buildReceipt?.first == "debug" && it.isNotBlank() }?.let { path ->
+val explicitCA = providers.environmentVariable("JOBS_IM_FRONTEND_PUBLIC_CA_FILE").orNull?.takeIf { it.isNotBlank() }
+val debugPublicCA = if (buildReceipt?.get("mode") == "debug") {
+    val caFile = when {
+        explicitCA != null -> file(explicitCA)
+        useMobileFiles -> mobileDirectory.resolve("信任证书.crt")
+        explicitReceipt == null && explicitState != null -> file(explicitState).resolve("TLS/ca.crt")
+        else -> null
+    }
+    caFile?.let { path ->
         val certificate = runCatching {
-            val bytes = providers.fileContents(layout.projectDirectory.file(path)).asBytes.get()
-            require(bytes.size in 1..65536)
-            CertificateFactory.getInstance("X.509").generateCertificate(bytes.inputStream()) as X509Certificate
+            require(path.isFile && path.length() in 1L..65536L)
+            if (useMobileFiles) require(!Files.isSymbolicLink(path.toPath()))
+            val bytes = providers.fileContents(layout.projectDirectory.file(path.path)).asBytes.get()
+            val ca = CertificateFactory.getInstance("X.509").generateCertificate(bytes.inputStream()) as X509Certificate
+            if (useMobileFiles) {
+                // CertificateFactory 只解析第一张证书，须额外拒绝尾随证书或私钥。
+                val body = Base64.getEncoder().encodeToString(ca.encoded).chunked(64).joinToString("\n")
+                require(bytes.toString(Charsets.US_ASCII).replace("\r\n", "\n").trim() ==
+                    "-----BEGIN CERTIFICATE-----\n$body\n-----END CERTIFICATE-----")
+            }
+            ca
         }.getOrNull()
         require(certificate != null && certificate.basicConstraints >= 0) {
             "JOBS_IM_FRONTEND_PUBLIC_CA_FILE must contain the public CA certificate."
         }
+        if (useMobileFiles) {
+            certificate.checkValidity()
+            val fingerprint = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
+                .joinToString("") { "%02x".format(it) }
+            require(fingerprint.equals((buildReceipt["caSha256"] as? String)?.replace(":", ""), ignoreCase = true)) {
+                "JobsIM mobile CA does not match the deployment receipt."
+            }
+        }
         Base64.getEncoder().encodeToString(certificate.encoded)
     }.orEmpty()
+} else ""
 
-val frontendBuildConfigured = buildReceipt != null ||
-    providers.environmentVariable("JOBS_IM_ALLOW_UNCONFIGURED_BUILD").orNull == "1"
+val frontendBuildConfigured = buildReceipt != null || allowUnconfigured
 tasks.named("preBuild").configure {
     doFirst {
         check(frontendBuildConfigured) {
-            "Deploy JobsIM first and set JOBS_IM_FRONTEND_BUILD_RECEIPT to its frontend-build.json."
+            "Deploy this JobsIM workspace first or set JOBS_IM_FRONTEND_BUILD_RECEIPT."
         }
     }
 }
@@ -60,8 +117,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "JOBSIM_DEPLOYMENT_URL", JsonOutput.toJson(buildReceipt?.second.orEmpty()))
-        buildConfigField("String", "JOBSIM_DEPLOYMENT_ID", JsonOutput.toJson(buildReceipt?.third.orEmpty()))
+        buildConfigField("String", "JOBSIM_DEPLOYMENT_URL", JsonOutput.toJson(buildReceipt?.get("url") ?: ""))
+        buildConfigField("String", "JOBSIM_DEPLOYMENT_ID", JsonOutput.toJson(buildReceipt?.get("deploymentId") ?: ""))
         buildConfigField("String", "JOBSIM_DEBUG_CA", "\"\"")
     }
     sourceSets {
@@ -79,7 +136,13 @@ android {
                 buildConfigField("String", "JOBSIM_DEBUG_CA", "String.join(\"\", $javaStrings)")
             }
         }
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            if (buildReceipt?.get("mode") == "debug") {
+                buildConfigField("String", "JOBSIM_DEPLOYMENT_URL", "\"\"")
+                buildConfigField("String", "JOBSIM_DEPLOYMENT_ID", "\"\"")
+            }
+        }
     }
 }
 dependencies {

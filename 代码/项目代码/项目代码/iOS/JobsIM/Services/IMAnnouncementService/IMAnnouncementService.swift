@@ -32,7 +32,9 @@ final class IMAnnouncementService {
     func pending(_ conversation: String) throws -> IMJSON? {
         return try session.store.list("announcement-operations:" + conversation,
                                       namespace: session.namespace)
-            .last { $0["state"].text == "pending" }
+            .last {
+                $0["state"].text == "pending"
+            }
     }
 
     func load(_ conversation: String) async throws -> IMJSON {
@@ -40,7 +42,8 @@ final class IMAnnouncementService {
         let value = try await request("conversations/" + conversation + "/announcement",
                                       "GET",
                                       [:])
-        guard session.namespace == namespace, value["conversationId"].text == conversation else {
+        guard session.namespace == namespace,
+              value["conversationId"].text == conversation else {
             throw IMSession.SessionError.noInstance
         }
         return value
@@ -51,8 +54,7 @@ final class IMAnnouncementService {
         expectedVersion: String? = nil,
         expiresAt: Date? = nil
     ) async throws
-        -> IMJSON
-    {
+        -> IMJSON {
         return try await change(source["conversationId"].text,
                                 source: source,
                                 expectedVersion: expectedVersion,
@@ -75,10 +77,11 @@ final class IMAnnouncementService {
         expectedVersion: String?,
         expiresAt: Date?
     )
-        async throws -> IMJSON
-    {
+        async throws -> IMJSON {
         let namespace = session.namespace
-        guard !session.demo, !conversation.isEmpty, try pending(conversation) == nil else {
+        guard !session.demo,
+              !conversation.isEmpty,
+              try pending(conversation) == nil else {
             throw IMAPIError(status: 409,
                              code: "ANNOUNCEMENT_PENDING",
                              message: IMStrings.text("announcementPending"))
@@ -86,22 +89,26 @@ final class IMAnnouncementService {
         let descriptor = try await request("bootstrap",
                                            "GET",
                                            [:])
-        guard session.namespace == namespace, descriptor["features"]["role_admission"] == .bool(true) else {
+        guard session.namespace == namespace,
+              descriptor["features"]["role_admission"] == .bool(true) else {
             throw IMAPIError(status: 409,
                              code: "QUALIFICATION_CHANGED",
                              message: IMStrings.text("sendAdmissionPaused"))
         }
         let metadata = try await IMMessageListService(session: session).conversation(conversation)
         let current = try await load(conversation)
-        if let expectedVersion, current["version"].text != expectedVersion {
+        if let expectedVersion,
+           current["version"].text != expectedVersion {
             throw IMAPIError(status: 409,
                              code: "ANNOUNCEMENT_VERSION_CONFLICT",
                              message: IMStrings.text("announcementVersionChanged",
                                                      fallback: "The announcement changed. Reload it before saving."))
         }
-        guard session.namespace == namespace, current["canManage"] == .bool(true),
-            !metadata["membershipGeneration"].text.isEmpty, !metadata["roleGeneration"].text.isEmpty,
-            try pending(conversation) == nil
+        guard session.namespace == namespace,
+              current["canManage"] == .bool(true),
+              !metadata["membershipGeneration"].text.isEmpty,
+              !metadata["roleGeneration"].text.isEmpty,
+              try pending(conversation) == nil
         else {
             throw IMAPIError(status: 403,
                              code: "ANNOUNCEMENT_FORBIDDEN",
@@ -115,8 +122,10 @@ final class IMAnnouncementService {
             "requestId": .string(operation),
         ]
         if let source {
-            guard source["conversationId"].text == conversation, !source["id"].text.isEmpty,
-                source["deleted"] != .bool(true), source["contentUnavailable"] != .bool(true)
+            guard source["conversationId"].text == conversation,
+                  !source["id"].text.isEmpty,
+                  source["deleted"] != .bool(true),
+                  source["contentUnavailable"] != .bool(true)
             else {
                 throw IMSession.SessionError.invalidInstance
             }
@@ -124,14 +133,16 @@ final class IMAnnouncementService {
             body["sourceVersion"] =
                 source["contentVersion"].text.isEmpty ? source["version"] : source["contentVersion"]
             if let expiresAt {
-                body["expiresAt"] = .string(ISO8601DateFormatter.make().string(from: expiresAt))
+                body["expiresAt"] = .string(ISO8601DateFormatter.make()
+                    .string(from: expiresAt))
             }
         }
         let method = source == nil ? "DELETE" : "PUT"
         let record = IMJSON.object([
             "id": .string(operation), "conversationId": .string(conversation), "method": .string(method),
             "payload": .object(body), "state": .string("pending"),
-            "createdAt": .string(ISO8601DateFormatter.make().string(from: Date())),
+            "createdAt": .string(ISO8601DateFormatter.make()
+                .string(from: Date())),
         ])
         try session.store.save([record],
                                collection: "announcement-operations:" + conversation,
@@ -148,7 +159,8 @@ final class IMAnnouncementService {
                        namespace: namespace)
             return result
         } catch {
-            if let failure = error as? IMAPIError, (400..<500).contains(failure.status) {
+            if let failure = error as? IMAPIError,
+               (400..<500).contains(failure.status) {
                 try session.store.save([record.setting("state",
                                                        .string("rejected"))],
                                        collection: "announcement-operations:" + conversation,
@@ -181,8 +193,9 @@ final class IMAnnouncementService {
         namespace: IMNamespace
     ) throws {
         let conversation = original["conversationId"].text
-        guard result["operationId"] == original["id"], result["status"].text == "applied",
-            result["result"]["conversationId"].text == conversation
+        guard result["operationId"] == original["id"],
+              result["status"].text == "applied",
+              result["result"]["conversationId"].text == conversation
         else {
             throw IMSession.SessionError.invalidInstance
         }

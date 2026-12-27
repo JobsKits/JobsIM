@@ -15,7 +15,8 @@ public func checkConsent(approved: Bool) -> Bool {
     defer {
         _ = session.stop()
     }
-    guard session.startViewing(), session.requestControl() else {
+    guard session.startViewing(),
+          session.requestControl() else {
         return false
     }
     guard approved else {
@@ -24,8 +25,11 @@ public func checkConsent(approved: Bool) -> Bool {
     guard let grant = session.grantControl(milliseconds: 30_000) else {
         return false
     }
-    return session.accept(revision: grant, sequence: 1)
-        && !session.accept(revision: grant, sequence: 1)
+    return session.accept(revision: grant,
+                          sequence: 1)
+        && !session.accept(revision: grant,
+                           sequence: 1)
         && session.revokeControl()
-        && !session.accept(revision: grant, sequence: 2)
+        && !session.accept(revision: grant,
+                           sequence: 2)
 }

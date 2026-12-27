@@ -14,6 +14,7 @@ public final class IMAPIClient: @unchecked Sendable {
 
     public enum LiveSyncError: Error,
                                Equatable {
+
         case unavailable
         case retryAfter(Int)
     }
@@ -40,8 +41,10 @@ public final class IMAPIClient: @unchecked Sendable {
                                        timeout: 4,
                                        logger: JobsLogger(isEnabled: false),
                                        usesEphemeralSession: true)
-        trusted = certificate.map { IMInstanceAgent(config: config,
-                                                    certificate: $0) }
+        trusted = certificate.map {
+            IMInstanceAgent(config: config,
+                            certificate: $0)
+        }
         agent = JobsDefaultAgent(
             config: JobsRequestConfig(baseURL: baseURL,
                                       timeout: 4,
@@ -53,9 +56,12 @@ public final class IMAPIClient: @unchecked Sendable {
         let endpoint = base.appendingPathComponent("sync").appendingPathComponent("live")
         guard var components = URLComponents(url: endpoint,
                                              resolvingAgainstBaseURL: false),
-            components.scheme == "https", components.host != nil,
-            components.user == nil, components.password == nil,
-            components.query == nil, components.fragment == nil
+              components.scheme == "https",
+              components.host != nil,
+              components.user == nil,
+              components.password == nil,
+              components.query == nil,
+              components.fragment == nil
         else {
             return nil
         }
@@ -76,8 +82,8 @@ public final class IMAPIClient: @unchecked Sendable {
         let base = agent.config.baseURL
         let httpsEndpoint = base.appendingPathComponent("sync").appendingPathComponent("live")
         guard let endpoint = Self.liveSocketEndpoint(base),
-            let host = endpoint.host,
-            liveCertificate?.permits(httpsEndpoint) != false
+              let host = endpoint.host,
+              liveCertificate?.permits(httpsEndpoint) != false
         else {
             throw URLError(.unsupportedURL)
         }
@@ -110,7 +116,8 @@ public final class IMAPIClient: @unchecked Sendable {
                     group.addTask {
                         while !Task.isCancelled {
                             let frame = try await socket.receive()
-                            guard case .string(let text) = frame, Self.isSyncHint(text) else {
+                            guard case .string(let text) = frame,
+                                  Self.isSyncHint(text) else {
                                 socket.cancel(with: .protocolError,
                                               reason: nil)
                                 throw URLError(.cannotDecodeContentData)
@@ -133,8 +140,10 @@ public final class IMAPIClient: @unchecked Sendable {
                               reason: nil)
             }
         } catch {
-            if !Task.isCancelled, let response = socket.response as? HTTPURLResponse {
-                if [404, 405].contains(response.statusCode) {
+            if !Task.isCancelled,
+               let response = socket.response as? HTTPURLResponse {
+                if [404,
+                    405].contains(response.statusCode) {
                     throw LiveSyncError.unavailable
                 }
                 if response.statusCode == 429 {
@@ -178,6 +187,7 @@ public final class IMAPIClient: @unchecked Sendable {
     private final class LiveSocketDelegate: NSObject,
                                             URLSessionWebSocketDelegate,
                                             Sendable {
+
         let host: String
         let evaluator: IMInstanceEvaluator?
         let didConnect: @MainActor @Sendable () -> Void
@@ -188,7 +198,9 @@ public final class IMAPIClient: @unchecked Sendable {
             didConnect: @escaping @MainActor @Sendable () -> Void
         ) {
             self.host = host
-            evaluator = certificate.map { IMInstanceEvaluator(certificate: $0) }
+            evaluator = certificate.map {
+                IMInstanceEvaluator(certificate: $0)
+            }
             self.didConnect = didConnect
         }
 
@@ -209,7 +221,8 @@ public final class IMAPIClient: @unchecked Sendable {
         ) {
             let space = challenge.protectionSpace
             guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-                space.host.lowercased() == host.lowercased(), let trust = space.serverTrust
+                  space.host.lowercased() == host.lowercased(),
+                  let trust = space.serverTrust
             else {
                 completionHandler(.cancelAuthenticationChallenge,
                                   nil)
@@ -273,7 +286,8 @@ public final class IMAPIClient: @unchecked Sendable {
         if let token {
             headers["Authorization"] = "Bearer " + token
         }
-        let data = try JSONEncoder.make().encode(IMJSON.object(body))
+        let data = try JSONEncoder.make()
+            .encode(IMJSON.object(body))
         let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         let values = object.mapValues {
             JobsValue($0)
@@ -284,14 +298,33 @@ public final class IMAPIClient: @unchecked Sendable {
                                   headers: headers,
                                   timeout: timeout,
                                   cachePolicy: .networkOnly)
-        return try await withCheckedThrowingContinuation { continuation in
-            let selected: any JobsAgent = trusted ?? agent
-            selected.send(request,
-                          as: IMJSON.self) { result in
-                continuation.resume(
-                    with: result.mapError {
-                        Self.failure($0)
-                    })
+        let cancellation = JobsRequestToken()
+        return try await withTaskCancellationHandler {
+            if method == "GET" {
+                try Task.checkCancellation()
+            }
+            return try await withCheckedThrowingContinuation { continuation in
+                let selected: any JobsAgent = trusted ?? agent
+                let transfer = selected.send(request,
+                                             as: IMJSON.self) { result in
+                    cancellation.setCancel {}
+                    if cancellation.isCancelled {
+                        continuation.resume(throwing: CancellationError())
+                    } else {
+                        continuation.resume(with: result.mapError {
+                            Self.failure($0)
+                        })
+                    }
+                }
+                if method == "GET" {
+                    cancellation.setCancel {
+                        transfer.cancel()
+                    }
+                }
+            }
+        } onCancel: {
+            if method == "GET" {
+                cancellation.cancel()
             }
         }
     }
@@ -306,13 +339,23 @@ public final class IMAPIClient: @unchecked Sendable {
     ) async throws -> IMJSON {
         let base = agent.config.baseURL
         let root = base.appendingPathComponent("media").appendingPathComponent("video-uploads")
-        guard let relative = URLComponents(string: path), relative.scheme == nil, relative.host == nil,
-              !relative.path.hasPrefix("/"), !relative.path.split(separator: "/").contains(".."),
-              let url = URL(string: path, relativeTo: base)?.absoluteURL,
-              url.scheme == "https", url.host == root.host, url.host != nil, url.port == root.port,
-              url.user == nil, url.password == nil, url.fragment == nil,
+        guard let relative = URLComponents(string: path),
+              relative.scheme == nil,
+              relative.host == nil,
+              !relative.path.hasPrefix("/"),
+              !relative.path.split(separator: "/").contains(".."),
+              let url = URL(string: path,
+                            relativeTo: base)?.absoluteURL,
+              url.scheme == "https",
+              url.host == root.host,
+              url.host != nil,
+              url.port == root.port,
+              url.user == nil,
+              url.password == nil,
+              url.fragment == nil,
               url.path == root.path || url.path.hasPrefix(root.path + "/"),
-              UUID(uuidString: family) != nil, !token.isEmpty else {
+              UUID(uuidString: family) != nil,
+              !token.isEmpty else {
             throw URLError(.unsupportedURL)
         }
         let headers = [
@@ -339,7 +382,9 @@ public final class IMAPIClient: @unchecked Sendable {
                     if cancellation.isCancelled {
                         continuation.resume(throwing: CancellationError())
                     } else {
-                        continuation.resume(with: result.mapError { Self.failure($0) })
+                        continuation.resume(with: result.mapError {
+                            Self.failure($0)
+                        })
                     }
                 }
             }
@@ -354,15 +399,19 @@ public final class IMAPIClient: @unchecked Sendable {
         let endpoint = agent.config.baseURL.appendingPathComponent("splash")
         guard var components = URLComponents(url: endpoint,
                                              resolvingAgainstBaseURL: false),
-              components.scheme == "https", let host = components.host,
-              components.user == nil, components.password == nil, components.fragment == nil else {
+              components.scheme == "https",
+              let host = components.host,
+              components.user == nil,
+              components.password == nil,
+              components.fragment == nil else {
             throw URLError(.unsupportedURL)
         }
         if let knownDigest {
             components.queryItems = [URLQueryItem(name: "knownDigest",
                                                   value: knownDigest)]
         }
-        guard let url = components.url, liveCertificate?.permits(url) != false else {
+        guard let url = components.url,
+              liveCertificate?.permits(url) != false else {
             throw URLError(.unsupportedURL)
         }
         let configuration = URLSessionConfiguration.ephemeral
@@ -376,7 +425,9 @@ public final class IMAPIClient: @unchecked Sendable {
         let session = URLSession(configuration: configuration,
                                  delegate: delegate,
                                  delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
+        defer {
+            session.invalidateAndCancel()
+        }
         let request = URLRequest.make(url: url,
                                       method: "GET",
                                       headers: ["Accept": "application/json"],
@@ -385,8 +436,10 @@ public final class IMAPIClient: @unchecked Sendable {
         let (stream, response) = try await session.bytes(for: request,
                                                          delegate: delegate)
         let limit = 4 * 1024 * 1024 + 1024
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              http.mimeType == "application/json", http.expectedContentLength <= Int64(limit) else {
+        guard let http = response as? HTTPURLResponse,
+              http.statusCode == 200,
+              http.mimeType == "application/json",
+              http.expectedContentLength <= Int64(limit) else {
             throw URLError(.badServerResponse)
         }
         var data = Data()
@@ -394,11 +447,14 @@ public final class IMAPIClient: @unchecked Sendable {
             data.reserveCapacity(Int(http.expectedContentLength))
         }
         for try await byte in stream {
-            guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+            guard data.count < limit else {
+                throw URLError(.dataLengthExceedsMaximum)
+            }
             data.append(byte)
         }
-        return try JSONDecoder.make().decode(IMJSON.self,
-                                             from: data)
+        return try JSONDecoder.make()
+            .decode(IMJSON.self,
+                    from: data)
     }
 
     public func passwordChange(
@@ -425,7 +481,8 @@ public final class IMAPIClient: @unchecked Sendable {
         body: [String: IMJSON],
         token: String?
     ) async throws -> IMJSON {
-        let bytes = try JSONEncoder.make().encode(IMJSON.object(body))
+        let bytes = try JSONEncoder.make()
+            .encode(IMJSON.object(body))
         let cancellation = JobsRequestToken()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -433,7 +490,9 @@ public final class IMAPIClient: @unchecked Sendable {
                                         body: bytes,
                                         token: token,
                                         cancellation: cancellation) { result in
-                    continuation.resume(with: result.mapError { Self.failure($0) })
+                    continuation.resume(with: result.mapError {
+                        Self.failure($0)
+                    })
                 }
             }
         } onCancel: {
@@ -446,8 +505,11 @@ public final class IMAPIClient: @unchecked Sendable {
         body: [String: IMJSON],
         token: String?
     ) async throws -> IMJSON {
-        guard ["auth/deletion-requests", "auth/deletion-results", "auth/data-rights/proofs",
-               "auth/data-rights/query", "auth/data-rights/cancel"].contains(path) else {
+        guard ["auth/deletion-requests",
+               "auth/deletion-results",
+               "auth/data-rights/proofs",
+               "auth/data-rights/query",
+               "auth/data-rights/cancel"].contains(path) else {
             throw IMAPIError(status: 0,
                              code: "INVALID_ACCOUNT_DELETION_ROUTE",
                              message: "Invalid account operation")
@@ -469,8 +531,9 @@ public final class IMAPIClient: @unchecked Sendable {
                                             body: body,
                                             token: token,
                                             store: store)
-        return try JSONDecoder.make().decode(IMJSON.self,
-                                             from: bytes)
+        return try JSONDecoder.make()
+            .decode(IMJSON.self,
+                    from: bytes)
     }
 
     public func migrationCapsule(
@@ -512,7 +575,8 @@ public final class IMAPIClient: @unchecked Sendable {
         token: String,
         store: String
     ) async throws -> Data {
-        let bytes = try JSONEncoder.make().encode(IMJSON.object(body))
+        let bytes = try JSONEncoder.make()
+            .encode(IMJSON.object(body))
         let cancellation = JobsRequestToken()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -522,7 +586,9 @@ public final class IMAPIClient: @unchecked Sendable {
                                    token: token,
                                    store: store,
                                    cancellation: cancellation) { result in
-                    continuation.resume(with: result.mapError { Self.failure($0) })
+                    continuation.resume(with: result.mapError {
+                        Self.failure($0)
+                    })
                 }
             }
         } onCancel: {
@@ -542,8 +608,9 @@ public final class IMAPIClient: @unchecked Sendable {
                                          body: body,
                                          token: token,
                                          store: store)
-        return try JSONDecoder.make().decode(IMJSON.self,
-                                             from: data)
+        return try JSONDecoder.make()
+            .decode(IMJSON.self,
+                    from: data)
     }
 
     public func receiptOriginalObject(
@@ -569,7 +636,8 @@ public final class IMAPIClient: @unchecked Sendable {
         token: String,
         store: String
     ) async throws -> Data {
-        let bytes = try JSONEncoder.make().encode(IMJSON.object(body))
+        let bytes = try JSONEncoder.make()
+            .encode(IMJSON.object(body))
         let cancellation = JobsRequestToken()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -579,7 +647,9 @@ public final class IMAPIClient: @unchecked Sendable {
                                  token: token,
                                  store: store,
                                  cancellation: cancellation) { result in
-                    continuation.resume(with: result.mapError { Self.failure($0) })
+                    continuation.resume(with: result.mapError {
+                        Self.failure($0)
+                    })
                 }
             }
         } onCancel: {
@@ -596,12 +666,51 @@ public final class IMAPIClient: @unchecked Sendable {
         fileName: String? = nil,
         progress: (@MainActor @Sendable (Double) -> Void)? = nil
     ) async throws -> IMJSON {
+        let part = JobsUploadFileSpec.file(url: file,
+                                           name: "file",
+                                           fileName: fileName ?? file.lastPathComponent,
+                                           mimeType: mimeType)
+        return try await uploadPart(part,
+                                    path: path,
+                                    form: form,
+                                    token: token,
+                                    progress: progress)
+    }
+
+    public func uploadOriginal(
+        _ bytes: Data,
+        mimeType: String,
+        token: String,
+        manifest: [String: String]
+    ) async throws -> IMJSON {
+        guard let name = manifest["name"],
+              !name.isEmpty,
+              !bytes.isEmpty else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let part = JobsUploadFileSpec.data(data: bytes,
+                                           name: "file",
+                                           fileName: name,
+                                           mimeType: mimeType)
+        return try await uploadPart(part,
+                                    path: "media",
+                                    form: manifest,
+                                    token: token,
+                                    progress: nil)
+    }
+
+    private func uploadPart(
+        _ part: JobsUploadFileSpec,
+        path: String,
+        form: [String: String],
+        token: String,
+        progress: (@MainActor @Sendable (Double) -> Void)?
+    ) async throws -> IMJSON {
         let request = JobsUploadRequest(path: path,
-                                        files: [.file(url: file,
-                                                      name: "file",
-                                                      fileName: fileName ?? file.lastPathComponent,
-                                                      mimeType: mimeType)],
-                                        form: form.mapValues { JobsValue($0) },
+                                        files: [part],
+                                        form: form.mapValues {
+                                            JobsValue($0)
+                                        },
                                         headers: ["Authorization": "Bearer " + token],
                                         timeout: 120)
         let cancellation = JobsRequestToken()
@@ -612,7 +721,9 @@ public final class IMAPIClient: @unchecked Sendable {
                     if cancellation.isCancelled {
                         continuation.resume(throwing: CancellationError())
                     } else {
-                        continuation.resume(with: result.mapError { Self.failure($0) })
+                        continuation.resume(with: result.mapError {
+                            Self.failure($0)
+                        })
                     }
                 }
                 if let trusted {
@@ -623,16 +734,18 @@ public final class IMAPIClient: @unchecked Sendable {
                                    completion: completion)
                 } else if let progress {
                     IMInstanceAgent.uploadWithSystemTrust(request,
-                                                         baseURL: agent.config.baseURL,
-                                                         as: IMJSON.self,
-                                                         progress: progress,
-                                                         cancellation: cancellation,
-                                                         completion: completion)
+                                                          baseURL: agent.config.baseURL,
+                                                          as: IMJSON.self,
+                                                          progress: progress,
+                                                          cancellation: cancellation,
+                                                          completion: completion)
                 } else {
                     let token = agent.upload(request,
                                              as: IMJSON.self,
                                              completion: completion)
-                    cancellation.setCancel { token.cancel() }
+                    cancellation.setCancel {
+                        token.cancel()
+                    }
                 }
             }
         } onCancel: {
@@ -645,9 +758,13 @@ public final class IMAPIClient: @unchecked Sendable {
         body: String,
         token: String
     ) async throws -> IMJSON {
-        guard let trusted, let bytes = body.data(using: .utf8), bytes.count <= 2048,
-            let decoded = try? JSONDecoder.make().decode(IMJSON.self,
-                                                         from: bytes), case .object = decoded
+        guard let trusted,
+              let bytes = body.data(using: .utf8),
+              bytes.count <= 2048,
+              let decoded = try? JSONDecoder.make()
+                  .decode(IMJSON.self,
+                          from: bytes),
+              case .object = decoded
         else {
             throw IMAPIError(status: 0,
                              code: "EXPORT_TRANSPORT_REQUIRED",
@@ -660,7 +777,9 @@ public final class IMAPIClient: @unchecked Sendable {
                                      body: bytes,
                                      accessToken: token,
                                      cancellation: cancellation) { result in
-                    continuation.resume(with: result.mapError { Self.failure($0) })
+                    continuation.resume(with: result.mapError {
+                        Self.failure($0)
+                    })
                 }
             }
         } onCancel: {
@@ -674,9 +793,10 @@ public final class IMAPIClient: @unchecked Sendable {
         to file: URL,
         token: String
     ) async throws -> URL {
-        guard UUID(uuidString: id) != nil, let trusted,
-            ticket.range(of: "^[A-Za-z0-9_-]{16,256}$",
-                         options: .regularExpression) != nil
+        guard UUID(uuidString: id) != nil,
+              let trusted,
+              ticket.range(of: "^[A-Za-z0-9_-]{16,256}$",
+                           options: .regularExpression) != nil
         else {
             throw IMAPIError(status: 0,
                              code: "EXPORT_TRANSPORT_REQUIRED",
@@ -691,7 +811,9 @@ public final class IMAPIClient: @unchecked Sendable {
                                            destination: file,
                                            accessToken: token,
                                            cancellation: cancellation) { result in
-                        continuation.resume(with: result.mapError { Self.failure($0) })
+                        continuation.resume(with: result.mapError {
+                            Self.failure($0)
+                        })
                     }
                 }
             } onCancel: {
@@ -709,24 +831,40 @@ public final class IMAPIClient: @unchecked Sendable {
         token: String,
         collection: String = "media"
     ) async throws
-        -> URL
-    {
+        -> URL {
         let url = agent.config.baseURL.appendingPathComponent(collection).appendingPathComponent(id)
         let request = JobsDownloadRequest(absoluteURL: url,
                                           destinationURL: file,
                                           headers: ["Authorization": "Bearer " + token],
                                           timeout: 120)
-        return try await withCheckedThrowingContinuation { continuation in
-            let completion: (Result<URL, JobsError>) -> Void = { result in
-                continuation.resume(with: result.mapError { Self.failure($0) })
+        let cancellation = JobsRequestToken()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { continuation in
+                let completion: (Result<URL, JobsError>) -> Void = { result in
+                    cancellation.setCancel {}
+                    if cancellation.isCancelled {
+                        continuation.resume(throwing: CancellationError())
+                    } else {
+                        continuation.resume(with: result.mapError {
+                            Self.failure($0)
+                        })
+                    }
+                }
+                if let trusted {
+                    trusted.download(request,
+                                     cancellation: cancellation,
+                                     completion: completion)
+                } else {
+                    let transfer = agent.download(request,
+                                                  completion: completion)
+                    cancellation.setCancel {
+                        transfer.cancel()
+                    }
+                }
             }
-            if let trusted {
-                trusted.download(request,
-                                 completion: completion)
-            } else {
-                agent.download(request,
-                               completion: completion)
-            }
+        } onCancel: {
+            cancellation.cancel()
         }
     }
 
@@ -762,8 +900,13 @@ public final class IMAPIClient: @unchecked Sendable {
         if kind == .chatVideoPoster {
             url = url.appendingPathComponent("poster")
         }
-        guard UUID(uuidString: id) != nil, url.scheme == "https", url.host != nil,
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+        guard UUID(uuidString: id) != nil,
+              url.scheme == "https",
+              url.host != nil,
+              url.user == nil,
+              url.password == nil,
+              url.query == nil,
+              url.fragment == nil,
               !token.isEmpty else {
             throw URLError(.unsupportedURL)
         }
@@ -787,8 +930,11 @@ public final class IMAPIClient: @unchecked Sendable {
         token: String
     ) async throws -> URL {
         let url = agent.config.baseURL.appendingPathComponent("media/contact-verification").appendingPathComponent(id)
-        guard UUID(uuidString: id) != nil, url.scheme == "https", url.host != nil,
-              url.user == nil, url.password == nil else {
+        guard UUID(uuidString: id) != nil,
+              url.scheme == "https",
+              url.host != nil,
+              url.user == nil,
+              url.password == nil else {
             throw URLError(.unsupportedURL)
         }
         if let trusted {
@@ -816,8 +962,10 @@ public final class IMAPIClient: @unchecked Sendable {
         guard UUID(uuidString: id) != nil,
               var components = URLComponents(url: endpoint,
                                              resolvingAgainstBaseURL: false),
-              components.scheme == "https", components.host != nil,
-              components.user == nil, components.password == nil else {
+              components.scheme == "https",
+              components.host != nil,
+              components.user == nil,
+              components.password == nil else {
             throw URLError(.unsupportedURL)
         }
         if privatePlayback {
@@ -842,21 +990,28 @@ public final class IMAPIClient: @unchecked Sendable {
     private static func failure(_ error: JobsError) -> Error {
         switch error {
         // Preserve the documented fields for policy and diagnostics. The UI translates the failure code.
+        /// 解析 HTTP 或业务错误，响应未提供说明时使用状态码。
         case .http(let status,
                    let data), .server(let status,
                                       let data):
-            let value = data.flatMap { try? JSONDecoder.make().decode(IMJSON.self,
-                                                                      from: $0) } ?? .null
+            let value = data.flatMap {
+                try? JSONDecoder.make()
+                    .decode(IMJSON.self,
+                            from: $0)
+            } ?? .null
             return IMAPIError(status: status,
                               code: value["error"]["code"].text,
                               message: value["error"]["message"].text.isEmpty
                                   ? "HTTP \(status)" : value["error"]["message"].text,
-                              isServerResponse: true)
+                              isServerResponse: true,
+                              retryAfter: TimeInterval(value["retryAfter"].text))
+        /// 保留连接中断的具体原因，供调用方区分网络故障。
         case .transport(let reason):
             return IMAPIError(status: 0,
                               code: "TRANSPORT_UNKNOWN",
                               message: "Server connection interrupted",
                               transportFailure: IMAPIError.TransportFailure(rawValue: reason))
+        /// 响应无法解码时标记为无效响应。
         case .decode:
             return IMAPIError(status: 0,
                               code: "TRANSPORT_UNKNOWN",

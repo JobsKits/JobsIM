@@ -7,7 +7,9 @@ import { VideoCallDialog, useCallTrack, useVideoCall, useVideoCallForeground, vi
 declare global {
   interface Window {
     jobsIMSimulatorCaptureSupported?: boolean;
+    jobsIMSetSystemMute?: (muted: boolean) => boolean;
     JobsIMCallBridge?: {
+      systemAnswerID?: string;
       audio?: boolean;
       backgroundAudio?: boolean;
       callState?(status: string): void | Promise<unknown>;
@@ -59,6 +61,7 @@ export default function NativeVideoCall() {
     enabled,
     audioEnabled,
     nativeMode,
+    systemAnswerID: fullscreen && incoming ? window.JobsIMCallBridge?.systemAnswerID : undefined,
     nativeIntent: fullscreen ? (incoming ? "incoming" : "outgoing") : undefined,
     simulatorCapture: simulator ? captureRequest : undefined,
     request: bridgeRequest,
@@ -148,6 +151,16 @@ function CallScreen({ call, locale, mode, enabled }: {
     window.addEventListener("jobsIMPeerAvatar", update);
     return () => window.removeEventListener("jobsIMPeerAvatar", update);
   }, []);
+  useLayoutEffect(() => {
+    if (!bridge?.systemAnswerID) return;
+    window.jobsIMSetSystemMute = muted => {
+      const tracks = view.local?.getAudioTracks().filter(track => track.readyState === "live");
+      if (!tracks?.length) return false;
+      if (tracks.some(track => track.enabled === muted)) call.toggle("audio");
+      return tracks.every(track => track.enabled !== muted);
+    };
+    return () => { delete window.jobsIMSetSystemMute; };
+  }, [bridge, call, view.local]);
   useCallTrack(localVideo, view.local?.getVideoTracks()[0]);
   useCallTrack(remoteVideo, view.remote?.getVideoTracks()[0]);
   useCallTrack(remoteAudio, view.remote?.getAudioTracks()[0], !video && bridge?.backgroundAudio === true);

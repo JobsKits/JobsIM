@@ -12,16 +12,19 @@ import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMForwardRecipientCell: UITableViewCell {
+
     private lazy var avatar = IMAvatarView.make(pointSize: 39)
     private lazy var name = IMUI.label("",
                                        style: .headline)
     private lazy var username = IMUI.label("",
                                            style: .subheadline,
                                            color: IMUI.secondary)
-    private lazy var labels = IMUI.stack(spacing: 3).byAddArrangedSubviews([name, username])
+    private lazy var labels = IMUI.stack(spacing: 3).byAddArrangedSubviews([name,
+                                                                            username])
     private lazy var row = IMUI.stack(spacing: 11).byAxis(.horizontal)
         .byAlignment(.center)
-        .byAddArrangedSubviews([avatar, labels])
+        .byAddArrangedSubviews([avatar,
+                                labels])
 
     override init(
         style: UITableViewCell.CellStyle,
@@ -53,6 +56,9 @@ final class IMForwardRecipientCell: UITableViewCell {
         let subtitle = recipient.subtitle
         username.byText(subtitle.isEmpty ? "" : "@" + subtitle)
             .byHidden(subtitle.isEmpty || subtitle == recipient.title)
-        accessibilityLabel = [recipient.title, subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
+        accessibilityLabel = [recipient.title,
+                              subtitle].filter {
+                                  !$0.isEmpty
+                              }.joined(separator: ", ")
     }
 }

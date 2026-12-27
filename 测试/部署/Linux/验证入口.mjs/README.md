@@ -18,9 +18,11 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：23（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：24（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、执行与边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
+
+移动端用例验证就绪提示、穿透时传入同网地址、自动交付与手工补送。传输与回读见[共用测试](../../移动端联调/mobile.test.mjs)。
 
 使用已有Node测试工具执行同目录验证入口.mjs；测试工具的Node依赖不属于部署生命周期。可用JOBSIM_LINUX_REPORT指定独立证据目录，JOBSIM_TEST_OPENSSL指定已有OpenSSL3，不安装工具。实际断言覆盖新建／复用、旧无清单、受保护journal与实例秘密、备份失败／变更、软硬链接、清零／取消、重复及中断重试。只读版本解析、真实Linux生命周期、Cloudflare公网、桌面启动和服务器证书仍分别验收。
 

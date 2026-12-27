@@ -82,7 +82,7 @@ async function verify(browser, url) {
       const fits = await section.evaluate(async el => {
         await document.fonts.ready;
         const right = document.querySelector(".website-contact-trigger").getBoundingClientRect().left;
-        return [...el.querySelectorAll("h2, p, dt, dd, summary, .database-scroll, .desktop-badges li")].every(node =>
+        return [...el.querySelectorAll("h2, p, dt, dd, summary, .database-scroll, .platform-badges li")].every(node =>
           node.scrollWidth <= node.clientWidth + 1 && node.getBoundingClientRect().right <= right);
       });
       assert.ok(fits, locale + " at " + width + "px");

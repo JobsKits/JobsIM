@@ -1,9 +1,10 @@
 //
 //  JobsDialogBox.swift
 //  JobsIM
-//  Reused from JobsBy3rdTools/JobsDialogBox.swift.
 //
 //  Created by Jobs on 2026年5月13日，星期三.
+//
+//  Reused from JobsBy3rdTools/JobsDialogBox.swift.
 //
 
 #if os(OSX)

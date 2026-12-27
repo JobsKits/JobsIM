@@ -4,7 +4,72 @@
 
 ## 🔥 前言
 
-> 当前总行数：45（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：85（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+<!-- component-guide -->
+<span id="component-guide"></span>**本地数据库**　[Swift 官网](https://jobskits.github.io/JobsSwiftBaseConfigDemo/JobsByPods/JobsMobileDB/) · [SwiftUI 官网](https://jobskits.github.io/JobsSwiftUIBaseConfigDemo/JobsByPods/JobsMobileDB/) · [本地官网](./官网/index.html) · [AI 维护规约](./AGENTS.md)
+
+在本地文件中离线写入并重开核对数据。
+
+**适用环境**　`JobsMobileDB 0.1.0-dev` · `iOS 15.0 及以上 · Swift 6.0`　[JobsMobileDB.podspec](./JobsMobileDB.podspec)
+
+最低系统按组件清单列出。宿主还需满足所选子模块及传递依赖的要求。
+
+**清单依赖**　清单未列出额外的包依赖。
+
+**接入示例**　在宿主 Podfile 的目标内声明本地路径，补齐本地依赖后运行 pod install，打开生成的工作空间。
+
+```ruby
+pod 'JobsMobileDB', :path => 'JobsByPods/JobsMobileDB@Pods'
+```
+
+**调用示例**　在 @MainActor 的异步抛错函数中使用。file 是沙盒 URL，schema 需预先注册无参查询 list。仅用明文模拟数据，Pod 名为 JobsMobileDB，导入名为 JobsMobileDBKit。
+
+```swift
+import Foundation
+import JobsMobileDBKit
+
+let database = try await JobsMobileDB.open(file: file,
+                                           configuration: schema)
+do {
+    let result = try await database.call(["op": "read", "stmt": "list", "values": []])
+    print(result["rows"] ?? [])
+} catch {
+    await database.close()
+    throw error
+}
+await database.close()
+```
+
+**架构图**　[**Mermaid**](https://mermaid.js.org)
+
+```mermaid
+flowchart TD
+  H["iOS 宿主"] --> P["JobsMobileDBKit"]
+  P --> A["JobsMobileDB.open"]
+  A --> B["调用注册的查询"]
+```
+
+**关键流程图**
+
+```mermaid
+flowchart LR
+  A["沙盒文件与语句配置"] --> B["JobsMobileDB.open"] --> C["调用注册的查询"] --> D["返回结果并关闭"]
+```
+
+**数据库与版本**　组件 0.1.0-dev 内置 SQLite 3.53.0，通用连接使用宿主指定的本地数据，演示接口仅限 A、B 明文样例，运行时版本未实测。
+
+**工程评分 · 接入就绪度 95/100**　清单、入口、接入与说明共 70 分。可复核检查占 5 分，自动化通过率占 15 分，全过且无跳过再得 5 分，应用联验占 5 分。网页模拟不计分。 [验证记录](./官网/验证记录.json)
+
+| 维度 | 得分 / 满分 | 证据与扣分原因 |
+| --- | ---: | --- |
+| 发布信息 | 20 / 20 | JobsMobileDB.podspec 标明版本和适用环境。 |
+| 入口与授权 | 15 / 15 | JobsMobileDB.podspec 可查。LICENSE 可查。 |
+| 宿主接入 | 20 / 20 | JobsByPods/JobsMobileDB@Pods 已出现在宿主依赖清单。 |
+| 使用说明 | 15 / 15 | 提供安装、调用、边界说明和两张可编辑图。 |
+| 自动化验证 | 25 / 25 | 2026-12-26 · Xcode 27.3 · iPhone 17 模拟器 · iOS 27.3 · Debug arm64。UIKit 基座 XCTest 通过 2 项，失败 0，跳过 0。重新打开数据库并重放同一写入请求后，离线消息仍只有一条，非法请求会返回错误。 2026-12-26 · Xcode 27.3 · iPhone 17 模拟器 · iOS 27.3 · Debug arm64。SwiftUI 基座 XCTest 通过 2 项，失败 0，跳过 0。重新打开数据库并重放同一写入请求后，离线消息仍只有一条，非法请求会返回错误。 |
+| 应用联验 | 0 / 5 |  **待验证产品宿主内原生写入、重开与重复投递。** |
+<!-- /component-guide -->
 
 本地组件为苹果端宿主提供离线写入和重开核对能力。
 

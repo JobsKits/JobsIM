@@ -12,6 +12,7 @@ import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMChatComposerTextView: UITextView {
+
     private let onShake: () -> Bool
     private var layoutWidth: CGFloat = 0
     private let placeholder = UILabel.jobsMake { label in
@@ -28,7 +29,9 @@ final class IMChatComposerTextView: UITextView {
                                           left: 0,
                                           bottom: 8,
                                           right: 0))
-            .byTextContainer { $0.lineFragmentPadding = 0 }
+            .byTextContainer {
+                $0.lineFragmentPadding = 0
+            }
         returnKeyType = .default
         autocorrectionType = .no
         autocapitalizationType = .none

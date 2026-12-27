@@ -16,6 +16,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 final class IMDevicesVC: IMBaseVC,
                          UITableViewDataSource,
                          UITableViewDelegate {
+
     private let boundNamespace = IMSession.shared.namespace
     private var devices: [IMJSON] = []
     private var currentID = ""
@@ -80,7 +81,8 @@ final class IMDevicesVC: IMBaseVC,
             } else {
                 activeDevice = result["currentDeviceId"].text
             }
-            guard self.session.namespace == self.boundNamespace, self.revision == snapshotRevision else {
+            guard self.session.namespace == self.boundNamespace,
+                  self.revision == snapshotRevision else {
                 return
             }
             self.currentID = activeDevice
@@ -110,10 +112,8 @@ final class IMDevicesVC: IMBaseVC,
         let tint = IMCollapsibleHeader.tint(expanded: expanded)
         let current = id == currentID
         let subtitle = current ? IMStrings.text("currentDevice") : String(id.suffix(8))
-        return UIButton.sys()
-            .byConfiguration(
-                UIButton.Configuration.plain()
-                    .byBaseForegroundColor(tint)
+        return UIButton.sys().byConfiguration(
+                UIButton.Configuration.plain().byBaseForegroundColor(tint)
                     .byImagePlacement(.trailing)
                     .byImagePadding(12)
                     .byContentInsets(NSDirectionalEdgeInsets(top: 9,
@@ -138,8 +138,10 @@ final class IMDevicesVC: IMBaseVC,
     }
 
     private func toggleSection(_ id: String) {
-        guard let section = devices.firstIndex(where: { $0.firstText("deviceId",
-                                                                     "id") == id }) else {
+        guard let section = devices.firstIndex(where: {
+            $0.firstText("deviceId",
+                         "id") == id
+        }) else {
             return
         }
         if !expandedDevices.insert(id).inserted {
@@ -188,12 +190,12 @@ final class IMDevicesVC: IMBaseVC,
     }
 
     private func details(for item: IMJSON) -> [(key: String, value: String)] {
-        return [
-            ("deviceIdentifier", item.firstText("deviceId",
-                                                "id")),
-            ("deviceLoginTime", dateText(item["createdAt"].text)),
-            ("deviceExpiryTime", dateText(item["expiresAt"].text)),
-        ].filter { !$0.1.isEmpty }
+        return [("deviceIdentifier", item.firstText("deviceId",
+                                                    "id")),
+                ("deviceLoginTime", dateText(item["createdAt"].text)),
+                ("deviceExpiryTime", dateText(item["expiresAt"].text)),].filter {
+                    !$0.1.isEmpty
+                }
     }
 
     private func dateText(_ time: String) -> String {
@@ -226,8 +228,10 @@ final class IMDevicesVC: IMBaseVC,
         let item = devices[indexPath.section]
         let id = item.firstText("deviceId",
                                 "id")
-        guard indexPath.row == details(for: item).count, !currentID.isEmpty, id != currentID,
-            !revokingDevices.contains(id)
+        guard indexPath.row == details(for: item).count,
+              !currentID.isEmpty,
+              id != currentID,
+              !revokingDevices.contains(id)
         else {
             return
         }
@@ -240,7 +244,9 @@ final class IMDevicesVC: IMBaseVC,
     }
 
     private func revokeDevice(_ id: String) {
-        guard session.namespace == boundNamespace, !currentID.isEmpty, id != currentID,
+        guard session.namespace == boundNamespace,
+              !currentID.isEmpty,
+              id != currentID,
               revokingDevices.insert(id).inserted else {
             return
         }
@@ -257,8 +263,10 @@ final class IMDevicesVC: IMBaseVC,
                 return
             }
             self.revision += 1
-            self.devices.removeAll { $0.firstText("deviceId",
-                                                  "id") == id }
+            self.devices.removeAll {
+                $0.firstText("deviceId",
+                             "id") == id
+            }
             self.expandedDevices.remove(id)
             self.table.byReloadData()
             self.emptyState.byHidden(!self.devices.isEmpty)

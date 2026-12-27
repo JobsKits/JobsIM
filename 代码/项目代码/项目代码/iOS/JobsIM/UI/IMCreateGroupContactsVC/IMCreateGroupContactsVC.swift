@@ -23,7 +23,9 @@ final class IMCreateGroupContactsVC: IMBaseVC,
     private var selected: Set<String>
     private var sections: [[IMJSON]] = []
     private var isSubmitting = false
-    private lazy var refresh = IMContactsRefresh(isCurrent: { [weak self] in self?.isCurrent == true },
+    private lazy var refresh = IMContactsRefresh(isCurrent: { [weak self] in
+        self?.isCurrent == true
+    },
                                                  load: { [weak self] synchronize in
                                                      return await self?.session.contactsSnapshot(synchronize: synchronize) ?? []
                                                  },
@@ -51,20 +53,25 @@ final class IMCreateGroupContactsVC: IMBaseVC,
         .byAccessibilityIdentifier("groupCreate.list")
     private lazy var sectionIndex = IMContactSectionIndex.make(keys: indexTitles) { [weak self] section in
         let contactSection = section + 1
-        guard let self, sections.indices.contains(contactSection), !sections[contactSection].isEmpty else {
+        guard let self,
+              sections.indices.contains(contactSection),
+              !sections[contactSection].isEmpty else {
             return
         }
         table.scrollToRow(at: IndexPath(row: 0,
                                         section: contactSection),
                           at: .top,
                           animated: false)
-    }.byAccessibilityIdentifier("groupCreate.index")
-    private lazy var cancel = UIBarButtonItem.make(title: IMStrings.text("cancel")).onTap { [weak self] _ in
-        guard let self, !isSubmitting else {
-            return
-        }
-        dismiss(animated: true)
     }
+        .byAccessibilityIdentifier("groupCreate.index")
+    private lazy var cancel = UIBarButtonItem.make(title: IMStrings.text("cancel"))
+        .onTap { [weak self] _ in
+            guard let self,
+                  !isSubmitting else {
+                return
+            }
+            dismiss(animated: true)
+        }
     private lazy var done = IMUI.button(IMStrings.text("done"),
                                         primary: true) { [weak self] in
         self?.submit()
@@ -167,11 +174,13 @@ final class IMCreateGroupContactsVC: IMBaseVC,
 
     private func updateContacts() {
         let friends = isCurrent ? IMCreateGroupService.eligibleContacts(contacts,
-                                                                         in: session,
-                                                                         namespace: namespace) : []
+                                                                        in: session,
+                                                                        namespace: namespace) : []
         let own = isCurrent && !session.displayedUser["id"].text.isEmpty ? [session.displayedUser] : []
         let stars = IMContactLocalStars.ids(session: session)
-        selected.formIntersection(friends.map { $0["id"].text.lowercased() })
+        selected.formIntersection(friends.map {
+            $0["id"].text.lowercased()
+        })
         let groups = Dictionary(grouping: friends) { person in
             return stars.contains(person["id"].text) ? "🌟" : IMContactsVC.sectionKey(Self.displayName(person))
         }
@@ -182,7 +191,9 @@ final class IMCreateGroupContactsVC: IMBaseVC,
         }
         if sections != updatedSections {
             sections = updatedSections
-            sectionIndex.updateAvailable(IndexSet(indexTitles.indices.filter { !sections[$0 + 1].isEmpty }))
+            sectionIndex.updateAvailable(IndexSet(indexTitles.indices.filter {
+                !sections[$0 + 1].isEmpty
+            }))
             table.byReloadData()
             for (section, rows) in sections.enumerated() {
                 for (row, person) in rows.enumerated() where section == 0 || selected.contains(person["id"].text.lowercased()) {
@@ -210,7 +221,9 @@ final class IMCreateGroupContactsVC: IMBaseVC,
     }
 
     private func submit() {
-        guard !isSubmitting, isCurrent, selected.count >= IMCreateGroupService.minimumInvites else {
+        guard !isSubmitting,
+              isCurrent,
+              selected.count >= IMCreateGroupService.minimumInvites else {
             return
         }
         isSubmitting = true
@@ -234,13 +247,16 @@ final class IMCreateGroupContactsVC: IMBaseVC,
                             contacts: directory,
                             namespace: namespace,
                             family: family)
-                if isCurrent, let navigation = navigationController, navigation.presentingViewController != nil {
+                if isCurrent,
+                   let navigation = navigationController,
+                   navigation.presentingViewController != nil {
                     navigation.dismiss(animated: true) { [onCreated] in
                         onCreated(conversation)
                     }
                 }
             } catch {
-                if isCurrent, viewIfLoaded?.window != nil {
+                if isCurrent,
+                   viewIfLoaded?.window != nil {
                     throw error
                 }
             }

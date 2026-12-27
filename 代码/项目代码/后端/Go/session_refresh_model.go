@@ -78,6 +78,7 @@ UPDATE auth.local_auth_requests a SET session_id=s.id,family_id=s.family_id FROM
 CREATE UNIQUE INDEX IF NOT EXISTS session_family ON auth.sessions(family_id) WHERE family_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS session_refresh_digest ON auth.sessions(refresh_digest) WHERE refresh_digest IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS session_family_binding ON auth.sessions(id,family_id);
+`+voipTokenSchema+`
 CREATE TABLE IF NOT EXISTS auth.refresh_token_history(scope_id uuid NOT NULL,session_id uuid NOT NULL REFERENCES auth.sessions(id),family_id uuid NOT NULL,refresh_generation bigint NOT NULL CHECK(refresh_generation>0),token_digest bytea NOT NULL UNIQUE,issued_at timestamptz NOT NULL,expires_at timestamptz NOT NULL,state text NOT NULL CHECK(state IN('active','used','revoked','expired')),consumed_at timestamptz,revoked_at timestamptz,PRIMARY KEY(scope_id,session_id,refresh_generation));
 DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='auth.refresh_token_history'::regclass AND conname='refresh_session_family_binding') THEN
@@ -94,6 +95,7 @@ ALTER TABLE auth.session_revocations ADD COLUMN IF NOT EXISTS last_attempt_at ti
 CREATE OR REPLACE FUNCTION auth.revoke_refresh_family() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.revoked_at IS NOT NULL AND NEW.family_id IS NOT NULL THEN
+  DELETE FROM auth.voip_tokens WHERE session_id=NEW.id;
   UPDATE auth.refresh_token_history SET state=CASE WHEN state='used' THEN 'used' ELSE 'revoked' END,revoked_at=COALESCE(revoked_at,NEW.revoked_at) WHERE session_id=NEW.id;
   UPDATE auth.bff_sessions SET state='revoked',upstream_credentials_ciphertext=NULL WHERE session_id=NEW.id;
   UPDATE auth.local_auth_requests SET delivery_ciphertext=decode('','hex'),expires_at=LEAST(expires_at,now()) WHERE session_id=NEW.id OR (session_id IS NULL AND user_id=NEW.user_id AND device_id=NEW.device_id);

@@ -10,6 +10,7 @@ import AVFoundation
 import JobsByUIKit  // UIKit 控件与配置封装
 
 struct IMReportMediaTile: Sendable {
+
     let evidence: IMReportEvidenceSelection
     let thumbnail: UIImage?
 
@@ -33,7 +34,9 @@ struct IMReportMediaTile: Sendable {
             generator.maximumSize = CGSize(width: 360,
                                            height: 360)
             let frame = try? await generator.image(at: .zero)
-            thumbnail = frame.map { UIImage(cgImage: $0.image) }
+            thumbnail = frame.map {
+                UIImage(cgImage: $0.image)
+            }
         } else {
             thumbnail = await IMContactRequestMediaItem.photo(at: evidence.url,
                                                               maxPixelSize: 360)

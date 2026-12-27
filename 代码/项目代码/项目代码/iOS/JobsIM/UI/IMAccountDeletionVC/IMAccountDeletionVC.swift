@@ -2,7 +2,7 @@
 //  IMAccountDeletionVC.swift
 //  JobsIM
 //
-//  Created by Jobs on 2026年11月17日，星期二。
+//  Created by Jobs on 2026年11月17日，星期二.
 //
 
 import UIKit
@@ -107,20 +107,27 @@ final class IMAccountDeletionVC: IMBaseVC {
             make.edges.equalTo(self.scroll.contentLayoutGuide).inset(20)
             make.width.equalTo(self.scroll.frameLayoutGuide).offset(-40)
         }
-        stack.byAddArrangedSubviews([identity, explanation])
+        stack.byAddArrangedSubviews([identity,
+                                     explanation])
         if !verificationOnly {
             stack.byAddArrangedSubview(proofExplanation)
         }
         stack.byAddArrangedSubview(password)
         if !verificationOnly {
-            stack.byAddArrangedSubviews([recovery, otp])
+            stack.byAddArrangedSubviews([recovery,
+                                         otp])
         }
-        stack.byAddArrangedSubviews([submit, notice])
+        stack.byAddArrangedSubviews([submit,
+                                     notice])
         if !verificationOnly {
-            stack.byAddArrangedSubviews([reloadButton, importButton, originals])
+            stack.byAddArrangedSubviews([reloadButton,
+                                         importButton,
+                                         originals])
         }
         submit.byAccessibilityIdentifier(verificationOnly ? "verification.continue" : "accountDeletion.submit")
-        for field in verificationOnly ? [password] : [password, recovery, otp] {
+        for field in verificationOnly ? [password] : [password,
+                                                      recovery,
+                                                      otp] {
             field.snp.makeConstraints { make in
                 make.height.greaterThanOrEqualTo(48)
             }
@@ -155,7 +162,8 @@ final class IMAccountDeletionVC: IMBaseVC {
     }
 
     private func run(_ action: @escaping @MainActor () async throws -> Void) {
-        guard mounted, work == nil else {
+        guard mounted,
+              work == nil else {
             return
         }
         work = Task { [weak self] in
@@ -195,11 +203,14 @@ final class IMAccountDeletionVC: IMBaseVC {
         id: String?,
         operation: String
     ) {
-        guard mounted, work == nil else {
+        guard mounted,
+              work == nil else {
             return
         }
         if verificationOnly {
-            guard operation == "check", let id, id == verificationRequestID else {
+            guard operation == "check",
+                  let id,
+                  id == verificationRequestID else {
                 notice.byText(IMStrings.text("authVerificationNotFound"))
                 return
             }
@@ -222,11 +233,13 @@ final class IMAccountDeletionVC: IMBaseVC {
                 return
             }
             switch operation {
+            /// 准备注销请求后使用新请求标识提交。
             case "submit":
                 let original = try await self.service.prepare()
                 _ = try await self.service.perform(original["id"].text,
                                                    credential: credential,
                                                    action: .submit)
+            /// 沿用原注销请求标识检查或重试。
             case "check", "retry":
                 guard let id else {
                     return
@@ -235,24 +248,30 @@ final class IMAccountDeletionVC: IMBaseVC {
                                                             credential: credential,
                                                             action: operation == "check" ? .check : .retry)
                 if self.verificationOnly {
-                    let pending = ["pending", "requested", "cancel_pending", "processing"]
+                    let pending = ["pending",
+                                   "requested",
+                                   "cancel_pending",
+                                   "processing"]
                         .contains(result?["status"].text ?? "")
                     let key = result == nil ? "authVerificationNotFound"
                         : pending ? "authVerificationPending" : "authVerificationComplete"
                     self.notice.byText(IMStrings.text(key))
                 }
+            /// 查询已有注销请求的处理进度。
             case "query":
                 guard let id else {
                     return
                 }
                 _ = try await self.service.query(id,
                                                  credential: credential)
+            /// 撤销指定的注销请求。
             case "cancel":
                 guard let id else {
                     return
                 }
                 _ = try await self.service.cancel(id,
                                                   credential: credential)
+            /// 忽略未识别的注销操作。
             default:
                 break
             }
@@ -260,12 +279,14 @@ final class IMAccountDeletionVC: IMBaseVC {
     }
 
     private func importReceipt() {
-        guard work == nil, !verificationOnly else {
+        guard work == nil,
+              !verificationOnly else {
             return
         }
         IMUI.prompt(self,
                     title: IMStrings.text("deletionImportReceipt")) { [weak self] code in
-            guard let self, self.mounted else {
+            guard let self,
+                  self.mounted else {
                 return
             }
             do {
@@ -287,11 +308,16 @@ final class IMAccountDeletionVC: IMBaseVC {
             if verificationOnly {
                 if verificationRequestID == nil {
                     verificationRequestID = rows.first {
-                        !["unsent", "rejected", "cancelled", "retired"].contains($0["state"].text)
+                        !["unsent",
+                          "rejected",
+                          "cancelled",
+                          "retired"].contains($0["state"].text)
                             && ($0["state"].text != "completed" || $0["cleanup"] != .bool(true))
                     }?["id"].text
                 }
-                let original = rows.first { $0["id"].text == verificationRequestID }
+                let original = rows.first {
+                    $0["id"].text == verificationRequestID
+                }
                 submit.byEnabled(work == nil && original != nil)
                 if original == nil {
                     notice.byText(IMStrings.text("authVerificationNotFound"))
@@ -299,8 +325,12 @@ final class IMAccountDeletionVC: IMBaseVC {
                 return
             }
             submit.byEnabled(work == nil && session.currentCredentialPair?.username == username
-                && !rows.contains(where: { $0["familyId"].text == session.currentCredentialPair?.familyID
-                    && !["rejected", "cancelled", "retired"].contains($0["state"].text) }))
+                && !rows.contains(where: {
+                    $0["familyId"].text == session.currentCredentialPair?.familyID
+                    && !["rejected",
+                         "cancelled",
+                         "retired"].contains($0["state"].text)
+                }))
             if rows.isEmpty {
                 originals.byAddArrangedSubview(IMUI.button(IMStrings.text("deletionEmpty") + "\n" + IMStrings.text("reload")) { [weak self] in
                     self?.resumeCleanup()
@@ -308,7 +338,13 @@ final class IMAccountDeletionVC: IMBaseVC {
             }
             for row in rows.prefix(limit) {
                 let state = row["state"].text
-                let key = ["pending", "requested", "cancel_pending", "processing", "completed", "cancelled", "retired"].contains(state)
+                let key = ["pending",
+                           "requested",
+                           "cancel_pending",
+                           "processing",
+                           "completed",
+                           "cancelled",
+                           "retired"].contains(state)
                     ? "deletionState_" + state : "deletionState_unknown"
                 originals.byAddArrangedSubview(IMUI.label(row["createdAt"].text,
                                                           style: .caption1,
@@ -326,14 +362,18 @@ final class IMAccountDeletionVC: IMBaseVC {
                                                               style: .footnote))
                 }
                 var actions = [("check", "deletionCheck")]
-                if ["unknown", "unsent", "pending"].contains(state) {
+                if ["unknown",
+                    "unsent",
+                    "pending"].contains(state) {
                     actions.append(("retry", "deletionRetry"))
                 }
                 if row["deletionId"] != .null && state != "completed" {
                     actions.append(("query", "deletionQuery"))
                 }
-                if state == "requested", row["cancelSent"] != .bool(true),
-                    let until = IMSyncProtocol.date(row["result"]["cancelUntil"].text), until > Date() {
+                if state == "requested",
+                   row["cancelSent"] != .bool(true),
+                   let until = IMSyncProtocol.date(row["result"]["cancelUntil"].text),
+                   until > Date() {
                     actions.append(("cancel", "deletionCancel"))
                 }
                 for (operation, title) in actions {
@@ -358,7 +398,8 @@ final class IMAccountDeletionVC: IMBaseVC {
                 }
                 if row["deletionId"] != .null {
                     originals.byAddArrangedSubview(IMUI.button(IMStrings.text("deletionCopyReceipt")) { [weak self] in
-                        guard let self, let receipt = try? self.service.receipt(row["id"].text) else {
+                        guard let self,
+                              let receipt = try? self.service.receipt(row["id"].text) else {
                             return
                         }
                         UIPasteboard.general.string = receipt

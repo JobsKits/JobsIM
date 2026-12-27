@@ -8,6 +8,7 @@
 import Foundation
 
 public extension JSONDecoder {
+
     static func make() -> JSONDecoder {
         return JSONDecoder()
     }

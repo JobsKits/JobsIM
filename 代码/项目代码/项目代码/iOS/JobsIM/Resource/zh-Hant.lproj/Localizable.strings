@@ -252,15 +252,15 @@
 "exportRestricted" = "目前實例暫停新匯出及下載，既有工作仍可核對或取消。";
 
 "passwordChange" = "更改密碼";
-"passwordChangeHelp" = "密碼僅留在本次記憶體。成功後所有裝置須重新登入；未確認時重新輸入原密碼組核對，不另建請求。";
+"passwordChangeHelp" = "密碼變更成功後，所有裝置都需要重新登入。";
 "currentPassword" = "目前密碼";
 "newPassword" = "新密碼";
 "confirmPassword" = "確認新密碼";
 "passwordChangeCheck" = "核對原改密結果";
 "passwordChangeRetry" = "明確重試原改密";
 "passwordChangeEmpty" = "沒有本機改密記錄";
-"passwordChangeInvalid" = "新密碼須為15～128個字元，與確認一致且不同於目前密碼；驗證碼為6位數字。";
-"passwordChangeUnknown" = "結果尚未確認，請輸入原密碼組核對。";
+"passwordChangeInvalid" = "請輸入 %d～128 個字元，兩次輸入須一致，並與目前密碼不同。";
+"passwordChangeUnknown" = "結果未確認。請重新輸入本次新密碼並核對。";
 "passwordChangeSignedOut" = "密碼已更改，請重新登入。";
 "passwordChangeRetired" = "原改密已失效，未以該請求繼續更改。";
 
@@ -301,6 +301,8 @@
 "makeAdmin" = "設為管理員";
 "muteMember" = "禁言1小時";
 "unmuteMember" = "解除個人禁言";
+"copied" = "已複製";
+"remove" = "移除";
 "copyInvite" = "複製邀請代碼";
 "revokeInvite" = "撤銷邀請";
 "groupInputInvalid" = "請輸入有效的數值與範圍。";
@@ -440,7 +442,7 @@
 "authLoginHint" = "使用你的帳號登入，訊息只屬於你。";
 "authRegisterHint" = "在已驗證的伺服器上建立帳號。";
 "authRecoverHint" = "使用本人帳號復原碼設定新密碼。";
-"authConfirmPassword" = "確認密碼";
+"authConfirmPassword" = "密碼二次確認";
 "authPasswordMismatch" = "兩次輸入的密碼不一致";
 "authMFA" = "已啟用雙重驗證？";
 "authHelp" = "登入協助與原操作核對";
@@ -527,6 +529,13 @@
 "chatNewMessageCount" = "有 %ld 則新訊息";
 "chatJumpToLatest" = "跳到最新訊息。";
 "pullToRefresh" = "下拉重新整理";
+"optionalEmailOTP" = "電子郵件驗證（選填）";
+"contactSendCode" = "傳送驗證碼";
+"contactOTP" = "六位驗證碼";
+"contactVerify" = "驗證";
+"contactVerified" = "已驗證";
+"invalidConfirmation" = "請按密碼規則再次輸入";
+"contactUsernameRequired" = "請輸入帳號，再點選找回密碼。";
 "authPasswordRequirements" = "密碼須為 %d～128 個 Unicode 字元，UTF-8 最多 512 位元組。";
 "authPasswordTooShort" = "密碼至少需要 %d 個字元。";
 "authPasswordTooLong" = "密碼最多 128 個字元，且 UTF-8 不得超過 512 位元組。";
@@ -554,6 +563,7 @@
 "close" = "關閉";
 "clearChatHistory" = "清除本機聊天記錄";
 "clearChatHistoryHelp" = "清除本機目前的聊天記錄。置頂訊息仍可從頂部查看，伺服器和其他裝置的記錄會保留。";
+"chatCatchingUp" = "正在同步訊息…";
 "chatConnecting" = "連線中…";
 "chatOffline" = "未連線";
 "chatPeerTyping" = "對方正在輸入…";
@@ -787,3 +797,24 @@
 "chatVideoResume" = "繼續上傳";
 "chatVideoInterrupted" = "影片上傳已中斷";
 "resendFromBubble" = "重新傳送";
+
+"localSendNotQueued" = "未排入佇列。請檢查儲存空間或待傳上限後重試。";
+"cancelLocalSend" = "取消本機傳送";
+"uploadAwaitingPublish" = "已上傳，點按重試原訊息以傳送";
+"bindEmail" = "電子郵件綁定";
+"bindPhone" = "手機簡訊綁定";
+"bindAccount" = "帳戶身分綁定";
+"bindSuccess" = "註冊成功";
+"bindOffer" = "綁定電子郵件或手機，方便忘記密碼時找回帳戶。要繼續嗎？";
+"bindContinue" = "繼續綁定";
+"bindLater" = "暫不綁定";
+"bindExplanation" = "已驗證的電子郵件或手機可用於找回密碼，稍後可在「我的檔案」管理。";
+"bindHelp" = "綁定有什麼用？";
+"captchaText" = "驗證碼";
+"captchaRefresh" = "點選更換驗證碼";
+"bindSimulation" = "號碼已儲存，未驗證";
+"bindSupport" = "JobsIM 客服";
+"bindTestCode" = "任意字元";
+"dialingTitle" = "選擇國家或地區";
+"dialingSearch" = "搜尋國家、地區或區號";
+"dialingEmpty" = "沒有相符的國家或地區";

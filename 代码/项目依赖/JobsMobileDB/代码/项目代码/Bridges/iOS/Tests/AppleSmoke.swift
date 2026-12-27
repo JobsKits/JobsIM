@@ -1,3 +1,4 @@
+//
 //  AppleSmoke.swift
 //  JobsMobileDB
 //
@@ -21,7 +22,8 @@ struct AppleSmoke {
             fatalError("Missing lease")
         }
         let body = NSMutableString(string: "before")
-        let values = NSMutableArray(array: [["i": "1"], body])
+        let values = NSMutableArray(array: [["i": "1"],
+                                            body])
         let steps = NSMutableArray(array: [["stmt": "put", "values": values, "changes": 1] as [String: Any]])
         let saved: Bool = await withCheckedContinuation { continuation in
             lease.submit(["op": "write", "id": "snapshot", "steps": steps]) { response in
@@ -61,7 +63,8 @@ struct AppleSmoke {
                                                 configuration: config)
         let base = Int64(9007199254740993)
         let steps: [[String: Any]] = (1...101).map { index in
-            return ["stmt": "put", "values": [["i": String(base + Int64(index))], "内容🍎\0\(index)"], "changes": 1]
+            return ["stmt": "put", "values": [["i": String(base + Int64(index))],
+                                              "内容🍎\0\(index)"], "changes": 1]
         }
         do {
             _ = try await first.call(["op": "write", "id": "bad", "steps": steps + [steps[0]]])
@@ -80,7 +83,9 @@ struct AppleSmoke {
         let retry = try await db.call(save)
         precondition(retry["replay"] as? Bool == true)
         var index = 102
-        for count in [50, 50, 1] {
+        for count in [50,
+                      50,
+                      1] {
             let page = try await db.call(["op": "read", "stmt": "get", "values": [["i": String(base + Int64(index))]]])
             let rows = page["rows"] as? [[Any]] ?? []
             precondition(rows.count == count)

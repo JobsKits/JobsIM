@@ -9,7 +9,8 @@
 import PackageDescription
 
 let package = Package(name: "ConsentExample",
-                      platforms: [.iOS(.v15), .macOS(.v12)],
+                      platforms: [.iOS(.v15),
+                                  .macOS(.v12)],
                       products: [
                           .library(name: "ConsentExample",
                                    targets: ["ConsentExample"])

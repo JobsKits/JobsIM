@@ -15,11 +15,14 @@ extension UIDocumentPickerViewController {
     }
 
     static func makeImages() -> UIDocumentPickerViewController {
-        return makeOpening([.jpeg, .png])
+        return makeOpening([.jpeg,
+                            .png])
     }
 
     static func makeAvatarImages(delegate: UIDocumentPickerDelegate) -> UIDocumentPickerViewController {
-        let picker = makeOpening([.jpeg, .png, .gif])
+        let picker = makeOpening([.jpeg,
+                                  .png,
+                                  .gif])
         picker.delegate = delegate
         return picker
     }
@@ -28,8 +31,7 @@ extension UIDocumentPickerViewController {
         _ file: URL,
         delegate: UIDocumentPickerDelegate
     )
-        -> UIDocumentPickerViewController
-    {
+        -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(forExporting: [file],
                                                     asCopy: true)
         picker.delegate = delegate

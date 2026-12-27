@@ -12,6 +12,7 @@ import JobsByUIKit   // UIKit 控件与配置封装
 import JobsSwiftDSL  // 链式配置扩展
 
 enum IMContactVerificationPoster {
+
     private static let byteLimit = 128 * 1024
 
     nonisolated static func firstFrame(at file: URL) async -> UIImage? {
@@ -20,7 +21,9 @@ enum IMContactVerificationPoster {
         generator.maximumSize = CGSize(width: 360,
                                        height: 360)
         let frame = try? await generator.image(at: .zero)
-        return frame.map { UIImage(cgImage: $0.image) }
+        return frame.map {
+            UIImage(cgImage: $0.image)
+        }
     }
 
     @MainActor
@@ -30,7 +33,8 @@ enum IMContactVerificationPoster {
         in session: IMSession,
         family: String
     ) async {
-        guard file.mime.hasPrefix("video/"), !Task.isCancelled else {
+        guard file.mime.hasPrefix("video/"),
+              !Task.isCancelled else {
             return
         }
         let work = Task.detached(priority: .utility) {
@@ -41,7 +45,9 @@ enum IMContactVerificationPoster {
         } onCancel: {
             work.cancel()
         }
-        guard !Task.isCancelled, let data, data.count <= byteLimit else {
+        guard !Task.isCancelled,
+              let data,
+              data.count <= byteLimit else {
             return
         }
         _ = try? await session.authorized(synchronizationFamily: family) { api, token in
@@ -62,9 +68,12 @@ enum IMContactVerificationPoster {
             return try await api.request("media/contact-verification/\(objectID)/poster",
                                          token: token)
         }
-        guard !Task.isCancelled, let encoded = reply?["jpeg"].text, !encoded.isEmpty,
+        guard !Task.isCancelled,
+              let encoded = reply?["jpeg"].text,
+              !encoded.isEmpty,
               encoded.utf8.count <= ((byteLimit + 2) / 3) * 4,
-              let data = Data(base64Encoded: encoded), data.count <= byteLimit else {
+              let data = Data(base64Encoded: encoded),
+              data.count <= byteLimit else {
             return nil
         }
         return UIImage(data: data)

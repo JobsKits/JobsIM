@@ -8,12 +8,13 @@
 import UIKit
 import XCTest
 import WebKit
-import AVFoundation
 import Security
 import CryptoKit
 import Foundation
+import AVFoundation
 @testable import JobsIM           // JobsIM 应用测试入口
 import JobsIMCore                 // 即时通讯基础模型与协议
+import JobsCallKit                // 系统来电载荷
 import JobsByUIKit                // UIKit 控件与配置封装
 import JobsIMStorage              // 即时通讯本地存储
 @testable import JobsIMTransport  // 即时通讯请求与实例信任
@@ -22,9 +23,128 @@ import JobsIMStorage              // 即时通讯本地存储
 final class IMLifecycleTests: XCTestCase {
 
     #if DEBUG
+        func testVoIPRegistrationIsBoundToSignedApp() throws {
+            let bytes = Data(repeating: 0x0a,
+                             count: 32)
+            #if targetEnvironment(simulator)
+                XCTAssertNil(IMSystemCalls.pushEnvironment)
+                XCTAssertNil(IMSystemCalls.registrationBody(bytes))
+            #endif
+            XCTAssertNil(IMSystemCalls.registrationBody(Data(),
+                                                        environment: "development"))
+            XCTAssertNil(IMSystemCalls.registrationBody(bytes,
+                                                        environment: nil))
+            XCTAssertNil(IMSystemCalls.registrationBody(bytes,
+                                                        environment: "unknown"))
+            let production = try XCTUnwrap(IMSystemCalls.registrationBody(bytes,
+                                                                          environment: "production"))
+            XCTAssertEqual(production["environment"],
+                           .string("production"))
+            let body = try XCTUnwrap(IMSystemCalls.registrationBody(bytes,
+                                                                    environment: "development"))
+            let bundle = try XCTUnwrap(Bundle.main.bundleIdentifier)
+            XCTAssertEqual(body["token"],
+                           .string(String(repeating: "0a",
+                                          count: 32)))
+            XCTAssertEqual(body["environment"],
+                           .string("sandbox"))
+            XCTAssertEqual(body["bundleId"],
+                           .string(bundle))
+            let ready = IMJSON.object(["enabled": .bool(true),
+                                       "environment": .string("sandbox"),
+                                       "bundleId": .string(bundle)])
+            XCTAssertTrue(IMSystemCalls.permitsRegistration(ready,
+                                                            body: body))
+            for invalid in [ready.setting("enabled",
+                                          .bool(false)),
+                            ready.setting("environment",
+                                          .string("production")),
+                            ready.setting("bundleId",
+                                          .string(bundle + ".other"))] {
+                XCTAssertFalse(IMSystemCalls.permitsRegistration(invalid,
+                                                                 body: body))
+            }
+        }
+
+        func testVoIPInvitationIsBoundAndExpires() throws {
+            let owner = IMCallBinding(deployment: "test-instance",
+                                      user: "target",
+                                      device: "test-device",
+                                      family: "test-family",
+                                      epoch: "7")
+            let id = UUID()
+            let payload: [AnyHashable: Any] = [
+                "callId": id.uuidString.lowercased(),
+                "deploymentId": owner.deployment,
+                "calleeId": owner.user,
+                "deviceId": owner.device,
+                "familyId": owner.family,
+                "restoreEpoch": owner.epoch,
+                "mode": "audio",
+                "expiresAt": 1045
+            ]
+            let call = try XCTUnwrap(owner.invitation(payload,
+                                                      now: 1000))
+            XCTAssertEqual(call.id,
+                           id)
+            XCTAssertFalse(call.video)
+            XCTAssertNil(owner.invitation(payload,
+                                          now: 1045))
+            var future = payload
+            future["expiresAt"] = 1091
+            XCTAssertNil(owner.invitation(future,
+                                          now: 1000))
+            for field in payload.keys {
+                var invalid = payload
+                invalid[field] = "invalid"
+                XCTAssertNil(owner.invitation(invalid,
+                                              now: 1000))
+            }
+        }
+
+        func testVoIPAnswerRequiresCurrentRingingCall() throws {
+            let owner = IMCallBinding(deployment: "test-instance",
+                                      user: "target",
+                                      device: "test-device",
+                                      family: "test-family",
+                                      epoch: "7")
+            let id = UUID().uuidString.lowercased()
+            let call = try XCTUnwrap(owner.invitation(["callId": id,
+                                                       "deploymentId": owner.deployment,
+                                                       "calleeId": owner.user,
+                                                       "deviceId": owner.device,
+                                                       "familyId": owner.family,
+                                                       "restoreEpoch": owner.epoch,
+                                                       "mode": "video",
+                                                       "expiresAt": 1045],
+                                                      now: 1000))
+            XCTAssertTrue(call.video)
+            let signal = IMJSON.object(["id": .string(id),
+                                        "conversationId": .string(UUID().uuidString),
+                                        "callerId": .string(UUID().uuidString),
+                                        "calleeId": .string(owner.user),
+                                        "mode": .string("video"),
+                                        "direction": .string("incoming"),
+                                        "state": .string("ringing")])
+            XCTAssertTrue(owner.matches(signal,
+                                        invitation: call))
+            for (field, replacement) in [("id", UUID().uuidString),
+                                         ("mode", "audio"),
+                                         ("state", "accepted"),
+                                         ("state", "expired"),
+                                         ("direction", "outgoing"),
+                                         ("calleeId", "other")] {
+                XCTAssertFalse(owner.matches(signal.setting(field,
+                                                            .string(replacement)),
+                                             invitation: call))
+            }
+        }
+
         func testCallModeKeepsAudioOffCameraAndDefaultsLegacyInvitesToVideo() {
-            XCTAssertEqual(IMVideoCallVC.Mode(signal: .object([:])), .video)
-            XCTAssertEqual(IMVideoCallVC.Mode(signal: .object(["mode": .string("audio")])), .audio)
+            XCTAssertEqual(IMVideoCallVC.Mode(signal: .object([:])),
+                           .video)
+            XCTAssertEqual(IMVideoCallVC.Mode(signal: .object(["mode": .string("audio")])),
+                           .audio)
             XCTAssertNil(IMVideoCallVC.Mode(signal: .object(["mode": .string("other")])))
             XCTAssertTrue(IMVideoCallVC.Mode.audio.allows(.microphone))
             XCTAssertFalse(IMVideoCallVC.Mode.audio.allows(.camera))
@@ -37,17 +157,20 @@ final class IMLifecycleTests: XCTestCase {
             var prompts = [AVMediaType]()
             func query(_ type: WKMediaCaptureType) async -> Bool {
                 return await IMCallAudioSession.authorize(type,
-                                                          status: { permissions[$0] ?? .notDetermined },
+                                                          status: {
+                                                              permissions[$0] ?? .notDetermined
+                                                          },
                                                           request: { device in
-                    prompts.append(device)
-                    permissions[device] = .authorized
-                    return true
-                })
+                                                              prompts.append(device)
+                                                              permissions[device] = .authorized
+                                                              return true
+                                                          })
             }
             let voice = await query(.microphone)
             let repeated = await query(.microphone)
             XCTAssertTrue(voice && repeated)
-            XCTAssertEqual(prompts, [.audio])
+            XCTAssertEqual(prompts,
+                           [.audio])
             let firstVideo = await query(.cameraAndMicrophone)
             let nextVideo = await query(.cameraAndMicrophone)
             XCTAssertTrue(firstVideo && nextVideo)
@@ -59,7 +182,9 @@ final class IMLifecycleTests: XCTestCase {
             permissions[.audio] = .restricted
             let restricted = await query(.microphone)
             XCTAssertFalse(restricted)
-            XCTAssertEqual(prompts, [.audio, .video])
+            XCTAssertEqual(prompts,
+                           [.audio,
+                            .video])
         }
 
         private func withIsolatedInstance(
@@ -79,7 +204,7 @@ final class IMLifecycleTests: XCTestCase {
                 return
             }
             let file = try XCTUnwrap(Bundle.main.url(forResource: "信任证书",
-                                                      withExtension: "crt"))
+                                                     withExtension: "crt"))
             let pem = try Data(contentsOf: file)
             let certificate = try IMInstanceCertificate(address: configuration.url,
                                                         certificate: pem,
@@ -92,7 +217,7 @@ final class IMLifecycleTests: XCTestCase {
             }
             let requestID = UUID().uuidString
             let response = try await IMIntegrationFixture.register(client,
-                                                                     requestID: requestID)
+                                                                   requestID: requestID)
             let pair = try IMCredentialPair(response: response,
                                             profile: UUID().uuidString,
                                             deploymentID: bootstrap["deploymentId"].text,
@@ -118,7 +243,8 @@ final class IMLifecycleTests: XCTestCase {
             session.user = response["user"]
             session.credentialPair = pair
             session.token = pair.accessToken
-            try await run(session, client)
+            try await run(session,
+                          client)
         }
 
         private func withIsolatedDirectChat(
@@ -148,7 +274,9 @@ final class IMLifecycleTests: XCTestCase {
                                                          body: ["userId": peer.user["id"], "requestId": .string(UUID().uuidString)])
                 _ = try await peer.action("contacts/requests/" + invitation["id"].text + "/accept")
                 let conversation = try await sender.directConversation(user: peer.user)
-                try await run(sender, peer, conversation)
+                try await run(sender,
+                              peer,
+                              conversation)
             }
         }
 
@@ -166,7 +294,9 @@ final class IMLifecycleTests: XCTestCase {
                     capture?.stop()
                 }
                 let status = try await capture.probeForTesting()
-                print("Mac input permissions", String(decoding: status, as: UTF8.self))
+                print("Mac input permissions",
+                      String(decoding: status,
+                             as: UTF8.self))
                 _ = try await capture.handle("start",
                                              mode: .video)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak capture] in
@@ -182,15 +312,22 @@ final class IMLifecycleTests: XCTestCase {
                 while begin.duration(to: .now) < .milliseconds(2800) {
                     let packet = try await capture.handle("read",
                                                           mode: .video)
-                    if let str = packet["audio"] as? String, let bytes = Data(base64Encoded: str) {
+                    if let str = packet["audio"] as? String,
+                       let bytes = Data(base64Encoded: str) {
                         let peak = bytes.withUnsafeBytes { raw in
-                            raw.bindMemory(to: Int16.self).reduce(0) { max($0, abs(Int($1))) }
+                            raw.bindMemory(to: Int16.self).reduce(0) {
+                                max($0,
+                                    abs(Int($1)))
+                            }
                         }
                         packets += 1
-                        loudest = max(loudest, peak)
-                        quietest = min(quietest, peak)
+                        loudest = max(loudest,
+                                      peak)
+                        quietest = min(quietest,
+                                       peak)
                     }
-                    if let str = packet["video"] as? String, let bytes = Data(base64Encoded: str),
+                    if let str = packet["video"] as? String,
+                       let bytes = Data(base64Encoded: str),
                        let image = UIImage(data: bytes)?.cgImage {
                         frames += 1
                         width = image.width
@@ -198,12 +335,23 @@ final class IMLifecycleTests: XCTestCase {
                     }
                 }
                 capture.stop()
-                print("Mac input counts", packets, quietest, loudest, frames, width, height)
-                XCTAssertGreaterThan(packets, 100)
-                XCTAssertGreaterThan(loudest, quietest)
-                XCTAssertGreaterThan(frames, 12)
-                XCTAssertGreaterThan(width, 0)
-                XCTAssertGreaterThan(height, 0)
+                print("Mac input counts",
+                      packets,
+                      quietest,
+                      loudest,
+                      frames,
+                      width,
+                      height)
+                XCTAssertGreaterThan(packets,
+                                     100)
+                XCTAssertGreaterThan(loudest,
+                                     quietest)
+                XCTAssertGreaterThan(frames,
+                                     12)
+                XCTAssertGreaterThan(width,
+                                     0)
+                XCTAssertGreaterThan(height,
+                                     0)
             }
 
             func testConnectedVoiceSurvivesBackgroundAndRemoteHangup() async throws {
@@ -218,8 +366,12 @@ final class IMLifecycleTests: XCTestCase {
                 try await withIsolatedDirectChat { _, peer, conversation in
                     let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String]
                     XCTAssertTrue(modes?.contains("audio") == true)
-                    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                        .first { $0.activationState == .foregroundActive })
+                    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap {
+                        $0 as? UIWindowScene
+                    }
+                        .first {
+                            $0.activationState == .foregroundActive
+                        })
                     let root = UIViewController()
                     let window = UIWindow.make(scene: scene)
                         .byRootViewController(root)
@@ -234,7 +386,9 @@ final class IMLifecycleTests: XCTestCase {
                     page.simulatorCapture.useTestPackets = true
                     root.present(page,
                                  animated: false)
-                    let web = try XCTUnwrap(page.content.subviews.compactMap { $0 as? WKWebView }.first)
+                    let web = try XCTUnwrap(page.content.subviews.compactMap {
+                        $0 as? WKWebView
+                    }.first)
                     defer {
                         page.simulatorCapture.stop()
                         root.dismiss(animated: false)
@@ -263,9 +417,9 @@ final class IMLifecycleTests: XCTestCase {
                         }
                         return other.localDescription.sdp;
                         """,
-                        arguments: ["offer": accepted["offer"].text],
-                        in: nil,
-                        contentWorld: .page)
+                                                                   arguments: ["offer": accepted["offer"].text],
+                                                                   in: nil,
+                                                                   contentWorld: .page)
                     _ = try await peer.action(path + "/answer",
                                               body: ["answer": .string(try XCTUnwrap(answer as? String))])
                     try await waitFor("connected")
@@ -274,9 +428,9 @@ final class IMLifecycleTests: XCTestCase {
                         return [...stats.values()].find(r => r.type === 'inbound-rtp' && r.kind === 'audio')?.totalAudioEnergy ?? 0;
                         """
                     let initial = try await web.callAsyncJavaScript(peerEnergy,
-                                                                   arguments: [:],
-                                                                   in: nil,
-                                                                   contentWorld: .page)
+                                                                    arguments: [:],
+                                                                    in: nil,
+                                                                    contentWorld: .page)
                     // 暂停网页的主动轮询，保留 WebRTC 音频与原生心跳。
                     _ = try await web.evaluateJavaScript("""
                         Object.defineProperty(document, 'visibilityState', {configurable:true, value:'hidden'});
@@ -296,10 +450,11 @@ final class IMLifecycleTests: XCTestCase {
                                 return String(error).includes('CALL_SCOPE_MISMATCH');
                             }
                             """,
-                            arguments: ["path": foreign],
-                            in: nil,
-                            contentWorld: .page)
-                        XCTAssertEqual(blocked as? Bool, true)
+                                                                        arguments: ["path": foreign],
+                                                                        in: nil,
+                                                                        contentWorld: .page)
+                        XCTAssertEqual(blocked as? Bool,
+                                       true)
                         XCTAssertTrue(root.presentedViewController === page)
                         XCTAssertTrue(page.simulatorCapture.ready)
                         _ = try await peer.action(path + "/hangup")
@@ -307,10 +462,11 @@ final class IMLifecycleTests: XCTestCase {
                             const response = await window.JobsIMCallBridge.request(path, 'GET');
                             return response.state;
                             """,
-                            arguments: ["path": "/" + path],
-                            in: nil,
-                            contentWorld: .page)
-                        XCTAssertEqual(ended as? String, "ended")
+                                                                      arguments: ["path": "/" + path],
+                                                                      in: nil,
+                                                                      contentWorld: .page)
+                        XCTAssertEqual(ended as? String,
+                                       "ended")
                         XCTAssertFalse(page.simulatorCapture.ready)
                         for _ in 0..<30 where root.presentedViewController != nil {
                             try await Task.sleep(for: .milliseconds(100))
@@ -324,13 +480,15 @@ final class IMLifecycleTests: XCTestCase {
                         try await Task.sleep(for: .seconds(8))
                         XCTAssertTrue(root.presentedViewController === page)
                         let alive = try await peer.action(path + "/heartbeat")
-                        XCTAssertEqual(alive["state"].text, "connected")
+                        XCTAssertEqual(alive["state"].text,
+                                       "connected")
                     }
                     let after = try await web.callAsyncJavaScript(peerEnergy,
-                                                                 arguments: [:],
-                                                                 in: nil,
-                                                                 contentWorld: .page)
-                    XCTAssertGreaterThan(try XCTUnwrap(after as? Double), (initial as? Double ?? 0) + 0.05)
+                                                                  arguments: [:],
+                                                                  in: nil,
+                                                                  contentWorld: .page)
+                    XCTAssertGreaterThan(try XCTUnwrap(after as? Double),
+                                         (initial as? Double ?? 0) + 0.05)
                     _ = try await peer.action(path + "/hangup")
                     for _ in 0..<130 where root.presentedViewController != nil {
                         try await Task.sleep(for: .milliseconds(100))
@@ -342,8 +500,12 @@ final class IMLifecycleTests: XCTestCase {
 
             func testMacCaptureThroughSimulatorWebKit() async throws {
                 try await withIsolatedDirectChat { sender, peer, conversation in
-                    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                        .first { $0.activationState == .foregroundActive })
+                    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap {
+                        $0 as? UIWindowScene
+                    }
+                        .first {
+                            $0.activationState == .foregroundActive
+                        })
                     let root = UIViewController()
                     let window = UIWindow.make(scene: scene)
                         .byRootViewController(root)
@@ -358,22 +520,28 @@ final class IMLifecycleTests: XCTestCase {
                     page.simulatorCapture.useTestPackets = true
                     let probe = try await page.simulatorCapture.probeForTesting()
                     let devices = try XCTUnwrap(JSONSerialization.jsonObject(with: probe) as? [String: [String: Any]])
-                    for track in ["audio", "video"] {
+                    for track in ["audio",
+                                  "video"] {
                         XCTAssertNotNil(devices[track]?["available"] as? Int)
                         XCTAssertNotNil(devices[track]?["authorization"] as? String)
                     }
                     root.present(page,
                                  animated: false)
-                    let web = try XCTUnwrap(page.content.subviews.compactMap { $0 as? WKWebView }.first)
+                    let web = try XCTUnwrap(page.content.subviews.compactMap {
+                        $0 as? WKWebView
+                    }.first)
                     var state = ""
                     for _ in 0..<80 {
                         state = (try? await web.evaluateJavaScript("document.querySelector('.call-screen')?.dataset.status") as? String) ?? ""
-                        if ["outgoing", "unavailable", "mediaUnavailable"].contains(state) {
+                        if ["outgoing",
+                            "unavailable",
+                            "mediaUnavailable"].contains(state) {
                             break
                         }
                         try await Task.sleep(for: .milliseconds(100))
                     }
-                    XCTAssertEqual(state, "outgoing")
+                    XCTAssertEqual(state,
+                                   "outgoing")
                     let tracks = try await web.evaluateJavaScript("""
                         (() => {
                             const stream = document.querySelector('.call-preview video')?.srcObject;
@@ -384,7 +552,8 @@ final class IMLifecycleTests: XCTestCase {
                                 && stream.getTracks().every(track => track.readyState === 'live');
                         })()
                         """)
-                    XCTAssertEqual(tracks as? Bool, true)
+                    XCTAssertEqual(tracks as? Bool,
+                                   true)
                     let signal = try await web.callAsyncJavaScript("""
                         const video = document.querySelector('.call-preview video');
                         if (!video?.srcObject) return false;
@@ -399,13 +568,15 @@ final class IMLifecycleTests: XCTestCase {
                         }
                         return false;
                         """,
-                        arguments: [:],
-                        in: nil,
-                        contentWorld: .page)
-                    XCTAssertEqual(signal as? Bool, true)
+                                                                   arguments: [:],
+                                                                   in: nil,
+                                                                   contentWorld: .page)
+                    XCTAssertEqual(signal as? Bool,
+                                   true)
                     let invitation = try await peer.action("calls/active?audio=1",
                                                            method: "GET")
-                    XCTAssertEqual(invitation["call"]["conversationId"], conversation["id"])
+                    XCTAssertEqual(invitation["call"]["conversationId"],
+                                   conversation["id"])
                     _ = try await web.evaluateJavaScript("window.JobsIMCallBridge.close(); true")
                     for _ in 0..<50 where root.presentedViewController != nil {
                         try await Task.sleep(for: .milliseconds(100))
@@ -417,8 +588,12 @@ final class IMLifecycleTests: XCTestCase {
 
         func testCallPageLoadsWithIsolatedInstanceCA() async throws {
             try await withIsolatedDirectChat { receiver, caller, conversation in
-                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                    .first { $0.activationState == .foregroundActive })
+                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap {
+                    $0 as? UIWindowScene
+                }
+                    .first {
+                        $0.activationState == .foregroundActive
+                    })
                 let root = IMRootVC()
                 let window = UIWindow.make(scene: scene)
                     .byRootViewController(root)
@@ -428,7 +603,9 @@ final class IMLifecycleTests: XCTestCase {
                     window.rootViewController = nil
                 }
                 _ = await receiver.synchronizeAuthoritatively()
-                let modes: [IMVideoCallVC.Mode] = [.video, .audio, .video]
+                let modes: [IMVideoCallVC.Mode] = [.video,
+                                                   .audio,
+                                                   .video]
                 for (index, mode) in modes.enumerated() {
                     let tab = index == 1 ? IMRootVC.messagesTabIndex : 0
                     root.selectedIndex = tab
@@ -439,7 +616,8 @@ final class IMLifecycleTests: XCTestCase {
                         IMSyncCoordinator.shared.pause()
                     }
                     let previous = stack.topViewController
-                    XCTAssertEqual(previous is IMChatVC, index == 2)
+                    XCTAssertEqual(previous is IMChatVC,
+                                   index == 2)
                     let id = UUID().uuidString.lowercased()
                     var offer = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
                     if mode == .video {
@@ -452,7 +630,8 @@ final class IMLifecycleTests: XCTestCase {
                                                                  "conversationId": conversation["id"],
                                                                  "offer": .string(offer),
                                                              ])
-                    XCTAssertEqual(invitation["state"], .string("ringing"))
+                    XCTAssertEqual(invitation["state"],
+                                   .string("ringing"))
                     for _ in 0..<100 {
                         if root.presentedViewController is IMVideoCallVC {
                             break
@@ -460,10 +639,15 @@ final class IMLifecycleTests: XCTestCase {
                         try await Task.sleep(for: .milliseconds(100))
                     }
                     let page = try XCTUnwrap(root.presentedViewController as? IMVideoCallVC)
-                    XCTAssertEqual(page.modalPresentationStyle, .fullScreen)
-                    XCTAssertEqual(page.modalTransitionStyle, .coverVertical)
-                    XCTAssertEqual(page.screenTitle, IMStrings.text(mode.titleKey))
-                    let web = try XCTUnwrap(page.content.subviews.compactMap { $0 as? WKWebView }.first)
+                    XCTAssertEqual(page.modalPresentationStyle,
+                                   .fullScreen)
+                    XCTAssertEqual(page.modalTransitionStyle,
+                                   .coverVertical)
+                    XCTAssertEqual(page.screenTitle,
+                                   IMStrings.text(mode.titleKey))
+                    let web = try XCTUnwrap(page.content.subviews.compactMap {
+                        $0 as? WKWebView
+                    }.first)
                     let selector = "main.call-screen[data-mode=\(mode.rawValue)][data-status=incoming]"
                     for _ in 0..<80 {
                         let ready = try? await web.evaluateJavaScript("!!document.querySelector('\(selector)')")
@@ -473,19 +657,24 @@ final class IMLifecycleTests: XCTestCase {
                         try await Task.sleep(for: .milliseconds(100))
                     }
                     let title = try await web.evaluateJavaScript("document.querySelector('\(selector) .call-peer-name').textContent")
-                    XCTAssertEqual(title as? String, caller.user["username"].text)
+                    XCTAssertEqual(title as? String,
+                                   caller.user["username"].text)
                     let status = try await web.callAsyncJavaScript("""
                         const value = await window.JobsIMCallBridge.request('/calls/active?audio=1', 'GET');
                         return window.isSecureContext && window.JobsIMCallBridge.fullscreen && value.call.id === expected
                             && !value.call.offer && !!document.querySelector('[data-action=accept]');
                         """,
-                        arguments: ["expected": id],
-                        in: nil,
-                        contentWorld: .page)
-                    XCTAssertEqual(status as? Bool, true)
-                    XCTAssertEqual(web.bounds.size, window.bounds.size)
+                                                                   arguments: ["expected": id],
+                                                                   in: nil,
+                                                                   contentWorld: .page)
+                    XCTAssertEqual(status as? Bool,
+                                   true)
+                    XCTAssertEqual(web.bounds.size,
+                                   window.bounds.size)
                     try await Task.sleep(for: .milliseconds(350))
-                    XCTAssertNil(page.content.subviews.first { $0.accessibilityIdentifier == "call.cancelLoading" })
+                    XCTAssertNil(page.content.subviews.first {
+                        $0.accessibilityIdentifier == "call.cancelLoading"
+                    })
                     self.capture(window,
                                  name: "Incoming-\(index)-" + mode.rawValue)
                     _ = try await web.evaluateJavaScript("document.querySelector('[data-action=reject]').click()")
@@ -497,10 +686,12 @@ final class IMLifecycleTests: XCTestCase {
                     }
                     let result = try await caller.action("calls/" + id,
                                                          method: "GET")
-                    XCTAssertEqual(result["state"], .string("rejected"))
+                    XCTAssertEqual(result["state"],
+                                   .string("rejected"))
                     XCTAssertNil(root.presentedViewController)
                     XCTAssertTrue(stack.topViewController === previous)
-                    XCTAssertEqual(root.selectedIndex, tab)
+                    XCTAssertEqual(root.selectedIndex,
+                                   tab)
                 }
             }
         }
@@ -521,6 +712,7 @@ final class IMLifecycleTests: XCTestCase {
 
         private final class DeniedMedia: NSObject,
                                          WKUIDelegate {
+
             func webView(
                 _ webView: WKWebView,
                 decideMediaCapturePermissionsFor origin: WKSecurityOrigin,
@@ -538,9 +730,12 @@ final class IMLifecycleTests: XCTestCase {
                                                             "memberIds": .array([peer.user["id"]])])
                 let id = group["id"].text
                 let directory = await account.refreshGroups()
-                let entry = try XCTUnwrap(directory.first { $0["id"] == group["id"] })
+                let entry = try XCTUnwrap(directory.first {
+                    $0["id"] == group["id"]
+                })
                 let blank = IMConversationListState.groupDirectoryRow(entry)
-                XCTAssertEqual(blank["groupPreviewTime"], .string(""))
+                XCTAssertEqual(blank["groupPreviewTime"],
+                               .string(""))
                 _ = await peer.synchronizeAuthoritatively()
                 let admission = try await peer.resolveSendAdmission(id)
                 let text = "刚回家"
@@ -551,12 +746,18 @@ final class IMLifecycleTests: XCTestCase {
                 _ = await account.synchronizeAuthoritatively()
                 let latest = try XCTUnwrap(account.cachedMessages(id).last)
                 let row = IMConversationListState.groupDirectoryRow(entry)
-                XCTAssertEqual(row["lastMessage"], .string(text))
-                XCTAssertEqual(row["groupPreviewTime"], latest["createdAt"])
+                XCTAssertEqual(row["lastMessage"],
+                               .string(text))
+                XCTAssertEqual(row["groupPreviewTime"],
+                               latest["createdAt"])
                 let timestamp = IMMessageCell.messageTimestamp(latest["createdAt"].text)
                 XCTAssertFalse(timestamp.isEmpty)
-                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                    .first { $0.activationState == .foregroundActive })
+                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap {
+                    $0 as? UIWindowScene
+                }
+                    .first {
+                        $0.activationState == .foregroundActive
+                    })
                 let page = IMContactsVC(mode: .groups)
                 let window = UIWindow.make(scene: scene)
                     .byRootViewController(UINavigationController.make(page))
@@ -566,7 +767,9 @@ final class IMLifecycleTests: XCTestCase {
                     window.rootViewController = nil
                 }
                 window.layoutIfNeeded()
-                let table = try XCTUnwrap(page.content.subviews.compactMap { $0 as? UITableView }.first)
+                let table = try XCTUnwrap(page.content.subviews.compactMap {
+                    $0 as? UITableView
+                }.first)
                 for _ in 0..<60 where table.visibleCells.isEmpty {
                     try await Task.sleep(for: .milliseconds(100))
                 }
@@ -579,14 +782,16 @@ final class IMLifecycleTests: XCTestCase {
 
                 let replacement = entry.setting("membershipGeneration",
                                                 .string("999"))
-                XCTAssertEqual(IMConversationListState.groupDirectoryRow(replacement)["lastMessage"], .string(""))
+                XCTAssertEqual(IMConversationListState.groupDirectoryRow(replacement)["lastMessage"],
+                               .string(""))
                 let view = IMJSON.object(["id": .string(id),
                                           "conversationId": .string(id),
                                           "hidden": .bool(true)])
                 try account.store.save([view],
                                        collection: "self:conversation_view",
                                        namespace: account.namespace)
-                XCTAssertEqual(IMConversationListState.groupDirectoryRow(entry)["lastMessage"], .string(""))
+                XCTAssertEqual(IMConversationListState.groupDirectoryRow(entry)["lastMessage"],
+                               .string(""))
                 try account.store.remove(id,
                                          collection: "self:conversation_view",
                                          namespace: account.namespace)
@@ -623,10 +828,14 @@ final class IMLifecycleTests: XCTestCase {
                     for _ in 0..<20 {
                         _ = await account.synchronizeAuthoritatively()
                         let messages = account.cachedMessages(chat)
-                        if let row = messages.first, IMCallMessage(row)?.detail == IMStrings.text(status) {
-                            XCTAssertEqual(messages.count, 1)
-                            XCTAssertEqual(row["clientMsgId"], .string("jobsim-call:" + id))
-                            XCTAssertEqual(row["senderId"], caller.user["id"])
+                        if let row = messages.first,
+                           IMCallMessage(row)?.detail == IMStrings.text(status) {
+                            XCTAssertEqual(messages.count,
+                                           1)
+                            XCTAssertEqual(row["clientMsgId"],
+                                           .string("jobsim-call:" + id))
+                            XCTAssertEqual(row["senderId"],
+                                           caller.user["id"])
                             return row["id"]
                         }
                         try await Task.sleep(for: .milliseconds(200))
@@ -638,12 +847,15 @@ final class IMLifecycleTests: XCTestCase {
                                                 status: "callPlaced")
                 let incoming = try await record(receiver,
                                                 status: "callPlaced")
-                XCTAssertEqual(original, incoming)
+                XCTAssertEqual(original,
+                               incoming)
                 _ = try await receiver.action("calls/" + id + "/reject")
-                for account in [caller, receiver] {
+                for account in [caller,
+                                receiver] {
                     let updated = try await record(account,
                                                    status: "callDeclined")
-                    XCTAssertEqual(original, updated)
+                    XCTAssertEqual(original,
+                                   updated)
                 }
             }
         }
@@ -651,16 +863,22 @@ final class IMLifecycleTests: XCTestCase {
         func testDirectChatSendsOnceAndOffersBothCallModes() async throws {
             try await withIsolatedDirectChat { sender, peer, conversation in
                 let id = conversation["id"].text
-                XCTAssertEqual(conversation["kind"], .string("direct"))
+                XCTAssertEqual(conversation["kind"],
+                               .string("direct"))
                 let ready = await peer.synchronizeAuthoritatively()
-                XCTAssertTrue(ready, peer.lastError ?? "Peer sync unavailable")
+                XCTAssertTrue(ready,
+                              peer.lastError ?? "Peer sync unavailable")
                 XCTAssertTrue(peer.cachedMessages(id).isEmpty)
                 _ = try await peer.action("me/presence",
                                           method: "PATCH",
                                           body: ["online": .bool(true)])
                 IMSyncCoordinator.shared.start()
-                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                    .first { $0.activationState == .foregroundActive })
+                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap {
+                    $0 as? UIWindowScene
+                }
+                    .first {
+                        $0.activationState == .foregroundActive
+                    })
                 let chat = IMChatVC(conversation: conversation)
                 let navigation = UINavigationController.make(chat)
                 let window = UIWindow.make(scene: scene)
@@ -675,7 +893,9 @@ final class IMLifecycleTests: XCTestCase {
                 }
                 @MainActor
                 func find(_ identifier: String) -> UIView? {
-                    return views(chat.view).first { $0.accessibilityIdentifier == identifier }
+                    return views(chat.view).first {
+                        $0.accessibilityIdentifier == identifier
+                    }
                 }
                 for _ in 0..<120 {
                     if find("chat.composer.tool.audioCall") != nil {
@@ -693,39 +913,63 @@ final class IMLifecycleTests: XCTestCase {
                 XCTAssertTrue(send.isEnabled)
                 send.sendActions(for: .touchUpInside)
                 for _ in 0..<100 {
-                    if sender.cachedMessages(id).contains(where: { $0["text"].text == text && $0["status"].text.isEmpty }) {
+                    if sender.cachedMessages(id).contains(where: {
+                        $0["text"].text == text && $0["status"].text.isEmpty
+                    }) {
                         break
                     }
                     try await Task.sleep(for: .milliseconds(100))
                 }
-                XCTAssertEqual(input.text, "")
+                XCTAssertEqual(input.text,
+                               "")
                 XCTAssertTrue(try sender.store.allOutbox(namespace: sender.namespace).isEmpty)
                 let sent = sender.cachedMessages(id)
-                XCTAssertEqual(sent.map { $0["text"].text }, [text], sender.lastError ?? "")
+                XCTAssertEqual(sent.map {
+                    $0["text"].text
+                },
+                               [text],
+                               sender.lastError ?? "")
                 let message = try XCTUnwrap(sent.first)
                 XCTAssertTrue(message["status"].text.isEmpty)
                 XCTAssertFalse(message["clientMsgId"].text.isEmpty)
                 window.layoutIfNeeded()
-                let table = try XCTUnwrap(views(chat.view).compactMap { $0 as? UITableView }.first)
-                XCTAssertEqual(table.numberOfRows(inSection: 0), 1)
+                let table = try XCTUnwrap(views(chat.view).compactMap {
+                    $0 as? UITableView
+                }.first)
+                XCTAssertEqual(table.numberOfRows(inSection: 0),
+                               1)
                 XCTAssertTrue(table.visibleCells.contains { cell in
-                    return views(cell).compactMap { $0 as? UILabel }.contains { $0.text?.contains(text) == true }
+                    return views(cell).compactMap {
+                        $0 as? UILabel
+                    }.contains {
+                        $0.text?.contains(text) == true
+                    }
                 })
                 for _ in 0..<10 {
-                    if await peer.synchronizeAuthoritatively(), !peer.cachedMessages(id).isEmpty {
+                    if await peer.synchronizeAuthoritatively(),
+                       !peer.cachedMessages(id).isEmpty {
                         break
                     }
                     try await Task.sleep(for: .milliseconds(200))
                 }
                 let received = peer.cachedMessages(id)
-                XCTAssertEqual(received.map { $0["text"].text }, [text], peer.lastError ?? "")
-                XCTAssertEqual(received.first?["id"], message["id"])
-                XCTAssertEqual(received.first?["clientMsgId"], message["clientMsgId"])
-                XCTAssertEqual(received.first?["senderId"], sender.user["id"])
+                XCTAssertEqual(received.map {
+                    $0["text"].text
+                },
+                               [text],
+                               peer.lastError ?? "")
+                XCTAssertEqual(received.first?["id"],
+                               message["id"])
+                XCTAssertEqual(received.first?["clientMsgId"],
+                               message["clientMsgId"])
+                XCTAssertEqual(received.first?["senderId"],
+                               sender.user["id"])
                 _ = await peer.synchronizeAuthoritatively()
                 _ = await sender.synchronizeAuthoritatively()
-                XCTAssertEqual(peer.cachedMessages(id).count, 1)
-                XCTAssertEqual(sender.cachedMessages(id).count, 1)
+                XCTAssertEqual(peer.cachedMessages(id).count,
+                               1)
+                XCTAssertEqual(sender.cachedMessages(id).count,
+                               1)
 
                 let plus = try XCTUnwrap(find("chat.composerTools") as? UIButton)
                 plus.sendActions(for: .touchUpInside)
@@ -733,14 +977,22 @@ final class IMLifecycleTests: XCTestCase {
                 window.layoutIfNeeded()
                 let video = try XCTUnwrap(find("chat.composer.tool.call") as? UIButton)
                 let audio = try XCTUnwrap(find("chat.composer.tool.audioCall") as? UIButton)
-                XCTAssertEqual(video.accessibilityLabel, IMStrings.text("composerVideoCall"))
-                XCTAssertEqual(audio.accessibilityLabel, IMStrings.text("composerAudioCall"))
-                let first = video.convert(video.bounds, to: window)
-                let next = audio.convert(audio.bounds, to: window)
+                XCTAssertEqual(video.accessibilityLabel,
+                               IMStrings.text("composerVideoCall"))
+                XCTAssertEqual(audio.accessibilityLabel,
+                               IMStrings.text("composerAudioCall"))
+                let first = video.convert(video.bounds,
+                                          to: window)
+                let next = audio.convert(audio.bounds,
+                                         to: window)
                 XCTAssertTrue(window.bounds.contains(first))
                 XCTAssertTrue(window.bounds.contains(next))
-                XCTAssertEqual(first.midY, next.midY, accuracy: 1)
-                XCTAssertEqual(first.maxX, next.minX, accuracy: 1)
+                XCTAssertEqual(first.midY,
+                               next.midY,
+                               accuracy: 1)
+                XCTAssertEqual(first.maxX,
+                               next.minX,
+                               accuracy: 1)
                 XCTAssertTrue(views(chat.view).contains {
                     ($0 as? UILabel)?.text == IMPresence.title(true) && !$0.isHidden
                 })
@@ -754,23 +1006,34 @@ final class IMLifecycleTests: XCTestCase {
                 defer {
                     withExtendedLifetime(denied) {}
                 }
-                for (tool, title) in [(audio, "composerAudioCall"), (video, "composerVideoCall")] {
+                for (tool, title) in [(audio, "composerAudioCall"),
+                                      (video, "composerVideoCall")] {
                     if tool === video {
                         plus.sendActions(for: .touchUpInside)
                         try await Task.sleep(for: .milliseconds(500))
                     }
-                    let point = tool.convert(CGPoint(x: tool.bounds.midX, y: tool.bounds.midY), to: window)
-                    XCTAssertTrue(window.hitTest(point, with: nil) === tool)
+                    let point = tool.convert(CGPoint(x: tool.bounds.midX,
+                                                     y: tool.bounds.midY),
+                                             to: window)
+                    XCTAssertTrue(window.hitTest(point,
+                                                 with: nil) === tool)
                     tool.sendActions(for: .touchUpInside)
                     let page = try XCTUnwrap(navigation.presentedViewController as? IMVideoCallVC)
                     page.loadViewIfNeeded()
-                    let web = try XCTUnwrap(page.content.subviews.compactMap { $0 as? WKWebView }.first)
+                    let web = try XCTUnwrap(page.content.subviews.compactMap {
+                        $0 as? WKWebView
+                    }.first)
                     web.uiDelegate = denied
-                    XCTAssertNil(page.content.subviews.first { $0.accessibilityIdentifier == "call.cancelLoading" })
+                    XCTAssertNil(page.content.subviews.first {
+                        $0.accessibilityIdentifier == "call.cancelLoading"
+                    })
                     XCTAssertTrue(navigation.topViewController === chat)
-                    XCTAssertEqual(page.modalPresentationStyle, .fullScreen)
-                    XCTAssertEqual(page.modalTransitionStyle, .coverVertical)
-                    XCTAssertEqual(page.screenTitle, IMStrings.text(title))
+                    XCTAssertEqual(page.modalPresentationStyle,
+                                   .fullScreen)
+                    XCTAssertEqual(page.modalTransitionStyle,
+                                   .coverVertical)
+                    XCTAssertEqual(page.screenTitle,
+                                   IMStrings.text(title))
                     for _ in 0..<80 {
                         let ready = try? await web.evaluateJavaScript("!!document.querySelector('[data-action=dismiss]')")
                         if ready as? Bool == true && !page.isBeingPresented {
@@ -793,13 +1056,17 @@ final class IMLifecycleTests: XCTestCase {
     #endif
     func testLiveSyncUsesCanonicalFixedSecureWakeEndpoint() throws {
         let origin = try XCTUnwrap(URL(string: "https://chat.example:9443/site/api/"))
-        XCTAssertEqual(IMAPIClient.liveSocketEndpoint(origin)?.absoluteString, "wss://chat.example:9443/site/api/sync/live")
-        for value in ["http://chat.example/api/", "https://user@chat.example/api/",
-                      "https://chat.example/api/?credential=secret", "https://chat.example/api/#other"] {
+        XCTAssertEqual(IMAPIClient.liveSocketEndpoint(origin)?.absoluteString,
+                       "wss://chat.example:9443/site/api/sync/live")
+        for value in ["http://chat.example/api/",
+                      "https://user@chat.example/api/",
+                      "https://chat.example/api/?credential=secret",
+                      "https://chat.example/api/#other"] {
             XCTAssertNil(IMAPIClient.liveSocketEndpoint(try XCTUnwrap(URL(string: value))))
         }
         XCTAssertTrue(IMAPIClient.isSyncHint(#"{"type":"sync_available","version":1}"#))
-        for frame in [#"{"type":"sync_available","version":2}"#, #"{"type":"sync_available","version":true}"#,
+        for frame in [#"{"type":"sync_available","version":2}"#,
+                      #"{"type":"sync_available","version":true}"#,
                       #"{"type":"sync_available","version":1,"cursor":"2"}"#,
                       #"{"type":"sync_available","version":1,"version":1}"#] {
             XCTAssertFalse(IMAPIClient.isSyncHint(frame))
@@ -807,28 +1074,56 @@ final class IMLifecycleTests: XCTestCase {
     }
 
     func testChatHistoryNoticeCountsOnlyNewlyAppendedVisiblePeerMessages() {
-        func row(_ id: String, _ sequence: String, sender: String = "peer", conversation: String = "room",
-                 unavailable: Bool = false) -> IMJSON {
+        func row(
+            _ id: String,
+            _ sequence: String,
+            sender: String = "peer",
+            conversation: String = "room",
+            unavailable: Bool = false
+        ) -> IMJSON {
             return .object([
                 "id": .string(id), "senderId": .string(sender), "conversationId": .string(conversation),
                 "creationEpoch": .string("1"), "creationSequence": .string(sequence),
                 "contentUnavailable": .bool(unavailable),
             ])
         }
-        let existing = row("current", "23")
-        let next = row("new", "24")
-        let values = [
-            row("old-page", "8"), existing.setting("text", .string("Edited")), next, next,
-            row("own", "25", sender: "me"), row("hidden", "26", unavailable: true),
-            row("other-chat", "27", conversation: "other"),
-            row("unknown", "unknown"), row("withdrawn", "28").setting("deleted", .bool(true)),
-        ]
-        XCTAssertEqual(IMChatVC.newMessageIDs(
-            previous: [existing], current: values, currentUser: "me", conversation: "room"), ["new"])
-        XCTAssertTrue(IMChatVC.newMessageIDs(
-            previous: [], current: values, currentUser: "me", conversation: "room").isEmpty)
-        XCTAssertTrue(IMChatVC.newMessageIDs(
-            previous: values, current: values, currentUser: "me", conversation: "room").isEmpty)
+        let existing = row("current",
+                           "23")
+        let next = row("new",
+                       "24")
+        let values = [row("old-page",
+                          "8"),
+                      existing.setting("text",
+                                       .string("Edited")),
+                      next,
+                      next,
+                      row("own",
+                          "25",
+                          sender: "me"),
+                      row("hidden",
+                          "26",
+                          unavailable: true),
+                      row("other-chat",
+                          "27",
+                          conversation: "other"),
+                      row("unknown",
+                          "unknown"),
+                      row("withdrawn",
+                          "28").setting("deleted",
+                                        .bool(true)),]
+        XCTAssertEqual(IMChatVC.newMessageIDs(previous: [existing],
+                                              current: values,
+                                              currentUser: "me",
+                                              conversation: "room"),
+                       ["new"])
+        XCTAssertTrue(IMChatVC.newMessageIDs(previous: [],
+                                             current: values,
+                                             currentUser: "me",
+                                             conversation: "room").isEmpty)
+        XCTAssertTrue(IMChatVC.newMessageIDs(previous: values,
+                                             current: values,
+                                             currentUser: "me",
+                                             conversation: "room").isEmpty)
     }
 
     func testContactsAndGroupAuthorityLifecycle() async throws {
@@ -836,231 +1131,402 @@ final class IMLifecycleTests: XCTestCase {
         let a = try await IMIntegrationFixture.register(api)
         let b = try await IMIntegrationFixture.register(api)
         let c = try await IMIntegrationFixture.register(api)
-        let ta = a["token"].text, tb = b["token"].text, tc = c["token"].text
-        let request = try await api.request(
-            "contacts/requests", method: "POST",
-            body: ["userId": b["user"]["id"], "requestId": .string(UUID().uuidString)], token: ta)
-        let inbox = try await api.request("contacts", token: tb)
+        let ta = a["token"].text
+        let tb = b["token"].text
+        let tc = c["token"].text
+        let request = try await api.request("contacts/requests",
+                                            method: "POST",
+                                            body: ["userId": b["user"]["id"], "requestId": .string(UUID().uuidString)],
+                                            token: ta)
+        let inbox = try await api.request("contacts",
+                                          token: tb)
         XCTAssertTrue(
-            inbox["requests"].list.contains { $0["id"] == request["id"] && $0["state"].text == "pending" })
-        _ = try await api.request("contacts/requests/\(request["id"].text)/accept", method: "POST", token: tb)
-        let accepted = try await api.request("contacts", token: ta)
-        XCTAssertTrue(accepted["items"].list.contains { $0["id"] == b["user"]["id"] })
-        _ = try await api.request("contacts/\(b["user"]["id"].text)", method: "DELETE", token: ta)
-        let removed = try await api.request("contacts", token: tb)
-        XCTAssertFalse(removed["items"].list.contains { $0["id"] == a["user"]["id"] })
-        let refused = try await api.request(
-            "contacts/requests", method: "POST",
-            body: ["userId": b["user"]["id"], "requestId": .string(UUID().uuidString)], token: tc)
-        _ = try await api.request("contacts/requests/\(refused["id"].text)/reject", method: "POST", token: tb)
-        for (peer, peerToken) in [(b, tb), (c, tc)] {
-            let fresh = try await api.request(
-                "contacts/requests", method: "POST",
-                body: ["userId": peer["user"]["id"], "requestId": .string(UUID().uuidString)], token: ta)
-            _ = try await api.request(
-                "contacts/requests/" + fresh["id"].text + "/accept", method: "POST", token: peerToken)
+            inbox["requests"].list.contains {
+                $0["id"] == request["id"] && $0["state"].text == "pending"
+            })
+        _ = try await api.request("contacts/requests/\(request["id"].text)/accept",
+                                  method: "POST",
+                                  token: tb)
+        let accepted = try await api.request("contacts",
+                                             token: ta)
+        XCTAssertTrue(accepted["items"].list.contains {
+            $0["id"] == b["user"]["id"]
+        })
+        _ = try await api.request("contacts/\(b["user"]["id"].text)",
+                                  method: "DELETE",
+                                  token: ta)
+        let removed = try await api.request("contacts",
+                                            token: tb)
+        XCTAssertFalse(removed["items"].list.contains {
+            $0["id"] == a["user"]["id"]
+        })
+        let refused = try await api.request("contacts/requests",
+                                            method: "POST",
+                                            body: ["userId": b["user"]["id"], "requestId": .string(UUID().uuidString)],
+                                            token: tc)
+        _ = try await api.request("contacts/requests/\(refused["id"].text)/reject",
+                                  method: "POST",
+                                  token: tb)
+        for (peer, peerToken) in [(b, tb),
+                                  (c, tc)] {
+            let fresh = try await api.request("contacts/requests",
+                                              method: "POST",
+                                              body: ["userId": peer["user"]["id"], "requestId": .string(UUID().uuidString)],
+                                              token: ta)
+            _ = try await api.request("contacts/requests/" + fresh["id"].text + "/accept",
+                                      method: "POST",
+                                      token: peerToken)
         }
-        let bc = try await api.request(
-            "contacts/requests", method: "POST",
-            body: ["userId": c["user"]["id"], "requestId": .string(UUID().uuidString)], token: tb)
-        _ = try await api.request("contacts/requests/" + bc["id"].text + "/accept", method: "POST", token: tc)
-        let group = try await api.request(
-            "conversations", method: "POST",
-            body: [
+        let bc = try await api.request("contacts/requests",
+                                       method: "POST",
+                                       body: ["userId": c["user"]["id"], "requestId": .string(UUID().uuidString)],
+                                       token: tb)
+        _ = try await api.request("contacts/requests/" + bc["id"].text + "/accept",
+                                  method: "POST",
+                                  token: tc)
+        let group = try await api.request("conversations",
+                                          method: "POST",
+                                          body: [
                 "kind": .string("group"), "title": .string("Native lifecycle"),
-                "memberIds": .array([b["user"]["id"], c["user"]["id"]]),
-            ], token: ta)
+                "memberIds": .array([b["user"]["id"],
+                                     c["user"]["id"]]),
+            ],
+                                          token: ta)
         let path = "conversations/" + group["id"].text
-        _ = try await api.request(
-            path, method: "PATCH", body: ["title": .string("Renamed natively")], token: ta)
+        _ = try await api.request(path,
+                                  method: "PATCH",
+                                  body: ["title": .string("Renamed natively")],
+                                  token: ta)
         do {
-            _ = try await api.request(
-                path, method: "PATCH", body: ["title": .string("Forbidden")], token: tb);
+            _ = try await api.request(path,
+                                      method: "PATCH",
+                                      body: ["title": .string("Forbidden")],
+                                      token: tb)
             XCTFail("Non-owner renamed")
-        } catch let error as IMAPIError { XCTAssertEqual(error.status, 403) }
-        let beforeRemove = try await api.request(path + "/members", token: ta)
+        } catch let error as IMAPIError {
+            XCTAssertEqual(error.status,
+                           403)
+        }
+        let beforeRemove = try await api.request(path + "/members",
+                                                 token: ta)
         let cGeneration =
-            beforeRemove["items"].list.first { $0["id"] == c["user"]["id"] }?["membershipGeneration"].text
+            beforeRemove["items"].list.first {
+                $0["id"] == c["user"]["id"]
+            }?["membershipGeneration"].text
             ?? ""
         XCTAssertFalse(cGeneration.isEmpty)
-        _ = try await api.request(
-            path + "/members/" + c["user"]["id"].text + "?membershipGeneration=" + cGeneration,
-            method: "DELETE", token: ta)
+        _ = try await api.request(path + "/members/" + c["user"]["id"].text + "?membershipGeneration=" + cGeneration,
+                                  method: "DELETE",
+                                  token: ta)
         do {
-            _ = try await api.request(path + "/messages?after=0", token: tc);
+            _ = try await api.request(path + "/messages?after=0",
+                                      token: tc)
             XCTFail("Removed member read cloud history")
-        } catch let error as IMAPIError { XCTAssertTrue([403, 404].contains(error.status)) }
-        _ = try await api.request(path, method: "PATCH", body: ["ownerId": b["user"]["id"]], token: ta)
+        } catch let error as IMAPIError {
+            XCTAssertTrue([403,
+                           404].contains(error.status))
+        }
+        _ = try await api.request(path,
+                                  method: "PATCH",
+                                  body: ["ownerId": b["user"]["id"]],
+                                  token: ta)
         do {
-            _ = try await api.request(
-                path + "/members", method: "POST", body: ["userId": c["user"]["id"]], token: ta);
+            _ = try await api.request(path + "/members",
+                                      method: "POST",
+                                      body: ["userId": c["user"]["id"]],
+                                      token: ta)
             XCTFail("Old owner invited")
-        } catch let error as IMAPIError { XCTAssertEqual(error.status, 403) }
-        _ = try await api.request(
-            path + "/members", method: "POST", body: ["userId": c["user"]["id"]], token: tb)
-        let beforeLeave = try await api.request(path + "/members", token: ta)
+        } catch let error as IMAPIError {
+            XCTAssertEqual(error.status,
+                           403)
+        }
+        _ = try await api.request(path + "/members",
+                                  method: "POST",
+                                  body: ["userId": c["user"]["id"]],
+                                  token: tb)
+        let beforeLeave = try await api.request(path + "/members",
+                                                token: ta)
         let aGeneration =
-            beforeLeave["items"].list.first { $0["id"] == a["user"]["id"] }?["membershipGeneration"].text
+            beforeLeave["items"].list.first {
+                $0["id"] == a["user"]["id"]
+            }?["membershipGeneration"].text
             ?? ""
         XCTAssertFalse(aGeneration.isEmpty)
-        _ = try await api.request(
-            path + "/members/" + a["user"]["id"].text + "?membershipGeneration=" + aGeneration,
-            method: "DELETE", token: ta)
-        let members = try await api.request(path + "/members", token: tb)
-        XCTAssertFalse(members["items"].list.contains { $0["id"] == a["user"]["id"] })
-        _ = try await api.request(
-            "me", method: "PATCH", body: ["displayName": .string("Native governance peer")], token: tb)
-        _ = try await api.request(
-            "conversations", method: "POST",
-            body: [
+        _ = try await api.request(path + "/members/" + a["user"]["id"].text + "?membershipGeneration=" + aGeneration,
+                                  method: "DELETE",
+                                  token: ta)
+        let members = try await api.request(path + "/members",
+                                            token: tb)
+        XCTAssertFalse(members["items"].list.contains {
+            $0["id"] == a["user"]["id"]
+        })
+        _ = try await api.request("me",
+                                  method: "PATCH",
+                                  body: ["displayName": .string("Native governance peer")],
+                                  token: tb)
+        _ = try await api.request("conversations",
+                                  method: "POST",
+                                  body: [
                 "kind": .string("group"), "title": .string("Native governance group"),
                 "memberIds": .array([b["user"]["id"]]),
-            ], token: ta)
+            ],
+                                  token: ta)
         let incoming = try await IMIntegrationFixture.register(api)
-        _ = try await api.request(
-            "contacts/requests", method: "POST",
-            body: ["userId": a["user"]["id"], "requestId": .string(UUID().uuidString)],
-            token: incoming["token"].text)
-        _ = try await api.request(
-            "me", method: "PATCH", body: ["displayName": .string("Native incoming peer")],
-            token: incoming["token"].text)
+        _ = try await api.request("contacts/requests",
+                                  method: "POST",
+                                  body: ["userId": a["user"]["id"], "requestId": .string(UUID().uuidString)],
+                                  token: incoming["token"].text)
+        _ = try await api.request("me",
+                                  method: "PATCH",
+                                  body: ["displayName": .string("Native incoming peer")],
+                                  token: incoming["token"].text)
         let profile = UUID().uuidString
-        let authoritative = try await api.request("me", token: ta)
-        try IMKeychain.write(ta, key: profile + ":" + a["user"]["id"].text)
-        UserDefaults.standard.set("https://127.0.0.1:8443", forKey: "instanceURL")
-        UserDefaults.standard.set(profile, forKey: "instanceProfile")
-        UserDefaults.standard.set("1", forKey: "epoch:" + profile)
-        UserDefaults.standard.set(try JSONEncoder.make().encode(authoritative), forKey: "user:" + profile)
-        UserDefaults.standard.set(
-            try IMIntegrationFixture.certificate().fingerprint, forKey: "instanceTrustFingerprint")
-        let keys = [
-            "instanceURL", "instanceProfile", "instanceDeployment", "instanceTrustFingerprint",
-            "user:" + profile, "epoch:" + profile,
-        ]
+        let authoritative = try await api.request("me",
+                                                  token: ta)
+        try IMKeychain.write(ta,
+                             key: profile + ":" + a["user"]["id"].text)
+        UserDefaults.standard.set("https://127.0.0.1:8443",
+                                  forKey: "instanceURL")
+        UserDefaults.standard.set(profile,
+                                  forKey: "instanceProfile")
+        UserDefaults.standard.set("1",
+                                  forKey: "epoch:" + profile)
+        UserDefaults.standard.set(try JSONEncoder.make()
+            .encode(authoritative),
+                                  forKey: "user:" + profile)
+        UserDefaults.standard.set(try IMIntegrationFixture.certificate().fingerprint,
+                                  forKey: "instanceTrustFingerprint")
+        let keys = ["instanceURL",
+                    "instanceProfile",
+                    "instanceDeployment",
+                    "instanceTrustFingerprint",
+                    "user:" + profile,
+                    "epoch:" + profile,]
         let snapshot = Dictionary(
             uniqueKeysWithValues: keys.compactMap { key in
-                UserDefaults.standard.object(forKey: key).map { (key, $0) }
+                UserDefaults.standard.object(forKey: key).map {
+                    (key, $0)
+                }
             })
-        UserDefaults.standard.set(snapshot, forKey: "ui-fixture:governance")
-        _ = try await api.request("blocks/\(b["user"]["id"].text)", method: "PUT", token: ta)
+        UserDefaults.standard.set(snapshot,
+                                  forKey: "ui-fixture:governance")
+        _ = try await api.request("blocks/\(b["user"]["id"].text)",
+                                  method: "PUT",
+                                  token: ta)
         do {
-            _ = try await api.request(
-                "contacts/requests", method: "POST", body: ["userId": a["user"]["id"]], token: tb);
+            _ = try await api.request("contacts/requests",
+                                      method: "POST",
+                                      body: ["userId": a["user"]["id"]],
+                                      token: tb)
             XCTFail("Blocked request accepted")
-        } catch let error as IMAPIError { XCTAssertTrue([403, 409].contains(error.status)) }
-        _ = try await api.request("blocks/\(b["user"]["id"].text)", method: "DELETE", token: ta)
-        let unblocked = try await api.request("contacts", token: ta)
-        XCTAssertFalse(unblocked["items"].list.contains { $0["id"] == b["user"]["id"] })
-        _ = try await api.request(
-            "contacts/" + b["user"]["id"].text + "/reopen", method: "POST",
-            body: ["requestId": .string(UUID().uuidString)], token: ta)
-        let renewed = try await api.request(
-            "contacts/requests", method: "POST",
-            body: ["userId": a["user"]["id"], "requestId": .string(UUID().uuidString)], token: tb)
-        _ = try await api.request(
-            "contacts/requests/" + renewed["id"].text + "/accept", method: "POST", token: ta)
+        } catch let error as IMAPIError {
+            XCTAssertTrue([403,
+                           409].contains(error.status))
+        }
+        _ = try await api.request("blocks/\(b["user"]["id"].text)",
+                                  method: "DELETE",
+                                  token: ta)
+        let unblocked = try await api.request("contacts",
+                                              token: ta)
+        XCTAssertFalse(unblocked["items"].list.contains {
+            $0["id"] == b["user"]["id"]
+        })
+        _ = try await api.request("contacts/" + b["user"]["id"].text + "/reopen",
+                                  method: "POST",
+                                  body: ["requestId": .string(UUID().uuidString)],
+                                  token: ta)
+        let renewed = try await api.request("contacts/requests",
+                                            method: "POST",
+                                            body: ["userId": a["user"]["id"], "requestId": .string(UUID().uuidString)],
+                                            token: tb)
+        _ = try await api.request("contacts/requests/" + renewed["id"].text + "/accept",
+                                  method: "POST",
+                                  token: ta)
         do {
-            _ = try await api.request(
-                "contacts/requests/" + request["id"].text + "/accept", method: "POST", token: tb);
+            _ = try await api.request("contacts/requests/" + request["id"].text + "/accept",
+                                      method: "POST",
+                                      token: tb)
             XCTFail("Old accepted request reopened relationship")
-        } catch let error as IMAPIError { XCTAssertTrue([403, 409].contains(error.status)) }
+        } catch let error as IMAPIError {
+            XCTAssertTrue([403,
+                           409].contains(error.status))
+        }
 
     }
     func testAvatarOperationReconciliationAndPrivateReports() async throws {
         let api = try IMIntegrationFixture.client()
         let account = try await IMIntegrationFixture.register(api)
         let token = account["token"].text
-        let me = try await api.request("me", token: token)
-        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Avatar", withExtension: "data"))
+        let me = try await api.request("me",
+                                       token: token)
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Avatar",
+                                                            withExtension: "data"))
         let input = try Data(contentsOf: file)
-        XCTAssertEqual(input.count, 258366)
-        XCTAssertEqual(
-            SHA256.hash(data: input).map { String(format: "%02x", $0) }.joined(),
-            "be2cbcc9654b544d1fc0e762afe981d696f1ed3c9b8b8379187635990a0d55c9")
+        XCTAssertEqual(input.count,
+                       258366)
+        XCTAssertEqual(SHA256.hash(data: input).map {
+            String(format: "%02x",
+                   $0)
+        }.joined(),
+                       "be2cbcc9654b544d1fc0e762afe981d696f1ed3c9b8b8379187635990a0d55c9")
         let firstID = UUID().uuidString
         let form = ["requestId": firstID, "expectedVersion": me["profileVersion"].text]
-        let first = try await api.upload(
-            file, mimeType: "image/png", token: token, path: "me/avatar", form: form)
-        XCTAssertEqual(first["status"].text, "applied")
-        let current = try await api.request("me", token: token)
+        let first = try await api.upload(file,
+                                         mimeType: "image/png",
+                                         token: token,
+                                         path: "me/avatar",
+                                         form: form)
+        XCTAssertEqual(first["status"].text,
+                       "applied")
+        let current = try await api.request("me",
+                                            token: token)
         XCTAssertFalse(current["avatarURL"].text.isEmpty)
-        _ = try await api.upload(
-            file, mimeType: "image/png", token: token, path: "me/avatar",
-            form: ["requestId": UUID().uuidString, "expectedVersion": current["profileVersion"].text])
-        let latest = try await api.request("me", token: token)
-        _ = try await api.upload(file, mimeType: "image/png", token: token, path: "me/avatar", form: form)
-        let original = try await api.request("me/avatar/operations/" + firstID, token: token)
-        XCTAssertEqual(original["current"], .bool(false))
-        let reconciled = try await api.request("me", token: token)
-        XCTAssertEqual(reconciled["profileVersion"], latest["profileVersion"])
+        _ = try await api.upload(file,
+                                 mimeType: "image/png",
+                                 token: token,
+                                 path: "me/avatar",
+                                 form: ["requestId": UUID().uuidString, "expectedVersion": current["profileVersion"].text])
+        let latest = try await api.request("me",
+                                           token: token)
+        _ = try await api.upload(file,
+                                 mimeType: "image/png",
+                                 token: token,
+                                 path: "me/avatar",
+                                 form: form)
+        let original = try await api.request("me/avatar/operations/" + firstID,
+                                             token: token)
+        XCTAssertEqual(original["current"],
+                       .bool(false))
+        let reconciled = try await api.request("me",
+                                               token: token)
+        XCTAssertEqual(reconciled["profileVersion"],
+                       latest["profileVersion"])
         let avatarID = try XCTUnwrap(latest["avatarThumbnailURL"].text.split(separator: "/").last)
         let local = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
-        _ = try await api.download(String(avatarID), to: local, token: token, collection: "avatars")
-        XCTAssertGreaterThan(try Data(contentsOf: local).count, 0)
+        _ = try await api.download(String(avatarID),
+                                   to: local,
+                                   token: token,
+                                   collection: "avatars")
+        XCTAssertGreaterThan(try Data(contentsOf: local).count,
+                             0)
         let reportID = UUID().uuidString
         let body: [String: IMJSON] = [
             "targetType": .string("user"), "targetId": account["user"]["id"],
             "reason": .string("Native verified report"), "requestId": .string(reportID),
         ]
-        let report = try await api.request("reports", method: "POST", body: body, token: token)
-        let repeatReport = try await api.request("reports", method: "POST", body: body, token: token)
-        XCTAssertEqual(report["id"], repeatReport["id"])
-        let own = try await api.request("reports", token: token)
-        XCTAssertEqual(own["includesChatBodies"], .bool(false))
-        XCTAssertTrue(own["items"].list.contains { $0["id"] == report["id"] })
+        let report = try await api.request("reports",
+                                           method: "POST",
+                                           body: body,
+                                           token: token)
+        let repeatReport = try await api.request("reports",
+                                                 method: "POST",
+                                                 body: body,
+                                                 token: token)
+        XCTAssertEqual(report["id"],
+                       repeatReport["id"])
+        let own = try await api.request("reports",
+                                        token: token)
+        XCTAssertEqual(own["includesChatBodies"],
+                       .bool(false))
+        XCTAssertTrue(own["items"].list.contains {
+            $0["id"] == report["id"]
+        })
     }
     func testLANCertificateCodeHonorsBuildAndOriginBoundaries() throws {
         let fixture = try IMIntegrationFixture.certificate()
         let code = "399545"
         let address = "https://192.168.24.37:9443"
-        let full = try IMTrustStore.prepareEnrollment(
-            address: address, certificate: fixture.certificateDER, verification: fixture.fingerprint)
-        XCTAssertEqual(full.certificate.fingerprint, fixture.fingerprint)
-        XCTAssertEqual(full.certificate.certificateDER, fixture.certificateDER)
-        XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
-            address: address, certificate: fixture.certificateDER, verification: code, permitsLocalCode: false))
-        let downloaded = try IMTrustStore.prepareEnrollment(
-            address: address, certificate: fixture.certificateDER, verification: fixture.fingerprint, permitsLocalCode: false)
-        XCTAssertEqual(downloaded.certificate.fingerprint, fixture.fingerprint)
+        let full = try IMTrustStore.prepareEnrollment(address: address,
+                                                      certificate: fixture.certificateDER,
+                                                      verification: fixture.fingerprint)
+        XCTAssertEqual(full.certificate.fingerprint,
+                       fixture.fingerprint)
+        XCTAssertEqual(full.certificate.certificateDER,
+                       fixture.certificateDER)
+        XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(address: address,
+                                                                certificate: fixture.certificateDER,
+                                                                verification: code,
+                                                                permitsLocalCode: false))
+        let downloaded = try IMTrustStore.prepareEnrollment(address: address,
+                                                            certificate: fixture.certificateDER,
+                                                            verification: fixture.fingerprint,
+                                                            permitsLocalCode: false)
+        XCTAssertEqual(downloaded.certificate.fingerprint,
+                       fixture.fingerprint)
         #if DEBUG
-            XCTAssertEqual(IMTrustStore.localCode(for: "00000001" + String(repeating: "0", count: 56)), "000001")
-            XCTAssertEqual(IMTrustStore.localCode(for: "ffffffff" + String(repeating: "0", count: 56)), "967295")
-            XCTAssertEqual(IMTrustStore.localCode(for: fixture.fingerprint), code)
-            for target in [address, "https://10.0.0.12:443", "https://172.16.0.1:9443", "https://172.31.255.254:9443/"] {
+            XCTAssertEqual(IMTrustStore.localCode(for: "00000001" + String(repeating: "0",
+                                                                           count: 56)),
+                           "000001")
+            XCTAssertEqual(IMTrustStore.localCode(for: "ffffffff" + String(repeating: "0",
+                                                                           count: 56)),
+                           "967295")
+            XCTAssertEqual(IMTrustStore.localCode(for: fixture.fingerprint),
+                           code)
+            for target in [address,
+                           "https://10.0.0.12:443",
+                           "https://172.16.0.1:9443",
+                           "https://172.31.255.254:9443/"] {
                 XCTAssertTrue(IMTrustStore.allowsLocalCode(for: target))
-                let enrolled = try IMTrustStore.prepareEnrollment(
-                    address: target, certificate: fixture.certificateDER, verification: " \(code)\n")
-                XCTAssertEqual(enrolled.certificate.fingerprint, fixture.fingerprint)
-                XCTAssertEqual(enrolled.certificate.address, target)
-                XCTAssertEqual(enrolled.certificate.certificateDER, fixture.certificateDER)
+                let enrolled = try IMTrustStore.prepareEnrollment(address: target,
+                                                                  certificate: fixture.certificateDER,
+                                                                  verification: " \(code)\n")
+                XCTAssertEqual(enrolled.certificate.fingerprint,
+                               fixture.fingerprint)
+                XCTAssertEqual(enrolled.certificate.address,
+                               target)
+                XCTAssertEqual(enrolled.certificate.certificateDER,
+                               fixture.certificateDER)
                 XCTAssertFalse(enrolled.certificate.permits(try XCTUnwrap(URL(string: "https://127.0.0.1:9443/api/bootstrap"))))
             }
         #else
             XCTAssertFalse(IMTrustStore.allowsLocalCode(for: address))
-            XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
-                address: address, certificate: fixture.certificateDER, verification: code))
+            XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(address: address,
+                                                                    certificate: fixture.certificateDER,
+                                                                    verification: code))
         #endif
-        for target in [
-            "http://192.168.24.37:9443", "https://192.168.24.37", "https://192.168.24.37:0",
-            "https://192.168.24.37:65536", "https://192.168.24.37:9443/api", "https://user@192.168.24.37:9443",
-            "https://192.168.24.37:9443?query", "https://192.168.24.37:9443#fragment",
-            "https://127.0.0.1:9443", "https://172.15.0.1:9443", "https://172.32.0.1:9443", "https://100.64.0.1:9443",
-            "https://8.8.8.8:9443", "https://192.168.01.1:9443", "https://%31%30.0.0.1:9443",
-            "https://[fd00::1]:9443", "https://chat.example:9443", "https://fixture.trycloudflare.com:443"
-        ] {
-            XCTAssertFalse(IMTrustStore.allowsLocalCode(for: target), target)
-            XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
-                address: target, certificate: fixture.certificateDER, verification: code), target)
+        for target in ["http://192.168.24.37:9443",
+                       "https://192.168.24.37",
+                       "https://192.168.24.37:0",
+                       "https://192.168.24.37:65536",
+                       "https://192.168.24.37:9443/api",
+                       "https://user@192.168.24.37:9443",
+                       "https://192.168.24.37:9443?query",
+                       "https://192.168.24.37:9443#fragment",
+                       "https://127.0.0.1:9443",
+                       "https://172.15.0.1:9443",
+                       "https://172.32.0.1:9443",
+                       "https://100.64.0.1:9443",
+                       "https://8.8.8.8:9443",
+                       "https://192.168.01.1:9443",
+                       "https://%31%30.0.0.1:9443",
+                       "https://[fd00::1]:9443",
+                       "https://chat.example:9443",
+                       "https://fixture.trycloudflare.com:443"] {
+            XCTAssertFalse(IMTrustStore.allowsLocalCode(for: target),
+                           target)
+            XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(address: target,
+                                                                    certificate: fixture.certificateDER,
+                                                                    verification: code),
+                                 target)
         }
-        for invalidCode in ["399546", "39954", "٣٩٩٥٤٥", "399 545", "0399545"] {
-            XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
-                address: address, certificate: fixture.certificateDER, verification: invalidCode), invalidCode)
+        for invalidCode in ["399546",
+                            "39954",
+                            "٣٩٩٥٤٥",
+                            "399 545",
+                            "0399545"] {
+            XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(address: address,
+                                                                    certificate: fixture.certificateDER,
+                                                                    verification: invalidCode),
+                                 invalidCode)
         }
-        XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(
-            address: address, certificate: Data("not a certificate".utf8), verification: code))
-        let publicAnchor = try IMTrustStore.prepareEnrollment(
-            address: "https://chat.example:9443", certificate: fixture.certificateDER, verification: fixture.fingerprint)
-        XCTAssertEqual(publicAnchor.certificate.fingerprint, fixture.fingerprint)
+        XCTAssertThrowsError(try IMTrustStore.prepareEnrollment(address: address,
+                                                                certificate: Data("not a certificate".utf8),
+                                                                verification: code))
+        let publicAnchor = try IMTrustStore.prepareEnrollment(address: "https://chat.example:9443",
+                                                              certificate: fixture.certificateDER,
+                                                              verification: fixture.fingerprint)
+        XCTAssertEqual(publicAnchor.certificate.fingerprint,
+                       fixture.fingerprint)
     }
 
     func testLANCertificateCodeKeepsTrustSeparateFromReleaseStore() throws {
@@ -1072,29 +1538,38 @@ final class IMLifecycleTests: XCTestCase {
         let previousRegular = defaults.object(forKey: regularKey)
         let previousDebug = defaults.object(forKey: debugKey)
         defer {
-            defaults.set(previousRegular, forKey: regularKey)
-            defaults.set(previousDebug, forKey: debugKey)
+            defaults.set(previousRegular,
+                         forKey: regularKey)
+            defaults.set(previousDebug,
+                         forKey: debugKey)
         }
         defaults.removeObject(forKey: regularKey)
         defaults.removeObject(forKey: debugKey)
         let store = IMTrustStore.shared
         #if DEBUG
-            let local = try IMTrustStore.prepareEnrollment(
-                address: address, certificate: fixture.certificateDER, verification: "399545")
+            let local = try IMTrustStore.prepareEnrollment(address: address,
+                                                           certificate: fixture.certificateDER,
+                                                           verification: "399545")
             try store.save(local)
             XCTAssertNil(defaults.data(forKey: regularKey))
-            XCTAssertEqual(store.certificate(for: address)?.fingerprint, fixture.fingerprint)
+            XCTAssertEqual(store.certificate(for: address)?.fingerprint,
+                           fixture.fingerprint)
         #else
-            let earlierDebugAnchor = try IMInstanceCertificate(
-                address: address, certificate: fixture.certificateDER, verifiedFingerprint: fixture.fingerprint)
-            defaults.set(try JSONEncoder.make().encode(earlierDebugAnchor), forKey: debugKey)
+            let earlierDebugAnchor = try IMInstanceCertificate(address: address,
+                                                               certificate: fixture.certificateDER,
+                                                               verifiedFingerprint: fixture.fingerprint)
+            defaults.set(try JSONEncoder.make()
+                .encode(earlierDebugAnchor),
+                         forKey: debugKey)
             XCTAssertNil(store.certificate(for: address))
         #endif
-        let full = try IMTrustStore.prepareEnrollment(
-            address: address, certificate: fixture.certificateDER, verification: fixture.fingerprint)
+        let full = try IMTrustStore.prepareEnrollment(address: address,
+                                                      certificate: fixture.certificateDER,
+                                                      verification: fixture.fingerprint)
         try store.save(full)
         XCTAssertNotNil(defaults.data(forKey: regularKey))
-        XCTAssertEqual(store.certificate(for: address)?.fingerprint, fixture.fingerprint)
+        XCTAssertEqual(store.certificate(for: address)?.fingerprint,
+                       fixture.fingerprint)
         #if DEBUG
             XCTAssertNil(defaults.data(forKey: debugKey))
         #endif
@@ -1107,28 +1582,51 @@ final class IMLifecycleTests: XCTestCase {
             let fixture = try IMIntegrationFixture.certificate()
             let deploymentID = UUID()
             let now = Date(timeIntervalSince1970: 2_000_000)
-            func handoff(url: String, fingerprint: String, issuedAt: Int64 = 1_999_999) -> IMDebugDeploymentHandoff {
-                return IMDebugDeploymentHandoff(issuedAt: issuedAt, connection: .object([
+            func handoff(
+                url: String,
+                fingerprint: String,
+                issuedAt: Int64 = 1_999_999
+            ) -> IMDebugDeploymentHandoff {
+                return IMDebugDeploymentHandoff(issuedAt: issuedAt,
+                                                connection: .object([
                     "url": .string(url), "protocolVersion": .string("1"),
                     "deploymentId": .string(deploymentID.uuidString), "caSha256": .string(fingerprint),
-                ]), certificate: fixture.certificateDER)
+                ]),
+                                                certificate: fixture.certificateDER)
             }
             let address = "https://192.168.24.37:49173"
-            let valid = handoff(url: address, fingerprint: fixture.fingerprint)
+            let valid = handoff(url: address,
+                                fingerprint: fixture.fingerprint)
             let candidate = try valid.verifiedCandidate()
-            XCTAssertEqual(candidate.deploymentID, deploymentID)
-            XCTAssertEqual(candidate.certificate.address, address)
-            XCTAssertEqual(candidate.certificate.fingerprint, fixture.fingerprint)
-            XCTAssertTrue(valid.isNewer(than: 1_999_998, now: now))
-            XCTAssertFalse(valid.isNewer(than: 1_999_999, now: now))
-            XCTAssertFalse(handoff(url: address, fingerprint: fixture.fingerprint, issuedAt: 1_913_599)
-                .isNewer(than: 0, now: now))
-            XCTAssertFalse(handoff(url: address, fingerprint: fixture.fingerprint, issuedAt: 2_000_121)
-                .isNewer(than: 0, now: now))
-            XCTAssertThrowsError(try handoff(url: address, fingerprint: String(repeating: "0", count: 64))
+            XCTAssertEqual(candidate.deploymentID,
+                           deploymentID)
+            XCTAssertEqual(candidate.certificate.address,
+                           address)
+            XCTAssertEqual(candidate.certificate.fingerprint,
+                           fixture.fingerprint)
+            XCTAssertTrue(valid.isNewer(than: 1_999_998,
+                                        now: now))
+            XCTAssertFalse(valid.isNewer(than: 1_999_999,
+                                         now: now))
+            XCTAssertFalse(handoff(url: address,
+                                   fingerprint: fixture.fingerprint,
+                                   issuedAt: 1_913_599)
+                .isNewer(than: 0,
+                         now: now))
+            XCTAssertFalse(handoff(url: address,
+                                   fingerprint: fixture.fingerprint,
+                                   issuedAt: 2_000_121)
+                .isNewer(than: 0,
+                         now: now))
+            XCTAssertThrowsError(try handoff(url: address,
+                                             fingerprint: String(repeating: "0",
+                                                                 count: 64))
                 .verifiedCandidate())
-            for invalid in ["https://192.168.24.37", "https://192.168.24.37:49173/api", "https://chat.example:443"] {
-                XCTAssertThrowsError(try handoff(url: invalid, fingerprint: fixture.fingerprint).verifiedCandidate())
+            for invalid in ["https://192.168.24.37",
+                            "https://192.168.24.37:49173/api",
+                            "https://chat.example:443"] {
+                XCTAssertThrowsError(try handoff(url: invalid,
+                                                 fingerprint: fixture.fingerprint).verifiedCandidate())
             }
         }
 
@@ -1140,13 +1638,21 @@ final class IMLifecycleTests: XCTestCase {
             let profile = UUID().uuidString
             let deploymentID = UUID().uuidString
             let defaults = UserDefaults.standard
-            let keys = ["instanceURL", "instanceProfile", "instanceDeployment", "instanceTrustFingerprint"]
-            let scopedKeys = ["debugInstanceCA:" + newAddress, "epoch:" + profile]
-            let oldValues = (keys + scopedKeys).map { defaults.object(forKey: $0) }
+            let keys = ["instanceURL",
+                        "instanceProfile",
+                        "instanceDeployment",
+                        "instanceTrustFingerprint"]
+            let scopedKeys = ["debugInstanceCA:" + newAddress,
+                              "epoch:" + profile]
+            let oldValues = (keys + scopedKeys).map {
+                defaults.object(forKey: $0)
+            }
             defer {
                 defaults.removeObject(forKey: "epoch:" + session.profile)
-                for (key, value) in zip(keys + scopedKeys, oldValues) {
-                    defaults.set(value, forKey: key)
+                for (key, value) in zip(keys + scopedKeys,
+                                        oldValues) {
+                    defaults.set(value,
+                                 forKey: key)
                 }
             }
             session.baseURL = URL(string: address)
@@ -1154,30 +1660,47 @@ final class IMLifecycleTests: XCTestCase {
             session.deployment = deploymentID
             session.token = "debug-handoff-fixture-token"
             session.user = .object(["id": .string("fixture-account")])
-            defaults.set(fixture.fingerprint, forKey: "instanceTrustFingerprint")
-            let trust = try IMInstanceCertificate(
-                address: newAddress, certificate: fixture.certificateDER, verifiedFingerprint: fixture.fingerprint)
+            defaults.set(fixture.fingerprint,
+                         forKey: "instanceTrustFingerprint")
+            let trust = try IMInstanceCertificate(address: newAddress,
+                                                  certificate: fixture.certificateDER,
+                                                  verifiedFingerprint: fixture.fingerprint)
             try IMTrustStore.shared.saveDebugHandoffCertificate(trust)
             let priorNamespace = session.namespace
             let draft = IMJSON.object(["id": .string("fixture-draft"), "text": .string("Keep me")])
-            try session.store.save([draft], collection: "drafts", namespace: priorNamespace)
+            try session.store.save([draft],
+                                   collection: "drafts",
+                                   namespace: priorNamespace)
             let descriptor = IMJSON.object([
                 "verifiedURL": .string(newAddress), "deploymentId": .string(deploymentID),
                 "trustFingerprint": .string(fixture.fingerprint), "restoreEpoch": .string("1"),
             ])
 
-            session.useInstance(descriptor, recordHistory: false, source: .debugHandoff)
-            XCTAssertEqual(session.baseURL?.absoluteString, newAddress)
-            XCTAssertEqual(session.namespace, priorNamespace)
-            XCTAssertEqual(session.token, "debug-handoff-fixture-token")
-            XCTAssertEqual(try session.store.list("drafts", namespace: session.namespace), [draft])
-            XCTAssertEqual(IMTrustStore.shared.certificate(for: newAddress)?.fingerprint, fixture.fingerprint)
+            session.useInstance(descriptor,
+                                recordHistory: false,
+                                source: .debugHandoff)
+            XCTAssertEqual(session.baseURL?.absoluteString,
+                           newAddress)
+            XCTAssertEqual(session.namespace,
+                           priorNamespace)
+            XCTAssertEqual(session.token,
+                           "debug-handoff-fixture-token")
+            XCTAssertEqual(try session.store.list("drafts",
+                                                  namespace: session.namespace),
+                           [draft])
+            XCTAssertEqual(IMTrustStore.shared.certificate(for: newAddress)?.fingerprint,
+                           fixture.fingerprint)
 
-            session.useInstance(descriptor.setting("restoreEpoch", .string("2")),
-                                recordHistory: false, source: .debugHandoff)
+            session.useInstance(descriptor.setting("restoreEpoch",
+                                                   .string("2")),
+                                recordHistory: false,
+                                source: .debugHandoff)
             XCTAssertNil(session.token)
-            XCTAssertNotEqual(session.profile, profile)
-            XCTAssertEqual(try session.store.list("drafts", namespace: priorNamespace), [draft])
+            XCTAssertNotEqual(session.profile,
+                              profile)
+            XCTAssertEqual(try session.store.list("drafts",
+                                                  namespace: priorNamespace),
+                           [draft])
         }
     #endif
 
@@ -1187,46 +1710,65 @@ final class IMLifecycleTests: XCTestCase {
         XCTAssertFalse(bootstrap["deploymentId"].text.isEmpty)
         let system = IMAPIClient(baseURL: URL(string: "https://127.0.0.1:8443/api/")!)
         do {
-            _ = try await system.request("bootstrap");
+            _ = try await system.request("bootstrap")
             XCTFail("Test device unexpectedly trusts local CA globally")
-        } catch { XCTAssertFalse(error.localizedDescription.isEmpty) }
+        } catch {
+            XCTAssertFalse(error.localizedDescription.isEmpty)
+        }
         let certificate = try IMIntegrationFixture.certificate()
         XCTAssertThrowsError(
-            try IMInstanceCertificate(
-                address: certificate.address, certificate: certificate.certificateDER,
-                verifiedFingerprint: String(repeating: "0", count: 64)))
+            try IMInstanceCertificate(address: certificate.address,
+                                      certificate: certificate.certificateDER,
+                                      verifiedFingerprint: String(repeating: "0",
+                                                                  count: 64)))
         XCTAssertFalse(certificate.permits(URL(string: "https://127.0.0.1:20443/api/")!))
     }
     func testCertificateRejectsWrongHostnameAndExpiredLeaf() throws {
         let certificate = try IMIntegrationFixture.certificate()
         let file = try XCTUnwrap(
-            Bundle(for: Self.self).url(forResource: "IntegrationServer", withExtension: "pem"))
-        let pem = try String(contentsOf: file, encoding: .utf8)
+            Bundle(for: Self.self).url(forResource: "IntegrationServer",
+                                       withExtension: "pem"))
+        let pem = try String(contentsOf: file,
+                             encoding: .utf8)
         let encoded = pem.components(separatedBy: "-----BEGIN CERTIFICATE-----")[1].components(
             separatedBy: "-----END CERTIFICATE-----")[0]
         let leaf = try XCTUnwrap(
-            SecCertificateCreateWithData(
-                nil, Data(base64Encoded: encoded, options: .ignoreUnknownCharacters)! as CFData))
-        let root = try XCTUnwrap(SecCertificateCreateWithData(nil, certificate.certificateDER as CFData))
+            SecCertificateCreateWithData(nil,
+                                         Data(base64Encoded: encoded,
+                                              options: .ignoreUnknownCharacters)! as CFData))
+        let root = try XCTUnwrap(SecCertificateCreateWithData(nil,
+                                                              certificate.certificateDER as CFData))
         // These certificates are valid for two days. Test hostname checks within that interval.
         let fixtureDate = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-11-15T12:00:00Z"))
-        func makeTrust(_ host: String, date: Date) throws -> SecTrust {
+        func makeTrust(
+            _ host: String,
+            date: Date
+        ) throws -> SecTrust {
             var trust: SecTrust?
-            XCTAssertEqual(
-                SecTrustCreateWithCertificates(
-                    [leaf, root] as CFArray, SecPolicyCreateSSL(true, host as CFString), &trust),
-                errSecSuccess)
+            XCTAssertEqual(SecTrustCreateWithCertificates([leaf,
+                                                           root] as CFArray,
+                                                          SecPolicyCreateSSL(true,
+                                                                             host as CFString),
+                                                          &trust),
+                           errSecSuccess)
             let value = try XCTUnwrap(trust)
-            XCTAssertEqual(SecTrustSetVerifyDate(value, date as CFDate), errSecSuccess)
+            XCTAssertEqual(SecTrustSetVerifyDate(value,
+                                                 date as CFDate),
+                           errSecSuccess)
             return value
         }
         let evaluator = IMInstanceEvaluator(certificate: certificate)
-        XCTAssertNoThrow(try evaluator.evaluate(makeTrust("127.0.0.1", date: fixtureDate), forHost: "127.0.0.1"))
+        XCTAssertNoThrow(try evaluator.evaluate(makeTrust("127.0.0.1",
+                                                          date: fixtureDate),
+                                                forHost: "127.0.0.1"))
         XCTAssertThrowsError(
-            try evaluator.evaluate(makeTrust("wrong.example.invalid", date: fixtureDate), forHost: "wrong.example.invalid"))
+            try evaluator.evaluate(makeTrust("wrong.example.invalid",
+                                             date: fixtureDate),
+                                   forHost: "wrong.example.invalid"))
         XCTAssertThrowsError(
-            try evaluator.evaluate(
-                makeTrust("127.0.0.1", date: Date(timeIntervalSince1970: 4102444800)), forHost: "127.0.0.1"))
+            try evaluator.evaluate(makeTrust("127.0.0.1",
+                                             date: Date(timeIntervalSince1970: 4102444800)),
+                                   forHost: "127.0.0.1"))
     }
 
 }

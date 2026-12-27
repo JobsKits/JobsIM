@@ -15,7 +15,10 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 final class IMFontSizeSheetVC: UIViewController,
                                UITableViewDataSource,
                                UITableViewDelegate {
-    static let presets: [(key: String, scale: Int)] = [("small", -2), ("standard", 0), ("large", 4)]
+
+    static let presets: [(key: String, scale: Int)] = [("small", -2),
+                                                       ("standard", 0),
+                                                       ("large", 4)]
 
     private let allowsRetry: Bool
     private let save: (String?) async throws -> Void
@@ -55,7 +58,8 @@ final class IMFontSizeSheetVC: UIViewController,
         super.init(nibName: nil,
                    bundle: nil)
         byModalPresentationStyle(.pageSheet)
-        sheetPresentationController?.detents = [.medium(), .large()]
+        sheetPresentationController?.detents = [.medium(),
+                                                .large()]
         sheetPresentationController?.prefersGrabberVisible = true
     }
 
@@ -72,12 +76,14 @@ final class IMFontSizeSheetVC: UIViewController,
                                        for: .horizontal)
         done.setContentCompressionResistancePriority(.required,
                                                      for: .horizontal)
-        header.byAddArrangedSubviews([heading, done])
+        header.byAddArrangedSubviews([heading,
+                                      done])
         done.snp.makeConstraints {
             $0.width.greaterThanOrEqualTo(44)
             $0.height.greaterThanOrEqualTo(48)
         }
-        stack.byAddArrangedSubviews([header, table])
+        stack.byAddArrangedSubviews([header,
+                                     table])
         if allowsRetry {
             stack.byAddArrangedSubview(retry)
             retry.snp.makeConstraints {

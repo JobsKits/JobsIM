@@ -11,6 +11,7 @@ import Alamofire  // 网络请求与上传下载
 
 final class IMInstanceEvaluator: ServerTrustEvaluating,
                                  @unchecked Sendable {
+
     private let certificate: IMInstanceCertificate
     init(certificate: IMInstanceCertificate) {
         self.certificate = certificate
@@ -20,18 +21,22 @@ final class IMInstanceEvaluator: ServerTrustEvaluating,
         forHost host: String
     ) throws {
         guard URL(string: certificate.address)?.host?.lowercased() == host.lowercased(),
-            let anchor = SecCertificateCreateWithData(nil,
-                                                      certificate.certificateDER as CFData)
-        else { throw AFError.serverTrustEvaluationFailed(reason: .noRequiredEvaluator(host: host)) }
+              let anchor = SecCertificateCreateWithData(nil,
+                                                        certificate.certificateDER as CFData)
+        else {
+            throw AFError.serverTrustEvaluationFailed(reason: .noRequiredEvaluator(host: host))
+        }
         let policy = SecPolicyCreateSSL(true,
                                         host as CFString)
         guard SecTrustSetPolicies(trust,
                                   policy) == errSecSuccess,
-            SecTrustSetAnchorCertificates(trust,
-                                          [anchor] as CFArray) == errSecSuccess,
-            SecTrustSetAnchorCertificatesOnly(trust,
-                                              true) == errSecSuccess
-        else { throw AFError.serverTrustEvaluationFailed(reason: .noRequiredEvaluator(host: host)) }
+              SecTrustSetAnchorCertificates(trust,
+                                            [anchor] as CFArray) == errSecSuccess,
+              SecTrustSetAnchorCertificatesOnly(trust,
+                                                true) == errSecSuccess
+        else {
+            throw AFError.serverTrustEvaluationFailed(reason: .noRequiredEvaluator(host: host))
+        }
         var error: CFError?
         guard SecTrustEvaluateWithError(trust,
                                         &error) else {

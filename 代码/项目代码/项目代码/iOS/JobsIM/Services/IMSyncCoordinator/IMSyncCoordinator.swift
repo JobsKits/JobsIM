@@ -14,12 +14,14 @@ import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMSyncCoordinator {
+
     static let shared = IMSyncCoordinator(session: .shared,
                                           presence: .shared)
     static let connectionStatusDidChange = Notification.Name("JobsIM.connectionStatusDidChange")
 
     enum ConnectionStatus: Equatable {
-        case connecting, connected, failed
+
+        case connecting, catchingUp, connected, failed
 
         var titleKey: String? {
             switch self {
@@ -27,6 +29,9 @@ final class IMSyncCoordinator {
             case .connecting:
                 return "chatConnecting"
             /// 连接正常时留给聊天活动指示。
+            case .catchingUp:
+                return "chatCatchingUp"
+            /// 同步已连接时不显示连接状态标题。
             case .connected:
                 return nil
             /// 自动尝试达到上限，保留手动入口。
@@ -37,6 +42,7 @@ final class IMSyncCoordinator {
     }
 
     private struct Binding: Equatable {
+
         let namespace: IMNamespace
         let family: String
         let api: ObjectIdentifier
@@ -71,7 +77,10 @@ final class IMSyncCoordinator {
     }
 
     var hasLiveConnection: Bool {
-        guard opened, let binding, binding == currentBinding(), let socketStoreGeneration else {
+        guard opened,
+              let binding,
+              binding == currentBinding(),
+              let socketStoreGeneration else {
             return false
         }
         return storeGeneration(for: binding) == socketStoreGeneration
@@ -98,7 +107,8 @@ final class IMSyncCoordinator {
         presence.sessionChanged()
         guard let current = currentBinding() else {
             stop()
-            if session.token != nil, !session.demo {
+            if session.token != nil,
+               !session.demo {
                 setConnectionStatus(.failed)
             }
             return
@@ -123,12 +133,14 @@ final class IMSyncCoordinator {
                     return
                 }
                 guard isCurrent(lifecycle) else {
-                    if generation == lifecycle, !Task.isCancelled {
+                    if generation == lifecycle,
+                       !Task.isCancelled {
                         start()
                     }
                     return
                 }
-                if let socketStoreGeneration, socketStoreGeneration != storeGeneration(for: current) {
+                if let socketStoreGeneration,
+                   socketStoreGeneration != storeGeneration(for: current) {
                     stop()
                     Task {
                         start()
@@ -148,7 +160,9 @@ final class IMSyncCoordinator {
     }
 
     func credentialDidChange() {
-        guard active, let binding, binding == currentBinding() else {
+        guard active,
+              let binding,
+              binding == currentBinding() else {
             return
         }
         // 同一凭据族续期只重建使用旧访问令牌的通道，保留正在续期的权威拉取。
@@ -157,12 +171,27 @@ final class IMSyncCoordinator {
                lifecycle: generation)
     }
 
+    func didBeginCatchUp(
+        namespace: IMNamespace,
+        family: String
+    ) {
+        guard let binding,
+              binding == currentBinding(),
+              binding.namespace == namespace,
+              binding.family == family else {
+            return
+        }
+        setConnectionStatus(.catchingUp)
+    }
+
     func didSynchronize(
         namespace: IMNamespace,
         family: String
     ) {
-        guard let binding, binding == currentBinding(),
-              binding.namespace == namespace, binding.family == family else {
+        guard let binding,
+              binding == currentBinding(),
+              binding.namespace == namespace,
+              binding.family == family else {
             return
         }
         // 聊天页也会独立拉取，成功安装当前投影即可结束连接等待。
@@ -180,17 +209,18 @@ final class IMSyncCoordinator {
         socketStoreGeneration = nil
         connection = Task {
             var delay = 1.0
-            while !Task.isCancelled, isCurrent(lifecycle) {
+            while !Task.isCancelled,
+                  isCurrent(lifecycle) {
                 let connectionAttempt = UUID()
                 var minimumDelay = 0.0
                 attempt = connectionAttempt
                 do {
                     let (api, token) = try await session.authorized(requiredFeature: "authoritative_sync",
-                                                                    synchronizationFamily: current.family) {
-                        api, token in
+                                                                    synchronizationFamily: current.family) { api, token in
                         return (api, token)
                     }
-                    guard isCurrent(lifecycle), ObjectIdentifier(api) == current.api else {
+                    guard isCurrent(lifecycle),
+                          ObjectIdentifier(api) == current.api else {
                         return
                     }
                     guard let store = storeGeneration(for: current) else {
@@ -199,24 +229,25 @@ final class IMSyncCoordinator {
                     socketStoreGeneration = store
                     try await api.listenForSyncHints(token: token,
                                                      didConnect: {
-                                                         guard self.isCurrent(lifecycle), self.attempt == connectionAttempt,
-                                                             self.storeGeneration(for: current) == store else {
+                                                         guard self.isCurrent(lifecycle),
+                                                               self.attempt == connectionAttempt,
+                                                               self.storeGeneration(for: current) == store else {
                                                              return
                                                          }
                                                          self.opened = true
-                                                         self.consecutiveFailures = 0
-                                                         self.setConnectionStatus(.connected)
                                                          self.requestPull(lifecycle)
                                                      },
                                                      didWake: {
-                                                         guard self.isCurrent(lifecycle), self.attempt == connectionAttempt,
-                                                             self.storeGeneration(for: current) == store else {
+                                                         guard self.isCurrent(lifecycle),
+                                                               self.attempt == connectionAttempt,
+                                                               self.storeGeneration(for: current) == store else {
                                                              return
                                                          }
                                                          self.requestPull(lifecycle)
                                                      })
                 } catch {
-                    guard isCurrent(lifecycle), attempt == connectionAttempt else {
+                    guard isCurrent(lifecycle),
+                          attempt == connectionAttempt else {
                         return
                     }
                     let code = (error as? URLError)?.code
@@ -351,7 +382,8 @@ final class IMSyncCoordinator {
 
     private func currentBinding() -> Binding? {
         guard active,
-            let pair = session.currentCredentialPair, let api = session.api
+              let pair = session.currentCredentialPair,
+              let api = session.api
         else {
             return nil
         }
@@ -366,12 +398,12 @@ final class IMSyncCoordinator {
 
     private func storeGeneration(for binding: Binding) -> String? {
         guard let state = try? session.store.syncStateIfPresent(namespace: binding.namespace),
-            state["scopeId"].text == binding.namespace.deploymentID,
-            state["principalId"].text == binding.namespace.account,
-            state["sourceContextId"].text == binding.namespace.sourceContextID,
-            state["deviceId"].text == binding.namespace.deviceID,
-            state["restoreEpoch"].text == binding.namespace.restoreEpoch,
-            UUID(uuidString: state["storeGeneration"].text) != nil
+              state["scopeId"].text == binding.namespace.deploymentID,
+              state["principalId"].text == binding.namespace.account,
+              state["sourceContextId"].text == binding.namespace.sourceContextID,
+              state["deviceId"].text == binding.namespace.deviceID,
+              state["restoreEpoch"].text == binding.namespace.restoreEpoch,
+              UUID(uuidString: state["storeGeneration"].text) != nil
         else {
             return nil
         }
@@ -387,14 +419,15 @@ final class IMSyncCoordinator {
             return
         }
         pull = Task {
-            while pending, isCurrent(lifecycle) {
+            while pending,
+                  isCurrent(lifecycle) {
                 pending = false
                 async let inbox = session.contactRequestsSnapshot()
                 let synchronized = await session.synchronizeAuthoritatively()
                 guard isCurrent(lifecycle) else {
                     return
                 }
-                if synchronized || hasLiveConnection {
+                if synchronized {
                     consecutiveFailures = 0
                     setConnectionStatus(.connected)
                 } else {
@@ -402,7 +435,7 @@ final class IMSyncCoordinator {
                                               3)
                     if consecutiveFailures == 3 {
                         setConnectionStatus(.failed)
-                    } else if connectionStatus == .connected {
+                    } else if connectionStatus == .connected || connectionStatus == .catchingUp {
                         beginRetryWindow(lifecycle)
                     }
                 }

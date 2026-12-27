@@ -22,7 +22,9 @@ final class IMDataExportService {
 
     init(
         session: IMSession = .shared,
-        isCurrent: @escaping @MainActor () -> Bool = { true },
+        isCurrent: @escaping @MainActor () -> Bool = {
+            true
+        },
         request: Request? = nil
     ) {
         self.session = session
@@ -33,9 +35,15 @@ final class IMDataExportService {
     }
 
     func requireCurrent() throws {
-        guard !Task.isCancelled, current(), !session.demo, !family.isEmpty, namespace.sourceContextID == "personal",
-            !namespace.deviceID.isEmpty, session.namespace == namespace,
-            session.currentCredentialPair?.familyID == family, session.token != nil else {
+        guard !Task.isCancelled,
+              current(),
+              !session.demo,
+              !family.isEmpty,
+              namespace.sourceContextID == "personal",
+              !namespace.deviceID.isEmpty,
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
+              session.token != nil else {
             try IMDataExportProtocol.fail("DATA_EXPORT_CONTEXT_CHANGED")
         }
     }
@@ -69,7 +77,7 @@ final class IMDataExportService {
     func capability(required: Bool = false) async throws -> Bool {
         let descriptor = try await request("bootstrap")
         guard descriptor["deploymentId"].text == namespace.deploymentID,
-            descriptor["restoreEpoch"].text == namespace.restoreEpoch else {
+              descriptor["restoreEpoch"].text == namespace.restoreEpoch else {
             try IMDataExportProtocol.fail("DATA_EXPORT_CONTEXT_CHANGED")
         }
         let enabled = descriptor["features"]["chat_export"] == .bool(true)
@@ -91,11 +99,15 @@ final class IMDataExportService {
                                               namespace: namespace,
                                               family: family)
         }
-        return rows.sorted { $0["createdAt"].text > $1["createdAt"].text }
+        return rows.sorted {
+            $0["createdAt"].text > $1["createdAt"].text
+        }
     }
 
     private func original(_ id: String) throws -> IMJSON {
-        guard let row = try rows().first(where: { $0["id"].text == id }) else {
+        guard let row = try rows().first(where: {
+            $0["id"].text == id
+        }) else {
             try IMDataExportProtocol.fail("DATA_EXPORT_STORE_INVALID")
         }
         return row
@@ -122,8 +134,8 @@ final class IMDataExportService {
         try requireCurrent()
         let current = try original(row["id"].text)
         guard current["originalBody"] == row["originalBody"],
-            current["bodySHA256"] == row["bodySHA256"],
-            current["jobId"] == .null || current["jobId"] == value["job"]["id"] else {
+              current["bodySHA256"] == row["bodySHA256"],
+              current["jobId"] == .null || current["jobId"] == value["job"]["id"] else {
             try IMDataExportProtocol.fail("DATA_EXPORT_CONTEXT_CHANGED")
         }
         try save(current.setting("jobId",
@@ -160,14 +172,17 @@ final class IMDataExportService {
     func create() async throws -> IMJSON? {
         return try await exclusive {
             _ = try await self.capability(required: true)
-            guard try !self.rows().contains(where: { $0["jobId"] == .null }) else {
+            guard try !self.rows().contains(where: {
+                $0["jobId"] == .null
+            }) else {
                 try IMDataExportProtocol.fail("DATA_EXPORT_ORIGINAL_PENDING")
             }
             let id = UUID().uuidString.lowercased()
             let raw = "{\"requestId\":\"" + id + "\",\"restoreEpoch\":\"" + self.namespace.restoreEpoch + "\"}"
             let row: IMJSON = .object(["id": .string(id), "familyId": .string(self.family),
                 "originalBody": .string(raw), "bodySHA256": .string(IMDataExportProtocol.digest(raw)),
-                "createdAt": .string(ISO8601DateFormatter.make().string(from: Date()))])
+                "createdAt": .string(ISO8601DateFormatter.make()
+                    .string(from: Date()))])
             try self.save(row,
                           previous: nil)
             if let existing = try await self.lookup(row) {
@@ -195,7 +210,8 @@ final class IMDataExportService {
             if let existing = try await self.lookup(row) {
                 return existing
             }
-            guard retry, row["jobId"] == .null else {
+            guard retry,
+                  row["jobId"] == .null else {
                 return nil
             }
             let value = try IMDataExportProtocol.view(await self.request("me/data-exports",
@@ -244,16 +260,19 @@ final class IMDataExportService {
         return try await exclusive {
             _ = try await self.capability(required: true)
             let row = try self.original(id)
-            guard row["jobId"] != .null, row["cancelBody"] == .null else {
+            guard row["jobId"] != .null,
+                  row["cancelBody"] == .null else {
                 try IMDataExportProtocol.fail("DATA_EXPORT_UNAVAILABLE")
             }
             let path = "me/data-exports/" + row["jobId"].text
             let view = try IMDataExportProtocol.view(await self.request(path),
                                                      expectedJob: row["jobId"].text)
             let job = view["job"]
-            guard job["restoreEpoch"].text == self.namespace.restoreEpoch, job["state"] == .string("ready"),
-                job["cleanupState"] == .string("published"),
-                let expiry = IMSyncProtocol.date(job["expiresAt"].text), expiry > Date() else {
+            guard job["restoreEpoch"].text == self.namespace.restoreEpoch,
+                  job["state"] == .string("ready"),
+                  job["cleanupState"] == .string("published"),
+                  let expiry = IMSyncProtocol.date(job["expiresAt"].text),
+                  expiry > Date() else {
                 try IMDataExportProtocol.fail("DATA_EXPORT_UNAVAILABLE")
             }
             let ticket = try IMDataExportProtocol.ticket(await self.request(path + "/download-ticket",

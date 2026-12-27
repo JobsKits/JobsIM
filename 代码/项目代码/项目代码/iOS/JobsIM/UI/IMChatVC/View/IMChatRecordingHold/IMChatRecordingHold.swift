@@ -9,7 +9,9 @@ import Foundation
 import CoreGraphics
 
 struct IMChatRecordingHold {
+
     struct Finished: Sendable {
+
         let id: UUID
         let file: URL?
     }
@@ -23,7 +25,8 @@ struct IMChatRecordingHold {
         at point: CGPoint,
         in button: CGRect
     ) -> UUID? {
-        guard id == nil, button.contains(point) else {
+        guard id == nil,
+              button.contains(point) else {
             return nil
         }
         let hold = UUID()
@@ -42,7 +45,8 @@ struct IMChatRecordingHold {
     }
 
     mutating func didStart(_ hold: UUID) {
-        guard id == hold, file != nil else {
+        guard id == hold,
+              file != nil else {
             return
         }
         started = true

@@ -11,6 +11,7 @@ import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMProfileClockView: UIView {
+
     private var ticking: Task<Void, Never>?
 
     init() {
@@ -48,7 +49,8 @@ final class IMProfileClockView: UIView {
     private func updateClock() {
         ticking?.cancel()
         ticking = nil
-        guard window != nil, UIApplication.shared.applicationState == .active else {
+        guard window != nil,
+              UIApplication.shared.applicationState == .active else {
             return
         }
         setNeedsDisplay()
@@ -71,7 +73,9 @@ final class IMProfileClockView: UIView {
         guard let context = UIGraphicsGetCurrentContext() else {
             return
         }
-        let now = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute, .second],
+        let now = Calendar.autoupdatingCurrent.dateComponents([.hour,
+                                                               .minute,
+                                                               .second],
                                                               from: Date())
         let seconds = CGFloat(now.second ?? 0)
         let minutes = CGFloat(now.minute ?? 0) + seconds / 60

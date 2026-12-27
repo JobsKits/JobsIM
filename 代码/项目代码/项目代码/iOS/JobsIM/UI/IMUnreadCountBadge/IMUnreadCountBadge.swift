@@ -12,6 +12,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMUnreadCountBadge: UILabel {
+
     init(fill: UIColor = IMUI.unreadBadgeFill) {
         super.init(frame: .zero)
         byDynamicFont(IMUI.baseFont(.caption1),

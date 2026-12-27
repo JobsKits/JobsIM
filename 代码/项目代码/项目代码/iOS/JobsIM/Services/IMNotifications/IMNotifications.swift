@@ -13,6 +13,7 @@ import JobsByUIKit  // UIKit 控件与配置封装
 @MainActor
 final class IMNotifications: NSObject,
                              UNUserNotificationCenterDelegate {
+
     static let shared = IMNotifications()
     private var delivered: Set<String> = []
     func configure() {
@@ -35,7 +36,9 @@ final class IMNotifications: NSObject,
         _ message: IMJSON,
         namespace: IMNamespace
     ) {
-        guard enabled(namespace: namespace), namespace == IMSession.shared.namespace, !namespace.demo else {
+        guard enabled(namespace: namespace),
+              namespace == IMSession.shared.namespace,
+              !namespace.demo else {
             return
         }
         let id = "JobsIM:" + namespace.key + ":" + message["conversationId"].text + ":" + message["id"].text
@@ -80,7 +83,9 @@ final class IMNotifications: NSObject,
             let shown = await center.deliveredNotifications().filter {
                 $0.request.identifier.hasPrefix(prefix)
             }
-            center.removeDeliveredNotifications(withIdentifiers: shown.map { $0.request.identifier })
+            center.removeDeliveredNotifications(withIdentifiers: shown.map {
+                $0.request.identifier
+            })
         }
     }
     nonisolated func userNotificationCenter(
@@ -108,17 +113,22 @@ final class IMNotifications: NSObject,
         id: String?
     ) async {
         let session = IMSession.shared
-        guard namespace == session.namespace.key, !session.demo, session.token != nil, let id else {
+        guard namespace == session.namespace.key,
+              !session.demo,
+              session.token != nil,
+              let id else {
             return
         }
         let conversations = await session.conversationSnapshot()
         guard namespace == session.namespace.key,
-            let conversation = conversations.first(where: { $0["id"].text == id }),
-            let app = UIApplication.shared.delegate as? AppDelegate,
-            let tabs = app.window?.rootViewController as? UITabBarController,
-            let nav = tabs.viewControllers?.first as? UINavigationController,
-            let root = nav.viewControllers.first,
-            nav.transitionCoordinator == nil
+              let conversation = conversations.first(where: {
+                  $0["id"].text == id
+              }),
+              let app = UIApplication.shared.delegate as? AppDelegate,
+              let tabs = app.window?.rootViewController as? UITabBarController,
+              let nav = tabs.viewControllers?.first as? UINavigationController,
+              let root = nav.viewControllers.first,
+              nav.transitionCoordinator == nil
         else {
             return
         }

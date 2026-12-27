@@ -2,10 +2,53 @@ package com.jobs.im
 
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal data class SyncCheckpoint(val position: String, val guard: String)
+
+internal class SyncCursorHistory {
+    private val seen = mutableSetOf<String>()
+
+    fun accepts(cursor: String, position: String, nextCursor: String, nextPosition: String, more: Boolean): Boolean {
+        seen.add(cursor)
+        if (position == nextPosition) return !more && (nextCursor == cursor || nextCursor !in seen)
+        return seen.add(nextCursor)
+    }
+}
+
+// A single namespace owner survives the yield. WSS and periodic wakes cannot race the next page.
+internal suspend fun drainSyncPages(
+    current: () -> Boolean,
+    committed: suspend (SyncInstall) -> Unit,
+    now: () -> Long = { System.nanoTime() / 1_000_000L },
+    reschedule: suspend () -> Unit = { delay(50L) },
+    install: suspend (SyncCheckpoint?) -> SyncInstall,
+): SyncInstall {
+    var previous: SyncCheckpoint? = null
+    var count = 0
+    var started = now()
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        if (!current()) throw CancellationException("SYNC_CONTEXT_CHANGED")
+        val page = install(previous)
+        currentCoroutineContext().ensureActive()
+        if (!current()) throw CancellationException("SYNC_CONTEXT_CHANGED")
+        if (!page.more) return page
+        committed(page)
+        previous = SyncCheckpoint(page.position, page.guard)
+        if (++count >= 8 || now() - started >= 2000L) {
+            reschedule()
+            count = 0
+            started = now()
+        }
+    }
+}
 
 class NativeSyncEngine(private val database: ChatDatabase) {
     companion object {
@@ -14,17 +57,22 @@ class NativeSyncEngine(private val database: ChatDatabase) {
     }
 
     private val store = SyncStore(database)
+    private val retryAt = ConcurrentHashMap<SyncIdentity, Long>()
+    @Volatile private var proofAfter: Pair<SyncIdentity, String>? = null
     suspend fun responsibility(identity: SyncIdentity) = store.responsibility(identity)
 
-    private fun active(current: () -> Boolean) {
+    private suspend fun active(current: () -> Boolean) {
+        currentCoroutineContext().ensureActive()
         if (!current()) throw CancellationException("SYNC_CONTEXT_CHANGED")
     }
 
     private suspend fun reconcile(identity: SyncIdentity, api: Api, current: () -> Boolean): List<SyncOutboxProof> {
         val proofs = mutableListOf<SyncOutboxProof>()
-        val candidates = database.messages().pending(identity.namespace).take(32)
+        val after = proofAfter?.takeIf { it.first == identity }?.second.orEmpty()
+        val candidates = database.messages().proofCandidates(identity.namespace, after)
         for (row in candidates) {
             active(current)
+            proofAfter = identity to row.id
             if (row.senderId != identity.user || row.sendAdmission.isBlank()) continue
             val body = runCatching { originalMessageBody(row) }.getOrNull() ?: continue
             try {
@@ -36,6 +84,10 @@ class NativeSyncEngine(private val database: ChatDatabase) {
             } catch (error: Exception) {
                 active(current)
                 if (error is CancellationException || error is SessionVerificationRequired) throw error
+                if (error is ApiFailure && error.status == 429) {
+                    retryAt[identity] = android.os.SystemClock.elapsedRealtime() + error.retryAfterMs
+                    break
+                }
                 if (error is ApiFailure && error.code in setOf("NOT_A_MEMBER", "HISTORY_NOT_ALLOWED")) {
                     database.messages().freeze(identity.namespace, row.id)
                     throw SyncFailure("SYNC_PERMISSION_CHANGED")
@@ -48,9 +100,15 @@ class NativeSyncEngine(private val database: ChatDatabase) {
         return proofs
     }
 
-    suspend fun run(identity: SyncIdentity, api: Api, reading: String?, current: () -> Boolean, restricted: (String) -> Unit = {}): SyncInstall =
+    suspend fun run(
+        identity: SyncIdentity, api: Api, reading: String?, current: () -> Boolean,
+        intermediate: suspend (SyncInstall) -> Unit = {}, restricted: (String) -> Unit = {},
+    ): SyncInstall =
         locks.getOrPut(identity.namespace) { Mutex() }.withLock {
             active(current)
+            if ((retryAt[identity] ?: 0L) > android.os.SystemClock.elapsedRealtime()) throw ApiFailure(429, "SYNC_RATE_LIMITED")
+            retryAt.remove(identity)
+            var writingPage = false
             try {
                 val bootstrap = api.request("/bootstrap")
                 active(current)
@@ -77,26 +135,59 @@ class NativeSyncEngine(private val database: ChatDatabase) {
                 identity.checkBinding(context, generation, stream)
                 if (schema == "2") SelfStateWire.coverage(context.optJSONObject("coverage") ?: SyncWire.fail())
                 if (context.opt("qualification") != "transport_only" || context.opt("qualifiedAck") != false || context.opt("afterReceiptEnabled") != false) SyncWire.fail()
-                SyncWire.counter(context.opt("head"))
+                val head = SyncWire.counter(context.opt("head"))
                 val permission = SyncWire.digest(context.opt("permissionGeneration"))
                 if (control.optString("permissionGeneration").let { it.isNotEmpty() && it != permission }) {
                     store.restrict(identity, "SYNC_PERMISSION_CHANGED", true, current)
                     restricted("SYNC_PERMISSION_CHANGED")
                     control = store.ensure(identity, current)
                 }
+                val cursors = SyncCursorHistory()
+                suspend fun pull(
+                    snapshot: SyncManifest? = null, staged: MutableList<SyncPage> = mutableListOf(),
+                    values: MutableList<SyncProjection> = mutableListOf(), classification: String = control.getString("classificationWatermark"),
+                ): SyncInstall = drainSyncPages(current, intermediate) { previous ->
+                    if (previous != null) {
+                        control = store.ensure(identity, current)
+                        if (control.opt("guardGeneration") != previous.guard || control.opt("position") != previous.position ||
+                            control.has("restriction") || control.opt("permissionGeneration") != permission) {
+                            SyncWire.fail("SYNC_LOCAL_RESTRICTION_CHANGED")
+                        }
+                    }
+                    val manifest = snapshot.takeIf { previous == null }
+                    val cursor = manifest?.token ?: control.getString("cursor")
+                    val position = manifest?.boundary ?: control.getString("position")
+                    active(current)
+                    val wire = api.request("/sync/changes?cursor=" + java.net.URLEncoder.encode(cursor, "UTF-8") +
+                        "&limit=500" + if (schema == "2") "&schemaVersion=2" else "")
+                    active(current)
+                    val delta = SyncProtocol.changes(wire, position, identity.epoch, permission)
+                    if (!cursors.accepts(cursor, position, delta.cursor, delta.position, delta.more)) {
+                        if (manifest == null) store.markBacklog(identity, control, current)
+                        SyncWire.fail("SYNC_NO_PROGRESS")
+                    }
+                    val proofs = if (delta.more) emptyList() else reconcile(identity, api, current)
+                    active(current)
+                    writingPage = true
+                    val installed = store.commit(identity, control, manifest, if (manifest == null) emptyList() else staged, delta,
+                        if (manifest == null) delta.items else values + delta.items, classification, proofs, reading, current)
+                    writingPage = false
+                    staged.clear()
+                    values.clear()
+                    installed
+                }
                 if (control.has("cursor") && !control.has("restriction") && control.opt("permissionGeneration") == permission) {
-                    val wire = api.request("/sync/changes?cursor=" + java.net.URLEncoder.encode(control.getString("cursor"), "UTF-8") + "&limit=500" + if (schema == "2") "&schemaVersion=2" else "")
-                    active(current)
-                    val delta = SyncProtocol.changes(wire, control.getString("position"), identity.epoch, permission)
-                    val proofs = reconcile(identity, api, current)
-                    active(current)
-                    return@withLock store.commit(identity, control, null, emptyList(), delta, delta.items, control.getString("classificationWatermark"), proofs, reading, current)
+                    if (head.toLong() > control.getString("position").toLong()) {
+                        control = store.markBacklog(identity, control, current)
+                    }
+                    return@withLock pull()
                 }
                 control = store.begin(identity, control, current)
                 val request = control.getJSONObject("snapshotRequest")
                 val raw = api.request("/sync/snapshots", "POST", JSONObject(request.toString()))
                 active(current)
                 val manifest = SyncManifest(raw).also { it.check(identity, generation, stream, schema) }
+                if (manifest.permission != permission) SyncWire.fail("SYNC_PERMISSION_CHANGED")
                 control = store.manifest(identity, manifest, request.getString("requestId"), control, current)
                 val pages = mutableListOf<SyncPage>(); val values = mutableListOf<SyncProjection>(); val seen = mutableSetOf<String>()
                 for (index in 0 until manifest.pages.length()) {
@@ -111,15 +202,17 @@ class NativeSyncEngine(private val database: ChatDatabase) {
                 active(current)
                 val classification = SyncProtocol.validation(validationResult, manifest)
                 // A validated cut is not shown until a current-permission delta confirms it.
-                val changes = api.request("/sync/changes?cursor=" + java.net.URLEncoder.encode(manifest.token, "UTF-8") + "&limit=500" + if (schema == "2") "&schemaVersion=2" else "")
-                active(current)
-                val delta = SyncProtocol.changes(changes, manifest.boundary, identity.epoch, manifest.permission)
-                values.addAll(delta.items)
-                val proofs = reconcile(identity, api, current)
-                active(current)
-                store.commit(identity, control, manifest, pages, delta, values, classification, proofs, reading, current)
+                pull(manifest, pages, values, classification)
             } catch (error: Exception) {
                 if (error is CancellationException || !current()) throw error
+                // Room has already rolled back. Do not archive a valid cursor for a storage failure.
+                if (writingPage && error !is SyncFailure) throw error
+                if (error is ApiFailure && error.status == 429) {
+                    retryAt[identity] = android.os.SystemClock.elapsedRealtime() + error.retryAfterMs
+                    throw error
+                }
+                if (error is ApiFailure && (error.status >= 500 || error.code in setOf("SYNC_EVENT_TOO_LARGE", "SYNC_METADATA_TOO_LARGE"))) throw error
+                if (error is SyncFailure && error.reason in setOf("SYNC_NO_PROGRESS", "SYNC_LOCAL_RESTRICTION_CHANGED")) throw error
                 if (error is java.net.SocketException || error is java.net.SocketTimeoutException ||
                     error is java.net.UnknownHostException) throw error
                 val reason = when (error) { is SyncFailure -> error.reason; is ApiFailure -> error.code; else -> "SYNC_UNAVAILABLE" }

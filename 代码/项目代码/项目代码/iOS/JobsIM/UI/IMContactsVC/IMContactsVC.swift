@@ -20,10 +20,13 @@ final class IMContactsVC: IMBaseVC,
                           UITableViewDelegate,
                           UISearchBarDelegate,
                           UIGestureRecognizerDelegate {
+
     enum Mode {
+
         case contacts, groups
     }
     private struct DestinationRow {
+
         let button: UIButton
         let title: UILabel
         let tile: UIView
@@ -43,30 +46,38 @@ final class IMContactsVC: IMBaseVC,
     private var presence: [String: Bool] = [:]
     private var presencePolling: Task<Void, Never>?
     private var groups: [String: [IMJSON]] = [:]
-    private var destinationCounts = [0, 0, 0]
+    private var destinationCounts = [0,
+                                     0,
+                                     0]
     private var hasRecentlyAddedRequests = false
     private var showsStarredContacts = true
     private static let starredSectionKey = "🌟"
     private var contactLeading: CGFloat = 12
     private weak var navigationActions: UIStackView?
     private var navigationTitleCenter: Constraint?
-    override var hidesNavigationSeparator: Bool { mode == .contacts }
+    override var hidesNavigationSeparator: Bool {
+        mode == .contacts
+    }
     private lazy var contactsNavigationTitle = IMRootVC.makeNavigationTitle(screenTitle,
                                                                             symbol: IMRootVC.contactsSymbol)
-    private let destinations: [(key: String, outline: String, filled: String, tint: UIColor)] = [
-        ("newFriends", "person.badge.plus", "person.fill.badge.plus", IMUI.newFriendsIcon),
-        ("groupChats", "person.2", "person.2.fill", IMUI.groupChatsIcon),
-        ("starredFriends", "star", "star.fill", IMUI.starredFriendsIcon),
-    ]
+    private let destinations: [(key: String, outline: String, filled: String, tint: UIColor)] = [("newFriends", "person.badge.plus", "person.fill.badge.plus", IMUI.newFriendsIcon),
+                                                                                                 ("groupChats", "person.2", "person.2.fill", IMUI.groupChatsIcon),
+                                                                                                 ("starredFriends", "star", "star.fill", IMUI.starredFriendsIcon),]
     private let indexTitles =
         [IMContactsVC.starredSectionKey]
         + "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map {
             String($0)
         } + ["#"]
-    private lazy var inboxRefresh = IMContactsRefresh(isCurrent: { [weak self] in self?.ownsContacts == true },
-                                                      load: { [weak self] _ in await self?.session.contactRequestsSnapshot() ?? [] },
+    private lazy var inboxRefresh = IMContactsRefresh(isCurrent: { [weak self] in
+        self?.ownsContacts == true
+    },
+                                                      load: { [weak self] _ in
+                                                          await self?.session.contactRequestsSnapshot() ?? []
+                                                      },
                                                       apply: { [weak self] _ in
-                                                          guard let self else { return }
+                                                          guard let self else {
+                                                              return
+                                                          }
                                                           updateDestinationCounts(stars: IMContactLocalStars.ids(session: session))
                                                       })
     private lazy var refresh = IMContactsRefresh(isCurrent: { [weak self] in
@@ -90,10 +101,15 @@ final class IMContactsVC: IMBaseVC,
                                                      guard let self else {
                                                          return
                                                      }
-                                                     let previous = people.map { $0["id"].text }
+                                                     let previous = people.map {
+                                                         $0["id"].text
+                                                     }
                                                      people = rows
                                                      applyFilter()
-                                                     if previous != rows.map({ $0["id"].text }), view.window != nil {
+                                                     if previous != rows.map({
+                                                         $0["id"].text
+                                                     }),
+                                                        view.window != nil {
                                                          startPresencePolling()
                                                      }
                                                  },
@@ -116,7 +132,9 @@ final class IMContactsVC: IMBaseVC,
             return
         }
         let isStarredIndex = self.mode == .contacts && index == 0
-        if isStarredIndex, !self.showsStarredContacts, self.destinationCounts[2] > 0 {
+        if isStarredIndex,
+           !self.showsStarredContacts,
+           self.destinationCounts[2] > 0 {
             self.toggleStarredSection()
         }
         let section = isStarredIndex ? 0 : index + self.contactSectionOffset
@@ -164,8 +182,7 @@ final class IMContactsVC: IMBaseVC,
         .byAccessibilityIdentifier("contacts.addFriend")
     private lazy var headerStack = IMUI.stack(spacing: 8)
     private var destinationRows: [DestinationRow] = []
-    private lazy var dismissSearchTap = UITapGestureRecognizer.byConfig {
-        [weak self] (_: UITapGestureRecognizer) in
+    private lazy var dismissSearchTap = UITapGestureRecognizer.byConfig { [weak self] (_: UITapGestureRecognizer) in
         self?.view.byEndEditing(true)
     }
         .byDelegate(self)
@@ -184,7 +201,8 @@ final class IMContactsVC: IMBaseVC,
     override func viewDidLoad() {
         screenTitle = IMStrings.text(mode == .groups ? "groupChats" : "contacts")
         if mode == .contacts {
-            rightActions = [navigationSearch, add]
+            rightActions = [navigationSearch,
+                            add]
         }
         super.viewDidLoad()
         if mode != .groups {
@@ -208,8 +226,7 @@ final class IMContactsVC: IMBaseVC,
                 make.height.greaterThanOrEqualTo(48)
             }
         }
-        table.byAddTo(content) {
-            make in
+        table.byAddTo(content) { make in
             make.leading.trailing.bottom.equalToSuperview()
             if self.mode == .contacts {
                 make.top.equalToSuperview()
@@ -322,10 +339,12 @@ final class IMContactsVC: IMBaseVC,
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if mode != .contacts, search.searchTextField.bounds.width > 0 {
+        if mode != .contacts,
+           search.searchTextField.bounds.width > 0 {
             let leading = search.searchTextField.convert(search.searchTextField.bounds,
                                                          to: content).minX
-            if leading >= 0, abs(leading - contactLeading) > 0.5 {
+            if leading >= 0,
+               abs(leading - contactLeading) > 0.5 {
                 contactLeading = leading
                 for case let cell as IMConversationCell in table.visibleCells {
                     cell.setContactInsets(leading: leading,
@@ -333,7 +352,8 @@ final class IMContactsVC: IMBaseVC,
                 }
             }
         }
-        guard mode == .contacts, table.bounds.width > 0 else {
+        guard mode == .contacts,
+              table.bounds.width > 0 else {
             return
         }
         installCenteredNavigationTitle()
@@ -371,21 +391,28 @@ final class IMContactsVC: IMBaseVC,
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         refresh.cancel()
-        if mode == .contacts { inboxRefresh.cancel() }
+        if mode == .contacts {
+            inboxRefresh.cancel()
+        }
         presencePolling?.cancel()
         presencePolling = nil
         presence = [:]
     }
     override func syncProjectionChanged() {
-        if mode == .groups, ownsContacts, isViewLoaded {
+        if mode == .groups,
+           ownsContacts,
+           isViewLoaded {
             applyFilter()
         }
         refresh.projectionChanged()
-        if mode == .contacts { inboxRefresh.projectionChanged() }
+        if mode == .contacts {
+            inboxRefresh.projectionChanged()
+        }
     }
 
     func refreshIdentity() {
-        guard isViewLoaded, session.namespace == boundNamespace else {
+        guard isViewLoaded,
+              session.namespace == boundNamespace else {
             return
         }
         applyFilter()
@@ -393,7 +420,9 @@ final class IMContactsVC: IMBaseVC,
 
     private func reloadContacts() {
         refresh.reload()
-        if mode == .contacts { inboxRefresh.reload() }
+        if mode == .contacts {
+            inboxRefresh.reload()
+        }
     }
 
     private var ownsContacts: Bool {
@@ -402,7 +431,8 @@ final class IMContactsVC: IMBaseVC,
 
     private func startPresencePolling() {
         presencePolling?.cancel()
-        guard mode != .groups, !session.demo else {
+        guard mode != .groups,
+              !session.demo else {
             return
         }
         presencePolling = Task { [weak self] in
@@ -432,9 +462,13 @@ final class IMContactsVC: IMBaseVC,
         guard session.namespace == boundNamespace else {
             return
         }
-        let ids = people.map { $0["id"].text } + [ownContact["id"].text]
+        let ids = people.map {
+            $0["id"].text
+        } + [ownContact["id"].text]
         let statuses = try? await IMPresence.shared.statuses(for: ids)
-        guard !Task.isCancelled, view.window != nil, session.namespace == boundNamespace else {
+        guard !Task.isCancelled,
+              view.window != nil,
+              session.namespace == boundNamespace else {
             return
         }
         presence = statuses ?? [:]
@@ -460,8 +494,7 @@ final class IMContactsVC: IMBaseVC,
         let stars = IMContactLocalStars.ids(session: session)
         let query = mode == .contacts ? "" : IMUI.searchQuery(search.text)
         let candidates = mode == .groups ? IMChatHistoryCutoff.listedGroups(people) : people
-        let visible = candidates.filter {
-            item in
+        let visible = candidates.filter { item in
             (mode == .groups || item["id"] != session.user["id"])
                 && (query.isEmpty
                     || IMUI.match(query,
@@ -471,12 +504,11 @@ final class IMContactsVC: IMBaseVC,
                     || IMUI.match(query,
                                   in: "@" + item["username"].text) != nil)
         }
-        groups = Dictionary(grouping: visible) {
-            item in
+        groups = Dictionary(grouping: visible) { item in
             mode != .groups && stars.contains(item["id"].text)
                 ? Self.starredSectionKey : Self.sectionKey(item.firstText("displayName",
-                                                                         "title",
-                                                                         "username"))
+                                                                          "title",
+                                                                          "username"))
         }.mapValues {
             $0.sorted {
                 $0.firstText("displayName",
@@ -490,7 +522,9 @@ final class IMContactsVC: IMBaseVC,
         if mode == .contacts {
             updateDestinationCounts(stars: stars)
         }
-        sectionIndex.updateAvailable(IndexSet(indexTitles.indices.filter { groups[indexTitles[$0]]?.isEmpty == false }))
+        sectionIndex.updateAvailable(IndexSet(indexTitles.indices.filter {
+            groups[indexTitles[$0]]?.isEmpty == false
+        }))
         guard table.window != nil else {
             return
         }
@@ -506,13 +540,13 @@ final class IMContactsVC: IMBaseVC,
                                                                  user: session.user,
                                                                  namespace: boundNamespace,
                                                                  scope: .recentlyAdded).isEmpty
-        destinationCounts = [
-            IMContactRequestsVC.pendingRequesterCount(requests,
-                                                      user: session.user,
-                                                      namespace: boundNamespace),
-            IMChatHistoryCutoff.listedGroups(conversations).count,
-            people.filter { $0["id"] != session.user["id"] && stars.contains($0["id"].text) }.count,
-        ]
+        destinationCounts = [IMContactRequestsVC.pendingRequesterCount(requests,
+                                                                       user: session.user,
+                                                                       namespace: boundNamespace),
+                             IMChatHistoryCutoff.listedGroups(conversations).count,
+                             people.filter {
+                                 $0["id"] != session.user["id"] && stars.contains($0["id"].text)
+                             }.count,]
         let language = IMStrings.effectiveLanguage
         let locale = Locale(identifier: language)
         for (index, row) in destinationRows.enumerated() {
@@ -533,7 +567,7 @@ final class IMContactsVC: IMBaseVC,
             if let chevron = row.chevron {
                 let expanded = showsStarredContacts
                 chevron.byImage((expanded ? "chevron.up" : "chevron.down").sysImg(pointSize: 13,
-                                                                                 weight: .semibold))
+                                                                                  weight: .semibold))
                     .byTintColor(IMUI.secondary)
                     .byHidden(!hasItems)
                 row.button.accessibilityValue = hasItems ? IMStrings.text(expanded ? "settingsExpanded" : "settingsCollapsed") : nil
@@ -545,10 +579,10 @@ final class IMContactsVC: IMBaseVC,
         return destinationCounts[index] > 0 || index == 0 && hasRecentlyAddedRequests
     }
 
-
     static func sectionKey(_ name: String) -> String {
-        guard let first = name.unicodeScalars.first, !CharacterSet.whitespacesAndNewlines.contains(first),
-            !(first.properties.isEmojiPresentation || first.properties.isEmoji && first.value > 127)
+        guard let first = name.unicodeScalars.first,
+              !CharacterSet.whitespacesAndNewlines.contains(first),
+              !(first.properties.isEmojiPresentation || first.properties.isEmoji && first.value > 127)
         else {
             return "#"
         }
@@ -556,14 +590,16 @@ final class IMContactsVC: IMBaseVC,
                                             reverse: false) ?? name)
             .folding(options: [.diacriticInsensitive, .caseInsensitive],
                      locale: Locale(identifier: "en_US_POSIX")).uppercased()
-        guard let scalar = latin.unicodeScalars.first, (65...90).contains(scalar.value) else {
+        guard let scalar = latin.unicodeScalars.first,
+              (65...90).contains(scalar.value) else {
             return "#"
         }
         return String(scalar)
     }
     private func openDestination(_ index: Int) {
         view.byEndEditing(true)
-        guard ownsContacts, canOpenDestination(index) else {
+        guard ownsContacts,
+              canOpenDestination(index) else {
             return
         }
         if index == 2 {
@@ -608,7 +644,8 @@ final class IMContactsVC: IMBaseVC,
             return nil
         }
         let index = section - contactSectionOffset
-        guard indexTitles.indices.contains(index), !rows(in: section).isEmpty else {
+        guard indexTitles.indices.contains(index),
+              !rows(in: section).isEmpty else {
             return nil
         }
         return indexTitles[index]
@@ -635,14 +672,16 @@ final class IMContactsVC: IMBaseVC,
     }
 
     private func openContactSearch() {
-        guard session.namespace == boundNamespace, navigationController?.topViewController === self else {
+        guard session.namespace == boundNamespace,
+              navigationController?.topViewController === self else {
             return
         }
         byIMPush(IMContactSearchVC(people: people))
     }
 
     private func installCenteredNavigationTitle() {
-        guard contactsNavigationTitle.superview == nil, let navigationActions,
+        guard contactsNavigationTitle.superview == nil,
+              let navigationActions,
               add.isDescendant(of: view) else {
             return
         }
@@ -659,7 +698,9 @@ final class IMContactsVC: IMBaseVC,
     }
 
     private func updateNavigationSearch(animated: Bool) {
-        guard mode == .contacts, searchEntry.bounds.height > 0, let navigationActions else {
+        guard mode == .contacts,
+              searchEntry.bounds.height > 0,
+              let navigationActions else {
             return
         }
         let headerBottom = searchEntry.convert(searchEntry.bounds,
@@ -669,7 +710,8 @@ final class IMContactsVC: IMBaseVC,
         guard navigationSearch.isUserInteractionEnabled != shown else {
             return
         }
-        if shown, navigationSearch.superview == nil {
+        if shown,
+           navigationSearch.superview == nil {
             navigationSearch.byTintColor(add.tintColor)
             navigationActions.byInsertArrangedSubview(navigationSearch,
                                                       at: 0)
@@ -684,7 +726,8 @@ final class IMContactsVC: IMBaseVC,
                 self?.navigationSearch.byAlpha(targetAlpha)
                 self?.view.byLayoutIfNeeded()
             } completion: { [weak self] finished in
-                if finished, !shown {
+                if finished,
+                   !shown {
                     self?.removeNavigationSearch()
                 }
             }
@@ -760,7 +803,8 @@ final class IMContactsVC: IMBaseVC,
                        in: cell)
         if mode != .groups {
             cell.setContactAvatarAction { [weak self] in
-                guard let self, self.session.namespace == self.boundNamespace,
+                guard let self,
+                      self.session.namespace == self.boundNamespace,
                       let window = self.view.window else {
                     return
                 }
@@ -774,7 +818,8 @@ final class IMContactsVC: IMBaseVC,
         let id = item["id"].text
         if friend(withID: id) != nil {
             let remove = UIAccessibilityCustomAction(name: IMStrings.text("deleteAction")) { [weak self] _ in
-                guard let self, self.friend(withID: id) != nil else {
+                guard let self,
+                      self.friend(withID: id) != nil else {
                     return false
                 }
                 self.confirmContactRemoval(id)
@@ -815,7 +860,8 @@ final class IMContactsVC: IMBaseVC,
 
     private func openChat(with person: IMJSON) {
         perform { [weak self] in
-            guard let self, self.session.namespace == self.boundNamespace,
+            guard let self,
+                  self.session.namespace == self.boundNamespace,
                   self.navigationController?.topViewController === self else {
                 return
             }
@@ -847,7 +893,8 @@ final class IMContactsVC: IMBaseVC,
             }
             let chat = UIAction.make(title: IMStrings.text("contactsOpenChat"),
                                      image: "bubble.left".sysImg) { [weak self] _ in
-                guard let self, let friend = self.friend(withID: id) else {
+                guard let self,
+                      let friend = self.friend(withID: id) else {
                     return
                 }
                 self.openChat(with: friend)
@@ -861,13 +908,18 @@ final class IMContactsVC: IMBaseVC,
                                       image: "person.2.badge.plus".sysImg) { [weak self] _ in
                 self?.openCreateGroup(from: id)
             }
-            return UIMenu.make(children: [star, chat, delete, group])
+            return UIMenu.make(children: [star,
+                                          chat,
+                                          delete,
+                                          group])
         }
     }
 
     private func friend(withID id: String) -> IMJSON? {
-        guard mode != .groups, session.namespace == boundNamespace,
-              !id.isEmpty, id != ownContact["id"].text else {
+        guard mode != .groups,
+              session.namespace == boundNamespace,
+              !id.isEmpty,
+              id != ownContact["id"].text else {
             return nil
         }
         return people.first {
@@ -895,16 +947,19 @@ final class IMContactsVC: IMBaseVC,
     }
 
     private func openCreateGroup(from id: String) {
-        guard let friend = friend(withID: id), navigationController?.topViewController === self,
+        guard let friend = friend(withID: id),
+              navigationController?.topViewController === self,
               presentedViewController == nil else {
             return
         }
         let family = session.currentCredentialPair?.familyID
         let picker = IMCreateGroupContactsVC(contacts: people,
                                              initialContact: friend) { [weak self] conversation in
-            guard let self, self.session.namespace == self.boundNamespace,
+            guard let self,
+                  self.session.namespace == self.boundNamespace,
                   self.session.currentCredentialPair?.familyID == family,
-                  self.navigationController?.topViewController === self, self.presentedViewController == nil else {
+                  self.navigationController?.topViewController === self,
+                  self.presentedViewController == nil else {
                 return
             }
             self.byIMPush(IMChatVC(conversation: conversation))
@@ -921,7 +976,8 @@ final class IMContactsVC: IMBaseVC,
         }
         IMContactUX.confirmRemoval(on: self) { [weak self] in
             self?.perform {
-                guard let self, self.friend(withID: id) != nil else {
+                guard let self,
+                      self.friend(withID: id) != nil else {
                     return
                 }
                 try await IMContactService().perform("remove",
@@ -941,9 +997,9 @@ final class IMContactsVC: IMBaseVC,
         _ tableView: UITableView,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
     )
-        -> UISwipeActionsConfiguration?
-    {
-        guard mode != .groups, session.namespace == boundNamespace else {
+        -> UISwipeActionsConfiguration? {
+        guard mode != .groups,
+              session.namespace == boundNamespace else {
             return nil
         }
         let visibleRows = rows(in: indexPath.section)

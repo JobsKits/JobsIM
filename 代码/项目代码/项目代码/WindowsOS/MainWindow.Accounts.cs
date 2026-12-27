@@ -201,6 +201,7 @@ public partial class MainWindow
 
     void EnterAccount(bool changed)
     {
+        sendDeadline.Clear();
         ResetWorkspace();
         ClearLoginSecrets();
         Username.Clear();

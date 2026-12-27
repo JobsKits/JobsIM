@@ -80,6 +80,19 @@
 "invalidURL" = "Enter an HTTPS address without credentials";
 "invalidInstance" = "Server identity is unavailable";
 "error" = "Action not completed";
+"savedAccountSwitchErrorTitle" = "Unable to switch accounts";
+"groupCreationErrorTitle" = "Couldn’t confirm group creation";
+"savedAccountRefreshUnknown" = "We couldn’t confirm whether this session was renewed. When you’re back online, choose “Sign In to Another Account” to sign in to this account again.";
+"requestCertificateFailure" = "Couldn’t verify the server certificate. Check the address and instance certificate in “Server connection”.";
+"requestUnreachable" = "Couldn’t connect to the server. Check your phone’s Wi-Fi and the address in “Server connection”.";
+"requestTimeout" = "The server took too long to respond. Check your connection and try again.";
+"requestInvalidResponse" = "Couldn’t read the server response. Check the app and server versions.";
+"requestInterrupted" = "The server response was incomplete. Check your connection and try again.";
+"groupFriendshipRequired" = "Some selected contacts are no longer eligible for an invitation. Refresh your contacts and select again.";
+"groupSelectionInvalid" = "Select at least two contacts you can invite.";
+"announcementVersionChanged" = "The announcement has changed. Refresh it before saving.";
+"messageRejected" = "The server rejected the message";
+"messagePageLoadFailed" = "Couldn’t load messages";
 "request" = "Add contact";
 "requests" = "Contact requests";
 "contactRequestRecentlyAdded" = "Recently added";
@@ -239,15 +252,15 @@
 "exportRestricted" = "New exports and downloads are unavailable. You can still check or cancel existing tasks.";
 
 "passwordChange" = "Change password";
-"passwordChangeHelp" = "Passwords stay in memory for this attempt. Success signs out every device. If the result is unknown, re-enter the original pair to check the same request.";
+"passwordChangeHelp" = "Changing your password signs you out on all devices.";
 "currentPassword" = "Current password";
 "newPassword" = "New password";
 "confirmPassword" = "Confirm new password";
 "passwordChangeCheck" = "Check original password change";
 "passwordChangeRetry" = "Explicitly retry original change";
 "passwordChangeEmpty" = "No local password changes";
-"passwordChangeInvalid" = "Use 15–128 characters, match the confirmation and choose a different password. An optional code must contain six digits.";
-"passwordChangeUnknown" = "Result unconfirmed. Re-enter the original password pair to check.";
+"passwordChangeInvalid" = "Enter %d–128 characters twice. Choose a different password.";
+"passwordChangeUnknown" = "Result unknown. Re-enter the new password to check.";
 "passwordChangeSignedOut" = "Password changed. Sign in again.";
 "passwordChangeRetired" = "The original change was retired and will not continue.";
 
@@ -288,6 +301,8 @@
 "makeAdmin" = "Make administrator";
 "muteMember" = "Mute for one hour";
 "unmuteMember" = "Remove individual mute";
+"copied" = "Copied";
+"remove" = "Remove";
 "copyInvite" = "Copy invitation code";
 "revokeInvite" = "Revoke invitation";
 "groupInputInvalid" = "Enter a valid number within the allowed range.";
@@ -514,6 +529,13 @@
 "chatNewMessageCount" = "New messages: %ld";
 "chatJumpToLatest" = "Jump to the latest.";
 "pullToRefresh" = "Pull to refresh";
+"optionalEmailOTP" = "Email verification (optional)";
+"contactSendCode" = "Send code";
+"contactOTP" = "Six-digit code";
+"contactVerify" = "Verify";
+"contactVerified" = "Verified";
+"invalidConfirmation" = "Re-enter a valid password";
+"contactUsernameRequired" = "Enter your username, then select Forgot password.";
 "authPasswordRequirements" = "Use %d–128 Unicode characters and at most 512 UTF-8 bytes.";
 "authPasswordTooShort" = "Use at least %d characters.";
 "authPasswordTooLong" = "Use at most 128 characters and 512 UTF-8 bytes.";
@@ -541,6 +563,7 @@
 "close" = "Close";
 "clearChatHistory" = "Clear chat history on this device";
 "clearChatHistoryHelp" = "Clear this chat history from the device. Pins remain at the top, and messages on the server and other devices are kept.";
+"chatCatchingUp" = "Syncing messages…";
 "chatConnecting" = "Connecting…";
 "chatOffline" = "Offline";
 "chatPeerTyping" = "Typing…";
@@ -774,3 +797,24 @@
 "chatVideoResume" = "Resume upload";
 "chatVideoInterrupted" = "Video upload interrupted";
 "resendFromBubble" = "Send again";
+
+"localSendNotQueued" = "Not queued. Check available storage and pending limits, then retry.";
+"cancelLocalSend" = "Cancel local send";
+"uploadAwaitingPublish" = "Uploaded. Retry the original message to send.";
+"bindEmail" = "Link email";
+"bindPhone" = "Link phone by SMS";
+"bindAccount" = "Link account identity";
+"bindSuccess" = "Registration successful";
+"bindOffer" = "Link email or phone now to help recover your password?";
+"bindContinue" = "Continue";
+"bindLater" = "Not now";
+"bindExplanation" = "Verified contacts let you reset your password. You can manage them later in My Profile.";
+"bindHelp" = "Why link a contact?";
+"captchaText" = "Image code";
+"captchaRefresh" = "Tap to refresh the image code";
+"bindSimulation" = "Number saved, not verified.";
+"bindSupport" = "JobsIM Support";
+"bindTestCode" = "Any characters";
+"dialingTitle" = "Choose country or region";
+"dialingSearch" = "Search by country, region or code";
+"dialingEmpty" = "No matching country or region";

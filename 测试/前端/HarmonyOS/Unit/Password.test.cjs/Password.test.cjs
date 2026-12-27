@@ -19,6 +19,35 @@ function fixture() {
  };
  return { service: new PasswordChange(ports), ports, rows, calls, stops, set lose(v) { lose = v; }, set enabled(v) { enabled = v; }, set active(v) { active = v; }, set failDisk(v) { failDisk = v; }, set state(v) { state = v; }, set owner(v) { owner = v; }, get owner() { return owner; }, set committed(v) { committed = v; } };
 }
+test('the verified instance minimum applies before any password intent or request', async () => {
+ const local = PasswordRules.minimum(4);
+ const short = 'e\u0301🧷字';
+ const valid = short + '1';
+ const replacement = PasswordRules.normalized('', valid, 'é🧷字1', '', local);
+ assert.throws(() => PasswordRules.normalized('', short, short, '', local));
+ for (const value of [4, 15, undefined, '4', 4.2, null]) {
+   const f = fixture();
+   const bootstrap = f.ports.bootstrap;
+   f.ports.bootstrap = async () => ({ ...await bootstrap(), registrationPasswordMinimum: value });
+   if (value === 4) {
+     f.ports.administrator = true;
+     await assert.rejects(f.service.perform('', replacement, false), /INPUT_INVALID/);
+     assert.equal(f.rows.length, 0);
+     f.ports.administrator = false;
+     await f.service.perform('', replacement, false);
+     assert.equal(f.calls.at(-1).body.newPassword, 'é🧷字1');
+   } else {
+     await assert.rejects(f.service.perform('', replacement, false), /INPUT_INVALID/);
+     assert.equal(f.calls.length, 0);
+     assert.equal(f.rows.length, 0);
+   }
+ }
+ for (const lang of Object.keys(PasswordText.rows)) {
+   assert.match(PasswordText.text(lang, 'help', local), /4/);
+   assert.match(PasswordText.text(lang, 'help'), /15/);
+ }
+});
+
 test('NFC, codepoint bounds, password reuse and confirmation are checked', () => {
  assert.equal(PasswordRules.normalized('original-password', 'abcdefghijklmn' + 'e\u0301', 'abcdefghijklmn\u00e9', '').newPassword, 'abcdefghijklmn\u00e9');
  for (const next of ['short', 'x'.repeat(129), 'original-password']) assert.throws(() => PasswordRules.normalized('original-password', next, next, ''));
@@ -114,3 +143,9 @@ test('capability withdrawal and restore changes permit only lookup, never pendin
 });
 
 test('prepared dependency403 never marks a fresh original rejected or unpauses business',async()=>{const f=fixture(),send=f.ports.request;f.ports.request=async(...args)=>{await send(...args);if(args[0].endsWith('/password-change'))throw new ApiFailure(403,'DEPENDENCY_FORBIDDEN');};await assert.rejects(f.service.perform('',proof(),false));assert.equal(f.rows[0].state,'unknown');assert.ok(PasswordRules.blocked(f.rows[0]));});
+
+test('signed-in change only needs two matching new entries', () => {
+  const next = 'example-only-new-value'
+  assert.equal(PasswordRules.normalized('', next, next, '').currentPassword, '')
+  assert.throws(() => PasswordRules.normalized('', next, next + 'x', ''))
+})

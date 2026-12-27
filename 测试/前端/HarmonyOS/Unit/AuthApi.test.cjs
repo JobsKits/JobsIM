@@ -101,3 +101,31 @@ test('public initial authentication never attaches an existing access token', as
   const f = fixture(); await f.api.request('/auth/reauthenticate', 'POST', '{}');
   assert.equal(f.calls.length, 1); assert.equal(f.calls[0].request.headers.Authorization, undefined); assert.equal(f.refreshes, 0);
 });
+
+test('registration requests have no session while profile binding uses the signed-in family', async () => {
+  const f = fixture()
+  for (const path of ['/auth/captcha', '/auth/contact/send', '/auth/contact/verify', '/me/contact-bindings/challenges']) {
+    await f.api.request(path, 'POST', '{}')
+  }
+  assert.deepEqual(f.calls.map(call => call.request.headers.Authorization), [undefined, undefined, undefined, 'Bearer original-at'])
+})
+
+test('native visitor support uses instance trust and isolated consultation cookies only', async () => {
+  const f = fixture()
+  const value = '__Secure-jobsim_consultation_' + 'a'.repeat(16) + '=' + 'b'.repeat(43)
+  f.respond = async () => ({ statusCode: 201, headers: {'set-cookie': [value+'; Secure; HttpOnly']}, toString: ()=>'{}' })
+  await f.api.visitor('', '{}')
+  await f.api.visitor('/history')
+  await f.api.visitor('/messages', '{}')
+  assert.deepEqual(f.calls.map(call=>call.request.headers.Cookie), [undefined,value,value])
+  for(const call of f.calls) {
+    assert.equal(call.request.headers.Authorization,undefined)
+    assert.equal(call.request.headers.Origin,'https://instance.example.test')
+    assert.equal(call.request.headers['X-JobsIM-Website'],'contact')
+    assert.equal(call.configuration.requestConfiguration.transfer.autoRedirect,false)
+    assert.equal(call.configuration.requestConfiguration.security.remoteValidation.filePath,'/private/instance-ca.pem')
+  }
+  await assert.rejects(f.api.visitor('/auth/register'))
+  await f.api.request('/me')
+  assert.equal(f.calls[3].request.headers.Cookie, undefined)
+})

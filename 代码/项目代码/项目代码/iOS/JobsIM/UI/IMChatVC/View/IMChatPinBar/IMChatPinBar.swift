@@ -62,8 +62,8 @@ final class IMChatPinBar: UIView {
     ) {
         let samePages = messages.count == items.count && zip(messages,
                                                              items).allSatisfy { pair in
-            pair.0["id"] == pair.1["id"] && Self.preview(pair.0) == Self.preview(pair.1)
-        }
+                                                                 pair.0["id"] == pair.1["id"] && Self.preview(pair.0) == Self.preview(pair.1)
+                                                             }
         if samePages && unpinIDs == self.unpinIDs {
             items = messages
             return
@@ -84,9 +84,11 @@ final class IMChatPinBar: UIView {
         byHidden(items.isEmpty)
         scroll.isScrollEnabled = items.count > 1
         byLayoutIfNeeded()
-        let target = items.firstIndex { $0["id"] == previousID } ?? min(previousPage,
-                                                                        max(0,
-                                                                            items.count - 1))
+        let target = items.firstIndex {
+            $0["id"] == previousID
+        } ?? min(previousPage,
+                 max(0,
+                     items.count - 1))
         scroll.setContentOffset(CGPoint(x: 0,
                                         y: CGFloat(target) * scroll.bounds.height),
                                 animated: false)
@@ -97,7 +99,8 @@ final class IMChatPinBar: UIView {
         pageHeight: CGFloat,
         count: Int
     ) -> Int {
-        guard pageHeight > 0, count > 1 else {
+        guard pageHeight > 0,
+              count > 1 else {
             return 0
         }
         return min(max(0,
@@ -125,7 +128,8 @@ final class IMChatPinBar: UIView {
                                 style: .subheadline).byNumberOfLines(1)
         let canUnpin = unpinIDs.contains(message["id"].text)
         let text = IMUI.stack(spacing: 3)
-            .byAddArrangedSubviews([title, detail])
+            .byAddArrangedSubviews([title,
+                                    detail])
             .byAddTo(page) { make in
                 make.leading.equalToSuperview().inset(14)
                 make.trailing.equalToSuperview().inset(canUnpin ? 52 : 14)
@@ -147,11 +151,13 @@ final class IMChatPinBar: UIView {
             }
             indicators.byAddArrangedSubview(mark)
         }
-        UIButton.sys()
-            .byAccessibilityLabel(caption + ", " + preview)
+        UIButton.sys().byAccessibilityLabel(caption + ", " + preview)
             .byAccessibilityIdentifier("chat.pin." + message["id"].text)
             .onTap { [weak self] _ in
-                guard let self, let current = self.items.first(where: { $0["id"] == id }) else {
+                guard let self,
+                      let current = self.items.first(where: {
+                          $0["id"] == id
+                      }) else {
                     return
                 }
                 self.locate?(current)
@@ -161,13 +167,15 @@ final class IMChatPinBar: UIView {
                 make.trailing.equalTo(text)
             }
         if canUnpin {
-            let button = UIButton.sys()
-                .byImage("xmark".sysImg(pointSize: 15))
+            let button = UIButton.sys().byImage("xmark".sysImg(pointSize: 15))
                 .byTintColor(IMUI.secondary)
                 .byAccessibilityLabel(IMStrings.text("unpinMessage"))
                 .byAccessibilityIdentifier("chat.unpin")
                 .onTap { [weak self] button in
-                    guard let self, let current = self.items.first(where: { $0["id"] == id }) else {
+                    guard let self,
+                          let current = self.items.first(where: {
+                              $0["id"] == id
+                          }) else {
                         return
                     }
                     self.chooseUnpin?(current,

@@ -21,6 +21,7 @@ final class IMSettingsVC: IMBaseVC,
                           UITableViewDelegate {
 
     enum Scope {
+
         case general, data, account
 
         var titleKey: String {
@@ -40,6 +41,7 @@ final class IMSettingsVC: IMBaseVC,
 
     private enum PrivacyPreference: String,
                                     CaseIterable {
+
         case usernameSearchAllowed, joinGroup
 
         func read() async throws -> Bool {
@@ -77,9 +79,9 @@ final class IMSettingsVC: IMBaseVC,
     private var locationRequest: Task<Void, Never>?
     private var changingLocation = false
     #if DEBUG
-    private var dataResetFamily: String?
-    private var dataResetAvailability: Task<Void, Never>?
-    private var resettingData = false
+        private var dataResetFamily: String?
+        private var dataResetAvailability: Task<Void, Never>?
+        private var resettingData = false
     #endif
     private var sections: [(title: String, rows: [String])] = []
     private var notificationNoticeTask: Task<Void, Never>?
@@ -171,7 +173,9 @@ final class IMSettingsVC: IMBaseVC,
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        guard scope == .general, isMovingFromParent, let root = tabBarController as? IMRootVC else {
+        guard scope == .general,
+              isMovingFromParent,
+              let root = tabBarController as? IMRootVC else {
             return
         }
         let refreshHome: @MainActor @Sendable () -> Void = { [weak root] in
@@ -238,7 +242,9 @@ final class IMSettingsVC: IMBaseVC,
     }
 
     private func toggleGroup(_ group: String) {
-        guard let index = sections.firstIndex(where: { $0.title == group }) else {
+        guard let index = sections.firstIndex(where: {
+            $0.title == group
+        }) else {
             return
         }
         if !collapsedGroups.insert(group).inserted {
@@ -279,7 +285,8 @@ final class IMSettingsVC: IMBaseVC,
             detail = IMStrings.text("shareLocationHint")
         }
         #if DEBUG
-            if key == "debugDataReset", resettingData {
+            if key == "debugDataReset",
+               resettingData {
                 detail = IMStrings.text("debugDataResetInProgress")
             }
         #endif
@@ -368,17 +375,17 @@ final class IMSettingsVC: IMBaseVC,
             showNotificationNotice(notificationStatus("notificationPreview",
                                                       enabled: enabled))
         } else if key == "crashReports" {
-        #if DEBUG
-            if IMCrashDiagnostics.shared.reports().isEmpty {
-                JobsToast.show(text: IMStrings.text("crashReportsEmpty"),
-                               in: view.window,
-                               config: JobsToast.Config().byDuration(1.6)
-                                   .byBackgroundColor(IMUI.greenFill))
-                return
-            }
-            present(IMCrashDiagnosticsVC.makeSheet(),
-                    animated: true)
-        #endif
+            #if DEBUG
+                if IMCrashDiagnostics.shared.reports().isEmpty {
+                    JobsToast.show(text: IMStrings.text("crashReportsEmpty"),
+                                   in: view.window,
+                                   config: JobsToast.Config().byDuration(1.6)
+                                       .byBackgroundColor(IMUI.greenFill))
+                    return
+                }
+                present(IMCrashDiagnosticsVC.makeSheet(),
+                        animated: true)
+            #endif
         } else if key == "debugDataReset" {
             #if DEBUG
                 confirmDataReset()
@@ -386,35 +393,40 @@ final class IMSettingsVC: IMBaseVC,
         } else if key == "myReports" {
             byIMPush(IMReportVC())
         } else if key == "passwordChange" {
-            guard !session.demo, let pair = session.currentCredentialPair else {
+            guard !session.demo,
+                  let pair = session.currentCredentialPair else {
                 IMUI.alert(self,
                            message: IMStrings.text("connectionNeeded"))
                 return
             }
             byIMPush(IMPasswordChangeVC(username: pair.username))
         } else if key == "accountDeletion" {
-            guard !session.demo, let pair = session.currentCredentialPair else {
+            guard !session.demo,
+                  let pair = session.currentCredentialPair else {
                 IMUI.alert(self,
                            message: IMStrings.text("connectionNeeded"))
                 return
             }
             byIMPush(IMAccountDeletionVC(username: pair.username))
         } else if key == "dataExport" {
-            guard !session.demo, session.currentCredentialPair != nil else {
+            guard !session.demo,
+                  session.currentCredentialPair != nil else {
                 IMUI.alert(self,
                            message: IMStrings.text("connectionNeeded"))
                 return
             }
             byIMPush(IMDataExportVC())
         } else if key == "personalMigration" {
-            guard !session.demo, session.currentCredentialPair != nil else {
+            guard !session.demo,
+                  session.currentCredentialPair != nil else {
                 IMUI.alert(self,
                            message: IMStrings.text("connectionNeeded"))
                 return
             }
             byIMPush(IMMigrationVC())
         } else if key == "receiptTitle" {
-            guard !session.demo, session.currentCredentialPair != nil else {
+            guard !session.demo,
+                  session.currentCredentialPair != nil else {
                 IMUI.alert(self,
                            message: IMStrings.text("connectionNeeded"))
                 return
@@ -433,8 +445,7 @@ final class IMSettingsVC: IMBaseVC,
         } else {
             IMUI.prompt(self,
                         title: IMStrings.text(key),
-                        value: session.user["displayName"].text) {
-                [weak self] value in
+                        value: session.user["displayName"].text) { [weak self] value in
                 self?.perform {
                     guard let self else {
                         return
@@ -443,12 +454,15 @@ final class IMSettingsVC: IMBaseVC,
                     let user = try await self.session.action("me",
                                                              method: "PATCH",
                                                              body: ["displayName": .string(value)])
-                    guard self.session.namespace == ns else { return }
+                    guard self.session.namespace == ns else {
+                        return
+                    }
                     self.session.user =
                         self.session.demo ? self.session.user.setting("displayName",
                                                                       .string(value)) : user
                     if !self.session.demo {
-                        UserDefaults.standard.set(try JSONEncoder.make().encode(user),
+                        UserDefaults.standard.set(try JSONEncoder.make()
+                            .encode(user),
                                                   forKey: "user:" + self.session.profile)
                     }
                     self.table.reloadData()
@@ -459,9 +473,12 @@ final class IMSettingsVC: IMBaseVC,
 
     private func reloadRows() {
         if scope == .data {
-            var rows = ["dataExport", "personalMigration", "backup"]
+            var rows = ["dataExport",
+                        "personalMigration",
+                        "backup"]
             if session.personalStatesEnabled,
-                let drafts = try? IMPersonalStateService().retainedDraftConversationIDs(), !drafts.isEmpty {
+               let drafts = try? IMPersonalStateService().retainedDraftConversationIDs(),
+               !drafts.isEmpty {
                 rows.append("cloudDraft")
             }
             sections = [(scope.titleKey, rows)]
@@ -469,20 +486,29 @@ final class IMSettingsVC: IMBaseVC,
             return
         }
         if scope == .account {
-            sections = [(scope.titleKey, ["recoveryCodes", "passwordChange", "accountDeletion"])]
+            sections = [(scope.titleKey, ["recoveryCodes",
+                                          "passwordChange",
+                                          "accountDeletion"])]
             table.byReloadData()
             return
         }
         let needsConnection = session.serverConfigurationNeedsAttention
         let signedIn = session.demo || session.token != nil
-        var basic = ["theme", "language", "font"]
+        var basic = ["theme",
+                     "language",
+                     "font"]
         if signedIn {
-            basic += ["notifications", "notificationPreview"]
+            basic += ["notifications",
+                      "notificationPreview"]
         }
         sections = [("settingsBasic", basic)]
         if signedIn {
-            sections += [("settingsPrivacyGroup", ["shareLocation", "usernameSearchAllowed", "joinGroup"]),
-                         ("settingsAccountGroup", ["devices", "settingsAccountSecurity", "myReports"]),
+            sections += [("settingsPrivacyGroup", ["shareLocation",
+                                                   "usernameSearchAllowed",
+                                                   "joinGroup"]),
+                         ("settingsAccountGroup", ["devices",
+                                                   "settingsAccountSecurity",
+                                                   "myReports"]),
                          ("settingsStorageGroup", ["settingsDataTools"])]
         }
         if needsConnection && !signedIn {
@@ -499,7 +525,8 @@ final class IMSettingsVC: IMBaseVC,
             if signedIn {
                 debugRows.append("receiptTitle")
             }
-            if let dataResetFamily, dataResetFamily == session.currentCredentialPair?.familyID {
+            if let dataResetFamily,
+               dataResetFamily == session.currentCredentialPair?.familyID {
                 debugRows.append("debugDataReset")
             }
             debugRows.append("crashReports")
@@ -509,90 +536,100 @@ final class IMSettingsVC: IMBaseVC,
     }
 
     #if DEBUG
-    private func refreshDataResetAvailability() {
-        dataResetAvailability?.cancel()
-        dataResetFamily = nil
-        reloadRows()
-        guard let family = session.currentCredentialPair?.familyID else {
-            return
-        }
-        dataResetAvailability = Task { [weak self, session] in
-            guard await IMDebugDataResetService.available(in: session), !Task.isCancelled,
-                session.currentCredentialPair?.familyID == family else {
+        private func refreshDataResetAvailability() {
+            dataResetAvailability?.cancel()
+            dataResetFamily = nil
+            reloadRows()
+            guard let family = session.currentCredentialPair?.familyID else {
                 return
             }
-            self?.dataResetFamily = family
-            self?.reloadRows()
-        }
-    }
-
-    private func confirmDataReset() {
-        guard !resettingData, let dataResetFamily, dataResetFamily == session.currentCredentialPair?.familyID,
-            let address = session.baseURL?.absoluteString else {
-            return
-        }
-        let message = address + "\n\n" + IMStrings.text("debugDataResetWarning")
-        let dialog = UIAlertController.make(title: IMStrings.text("debugDataReset"),
-                                            message: message,
-                                            style: .alert)
-            .byAddTextField { field in
-                field.byPlaceholder(IMStrings.text("debugDataResetAuthorizationCode"))
-                    .bySecureTextEntry(true)
-                    .byAutocapitalizationType(.none)
-                    .byAutocorrectionType(.no)
-            }
-            .byAddTextField { field in
-                field.byPlaceholder("YES")
-                    .byAutocapitalizationType(.none)
-                    .byAutocorrectionType(.no)
-            }
-        dialog.addAction(UIAlertAction.make(IMStrings.text("cancel"),
-                                            style: .cancel) {})
-        let confirm = UIAlertAction.make(IMStrings.text("debugDataReset"),
-                                         style: .destructive) { [weak self, weak dialog] in
-            guard let self, let fields = dialog?.textFields, fields.count == 2,
-                let code = fields[0].text, !code.isEmpty, let phrase = fields[1].text, phrase == "YES",
-                self.session.currentCredentialPair?.familyID == dataResetFamily else {
-                return
-            }
-            fields[0].byText("")
-            self.runDataReset(confirmation: phrase,
-                              code: code)
-        }.byEnabled(false)
-        for field in dialog.textFields ?? [] {
-            field.byAddAction(for: .editingChanged) { [weak dialog, weak confirm] _ in
-                guard let fields = dialog?.textFields, fields.count == 2 else {
+            dataResetAvailability = Task { [weak self, session] in
+                guard await IMDebugDataResetService.available(in: session),
+                      !Task.isCancelled,
+                      session.currentCredentialPair?.familyID == family else {
                     return
                 }
-                confirm?.byEnabled(fields[0].text?.isEmpty == false && fields[1].text == "YES")
+                self?.dataResetFamily = family
+                self?.reloadRows()
             }
         }
-        dialog.addAction(confirm)
-        IMUI.presentDialog(dialog,
-                           on: self)
-    }
 
-    private func runDataReset(
-        confirmation: String,
-        code: String
-    ) {
-        resettingData = true
-        reloadRows()
-        Task {
-            defer {
-                resettingData = false
-                reloadRows()
+        private func confirmDataReset() {
+            guard !resettingData,
+                  let dataResetFamily,
+                  dataResetFamily == session.currentCredentialPair?.familyID,
+                  let address = session.baseURL?.absoluteString else {
+                return
             }
-            do {
-                try await IMDebugDataResetService.execute(confirmation: confirmation,
-                                                          code: code,
-                                                          in: session)
-            } catch {
-                IMUI.alert(self,
-                           message: error.localizedDescription)
+            let message = address + "\n\n" + IMStrings.text("debugDataResetWarning")
+            let dialog = UIAlertController.make(title: IMStrings.text("debugDataReset"),
+                                                message: message,
+                                                style: .alert)
+                .byAddTextField { field in
+                    field.byPlaceholder(IMStrings.text("debugDataResetAuthorizationCode"))
+                        .bySecureTextEntry(true)
+                        .byAutocapitalizationType(.none)
+                        .byAutocorrectionType(.no)
+                }
+                .byAddTextField { field in
+                    field.byPlaceholder("YES")
+                        .byAutocapitalizationType(.none)
+                        .byAutocorrectionType(.no)
+                }
+            dialog.addAction(UIAlertAction.make(IMStrings.text("cancel"),
+                                                style: .cancel) {})
+            let confirm = UIAlertAction.make(IMStrings.text("debugDataReset"),
+                                             style: .destructive) { [weak self, weak dialog] in
+                guard let self,
+                      let fields = dialog?.textFields,
+                      fields.count == 2,
+                      let code = fields[0].text,
+                      !code.isEmpty,
+                      let phrase = fields[1].text,
+                      phrase == "YES",
+                      self.session.currentCredentialPair?.familyID == dataResetFamily else {
+                    return
+                }
+                fields[0].byText("")
+                self.runDataReset(confirmation: phrase,
+                                  code: code)
+            }
+                .byEnabled(false)
+            for field in dialog.textFields ?? [] {
+                field.byAddAction(for: .editingChanged) { [weak dialog, weak confirm] _ in
+                    guard let fields = dialog?.textFields,
+                          fields.count == 2 else {
+                        return
+                    }
+                    confirm?.byEnabled(fields[0].text?.isEmpty == false && fields[1].text == "YES")
+                }
+            }
+            dialog.addAction(confirm)
+            IMUI.presentDialog(dialog,
+                               on: self)
+        }
+
+        private func runDataReset(
+            confirmation: String,
+            code: String
+        ) {
+            resettingData = true
+            reloadRows()
+            Task {
+                defer {
+                    resettingData = false
+                    reloadRows()
+                }
+                do {
+                    try await IMDebugDataResetService.execute(confirmation: confirmation,
+                                                              code: code,
+                                                              in: session)
+                } catch {
+                    IMUI.alert(self,
+                               message: error.localizedDescription)
+                }
             }
         }
-    }
     #endif
 
     private func makePrivacySwitch(_ preference: PrivacyPreference) -> UISwitch {
@@ -621,7 +658,9 @@ final class IMSettingsVC: IMBaseVC,
             privacyRequests[preference]?.cancel()
             privacyRequests[preference] = Task { [weak self] in
                 let value = try? await preference.read()
-                guard let self, !Task.isCancelled, self.session.namespace == namespace,
+                guard let self,
+                      !Task.isCancelled,
+                      self.session.namespace == namespace,
                       self.session.currentCredentialPair?.familyID == family else {
                     return
                 }
@@ -659,7 +698,8 @@ final class IMSettingsVC: IMBaseVC,
                 }
                 self.privacyValues[preference] = value
             } catch {
-                guard self.session.namespace == namespace, self.session.currentCredentialPair?.familyID == family,
+                guard self.session.namespace == namespace,
+                      self.session.currentCredentialPair?.familyID == family,
                       self.viewIfLoaded?.window != nil else {
                     return
                 }
@@ -683,12 +723,15 @@ final class IMSettingsVC: IMBaseVC,
     }
 
     private func refreshLocation() {
-        guard !session.demo, session.token != nil, !changingLocation else {
+        guard !session.demo,
+              session.token != nil,
+              !changingLocation else {
             return
         }
         locationRequest?.cancel()
         locationRequest = Task { [weak self] in
-            guard let enabled = try? await IMLocationService().ownLocationEnabled(), !Task.isCancelled else {
+            guard let enabled = try? await IMLocationService().ownLocationEnabled(),
+                  !Task.isCancelled else {
                 return
             }
             self?.locationEnabled = enabled
@@ -708,15 +751,20 @@ final class IMSettingsVC: IMBaseVC,
         locationRequest = Task { [weak self] in
             do {
                 try await IMLocationService().setSharing(enabled)
-                guard let self, self.session.namespace == namespace, self.session.currentCredentialPair?.familyID == family else {
+                guard let self,
+                      self.session.namespace == namespace,
+                      self.session.currentCredentialPair?.familyID == family else {
                     return
                 }
                 self.locationEnabled = enabled
             } catch {
-                guard let self, self.session.namespace == namespace, self.session.currentCredentialPair?.familyID == family else {
+                guard let self,
+                      self.session.namespace == namespace,
+                      self.session.currentCredentialPair?.familyID == family else {
                     return
                 }
-                if !(error is CancellationError), self.viewIfLoaded?.window != nil {
+                if !(error is CancellationError),
+                   self.viewIfLoaded?.window != nil {
                     IMUI.alert(self,
                                message: error.localizedDescription)
                 }
@@ -753,7 +801,8 @@ final class IMSettingsVC: IMBaseVC,
         let family = session.currentCredentialPair?.familyID
         let usesCloudPreferences = session.personalStatesEnabled
         let sheet = IMFontSizeSheetVC(allowsRetry: usesCloudPreferences) { [weak self] preset in
-            guard let self, self.session.namespace == namespace,
+            guard let self,
+                  self.session.namespace == namespace,
                   self.session.currentCredentialPair?.familyID == family else {
                 throw IMSession.SessionError.noInstance
             }
@@ -763,7 +812,10 @@ final class IMSettingsVC: IMBaseVC,
                 } else {
                     try await self.session.retryPersonalState("me/preferences")
                 }
-            } else if let preset, let scale = IMFontSizeSheetVC.presets.first(where: { $0.key == preset })?.scale {
+            } else if let preset,
+                      let scale = IMFontSizeSheetVC.presets.first(where: {
+                          $0.key == preset
+                      })?.scale {
                 UserDefaults.standard.set(scale,
                                           forKey: "fontScale")
             }
@@ -779,12 +831,15 @@ final class IMSettingsVC: IMBaseVC,
 
     private func refreshNotificationAuthorization() {
         let namespace = session.namespace
-        guard !session.demo, IMNotifications.shared.enabled(namespace: namespace) else {
+        guard !session.demo,
+              IMNotifications.shared.enabled(namespace: namespace) else {
             return
         }
         Task { [weak self] in
             let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-            guard let self, self.session.namespace == namespace, !self.changingNotifications,
+            guard let self,
+                  self.session.namespace == namespace,
+                  !self.changingNotifications,
                   status == .denied || status == .notDetermined else {
                 return
             }
@@ -809,7 +864,8 @@ final class IMSettingsVC: IMBaseVC,
                 self.changingNotifications = false
             }
             do {
-                if enabled, !self.session.demo {
+                if enabled,
+                   !self.session.demo {
                     try await IMNotifications.shared.request(namespace: namespace,
                                                              withoutPrompt: true)
                 } else {
@@ -873,7 +929,9 @@ final class IMSettingsVC: IMBaseVC,
                              argument: message)
         notificationNoticeTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
-            guard let self, !Task.isCancelled, self.notificationNoticeID == noticeID else {
+            guard let self,
+                  !Task.isCancelled,
+                  self.notificationNoticeID == noticeID else {
                 return
             }
             if animate {
@@ -882,7 +940,8 @@ final class IMSettingsVC: IMBaseVC,
                     self.notificationNotice.byTransform(offset)
                         .byAlpha(0)
                 } completion: { [weak self] _ in
-                    guard let self, self.notificationNoticeID == noticeID else {
+                    guard let self,
+                          self.notificationNoticeID == noticeID else {
                         return
                     }
                     self.notificationNotice.byHidden(true)

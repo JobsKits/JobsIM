@@ -13,7 +13,7 @@ struct Preferences: View {
     @Binding var language: String
     var inline = false
     @Environment(\.locale) private var locale
-    private let languages = ["zh-Hans", "zh-Hant", "bo", "en", "ja", "fr", "es", "de", "ru", "ko"]
+    private let languages = DesktopText.languages
     private let flags = ["🇨🇳", "🇨🇳", "🇨🇳", "🇺🇸", "🇯🇵", "🇫🇷", "🇪🇸", "🇩🇪", "🇷🇺", "🇰🇷"]
 
     var body: some View {
@@ -47,7 +47,7 @@ struct Preferences: View {
                   systemImage: "sun.max").tag("light")
             Label("dark",
                   systemImage: "moon").tag("dark")
-            Label(glass,
+            Label(Self.glass(for: locale),
                   systemImage: "drop").tag("glass")
         }
     }
@@ -65,10 +65,22 @@ struct Preferences: View {
         }
     }
 
-    private var glass: String {
-        let translations = ["zh": "液态玻璃", "bo": "ཆུ་ཤེལ།", "fr": "Verre liquide",
+    static func colorScheme(for appearance: String) -> ColorScheme? {
+        switch appearance {
+        case "light":
+            return .light
+        case "dark":
+            return .dark
+        // 跟随系统和液态玻璃都尊重窗口当前的明暗外观。
+        default:
+            return nil
+        }
+    }
+
+    static func glass(for locale: Locale) -> String {
+        let translations = ["zh-Hans": "液态玻璃", "zh-Hant": "液態玻璃", "bo": "ཆུ་ཤེལ།", "fr": "Verre liquide",
                             "ja": "リキッドガラス", "es": "Cristal líquido", "de": "Flüssigglas",
                             "ru": "Жидкое стекло", "ko": "리퀴드 글래스"]
-        return translations[locale.language.languageCode?.identifier ?? ""] ?? "Liquid Glass"
+        return translations[DesktopText.language(for: locale)] ?? "Liquid Glass"
     }
 }

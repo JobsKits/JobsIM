@@ -9,6 +9,7 @@ import UIKit
 import JXSegmentedView  // 分页分段控件
 
 final class IMConversationFilterCell: JXSegmentedTitleCell {
+
     var onActivate: (() -> Void)?
 
     override func reloadData(

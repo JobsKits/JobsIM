@@ -11,6 +11,7 @@ import XCTest
 
 @MainActor
 final class IMMobileDBProbeTests: XCTestCase {
+
     func testOfflineWriteSurvivesReopenAndReplay() async throws {
         let verified = try await IMMobileDBProbe.checkPersistence()
         XCTAssertTrue(verified)

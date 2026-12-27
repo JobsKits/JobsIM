@@ -58,12 +58,10 @@ enum IMAuthAppearance {
         action: @escaping () -> Void
     ) -> UIButton {
         let foreground = primary ? JobsCor.white : accent
-        let background = UIBackgroundConfiguration.clear()
-            .byBackgroundColor(primary ? IMUI.greenFill : (toned ? input : JobsCor.clear))
+        let background = UIBackgroundConfiguration.clear().byBackgroundColor(primary ? IMUI.greenFill : (toned ? input : JobsCor.clear))
             .byCornerRadius(primary || toned ? 12 : 0)
         let horizontalInset: CGFloat = toned ? 10 : 0
-        var configuration = UIButton.Configuration.plain()
-            .byBackground(background)
+        var configuration = UIButton.Configuration.plain().byBackground(background)
             .byBaseForegroundColor(foreground)
             .byContentInsets(
                 NSDirectionalEdgeInsets(top: compact ? 4 : 10,
@@ -77,8 +75,7 @@ enum IMAuthAppearance {
         configuration.image = symbol.flatMap {
             UIImage.make(symbol: $0)
         }
-        return UIButton.sys()
-            .byConfiguration(configuration)
+        return UIButton.sys().byConfiguration(configuration)
             .byTitle(title)
             .byTitleColor(foreground)
             .byTitleColor(foreground,

@@ -14,6 +14,7 @@ import JobsSwiftDSL   // 链式配置扩展
 @MainActor
 final class IMAuthUsernameSuggestions: UIView,
                                        @preconcurrency FSPopoverViewDataSource {
+
     var onSelect: ((String) -> Void)?
     private let rowHeight: CGFloat = 44
     private let arrowSize = CGSize(width: 16,
@@ -37,7 +38,9 @@ final class IMAuthUsernameSuggestions: UIView,
     init() {
         super.init(frame: .zero)
         byAccessibilityIdentifier("auth.usernameSuggestions")
-        scroll.byAddTo(self) { $0.edges.equalToSuperview() }
+        scroll.byAddTo(self) {
+            $0.edges.equalToSuperview()
+        }
         rows.byAddTo(scroll) { make in
             make.edges.equalTo(self.scroll.contentLayoutGuide)
             make.width.equalTo(self.scroll.frameLayoutGuide)
@@ -67,13 +70,17 @@ final class IMAuthUsernameSuggestions: UIView,
             }
             return (name, highlight)
         }
-        let names = items.map { $0.0 }
+        let names = items.map {
+            $0.0
+        }
         guard rowValues != names || query != requested else {
             return
         }
         rowValues = names
         query = requested
-        rows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        rows.arrangedSubviews.forEach {
+            $0.removeFromSuperview()
+        }
         for (name, highlight) in items {
             rows.byAddArrangedSubview(makeRow(name,
                                               highlighted: highlight))
@@ -86,7 +93,9 @@ final class IMAuthUsernameSuggestions: UIView,
         in host: UIView,
         keyboardEndFrame: CGRect
     ) {
-        guard !rowValues.isEmpty, field.window != nil, let window = host.window else {
+        guard !rowValues.isEmpty,
+              field.window != nil,
+              let window = host.window else {
             dismiss()
             return
         }
@@ -96,8 +105,10 @@ final class IMAuthUsernameSuggestions: UIView,
         if !keyboardEndFrame.isNull {
             let keyboard = window.screen.coordinateSpace.convert(keyboardEndFrame,
                                                                  to: host)
-            if keyboard.intersects(host.bounds), keyboard.maxY >= host.bounds.midY,
-               keyboard.maxX > anchor.minX, keyboard.minX < anchor.maxX {
+            if keyboard.intersects(host.bounds),
+               keyboard.maxY >= host.bounds.midY,
+               keyboard.maxX > anchor.minX,
+               keyboard.minX < anchor.maxX {
                 availableInsets.bottom = max(availableInsets.bottom,
                                              host.bounds.maxY - keyboard.minY)
             }
@@ -105,7 +116,8 @@ final class IMAuthUsernameSuggestions: UIView,
         let availableHeight = host.bounds.maxY - availableInsets.bottom - anchor.maxY - arrowSize.height - 8
         let requestedHeight = min(4,
                                   CGFloat(rowValues.count)) * rowHeight
-        guard anchor.width > 0, availableHeight >= rowHeight else {
+        guard anchor.width > 0,
+              availableHeight >= rowHeight else {
             dismiss()
             return
         }
@@ -116,14 +128,15 @@ final class IMAuthUsernameSuggestions: UIView,
         popoverHeight = height
         insets = availableInsets
         scroll.byScrollEnabled(CGFloat(rowValues.count) * rowHeight > height)
-        if let popover, popover.containerView != nil, !layoutChanged {
+        if let popover,
+           popover.containerView != nil,
+           !layoutChanged {
             popover.reloadData()
             return
         }
         dismiss()
         presentedAnchor = anchor
-        let presentation = FSPopoverView()
-            .byDataSource(self)
+        let presentation = FSPopoverView().byDataSource(self)
             .byAutosetsArrowDirection(false)
             .byArrowDirection(.up)
             .byArrowSize(arrowSize)
@@ -139,7 +152,8 @@ final class IMAuthUsernameSuggestions: UIView,
 
     func dismiss() {
         presentedAnchor = .null
-        if let popover, popover.containerView != nil {
+        if let popover,
+           popover.containerView != nil {
             popover.dismiss(animated: false)
         }
         popover = nil
@@ -187,8 +201,7 @@ final class IMAuthUsernameSuggestions: UIView,
                                     range: range)
             }
         }
-        let button = UIButton.sys()
-            .byConfiguration(UIButton.Configuration.plain().byContentInsets(
+        let button = UIButton.sys().byConfiguration(UIButton.Configuration.plain().byContentInsets(
                 NSDirectionalEdgeInsets(top: 0,
                                         leading: 12,
                                         bottom: 0,
@@ -201,7 +214,9 @@ final class IMAuthUsernameSuggestions: UIView,
             }
         button.setAttributedTitle(title,
                                   for: .normal)
-        button.snp.makeConstraints { $0.height.equalTo(self.rowHeight) }
+        button.snp.makeConstraints {
+            $0.height.equalTo(self.rowHeight)
+        }
         return button
     }
 }

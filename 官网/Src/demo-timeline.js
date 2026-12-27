@@ -21,7 +21,7 @@ export function wallpaper() {
 }
 
 // 仅在原先位于底部、主动发送或点回到最新时跟随末条。来信、附件加载、面板展开都不能打断回看。
-export function timeline(root) {
+export function timeline(root, labels) {
   const resize = new ResizeObserver(entries => {
     for (const {target} of entries) {
       const box = target.closest("[data-timeline]");
@@ -29,12 +29,29 @@ export function timeline(root) {
     }
   });
   const positions = new WeakMap();
+  function latest(box,state,side,end) {
+    const action=box.nextElementSibling;
+    if (end) {
+      state.added[side]=0;
+      delete state.anchor[side];
+    }
+    const w=labels(side), count=state.added[side];
+    const title=count ? w.newMessages.replace("{n}",String(count)) : "";
+    action.hidden=end;
+    action.querySelector("span").textContent=title;
+    action.setAttribute("aria-label", title ? title+" · "+w.latest : w.latest);
+  }
   function restore(box) {
     if (!box.clientHeight) return;
     const {state,side} = positions.get(box);
     const top = state.scroll[side];
     box.scrollTop = top ?? box.scrollHeight;
-    box.nextElementSibling.hidden = box.scrollHeight-box.clientHeight-box.scrollTop < 3;
+    const anchor=state.anchor[side];
+    if (top!=null && anchor) {
+      const item=box.querySelector('[data-message-key="'+anchor.key+'"]');
+      if (item) box.scrollTop+=item.getBoundingClientRect().top-box.getBoundingClientRect().top-anchor.offset;
+    }
+    latest(box,state,side,box.scrollHeight-box.clientHeight-box.scrollTop < 3);
   }
   function attach(room) {
     resize.disconnect();
@@ -46,7 +63,12 @@ export function timeline(root) {
         if (!box.isConnected || !box.clientHeight) return;
         const end = box.scrollHeight-box.clientHeight-box.scrollTop < 3;
         state.scroll[side]=end ? null : box.scrollTop;
-        box.nextElementSibling.hidden=end;
+        if (!end) {
+          const top=box.getBoundingClientRect().top;
+          const item=[...box.querySelectorAll("[data-message-key]")].find(node=>node.getBoundingClientRect().bottom>top);
+          if (item) state.anchor[side]={key:item.dataset.messageKey,offset:item.getBoundingClientRect().top-top};
+        }
+        latest(box,state,side,end);
       };
       box.onscroll=track;
       box.nextElementSibling.onclick=() => {

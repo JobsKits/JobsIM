@@ -7,13 +7,13 @@
 
 import UIKit
 import SnapKit               // 自动布局约束
+import BRPickerViewSwift     // 滚轮选择器与日期面板
 import GKNavigationBarSwift  // 自定义导航栏与页面转场
 import JobsToast             // 短时提示
 import JobsIMCore            // 即时通讯基础模型与协议
 import JobsByUIKit           // UIKit 控件与配置封装
 import JobsSwiftDSL          // 链式配置扩展
 import JobsIMTransport       // 即时通讯请求与实例信任
-import BRPickerViewSwift     // 滚轮选择器与日期面板
 import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
@@ -21,18 +21,21 @@ final class IMUserProfileVC: IMBaseVC,
                              UITextViewDelegate,
                              UITableViewDataSource,
                              UITableViewDelegate {
+
     private static let formLeadingInset: CGFloat = 16
     private var signatureEditorHeight: CGFloat {
         max(132,
             IMUI.font(.body).lineHeight * 3 + 24)
     }
     private enum Row: Equatable {
+
         case avatar, username, nickname, qrCodes, signature, uid, registered, birthday, address
         case contactHeading(IMProfileContactKind)
         case contactValue(IMProfileContactKind, String)
     }
 
     private enum Section {
+
         case identity, introduction, details, contacts
 
         var heading: String? {
@@ -54,12 +57,16 @@ final class IMUserProfileVC: IMBaseVC,
 
         var symbol: String? {
             switch self {
+            /// 身份区不另配图标。
             case .identity:
                 return nil
+            /// 个人介绍区使用编辑图标。
             case .introduction:
                 return "square.and.pencil"
+            /// 详细资料区使用个人信息卡图标。
             case .details:
                 return "person.text.rectangle"
+            /// 联系方式区使用电话图标。
             case .contacts:
                 return "phone"
             }
@@ -91,6 +98,7 @@ final class IMUserProfileVC: IMBaseVC,
     private var editableField: String?
     private let draftCollection = "profile-editing-draft"
     private struct FormSection: Equatable {
+
         let id: Section
         let rows: [Row]
     }
@@ -130,26 +138,29 @@ final class IMUserProfileVC: IMBaseVC,
     private var nickname = ""
     private var birthday = ""
     private var birthdayPicker: BRDatePicker?
-    private lazy var copyUsernameButton = UIButton.sys()
-        .byImage("document.on.document".sysImg(pointSize: 17),
-                 for: .normal)
+    private lazy var copyUsernameButton = UIButton.sys().byImage("document.on.document".sysImg(pointSize: 17),
+                                                                 for: .normal)
         .byTintColor(IMUI.green)
         .byAccessibilityLabel(IMStrings.text("profileCopyUsername"))
         .byAccessibilityIdentifier("profile.copyUsername")
-        .onTap { [weak self] _ in self?.copyUsername() }
+        .onTap { [weak self] _ in
+            self?.copyUsername()
+        }
     private var signatureSectionHeader: IMCollapsibleHeader?
-    private lazy var saveProfileButton = UIButton.sys()
-        .byTitle(IMStrings.text("save"),
-                 for: .normal)
+    private lazy var saveProfileButton = UIButton.sys().byTitle(IMStrings.text("save"),
+                                                                for: .normal)
         .byTitleColor(IMUI.green,
                       for: .normal)
-        .onTap { [weak self] _ in self?.saveProfileField() }
-    private lazy var locateAddressButton = UIButton.sys()
-        .byImage("location.fill".sysImg(pointSize: 18))
+        .onTap { [weak self] _ in
+            self?.saveProfileField()
+        }
+    private lazy var locateAddressButton = UIButton.sys().byImage("location.fill".sysImg(pointSize: 18))
         .byTintColor(IMUI.green)
         .byAccessibilityLabel(IMStrings.text("profileLocateAddress"))
         .byAccessibilityIdentifier("profile.address.locate")
-        .onTap { [weak self] _ in self?.locateAddress() }
+        .onTap { [weak self] _ in
+            self?.locateAddress()
+        }
     private lazy var signature = UITextView.jobsMake {
         $0.byFont(IMUI.font(.body))
             .byTextColor(IMUI.foreground)
@@ -168,11 +179,13 @@ final class IMUserProfileVC: IMBaseVC,
                                                        style: .body,
                                                        color: IMUI.secondary)
         .byUserInteractionEnabled(false)
-    private lazy var editorAvatar = IMAvatarView.make(pointSize: 42).byUserInteractionEnabled(false)
-    private lazy var dismissKeyboardTap = UITapGestureRecognizer.byConfig {
-        [weak self] (gesture: UITapGestureRecognizer) in
+    private lazy var editorAvatar = IMAvatarView.make(pointSize: 42)
+        .byUserInteractionEnabled(false)
+    private lazy var dismissKeyboardTap = UITapGestureRecognizer.byConfig { [weak self] (gesture: UITapGestureRecognizer) in
         guard let self,
-              let current = self.editableInputs.first(where: { $0.isFirstResponder }),
+              let current = self.editableInputs.first(where: {
+                  $0.isFirstResponder
+              }),
               !self.editableInputs.contains(where: {
                   $0.bounds.contains(gesture.location(in: $0))
               }) else {
@@ -186,7 +199,9 @@ final class IMUserProfileVC: IMBaseVC,
     }
         .byCancelsTouchesInView(false)
     private var editableInputs: [UIView] {
-        return [username, signature, address]
+        return [username,
+                signature,
+                address]
     }
     private lazy var status = IMUI.label("",
                                          style: .footnote,
@@ -209,10 +224,13 @@ final class IMUserProfileVC: IMBaseVC,
         }
         let name = IMUI.stack(spacing: 0).byAxis(.horizontal)
             .byAlignment(.center)
-            .byAddArrangedSubviews([prefix, username])
+            .byAddArrangedSubviews([prefix,
+                                    username])
         return IMUI.stack(spacing: 8).byAxis(.horizontal)
             .byAlignment(.center)
-            .byAddArrangedSubviews([icon, name, copyUsernameButton])
+            .byAddArrangedSubviews([icon,
+                                    name,
+                                    copyUsernameButton])
     }()
     private lazy var signatureRow: UIView = {
         let body = UIView.jobsMake { _ in }
@@ -233,7 +251,9 @@ final class IMUserProfileVC: IMBaseVC,
         return IMUI.stack(spacing: 8)
             .byAxis(.horizontal)
             .byAlignment(.center)
-            .byAddArrangedSubviews([formIcon("mappin.and.ellipse"), address, locateAddressButton])
+            .byAddArrangedSubviews([formIcon("mappin.and.ellipse"),
+                                    address,
+                                    locateAddressButton])
     }()
     private var hasCurrentContext: Bool {
         return session.namespace == namespace && session.currentCredentialPair?.familyID == credentialFamily
@@ -273,17 +293,21 @@ final class IMUserProfileVC: IMBaseVC,
             self?.displayedProfileChanged()
         }
         observeKeyboard()
-        if isCurrentUser, hasCurrentContext {
+        if isCurrentUser,
+           hasCurrentContext {
             profile = session.displayedUser
             contactDetails = contactService.cached()
         }
         render()
-        if isCurrentUser, hasCurrentContext,
-            let saved = try? session.store.list(draftCollection,
-                                                namespace: namespace).first,
-            saved["familyId"].text == (credentialFamily ?? "") {
+        if isCurrentUser,
+           hasCurrentContext,
+           let saved = try? session.store.list(draftCollection,
+                                               namespace: namespace).first,
+           saved["familyId"].text == (credentialFamily ?? "") {
             let baseline = IMProfileEdit.fields(profile)
-            showFields(baseline.merging(IMProfileEdit.intentChanges(saved)) { _, edit in edit })
+            showFields(baseline.merging(IMProfileEdit.intentChanges(saved)) { _, edit in
+                edit
+            })
             restoredDraft = true
         }
     }
@@ -309,7 +333,8 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func updateRows() {
-        var identity: [Row] = [.username, .nickname]
+        var identity: [Row] = [.username,
+                               .nickname]
         if isCurrentUser {
             identity.append(.qrCodes)
             if showsAvatarEditor {
@@ -317,7 +342,8 @@ final class IMUserProfileVC: IMBaseVC,
                                 at: 0)
             }
         }
-        var facts: [Row] = [.uid, .registered]
+        var facts: [Row] = [.uid,
+                            .registered]
         if isCurrentUser || !profile["birthday"].text.isEmpty {
             facts.append(.birthday)
         }
@@ -327,11 +353,15 @@ final class IMUserProfileVC: IMBaseVC,
         let contacts: [Row] = IMProfileContactKind.allCases.flatMap { kind -> [Row] in
             let values = contactValues(for: kind)
             if isCurrentUser {
-                return [.contactHeading(kind)] + values.map { .contactValue(kind,
-                                                                            $0) }
+                return [.contactHeading(kind)] + values.map {
+                    .contactValue(kind,
+                                  $0)
+                }
             }
-            return values.map { .contactValue(kind,
-                                              $0) }
+            return values.map {
+                .contactValue(kind,
+                              $0)
+            }
         }
         var current = [FormSection(id: .identity,
                                    rows: identity)]
@@ -358,7 +388,12 @@ final class IMUserProfileVC: IMBaseVC,
                 table.byReloadData()
             }
         } else {
-            refreshVisibleRows(isCurrentUser ? [.nickname, .birthday, .registered] : [.nickname, .birthday, .registered, .address])
+            refreshVisibleRows(isCurrentUser ? [.nickname,
+                                                .birthday,
+                                                .registered] : [.nickname,
+                                                                .birthday,
+                                                                .registered,
+                                                                .address])
         }
     }
 
@@ -387,14 +422,17 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func contactValues(for kind: IMProfileContactKind) -> [String] {
-        guard hasCurrentContext, !unavailable else {
+        guard hasCurrentContext,
+              !unavailable else {
             return []
+        }
+        if isCurrentUser {
+            return contactDetails.listed(kind)
         }
         let legacy = profile["contactBindings"][kind.rawValue]
         let value = legacy["value"].text
         let verified = legacy["state"] == .string("bound") && !value.isEmpty ? [value] : []
-        let privateValues = isCurrentUser ? contactDetails.listed(kind) : []
-        return verified + privateValues.filter { !verified.contains($0) }
+        return verified
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {
@@ -451,7 +489,10 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func toggleSection(_ section: Section) {
-        guard section.heading != nil, let index = sections.firstIndex(where: { $0.id == section }) else {
+        guard section.heading != nil,
+              let index = sections.firstIndex(where: {
+                  $0.id == section
+              }) else {
             return
         }
         let isCollapsing = collapsedSections.insert(section).inserted
@@ -480,15 +521,19 @@ final class IMUserProfileVC: IMBaseVC,
         }
         let factHeight = IMUI.font(.body).lineHeight + IMUI.font(.subheadline).lineHeight * 2 + 24
         switch row {
+        /// 用户编号和注册时间按资料行高度展示，至少保留 72 点。
         case .uid, .registered:
             return max(72,
                        factHeight)
+        /// 已填写生日时为日期详情预留行高。
         case .birthday where !birthday.isEmpty:
             return max(72,
                        factHeight)
+        /// 查看他人的地址或联系方式时为多行文字预留高度。
         case .address where !isCurrentUser, .contactValue where !isCurrentUser:
             return max(72,
                        factHeight)
+        /// 其余资料行由内容自动决定高度。
         default:
             return UITableView.automaticDimension
         }
@@ -499,6 +544,7 @@ final class IMUserProfileVC: IMBaseVC,
         cellForRowAt indexPath: IndexPath
     ) -> UITableViewCell {
         switch sections[indexPath.section].rows[indexPath.row] {
+        /// 显示当前头像和更换入口。
         case .avatar:
             let cell = infoCell("changeAvatar",
                                 symbol: nil,
@@ -509,36 +555,41 @@ final class IMUserProfileVC: IMBaseVC,
             editorAvatar.show(profile)
             return cell.byAccessoryType(.none)
                 .byAccessoryView(editorAvatar)
+        /// 展示用户名表单行。
         case .username:
             return formCell(usernameRow)
+        /// 根据资料归属选择昵称标签。
         case .nickname:
             return infoCell(isCurrentUser ? "myProfileNickname" : "profileNickname",
                             symbol: "person",
                             identifier: "profile.nickname",
                             detail: formBaseline?["displayName"]?.text ?? nickname,
                             navigable: isCurrentUser)
+        /// 提供个人二维码入口。
         case .qrCodes:
             return infoCell("myProfileQRCode",
                             symbol: "qrcode",
                             identifier: "profile.qrCodes",
                             navigable: true)
+        /// 为个性签名编辑区保留上下间距。
         case .signature:
             return formCell(signatureRow,
                             verticalInset: 8,
                             horizontalInset: 0)
+        /// 展示完整用户编号并绑定长按操作。
         case .uid:
             let cell = infoCell("profileUID",
                                 symbol: "number",
                                 identifier: "profile.profileUID",
                                 detail: observedUserID,
                                 multiline: true)
-            cell.jobs_addGestureRetView(UILongPressGestureRecognizer.byConfig {
-                [weak self] (gesture: UILongPressGestureRecognizer) in
+            cell.jobs_addGestureRetView(UILongPressGestureRecognizer.byConfig { [weak self] (gesture: UILongPressGestureRecognizer) in
                 if gesture.state == .began {
                     self?.copyUID()
                 }
             })
             return cell
+        /// 展示账号注册时间。
         case .registered:
             return infoCell("profileRegisteredAt",
                             symbol: nil,
@@ -546,6 +597,7 @@ final class IMUserProfileVC: IMBaseVC,
                             detail: registeredAt,
                             icon: IMProfileClockView(),
                             multiline: true)
+        /// 将生日转换为适合显示的日期。
         case .birthday:
             let date = Self.birthdayDisplay(birthday)
             return infoCell("profileBirthday",
@@ -554,6 +606,7 @@ final class IMUserProfileVC: IMBaseVC,
                             detail: date.isEmpty ? IMStrings.text("profileBirthdayNotSet") : date,
                             navigable: isCurrentUser,
                             multiline: !date.isEmpty)
+        /// 本人资料使用地址表单，其他用户仅展示地址。
         case .address:
             if isCurrentUser {
                 return formCell(addressRow)
@@ -563,8 +616,10 @@ final class IMUserProfileVC: IMBaseVC,
                             identifier: "profile.address",
                             detail: profile["address"].text,
                             multiline: true)
+        /// 按联系方式类别生成分组标题。
         case .contactHeading(let kind):
             return contactHeading(kind)
+        /// 他人的联系方式只读，本人的联系方式提供编辑入口。
         case .contactValue(let kind,
                            let value):
             if !isCurrentUser {
@@ -575,9 +630,9 @@ final class IMUserProfileVC: IMBaseVC,
                                 multiline: true)
             }
             return IMUI.cellTheme(UITableViewCell.make())
-                .byText(value)
+                .byText(contactDetails.verified(kind).contains(value) ? value + "  ✓ " + IMStrings.text("contactVerified") : value)
                 .byTitleNumberOfLines(0)
-                .bySelectionStyle(.none)
+                .byAccessoryType(.disclosureIndicator)
         }
     }
 
@@ -610,8 +665,12 @@ final class IMUserProfileVC: IMBaseVC,
             .byAccessibilityIdentifier(identifier)
         guard let detail else {
             return cell.byText(IMStrings.text(title))
-                .byImage(symbol.flatMap { UIImage.make(symbol: $0) })
-                .byImageView { $0.byTintColor(IMUI.green) }
+                .byImage(symbol.flatMap {
+                    UIImage.make(symbol: $0)
+                })
+                .byImageView {
+                    $0.byTintColor(IMUI.green)
+                }
         }
         let heading = IMUI.label(IMStrings.text(title))
         let value = IMUI.label(detail,
@@ -620,7 +679,8 @@ final class IMUserProfileVC: IMBaseVC,
             .byNumberOfLines(multiline ? 0 : 1)
         let labels = IMUI.stack(spacing: multiline ? 3 : 12)
             .byAxis(multiline ? .vertical : .horizontal)
-            .byAddArrangedSubviews([heading, value])
+            .byAddArrangedSubviews([heading,
+                                    value])
         if !multiline {
             value.byTextAlignment(.right)
             heading.setContentCompressionResistancePriority(.required,
@@ -648,14 +708,15 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func contactHeading(_ kind: IMProfileContactKind) -> UITableViewCell {
-        let button = UIButton.sys()
-            .byImage("plus.circle.fill".sysImg(pointSize: 23),
-                     for: .normal)
+        let button = UIButton.sys().byImage("plus.circle.fill".sysImg(pointSize: 23),
+                                            for: .normal)
             .byTintColor(IMUI.green)
             .byEnabled(!unavailable)
             .byAccessibilityLabel(IMStrings.text(kind.addTitleKey))
             .byAccessibilityIdentifier("profile.add." + kind.rawValue)
-            .onTap { [weak self] _ in self?.addContact(kind) }
+            .onTap { [weak self] _ in
+                self?.addContact(kind)
+            }
         button.frame.size = CGSize(width: 44,
                                    height: 44)
         return infoCell(kind.titleKey,
@@ -670,28 +731,42 @@ final class IMUserProfileVC: IMBaseVC,
     ) {
         tableView.deselectRow(at: indexPath,
                               animated: true)
-        guard isCurrentUser, hasCurrentContext, !unavailable else {
+        guard isCurrentUser,
+              hasCurrentContext,
+              !unavailable else {
             return
         }
         switch sections[indexPath.section].rows[indexPath.row] {
+        /// 结束文字编辑后弹出头像选择器。
         case .avatar:
             view.byEndEditing(true)
             avatarService.presentChooser(from: self,
                                          didPublish: { [weak self] in
-                                             guard let self, self.hasCurrentContext else {
+                                             guard let self,
+                                                   self.hasCurrentContext else {
                                                  return
                                              }
                                              self.editorAvatar.show(self.session.displayedUser)
                                          })
+        /// 打开昵称编辑器。
         case .nickname:
             editNickname()
+        /// 收起键盘并进入个人二维码页面。
         case .qrCodes:
             view.byEndEditing(true)
             byIMPush(IMProfileQRCodeVC())
+        /// 打开生日选择器。
         case .birthday:
             chooseBirthday()
+        /// 按当前类别新增联系方式。
         case .contactHeading(let kind):
             addContact(kind)
+        /// 将选中的联系方式带入编辑界面。
+        case .contactValue(let kind,
+                           let value):
+            addContact(kind,
+                       editing: value)
+        /// 其他资料行不响应点击。
         default:
             return
         }
@@ -710,7 +785,9 @@ final class IMUserProfileVC: IMBaseVC,
         dialog.addAction(UIAlertAction.make(IMStrings.text("cancel"),
                                             style: .cancel) {})
         dialog.addAction(UIAlertAction.make(IMStrings.text("done")) { [weak self, weak dialog] in
-            guard let self, self.hasCurrentContext, let text = dialog?.textFields?.first?.text,
+            guard let self,
+                  self.hasCurrentContext,
+                  let text = dialog?.textFields?.first?.text,
                   let navigation = self.navigationController ?? self.profileNavigation else {
                 return
             }
@@ -729,7 +806,9 @@ final class IMUserProfileVC: IMBaseVC,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
     )
         -> UISwipeActionsConfiguration? {
-        guard isCurrentUser, !unavailable, !birthday.isEmpty,
+        guard isCurrentUser,
+              !unavailable,
+              !birthday.isEmpty,
               sections[indexPath.section].rows[indexPath.row] == .birthday else {
             return nil
         }
@@ -737,7 +816,8 @@ final class IMUserProfileVC: IMBaseVC,
                                                                image: nil,
                                                                color: JobsCor.systemRed,
                                                                destructive: true) { [weak self] in
-            guard let self, self.hasCurrentContext else {
+            guard let self,
+                  self.hasCurrentContext else {
                 return
             }
             self.birthday = ""
@@ -748,48 +828,107 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func reloadContactDetails() {
-        guard isCurrentUser, hasCurrentContext else {
+        guard isCurrentUser,
+              hasCurrentContext else {
             return
         }
         contactReload?.cancel()
         contactReload = Task { [weak self, contactService] in
             do {
                 let result = try await contactService.list()
-                guard let self, !Task.isCancelled, self.hasCurrentContext else {
+                guard let self,
+                      !Task.isCancelled,
+                      self.hasCurrentContext else {
                     return
                 }
                 self.contactDetails = result
                 self.updateRows()
+                self.table.byReloadData()
             } catch {
                 return
             }
         }
     }
 
-    private func addContact(_ kind: IMProfileContactKind) {
-        guard isCurrentUser, hasCurrentContext, !unavailable, presentedViewController == nil else {
+    private func addContact(
+        _ kind: IMProfileContactKind,
+        editing: String? = nil
+    ) {
+        guard isCurrentUser,
+              hasCurrentContext,
+              !unavailable,
+              presentedViewController == nil else {
             return
         }
         view.byEndEditing(true)
         let editor = IMProfileContactEditorVC(kind: kind,
                                               existingValues: contactDetails.listed(kind),
                                               removeValue: { [weak self] value in
-           guard let self, self.hasCurrentContext, !self.unavailable else {
-               throw CancellationError()
-           }
-           self.contactReload?.cancel()
-           self.contactDetails = try await self.contactService.remove(value,
-                                                                      kind: kind)
-           self.updateRows()
-           return self.contactDetails.listed(kind)
-       }) { [weak self] value in
-            guard let self, self.hasCurrentContext, !self.unavailable else {
+                                                  guard let self,
+                                                        self.hasCurrentContext,
+                                                        !self.unavailable else {
+                                                      throw CancellationError()
+                                                  }
+                                                  self.contactReload?.cancel()
+                                                  _ = try await self.contactService.remove(value,
+                                                                                           kind: kind)
+                                                  self.contactDetails = try await self.contactService.list()
+                                                  self.updateRows()
+                                                  return self.contactDetails.listed(kind)
+                                              }) { [weak self] value in
+            guard let self,
+                  self.hasCurrentContext,
+                  !self.unavailable else {
                 throw CancellationError()
             }
             self.contactReload?.cancel()
-            self.contactDetails = try await self.contactService.add(value,
-                                                                    kind: kind)
+            _ = try await self.contactService.add(value,
+                                                  kind: kind)
+            self.contactDetails = try await self.contactService.list()
             self.updateRows()
+        }
+        editor.editingValue = editing
+        editor.verified = contactDetails.verified(kind)
+        editor.deliveryAvailable = contactDetails.bindings["delivery"][kind.rawValue] == .bool(true)
+        if kind == .phone, !editor.deliveryAvailable, !session.demo {
+            Task { [weak editor, weak self] in
+                guard let self,
+                      let bootstrap = try? await self.session.verifyRestoreEpoch(),
+                      self.hasCurrentContext,
+                      bootstrap["features"]["sms_otp"] == .bool(true) else {
+                    return
+                }
+                editor?.enableSMSSimulation()
+            }
+        }
+        editor.replaceValue = { [weak self] previous, next in
+            guard let self,
+                  self.hasCurrentContext,
+                  !self.unavailable else {
+                throw CancellationError()
+            }
+            self.contactReload?.cancel()
+            self.contactDetails = try await self.contactService.replace(previous,
+                                                                        with: next,
+                                                                        kind: kind)
+            self.updateRows()
+            self.table.byReloadData()
+        }
+        editor.sendVerification = { [contactService] value in
+            return try await contactService.issue(value,
+                                                      kind: kind)
+        }
+        editor.verifyCode = { [weak self] challenge, code in
+            guard let self,
+                  self.hasCurrentContext,
+                  !self.unavailable else {
+                throw CancellationError()
+            }
+            self.contactReload?.cancel()
+            self.contactDetails = try await self.contactService.verify(challenge: challenge,
+                                                                       code: code)
+            self.updateRows()
+            self.table.byReloadData()
         }
         present(editor,
                 animated: true)
@@ -803,7 +942,10 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func displayedProfileChanged() {
-        guard isViewLoaded, isCurrentUser, hasCurrentContext, !unavailable else {
+        guard isViewLoaded,
+              isCurrentUser,
+              hasCurrentContext,
+              !unavailable else {
             return
         }
         profile = session.displayedUser
@@ -822,7 +964,10 @@ final class IMUserProfileVC: IMBaseVC,
         keyboardFrame = nil
         applyKeyboardLayout(duration: 0,
                             curve: 0)
-        guard let navigation = profileNavigation, !navigation.viewControllers.contains(where: { $0 === self }) else {
+        guard let navigation = profileNavigation,
+              !navigation.viewControllers.contains(where: {
+                  $0 === self
+              }) else {
             return
         }
         profileNavigation = nil
@@ -870,13 +1015,15 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func observeKeyboard() {
-        for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardWillHideNotification] {
+        for name in [UIResponder.keyboardWillChangeFrameNotification,
+                     UIResponder.keyboardWillHideNotification] {
             onNotification(name.rawValue,
                            queue: .main) { [weak self] notification in
                 self?.keyboardChanged(notification)
             }
         }
-        for input in [username, address] {
+        for input in [username,
+                      address] {
             onNotification(UITextField.textDidBeginEditingNotification.rawValue,
                            object: input,
                            queue: .main) { [weak self] notification in
@@ -904,7 +1051,8 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func repositionActiveInput(_ notification: Notification) {
-        if keyboardFrame != nil, view.window != nil {
+        if keyboardFrame != nil,
+           view.window != nil {
             applyKeyboardLayout(duration: 0.2,
                                 curve: 0)
         }
@@ -914,21 +1062,28 @@ final class IMUserProfileVC: IMBaseVC,
         duration: TimeInterval,
         curve: UInt
     ) {
-        let active = editableInputs.first(where: { $0.isFirstResponder })
+        let active = editableInputs.first(where: {
+            $0.isFirstResponder
+        })
         var overlap: CGFloat = 0
-        if let keyboardFrame, let active, let screen = view.window?.windowScene?.screen {
+        if let keyboardFrame,
+           let active,
+           let screen = view.window?.windowScene?.screen {
             let frame = content.convert(keyboardFrame,
                                         from: screen.coordinateSpace)
             let intersection = content.bounds.intersection(frame)
             let input = active.convert(active.bounds,
                                        to: content)
-            if !intersection.isNull, input.minX < intersection.maxX, input.maxX > intersection.minX {
+            if !intersection.isNull,
+               input.minX < intersection.maxX,
+               input.maxX > intersection.minX {
                 overlap = min(content.bounds.maxY - intersection.minY,
                               max(content.bounds.height - 72,
                                   0))
             }
         }
-        if overlap > 0, restingScrollOffset == nil {
+        if overlap > 0,
+           restingScrollOffset == nil {
             restingScrollOffset = table.contentOffset
         }
         let restoreOffset = overlap == 0 ? restingScrollOffset : nil
@@ -943,7 +1098,8 @@ final class IMUserProfileVC: IMBaseVC,
                 return
             }
             self.content.layoutIfNeeded()
-            if overlap > 0, let active {
+            if overlap > 0,
+               let active {
                 let field = active.convert(active.bounds,
                                            to: self.table).insetBy(dx: 0,
                                                                    dy: -12)
@@ -957,7 +1113,8 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func copyUID() {
-        guard hasCurrentContext, !observedUserID.isEmpty else {
+        guard hasCurrentContext,
+              !observedUserID.isEmpty else {
             return
         }
         view.byEndEditing(true)
@@ -973,7 +1130,9 @@ final class IMUserProfileVC: IMBaseVC,
 
     private func copyUsername() {
         let value = username.text ?? ""
-        guard hasCurrentContext, !unavailable, !value.isEmpty else {
+        guard hasCurrentContext,
+              !unavailable,
+              !value.isEmpty else {
             return
         }
         view.byEndEditing(true)
@@ -1003,14 +1162,15 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func chooseBirthday() {
-        guard hasCurrentContext, isCurrentUser, !unavailable else {
+        guard hasCurrentContext,
+              isCurrentUser,
+              !unavailable else {
             return
         }
         view.byEndEditing(true)
         let format = Self.birthFormatter()
         let now = Date()
-        birthdayPicker = BRDatePicker()
-            .byMode(.ymd)
+        birthdayPicker = BRDatePicker().byMode(.ymd)
             .byMinDate(format.date(from: "1900-01-01"))
             .byMaxDate(now)
             .bySelectDate(format.date(from: birthday) ?? now)
@@ -1028,7 +1188,8 @@ final class IMUserProfileVC: IMBaseVC,
                     .byPickerSelectedTextColor(IMUI.foreground)
             }
             .byResult { [weak self] date in
-                guard let self, self.hasCurrentContext else {
+                guard let self,
+                      self.hasCurrentContext else {
                     return
                 }
                 self.birthday = format.string(from: date)
@@ -1039,7 +1200,8 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func usernameChanged() {
-        if let value = username.text, value.contains("@") {
+        if let value = username.text,
+           value.contains("@") {
             username.byText(value.replacingOccurrences(of: "@",
                                                        with: ""))
         }
@@ -1074,7 +1236,10 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func locateAddress() {
-        guard isCurrentUser, hasCurrentContext, !unavailable, addressLookup == nil else {
+        guard isCurrentUser,
+              hasCurrentContext,
+              !unavailable,
+              addressLookup == nil else {
             return
         }
         view.byEndEditing(true)
@@ -1086,14 +1251,18 @@ final class IMUserProfileVC: IMBaseVC,
         addressLookupID = lookupID
         addressLookup = Task { [weak self] in
             defer {
-                if let self, self.addressLookupID == lookupID {
+                if let self,
+                   self.addressLookupID == lookupID {
                     self.finishAddressLookup()
                 }
             }
             do {
                 let result = try await IMLocationService().currentProfileAddress()
-                guard let self, !Task.isCancelled, self.addressLookupID == lookupID,
-                      self.hasCurrentContext, !self.unavailable,
+                guard let self,
+                      !Task.isCancelled,
+                      self.addressLookupID == lookupID,
+                      self.hasCurrentContext,
+                      !self.unavailable,
                       self.navigationController?.topViewController === self else {
                     return
                 }
@@ -1102,7 +1271,10 @@ final class IMUserProfileVC: IMBaseVC,
                 self.editingChanged()
                 self.refreshSaveAction()
             } catch {
-                guard let self, !Task.isCancelled, self.addressLookupID == lookupID, self.hasCurrentContext,
+                guard let self,
+                      !Task.isCancelled,
+                      self.addressLookupID == lookupID,
+                      self.hasCurrentContext,
                       self.navigationController?.topViewController === self else {
                     return
                 }
@@ -1174,8 +1346,10 @@ final class IMUserProfileVC: IMBaseVC,
         if field == "signature" {
             return
         }
-        guard let navigation = navigationController, profileSave == nil,
-              let changes = unsavedChanges, let value = changes[field] else {
+        guard let navigation = navigationController,
+              profileSave == nil,
+              let changes = unsavedChanges,
+              let value = changes[field] else {
             if field == "address" && profileSave == nil {
                 addressAwaitingSave = false
                 refreshSaveAction()
@@ -1192,11 +1366,11 @@ final class IMUserProfileVC: IMBaseVC,
         shouldChangeTextIn range: NSRange,
         replacementText text: String
     )
-        -> Bool
-    {
+        -> Bool {
         let proposed = ((textView.text ?? "") as NSString).replacingCharacters(in: range,
                                                                                with: text)
-        if textView === signature, text.rangeOfCharacter(from: .newlines) != nil,
+        if textView === signature,
+           text.rangeOfCharacter(from: .newlines) != nil,
            proposed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return false
         }
@@ -1213,7 +1387,8 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private func reloadProfile() {
-        guard hasCurrentContext, !observedUserID.isEmpty else {
+        guard hasCurrentContext,
+              !observedUserID.isEmpty else {
             return
         }
         let revision = editingRevision
@@ -1223,7 +1398,8 @@ final class IMUserProfileVC: IMBaseVC,
             }
             do {
                 let value = try await self.session.fetchUserProfile(self.observedUserID)
-                guard self.hasCurrentContext, value["id"].text == self.observedUserID else {
+                guard self.hasCurrentContext,
+                      value["id"].text == self.observedUserID else {
                     return
                 }
                 self.profile = value
@@ -1235,7 +1411,10 @@ final class IMUserProfileVC: IMBaseVC,
                 guard self.hasCurrentContext else {
                     return
                 }
-                if let failure = error as? IMAPIError, [401, 403, 404].contains(failure.status) {
+                if let failure = error as? IMAPIError,
+                   [401,
+                    403,
+                    404].contains(failure.status) {
                     self.profile = .null
                     self.unavailable = true
                     self.contactReload?.cancel()
@@ -1263,7 +1442,8 @@ final class IMUserProfileVC: IMBaseVC,
         }
         if changes.isEmpty {
             do {
-                if restoredDraft, !session.profileMutationInProgress {
+                if restoredDraft,
+                   !session.profileMutationInProgress {
                     try session.store.remove("own",
                                              collection: draftCollection,
                                              namespace: namespace)
@@ -1280,19 +1460,28 @@ final class IMUserProfileVC: IMBaseVC,
     }
 
     private var unsavedChanges: [String: IMJSON]? {
-        guard isCurrentUser, !unavailable, hasCurrentContext, let formBaseline else {
+        guard isCurrentUser,
+              !unavailable,
+              hasCurrentContext,
+              let formBaseline else {
             return nil
         }
-        return formFields.filter { formBaseline[$0.key] != $0.value }
+        return formFields.filter {
+            formBaseline[$0.key] != $0.value
+        }
     }
 
     private func submitPendingInlineEdits(onReturnTo navigation: UINavigationController) {
-        guard profileSave == nil, !pendingInlineSaves.isEmpty else {
+        guard profileSave == nil,
+              !pendingInlineSaves.isEmpty else {
             return
         }
-        let changes = pendingInlineSaves.filter { formBaseline?[$0.key] != $0.value }
+        let changes = pendingInlineSaves.filter {
+            formBaseline?[$0.key] != $0.value
+        }
         pendingInlineSaves.removeAll()
-        guard let draft = unsavedChanges, !changes.isEmpty else {
+        guard let draft = unsavedChanges,
+              !changes.isEmpty else {
             return
         }
         submitEdits(changes,
@@ -1344,30 +1533,33 @@ final class IMUserProfileVC: IMBaseVC,
             do {
                 if let pending = try session.store.list("profile-editing-outbox",
                                                         namespace: namespace).first,
-                    pending["familyId"].text == (credentialFamily ?? "") {
+                   pending["familyId"].text == (credentialFamily ?? "") {
                     let original = IMProfileEdit.intentChanges(pending)
                     if original != changes {
                         try await session.updateOwnProfile(changes: original)
                     }
                 }
                 guard hasCurrentContext,
-                    try session.store.list(draftCollection,
-                                           namespace: namespace).first?["revision"].text == revision
+                      try session.store.list(draftCollection,
+                                             namespace: namespace).first?["revision"].text == revision
                 else {
                     return
                 }
                 try await session.updateOwnProfile(changes: changes)
                 guard hasCurrentContext,
-                    try session.store.list(draftCollection,
-                                           namespace: namespace).first?["revision"].text == revision
+                      try session.store.list(draftCollection,
+                                             namespace: namespace).first?["revision"].text == revision
                 else {
                     return
                 }
-                formBaseline = formBaseline?.merging(changes) { _, saved in saved }
+                formBaseline = formBaseline?.merging(changes) { _, saved in
+                    saved
+                }
                 if changes["displayName"] != nil {
                     refreshVisibleRows([.nickname])
                 }
-                if let savedAddress = changes["address"], formFields["address"] == savedAddress {
+                if let savedAddress = changes["address"],
+                   formFields["address"] == savedAddress {
                     addressAwaitingSave = false
                     refreshSaveAction()
                 }
@@ -1394,7 +1586,8 @@ final class IMUserProfileVC: IMBaseVC,
         _ error: Error,
         to navigation: UINavigationController
     ) {
-        guard hasCurrentContext, let destination = navigation.topViewController else {
+        guard hasCurrentContext,
+              let destination = navigation.topViewController else {
             return
         }
         IMUI.alert(destination,

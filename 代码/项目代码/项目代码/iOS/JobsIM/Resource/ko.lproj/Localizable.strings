@@ -80,6 +80,19 @@
 "invalidURL" = "인증정보 없는 HTTPS 주소를 입력하세요";
 "invalidInstance" = "서버 신원을 확인할 수 없어요";
 "error" = "작업이 완료되지 않았어요";
+"savedAccountSwitchErrorTitle" = "계정을 전환할 수 없습니다";
+"groupCreationErrorTitle" = "그룹 생성 여부를 확인할 수 없습니다";
+"savedAccountRefreshUnknown" = "세션이 갱신되었는지 확인할 수 없습니다. 연결이 복구되면 ‘다른 계정으로 로그인’을 선택하여 이 계정에 다시 로그인하세요.";
+"requestCertificateFailure" = "서버 인증서를 확인할 수 없습니다. ‘서버 연결’에서 주소와 인스턴스 인증서를 확인하세요.";
+"requestUnreachable" = "서버에 연결할 수 없습니다. 휴대폰의 Wi-Fi와 ‘서버 연결’의 주소를 확인하세요.";
+"requestTimeout" = "서버 응답 시간이 초과되었습니다. 연결을 확인한 후 다시 시도하세요.";
+"requestInvalidResponse" = "서버 응답을 읽을 수 없습니다. 앱과 서버 버전을 확인하세요.";
+"requestInterrupted" = "서버 응답을 모두 받지 못했습니다. 연결을 확인한 후 다시 시도하세요.";
+"groupFriendshipRequired" = "선택한 연락처 중 더 이상 초대할 수 없는 사람이 있습니다. 연락처를 새로 고친 후 다시 선택하세요.";
+"groupSelectionInvalid" = "초대할 수 있는 연락처를 두 명 이상 선택하세요.";
+"announcementVersionChanged" = "공지가 변경되었습니다. 저장하기 전에 공지를 새로 고치세요.";
+"messageRejected" = "서버가 메시지를 거부했습니다";
+"messagePageLoadFailed" = "메시지를 불러올 수 없습니다";
 "request" = "연락처 추가";
 "requests" = "친구 요청";
 "contactRequestRecentlyAdded" = "최근 추가";
@@ -239,15 +252,15 @@
 "exportRestricted" = "새 내보내기와 다운로드가 중지되었습니다. 기존 요청은 확인하거나 취소할 수 있습니다.";
 
 "passwordChange" = "비밀번호 변경";
-"passwordChangeHelp" = "비밀번호는 이번 시도의 메모리에만 보관됩니다. 성공하면 모든 기기에서 다시 로그인해야 합니다. 결과를 모르면 원래 비밀번호 쌍을 다시 입력하여 같은 요청을 확인하세요.";
+"passwordChangeHelp" = "비밀번호가 변경되면 모든 기기에서 로그아웃됩니다.";
 "currentPassword" = "현재 비밀번호";
 "newPassword" = "새 비밀번호";
 "confirmPassword" = "새 비밀번호 확인";
 "passwordChangeCheck" = "원래 변경 결과 확인";
 "passwordChangeRetry" = "원래 변경을 명시적으로 재시도";
 "passwordChangeEmpty" = "이 기기의 변경 기록 없음";
-"passwordChangeInvalid" = "15~128자로 입력하고 확인값을 맞추며 현재와 다른 비밀번호를 선택하세요. 선택 코드는 숫자 6자리입니다.";
-"passwordChangeUnknown" = "결과가 미확인입니다. 원래 비밀번호 쌍을 다시 입력하세요.";
+"passwordChangeInvalid" = "현재와 다른 비밀번호를 %d~128자로 두 번 입력하세요.";
+"passwordChangeUnknown" = "결과를 확인하려면 새 비밀번호를 다시 입력하세요.";
 "passwordChangeSignedOut" = "비밀번호가 변경되었습니다. 다시 로그인하세요.";
 "passwordChangeRetired" = "원래 요청이 종료되어 더 이상 진행되지 않습니다.";
 
@@ -288,6 +301,8 @@
 "makeAdmin" = "관리자로 지정";
 "muteMember" = "1시간 음소거";
 "unmuteMember" = "개별 음소거 해제";
+"copied" = "복사했습니다";
+"remove" = "제거";
 "copyInvite" = "초대 코드 복사";
 "revokeInvite" = "초대 취소";
 "groupInputInvalid" = "허용 범위 안의 올바른 숫자를 입력하세요.";
@@ -514,6 +529,13 @@
 "chatNewMessageCount" = "새 메시지 %ld개";
 "chatJumpToLatest" = "최신 메시지로 이동합니다.";
 "pullToRefresh" = "아래로 당겨 새로 고침";
+"optionalEmailOTP" = "이메일 인증(선택)";
+"contactSendCode" = "인증 코드 보내기";
+"contactOTP" = "6자리 인증 코드";
+"contactVerify" = "인증";
+"contactVerified" = "인증됨";
+"invalidConfirmation" = "유효한 비밀번호를 다시 입력하세요";
+"contactUsernameRequired" = "사용자 이름을 입력하고 비밀번호 찾기를 누르세요.";
 "authPasswordRequirements" = "유니코드 %d~128자, UTF-8 최대 512바이트로 입력하세요.";
 "authPasswordTooShort" = "%d자 이상 입력하세요.";
 "authPasswordTooLong" = "128자 이하이며 UTF-8 기준 512바이트 이하여야 합니다.";
@@ -541,6 +563,7 @@
 "close" = "닫기";
 "clearChatHistory" = "이 기기의 채팅 기록 삭제";
 "clearChatHistoryHelp" = "이 기기의 채팅 기록을 지웁니다. 고정된 메시지는 상단에 남고 서버와 다른 기기의 기록은 유지됩니다.";
+"chatCatchingUp" = "메시지 동기화 중…";
 "chatConnecting" = "연결 중…";
 "chatOffline" = "연결되지 않음";
 "chatPeerTyping" = "입력 중…";
@@ -774,3 +797,24 @@
 "chatVideoResume" = "업로드 계속";
 "chatVideoInterrupted" = "동영상 업로드 중단됨";
 "resendFromBubble" = "다시 보내기";
+
+"localSendNotQueued" = "대기열에 추가하지 못했습니다. 저장 공간과 대기열 한도를 확인하고 다시 시도하세요.";
+"cancelLocalSend" = "로컬 전송 취소";
+"uploadAwaitingPublish" = "업로드됨. 원본 메시지 전송을 다시 시도하세요.";
+"bindEmail" = "이메일 연결";
+"bindPhone" = "SMS 연결";
+"bindAccount" = "계정 본인 확인";
+"bindSuccess" = "가입 완료";
+"bindOffer" = "비밀번호를 잊었을 때 사용할 이메일이나 전화번호를 연결할까요?";
+"bindContinue" = "계속";
+"bindLater" = "나중에";
+"bindExplanation" = "인증한 연락처로 비밀번호를 재설정할 수 있습니다. 내 프로필에서 관리하세요.";
+"bindHelp" = "연결하는 이유";
+"captchaText" = "그림 코드";
+"captchaRefresh" = "눌러 새로 고침";
+"bindSimulation" = "번호가 저장되었으며 아직 인증되지 않았습니다.";
+"bindSupport" = "JobsIM 고객 지원";
+"bindTestCode" = "임의의 문자";
+"dialingTitle" = "국가 또는 지역 선택";
+"dialingSearch" = "국가, 지역 또는 국가 번호 검색";
+"dialingEmpty" = "일치하는 국가 또는 지역 없음";

@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/CallingRegion.cs" Link="CallingRegion.cs" />
+    <EmbeddedResource Include="../../../代码/项目代码/项目代码/WindowsOS/CallingCodes.tsv" LogicalName="JobsIM.CallingCodes" />
     <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.cs" Link="Client.cs" />
     <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/DesktopAccounts.cs" Link="DesktopAccounts.cs" />
     <Compile Include="../../../代码/项目代码/项目代码/WindowsOS/Client.Settings.cs" Link="Client.Settings.cs" />

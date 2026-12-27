@@ -28,10 +28,11 @@ const currentSection = (): AdminSection | "registered" => location.hash === work
   : pages.find(({ id }) => location.hash === sectionHash + id)?.id ?? "workbench";
 
 export default function AdminWorkspace({
-  t, locale, onLocale, theme, onTheme, reportsEnabled, websiteContactEnabled, booted, user, blocked, onSignIn, onSignOut, children,
+  t, locale, language, onLocale, theme, onTheme, reportsEnabled, websiteContactEnabled, booted, user, blocked, onSignIn, onSignOut, children,
 }: {
   t: (key: string) => string;
   locale: string;
+  language: string;
   onLocale: (locale: string) => void;
   theme: string;
   onTheme: (theme: string) => void;
@@ -85,7 +86,8 @@ export default function AdminWorkspace({
           </label>
           <label className="admin-entry-preference">
             <Globe size={16} aria-hidden="true" />
-            <select aria-label={t("language")} value={locale} onChange={event => onLocale(event.target.value)}>
+            <select aria-label={t("language")} value={language} onChange={event => onLocale(event.target.value)}>
+              <option value="system">{t("system")}</option>
               {Object.entries(languages).map(([code, name]) => <option key={code} value={code}>{languageFlags[code]} {name}</option>)}
             </select>
             <ChevronDown size={13} aria-hidden="true" />

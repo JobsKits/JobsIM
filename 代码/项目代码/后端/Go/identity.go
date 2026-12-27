@@ -16,6 +16,9 @@ import (
 )
 
 type registerRequest struct {
+	CaptchaID          string   `json:"captchaId,omitempty"`
+	CaptchaCode        string   `json:"captchaCode,omitempty"`
+	EmailProof         string   `json:"emailProof,omitempty"`
 	InitialNewPassword string   `json:"initialNewPassword,omitempty"`
 	Username           string   `json:"username"`
 	Password           string   `json:"password"`
@@ -86,6 +89,8 @@ func (a *App) identityRoutes(h func(string, func(http.ResponseWriter, *http.Requ
 	a.adminIdentityRoutes(h)
 	a.sessionRefreshRoutes(h)
 	a.passwordChangeRoutes(h)
+	a.contactAuthRoutes(h)
+	h("POST /api/auth/captcha", a.registrationCaptcha)
 	h("POST /api/auth/register", a.register)
 	h("POST /api/auth/login", a.login)
 	h("POST /internal/host-teacher", internal(a.hostTeacherIdentity))
@@ -312,8 +317,7 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 	if e != nil {
 		return e
 	}
-	// The local test profile must also be able to verify accounts it registered.
-	password, passwordValidation := normalizePasswordWithMinimum(q.Password, a.Config.registrationPasswordMinimum())
+	password, passwordValidation := a.Config.normalizeUserPassword(q.Password)
 	// Existing managed bootstrap passwords remain usable with the current mode’s TOTP policy.
 	deploymentPassword := !register && deploymentAdminPasswordPattern.MatchString(q.Password)
 	if passwordValidation != nil && !fieldFeedback && !deploymentPassword {
@@ -350,8 +354,17 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 		if reservedSystemUsername(name) {
 			return fail(400, "RESERVED_USERNAME", "Username reserved for controlled initialization")
 		}
+		if q.EmailProof != "" {
+			if e = a.requireFeature(r.Context(), "email_otp"); e != nil {
+				return e
+			}
+		}
 		purpose = "registration"
 	}
+	// A lost registration response may be retrieved with the original credentials
+	// and request ID, even after the single-use image has expired.
+	captchaID, captchaCode := q.CaptchaID, q.CaptchaCode
+	q.CaptchaID, q.CaptchaCode = "", ""
 	q.Username = name
 	b, _ := json.Marshal(struct {
 		Request registerRequest `json:"request"`
@@ -401,6 +414,11 @@ func (a *App) authenticate(w http.ResponseWriter, r *http.Request, register bool
 	}
 	if !errors.Is(e, pgx.ErrNoRows) {
 		return e
+	}
+	if register {
+		if e = a.validateRegistrationCaptcha(r.Context(), epoch, captchaID, captchaCode); e != nil {
+			return e
+		}
 	}
 	if e = a.passwordSlot(r.Context()); e != nil {
 		return e
@@ -465,6 +483,11 @@ credential_generation FROM auth.users WHERE username=$1`, name).Scan(&u.ID, &u.U
 		}
 		if tag.RowsAffected() == 0 {
 			return fail(409, "USERNAME_TAKEN", "This username is already registered")
+		}
+		if q.EmailProof != "" {
+			if e = a.bindRegistrationProof(r.Context(), tx, q.EmailProof, name, u.ID, epoch); e != nil {
+				return e
+			}
 		}
 	}
 	var security, lockedGeneration int64
@@ -918,7 +941,7 @@ func (a *App) recoverWithCredential(w http.ResponseWriter, r *http.Request, rese
 	if e != nil {
 		return e
 	}
-	password, e := normalizePassword(q.Password)
+	password, e := a.Config.normalizeUserPassword(q.Password)
 	if e != nil {
 		return e
 	}
@@ -949,7 +972,9 @@ func (a *App) recoverWithCredential(w http.ResponseWriter, r *http.Request, rese
 	var user string
 	var generation, security int64
 	var pending *string
-	e = tx.QueryRow(r.Context(), `SELECT id::text,credential_generation,security_version,pending_operation_id FROM auth.users WHERE username=$1 AND deletion_state='none' AND (($2=false AND state='active' AND recovery_state='normal') OR ($2=true AND state IN('active','banned') AND recovery_state IN('normal','reset_required','recovery_required'))) FOR UPDATE`, name, reset).Scan(&user, &generation, &security, &pending)
+	var managed bool
+	e = tx.QueryRow(r.Context(), `SELECT id::text,credential_generation,security_version,pending_operation_id,admin OR host_teacher_id IS NOT NULL
+FROM auth.users WHERE username=$1 AND deletion_state='none' AND (($2=false AND state='active' AND recovery_state='normal') OR ($2=true AND state IN('active','banned') AND recovery_state IN('normal','reset_required','recovery_required'))) FOR UPDATE`, name, reset).Scan(&user, &generation, &security, &pending, &managed)
 	if e != nil {
 		return fail(403, "RECOVERY_REJECTED", "Recovery proof rejected")
 	}
@@ -999,6 +1024,12 @@ func (a *App) recoverWithCredential(w http.ResponseWriter, r *http.Request, rese
 	}
 	if e != nil {
 		return fail(403, "RECOVERY_REJECTED", "Recovery proof rejected")
+	}
+	// Only disclose a managed account's stricter policy after verifying its proof.
+	if managed {
+		if _, e = normalizePassword(password); e != nil {
+			return e
+		}
 	}
 	metadata := map[string]string{"codeId": code, "generation": str(generation + 1), "securityVersion": str(security + 1)}
 	if exists {

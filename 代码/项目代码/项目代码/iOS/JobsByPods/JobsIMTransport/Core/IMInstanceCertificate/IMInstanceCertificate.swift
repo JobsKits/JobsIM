@@ -11,6 +11,7 @@ import Foundation
 
 public struct IMInstanceCertificate: Codable,
                                      Sendable {
+
     public let address: String
     public let certificateDER: Data
     public let fingerprint: String
@@ -19,15 +20,25 @@ public struct IMInstanceCertificate: Codable,
         certificate: Data,
         verifiedFingerprint: String
     ) throws {
-        guard let url = URL(string: address), url.scheme == "https", url.host != nil, url.user == nil,
-            url.password == nil, url.query == nil, url.fragment == nil
-        else { throw IMAPIError(status: 0,
-                                code: "INVALID_ORIGIN",
-                                message: "HTTPS origin required") }
+        guard let url = URL(string: address),
+              url.scheme == "https",
+              url.host != nil,
+              url.user == nil,
+              url.password == nil,
+              url.query == nil,
+              url.fragment == nil
+        else {
+            throw IMAPIError(status: 0,
+                             code: "INVALID_ORIGIN",
+                             message: "HTTPS origin required")
+        }
         let der = try Self.decodeDER(certificate)
         let actual = Self.sha256(of: der)
-        let expected = verifiedFingerprint.lowercased().filter { $0 != ":" && !$0.isWhitespace }
-        guard expected.count == 64, expected == actual else {
+        let expected = verifiedFingerprint.lowercased().filter {
+            $0 != ":" && !$0.isWhitespace
+        }
+        guard expected.count == 64,
+              expected == actual else {
             throw IMAPIError(status: 0,
                              code: "FINGERPRINT_MISMATCH",
                              message: "SHA256 fingerprint mismatch")
@@ -44,7 +55,8 @@ public struct IMInstanceCertificate: Codable,
     private static func decodeDER(_ certificate: Data) throws -> Data {
         let der: Data
         if let pem = String(data: certificate,
-                            encoding: .utf8), pem.contains("-----BEGIN CERTIFICATE-----") {
+                            encoding: .utf8),
+           pem.contains("-----BEGIN CERTIFICATE-----") {
             let payload =
                 pem.components(separatedBy: "-----BEGIN CERTIFICATE-----").dropFirst().first?.components(
                     separatedBy: "-----END CERTIFICATE-----"
@@ -69,15 +81,19 @@ public struct IMInstanceCertificate: Codable,
     }
 
     private static func sha256(of der: Data) -> String {
-        return SHA256.hash(data: der).map { String(format: "%02x",
-                                                   $0) }.joined()
+        return SHA256.hash(data: der).map {
+            String(format: "%02x",
+                   $0)
+        }.joined()
     }
     public func permits(_ url: URL) -> Bool {
         guard let expected = URL(string: address) else {
             return false
         }
         var mount = expected.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if mount != "api" && !mount.hasSuffix("/api") { mount += mount.isEmpty ? "api" : "/api" }
+        if mount != "api" && !mount.hasSuffix("/api") {
+            mount += mount.isEmpty ? "api" : "/api"
+        }
         let prefix = "/" + mount
         guard url.path == prefix || url.path.hasPrefix(prefix + "/") else {
             return false

@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 import JobsByUIKit  // UIKit 控件与配置封装
 
 actor IMAvatarVideoWorker {
+
     static let shared = IMAvatarVideoWorker()
 
     private var exports: [URL: AVAssetExportSession] = [:]
@@ -32,7 +33,8 @@ actor IMAvatarVideoWorker {
         try bytes.write(to: target,
                         options: .atomic)
         do {
-            if let originalMovie, let originalTarget {
+            if let originalMovie,
+               let originalTarget {
                 try IMAvatarLocalMedia.keepOriginal(originalMovie,
                                                     at: originalTarget)
             }
@@ -54,7 +56,9 @@ actor IMAvatarVideoWorker {
             try Task.checkCancellation()
             let source = AVURLAsset.make(url: url)
             let duration = try await source.load(.duration)
-            guard duration.seconds.isFinite, duration.seconds > 0, duration.seconds <= 60,
+            guard duration.seconds.isFinite,
+                  duration.seconds > 0,
+                  duration.seconds <= 60,
                   let track = try await source.loadTracks(withMediaType: .video).first else {
                 return nil
             }
@@ -103,10 +107,14 @@ actor IMAvatarVideoWorker {
                 return nil
             }
             var posterLength = UInt32(poster.length).bigEndian
-            withUnsafeBytes(of: &posterLength) { bundle.append(contentsOf: $0) }
+            withUnsafeBytes(of: &posterLength) {
+                bundle.append(contentsOf: $0)
+            }
             if playback != nil {
                 var silentLength = UInt32(movie.count).bigEndian
-                withUnsafeBytes(of: &silentLength) { bundle.append(contentsOf: $0) }
+                withUnsafeBytes(of: &silentLength) {
+                    bundle.append(contentsOf: $0)
+                }
             }
             bundle.append(poster as Data)
             bundle.append(movie)
@@ -159,11 +167,15 @@ actor IMAvatarVideoWorker {
             exporter.shouldOptimizeForNetworkUse = true
             try Task.checkCancellation()
             exports[target] = exporter
-            defer { exports[target] = nil }
+            defer {
+                exports[target] = nil
+            }
             await withTaskCancellationHandler {
                 await exporter.export()
             } onCancel: {
-                Task { await self.cancelExport(to: target) }
+                Task {
+                    await self.cancelExport(to: target)
+                }
             }
             return exporter.status == .completed
         } catch {
@@ -173,6 +185,7 @@ actor IMAvatarVideoWorker {
 }
 
 private extension AVAssetExportSession {
+
     static func make(
         asset: AVAsset,
         preset: String
@@ -183,6 +196,7 @@ private extension AVAssetExportSession {
 }
 
 extension AVAssetImageGenerator {
+
     static func make(asset: AVAsset) -> AVAssetImageGenerator {
         AVAssetImageGenerator(asset: asset)
     }

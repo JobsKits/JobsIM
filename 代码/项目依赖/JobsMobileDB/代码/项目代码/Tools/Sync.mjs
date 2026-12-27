@@ -20,10 +20,10 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 // Resolve both standalone and embedded copies without following a sibling checkout's symlink.
 const product = resolve(root, '../..')
 const embedded = existsSync(join(product, '../../项目代码/项目代码/Web/package.json'))
-const products = resolve(product, embedded ? '../../../..' : '..')
+const products = resolve(product, embedded ? '../../../../..' : '..')
 const base = resolve(args.base ?? join(products, '../JobsBaseConfig'))
 const pods = resolve(args.pods ?? join(products, '../JobsOCBaseConfigDemo@ByPods'))
-const im = join(embedded ? resolve(product, '../../..') : join(products, 'JobsIM'), '代码/项目代码/项目代码')
+const swiftDemoPod = 'JobsModules/JobsMobileDB@Pods'
 const examples = fileAt(product, '代码/接入示例')
 const packages = join(root, 'Packages')
 const lock = join(packages, 'Checksums.json')
@@ -165,6 +165,25 @@ function mirror(host, pkg, dest, report) {
     const rest = key.slice(pkg.length + 1)
     if (pkg === 'CocoaPods' && rest === 'README.md') continue // The host has its own links.
     const name = dest + '/' + rest
+    // UIKit maintains its own integration examples, scores and test runs.
+    if (dest === swiftDemoPod && ['README.md', '官网/index.html', '官网/验证记录.json'].includes(rest)) {
+      const path = fileAt(host, name)
+      if (!existsSync(path)) {
+        problems.push('Missing UIKit documentation ' + path)
+        continue
+      }
+      const local = readFileSync(path)
+      if (rest === '官网/验证记录.json') {
+        const evidence = JSON.parse(local)
+        if (evidence.package !== 'JobsMobileDB@Pods' || !Array.isArray(evidence.runs)) {
+          problems.push('Invalid UIKit test record ' + path)
+        }
+      } else {
+        contains(host, name, dest, 'Package.swift', 'JobsModules:JobsMobileDB')
+      }
+      sums.set(name, digest(local))
+      continue
+    }
     stage(fileAt(host, name), bytes, previous.hashes?.[key])
     sums.set(name, digest(bytes))
   }
@@ -191,12 +210,13 @@ function mirror(host, pkg, dest, report) {
 }
 
 function swiftPod(host, target, report) {
-  const dest = 'JobsByPods/JobsMobileDB@Pods'
+  const standalonePackage = target === 'JobsSwiftBaseConfigDemo' && existsSync(fileAt(host, 'JobsModules'))
+  const dest = standalonePackage ? swiftDemoPod : 'JobsByPods/JobsMobileDB@Pods'
   mirror(host, 'Apple', dest, report)
   contains(host, 'Podfile', 'Podfile.deps')
   const deps = readFileSync(fileAt(host, 'Podfile.deps'), 'utf8').split('\n')
     .filter(line => /^\s*pod\s+['"]JobsMobileDB['"]/.test(line))
-  if (deps.length !== 1 || !/:path\s*=>\s*['"]JobsByPods\/JobsMobileDB@Pods['"]/.test(deps[0]) ||
+  if (deps.length !== 1 || /:path\s*=>\s*['"]([^'"]+)['"]/.exec(deps[0])?.[1] !== dest ||
       !/:testspecs\s*=>\s*\[\s*['"]Stability['"]\s*\]/.test(deps[0])) {
     problems.push('Expected one local JobsMobileDB pod with Stability in ' + host)
   }
@@ -205,9 +225,16 @@ function swiftPod(host, target, report) {
   const project = target + '.xcodeproj/project.pbxproj'
   contains(host, project, 'Pods_' + target + '.framework in Frameworks')
   const settings = readFileSync(fileAt(host, project), 'utf8')
+  const manifest = dest + '/Package.swift'
+  if (standalonePackage) {
+    contains(host, manifest, '.library(name: "JobsMobileDB", targets: ["JobsMobileDBKit"])', 'JobsMobileDB.xcframework')
+    if (readFileSync(fileAt(host, 'Package.swift'), 'utf8').includes('JobsMobileDB')) {
+      problems.push('JobsMobileDB must remain outside JobsAllPods in ' + host)
+    }
+  }
   if (/productName\s*=\s*"?JobsMobileDB"?;|JobsMobileDB in Frameworks|Packages\/Apple\b|JobsBySwiftPackageManager\/JobsMobileDB\b/.test(settings) ||
       existsSync(fileAt(host, 'JobsBySwiftPackageManager/JobsMobileDB')) ||
-      existsSync(fileAt(host, dest + '/Package.swift'))) {
+      (!standalonePackage && existsSync(fileAt(host, manifest)))) {
     problems.push('Unexpected JobsMobileDB Swift package in ' + host)
   }
 }
@@ -238,7 +265,12 @@ function client(dir, isExample) {
   }
 }
 client(examples, true)
-if (!args.product) client(im, false)
+if (!args.product) {
+  const editions = embedded
+    ? [resolve(product, '../../..')]
+    : ['JobsIM@1', 'JobsIM@2'].map(name => fileAt(products, 'JobsIM/' + name))
+  for (const edition of editions) client(fileAt(edition, '代码/项目代码/项目代码'), false)
+}
 if (!args.local && !args.product) {
   const repo = name => join(base, 'JobsBaseConfig@Jobs' + name + 'BaseConfigDemo')
   const expected = ['JavaScript', 'Vue3', 'UniApp', 'Swift', 'SwiftUI', 'AndroidJava', 'AndroidKotlin',

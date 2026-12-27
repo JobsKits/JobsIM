@@ -11,6 +11,7 @@ import JobsIMTransport  // 即时通讯请求与实例信任
 
 enum IMProfileContactKind: String,
                            CaseIterable {
+
     case email
     case phone
 
@@ -32,6 +33,21 @@ enum IMProfileContactKind: String,
 }
 
 struct IMProfileContactDetails {
+
+    private(set) var bindings: IMJSON = .null
+
+    mutating func updateBindings(_ result: IMJSON) {
+        bindings = result
+    }
+
+    func verified(_ kind: IMProfileContactKind) -> [String] {
+        return bindings[kind.rawValue].list.map {
+            $0["value"].text
+        }.filter {
+            !$0.isEmpty
+        }
+    }
+
     private var values: [String: IMJSON]
 
     init() {
@@ -53,11 +69,19 @@ struct IMProfileContactDetails {
         }) else {
             throw IMSession.SessionError.invalidInstance
         }
-        values = Dictionary(uniqueKeysWithValues: keys.map { ($0, response[$0]) })
+        values = Dictionary(uniqueKeysWithValues: keys.map {
+            ($0, response[$0])
+        })
     }
 
     func listed(_ kind: IMProfileContactKind) -> [String] {
-        return values[kind.collectionKey]?.list.map(\.text) ?? []
+        let trusted = verified(kind)
+        let others = values[kind.collectionKey]?.list.map(\.text) ?? []
+        return trusted + others.filter { item in
+            !trusted.contains {
+                $0.caseInsensitiveCompare(item) == .orderedSame
+            }
+        }
     }
 
     mutating func append(
@@ -74,7 +98,9 @@ struct IMProfileContactDetails {
         _ value: String,
         from kind: IMProfileContactKind
     ) {
-        values[kind.collectionKey] = .array(listed(kind).filter { $0 != value }.map(IMJSON.string))
+        values[kind.collectionKey] = .array(listed(kind).filter {
+            $0 != value
+        }.map(IMJSON.string))
     }
 
     var body: [String: IMJSON] {
@@ -84,6 +110,7 @@ struct IMProfileContactDetails {
 
 @MainActor
 final class IMProfileContactDetailsService {
+
     private let session = IMSession.shared
     private let namespace = IMSession.shared.namespace
     private let family = IMSession.shared.currentCredentialPair?.familyID
@@ -101,7 +128,8 @@ final class IMProfileContactDetailsService {
               session.demo || session.currentCredentialPair?.permitsCachedHistory(at: Date()) == true,
               let row = try? session.store.list(Self.cache,
                                                 namespace: namespace).first,
-              row["family"].text == (family ?? ""), let values = try? IMProfileContactDetails(row) else {
+              row["family"].text == (family ?? ""),
+              let values = try? IMProfileContactDetails(row) else {
             return IMProfileContactDetails()
         }
         return values
@@ -111,7 +139,11 @@ final class IMProfileContactDetailsService {
         if session.demo {
             return cached()
         }
-        let result = try IMProfileContactDetails(await request(method: "GET"))
+        var result = try IMProfileContactDetails(await request(method: "GET"))
+        if let bindings = try? await request(path: "me/contact-bindings",
+                                             method: "GET") {
+            result.updateBindings(bindings)
+        }
         try? remember(result)
         return result
     }
@@ -141,6 +173,59 @@ final class IMProfileContactDetailsService {
         return result
     }
 
+    func replace(
+        _ previous: String,
+        with value: String,
+        kind: IMProfileContactKind
+    ) async throws -> IMProfileContactDetails {
+        if session.demo {
+            var next = cached()
+            next.remove(previous,
+                        from: kind)
+            next.append(value,
+                        to: kind)
+            try remember(next)
+            return next
+        }
+        _ = try await request(method: "PUT",
+                              body: ["kind": .string(kind.rawValue), "operation": .string("replace"),
+                                     "previousValue": .string(previous), "value": .string(value)])
+        return try await list()
+    }
+
+    func challenge(
+        _ value: String,
+        kind: IMProfileContactKind
+    ) async throws -> String {
+        return try await issue(value, kind: kind).id
+    }
+
+    func issue(
+        _ value: String,
+        kind: IMProfileContactKind
+    ) async throws -> (id: String, simulated: Bool) {
+        let result = try await request(path: "me/contact-bindings/challenges",
+                                       method: "POST",
+                                       body: ["kind": .string(kind.rawValue), "value": .string(value)])
+        guard !result["challengeId"].text.isEmpty else {
+            throw IMSession.SessionError.invalidInstance
+        }
+        return (result["challengeId"].text, result["simulated"] == .bool(true))
+    }
+
+    func verify(
+        challenge: String,
+        code: String
+    ) async throws -> IMProfileContactDetails {
+        let bindings = try await request(path: "me/contact-bindings/verify",
+                                         method: "POST",
+                                         body: ["challengeId": .string(challenge), "code": .string(code)])
+        var details = try IMProfileContactDetails(await request(method: "GET"))
+        details.updateBindings(bindings)
+        try? remember(details)
+        return details
+    }
+
     func remove(
         _ value: String,
         kind: IMProfileContactKind
@@ -166,24 +251,28 @@ final class IMProfileContactDetailsService {
         }
         let record = result.body.merging([
             "id": .string("own"), "family": .string(family ?? ""),
-        ]) { _, value in value }
+        ]) { _, value in
+            value
+        }
         try session.store.replace([.object(record)],
                                   collection: Self.cache,
                                   namespace: namespace)
     }
 
     private func request(
+        path: String = IMProfileContactDetailsService.path,
         method: String,
         body: [String: IMJSON] = [:]
     ) async throws -> IMJSON {
         guard isCurrent else {
             throw CancellationError()
         }
-        let response = try await session.action(Self.path,
+        let response = try await session.action(path,
                                                 method: method,
                                                 body: body,
                                                 synchronizationFamily: family)
-        guard !Task.isCancelled, isCurrent else {
+        guard !Task.isCancelled,
+              isCurrent else {
             throw CancellationError()
         }
         return response

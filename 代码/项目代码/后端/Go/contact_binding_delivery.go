@@ -21,11 +21,13 @@ import (
 // ContactBindingDelivery is an instance-owned HTTPS adapter for email or SMS.
 // Providers receive only the destination and text needed to deliver the code.
 type ContactBindingDelivery struct {
+	JEV   *contactBindingProvider `json:"jev,omitempty"`
 	Email *contactBindingProvider `json:"email"`
 	Phone *contactBindingProvider `json:"phone"`
 }
 
 type contactBindingProvider struct {
+	AppID    string `json:"appId,omitempty"`
 	Endpoint string `json:"endpoint"`
 	Token    string `json:"token"`
 	CAPEM    string `json:"caPEM,omitempty"`
@@ -58,11 +60,14 @@ func LoadContactBindingDelivery(path string) (*ContactBindingDelivery, error) {
 	if err = decoder.Decode(&struct{}{}); err != io.EOF {
 		return nil, errors.New("unexpected contact binding delivery config content")
 	}
-	for _, provider := range []*contactBindingProvider{config.Email, config.Phone} {
+	for _, provider := range []*contactBindingProvider{config.Email, config.Phone, config.JEV} {
 		if provider == nil {
 			continue
 		}
 		endpoint, parseErr := url.Parse(provider.Endpoint)
+		if (provider == config.JEV) != (provider.AppID != "") || len(provider.AppID) > 128 || strings.ContainsFunc(provider.AppID, func(r rune) bool { return r < 33 || r > 126 }) {
+			return nil, errors.New("invalid JobsEmailVerification application ID")
+		}
 		if parseErr != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" ||
 			endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" ||
 			len(provider.Token) < 16 || len(provider.Token) > 512 || strings.ContainsFunc(provider.Token, func(r rune) bool {
@@ -102,9 +107,12 @@ func (c *ContactBindingDelivery) provider(kind string) *contactBindingProvider {
 }
 
 func (p *contactBindingProvider) send(ctx context.Context, kind, destination, id, code string, expiresAt time.Time) error {
+	return p.sendPurpose(ctx, kind, destination, id, code, expiresAt, "profile_contact_binding")
+}
+func (p *contactBindingProvider) sendPurpose(ctx context.Context, kind, destination, id, code string, expiresAt time.Time, purpose string) error {
 	data, err := json.Marshal(map[string]any{
 		"kind": kind, "destination": destination, "challengeId": id,
-		"code": code, "expiresAt": expiresAt, "purpose": "profile_contact_binding",
+		"code": code, "expiresAt": expiresAt, "purpose": purpose,
 	})
 	if err != nil {
 		return err

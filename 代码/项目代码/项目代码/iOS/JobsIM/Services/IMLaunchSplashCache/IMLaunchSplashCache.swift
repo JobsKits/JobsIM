@@ -13,6 +13,7 @@ import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 enum IMLaunchSplashCache {
+
     private nonisolated static let imageLimit = 3 * 1024 * 1024
     private static var refreshTask: Task<Void, Never>?
     private static var refreshFile: URL?
@@ -25,8 +26,10 @@ enum IMLaunchSplashCache {
     }
 
     static func refresh(in session: IMSession) {
-        guard let file = cacheFile(in: session), let api = session.api,
-              let deployment = UUID(uuidString: session.deployment), refreshFile != file
+        guard let file = cacheFile(in: session),
+              let api = session.api,
+              let deployment = UUID(uuidString: session.deployment),
+              refreshFile != file
         else {
             return
         }
@@ -52,7 +55,8 @@ enum IMLaunchSplashCache {
 
     private static func cacheFile(in session: IMSession) -> URL? {
         guard !session.demo,
-              let address = session.baseURL, address.scheme == "https",
+              let address = session.baseURL,
+              address.scheme == "https",
               let deployment = UUID(uuidString: session.deployment),
               let caches = FileManager.default.urls(for: .cachesDirectory,
                                                     in: .userDomainMask).first
@@ -60,7 +64,9 @@ enum IMLaunchSplashCache {
             return nil
         }
         let fingerprint = UserDefaults.standard.string(forKey: "instanceTrustFingerprint") ?? "system"
-        let scope = Data([deployment.uuidString, address.absoluteString, fingerprint].joined(separator: "\n").utf8)
+        let scope = Data([deployment.uuidString,
+                          address.absoluteString,
+                          fingerprint].joined(separator: "\n").utf8)
         return caches.appendingPathComponent("JobsIMLaunchSplash",
                                              isDirectory: true)
             .appendingPathComponent(digest(scope))
@@ -73,11 +79,14 @@ enum IMLaunchSplashCache {
     ) async throws {
         let cached = try? Data(contentsOf: file,
                                options: .mappedIfSafe)
-        let known = cached.flatMap { validImage($0) ? digest($0) : nil }
+        let known = cached.flatMap {
+            validImage($0) ? digest($0) : nil
+        }
         let response = try await api.launchSplash(knownDigest: known)
         guard UUID(uuidString: response["deploymentId"].text) == deployment,
               case let .object(fields) = response,
-              let image = fields["image"], response["unchanged"] != .bool(true)
+              let image = fields["image"],
+              response["unchanged"] != .bool(true)
         else {
             return
         }
@@ -108,26 +117,44 @@ enum IMLaunchSplashCache {
         _ data: Data,
         contentType: String? = nil
     ) -> Bool {
-        guard !data.isEmpty, data.count <= imageLimit,
+        guard !data.isEmpty,
+              data.count <= imageLimit,
               let source = CGImageSourceCreateWithData(data as CFData,
                                                        nil),
               let type = CGImageSourceGetType(source) as String?,
-              ["public.jpeg", "public.png"].contains(type),
-              contentType.map({ $0 == (type == "public.jpeg" ? "image/jpeg" : "image/png") }) ?? true
+              ["public.jpeg",
+               "public.png"].contains(type),
+              contentType.map({
+                  $0 == (type == "public.jpeg" ? "image/jpeg" : "image/png")
+              }) ?? true
         else {
             return false
         }
         // ImageIO can decode a partial file and report it complete after filling in missing pixels.
         let finalMarker: [UInt8] = type == "public.jpeg"
-            ? [0xff, 0xd9]
-            : [0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]
+            ? [0xff,
+               0xd9]
+            : [0,
+               0,
+               0,
+               0,
+               0x49,
+               0x45,
+               0x4e,
+               0x44,
+               0xae,
+               0x42,
+               0x60,
+               0x82]
         guard data.suffix(finalMarker.count).elementsEqual(finalMarker),
               let size = CGImageSourceCopyPropertiesAtIndex(source,
                                                             0,
                                                             nil) as? [CFString: Any],
               let width = size[kCGImagePropertyPixelWidth] as? Int,
               let height = size[kCGImagePropertyPixelHeight] as? Int,
-              (1...5000).contains(width), (1...5000).contains(height), width * height <= 12_000_000,
+              (1...5000).contains(width),
+              (1...5000).contains(height),
+              width * height <= 12_000_000,
               CGImageSourceGetCount(source) == 1,
               CGImageSourceCreateImageAtIndex(source,
                                               0,
@@ -140,7 +167,9 @@ enum IMLaunchSplashCache {
     }
 
     private nonisolated static func digest(_ bytes: Data) -> String {
-        SHA256.hash(data: bytes).map { String(format: "%02x",
-                                              $0) }.joined()
+        SHA256.hash(data: bytes).map {
+            String(format: "%02x",
+                   $0)
+        }.joined()
     }
 }

@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 import JobsIMCore  // 即时通讯基础模型与协议
 
 enum IMAvatarLocalMedia {
+
     static var directory: URL {
         return FileManager.default.urls(for: .applicationSupportDirectory,
                                         in: .userDomainMask)[0]
@@ -47,7 +48,9 @@ enum IMAvatarLocalMedia {
         family: String?,
         extension suffix: String
     ) -> URL? {
-        guard let family, UUID(uuidString: family) != nil, UUID(uuidString: id) != nil else {
+        guard let family,
+              UUID(uuidString: family) != nil,
+              UUID(uuidString: id) != nil else {
             return nil
         }
         return directory.appendingPathComponent(namespace.key + "-local-avatar-" + family + "-" + id)
@@ -78,16 +81,20 @@ enum IMAvatarLocalMedia {
     ) {
         let assets = [movie(id,
                             namespace: namespace,
-                            family: family), preview(id,
-                                                     namespace: namespace,
-                                                     family: family)]
-        for file in assets.compactMap({ $0 }) {
+                            family: family),
+                      preview(id,
+                              namespace: namespace,
+                              family: family)]
+        for file in assets.compactMap({
+            $0
+        }) {
             try? FileManager.default.removeItem(at: file)
         }
     }
 }
 
 actor IMAvatarGIFRenderer {
+
     static let shared = IMAvatarGIFRenderer()
 
     func render(
@@ -97,7 +104,8 @@ actor IMAvatarGIFRenderer {
         do {
             let asset = AVURLAsset(url: movie)
             let duration = try await asset.load(.duration).seconds
-            guard duration.isFinite, duration > 0 else {
+            guard duration.isFinite,
+                  duration > 0 else {
                 return false
             }
             let delay = max(0.04,
@@ -113,7 +121,8 @@ actor IMAvatarGIFRenderer {
             var frames: [CGImage] = []
             for index in 0..<18 {
                 let seconds = Double(index) * delay
-                guard seconds < duration, !Task.isCancelled else {
+                guard seconds < duration,
+                      !Task.isCancelled else {
                     break
                 }
                 if let frame = try? await generator.image(at: CMTime(seconds: seconds,
@@ -121,7 +130,8 @@ actor IMAvatarGIFRenderer {
                     frames.append(frame.image)
                 }
             }
-            guard !Task.isCancelled, frames.count > 1 else {
+            guard !Task.isCancelled,
+                  frames.count > 1 else {
                 return false
             }
             let bytes = NSMutableData()
@@ -141,7 +151,8 @@ actor IMAvatarGIFRenderer {
                                            frame,
                                            properties)
             }
-            guard CGImageDestinationFinalize(encoder), !Task.isCancelled else {
+            guard CGImageDestinationFinalize(encoder),
+                  !Task.isCancelled else {
                 return false
             }
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),

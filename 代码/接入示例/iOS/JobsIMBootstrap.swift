@@ -8,6 +8,7 @@
 import Foundation
 
 struct JobsIMBootstrap: Decodable {
+
     let deploymentId: String
     let protocolVersion: String
     let name: String
@@ -19,11 +20,14 @@ struct JobsIMBootstrap: Decodable {
         guard let host = origin.host,
               origin.user == nil,
               origin.scheme == "https" || (origin.scheme == "http" && host == "127.0.0.1"),
-              let endpoint = URL(string: "/api/bootstrap", relativeTo: origin)?.absoluteURL else {
+              let endpoint = URL(string: "/api/bootstrap",
+                                 relativeTo: origin)?.absoluteURL else {
             throw URLError(.badURL)
         }
         let session = URLSession(configuration: .ephemeral)
-        defer { session.finishTasksAndInvalidate() }
+        defer {
+            session.finishTasksAndInvalidate()
+        }
         let request = URLRequest(url: endpoint,
                                  cachePolicy: .reloadIgnoringLocalCacheData,
                                  timeoutInterval: 8)
@@ -33,7 +37,8 @@ struct JobsIMBootstrap: Decodable {
               http.url == endpoint else {
             throw URLError(.badServerResponse)
         }
-        let info = try JSONDecoder().decode(Self.self, from: body)
+        let info = try JSONDecoder().decode(Self.self,
+                                            from: body)
         guard !expectedID.isEmpty,
               info.protocolVersion == "1",
               info.deploymentId == expectedID,

@@ -70,6 +70,7 @@ end
 ui_test.build_configurations.each do |c|
   c.build_settings['TEST_TARGET_NAME'] = 'JobsIM'
 end
+personal_team = 'K5692KLW75'
 [app, test, ui_test].each do |target|
   target.build_configurations.each do |c|
     c.build_settings['SWIFT_VERSION'] = '6.0'
@@ -78,7 +79,7 @@ end
     c.build_settings['CODE_SIGN_IDENTITY[sdk=iphonesimulator*]'] = '-'
     c.build_settings.delete('CODE_SIGNING_ALLOWED[sdk=iphoneos*]')
     c.build_settings['CODE_SIGN_STYLE'] = 'Automatic'
-    c.build_settings['DEVELOPMENT_TEAM'] = 'K5692KLW75'
+    c.build_settings['DEVELOPMENT_TEAM'] ||= personal_team
     c.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = target == app ? 'com.jobs.im' : target == test ? 'com.jobs.im.tests' : 'com.jobs.im.uitests'
     c.build_settings['GENERATE_INFOPLIST_FILE'] = 'YES'
     c.build_settings['TARGETED_DEVICE_FAMILY'] = '1,2'
@@ -97,6 +98,13 @@ app.build_configurations.each do |c|
   end
   c.build_settings['ASSETCATALOG_COMPILER_APPICON_NAME'] = 'AppIcon'
   c.build_settings.delete('ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME')
+  # 当前个人团队没有推送权限。签名和 PushKit 都使用同一开关，保留手动覆盖。
+  c.build_settings["JOBS_APNS_TEAM_#{personal_team}"] ||= 'NO'
+  c.build_settings['JOBS_APNS_ENABLED'] ||= '$(JOBS_APNS_TEAM_$(DEVELOPMENT_TEAM):default=YES)'
+  c.build_settings['JOBS_APNS_ENABLED[sdk=iphonesimulator*]'] = 'NO'
+  c.build_settings['JOBS_APNS_ENTITLEMENTS_YES'] = 'Dependencies/JobsIM.entitlements'
+  c.build_settings['JOBS_APNS_ENVIRONMENT'] ||= c.name == 'Debug' ? 'development' : 'production'
+  c.build_settings['CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]'] = '$(JOBS_APNS_ENTITLEMENTS_$(JOBS_APNS_ENABLED))'
   c.build_settings['CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]'] = 'JobsIM/Resource/Simulator.entitlements'
 end
 test.build_configurations.each do |c|

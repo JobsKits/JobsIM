@@ -14,6 +14,13 @@ record PublicProfile(string Id, string Username, string DisplayName, string Sign
     };
 }
 record ContactDetails(string[] Emails, string[] Phones);
+sealed record VerificationRequest(string ChallengeId, DateTimeOffset ExpiresAt, bool Simulated = false);
+sealed record BoundValue(string Value);
+sealed record ContactBindings(BoundValue[] Email, BoundValue[] Phone, Dictionary<string, bool> Delivery, bool Simulated = false)
+{
+    public bool Verified(string kind, string value) =>
+        (kind == "email" ? Email : Phone).Any(item => item.Value == value);
+}
 record SessionDevice(string DeviceId, string Name, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
 record SessionList(string CurrentDeviceId, SessionDevice[] Items);
 record RegionPreference(bool Enabled, string? Region);
@@ -35,9 +42,20 @@ sealed partial class Client
         return response;
     }
 
-    public Task<ContactDetails> Details(string? kind = null, string? value = null, bool remove = false) =>
+    public Task<ContactDetails> Details(string? kind = null, string? value = null, bool remove = false, string? previousValue = null) =>
         kind == null ? Call<ContactDetails>("me/profile-contact-details") :
-        Call<ContactDetails>("me/profile-contact-details", new { kind, value, operation = remove ? "remove" : "add" }, HttpMethod.Put);
+        Call<ContactDetails>("me/profile-contact-details", previousValue != null
+            ? new { kind, value, previousValue, operation = "replace" }
+            : new { kind, value, operation = remove ? "remove" : "add" }, HttpMethod.Put);
+
+    public Task<Instance> BindingPolicy() => ReadInstance();
+    public Task<ContactBindings> Bindings() => Call<ContactBindings>("me/contact-bindings");
+
+    public Task<VerificationRequest> StartBinding(string kind, string value) =>
+        Call<VerificationRequest>("me/contact-bindings/challenges", new { kind, value });
+
+    public Task<ContactBindings> VerifyBinding(string challengeId, string code) =>
+        Call<ContactBindings>("me/contact-bindings/verify", new { challengeId, code });
 
     public async Task<bool> Privacy(bool invitations, bool? update = null)
     {

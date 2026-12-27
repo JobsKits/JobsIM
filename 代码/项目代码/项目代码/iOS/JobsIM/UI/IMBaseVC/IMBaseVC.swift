@@ -19,9 +19,15 @@ class IMBaseVC: BaseVC {
     let session = IMSession.shared
     var screenTitle = "JobsIM"
     var hidesScreenHeader = false
-    var usesConversationAppearance: Bool { false }
-    var hidesNavigationSeparator: Bool { false }
-    var preferredBackTitle: String? { nil }
+    var usesConversationAppearance: Bool {
+        false
+    }
+    var hidesNavigationSeparator: Bool {
+        false
+    }
+    var preferredBackTitle: String? {
+        nil
+    }
     var rightActions: [UIButton] = []
     private var syncObservation: UUID?
     private weak var tabBackButton: UIButton?
@@ -31,6 +37,18 @@ class IMBaseVC: BaseVC {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        if #available(iOS 27.1, *),
+           !hidesScreenHeader {
+            // 先让 GK 初始化导航项和生命周期，再通过公开入口替换承载栏。
+            let original = gk_navigationBar
+            let bar = IMNavigationBar()
+            bar.viewController = self
+            original.items = nil
+            original.removeFromSuperview()
+            view.addSubview(bar)
+            gk_navigationBar = bar
+            bar.items = [gk_navigationItem]
+        }
         view.byBackgroundColor(usesConversationAppearance ? IMUI.conversationCanvas : IMUI.background)
         let root = navigationController?.viewControllers.first === self
         let leftButton = root ? UIButton.sys().byHidden(true) : makeTabBackButton()
@@ -79,7 +97,8 @@ class IMBaseVC: BaseVC {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if presentedViewController == nil, let syncObservation {
+        if presentedViewController == nil,
+           let syncObservation {
             session.removeSyncObserver(syncObservation)
             self.syncObservation = nil
         }
@@ -114,16 +133,23 @@ class IMBaseVC: BaseVC {
     }
 
     private var tabBackTitle: String? {
-        guard let navigation = navigationController, let tabs = navigation.tabBarController as? IMRootVC,
-            let tabIndex = tabs.viewControllers?.firstIndex(where: { $0 === navigation }),
-            let pageIndex = navigation.viewControllers.firstIndex(where: { $0 === self }), pageIndex > 0
+        guard let navigation = navigationController,
+              let tabs = navigation.tabBarController as? IMRootVC,
+              let tabIndex = tabs.viewControllers?.firstIndex(where: {
+                  $0 === navigation
+              }),
+              let pageIndex = navigation.viewControllers.firstIndex(where: {
+                  $0 === self
+              }),
+              pageIndex > 0
         else {
             return nil
         }
         if let preferredBackTitle {
             return preferredBackTitle
         }
-        if tabIndex == IMRootVC.messagesTabIndex, self is IMChatVC {
+        if tabIndex == IMRootVC.messagesTabIndex,
+           self is IMChatVC {
             return tabs.messagesBackTitle
         }
         if navigation.viewControllers.first is IMPersonalCenterVC {
@@ -136,8 +162,7 @@ class IMBaseVC: BaseVC {
         guard let title = tabBackTitle else {
             return nil
         }
-        let button = UIButton.sys()
-            .byTitle(title)
+        let button = UIButton.sys().byTitle(title)
             .byTitleFont(IMUI.font(.subheadline))
             .byImage(UIImage.make(symbol: "chevron.backward"))
             .byImagePlacement(.leading,
@@ -158,7 +183,9 @@ class IMBaseVC: BaseVC {
     }
 
     func refreshTabBackTitle() {
-        guard let button = tabBackButton, let title = tabBackTitle, button.currentTitle != title else {
+        guard let button = tabBackButton,
+              let title = tabBackTitle,
+              button.currentTitle != title else {
             return
         }
         button.byTitle(title)
@@ -185,7 +212,9 @@ class IMBaseVC: BaseVC {
             do {
                 try await work()
             } catch {
-                guard let self, !Task.isCancelled, !(error is CancellationError) else {
+                guard let self,
+                      !Task.isCancelled,
+                      !(error is CancellationError) else {
                     return
                 }
                 IMUI.presentFailure(error,

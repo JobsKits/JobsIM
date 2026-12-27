@@ -7,7 +7,7 @@ namespace JobsIM;
 
 public partial class MainWindow
 {
-    enum EntryMode { Login, Register, Recover }
+    enum EntryMode { Login, Register }
     EntryMode entryMode;
     LoginHistory? loginHistory;
     string? filledScope;
@@ -15,18 +15,17 @@ public partial class MainWindow
 
     void ChooseLogin(object sender, RoutedEventArgs e) => SetAuthMode(EntryMode.Login);
     void ChooseRegistration(object sender, RoutedEventArgs e) => SetAuthMode(EntryMode.Register);
-    void ChooseRecovery(object sender, RoutedEventArgs e) => SetAuthMode(EntryMode.Recover);
 
     void SetAuthMode(EntryMode mode)
     {
         entryMode = mode;
         ClearLoginSecrets();
-        bool login = mode == EntryMode.Login, recover = mode == EntryMode.Recover;
-        AuthTabs.Visibility = recover ? Visibility.Collapsed : Visibility.Visible;
+        bool login = mode == EntryMode.Login;
         AccountProgress.Visibility = login ? Visibility.Visible : Visibility.Collapsed;
         LoginAssistance.Visibility = HistoryButton.Visibility = OtpPanel.Visibility = login ? Visibility.Visible : Visibility.Collapsed;
         ConfirmationFields.Visibility = login ? Visibility.Collapsed : Visibility.Visible;
-        RecoveryFields.Visibility = BackLogin.Visibility = recover ? Visibility.Visible : Visibility.Collapsed;
+        ResetCaptcha();
+        UpdateCredentialInputs();
         LoginTab.SetResourceReference(BackgroundProperty, login ? "Tint" : "Soft");
         RegisterTab.SetResourceReference(BackgroundProperty, login ? "Soft" : "Tint");
         var adding = accounts.ReturnTo != null;
@@ -36,25 +35,13 @@ public partial class MainWindow
 #else
         ConnectionButton.Visibility = adding ? Visibility.Collapsed : Visibility.Visible;
 #endif
-        AuthTitle.SetResourceReference(TextBlock.TextProperty, recover ? "ForgotPassword" : adding ? "AddAccount" : "Welcome");
-        PasswordLabel.SetResourceReference(TextBlock.TextProperty, recover ? "NewLoginPassword" : "Password");
-        SubmitLogin.SetResourceReference(ContentProperty, recover ? "RecoverLogin" : login ? "Login" : "Register");
-        UseGrant.IsChecked = false;
-        ProofLabel.SetResourceReference(TextBlock.TextProperty, "RecoveryCode");
+        AuthTitle.SetResourceReference(TextBlock.TextProperty, adding ? "AddAccount" : "Welcome");
+        SubmitLogin.SetResourceReference(ContentProperty, login ? "Login" : "Register");
         OtpPanel.IsExpanded = false;
-        if (recover && Username.Text.Length > 0) Proof.Focus();
-        else Username.Focus();
+        Username.Focus();
+        registrationRevision++;
+        if (!login) LoadRegistrationPolicy();
     }
-
-    void ProofTypeChanged(object sender, RoutedEventArgs e)
-    {
-        authId = null;
-        Proof.Clear();
-        ProofLabel.SetResourceReference(TextBlock.TextProperty, UseGrant.IsChecked == true ? "ResetGrant" : "RecoveryCode");
-        Proof.Focus();
-    }
-
-    void ResetRequest(object sender, RoutedEventArgs e) => authId = null;
 
     void CloseHistory()
     {
@@ -70,14 +57,16 @@ public partial class MainWindow
         filledScope = authId = null;
         Password.Clear();
         PasswordAgain.Clear();
-        Proof.Clear();
+        MarkPassword(false, "");
+        MarkPassword(true, "");
+        UpdateCredentialInputs();
         Otp.Clear();
         Remember.IsChecked = false;
     }
 
     void UsernameChanged(object sender, TextChangedEventArgs e)
     {
-        if (IsInitialized) ClearLoginSecrets();
+        if (IsInitialized) { ClearLoginSecrets(); UpdateCredentialInputs(); }
     }
 
     async void RememberChanged(object sender, RoutedEventArgs e)
@@ -204,15 +193,9 @@ public partial class MainWindow
     {
         if (client != null || !Welcome.IsEnabled || !HasServer()) return;
         CloseHistory();
-        bool register = entryMode == EntryMode.Register, recover = entryMode == EntryMode.Recover;
+        bool register = entryMode == EntryMode.Register;
         bool adding = accounts.ReturnTo != null;
         string username = Username.Text.Trim();
-        if ((register || recover) && Password.Password != PasswordAgain.Password)
-        {
-            SetStatus("PasswordMismatch", true);
-            PasswordAgain.Focus();
-            return;
-        }
         Welcome.IsEnabled = false;
         string stage = "Server";
         try
@@ -226,35 +209,22 @@ public partial class MainWindow
                 ClearLoginSecrets();
                 throw new GatewayError("DEPLOYMENT_CHANGED");
             }
-            stage = recover ? "RecoverLogin" : register ? "Register" : "Login";
-            if (register || recover)
+            stage = register ? "Register" : "Login";
+            if (register)
             {
-                int minimum = !recover && info.RegistrationPasswordMinimum == 4 ? 4 : 15;
-                if (Password.Password.Normalize().EnumerateRunes().Count() < minimum)
+                ApplyRegistrationPolicy(info);
+                if (!ValidateRegistration()) return;
+                if (CaptchaPanel.Visibility == Visibility.Visible &&
+                    (captcha == null || captchaScope != candidate.LoginScope || captcha.ExpiresAt <= DateTimeOffset.UtcNow))
                 {
-                    SetStatus("Password", true, $"{minimum}–128");
+                    await LoadCaptcha(candidate, registrationRevision);
                     return;
                 }
-                if (!Confirm($"{T(stage)} · {username}\n{candidate.Origin}")) return;
             }
             SetStatus(stage);
-            if (recover)
-            {
-                await candidate.Recover(username, Proof.Password.Trim(), Password.Password, UseGrant.IsChecked == true,
-                    authId ??= Client.Nonce());
-                if (closed) return;
-                accounts.Invalidate(candidate.LoginScope, username);
-                SetAuthMode(EntryMode.Login);
-                try
-                {
-                    LoginHistory.For(candidate).Invalidate(username);
-                    SetStatus("RecoveryDone");
-                }
-                catch { SetStatus("VaultError", true); }
-                return;
-            }
             accounts.CheckLogin(candidate.LoginScope, username);
-            await candidate.Authenticate(register, username, Password.Password, Otp.Password, authId ??= Client.Nonce());
+            await candidate.Authenticate(register, username, Password.Password, Otp.Password, authId ??= Client.Nonce(),
+                register ? captcha?.CaptchaId : null, register ? CaptchaInput.Text.Trim() : null);
             if (closed) return;
             var account = new DesktopAccount(candidate);
             var previous = accounts.Existing(account);
@@ -276,6 +246,9 @@ public partial class MainWindow
             catch { stored = false; }
             EnterAccount(adding);
             if (!stored && client == candidate) SetStatus("VaultError", true);
+            if (register && client == candidate && (info.Features.GetValueOrDefault("email_otp") ||
+                info.Features.GetValueOrDefault("sms_otp")) && Confirm(T("OfferBinding")) && client == candidate)
+                ShowBindingPage();
         }
         catch (Exception ex)
         {
@@ -287,7 +260,13 @@ public partial class MainWindow
             }
             if (ex is GatewayError { Code: "MFA_REQUIRED" or "MFA_INVALID" or "MFA_REPLAY" })
                 OtpPanel.IsExpanded = true;
-            ShowError(stage, ex);
+            if (register && ex is GatewayError { Code: "CAPTCHA_INVALID" or "USERNAME_TAKEN" })
+            {
+                ResetCaptcha();
+                LoadRegistrationPolicy();
+            }
+            if (ex is GatewayError { Code: "CAPTCHA_INVALID" }) SetStatus("CaptchaInvalid", true);
+            else ShowError(stage, ex);
         }
         finally
         {

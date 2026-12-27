@@ -31,22 +31,24 @@ import (
 var builtMode, builtServer, builtDeployment, builtPublicCA string
 
 type client struct {
-	base         string
-	http         *http.Client
-	token        string
-	deployment   string
-	user         string
-	store        *localStore
-	epoch        string
-	device       string
-	serverDevice string
-	reader       *bufio.Reader
-	lookup       *lookupSession
-	auth         *authManager
-	syncMu       sync.Mutex
-	promptMu     sync.Mutex
-	inCommand    bool
-	liveChat     *chatScreen
+	base            string
+	http            *http.Client
+	token           string
+	deployment      string
+	user            string
+	store           *localStore
+	epoch           string
+	passwordPolicy  passwordPolicy
+	device          string
+	serverDevice    string
+	reader          *bufio.Reader
+	lookup          *lookupSession
+	auth            *authManager
+	syncMu          sync.Mutex
+	promptMu        sync.Mutex
+	inCommand       bool
+	liveChat        *chatScreen
+	contactDeadline map[string]time.Time
 }
 
 func id() string {
@@ -122,6 +124,11 @@ func run() error {
 	if c.deployment == "" {
 		return errors.New(tr("缺少实例标识", "instance identity absent"))
 	}
+	if declared, ok := boot["registrationPasswordMinimum"].(json.Number); ok {
+		if minimum, err := declared.Int64(); err == nil {
+			c.passwordPolicy = passwordPolicy(minimum)
+		}
+	}
 	notice(tr("JobsIM 实例", "JobsIM instance:"), terminalText(fmt.Sprint(boot["name"])), terminalText(c.deployment))
 	c.reader = consoleInput
 	if len(args) == 0 || oneOf(args[0], "interactive", "help") {
@@ -142,6 +149,8 @@ func run() error {
 func (c *client) accountSession(action, dataDirectory, trust string, boot map[string]any, interactive bool) error {
 	switch action {
 	case "recover":
+		return c.recoverContact()
+	case "recovery-code":
 		return c.recoverAccount()
 	case "reset-password":
 		return c.resetPassword()
@@ -332,7 +341,7 @@ func (c *client) callWithToken(method, path string, body any, out any, token str
 		if payload.Error.Code == "" {
 			payload.Error.Code = "INVALID_ERROR_RESPONSE"
 		}
-		return &apiFailure{Status: res.StatusCode, Code: payload.Error.Code, Message: payload.Error.Message}
+		return &apiFailure{Status: res.StatusCode, RetryAfter: res.Header.Get("Retry-After"), Code: payload.Error.Code, Message: payload.Error.Message}
 	}
 	if out != nil && len(data) > 0 {
 		decoder := json.NewDecoder(bytes.NewReader(data))

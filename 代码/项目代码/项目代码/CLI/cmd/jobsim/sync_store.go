@@ -18,6 +18,11 @@ type syncControl struct {
 	RegistrationRequestID string          `json:"registrationRequestId"`
 	Guard                 string          `json:"guard"`
 	Position              string          `json:"position"`
+	PreviousCursor        string          `json:"previousCursor,omitempty"`
+	ReviewAfter           string          `json:"reviewAfter,omitempty"`
+	CatchingUp            bool            `json:"catchingUp,omitempty"`
+	Paused                string          `json:"paused,omitempty"`
+	RetryAt               int64           `json:"retryAt,omitempty"`
 	Cursor                string          `json:"cursor,omitempty"`
 	Permission            string          `json:"permission,omitempty"`
 	Classification        string          `json:"classification"`
@@ -369,6 +374,9 @@ func (s *localStore) syncReady() error {
 	if err != nil {
 		return err
 	}
+	if ok && control.CatchingUp {
+		return syncRefuse("SYNC_CATCHING_UP")
+	}
 	if !ok || control.Restriction != "" || control.Cursor == "" {
 		return syncRefuse("SYNC_NOT_READY")
 	}
@@ -472,7 +480,7 @@ func (s *localStore) localHistory(conversation string) ([]json.RawMessage, error
 			result = append(result, json.RawMessage(raw))
 		}
 	}
-	return result, rows.Err()
+	return orderMessageHistory(result), rows.Err()
 }
 func syncEraseTx(tx *sql.Tx, epoch, id string) error {
 	if err := cliMigrationEraseTx(tx, epoch, id); err != nil {
@@ -672,7 +680,7 @@ func (s *localStore) applySync(tx *sql.Tx, p syncProjection, control syncControl
 	return err
 }
 
-func (s *localStore) commitSync(expected, next syncControl, m *syncManifest, pages []syncPage, projections []syncProjection, d syncDelta, proofs []syncProof, current func() bool) error {
+func (s *localStore) commitSync(expected, next syncControl, m *syncManifest, pages []syncPage, projections []syncProjection, d syncDelta, proofs []syncProof, current func() bool, installed ...*syncControl) error {
 	if !current() {
 		return syncRefuse("SYNC_CONTEXT_CHANGED")
 	}
@@ -775,6 +783,7 @@ func (s *localStore) commitSync(expected, next syncControl, m *syncManifest, pag
 		return err
 	}
 	next.Restriction = ""
+	next.CatchingUp, next.Paused, next.RetryAt = d.HasMore, "", 0
 	next.Guard, err = syncNewUUID()
 	if err != nil {
 		return err
@@ -790,7 +799,14 @@ func (s *localStore) commitSync(expected, next syncControl, m *syncManifest, pag
 	if !current() {
 		return syncRefuse("SYNC_CONTEXT_CHANGED")
 	}
-	return tx.Commit()
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	// Carry the guard produced by this transaction. Never adopt an intervening writer's guard.
+	if len(installed) != 0 {
+		*installed[0] = next
+	}
+	return nil
 }
 func (s *localStore) confirmSyncTx(tx *sql.Tx, proof syncProof) error {
 	control, present, guardErr := syncLoadControl(tx, s.epoch)
@@ -1034,5 +1050,5 @@ func (s *localStore) syncSummary() (map[string]any, error) {
 	if err = s.db.QueryRow("SELECT count(*) FROM sync_cleanup WHERE epoch=?", s.epoch).Scan(&pending); err != nil {
 		return nil, err
 	}
-	return map[string]any{"registered": present, "schemaVersion": control.schema(), "streamId": control.StreamID, "storeGeneration": control.StoreGeneration, "position": control.Position, "restriction": control.Restriction, "cleanupPending": pending, "qualifiedAck": false, "afterReceiptEnabled": false}, nil
+	return map[string]any{"registered": present, "schemaVersion": control.schema(), "streamId": control.StreamID, "storeGeneration": control.StoreGeneration, "position": control.Position, "catchingUp": control.CatchingUp, "paused": control.Paused, "retryAt": control.RetryAt, "restriction": control.Restriction, "cleanupPending": pending, "qualifiedAck": false, "afterReceiptEnabled": false}, nil
 }

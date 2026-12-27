@@ -26,7 +26,9 @@ final class IMMigrationService {
 
     init(
         session: IMSession = .shared,
-        isCurrent: @escaping @MainActor () -> Bool = { true },
+        isCurrent: @escaping @MainActor () -> Bool = {
+            true
+        },
         request: Request? = nil,
         binary: Binary? = nil
     ) throws {
@@ -37,7 +39,8 @@ final class IMMigrationService {
         namespace = session.namespace
         family = session.currentCredentialPair?.familyID ?? ""
         guard let state = try session.store.syncStateIfPresent(namespace: namespace),
-            !state["streamId"].text.isEmpty, state["restriction"].text.isEmpty
+              !state["streamId"].text.isEmpty,
+              state["restriction"].text.isEmpty
         else {
             try IMMigrationProtocol.refuse("MIGRATION_SYNC_REQUIRED")
         }
@@ -55,16 +58,24 @@ final class IMMigrationService {
     }
 
     func requireCurrent() throws {
-        guard !Task.isCancelled, current(), !session.demo, session.namespace == namespace,
-            namespace.sourceContextID == "personal", !namespace.deviceID.isEmpty,
-            !family.isEmpty, session.currentCredentialPair?.familyID == family,
-            session.currentCredentialPair?.userID == namespace.account,
-            session.currentCredentialPair?.deviceID == namespace.deviceID,
-            let state = try session.store.syncStateIfPresent(namespace: namespace),
-            state["storeGeneration"].text == physical, state["restriction"].text.isEmpty,
-            state["scopeId"].text == namespace.deploymentID, state["principalId"].text == namespace.account,
-            state["deviceId"].text == namespace.deviceID, state["restoreEpoch"].text == namespace.restoreEpoch,
-            !state["streamId"].text.isEmpty
+        guard !Task.isCancelled,
+              current(),
+              !session.demo,
+              session.namespace == namespace,
+              namespace.sourceContextID == "personal",
+              !namespace.deviceID.isEmpty,
+              !family.isEmpty,
+              session.currentCredentialPair?.familyID == family,
+              session.currentCredentialPair?.userID == namespace.account,
+              session.currentCredentialPair?.deviceID == namespace.deviceID,
+              let state = try session.store.syncStateIfPresent(namespace: namespace),
+              state["storeGeneration"].text == physical,
+              state["restriction"].text.isEmpty,
+              state["scopeId"].text == namespace.deploymentID,
+              state["principalId"].text == namespace.account,
+              state["deviceId"].text == namespace.deviceID,
+              state["restoreEpoch"].text == namespace.restoreEpoch,
+              !state["streamId"].text.isEmpty
         else {
             try IMMigrationProtocol.refuse("MIGRATION_CONTEXT_CHANGED")
         }
@@ -88,7 +99,8 @@ final class IMMigrationService {
     ) async throws -> IMJSON {
         try requireCurrent()
         let result: IMJSON
-        if let requestOverride, let token = session.token {
+        if let requestOverride,
+           let token = session.token {
             result = try await requestOverride(path,
                                                method,
                                                body,
@@ -97,7 +109,8 @@ final class IMMigrationService {
         } else {
             result = try await session.authorized { api, token in
                 try self.requireCurrent()
-                if path.hasPrefix("messages/"), method == "GET" {
+                if path.hasPrefix("messages/"),
+                   method == "GET" {
                     return try await api.request(path,
                                                  token: token)
                 }
@@ -119,7 +132,8 @@ final class IMMigrationService {
         _ = try IMMigrationProtocol.id(.string(id))
         try requireCurrent()
         let result: Data
-        if let binaryOverride, let token = session.token {
+        if let binaryOverride,
+           let token = session.token {
             result = try await binaryOverride(id,
                                               capsule,
                                               token,
@@ -158,11 +172,16 @@ final class IMMigrationService {
     func capability() async throws -> Bool {
         let value = try await request("sync/migration-capabilities",
                                       method: "GET")
-        guard value["enabled"] == .bool(true), value["format"].text == IMMigrationProtocol.format,
-            value["sourceContextId"].text == "personal", value["qualifiedAck"] == .bool(false),
-            value["targetQualified"] == .bool(false), value["maxMessages"] == .number(256),
-            value["maxObjects"] == .number(64), value["maxRequestBytes"] == .number(Decimal(IMMigrationProtocol.limit)),
-            value["maxObjectBytes"] == .number(64 * 1024 * 1024), value["installLifetimeSeconds"] == .number(5)
+        guard value["enabled"] == .bool(true),
+              value["format"].text == IMMigrationProtocol.format,
+              value["sourceContextId"].text == "personal",
+              value["qualifiedAck"] == .bool(false),
+              value["targetQualified"] == .bool(false),
+              value["maxMessages"] == .number(256),
+              value["maxObjects"] == .number(64),
+              value["maxRequestBytes"] == .number(Decimal(IMMigrationProtocol.limit)),
+              value["maxObjectBytes"] == .number(64 * 1024 * 1024),
+              value["installLifetimeSeconds"] == .number(5)
         else {
             try IMMigrationProtocol.refuse("MIGRATION_UNAVAILABLE")
         }
@@ -176,31 +195,59 @@ final class IMMigrationService {
         guard rows.count <= 1000 else {
             try IMMigrationProtocol.refuse("MIGRATION_STORE_INVALID")
         }
-        let fields: Set<String> = [
-            "id", "kind", "createdAt", "profile", "deploymentId", "userId", "deviceId", "familyId",
-            "restoreEpoch", "namespaceKey", "storeGeneration", "state", "attempts", "selection", "sourceDigest",
-            "target", "migrationId", "manifestDigest", "lastStatus",
-        ]
+        let fields: Set<String> = ["id",
+                                   "kind",
+                                   "createdAt",
+                                   "profile",
+                                   "deploymentId",
+                                   "userId",
+                                   "deviceId",
+                                   "familyId",
+                                   "restoreEpoch",
+                                   "namespaceKey",
+                                   "storeGeneration",
+                                   "state",
+                                   "attempts",
+                                   "selection",
+                                   "sourceDigest",
+                                   "target",
+                                   "migrationId",
+                                   "manifestDigest",
+                                   "lastStatus",]
         for row in rows {
             try IMMigrationProtocol.object(row,
                                            required: fields)
-            guard row["profile"].text == namespace.profile, row["deploymentId"].text == namespace.deploymentID,
-                row["userId"].text == namespace.account,
-                ["pairing", "create", "target"].contains(row["kind"].text),
-                ["unsent", "unknown", "ready", "installed", "blocked"].contains(row["state"].text),
-                IMSyncProtocol.date(row["createdAt"].text) != nil
+            guard row["profile"].text == namespace.profile,
+                  row["deploymentId"].text == namespace.deploymentID,
+                  row["userId"].text == namespace.account,
+                  ["pairing",
+                   "create",
+                   "target"].contains(row["kind"].text),
+                  ["unsent",
+                   "unknown",
+                   "ready",
+                   "installed",
+                   "blocked"].contains(row["state"].text),
+                  IMSyncProtocol.date(row["createdAt"].text) != nil
             else {
                 try IMMigrationProtocol.refuse("MIGRATION_STORE_INVALID")
             }
-            for key in ["id", "deviceId", "familyId", "storeGeneration"] {
+            for key in ["id",
+                        "deviceId",
+                        "familyId",
+                        "storeGeneration"] {
                 _ = try IMMigrationProtocol.id(row[key])
             }
         }
-        return rows.sorted { $0["createdAt"].text > $1["createdAt"].text }
+        return rows.sorted {
+            $0["createdAt"].text > $1["createdAt"].text
+        }
     }
 
     private func original(_ id: String) throws -> IMJSON {
-        guard let row = try rows().first(where: { $0["id"].text == id }) else {
+        guard let row = try rows().first(where: {
+            $0["id"].text == id
+        }) else {
             try IMMigrationProtocol.refuse("MIGRATION_ORIGINAL_MISSING")
         }
         return row
@@ -238,7 +285,8 @@ final class IMMigrationService {
         }
         let row: IMJSON = .object([
             "id": .string(UUID().uuidString.lowercased()), "kind": .string(kind),
-            "createdAt": .string(ISO8601DateFormatter.make().string(from: Date())),
+            "createdAt": .string(ISO8601DateFormatter.make()
+                .string(from: Date())),
             "profile": .string(namespace.profile), "deploymentId": .string(namespace.deploymentID),
             "userId": .string(namespace.account), "deviceId": .string(namespace.deviceID),
             "familyId": .string(family), "restoreEpoch": .string(namespace.restoreEpoch),
@@ -267,9 +315,10 @@ final class IMMigrationService {
         otp: String
     ) throws -> [String: IMJSON] {
         let normalized = password.precomposedStringWithCanonicalMapping
-        guard !normalized.isEmpty, normalized.utf8.count <= 512,
-            otp.isEmpty || otp.range(of: "^[0-9]{6}$",
-                                     options: .regularExpression) != nil
+        guard !normalized.isEmpty,
+              normalized.utf8.count <= 512,
+              otp.isEmpty || otp.range(of: "^[0-9]{6}$",
+                                       options: .regularExpression) != nil
         else {
             try IMMigrationProtocol.refuse("MIGRATION_PROOF_INVALID")
         }
@@ -281,7 +330,8 @@ final class IMMigrationService {
     }
 
     private static func canonical(_ value: IMJSON) throws -> Data {
-        let first = try JSONEncoder.make().encode(value)
+        let first = try JSONEncoder.make()
+            .encode(value)
         return try JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: first),
                                           options: [.sortedKeys, .withoutEscapingSlashes])
     }
@@ -289,28 +339,40 @@ final class IMMigrationService {
     private func peer(_ proof: String) throws -> IMJSON {
         let parts = proof.split(separator: ".",
                                 omittingEmptySubsequences: false)
-        guard proof.utf8.count <= 16384, parts.count == 3, parts[0] == "mp1",
-            try IMMigrationProtocol.decode(.string(String(parts[2])),
-                                           maximum: 32).count == 32
+        guard proof.utf8.count <= 16384,
+              parts.count == 3,
+              parts[0] == "mp1",
+              try IMMigrationProtocol.decode(.string(String(parts[2])),
+                                             maximum: 32).count == 32
         else {
             try IMMigrationProtocol.refuse()
         }
         let raw = try IMMigrationProtocol.decode(.string(String(parts[1])),
                                                  maximum: 8192)
-        let value = try JSONDecoder.make().decode(IMJSON.self,
-                                                  from: raw)
+        let value = try JSONDecoder.make()
+            .decode(IMJSON.self,
+                    from: raw)
         try IMMigrationProtocol.object(value,
-                                       required: [
-                                           "pairingId", "scopeId", "userId", "targetDeviceId", "targetStoreGeneration", "restoreEpoch",
-                                           "securityVersion", "sourceGeneration", "expires",
-                                       ])
-        guard value["scopeId"].text == namespace.deploymentID, value["userId"].text == namespace.account,
-            value["restoreEpoch"].text == namespace.restoreEpoch,
-            case .number = value["expires"], Int64(value["expires"].text) != nil
+                                       required: ["pairingId",
+                                                  "scopeId",
+                                                  "userId",
+                                                  "targetDeviceId",
+                                                  "targetStoreGeneration",
+                                                  "restoreEpoch",
+                                                  "securityVersion",
+                                                  "sourceGeneration",
+                                                  "expires",])
+        guard value["scopeId"].text == namespace.deploymentID,
+              value["userId"].text == namespace.account,
+              value["restoreEpoch"].text == namespace.restoreEpoch,
+              case .number = value["expires"],
+              Int64(value["expires"].text) != nil
         else {
             try IMMigrationProtocol.refuse("MIGRATION_TARGET_CHANGED")
         }
-        for key in ["pairingId", "targetDeviceId", "targetStoreGeneration"] {
+        for key in ["pairingId",
+                    "targetDeviceId",
+                    "targetStoreGeneration"] {
             _ = try IMMigrationProtocol.id(value[key])
         }
         _ = try IMMigrationProtocol.positive(value["securityVersion"])
@@ -323,18 +385,23 @@ final class IMMigrationService {
         row: IMJSON
     ) throws -> IMJSON {
         try IMMigrationProtocol.object(value,
-                                       required: [
-                                           "pairingId", "pairingProof", "targetDeviceId", "targetStoreGeneration", "restoreEpoch", "expiresAt",
-                                           "sourcePreserved",
-                                       ])
+                                       required: ["pairingId",
+                                                  "pairingProof",
+                                                  "targetDeviceId",
+                                                  "targetStoreGeneration",
+                                                  "restoreEpoch",
+                                                  "expiresAt",
+                                                  "sourcePreserved",])
         let proof = try peer(value["pairingProof"].text)
-        guard value["sourcePreserved"] == .bool(true), value["pairingId"] == proof["pairingId"],
-            value["targetDeviceId"] == row["deviceId"], value["targetStoreGeneration"] == row["storeGeneration"],
-            value["targetDeviceId"] == proof["targetDeviceId"],
-            value["targetStoreGeneration"] == proof["targetStoreGeneration"],
-            value["restoreEpoch"] == row["restoreEpoch"],
-            let expiry = IMSyncProtocol.date(value["expiresAt"].text),
-            Int64(expiry.timeIntervalSince1970) == Int64(proof["expires"].text)
+        guard value["sourcePreserved"] == .bool(true),
+              value["pairingId"] == proof["pairingId"],
+              value["targetDeviceId"] == row["deviceId"],
+              value["targetStoreGeneration"] == row["storeGeneration"],
+              value["targetDeviceId"] == proof["targetDeviceId"],
+              value["targetStoreGeneration"] == proof["targetStoreGeneration"],
+              value["restoreEpoch"] == row["restoreEpoch"],
+              let expiry = IMSyncProtocol.date(value["expiresAt"].text),
+              Int64(expiry.timeIntervalSince1970) == Int64(proof["expires"].text)
         else {
             try IMMigrationProtocol.refuse("MIGRATION_ORIGINAL_CHANGED")
         }
@@ -373,20 +440,23 @@ final class IMMigrationService {
                                                 target: target)
         if row["kind"].text == "create" {
             let refs = view["manifest"]["messages"].list
-            guard view["requestId"] == row["id"], refs.count == row["selection"].list.count else {
+            guard view["requestId"] == row["id"],
+                  refs.count == row["selection"].list.count else {
                 try IMMigrationProtocol.refuse("MIGRATION_ORIGINAL_CHANGED")
             }
             for (ref, selected) in zip(refs,
                                        row["selection"].list) {
-                guard ref["messageId"] == selected["id"], ref["contentVersion"] == selected["contentVersion"],
-                    ref["objectMode"] == selected["objectMode"], ref["objectId"] == selected["attachmentId"]
+                guard ref["messageId"] == selected["id"],
+                      ref["contentVersion"] == selected["contentVersion"],
+                      ref["objectMode"] == selected["objectMode"],
+                      ref["objectId"] == selected["attachmentId"]
                 else {
                     try IMMigrationProtocol.refuse("MIGRATION_ORIGINAL_CHANGED")
                 }
             }
             if row["target"] != .null {
                 guard view["manifest"]["targetDeviceId"] == row["target"]["deviceId"],
-                    view["manifest"]["targetStoreGeneration"] == row["target"]["storeGeneration"]
+                      view["manifest"]["targetStoreGeneration"] == row["target"]["storeGeneration"]
                 else {
                     try IMMigrationProtocol.refuse("MIGRATION_ORIGINAL_CHANGED")
                 }
@@ -396,7 +466,8 @@ final class IMMigrationService {
         let state =
             row["state"].text == "installed"
             ? "installed"
-            : ["revoking", "retired"].contains(status) ? "blocked" : status == "building" ? "unknown" : "ready"
+            : ["revoking",
+               "retired"].contains(status) ? "blocked" : status == "building" ? "unknown" : "ready"
         let next = row.setting("state",
                                .string(state)).setting("migrationId",
                                                        view["id"])
@@ -405,7 +476,8 @@ final class IMMigrationService {
                                                      view["status"])
         try save(next,
                  previous: row)
-        if ["revoking", "retired"].contains(status) {
+        if ["revoking",
+            "retired"].contains(status) {
             try session.store.remove(view["id"].text,
                                      collection: "migration-stages",
                                      namespace: namespace)
@@ -470,28 +542,42 @@ final class IMMigrationService {
     func candidates() throws -> [IMJSON] {
         try requireCurrent()
         let queued = Set(
-            try session.store.allOutbox(namespace: namespace).map { $0["clientMsgId"].text }.filter { !$0.isEmpty })
+            try session.store.allOutbox(namespace: namespace).map {
+                $0["clientMsgId"].text
+            }.filter {
+                !$0.isEmpty
+            })
         var messages: [IMJSON] = []
         for conversation in try session.store.list("conversations",
                                                    namespace: namespace) {
             for message in try session.store.list("messages:" + conversation["id"].text,
                                                   namespace: namespace) {
                 guard message["deleted"] != .bool(true),
-                    message["contentUnavailable"] != .bool(true) || message["forwarded"] == .bool(true),
-                    message["state"].text != "pending", message["pending"] != .bool(true),
-                    message["frozen"] != .bool(true), !queued.contains(message["clientMsgId"].text),
-                    ["text", "image", "audio", "video", "file"].contains(message["type"].text),
-                    (try? IMMigrationProtocol.positive(message["contentVersion"])) != nil
+                      message["contentUnavailable"] != .bool(true) || message["forwarded"] == .bool(true),
+                      message["state"].text != "pending",
+                      message["pending"] != .bool(true),
+                      message["frozen"] != .bool(true),
+                      !queued.contains(message["clientMsgId"].text),
+                      ["text",
+                       "image",
+                       "audio",
+                       "video",
+                       "file"].contains(message["type"].text),
+                      (try? IMMigrationProtocol.positive(message["contentVersion"])) != nil
                 else {
                     continue
                 }
                 messages.append(message)
             }
         }
-        for source in try qualifiedSources() where !messages.contains(where: { $0["id"] == source.message["id"] }) {
+        for source in try qualifiedSources() where !messages.contains(where: {
+            $0["id"] == source.message["id"]
+        }) {
             messages.append(source.message)
         }
-        return messages.sorted { $0["createdAt"].text > $1["createdAt"].text }
+        return messages.sorted {
+            $0["createdAt"].text > $1["createdAt"].text
+        }
     }
 
     private func qualifiedSources() throws -> [(message: IMJSON, receipt: IMJSON, envelope: String)] {
@@ -504,17 +590,22 @@ final class IMMigrationService {
         var result: [(message: IMJSON, receipt: IMJSON, envelope: String)] = []
         for receipt in try session.store.list("receipt-intents",
                                               namespace: namespace)
-        where receipt["kind"].text == "content" && receipt["state"].text == "completed"
-        {
+        where receipt["kind"].text == "content" && receipt["state"].text == "completed" {
             try IMReceiptProtocol.localIntent(receipt,
                                               namespace: namespace,
                                               physical: physical)
             guard !denied.contains(receipt["messageId"].text),
-                let conversation = conversations.first(where: { $0["id"] == receipt["conversationId"] }),
-                ["active", "owner_unavailable"].contains(conversation["state"].text),
-                conversation["membershipGeneration"] == receipt["membershipGeneration"],
-                let body = bodies.first(where: { $0["id"] == receipt["id"] }), body["messageId"] == receipt["messageId"],
-                body["bodyDigest"] == receipt["bodyDigest"] else {
+                  let conversation = conversations.first(where: {
+                      $0["id"] == receipt["conversationId"]
+                  }),
+                  ["active",
+                   "owner_unavailable"].contains(conversation["state"].text),
+                  conversation["membershipGeneration"] == receipt["membershipGeneration"],
+                  let body = bodies.first(where: {
+                      $0["id"] == receipt["id"]
+                  }),
+                  body["messageId"] == receipt["messageId"],
+                  body["bodyDigest"] == receipt["bodyDigest"] else {
                 continue
             }
             let bytes = try IMMigrationProtocol.decode(body["bodyEnvelope"],
@@ -526,20 +617,30 @@ final class IMMigrationService {
             wrapped.append(bytes)
             wrapped.append(Data("]}".utf8))
             _ = try IMMigrationJSON.messageRanges(wrapped)
-            let message = try JSONDecoder.make().decode(IMJSON.self,
-                                                        from: bytes)
-            guard message["id"] == receipt["messageId"], message["conversationId"] == receipt["conversationId"],
-                message["contentVersion"] == receipt["contentVersion"], message["deleted"] != .bool(true),
-                message["contentUnavailable"] != .bool(true), message["forwarded"] != .bool(true),
-                message["forwardUnavailable"] != .bool(true),
-                ["text", "image", "audio", "video", "file"].contains(message["type"].text) else {
+            let message = try JSONDecoder.make()
+                .decode(IMJSON.self,
+                        from: bytes)
+            guard message["id"] == receipt["messageId"],
+                  message["conversationId"] == receipt["conversationId"],
+                  message["contentVersion"] == receipt["contentVersion"],
+                  message["deleted"] != .bool(true),
+                  message["contentUnavailable"] != .bool(true),
+                  message["forwarded"] != .bool(true),
+                  message["forwardUnavailable"] != .bool(true),
+                  ["text",
+                   "image",
+                   "audio",
+                   "video",
+                   "file"].contains(message["type"].text) else {
                 try IMMigrationProtocol.refuse("MIGRATION_SOURCE_CHANGED")
             }
             if let current = try session.store.list("messages:" + receipt["conversationId"].text,
                                                     namespace: namespace)
-                .first(where: { $0["id"] == message["id"] })
-            {
-                guard current["contentVersion"] == message["contentVersion"], current["deleteScope"].text != "global" else {
+                .first(where: {
+                    $0["id"] == message["id"]
+                }) {
+                guard current["contentVersion"] == message["contentVersion"],
+                      current["deleteScope"].text != "global" else {
                     continue
                 }
             }
@@ -553,11 +654,11 @@ final class IMMigrationService {
         original: IMJSON
     ) async throws -> (IMJSON, IMJSON?) {
         guard selected["forwarded"] != .bool(true),
-            let source = try qualifiedSources().first(where: {
-                $0.message["id"] == selected["id"] && $0.message["contentVersion"] == selected["contentVersion"]
+              let source = try qualifiedSources().first(where: {
+                  $0.message["id"] == selected["id"] && $0.message["contentVersion"] == selected["contentVersion"]
                     && $0.message["conversationId"] == selected["conversationId"] && $0.message["type"] == selected["type"]
                     && $0.message["attachmentId"] == selected["attachmentId"]
-            }) else {
+              }) else {
             try IMMigrationProtocol.refuse("MIGRATION_QUALIFIED_SOURCE_REQUIRED")
         }
         let receipts = try IMReceiptService(session: session,
@@ -567,12 +668,13 @@ final class IMMigrationService {
             let target = try await receipts.target(selected["id"].text,
                                                    qualificationID: source.receipt["qualificationId"].text)
             try requireOriginal(original)
-            guard target["messageCurrent"] == .bool(true), target["contentRecorded"] == .bool(true),
-                target["qualificationId"] == source.receipt["qualificationId"],
-                target["contentVersion"] == selected["contentVersion"],
-                target["deliveryGeneration"].text == source.receipt["deliveryGeneration"].text,
-                target["manifestDigest"].text == source.receipt["manifestDigest"].text,
-                selected["objectMode"].text != "full" || target["objectRecorded"] == .bool(true) else {
+            guard target["messageCurrent"] == .bool(true),
+                  target["contentRecorded"] == .bool(true),
+                  target["qualificationId"] == source.receipt["qualificationId"],
+                  target["contentVersion"] == selected["contentVersion"],
+                  target["deliveryGeneration"].text == source.receipt["deliveryGeneration"].text,
+                  target["manifestDigest"].text == source.receipt["manifestDigest"].text,
+                  selected["objectMode"].text != "full" || target["objectRecorded"] == .bool(true) else {
                 try IMMigrationProtocol.refuse("MIGRATION_QUALIFIED_SOURCE_REQUIRED")
             }
         } catch let error as IMAPIError where error.status == 404 && error.code == "RECEIPT_TARGET_NOT_FOUND"
@@ -583,7 +685,8 @@ final class IMMigrationService {
             let schema = state["schemaVersion"].text == "2" ? "2" : "1"
             let path = "sync/context?schemaVersion=" + schema
             let view: IMJSON
-            if let requestOverride, let token = session.token {
+            if let requestOverride,
+               let token = session.token {
                 view = try await requestOverride(path,
                                                  "GET",
                                                  [:],
@@ -597,14 +700,20 @@ final class IMMigrationService {
                 }
             }
             try requireOriginal(original)
-            guard view["scopeId"].text == namespace.deploymentID, view["principalId"].text == namespace.account,
-                view["deviceId"].text == namespace.deviceID, view["restoreEpoch"].text == namespace.restoreEpoch,
-                view["storeGeneration"].text == physical, view["permissionGeneration"] == source.receipt["permissionGeneration"] else {
+            guard view["scopeId"].text == namespace.deploymentID,
+                  view["principalId"].text == namespace.account,
+                  view["deviceId"].text == namespace.deviceID,
+                  view["restoreEpoch"].text == namespace.restoreEpoch,
+                  view["storeGeneration"].text == physical,
+                  view["permissionGeneration"] == source.receipt["permissionGeneration"] else {
                 try IMMigrationProtocol.refuse("MIGRATION_QUALIFIED_SOURCE_REQUIRED")
             }
         }
-        let current = try qualifiedSources().first(where: { $0.receipt["id"] == source.receipt["id"] })
-        guard current?.receipt == source.receipt, current?.envelope == source.envelope else {
+        let current = try qualifiedSources().first(where: {
+            $0.receipt["id"] == source.receipt["id"]
+        })
+        guard current?.receipt == source.receipt,
+              current?.envelope == source.envelope else {
             try IMMigrationProtocol.refuse("MIGRATION_SOURCE_CHANGED")
         }
         let message: IMJSON = .object(["bodyEnvelope": .string(source.envelope), "objectMode": selected["objectMode"],
@@ -614,20 +723,23 @@ final class IMMigrationService {
         }
         guard let object = try session.store.list("receipt-intents",
                                                   namespace: namespace).first(where: {
-                $0["kind"].text == "object" && $0["state"].text == "completed"
+                                                      $0["kind"].text == "object" && $0["state"].text == "completed"
                     && $0["originalBody"]["parentReceiptId"] == source.receipt["id"]
                     && $0["originalBody"]["objectId"] == selected["attachmentId"]
-            }) else {
+                                                  }) else {
             try IMMigrationProtocol.refuse("MIGRATION_QUALIFIED_OBJECT_REQUIRED")
         }
         try IMReceiptProtocol.localIntent(object,
                                           namespace: namespace,
                                           physical: physical)
-        guard object["messageId"] == source.receipt["messageId"], object["contentVersion"] == source.receipt["contentVersion"],
-            object["qualificationId"] == source.receipt["qualificationId"], object["bodyDigest"] == source.receipt["bodyDigest"],
-            object["membershipGeneration"] == source.receipt["membershipGeneration"],
-            object["permissionGeneration"] == source.receipt["permissionGeneration"],
-            object["deliveryGeneration"] == source.receipt["deliveryGeneration"], object["manifestDigest"] == source.receipt["manifestDigest"] else {
+        guard object["messageId"] == source.receipt["messageId"],
+              object["contentVersion"] == source.receipt["contentVersion"],
+              object["qualificationId"] == source.receipt["qualificationId"],
+              object["bodyDigest"] == source.receipt["bodyDigest"],
+              object["membershipGeneration"] == source.receipt["membershipGeneration"],
+              object["permissionGeneration"] == source.receipt["permissionGeneration"],
+              object["deliveryGeneration"] == source.receipt["deliveryGeneration"],
+              object["manifestDigest"] == source.receipt["manifestDigest"] else {
             try IMMigrationProtocol.refuse("MIGRATION_QUALIFIED_OBJECT_REQUIRED")
         }
         var bytes = try session.store.receiptObject(namespace: namespace,
@@ -636,7 +748,7 @@ final class IMMigrationService {
             bytes.resetBytes(in: 0..<bytes.count)
         }
         guard String(bytes.count) == object["originalBody"]["sizeBytes"].text,
-            IMMigrationProtocol.hash(bytes) == object["originalBody"]["objectDigest"].text else {
+              IMMigrationProtocol.hash(bytes) == object["originalBody"]["objectDigest"].text else {
             try IMMigrationProtocol.refuse("MIGRATION_QUALIFIED_OBJECT_REQUIRED")
         }
         return (message, .object(["objectId": selected["attachmentId"], "messageId": selected["id"],
@@ -670,16 +782,21 @@ final class IMMigrationService {
         ids: Set<String>,
         originals: Bool
     ) throws -> IMJSON {
-        guard !ids.isEmpty, ids.count <= 256 else {
+        guard !ids.isEmpty,
+              ids.count <= 256 else {
             try IMMigrationProtocol.refuse("MIGRATION_LIMIT_EXCEEDED")
         }
-        let messages = try candidates().filter { ids.contains($0["id"].text) }
+        let messages = try candidates().filter {
+            ids.contains($0["id"].text)
+        }
         guard messages.count == ids.count else {
             try IMMigrationProtocol.refuse("MIGRATION_SOURCE_CHANGED")
         }
         return try prepare("create",
-                           selection: messages.map { try Self.selection($0,
-                                                                        originals: originals) })
+                           selection: messages.map {
+                               try Self.selection($0,
+                                                  originals: originals)
+                           })
     }
 
     private func sourceData(_ row: IMJSON) async throws -> IMJSON {
@@ -690,8 +807,10 @@ final class IMMigrationService {
             try requireOriginal(row)
             let message = try await request("messages/" + IMMigrationProtocol.id(selected["id"]),
                                             method: "GET")
-            if message["deleteScope"].text == "cloud_only", message["id"] == selected["id"],
-                message["conversationId"] == selected["conversationId"], message["contentVersion"] == selected["contentVersion"] {
+            if message["deleteScope"].text == "cloud_only",
+               message["id"] == selected["id"],
+               message["conversationId"] == selected["conversationId"],
+               message["contentVersion"] == selected["contentVersion"] {
                 let (body, object) = try await qualifiedSource(selected,
                                                                original: row)
                 messages.append(body)
@@ -700,27 +819,37 @@ final class IMMigrationService {
                     objects.append(object)
                     size += object["bytes"].text.utf8.count
                 }
-                guard objects.count <= 64, size <= IMMigrationProtocol.limit - 32768 else {
+                guard objects.count <= 64,
+                      size <= IMMigrationProtocol.limit - 32768 else {
                     try IMMigrationProtocol.refuse("MIGRATION_LIMIT_EXCEEDED")
                 }
                 continue
             }
-            guard message["id"] == selected["id"], message["conversationId"] == selected["conversationId"],
-                message["contentVersion"] == selected["contentVersion"], message["type"] == selected["type"],
-                message["deleted"] == .bool(false), message["contentUnavailable"] != .bool(true),
-                message["forwardUnavailable"] != .bool(true),
-                (message["forwarded"] == .bool(true)) == (selected["forwarded"] == .bool(true)),
-                selected["forwarded"] == .bool(true) || message["attachmentId"] == selected["attachmentId"],
-                case .string = message["text"], message["text"].text.utf8.count <= 16384,
-                IMSyncProtocol.date(message["createdAt"].text) != nil
+            guard message["id"] == selected["id"],
+                  message["conversationId"] == selected["conversationId"],
+                  message["contentVersion"] == selected["contentVersion"],
+                  message["type"] == selected["type"],
+                  message["deleted"] == .bool(false),
+                  message["contentUnavailable"] != .bool(true),
+                  message["forwardUnavailable"] != .bool(true),
+                  (message["forwarded"] == .bool(true)) == (selected["forwarded"] == .bool(true)),
+                  selected["forwarded"] == .bool(true) || message["attachmentId"] == selected["attachmentId"],
+                  case .string = message["text"],
+                  message["text"].text.utf8.count <= 16384,
+                  IMSyncProtocol.date(message["createdAt"].text) != nil
             else {
                 try IMMigrationProtocol.refuse("MIGRATION_SOURCE_CHANGED")
             }
             var original: [String: IMJSON] = [:]
-            for field in [
-                "id", "conversationId", "senderId", "type", "text", "createdAt", "contentVersion", "creationEpoch",
-                "creationSequence",
-            ] {
+            for field in ["id",
+                          "conversationId",
+                          "senderId",
+                          "type",
+                          "text",
+                          "createdAt",
+                          "contentVersion",
+                          "creationEpoch",
+                          "creationSequence",] {
                 original[field] = message[field]
             }
             _ = try IMMigrationProtocol.id(message["senderId"])
@@ -749,7 +878,8 @@ final class IMMigrationService {
                         "objectId": selected["attachmentId"], "messageId": selected["id"], "bytes": .string(encoded),
                     ]))
             }
-            guard objects.count <= 64, size <= IMMigrationProtocol.limit - 32768 else {
+            guard objects.count <= 64,
+                  size <= IMMigrationProtocol.limit - 32768 else {
                 try IMMigrationProtocol.refuse("MIGRATION_LIMIT_EXCEEDED")
             }
         }
@@ -776,8 +906,10 @@ final class IMMigrationService {
             }
             _ = try await self.capability()
             let peer = try self.peer(pairingProof)
-            guard let expires = Int64(peer["expires"].text), peer["targetDeviceId"].text != self.namespace.deviceID,
-                Double(expires) > Date().timeIntervalSince1970, Double(expires) <= Date().timeIntervalSince1970 + 301
+            guard let expires = Int64(peer["expires"].text),
+                  peer["targetDeviceId"].text != self.namespace.deviceID,
+                  Double(expires) > Date().timeIntervalSince1970,
+                  Double(expires) <= Date().timeIntervalSince1970 + 301
             else {
                 try IMMigrationProtocol.refuse("MIGRATION_PAIRING_EXPIRED")
             }
@@ -848,13 +980,16 @@ final class IMMigrationService {
         let view = try IMMigrationProtocol.view(await status(id),
                                                 binding: binding(),
                                                 target: true)
-        guard view["status"].text == "ready", let expiry = IMSyncProtocol.date(view["expiresAt"].text), expiry > Date()
+        guard view["status"].text == "ready",
+              let expiry = IMSyncProtocol.date(view["expiresAt"].text),
+              expiry > Date()
         else {
             try IMMigrationProtocol.refuse("MIGRATION_DELIVERY_CLOSED")
         }
         let data = try await bytes(id,
                                    capsule: true)
-        guard data.count == Int(view["sizeBytes"].text), IMMigrationProtocol.hash(data) == view["capsuleSHA256"].text
+        guard data.count == Int(view["sizeBytes"].text),
+              IMMigrationProtocol.hash(data) == view["capsuleSHA256"].text
         else {
             try IMMigrationProtocol.refuse("MIGRATION_CAPSULE_INVALID")
         }
@@ -889,12 +1024,16 @@ final class IMMigrationService {
                 capsule = file
             } else if let cached = try self.session.store.list("migration-stages",
                                                                namespace: self.namespace)
-                .first(where: { $0["id"] == view["id"] })
-            {
+                .first(where: {
+                    $0["id"] == view["id"]
+                }) {
                 guard cached["manifestDigest"] == view["manifestDigest"],
-                    cached["capsuleSHA256"] == view["capsuleSHA256"],
-                    cached["storeGeneration"].text == self.physical, cached["expiresAt"] == view["expiresAt"],
-                    cached["messageIds"].list == view["manifest"]["messages"].list.map({ $0["messageId"] })
+                      cached["capsuleSHA256"] == view["capsuleSHA256"],
+                      cached["storeGeneration"].text == self.physical,
+                      cached["expiresAt"] == view["expiresAt"],
+                      cached["messageIds"].list == view["manifest"]["messages"].list.map({
+                          $0["messageId"]
+                      })
                 else {
                     try IMMigrationProtocol.refuse("MIGRATION_STAGE_INVALID")
                 }
@@ -906,8 +1045,9 @@ final class IMMigrationService {
             defer {
                 capsule.resetBytes(in: 0..<capsule.count)
             }
-            guard capsule.count == Int(view["sizeBytes"].text), capsule.count <= IMMigrationProtocol.limit + 4096,
-                IMMigrationProtocol.hash(capsule) == view["capsuleSHA256"].text
+            guard capsule.count == Int(view["sizeBytes"].text),
+                  capsule.count <= IMMigrationProtocol.limit + 4096,
+                  IMMigrationProtocol.hash(capsule) == view["capsuleSHA256"].text
             else {
                 try IMMigrationProtocol.refuse("MIGRATION_CAPSULE_INVALID")
             }
@@ -918,7 +1058,9 @@ final class IMMigrationService {
                                                          manifestDigest: view["manifestDigest"].text,
                                                          capsuleSHA256: view["capsuleSHA256"].text,
                                                          expiresAt: view["expiresAt"].text,
-                                                         messageIDs: view["manifest"]["messages"].list.map({ $0["messageId"].text }),
+                                                         messageIDs: view["manifest"]["messages"].list.map({
+                                                             $0["messageId"].text
+                                                         }),
                                                          capsule: capsule)
             var proof = try Self.credential(password: password,
                                             otp: otp)
@@ -932,31 +1074,40 @@ final class IMMigrationService {
                                                       binding: captured)
             let validation = try await self.request(path + "/validate",
                                                     body: ["manifestDigest": view["manifestDigest"]])
-            guard validation["id"] == view["id"], validation["manifestDigest"] == view["manifestDigest"],
-                validation["status"].text == "validated", validation["requiresAtomicLocalCommit"] == .bool(true),
-                validation["targetQualified"] == .bool(false), validation["qualifiedAck"] == .bool(false),
-                let before = IMSyncProtocol.date(validation["installBefore"].text), before > Date(),
-                before.timeIntervalSinceNow <= 5, let expiry = IMSyncProtocol.date(view["expiresAt"].text),
-                before <= expiry
+            guard validation["id"] == view["id"],
+                  validation["manifestDigest"] == view["manifestDigest"],
+                  validation["status"].text == "validated",
+                  validation["requiresAtomicLocalCommit"] == .bool(true),
+                  validation["targetQualified"] == .bool(false),
+                  validation["qualifiedAck"] == .bool(false),
+                  let before = IMSyncProtocol.date(validation["installBefore"].text),
+                  before > Date(),
+                  before.timeIntervalSinceNow <= 5,
+                  let expiry = IMSyncProtocol.date(view["expiresAt"].text),
+                  before <= expiry
             else {
                 try IMMigrationProtocol.refuse("MIGRATION_INSTALL_EXPIRED")
             }
             let parts = validation["installToken"].text.split(separator: ".",
                                                               omittingEmptySubsequences: false)
-            guard parts.count == 3, parts[0] == "mi1",
-                try IMMigrationProtocol.decode(.string(String(parts[2])),
-                                               maximum: 32).count == 32
+            guard parts.count == 3,
+                  parts[0] == "mi1",
+                  try IMMigrationProtocol.decode(.string(String(parts[2])),
+                                                 maximum: 32).count == 32
             else {
                 try IMMigrationProtocol.refuse()
             }
-            let token = try JSONDecoder.make().decode(IMJSON.self,
-                                                      from: IMMigrationProtocol.decode(.string(String(parts[1])),
-                                                                                       maximum: 8192))
-            guard token["id"] == view["id"], token["manifestDigest"] == view["manifestDigest"],
-                token["userId"].text == self.namespace.account, token["deviceId"].text == self.namespace.deviceID,
-                token["storeGeneration"].text == self.physical,
-                token["restoreEpoch"].text == self.namespace.restoreEpoch,
-                Int64(token["expires"].text) == Int64(before.timeIntervalSince1970)
+            let token = try JSONDecoder.make()
+                .decode(IMJSON.self,
+                        from: IMMigrationProtocol.decode(.string(String(parts[1])),
+                                                         maximum: 8192))
+            guard token["id"] == view["id"],
+                  token["manifestDigest"] == view["manifestDigest"],
+                  token["userId"].text == self.namespace.account,
+                  token["deviceId"].text == self.namespace.deviceID,
+                  token["storeGeneration"].text == self.physical,
+                  token["restoreEpoch"].text == self.namespace.restoreEpoch,
+                  Int64(token["expires"].text) == Int64(before.timeIntervalSince1970)
             else {
                 try IMMigrationProtocol.refuse("MIGRATION_CONTEXT_CHANGED")
             }
@@ -975,10 +1126,13 @@ final class IMMigrationService {
             do {
                 let response = try await self.request(path + "/installed",
                                                       body: ["manifestDigest": view["manifestDigest"], "installToken": validation["installToken"]])
-                guard response["id"] == view["id"], response["manifestDigest"] == view["manifestDigest"],
-                    response["status"].text == "installed_reported", response["sourcePreserved"] == .bool(true),
-                    response["qualifiedAck"] == .bool(false), response["targetQualified"] == .bool(false),
-                    response["serverVerifiedLocalDurability"] == .bool(false)
+                guard response["id"] == view["id"],
+                      response["manifestDigest"] == view["manifestDigest"],
+                      response["status"].text == "installed_reported",
+                      response["sourcePreserved"] == .bool(true),
+                      response["qualifiedAck"] == .bool(false),
+                      response["targetQualified"] == .bool(false),
+                      response["serverVerifiedLocalDurability"] == .bool(false)
                 else {
                     try IMMigrationProtocol.refuse()
                 }
@@ -1015,7 +1169,9 @@ final class IMMigrationService {
         try requireCurrent()
         return try session.store.list("migration-archives",
                                       namespace: namespace)
-            .sorted { $0["createdAt"].text > $1["createdAt"].text }
+            .sorted {
+                $0["createdAt"].text > $1["createdAt"].text
+            }
     }
 
     func messages(_ archive: String) async throws -> [IMJSON] {
@@ -1026,17 +1182,20 @@ final class IMMigrationService {
         for message in try session.store.list(collection,
                                               namespace: namespace)
         where message["forwarded"] == .bool(true) && message["contentUnavailable"] != .bool(true)
-            && message["deleted"] != .bool(true)
-        {
+            && message["deleted"] != .bool(true) {
             do {
                 let value = try await request("messages/" + IMMigrationProtocol.id(message["id"]),
                                               method: "GET")
-                guard value["id"] == message["id"], value["conversationId"] == message["conversationId"],
-                    value["senderId"] == message["senderId"], value["type"] == message["type"],
-                    value["forwarded"] == .bool(true), value["contentVersion"] == message["contentVersion"],
-                    value["text"] == message["text"],
-                    value["deleted"] != .bool(true), value["contentUnavailable"] != .bool(true),
-                    value["forwardUnavailable"] != .bool(true)
+                guard value["id"] == message["id"],
+                      value["conversationId"] == message["conversationId"],
+                      value["senderId"] == message["senderId"],
+                      value["type"] == message["type"],
+                      value["forwarded"] == .bool(true),
+                      value["contentVersion"] == message["contentVersion"],
+                      value["text"] == message["text"],
+                      value["deleted"] != .bool(true),
+                      value["contentUnavailable"] != .bool(true),
+                      value["forwardUnavailable"] != .bool(true)
                 else {
                     try IMMigrationProtocol.refuse("MIGRATION_SOURCE_CHANGED")
                 }
@@ -1052,26 +1211,26 @@ final class IMMigrationService {
         // A lookup may suspend while another projection clears this independent holder.
         return try session.store.list(collection,
                                       namespace: namespace).map { message in
-            if global.contains(message["id"].text) {
-                return message.setting("text",
-                                       .string("")).setting("attachmentId",
-                                                            .null)
+                                          if global.contains(message["id"].text) {
+                                              return message.setting("text",
+                                                                     .string("")).setting("attachmentId",
+                                                                                          .null)
                     .setting("deleted",
                              .bool(true)).setting("deleteScope",
                                                   .string("global"))
                     .setting("contentUnavailable",
                              .bool(true)).setting("objectMode",
                                                   .string("metadata_only"))
-            }
-            guard message["forwarded"] != .bool(true) || verified[message["id"].text] == message else {
-                return message.setting("text",
-                                       .string("")).setting("attachmentId",
-                                                            .null)
+                                          }
+                                          guard message["forwarded"] != .bool(true) || verified[message["id"].text] == message else {
+                                              return message.setting("text",
+                                                                     .string("")).setting("attachmentId",
+                                                                                          .null)
                     .setting("contentUnavailable",
                              .bool(true))
-            }
-            return message
-        }
+                                          }
+                                          return message
+                                      }
     }
 
     func object(
@@ -1084,7 +1243,9 @@ final class IMMigrationService {
         guard
             let row = try session.store.list("migration-objects:" + archive,
                                              namespace: namespace)
-                .first(where: { $0["objectId"].text == id })
+                .first(where: {
+                    $0["objectId"].text == id
+                })
         else {
             try IMMigrationProtocol.refuse("MIGRATION_OBJECT_UNAVAILABLE")
         }

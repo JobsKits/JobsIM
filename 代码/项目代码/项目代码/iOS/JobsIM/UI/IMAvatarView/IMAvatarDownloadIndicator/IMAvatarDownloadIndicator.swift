@@ -12,6 +12,7 @@ import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMAvatarDownloadIndicator: UIView {
+
     private let title = IMStrings.text("avatarHistoryDownloading")
     private lazy var label = IMUI.label(title,
                                         style: .subheadline,
@@ -26,7 +27,9 @@ final class IMAvatarDownloadIndicator: UIView {
         $0.byColor(.white)
     }
     private lazy var stack = IMUI.stack(spacing: 8)
-        .byAddArrangedSubviews([label, progressBar, spinner])
+        .byAddArrangedSubviews([label,
+                                progressBar,
+                                spinner])
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -51,7 +54,8 @@ final class IMAvatarDownloadIndicator: UIView {
 
     func show(_ progress: Double?) {
         byHidden(false)
-        if let progress, progress.isFinite {
+        if let progress,
+           progress.isFinite {
             let fraction = max(0,
                                min(1,
                                    progress))

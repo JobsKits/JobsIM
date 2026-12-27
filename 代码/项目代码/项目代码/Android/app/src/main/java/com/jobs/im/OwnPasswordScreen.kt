@@ -20,7 +20,7 @@ import androidx.lifecycle.LifecycleOwner
 @Composable
 fun OwnPasswordScreen(model: ChatModel, onClose: () -> Unit) {
     val state = model.passwordChanges
-    fun t(key: String) = OwnPasswordText.text(model.language, key)
+    fun t(key: String) = OwnPasswordText.text(model.language, key, model.passwordChangeMinimum)
     var old by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
@@ -29,7 +29,7 @@ fun OwnPasswordScreen(model: ChatModel, onClose: () -> Unit) {
     var shown by remember { mutableIntStateOf(20) }
     val secureKeyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password)
     fun submit(id: String?, retry: Boolean) {
-        state.perform(id, old, next, confirmation, otp, retry)
+        state.perform(id, if (id == null) "" else old, next, confirmation, otp, retry)
         old = ""; next = ""; confirmation = ""; otp = ""; confirm = false
     }
     LaunchedEffect(model.storageNamespace) { state.refresh().join() }
@@ -40,7 +40,8 @@ fun OwnPasswordScreen(model: ChatModel, onClose: () -> Unit) {
         lifecycle?.addObserver(observer)
         onDispose { lifecycle?.removeObserver(observer) }
     }
-    val proofReady = old.isNotEmpty() && next.isNotEmpty() && confirmation.isNotEmpty() && !state.busy
+    val administrator = model.me?.administrator == true
+    val proofReady = next.isNotEmpty() && confirmation.isNotEmpty() && !state.busy
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.safeDrawingPadding().imePadding().fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -50,13 +51,17 @@ fun OwnPasswordScreen(model: ChatModel, onClose: () -> Unit) {
                     Text(t("help"), style = MaterialTheme.typography.bodyMedium)
                     if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (state.notice.isNotEmpty()) Text(t(state.notice), color = if (state.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                    OutlinedTextField(old, { old = it }, label = { Text(t("current")) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = secureKeyboard, singleLine = true, modifier = Modifier.fillMaxWidth())
+
                     OutlinedTextField(next, { next = it }, label = { Text(t("new")) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = secureKeyboard, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(confirmation, { confirmation = it }, label = { Text(t("confirm")) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = secureKeyboard, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(otp, { otp = it }, label = { Text(t("otp")) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = secureKeyboard, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (administrator) OutlinedTextField(otp, { otp = it }, label = { Text(t("otp")) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = secureKeyboard, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(onClick = { confirm = true }, enabled = proofReady && model.userId.isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(t("submit")) }
                     if (model.userId.isEmpty()) Text(t("unavailable"))
                     Text(t("requests"), style = MaterialTheme.typography.titleMedium)
+                    if (state.rows.any { it.state in listOf("unknown", "pending") }) {
+                        // Only older password-change requests used the previous password in their digest.
+                        OutlinedTextField(old, { old = it }, label = { Text(t("current")) }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = secureKeyboard, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
                     OutlinedButton(onClick = { state.refresh() }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text(Strings.text(model.language, "refresh")) }
                 }
                 if (state.rows.isEmpty()) item {

@@ -21,7 +21,7 @@
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、用途与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-真实HTTPS管理员MFA、功能开关和原操作对账。从本目录运行 `node admin-integration.cjs`；工程与报告位置按脚本位置解析，无须固定工作目录。详细参数与前置见[测试说明](../README.md)。
+真实 HTTPS 管理员 MFA、功能开关和原操作对账。用例在开关上方填入新的动态码，直接切换置顶，模拟响应丢失并核对版本只增长一次，再用新动态码恢复原值。从本目录运行 `node admin-integration.cjs`；工程与报告位置按脚本位置解析，无须固定工作目录。详细参数与前置见[测试说明](../README.md)。
 
 依赖 Node.js；浏览器测试另需已安装的 Playwright 和 Chrome，可通过 `JOBSIM_PLAYWRIGHT_MODULE`、`BROWSER_EXECUTABLE` 指定。CLI 单元入口用 `GO_BINARY` 指定 Go；联调入口还需已运行的隔离测试服务器、匹配的CA和测试配置。脚本不安装依赖、不修改系统代理或全局证书。
 

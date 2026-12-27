@@ -123,6 +123,107 @@ async function fixture() {
 }
 async function withFixture(action) { const f = await fixture(); try { await action(f); } finally { await f.close(); } }
 
+function redactedPage(f, start, head) {
+  const end = Math.min(start + 500, head);
+  return { ...f.delta([], String(end)), head: String(head), hasMore: end < head,
+    items: [{ kind: 'redacted', from: String(start + 1), to: String(end), rangeDigest: 'a'.repeat(64) }] };
+}
+
+test('creation order survives edits, clock skew and counters beyond 2^53', () => {
+  const row = (id, creationEpoch, creationSequence, createdAt = '2026-12-25', state = 'received') =>
+    ({ id, state, creationEpoch, creationSequence, createdAt, sequence: '999' });
+  const rows = [
+    row('b', '2', '1', '2020-01-01'), row('a', '1', '10'), row('f', '1', '9'),
+    row('z', '1', '9007199254740992'), row('c', '1', '9007199254740993'),
+    row('old', undefined, undefined), row('out', '1', '1', '2019-01-01', 'pending'),
+    row('e', '1', '9', '2027-01-01'), row('frozen', '', '', '2018-01-01', 'frozen'),
+  ];
+  assert.deepEqual(rows.sort(Rules.messageOrder).map(r => r.id), ['old', 'e', 'f', 'a', 'z', 'c', 'b', 'frozen', 'out']);
+});
+
+for (const head of [501, 1001, 10000]) {
+  test('one wake drains ' + head + ' positions from the committed cursor only', () => withFixture(async f => {
+    let at = 0;
+    f.state.beforeChanges = async () => {
+      const prior = await f.store.syncControl(f.identity);
+      assert.equal(prior.position, String(at));
+      if (at > 0) {
+        assert.equal(prior.cursor, 'signed-' + at);
+        assert.match(f.state.requests.at(-1).route, new RegExp('cursor=signed-' + at + '$'));
+        await assert.rejects(f.store.ready(f.identity), /SYNC_NOT_READY/);
+      }
+      f.state.changes = redactedPage(f, at, head);
+      at = Number(f.state.changes.position);
+    };
+    await Promise.all([f.engine.run(), f.engine.run()]);
+    assert.equal(f.state.requests.filter(r => r.route.startsWith('/sync/changes?')).length, Math.ceil(head / 500));
+    assert.equal((await f.store.syncControl(f.identity)).position, String(head));
+    assert.equal(f.engine.hasMore, false);
+    await f.store.ready(f.identity);
+  }));
+}
+
+for (const failure of ['stalled', 'repeated', 'cycle', 'throttled', 'cancelled', 'switched', 'rollback']) {
+  test('stops after first committed page on ' + failure, () => withFixture(async f => {
+    let requests = 0;
+    f.state.beforeChanges = async () => {
+      if (++requests === 1) { f.state.changes = redactedPage(f, 0, 1001); return; }
+      assert.equal(requests, 2);
+      if (failure === 'stalled') f.state.changes = { ...f.delta([], '500'), cursor: 'different', head: '1001', hasMore: true };
+      if (failure === 'repeated') f.state.changes = { ...redactedPage(f, 500, 1001), cursor: 'signed-500' };
+      if (failure === 'cycle') f.state.changes = { ...redactedPage(f, 500, 1000), cursor: 'boundary' };
+      if (failure === 'throttled') throw new ApiFailure(429, 'SLOW_DOWN', '15');
+      if (failure === 'cancelled') f.engine.cancel();
+      if (failure === 'switched') f.state.current = false;
+      if (failure === 'rollback') {
+        f.state.changes = redactedPage(f, 500, 1001);
+        await f.rows("CREATE TRIGGER reject_page BEFORE INSERT ON sync_events BEGIN SELECT RAISE(ABORT, 'reject'); END");
+      }
+    };
+    await assert.rejects(f.engine.run());
+    if (failure === 'throttled') {
+      const count = f.state.requests.length;
+      await assert.rejects(f.engine.run(), /429/);
+      assert.equal(f.state.requests.length, count);
+    }
+    assert.equal(requests, 2);
+    const prior = await f.store.syncControl(f.identity);
+    assert.equal(prior.position, '500');
+    assert.equal(prior.cursor, 'signed-500');
+    assert.equal((await f.rows('SELECT id FROM sync_events')).length, 1);
+    if (failure === 'rollback') await f.rows('DROP TRIGGER reject_page');
+    f.state.current = true;
+    let resume = 500;
+    f.state.beforeChanges = async () => {
+      assert.match(f.state.requests.at(-1).route, new RegExp('cursor=signed-' + resume + '$'));
+      f.state.changes = redactedPage(f, resume, 1001);
+      resume = Number(f.state.changes.position);
+    };
+    await new SyncEngine(f.identity, f.ports).run();
+    assert.equal((await f.store.syncControl(f.identity)).position, '1001');
+    assert.equal(f.state.requests.filter(r => r.route === '/sync/snapshots').length, 1);
+  }));
+}
+
+test('auxiliary lookups rotate over 32 originals and wait for the last page', () => withFixture(async f => {
+  await f.engine.run();
+  for (let i = 0; i < 35; i++) await f.pending('id-' + String(i).padStart(5, '0'));
+  const checked = () => f.state.requests.filter(r => r.route.endsWith('/message-results')).map(r => JSON.parse(r.body).clientMsgId);
+  let from = 0;
+  f.state.beforeChanges = async () => {
+    assert.equal(checked().length, 0);
+    f.state.changes = redactedPage(f, from, 501);
+    from = Number(f.state.changes.position);
+  };
+  await f.engine.run();
+  assert.equal(checked().length, 32);
+  f.state.beforeChanges = undefined;
+  f.state.changes = f.delta([], '501');
+  await f.engine.run();
+  assert.equal(checked().length, 64);
+  assert.equal(new Set(checked()).size, 35);
+}));
+
 test('exact counters and opaque cross-end client IDs, explicit full DTO', async () => {
   assert.equal(SyncRules.next('9007199254740993'), '9007199254740994');
   assert.throws(() => SyncRules.counter('9223372036854775808'));

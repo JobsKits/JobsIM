@@ -146,8 +146,9 @@ class Migration8To9Test {
                         if (value is String) assertArrayEquals("Original UTF8 bytes changed: $table/$column", value.toByteArray(), (current[column] as String).toByteArray())
                     } }
                 }
-                reader.usePrepared("PRAGMA user_version") { assertTrue(it.step()); assertEquals(9L, it.getLong(0)) }
+                reader.usePrepared("PRAGMA user_version") { assertTrue(it.step()); assertEquals(10L, it.getLong(0)) }
             }
+            assertTrue(migrated.messages().all(ns).all { it.creationEpoch.isEmpty() && it.creationSequence.isEmpty() })
             assertEquals(2, migrated.messages().outbox(ns).size)
             assertEquals("pending", migrated.messages().one(ns, pendingId)!!.state)
             assertEquals("frozen", migrated.messages().one(ns, frozenId)!!.state)

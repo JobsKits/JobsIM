@@ -7,11 +7,47 @@
 
 import SwiftUI
 
+enum DesktopText {
+
+    static let languages = ["zh-Hans", "zh-Hant", "bo", "en", "ja", "fr", "es", "de", "ru", "ko"]
+
+    static func language(for locale: Locale) -> String {
+        return Bundle.preferredLocalizations(from: languages,
+                                             forPreferences: [locale.identifier, "en"]).first ?? "en"
+    }
+
+    // 格式化字符串和系统验证弹窗不会自动读取 SwiftUI 的语言环境。
+    static func localized(
+        _ key: String,
+        locale: Locale,
+        bundle: Bundle = .main
+    ) -> String {
+        let resource = bundle.url(forResource: language(for: locale),
+                                  withExtension: "lproj").flatMap(Bundle.init(url:)) ?? bundle
+        return resource.localizedString(forKey: key,
+                                        value: nil,
+                                        table: nil)
+    }
+
+    static func passwordHint(
+        _ key: String,
+        minimum: Int,
+        locale: Locale,
+        bundle: Bundle = .main
+    ) -> String {
+        let format = localized(key,
+                               locale: locale,
+                               bundle: bundle)
+        return String(format: format,
+                      minimum)
+    }
+}
+
 enum DesktopError {
 
     static func message(_ key: String) -> Text {
         let custom = ["requestInterrupted", "requestCertificateFailure", "requestInvalidResponse", "fileAccessFailed",
-                      "recoveryRejected", "recoveryPasswordHelp", "loginStorageFailure", "currentAccountAlreadyActive"]
+                      "recoveryRejected", "loginStorageFailure", "currentAccountAlreadyActive"]
         return Text(LocalizedStringKey(key),
                     tableName: custom.contains(key) ? "Desktop" : nil)
     }
@@ -47,8 +83,8 @@ enum DesktopError {
             return "authMFASetupRequired"
         case "RECOVERY_REJECTED", "RECOVERY_EXPIRED", "RECOVERY_PURPOSE_MISMATCH", "RECOVERY_SUPERSEDED":
             return "recoveryRejected"
-        case "RECOVERY_PASSWORD":
-            return "recoveryPasswordHelp"
+        case "RECOVERY_PASSWORD", "INVALID_PASSWORD":
+            return "authPasswordRequirements"
         case "KEYCHAIN":
             return "loginStorageFailure"
         case "PASSWORD_WEAK", "WEAK_PASSWORD":
@@ -76,12 +112,20 @@ enum DesktopError {
 
 struct Notice: View {
 
+    @Environment(\.locale) private var locale
     let key: String
+    var minimum = 15
     var symbol = "exclamationmark.triangle.fill"
 
     var body: some View {
         Label {
-            DesktopError.message(key)
+            if key == "passwordChangeInvalid" || key == "authPasswordRequirements" {
+                Text(verbatim: DesktopText.passwordHint(key,
+                                                        minimum: minimum,
+                                                        locale: locale))
+            } else {
+                DesktopError.message(key)
+            }
         } icon: {
             Image(systemName: symbol)
         }

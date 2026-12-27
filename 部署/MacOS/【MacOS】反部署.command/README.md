@@ -20,9 +20,11 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：49（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：50（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 [实施脚本](./【MacOS】反部署.command) · [平台说明](../README.md) · [终端配色与无色排查](../README.md#terminal-colors)
+
+仅停止或归零会保留[移动端构建资料](../../README.md#mobile-build-handoff)。反部署清理核验本实例收据和资料摘要后才撤回本机构建文件，已修改的资料及设备文件保留。
 
 ## <span id="undeployment-flow">反部署流程图</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 

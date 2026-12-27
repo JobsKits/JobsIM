@@ -13,6 +13,66 @@ static class LoginTests
             xaml.Contains("x:Name=\"ConnectionPage\" Visibility=\"Collapsed\""), "debug and production connection controls start closed");
         check(xaml.Contains("PreviewMouseLeftButtonUp=\"OpenHistory\"") && xaml.Contains("PreviewKeyDown=\"UsernameKey\"") &&
             xaml.Contains("Click=\"RememberChanged\"") && xaml.Contains("Click=\"ChooseRecovery\""), "username history, opt-in and recovery controls wired");
+        check(!xaml.Contains("RegistrationEmail") && xaml.IndexOf("x:Name=\"CaptchaPanel\"", StringComparison.Ordinal) > xaml.IndexOf("x:Name=\"PasswordAgain\"", StringComparison.Ordinal) &&
+            xaml.Contains("Click=\"ReloadCaptcha\"") && xaml.Contains("GotKeyboardFocus=\"ConfirmFocused\"") &&
+            xaml.Contains("LostKeyboardFocus=\"ConfirmBlurred\""), "image challenge after confirmation, focus validation");
+        check(xaml.Contains("BindingTip") && xaml.Contains("ToggleBindingInfo"), "post-registration recovery help");
+        check(new[]{ "UsernameIcon","PasswordIcon","ConfirmIcon","CaptchaIcon","OtpIcon" }.All(key=>xaml.Contains(key)), "empty field icons");
+        var cn = CallingRegion.All.Single(r => r.Iso == "CN");
+        var canada = CallingRegion.All.Single(r => r.Iso == "CA");
+        check(CallingRegion.All.Length == 245 && CallingRegion.All.DistinctBy(r => r.Iso).Count() == 245 &&
+            CallingRegion.All.All(r => r.Labels.Length == 10 && r.Labels.All(name => name.Length > 0)),
+            "calling code list and ten localized names");
+        check(cn.Flag == "🇨🇳" && cn.Name(1) == "中国" && cn.Name(4) == "China" &&
+            cn.Matches("chin") && cn.Matches("+86") && cn.Matches("中国"), "search by name, code and region");
+        check(cn.International("138 0000-0000") == "+8613800000000" && cn.International("") == "" &&
+            cn.Split("+44 20 7946 0123").Region.Iso == "GB" && cn.Split("00852-1234-5678").National == "12345678",
+            "local number and pasted international number");
+        check(canada.Split("+1 (416) 555-0123").Region == canada && cn.Split("+1 202 555 0123").Region.Iso == "US" &&
+            canada.International("2025550123") == "+12025550123", "retain shared calling code selection");
+        check(AccountWords.All.Any(row => row[0] == "SmsTestCode") &&
+            AccountWords.All.All(row => row[0] != "SmsUnavailable" && !row[1].Contains("尚未接入")),
+            "SMS test entry remains available without an admin notice");
+        check(!Client.CanSubmitCredentials(" ", true, false, false, null) &&
+            !Client.CanSubmitCredentials("owner", false, false, false, null) &&
+            Client.CanSubmitCredentials("owner", true, false, false, null), "login requires both fields");
+        check(!Client.CanSubmitCredentials("owner", true, true, false, null) &&
+            Client.CanSubmitCredentials("owner", true, true, true, null) &&
+            !Client.CanSubmitCredentials("owner", true, true, true, "") &&
+            !Client.CanSubmitCredentials("owner", true, true, true, "X1023") &&
+            Client.CanSubmitCredentials("owner", true, true, true, "00123"), "optional five digit challenge");
+        check(Client.EmailAddress(" Example ", "LOCAL.Host") == "Example@local.host", "split address preserves prefix and normalizes domain");
+        try { Client.EmailAddress("n@x", "example.com"); throw new Exception("Multiple separators accepted"); }
+        catch (GatewayError error) when (error.Code == "INVALID_CONTACT_BINDING") { }
+        foreach (var declared in new[] { 0, 3, 4, 5, 15 })
+        {
+            var instance = new Instance("test", "1", "1", declared, new(), "JobsIM");
+            var minimum = instance.PasswordMinimum();
+            check(minimum == (declared == 4 ? 4 : 15) && instance.PasswordMinimum(admin: true) == 15 &&
+                !Client.ValidPassword(new string('界', minimum - 1), minimum) && Client.ValidPassword(new string('界', minimum), minimum),
+                $"password policy for declaration {declared}");
+        }
+        check(Words.All.Concat(AccountWords.All).Where(row => row[0] is "NewLoginPassword" or "SafetyChangeHint")
+            .All(row => row.Skip(1).All(format => string.Format(format, 4).Contains("4") && string.Format(format, 15).Contains("15"))),
+            "localized reset and change hints use the verified minimum");
+        check(Client.ValidPassword("test", 4) && !Client.ValidPassword("test", 15) && !Client.ValidPassword(new string(' ', 15), 15) &&
+            !Client.ValidPassword(new string('a', 129), 15) && Client.ValidPassword(new string('b', 128), 15), "password limits and empty text");
+        check(!Client.ValidPassword("PasswordPASSWORD", 15) && !Client.ValidPassword("123456789012345", 4),
+            "common passwords rejected even when they meet the configured minimum");
+        check(Client.PasswordWarning("bad", 15, "bad") == "PasswordLimit" &&
+            Client.PasswordWarning("PasswordPASSWORD", 15, "PasswordPASSWORD") == "WeakPassword" &&
+            Client.PasswordWarning("bad", 15, "other") == "PasswordMismatch" &&
+            Client.PasswordWarning("valid", 4, "valid") == "", "confirmation distinguishes mismatches from matching invalid passwords");
+        var verified = new ContactBindings([new("sample@example.com")], [], new());
+        check(verified.Verified("email", "sample@example.com") && !verified.Verified("email", "other@example.com") &&
+            !verified.Verified("phone", "sample@example.com"), "contact status is value and channel specific");
+        using var help = new Client("https://localhost:8844/");
+        check(help.AccountHelp(new Dictionary<string, bool> { ["email_otp"] = true }).AbsoluteUri == "https://localhost:8844/?accountHelp=recover" &&
+            help.AccountHelp(new Dictionary<string, bool>()).AbsoluteUri == "https://localhost:8844/?accountHelp=1", "same-origin account help carries no credentials");
+        var sms = new Dictionary<string, bool> { ["sms_otp"] = true };
+        check(help.AccountHelp(sms).Query == "?accountHelp=1", "SMS preview goes to support");
+        sms["sms_recovery"] = true;
+        check(help.AccountHelp(sms).Query == "?accountHelp=recover", "real SMS supports recovery");
         var id = Guid.NewGuid();
         const string url = "https://localhost:12345";
         byte[] ca = [1, 3, 5, 7];
@@ -80,7 +140,7 @@ static class LoginTests
         var info = await owner.Bootstrap();
         if (info.RegistrationPasswordMinimum != 4) throw new InvalidOperationException("Local registration fixture required");
         string username = "win_s_" + Client.Nonce()[..8];
-        string old = "fixture_" + Client.Nonce(), next = "changed_" + Client.Nonce();
+        string old = "fixture_" + Client.Nonce(), next = "新" + Client.Nonce()[..3];
         await owner.Authenticate(true, username, old, "", Client.Nonce());
         var original = owner.NewAccountTicket(false);
         var change = await owner.AccountRequest(original, old, next, "", true);
@@ -119,15 +179,15 @@ static class LoginTests
         var info = await owner.Bootstrap();
         if (info.RegistrationPasswordMinimum != 4) throw new InvalidOperationException("Local registration fixture required");
         string username = "win_r_" + Client.Nonce()[..8];
-        string old = "fixture_" + Client.Nonce(), next = "changed_" + Client.Nonce();
+        string old = "fixture_" + Client.Nonce(), next = "新" + Client.Nonce()[..3];
         await owner.Authenticate(true, username, old, "", Client.Nonce());
         string code = (await owner.GenerateRecoveryCodes(old, Client.Nonce()))[0];
         var deployed = owner.VerifiedConnection;
         using var client = new Client(url, authority: ca, deployment: deployed.DeploymentId);
         await client.Bootstrap();
         check(client.LoginScope == owner.LoginScope, "second connection verified the same instance");
-        try { await client.Recover(username, code, "tiny", false, Client.Nonce()); throw new Exception("short password accepted"); }
-        catch (GatewayError e) when (e.Code == "INVALID_PASSWORD") { check(true, "strong recovery policy even on debug servers"); }
+        try { await client.Recover(username, code, "abc", false, Client.Nonce()); throw new Exception("short password accepted"); }
+        catch (GatewayError e) when (e.Code == "INVALID_PASSWORD") { check(true, "debug recovery rejects fewer than four characters"); }
         string request = Client.Nonce();
         await client.Recover(username, code, next, false, request);
         await client.Recover(username, code, next, false, request);

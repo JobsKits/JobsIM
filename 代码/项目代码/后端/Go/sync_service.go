@@ -783,19 +783,13 @@ func (a *App) syncChanges(w http.ResponseWriter, r *http.Request) error {
 	if position > head {
 		return fail(409, "SYNC_CURSOR_AHEAD", "Boundary is ahead of the authoritative stream")
 	}
-	rows, e := a.DB.Query(r.Context(), `SELECT position,origin_event_id::text,ref,event_digest FROM sync.events WHERE stream_id=$1 AND position>$2 ORDER BY position LIMIT $3`, reg.Stream, position, limit)
+	rows, e := a.DB.Query(r.Context(), `SELECT position,origin_event_id::text,ref,event_digest FROM sync.events WHERE stream_id=$1 AND position>$2 AND position<=$3 ORDER BY position LIMIT $4`, reg.Stream, position, head, limit)
 	if e != nil {
 		return e
 	}
-	type event struct {
-		position int64
-		id       string
-		raw      []byte
-		digest   string
-	}
-	events := []event{}
+	events := []syncChangeEvent{}
 	for rows.Next() {
-		var v event
+		var v syncChangeEvent
 		if e = rows.Scan(&v.position, &v.id, &v.raw, &v.digest); e != nil {
 			rows.Close()
 			return e
@@ -807,42 +801,13 @@ func (a *App) syncChanges(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	items := []map[string]any{}
-	redacted := []string{}
-	var from, to int64
-	flush := func() {
-		if len(redacted) > 0 {
-			items = append(items, map[string]any{"kind": "redacted", "from": str(from), "to": str(to), "rangeDigest": syncJSONDigest(redacted)})
-			redacted = nil
-		}
+	page, e := a.syncChangesPage(u, reg, view, cursor.Permission, position, head, events, func(ref syncRef) (syncProjection, error) {
+		return a.syncProject(r.Context(), u, ref)
+	})
+	if e != nil {
+		return e
 	}
-	for _, v := range events {
-		var ref syncRef
-		if e = json.Unmarshal(v.raw, &ref); e != nil {
-			return e
-		}
-		projection, er := a.syncProject(r.Context(), u, ref)
-		if er != nil {
-			return er
-		}
-		position = v.position
-		if projection.State == "redacted" {
-			if len(redacted) == 0 {
-				from = v.position
-			}
-			to = v.position
-			redacted = append(redacted, v.digest)
-			continue
-		}
-		flush()
-		envelope, _ := json.Marshal(map[string]any{"position": str(v.position), "originEventId": v.id, "ref": ref})
-		if syncDigest(envelope) != v.digest {
-			return fail(503, "SYNC_EVENT_INTEGRITY_FAILED", "Immutable event envelope failed integrity verification")
-		}
-		items = append(items, map[string]any{"kind": "reference", "position": str(v.position), "originEventId": v.id, "eventDigest": v.digest, "eventEnvelope": base64.RawURLEncoding.EncodeToString(envelope), "ref": ref, "projection": projection})
-	}
-	flush()
-	respond(w, 200, map[string]any{"items": items, "cursor": a.syncEncodeCursor(u, reg, str(position), cursor.Permission), "position": str(position), "head": str(head), "hasMore": position < head, "restoreEpoch": u.RestoreEpoch, "permissionGeneration": view.Permission, "authorizedScopes": view.Scopes, "snapshotRequired": cursor.Permission != view.Permission, "qualifiedAck": false})
+	respond(w, 200, page)
 	return nil
 }
 func (a *App) syncClassifications(w http.ResponseWriter, r *http.Request) error {

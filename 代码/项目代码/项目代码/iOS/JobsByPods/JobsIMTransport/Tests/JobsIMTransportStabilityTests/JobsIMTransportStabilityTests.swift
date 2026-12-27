@@ -12,12 +12,10 @@ import JobsIMTransport  // 核对实例地址和证书校验
 final class JobsIMTransportStabilityTests: XCTestCase {
 
     func testInvalidOriginsAreRejectedBeforeCertificateParsing() {
-        let addresses = [
-            "http://im.example/api",
-            "https://user@im.example/api",
-            "https://im.example/api?next=other",
-            "https://im.example/api#fragment"
-        ]
+        let addresses = ["http://im.example/api",
+                         "https://user@im.example/api",
+                         "https://im.example/api?next=other",
+                         "https://im.example/api#fragment"]
         for address in addresses {
             XCTAssertThrowsError(try IMInstanceCertificate(address: address,
                                                            certificate: Data(),

@@ -13,6 +13,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMGroupExitConfirmationVC: UIViewController {
+
     private let operationTitle: String
     private let prompt: String
     private let confirmTitle: String
@@ -43,8 +44,11 @@ final class IMGroupExitConfirmationVC: UIViewController {
         .byAccessibilityIdentifier("group.exit.confirm")
     private lazy var buttons = IMUI.stack(spacing: 8).byAxis(.horizontal)
         .byDistribution(.fillEqually)
-        .byAddArrangedSubviews([confirm, cancel])
-    private lazy var form = IMUI.stack(spacing: 12).byAddArrangedSubviews([heading, details, buttons])
+        .byAddArrangedSubviews([confirm,
+                                cancel])
+    private lazy var form = IMUI.stack(spacing: 12).byAddArrangedSubviews([heading,
+                                                                           details,
+                                                                           buttons])
 
     init(
         title: String,
@@ -81,7 +85,8 @@ final class IMGroupExitConfirmationVC: UIViewController {
         form.byAddTo(panel) { make in
             make.edges.equalToSuperview().inset(16)
         }
-        for button in [confirm, cancel] {
+        for button in [confirm,
+                       cancel] {
             button.byNumberOfLines(0)
             button.snp.makeConstraints { make in
                 make.height.greaterThanOrEqualTo(44)

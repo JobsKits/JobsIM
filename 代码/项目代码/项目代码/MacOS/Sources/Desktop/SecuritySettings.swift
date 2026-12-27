@@ -11,13 +11,13 @@ import SwiftUI
 struct SecuritySettings: View {
 
     let session: ChatSession
+    let minimum: Int
     let task: DesktopSettings.Run
     let signedOut: (String?) -> Void
     @Environment(\.locale) private var locale
-    @State private var current = ""
     @State private var replacement = ""
+    @State private var adminOTP = ""
     @State private var verification = ""
-    @State private var otp = ""
     @State private var confirm = false
     @State private var resetCodes = false
     @State private var generationID = IMClient.nonce()
@@ -26,24 +26,25 @@ struct SecuritySettings: View {
     @State private var result = ""
 
     private var valid: Bool {
-        let next = replacement.precomposedStringWithCanonicalMapping
-        return !current.isEmpty && replacement == verification && replacement != current &&
-            (15...128).contains(next.unicodeScalars.count) && next.utf8.count <= 512 &&
-            (otp.isEmpty || (otp.utf8.count == 6 && otp.utf8.allSatisfy { (48...57).contains($0) }))
+        return replacement == verification && IMClient.passwordIssue(replacement,
+                                                                      minimum: minimum) == nil
     }
 
     var body: some View {
         Section {
-            SecureField("currentPassword",
-                        text: $current)
             SecureField("newPassword",
                         text: $replacement)
             SecureField("confirmPassword",
                         text: $verification)
-            SecureField("authOTP",
-                        text: $otp)
+            if session.user.admin == true {
+                SecureField("authOTP",
+                            text: $adminOTP)
+            }
             if !valid && !replacement.isEmpty {
-                Text("passwordChangeInvalid").foregroundStyle(.secondary)
+                Text(verbatim: DesktopText.passwordHint("passwordChangeInvalid",
+                                                        minimum: minimum,
+                                                        locale: locale))
+                    .foregroundStyle(.secondary)
             }
             if !result.isEmpty {
                 Text(LocalizedStringKey(result)).foregroundStyle(.secondary)
@@ -117,8 +118,8 @@ struct SecuritySettings: View {
     private func generate() {
         task {
             let context = LAContext.make()
-            let reason = String(localized: "settingsRecoveryVerify",
-                                locale: locale)
+            let reason = DesktopText.localized("settingsRecoveryVerify",
+                                               locale: locale)
             do {
                 guard try await context.evaluatePolicy(.deviceOwnerAuthentication,
                                                        localizedReason: reason) else {
@@ -142,16 +143,15 @@ struct SecuritySettings: View {
                 session.pendingPasswordChange = pending
             }
             defer {
-                current = ""
                 replacement = ""
+                adminOTP = ""
                 verification = ""
-                otp = ""
             }
             let reply: IMClient.PasswordResult
             do {
-                reply = try await session.client.changePassword(current: current,
+                reply = try await session.client.changePassword(current: "",
                                                                 replacement: replacement,
-                                                                otp: otp,
+                                                                otp: adminOTP,
                                                                 requestID: pending,
                                                                 checking: checking)
             } catch let error as IMClientError {

@@ -28,7 +28,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：40（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：41（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、SQLite 与故障边界 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -40,7 +40,7 @@ node 运行测试.mjs/运行测试.mjs
 
 ### 1.1、<span id="cli-interactive">中文菜单与账号交互</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-[账号测试](./auth_interaction_test.go)区分明确拒绝和认证结果未知，核对恢复码与管理员重置凭据发往各自的接口。[选择与聊天测试](./interactive_test.go)覆盖中文别名、编号回退、取消、进入群聊及建群。验证 `chat` 在仅有好友时可以发起单聊，按成员 ID 去重，同群好友仍可单聊，已有会话或取消选择不提交创建请求。好友列表读取失败时核对提示与已有会话，`members` 仍只列群聊。[好友与资料测试](./social_test.go)核对申请、资料修改、取消和版本变化。现有英文交互脚本显式传 `--lang en`。
+[身份绑定测试](./contact_verification_test.go)覆盖区号列表与号码拼接、图形码换图、注册后跳过与帮助、短信体验任意输入与未验证结果、冷却、掩码匹配、客服和会话内改密。另验调试实例 4 字符找回与改密，线上实例、未知下限和管理员改密仍按 15 字符校验。[账号测试](./auth_interaction_test.go)区分明确拒绝和认证结果未知，核对恢复码与管理员重置凭据发往各自的接口。[选择与聊天测试](./interactive_test.go)覆盖中文别名、编号回退、取消、进入群聊及建群。验证 `chat` 在仅有好友时可以发起单聊，按成员 ID 去重，同群好友仍可单聊，已有会话或取消选择不提交创建请求。好友列表读取失败时核对提示与已有会话，`members` 仍只列群聊。[好友与资料测试](./social_test.go)核对申请、资料修改、取消和版本变化。现有英文交互脚本显式传 `--lang en`。
 
 [交互终端回归](./interactive_chat_screen_test.go)覆盖 ↑／↓ 调取菜单命令、过滤私密输入、来信期间保留草稿、权威增量消息去重、隐藏不可用正文、发送成功静默、错误脱敏和管道回执兼容。[在线状态回归](./presence_test.go)覆盖在线上报、续期和退出。阻塞在添加好友、选择会话、聊天帮助和待发原消息 ID 输入时，由隔离服务返回 `ACCESS_EXPIRED`，验证刷新后恢复上报，并检查迟到的响应不会覆盖退出或切换后的身份。回归使用临时数据库与隔离服务，真机跨端联验另计。操作见[终端聊天](../../代码/项目代码/项目代码/CLI/README.md#terminal-chat)。
 
@@ -84,7 +84,9 @@ JOBSIM_CLI_BINARY=/your/jobsim JOBSIM_CA_FILE=/private/ca.pem node https-integra
 
 ## 五、<span id="authoritative-sync">权威同步本地回归</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-[sync_test.go](./sync_test.go)的 14 个顶层方法已加入运行器 overlay：独立 physical UUID 与原 Auth 32hex 分离、原登记／快照重开续跑、原 bytes digest／缺页／精确计数、末次分类／权限／迟到 guard、完整原路由／body 只读 proof 与 hash CAS、低版本 global 优先、普通副本资格 hash、能力消失不回退、事务回滚与跨 device 清理意图恢复、已注册库缺 UUID 拒绝。现有方法内另含错路由 global、缺 contentVersion／deleted、可用 forward 查单与旧服务无责任反例。
+本地 HTTP 夹具与 SQLite 覆盖 500、501、1,001、10,000、32,500 个增量位置，逐页检查落盘、发送暂停、64 页上限后的续拉、旧游标回环、断连、限流、事件流不完整和首个增量超限。35 条原队列按 32、3、32 次只读查询轮转，并检查历史顺序不受浮点精度影响。两期各通过 169 个顶层本地测试，真实 HTTPS 和系统凭据库两项需独立环境。
+
+[sync_test.go](./sync_test.go)的 20 个顶层方法已加入运行器 overlay：独立 physical UUID 与原 Auth 32hex 分离、原登记／快照重开续跑、原 bytes digest／缺页／精确计数、末次分类／权限／迟到 guard、完整原路由／body 只读 proof 与 hash CAS、低版本 global 优先、普通副本资格 hash、能力消失不回退、事务回滚与跨 device 清理意图恢复、已注册库缺 UUID 拒绝。现有方法内另含错路由 global、缺 contentVersion／deleted、可用 forward 查单与旧服务无责任反例。
 
 此前[低空间源码检查点](../../.项目相关报告/测试/CLI/20261116-权威同步/README.md)保持原样。资源恢复后，Go1.27.4／GOMAXPROCS=2／`-p=1` 的 MacOS arm64 构建及运行器[完整本地回归](../../.项目相关报告/测试/CLI/20261116-权威同步编译回归/20261116-113743-192d48/README.md)通过 45 个顶层方法（旧 31＋新 14），0 失败；真实 HTTPS 和 OS 安全库 2 项因没有显式环境而跳过。首轮 7 个旧夹具失败与 Node24 SIGKILL 原日志保留，最终用既有 Node18.20.1 运行正式入口通过。旧固定 binary／旧报告不更新。
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { translations } from "../../../官网/translations.js";
 
@@ -15,6 +15,9 @@ const files = new Set(readdirSync(root, { recursive: true, withFileTypes: true }
 const origin = web ? "https://gateway.invalid/website/" : "https://jobskits.github.io/JobsIM/";
 const base = web ? "https://gateway.invalid/" : origin;
 const home = web ? "/website/" : origin;
+const mode = web && files.has("frontend-build.json")
+  ? JSON.parse(readFileSync(join(root, "frontend-build.json"), "utf8")).mode : null;
+assert.ok([null, "debug", "online"].includes(mode));
 
 async function openSite(source, selector, name) {
   const original = source.url();
@@ -140,6 +143,11 @@ try {
   assert.equal(await page.locator(".hero-entries, .hero-qr-preview, [data-website-contact]").count(), web ? 3 : 0);
   assert.equal(await page.locator("#products .product-platforms a").count(), 7);
   assert.equal(await page.locator("#engineering-score .score-total").textContent(), "75/100");
+  const modeEntry = page.locator('.story-tools a[href="#deployment"]');
+  await modeEntry.click();
+  await page.waitForURL(origin + "#deployment");
+  assert.deepEqual(await page.locator("[data-instance-mode]:visible").evaluateAll(
+    nodes => nodes.map(el => el.dataset.instanceMode)), mode ? [mode, mode] : []);
   await page.locator('.sections button[aria-controls="product-links"]').click();
   await page.locator('.sections a[href="#products"]').click();
   await page.waitForURL(origin + "#products");
@@ -158,21 +166,44 @@ try {
       await page.selectOption("#language-choice", lang);
       assert.equal(await page.getAttribute("html", "lang"), lang);
       const labels = translations[lang];
+      assert.equal(await modeEntry.innerText(), mode ? labels[mode + "Mode"] : labels.compareModes);
+      if (mode) {
+        const badge = page.locator(".deployment-modes [data-instance-mode]:visible");
+        assert.equal(await badge.innerText(), labels.currentInstance);
+        if (width <= 900) assert.ok(await badge.evaluate(el =>
+          el.closest("article").offsetTop === el.closest(".deployment-modes").offsetTop));
+      }
       assert.deepEqual(await page.locator("#editions .edition-badge").allTextContents(),
         ["HOT", labels.developing, labels.planned]);
       assert.deepEqual(await page.locator('[data-edition="standard"] ul:first-of-type li').allTextContents(),
         [labels.standardDevices, labels.standardMembership]);
-      const badges = page.locator(".desktop-badges li");
-      assert.deepEqual(await badges.locator("strong").allTextContents().then(a => a.map(s => s.trim())), ["MacOS 14+", "WindowsOS"]);
+      const badges = page.locator("#databases .platform-badges li");
+      assert.deepEqual(await badges.locator("strong").allTextContents(),
+        ["iOS", "Android", "HarmonyOS", "CLI", labels.databaseServer, "MacOS", "WindowsOS"]);
+      await badges.last().scrollIntoViewIfNeeded();
       assert.ok(await badges.evaluateAll(items => items.every(item => {
         const bounds = item.getBoundingClientRect();
-        const value = item.querySelector("span");
-        return bounds.left >= 0 && bounds.right <= innerWidth && item.scrollWidth <= item.clientWidth + 1 &&
-          value.scrollWidth <= value.clientWidth + 1 &&
-          getComputedStyle(item).backgroundColor !== getComputedStyle(value).backgroundColor;
-      })), "徽标超宽或缺少双色分段 " + width + " " + lang);
+        const [label, value] = item.children;
+        const previous = item.previousElementSibling?.getBoundingClientRect();
+        const range = document.createRange();
+        for (const token of value.textContent.matchAll(/[^\s·]+/gu)) {
+          range.setStart(value.firstChild, token.index);
+          range.setEnd(value.firstChild, token.index + token[0].length);
+          if (range.getClientRects().length > 1) return false;
+        }
+        return (!previous || previous.bottom <= bounds.top) &&
+          label.querySelector('svg[aria-hidden="true"]')?.getBoundingClientRect().width > 0 &&
+          bounds.left >= 0 && bounds.right <= innerWidth && item.scrollWidth <= item.clientWidth + 1 &&
+          label.scrollWidth <= label.clientWidth + 1 && value.scrollWidth <= value.clientWidth + 1 &&
+          value.scrollHeight <= value.clientHeight + 1 &&
+          getComputedStyle(label).backgroundColor !== getComputedStyle(value).backgroundColor;
+      })), "平台未独占一行、框架名断开、内容裁切或缺少双色分段 " + width + " " + lang);
       if (process.env.BADGE_PREVIEW && lang === "zh-CN" && width === 1440) {
-        await page.locator(".databases .edition-heading").screenshot({ path: process.env.BADGE_PREVIEW });
+        // 仅截图时展开滚动区，保留实际的栏宽和换行。
+        const height = await page.locator(".database-scroll").evaluate(el => el.scrollHeight);
+        const style = await page.addStyleTag({ content: `.hero .stories { height:${height + 120}px }` });
+        await page.locator(".platform-badges").screenshot({ path: process.env.BADGE_PREVIEW });
+        await style.evaluate(el => el.remove());
       }
     }
   }
@@ -340,7 +371,7 @@ try {
     await page.close();
   }
   assert.deepEqual(errors, []);
-  console.log(home + " · 3 sites, 3 themes, 8 new tabs, message times, inline voice example, 7 clients, 3 diagrams, 2 badges, 3 widths, no external assets");
+  console.log(home + " · 3 sites, 3 themes, 8 new tabs, message times, inline voice example, 7 clients, 3 diagrams, 7 badges, 3 widths, no external assets");
 } finally {
   await browser.close();
 }

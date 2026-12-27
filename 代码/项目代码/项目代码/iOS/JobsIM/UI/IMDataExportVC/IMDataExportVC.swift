@@ -20,6 +20,7 @@ final class IMDataExportVC: IMBaseVC,
                             UIDocumentPickerDelegate {
 
     private struct Row {
+
         let title: String
         let detail: String
         let action: (() -> Void)?
@@ -74,7 +75,10 @@ final class IMDataExportVC: IMBaseVC,
     override func viewDidLoad() {
         screenTitle = IMStrings.text("dataExport")
         super.viewDidLoad()
-        header.byAddArrangedSubviews([summary, notice, createButton, reloadButton])
+        header.byAddArrangedSubviews([summary,
+                                      notice,
+                                      createButton,
+                                      reloadButton])
             .byAddTo(content) { make in
                 make.top.left.right.equalToSuperview().inset(16)
             }
@@ -97,10 +101,15 @@ final class IMDataExportVC: IMBaseVC,
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
-                guard let self, self.mounted, !Task.isCancelled else {
+                guard let self,
+                      self.mounted,
+                      !Task.isCancelled else {
                     return
                 }
-                if self.views.values.contains(where: { ["requested", "building"].contains($0["job"]["state"].text) }) {
+                if self.views.values.contains(where: {
+                    ["requested",
+                     "building"].contains($0["job"]["state"].text)
+                }) {
                     self.reload()
                 }
             }
@@ -126,7 +135,8 @@ final class IMDataExportVC: IMBaseVC,
     }
 
     private func run(_ operation: @escaping @MainActor () async throws -> Void) {
-        guard mounted, !busy else {
+        guard mounted,
+              !busy else {
             return
         }
         let generation = lifecycle
@@ -134,7 +144,9 @@ final class IMDataExportVC: IMBaseVC,
         notice.byText(IMStrings.text("pending"))
         rebuild()
         work = Task { [weak self] in
-            guard let self, self.mounted, self.lifecycle == generation else {
+            guard let self,
+                  self.mounted,
+                  self.lifecycle == generation else {
                 return
             }
             defer {
@@ -148,7 +160,9 @@ final class IMDataExportVC: IMBaseVC,
                 try await operation()
                 try self.exports.requireCurrent()
             } catch {
-                guard self.mounted, self.lifecycle == generation, !Task.isCancelled else {
+                guard self.mounted,
+                      self.lifecycle == generation,
+                      !Task.isCancelled else {
                     return
                 }
                 self.views = [:]
@@ -187,7 +201,9 @@ final class IMDataExportVC: IMBaseVC,
         guard isViewLoaded else {
             return
         }
-        createButton.byEnabled(enabled && !busy && !originals.contains(where: { $0["jobId"] == .null }))
+        createButton.byEnabled(enabled && !busy && !originals.contains(where: {
+            $0["jobId"] == .null
+        }))
         reloadButton.byEnabled(!busy)
         rows = originals.prefix(shown).map { original in
             let id = original["id"].text
@@ -201,7 +217,8 @@ final class IMDataExportVC: IMBaseVC,
                 result.append(Row(title: IMStrings.text("exportDeadline"),
                                   detail: time(job["expiresAt"].text),
                                   action: nil))
-                if !["published", "cleared"].contains(job["cleanupState"].text) {
+                if !["published",
+                     "cleared"].contains(job["cleanupState"].text) {
                     result.append(Row(title: IMStrings.text("exportCleanup"),
                                       detail: "",
                                       action: nil))
@@ -212,7 +229,8 @@ final class IMDataExportVC: IMBaseVC,
                               action: { [weak self] in
                                   self?.check(id)
                               }))
-            if original["jobId"] == .null, enabled {
+            if original["jobId"] == .null,
+               enabled {
                 result.append(Row(title: IMStrings.text("exportRetry"),
                                   detail: IMStrings.text("exportPendingHint"),
                                   action: { [weak self] in
@@ -227,8 +245,11 @@ final class IMDataExportVC: IMBaseVC,
                                       }
                                   }))
             }
-            let terminal = ["cancelled", "expired", "failed"].contains(status)
-            if original["jobId"] != .null, !terminal || job["cleanupState"] != .string("cleared") {
+            let terminal = ["cancelled",
+                            "expired",
+                            "failed"].contains(status)
+            if original["jobId"] != .null,
+               !terminal || job["cleanupState"] != .string("cleared") {
                 result.append(Row(title: IMStrings.text(original["cancelBody"] == .null ? "exportCancel" : "exportRetryCancel"),
                                   detail: "",
                                   action: { [weak self] in
@@ -248,9 +269,13 @@ final class IMDataExportVC: IMBaseVC,
                                       }
                                   }))
             }
-            if enabled, status == "ready", job["cleanupState"] == .string("published"),
-                original["cancelBody"] == .null, job["restoreEpoch"].text == exports.namespace.restoreEpoch,
-                let deadline = IMSyncProtocol.date(job["expiresAt"].text), deadline > Date() {
+            if enabled,
+               status == "ready",
+               job["cleanupState"] == .string("published"),
+               original["cancelBody"] == .null,
+               job["restoreEpoch"].text == exports.namespace.restoreEpoch,
+               let deadline = IMSyncProtocol.date(job["expiresAt"].text),
+               deadline > Date() {
                 result.append(Row(title: IMStrings.text("exportDownload"),
                                   detail: IMStrings.text("exportDownloadHint"),
                                   action: { [weak self] in

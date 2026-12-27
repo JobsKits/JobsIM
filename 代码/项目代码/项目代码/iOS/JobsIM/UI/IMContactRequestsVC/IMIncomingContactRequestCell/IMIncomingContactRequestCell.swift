@@ -14,6 +14,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMIncomingContactRequestCell: UITableViewCell {
+
     private var readyThumbnails = Set<String>()
     private var toggle: (() -> Void)?
     private var decide: ((Bool) -> Void)?
@@ -41,7 +42,11 @@ final class IMIncomingContactRequestCell: UITableViewCell {
         self?.decide?(true)
     }
     private lazy var actions = UIView.jobsMake { _ in }
-    private lazy var body = IMUI.stack(spacing: 7).byAddArrangedSubviews([header.button, summary, message, grid, actions])
+    private lazy var body = IMUI.stack(spacing: 7).byAddArrangedSubviews([header.button,
+                                                                          summary,
+                                                                          message,
+                                                                          grid,
+                                                                          actions])
 
     override init(
         style: UITableViewCell.CellStyle,
@@ -135,7 +140,10 @@ final class IMIncomingContactRequestCell: UITableViewCell {
         _ thumbnail: UIImage?,
         for media: IMIncomingContactRequestMedia
     ) {
-        guard self.media.contains(where: { $0.id == media.id }), let id = UUID(uuidString: media.id) else {
+        guard self.media.contains(where: {
+            $0.id == media.id
+        }),
+              let id = UUID(uuidString: media.id) else {
             return
         }
         grid.setThumbnail(thumbnail,
@@ -148,7 +156,9 @@ final class IMIncomingContactRequestCell: UITableViewCell {
     }
 
     var missingThumbnails: [IMIncomingContactRequestMedia] {
-        return media.filter { !readyThumbnails.contains($0.id) }
+        return media.filter {
+            !readyThumbnails.contains($0.id)
+        }
     }
 
 }

@@ -10,6 +10,7 @@ import JobsIMCore       // 即时通讯基础模型与协议
 import JobsIMTransport  // 即时通讯请求与实例信任
 
 extension IMSession {
+
     private static let accountAvatarCollection = "account-switch-avatar"
 
     var savedAccountChoices: [IMJSON] {
@@ -41,8 +42,12 @@ extension IMSession {
                          thumbnail ?? .null)
         }
         let currentUserID = user["id"].text
-        if !demo, token != nil, !currentUserID.isEmpty,
-           !choices.contains(where: { $0["userId"].text == currentUserID }) {
+        if !demo,
+           token != nil,
+           !currentUserID.isEmpty,
+           !choices.contains(where: {
+               $0["userId"].text == currentUserID
+           }) {
             choices.append(user.setting("userId",
                                         .string(currentUserID))
                 .setting("id",
@@ -61,8 +66,9 @@ extension IMSession {
         namespace: IMNamespace
     ) {
         guard currentCredentialPair?.namespace == namespace,
-            user.firstText("avatarThumbnailURL",
-                           "avatarURL") == path, image.count <= 160_000
+              user.firstText("avatarThumbnailURL",
+                             "avatarURL") == path,
+              image.count <= 160_000
         else {
             return
         }
@@ -75,7 +81,8 @@ extension IMSession {
     }
 
     func beginAccountSwitch() {
-        guard !authentication.loggingOut, !profileMutationInProgress else {
+        guard !authentication.loggingOut,
+              !profileMutationInProgress else {
             lastError = IMStrings.text("accountOperationBusy")
             changed?()
             return
@@ -99,9 +106,9 @@ extension IMSession {
         credentialPair = nil
         user = .null
         #if DEBUG
-        formalUser = .null
-        formalToken = nil
-        demo = false
+            formalUser = .null
+            formalToken = nil
+            demo = false
         #endif
         if self === IMSession.shared {
             IMPresence.shared.sessionChanged(releasing: previousPresence)
@@ -111,9 +118,14 @@ extension IMSession {
 
     @discardableResult
     func activateSavedAccount(id: String) async throws -> Bool {
-        guard !demo, !authentication.loggingOut, !profileMutationInProgress,
-              let api, token != nil,
-              let choice = savedAccountChoices.first(where: { $0["id"].text == id }) else {
+        guard !demo,
+              !authentication.loggingOut,
+              !profileMutationInProgress,
+              let api,
+              token != nil,
+              let choice = savedAccountChoices.first(where: {
+                  $0["id"].text == id
+              }) else {
             throw SessionError.noInstance
         }
         let source = namespace
@@ -160,8 +172,8 @@ extension IMSession {
             IMNotifications.shared.clearAll(namespace: source)
             activeConversation = nil
             #if DEBUG
-            formalUser = .null
-            formalToken = nil
+                formalUser = .null
+                formalToken = nil
             #endif
             UserDefaults.standard.set(false,
                                       forKey: "accountSelectionRequired:" + profile)
@@ -197,8 +209,9 @@ extension IMSession {
             let family = currentCredentialPair?.familyID
             let value = try await action("me",
                                          method: "GET")
-            guard namespace == expected, currentCredentialPair?.familyID == family,
-                value["id"].text == userID
+            guard namespace == expected,
+                  currentCredentialPair?.familyID == family,
+                  value["id"].text == userID
             else {
                 throw SessionError.noInstance
             }
@@ -212,8 +225,8 @@ extension IMSession {
         if demo {
             if let person = try store.list("contacts",
                                            namespace: namespace).first(where: {
-                $0["id"].text == userID
-            }) {
+                                               $0["id"].text == userID
+                                           }) {
                 return person
             }
             return .object([
@@ -235,8 +248,8 @@ extension IMSession {
         if demo {
             let person = try store.list("contacts",
                                         namespace: namespace).first {
-                $0["id"].text == userID
-            }
+                                            $0["id"].text == userID
+                                        }
             return .object([
                 "peerId": .string(userID), "friend": .bool(person != nil),
                 "blockedByMe": person?["blockedByMe"] ?? .bool(false),
@@ -264,8 +277,8 @@ extension IMSession {
             let id = ownConversation ? "notes" : userID
             if let existing = try store.list("conversations",
                                              namespace: ns).first(where: {
-                $0["id"].text == id
-            }) {
+                                                 $0["id"].text == id
+                                             }) {
                 return existing.setting("peer",
                                         person)
             }
@@ -273,7 +286,8 @@ extension IMSession {
                 "id": .string(id), "kind": .string(ownConversation ? "self" : "direct"),
                 "title": .string(person.firstText("displayName",
                                                   "username")), "peer": person,
-                "members": .array(ownConversation ? [user] : [user, person]),
+                "members": .array(ownConversation ? [user] : [user,
+                                                              person]),
             ])
             try store.save([value],
                            collection: "conversations",
@@ -283,18 +297,21 @@ extension IMSession {
         guard UUID(uuidString: userID) != nil else {
             throw SessionError.invalidInstance
         }
-        if !viaUsername, let existing = try store.list("conversations",
-                                                       namespace: ns).first(where: {
-            if ownConversation {
-                return $0["kind"].text == "self"
-            }
-            return $0["kind"].text == "direct"
+        if !viaUsername,
+           let existing = try store.list("conversations",
+                                         namespace: ns).first(where: {
+                                             if ownConversation {
+                                                 return $0["kind"].text == "self"
+                                             }
+                                             return $0["kind"].text == "direct"
                 && ($0["peer"]["id"].text == userID || $0["peerId"].text == userID
                     || $0["members"].list.contains {
                         $0["id"].text == userID || $0["userId"].text == userID
                     })
-        }) {
-            if ownConversation, existing["sendAdmission"].text.isEmpty, family != nil {
+                                         }) {
+            if ownConversation,
+               existing["sendAdmission"].text.isEmpty,
+               family != nil {
                 let refreshed = try await IMMessageListService(session: self).conversation(existing["id"].text)
                 return refreshed.setting("peer",
                                          person)
@@ -306,8 +323,8 @@ extension IMSession {
         let key = (viaUsername ? "direct-username:" : "direct:") + userID
         let pending = try store.list("conversation-open-outbox",
                                      namespace: ns).first {
-            $0["id"].text == key
-        }
+                                         $0["id"].text == key
+                                     }
         let operation =
             pending
             ?? .object([
@@ -327,8 +344,10 @@ extension IMSession {
         let value = try await action("conversations",
                                      body: request,
                                      synchronizationFamily: family)
-        guard namespace == ns, currentCredentialPair?.familyID == family,
-              UUID(uuidString: value["id"].text) != nil, value["kind"] == operation["kind"] else {
+        guard namespace == ns,
+              currentCredentialPair?.familyID == family,
+              UUID(uuidString: value["id"].text) != nil,
+              value["kind"] == operation["kind"] else {
             throw SessionError.noInstance
         }
         // The authorized creation response already includes current membership and send admission.
@@ -339,7 +358,8 @@ extension IMSession {
                          collection: "conversation-open-outbox",
                          namespace: ns)
         await synchronizeAuthoritatively()
-        guard namespace == ns, currentCredentialPair?.familyID == family else {
+        guard namespace == ns,
+              currentCredentialPair?.familyID == family else {
             throw SessionError.noInstance
         }
         return value.setting("peer",

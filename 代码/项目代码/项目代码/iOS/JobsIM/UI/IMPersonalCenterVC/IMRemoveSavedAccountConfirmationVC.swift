@@ -50,14 +50,15 @@ final class IMRemoveSavedAccountConfirmationVC: UIViewController {
         let panel = UIView.jobsMake {
             $0.byBackgroundColor(IMUI.panel)
                 .byCornerRadius(22)
-        }.byAddTo(view) { make in
-            make.center.equalTo(self.view.safeAreaLayoutGuide)
-            make.leading.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide).offset(20)
-            make.trailing.lessThanOrEqualTo(self.view.safeAreaLayoutGuide).inset(20)
-            make.top.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide).offset(12)
-            make.bottom.lessThanOrEqualTo(self.view.safeAreaLayoutGuide).inset(12)
-            make.width.equalTo(340).priority(.high)
         }
+            .byAddTo(view) { make in
+                make.center.equalTo(self.view.safeAreaLayoutGuide)
+                make.leading.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide).offset(20)
+                make.trailing.lessThanOrEqualTo(self.view.safeAreaLayoutGuide).inset(20)
+                make.top.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide).offset(12)
+                make.bottom.lessThanOrEqualTo(self.view.safeAreaLayoutGuide).inset(12)
+                make.width.equalTo(340).priority(.high)
+            }
         let question = IMUI.label(String(format: IMStrings.text("removeSavedAccountConfirm"),
                                          accountName),
                                   style: .headline).byTextAlignment(.center)
@@ -78,7 +79,8 @@ final class IMRemoveSavedAccountConfirmationVC: UIViewController {
             .byTitleColor(JobsCor.white,
                           for: .normal)
             .byAccessibilityIdentifier("accountSwitch.confirmRemoval")
-        for button in [cancel, confirm] {
+        for button in [cancel,
+                       confirm] {
             button.snp.makeConstraints { make in
                 make.height.greaterThanOrEqualTo(44)
             }
@@ -86,10 +88,13 @@ final class IMRemoveSavedAccountConfirmationVC: UIViewController {
         let actions = IMUI.stack(spacing: 8)
             .byAxis(traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal)
             .byDistribution(.fillEqually)
-            .byAddArrangedSubviews([cancel, confirm])
+            .byAddArrangedSubviews([cancel,
+                                    confirm])
         let content = IMUI.stack(spacing: 12)
             .byAlignment(.center)
-            .byAddArrangedSubviews([avatarView, question, actions])
+            .byAddArrangedSubviews([avatarView,
+                                    question,
+                                    actions])
             .byAddTo(panel) { make in
                 make.edges.equalToSuperview().inset(16)
             }

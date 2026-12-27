@@ -27,11 +27,21 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：107（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：122（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 > 宿主测试源码外置，测试 target 由[原生工程生成器](../../../代码/项目代码/项目代码/iOS/Scripts/GenerateProject.rb)挂载。组件测试随各自的本地 Pod 维护。不改模板或第三方测试，不以局部通过代表243项全量验收。
 
 ## 一、<span id="native-tests">可执行测试</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+[语言资源测试](./IMCompletionTests.swift)逐项核对十种语言的键、非空文案和格式参数。[界面测试](./UI/IMUITests.swift)从登录或个人中心进入设置，切换十语和系统偏好，检查重启恢复、切换语言后仍在设置、悬浮球与原聊天可用。
+
+[找回与改密测试](./IMCompletionTests.swift)的 `testRecoveryAndPasswordChangeUseInstanceMinimum` 核对 NFC 规范化后的 3、4 个字符边界及默认 15 个字符的限制。[登录与注册](./UI/IMUITests.swift)的 `testRegistrationGatesSubmissionAndShowsInlineMismatch` 验证登录按钮禁用条件、注册卡片和密码错误反馈。在无已保存连接的独立模拟器上，用无配置包和随包调试地址及公开 CA 分别运行 `testRegistrationPreviewBeforeConnecting`，核对 15 与 4 的输入下限及切换地址后的隔离。`testRegistrationRechecksShortDebugPasswordBeforeSending` 让回环服务先声明 4，检查 3 个字符提示错误、4 个字符及一致的确认密码允许提交，再切换到 15，检查两栏报错、按钮禁用且服务未收到注册请求。[凭据用例](./IMAuthCredentialTests.swift)验证五位图形码保留前导零，出现 `CAPTCHA_INVALID` 后可提交新挑战。[控件用例](./IMCompletionTests.swift)检查两种绑定的开关组合、占位图标、重发计时及已验证状态。在没有部署或登录记录的专用模拟器上，`testRecoveryAndRegistrationStayInOwnerWindow` 通过本机回环地址验证客服在应用内打开、关闭后返回登录，并模拟注册成功后窗口切换和绑定提示。`testSimulatedSMSKeepsBindingWithoutUnavailableNotice` 检查手机绑定开关启用后，输入框能接收非数字字符，完成后提示已保存且未验证。[区号选择与国际号码](./IMCompletionTests.swift)检查 245 项地区数据、系统默认与回退、同区号地区、跨语言筛选和粘贴拆分。专用模拟器上的 `testDemoProfileBirthdayAndSeparateEmailFields` 检查档案手机号区号选择和增删。上述用例不发送邮件或短信。
+
+[注册图形码](./UI/IMUITests.swift)使用模拟器内的回环 HTTP 服务和 Go 渲染的三张 176 × 60 PNG 样本，无须配置实例或账户。执行 `testRegistrationCaptchaRendersRefreshesAndClearsExpiredInput` 检查首次提交空字符串 `previousId`，点击及到期换图提交上一题 ID，兼容微秒与整秒 UTC 时间。第二题将有效期缩短到 12 秒。逐题比对截图与样本中的深色像素，检查前导零、旧输入清空、页面不显示“过期”和两条新占位文字。结果包保留首显、手动换图、到期换图及密码按钮截图。
+
+`testRegistrationCaptchaRetriesAndRefreshesOnForeground` 首次返回 503，点击重试后将应用切到后台，确认到期后回前台再换图。[紧凑布局测试](./IMCompletionTests.swift)的 `testCompactRegistrationHintsAndPasswordButtons` 在测试进程内临时切换默认字号和最大字号（`fontScale=4`），结束后恢复。按 320 pt 屏宽下的 184 pt 确认密码框和 102 pt 验证码框分别测量含图标的中文占位文字，并核对清除与显隐按钮各自至少 44 × 44 pt 的独立触控区域。
+
+<span id="ios-duo-layout">**[iPhone Duo 折展](../../../需求/IM功能验收表.md/IM功能验收表.md#ios-duo-layout)**</span>　[气泡单测](./IMMessageListTests.swift) `testChatTextUsesAvailableWidthAfterResizeAndReuse` 覆盖宽窄切换、时间行、手动换行与复用。[界面测试](./UI/IMMessageListUITests.swift)检查导航留白、悬浮按钮吸边、字母索引避让及键盘弹起时的短句行数，另测[长按消息和表情发送](./UI/IMUITests.swift)。消息行变宽与设备实际折展[分别记录](../../../.项目相关报告/资产盘点/README.md#ios-duo-layout)。
 
 当前工作树的[跨端回归](../../../.项目相关报告/测试/回归/20261116-全项目回归/iOS/README.md)在独立 iOS 27.2 模拟器完成 65 项本地原生测试和 1 项演示 UI，同轮 0 失败／跳过。`IMSessionTests` 增加有效明暗 trait 下的文字／背景与白字实心底对比度反例；原 64 项与首轮 UI 原件另存，不相加。当前切片无真实服务／系统保存／真机验证，后续各节保留其原历史范围。
 
@@ -44,6 +54,21 @@
 | [JobsIMTransport-Unit-Stability](../../../代码/项目代码/项目代码/iOS/JobsByPods/JobsIMTransport/Tests/JobsIMTransportStabilityTests/JobsIMTransportStabilityTests.swift) | 拒绝不安全的实例地址和指纹匹配的无效证书 |
 
 **宿主测试**
+
+<span id="message-recovery-tests">**消息可靠性回归**</span>　在独立模拟器中打开 JobsIM 工作区，选择 JobsIM 方案，设置 `JOBS_IM_SYNC_INJECTED_TESTS=1`，以本地合成数据执行下列测试。对照[窗口开关](../../../代码/项目代码/项目代码/iOS/README.md#message-recovery)和[实测范围](../../../.项目相关报告/测试/回归/20261225-消息可靠性/README.md)。
+
+| 测试 | 重点 |
+| --- | --- |
+| [存储](./IMStorageTests.swift) | 旧库重开，原始正文、创建顺序、窗口接缝、可见已读及 2,000 行回放 |
+| [权威同步](./IMAuthoritativeSyncTests.swift) | 首次快照和 20 个连续页、无进展、限流后断点、换号、读写分离与第 33 笔查单 |
+| [待发和媒体](./IMDurableSendTests.swift) | 事务失败、重开、容量、上传原单、视频生命周期、预览订阅和内存回收 |
+| [聊天列表](./IMMessageListTests.swift) | 在 300 行里向上阅读，追加 20 行并前插旧页，核对同一气泡与偏移。分别使用默认值、`--im-full-history`、`--im-full-reload` 运行 `testChatWindowAppendsWithoutRebindingAndKeepsReadingOffset` 并检查绑定次数 |
+
+[真实附件恢复](./IMMediaTests.swift)单独运行。使用新建的回环 HTTPS 实例，向隔离模拟器测试包的 `SelfStatePublic.json` 注入本次地址、公开 CA 和指纹。测试进程设置 `JOBS_IM_NATIVE_MEDIA_FIXTURE=1`、`JOBS_IM_SYNC_INJECTED_TESTS=0`，运行 `testRealDurableAttachmentRestoresReceiptBeforeExplicitPublication`。核对查单后服务端仍无消息，显式重试后恰好一条并绑定原附件。用每页一个位置追平并重开核对。另运行 `testRealChatVideoResumesAndDeliversPosterAndLargeOriginal` 检查分片断点、首帧及原件。两期均通过，保留产品工程原夹具和用户实例配置。
+
+<span id="system-call-tests">[系统来电检查](./IMLifecycleTests.swift)</span>。2026-12-25 在独立 Debug 模拟器使用无实例配置运行 `testVoIPRegistrationIsBoundToSignedApp`、`testVoIPInvitationIsBoundAndExpires`、`testVoIPAnswerRequiresCurrentRingingCall`，连同通话模式和权限回归共 5 项通过。核对沙盒环境、包名及令牌编码，拒绝未启用或环境不匹配的注册。覆盖实例、账号、设备、会话家族、代际、过期及接听时的服务端状态。模拟器不注册真实推送。个人团队签名回归另跑以上 5 项及消息状态、通话气泡、联系人刷新 3 项，合计 8 项通过。已核对禁用时不生成注册请求体，使用指定环境分别验证开发和生产的令牌编码。
+
+按[接入说明](../../../代码/项目代码/项目代码/iOS/README.md#system-calls)分别检查 Debug 和 Release。当前个人团队的 iPhone 包须通过 `codesign --verify --deep --strict`，签名不含 `aps-environment`，成品 Info.plist 的 `JobsAPNSEnabled` 为 `NO`。用 `xcodebuild -showBuildSettings` 对照其他团队与手动开关。开启时须指向 `Dependencies/JobsIM.entitlements`，关闭时真机权限路径为空。模拟器始终使用原钥匙串权限。真机分别验证未配置回退、静音和权限中断。前台、后台、锁屏、系统回收后冷启动、用户强退分别记录。两台被叫设备抢答，另测重复、过期、对端取消、登出再登录和跨实例。逐次对齐服务端邀请、APNs 响应、系统上报、接听次数、双向音视频、退出与音频释放。仅记录脱敏结果，不能以推送服务受理判定接听通过。
 
 [私聊与通话联调](./IMLifecycleTests.swift)只在未登录的独立模拟器上运行。Debug 构建应使用隔离服务的收据和证书，地址主机为 `127.0.0.1`。测试进程设置 `JOBS_IM_RTC_FIXTURE=1` 后，执行 `testDirectChatSendsOnceAndOffersBothCallModes` 和 `testCallPageLoadsWithIsolatedInstanceCA`。用例在该服务注册临时账号，通过聊天按钮验证发送、双端同步去重及两个相邻入口，验证当前好友在线指示、深浅色背景及连续拨号时拒绝设备权限后的关闭操作。来电测试从另一临时账号真实提交测试信令，接收端依次停留在联系人、消息列表和已暂停同步的聊天页，核对全屏转场、对方身份、接听前隐藏媒体描述、拒接结果与原页面恢复。运行结束后按隔离环境生命周期回收测试数据。
 

@@ -121,7 +121,16 @@ class TokenVault(private val context: Context) {
     // profiles.
 }
 
-class ApiFailure(val status: Int, val code: String) : Exception("HTTP $status $code")
+class ApiFailure(val status: Int, val code: String, retryAfter: String? = null) : Exception("HTTP $status $code") {
+    val retryAfterMs = retryAfter?.let { header ->
+        val seconds = header.toLongOrNull()
+        val wait = if (seconds != null) seconds.coerceIn(0, Int.MAX_VALUE.toLong()) * 1000L else runCatching {
+            java.time.ZonedDateTime.parse(header, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                .toInstant().toEpochMilli() - System.currentTimeMillis()
+        }.getOrNull()
+        wait?.coerceAtLeast(1000L)
+    } ?: 30_000L
+}
 
 internal class InstanceTrust(ca: ByteArray) {
     val manager: X509TrustManager
@@ -181,7 +190,7 @@ open class Api(private val base: String, private val token: String = "", ca: Byt
                     }
                         .getOrNull()
                         .orEmpty()
-                    throw ApiFailure(code, errorCode)
+                    throw ApiFailure(code, errorCode, connection.getHeaderField("Retry-After"))
                 }
                 val body = connection.inputStream.bufferedReader().use { it.readText() }
                 if (body.isBlank()) JSONObject() else JSONObject(body)

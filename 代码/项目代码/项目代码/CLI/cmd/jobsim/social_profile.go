@@ -57,6 +57,7 @@ func (c *client) ownProfile(edit bool, key string) error {
 		for _, field := range fields {
 			notice(field.label, terminalText(field.value))
 		}
+		notice(tr("输入 profile-contacts 管理联系方式和验证状态。","Use profile-contacts to manage contacts and verification."))
 		return nil
 	}
 	if key == "" {

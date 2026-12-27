@@ -11,6 +11,7 @@ import JobsMobileDBKit  // 隔离的临时数据库验证
 
 @MainActor
 enum IMMobileDBProbe {
+
     // 没有调用方指定的路径、账号或消息入口，无法改写现有会话库。
     static func checkPersistence() async throws -> Bool {
         let files = FileManager.default

@@ -18,6 +18,7 @@ final class IMGroupChatSearchVC: IMBaseVC,
                                  UITableViewDelegate {
 
     private struct Member {
+
         let id: String
         let name: String
         let aliases: [String]
@@ -72,9 +73,12 @@ final class IMGroupChatSearchVC: IMBaseVC,
     override func viewDidLoad() {
         screenTitle = IMStrings.text("groupSearchTitle")
         super.viewDidLoad()
-        let shortcuts = UIStackView(arrangedSubviews: [mentions, calendar]).bySpacing(8)
+        let shortcuts = UIStackView(arrangedSubviews: [mentions,
+                                                       calendar]).bySpacing(8)
             .byDistribution(.fillEqually)
-        let stack = IMUI.stack(spacing: 10).byAddArrangedSubviews([search, shortcuts, resultTable])
+        let stack = IMUI.stack(spacing: 10).byAddArrangedSubviews([search,
+                                                                   shortcuts,
+                                                                   resultTable])
         stack.byAddTo(content) { make in
             make.edges.equalToSuperview().inset(12)
         }
@@ -115,8 +119,10 @@ final class IMGroupChatSearchVC: IMBaseVC,
                 && message["contentUnavailable"] != .bool(true)
                 && message["forwardUnavailable"] != .bool(true)
                 && (status.isEmpty || session.demo && status == "demo")
-                && cutoff.map { IMChatHistoryCutoff.includes(message,
-                                                             after: $0) } != false
+                && cutoff.map {
+                    IMChatHistoryCutoff.includes(message,
+                                                 after: $0)
+                } != false
         }
     }
 
@@ -158,22 +164,32 @@ final class IMGroupChatSearchVC: IMBaseVC,
         view.byEndEditing(true)
         let contacts = (try? session.store.list("contacts",
                                                 namespace: namespace)) ?? []
-        let ids = Set(messages.flatMap { $0["mentionedUserIds"].list.map(\.text) })
+        let ids = Set(messages.flatMap {
+            $0["mentionedUserIds"].list.map(\.text)
+        })
         let profiles = [session.user] + people + contacts
         let members = Dictionary(profiles.compactMap { profile -> (String, Member)? in
             let id = profile["id"].text
             let name = profile.firstText("displayName",
                                          "username")
-            guard ids.contains(id), !name.isEmpty else {
+            guard ids.contains(id),
+                  !name.isEmpty else {
                 return nil
             }
-            let aliases = [profile["displayName"].text, profile["username"].text].filter { !$0.isEmpty }
+            let aliases = [profile["displayName"].text,
+                           profile["username"].text].filter {
+                               !$0.isEmpty
+                           }
             return (id, Member(id: id,
                                name: name,
                                aliases: aliases))
         },
-                                 uniquingKeysWith: { first, _ in first }).values
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                                 uniquingKeysWith: { first, _ in
+                                     first
+                                 }).values
+            .sorted {
+                $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
         let picker = UIAlertController(title: IMStrings.text("groupSearchMentionedMember"),
                                        message: nil,
                                        preferredStyle: .alert)
@@ -203,7 +219,9 @@ final class IMGroupChatSearchVC: IMBaseVC,
             return
         }
         mentionedMember = member
-        mentions.byTitle(member.map { "@" + $0.name } ?? IMStrings.text("groupSearchMentionedMember"))
+        mentions.byTitle(member.map {
+            "@" + $0.name
+        } ?? IMStrings.text("groupSearchMentionedMember"))
         refreshResults()
     }
 
@@ -222,7 +240,10 @@ final class IMGroupChatSearchVC: IMBaseVC,
 
     private func locateIfAvailable(_ message: IMJSON) {
         refreshLocalMessages()
-        guard currentIdentity, let current = messages.first(where: { $0["id"] == message["id"] }) else {
+        guard currentIdentity,
+              let current = messages.first(where: {
+                  $0["id"] == message["id"]
+              }) else {
             return
         }
         locate(current)
@@ -246,7 +267,9 @@ final class IMGroupChatSearchVC: IMBaseVC,
         let text = IMChatPinBar.preview(message)
         let highlighted = NSMutableAttributedString(string: text)
         let document = text as NSString
-        let terms = [keyword] + (mentionedMember?.aliases.map { "@" + $0 } ?? [])
+        let terms = [keyword] + (mentionedMember?.aliases.map {
+            "@" + $0
+        } ?? [])
         for term in Set(terms) where !term.isEmpty {
             var remaining = NSRange(location: 0,
                                     length: document.length)
@@ -332,9 +355,12 @@ private final class IMGroupChatCalendarVC: IMBaseVC {
         screenTitle = IMStrings.text("groupSearchCalendar")
         super.viewDidLoad()
         monthTitle.textAlignment = .center
-        let controls = UIStackView(arrangedSubviews: [previousMonth, monthTitle, nextMonth])
+        let controls = UIStackView(arrangedSubviews: [previousMonth,
+                                                      monthTitle,
+                                                      nextMonth])
         controls.alignment = .center
-        let stack = IMUI.stack(spacing: 16).byAddArrangedSubviews([controls, days])
+        let stack = IMUI.stack(spacing: 16).byAddArrangedSubviews([controls,
+                                                                   days])
         stack.byAddTo(content) { make in
             make.top.leading.trailing.equalToSuperview().inset(16)
         }
@@ -356,9 +382,15 @@ private final class IMGroupChatCalendarVC: IMBaseVC {
                 return nil
             }
             return (date, message)
-        }.sorted { $0.0 < $1.0 }
-        let updated = Dictionary(dates.map { (calendar.startOfDay(for: $0.0), $0.1) },
-                                 uniquingKeysWith: { first, _ in first })
+        }.sorted {
+            $0.0 < $1.0
+        }
+        let updated = Dictionary(dates.map {
+            (calendar.startOfDay(for: $0.0), $0.1)
+        },
+                                 uniquingKeysWith: { first, _ in
+                                     first
+                                 })
         guard resetMonth || firstMessages != updated else {
             return
         }
@@ -376,14 +408,14 @@ private final class IMGroupChatCalendarVC: IMBaseVC {
         key: String,
         offset: Int
     ) -> UIButton {
-        let button = UIButton.sys()
-            .byImage(UIImage(systemName: icon))
+        let button = UIButton.sys().byImage(UIImage(systemName: icon))
             .byTintColor(IMUI.green)
             .byAccessibilityLabel(IMStrings.text(key))
             .onTap { [weak self] _ in
-                guard let self, let target = self.calendar.date(byAdding: .month,
-                                                                value: offset,
-                                                                to: self.month) else {
+                guard let self,
+                      let target = self.calendar.date(byAdding: .month,
+                                                      value: offset,
+                                                      to: self.month) else {
                     return
                 }
                 self.month = target
@@ -398,13 +430,23 @@ private final class IMGroupChatCalendarVC: IMBaseVC {
     private func renderMonth() {
         let locale = calendar.locale ?? .current
         monthTitle.byText(month.formatted(.dateTime.year().month(.wide).locale(locale)))
-        let firstMonth = firstMessages.keys.min().flatMap { calendar.dateInterval(of: .month,
-                                                                                  for: $0)?.start }
-        let lastMonth = firstMessages.keys.max().flatMap { calendar.dateInterval(of: .month,
-                                                                                 for: $0)?.start }
-        previousMonth.isEnabled = firstMonth.map { month > $0 } ?? false
-        nextMonth.isEnabled = lastMonth.map { month < $0 } ?? false
-        days.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let firstMonth = firstMessages.keys.min().flatMap {
+            calendar.dateInterval(of: .month,
+                                  for: $0)?.start
+        }
+        let lastMonth = firstMessages.keys.max().flatMap {
+            calendar.dateInterval(of: .month,
+                                  for: $0)?.start
+        }
+        previousMonth.isEnabled = firstMonth.map {
+            month > $0
+        } ?? false
+        nextMonth.isEnabled = lastMonth.map {
+            month < $0
+        } ?? false
+        days.arrangedSubviews.forEach {
+            $0.removeFromSuperview()
+        }
         let firstWeekday = calendar.firstWeekday - 1
         let names = calendar.veryShortStandaloneWeekdaySymbols
         days.byAddArrangedSubview(weekRow((0..<7).map { offset in
@@ -427,9 +469,10 @@ private final class IMGroupChatCalendarVC: IMBaseVC {
                            by: 7) {
             let cells = (week..<(week + 7)).map { index -> UIView in
                 let day = index - offset + 1
-                guard range.contains(day), let date = calendar.date(byAdding: .day,
-                                                                    value: day - 1,
-                                                                    to: month) else {
+                guard range.contains(day),
+                      let date = calendar.date(byAdding: .day,
+                                               value: day - 1,
+                                               to: month) else {
                     return UIView()
                 }
                 return dayTile(day,
@@ -446,8 +489,7 @@ private final class IMGroupChatCalendarVC: IMBaseVC {
         let tile = UIView()
         let dateKey = calendar.startOfDay(for: date)
         let message = firstMessages[dateKey]
-        let button = UIButton.sys()
-            .byTitle(String(day))
+        let button = UIButton.sys().byTitle(String(day))
             .byTitleColor(message == nil ? IMUI.secondary : .black)
             .byBackgroundColor(message == nil ? .clear : Self.highlight)
             .byCornerRadius(18)

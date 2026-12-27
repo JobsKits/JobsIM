@@ -11,10 +11,14 @@ import JobsByUIKit  // UIKit 控件与配置封装
 
 @MainActor
 final class IMTabSelectionAnimation {
+
     private struct GlyphProvider: AnimationImageProvider {
+
         let glyph: CGImage
 
-        var cacheEligible: Bool { false }
+        var cacheEligible: Bool {
+            false
+        }
 
         func imageForAsset(asset: ImageAsset) -> CGImage? {
             return glyph
@@ -75,7 +79,11 @@ final class IMTabSelectionAnimation {
         let frameInterval = Duration.milliseconds(Int64((1_000 / animation.framerate).rounded()))
         task = Task { [weak self, weak item] in
             for frame in 0..<frameCount {
-                guard let self, let item, !Task.isCancelled else { return }
+                guard let self,
+                      let item,
+                      !Task.isCancelled else {
+                    return
+                }
                 guard UIApplication.shared.applicationState == .active,
                       !UIAccessibility.isReduceMotionEnabled,
                       item.selectedImage == (self.displayed ?? self.original)
@@ -106,7 +114,9 @@ final class IMTabSelectionAnimation {
     }
 
     private func finish() {
-        if let item, let displayed, item.selectedImage == displayed {
+        if let item,
+           let displayed,
+           item.selectedImage == displayed {
             item.selectedImage = original
         }
         item = nil
@@ -116,7 +126,8 @@ final class IMTabSelectionAnimation {
     }
 
     private func fittedGlyphRect(_ size: CGSize) -> CGRect? {
-        guard size.width > 0, size.height > 0 else {
+        guard size.width > 0,
+              size.height > 0 else {
             return nil
         }
         let scale = min(Self.glyphSize.width / size.width,
@@ -137,9 +148,10 @@ final class IMTabSelectionAnimation {
     ) -> CGImage? {
         let icon = image.renderingMode == .alwaysOriginal ? image : image.withTintColor(accent,
                                                                                         renderingMode: .alwaysOriginal)
-        return UIGraphicsImageRenderer.make(size: Self.glyphSize).image { _ in
-            icon.draw(in: rect)
-        }.cgImage
+        return UIGraphicsImageRenderer.make(size: Self.glyphSize)
+            .image { _ in
+                icon.draw(in: rect)
+            }.cgImage
     }
 
     private func applyAccent(
@@ -166,6 +178,7 @@ final class IMTabSelectionAnimation {
 }
 
 private extension LottieAnimationView {
+
     static func makeTabPlayback(
         _ animation: LottieAnimation,
         imageProvider: AnimationImageProvider

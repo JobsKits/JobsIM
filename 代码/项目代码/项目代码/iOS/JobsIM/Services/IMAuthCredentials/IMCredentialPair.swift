@@ -54,14 +54,24 @@ struct IMCredentialPair: Codable,
     }
 
     func validate() throws {
-        guard !profile.isEmpty, UUID(uuidString: deploymentID) != nil, UUID(uuidString: userID) != nil,
-            UUID(uuidString: deviceID) != nil, UUID(uuidString: familyID) != nil,
-            !username.isEmpty, (8...128).contains(credentialRequestID.utf8.count),
-            sourceContextID == "personal", !accessToken.isEmpty,
-            !refreshToken.isEmpty, accessToken != refreshToken,
-            Self.counter(restoreEpoch) != nil, Self.counter(refreshGeneration) != nil,
-            let access = Self.date(accessExpiresAt), let idle = Self.date(idleExpiresAt),
-            let absolute = Self.date(absoluteExpiresAt), access <= idle, idle <= absolute
+        guard !profile.isEmpty,
+              UUID(uuidString: deploymentID) != nil,
+              UUID(uuidString: userID) != nil,
+              UUID(uuidString: deviceID) != nil,
+              UUID(uuidString: familyID) != nil,
+              !username.isEmpty,
+              (8...128).contains(credentialRequestID.utf8.count),
+              sourceContextID == "personal",
+              !accessToken.isEmpty,
+              !refreshToken.isEmpty,
+              accessToken != refreshToken,
+              Self.counter(restoreEpoch) != nil,
+              Self.counter(refreshGeneration) != nil,
+              let access = Self.date(accessExpiresAt),
+              let idle = Self.date(idleExpiresAt),
+              let absolute = Self.date(absoluteExpiresAt),
+              access <= idle,
+              idle <= absolute
         else {
             throw IMAPIError(status: 0,
                              code: "INVALID_AUTH_PAIR",
@@ -71,13 +81,20 @@ struct IMCredentialPair: Codable,
 
     func validateRotation(from original: IMCredentialPair) throws {
         try validate()
-        guard profile == original.profile, deploymentID == original.deploymentID,
-            userID == original.userID, username == original.username, deviceID == original.deviceID,
-            restoreEpoch == original.restoreEpoch, sourceContextID == original.sourceContextID,
-            familyID == original.familyID, let before = Self.counter(original.refreshGeneration),
-            before < UInt64.max, Self.counter(refreshGeneration) == before + 1,
-            Self.date(absoluteExpiresAt) == Self.date(original.absoluteExpiresAt),
-            accessToken != original.accessToken, refreshToken != original.refreshToken
+        guard profile == original.profile,
+              deploymentID == original.deploymentID,
+              userID == original.userID,
+              username == original.username,
+              deviceID == original.deviceID,
+              restoreEpoch == original.restoreEpoch,
+              sourceContextID == original.sourceContextID,
+              familyID == original.familyID,
+              let before = Self.counter(original.refreshGeneration),
+              before < UInt64.max,
+              Self.counter(refreshGeneration) == before + 1,
+              Self.date(absoluteExpiresAt) == Self.date(original.absoluteExpiresAt),
+              accessToken != original.accessToken,
+              refreshToken != original.refreshToken
         else {
             throw IMAPIError(status: 0,
                              code: "INVALID_REFRESH_PAIR",
@@ -86,25 +103,30 @@ struct IMCredentialPair: Codable,
     }
 
     func replacingUsername(_ value: String) throws -> IMCredentialPair {
-        let bytes = try JSONEncoder.make().encode(self)
-        let original = try JSONDecoder.make().decode(IMJSON.self,
-                                                     from: bytes)
+        let bytes = try JSONEncoder.make()
+            .encode(self)
+        let original = try JSONDecoder.make()
+            .decode(IMJSON.self,
+                    from: bytes)
         let updated = original.setting("username",
                                        .string(value))
-        let encoded = try JSONEncoder.make().encode(updated)
+        let encoded = try JSONEncoder.make()
+            .encode(updated)
         return try Self.decode(String(decoding: encoded,
                                       as: UTF8.self))
     }
 
     func serialized() throws -> String {
-        return String(decoding: try JSONEncoder.make().encode(self),
+        return String(decoding: try JSONEncoder.make()
+            .encode(self),
                       as: UTF8.self)
     }
 
     static func decode(_ serialized: String) throws -> IMCredentialPair {
         do {
-            let pair = try JSONDecoder.make().decode(IMCredentialPair.self,
-                                                     from: Data(serialized.utf8))
+            let pair = try JSONDecoder.make()
+                .decode(IMCredentialPair.self,
+                        from: Data(serialized.utf8))
             try pair.validate()
             return pair
         } catch {
@@ -125,7 +147,8 @@ struct IMCredentialPair: Codable,
     }
 
     func permitsCachedHistory(at time: Date) -> Bool {
-        guard let idle = Self.date(idleExpiresAt), let absolute = Self.date(absoluteExpiresAt) else {
+        guard let idle = Self.date(idleExpiresAt),
+              let absolute = Self.date(absoluteExpiresAt) else {
             return false
         }
         return time < min(idle,
@@ -133,7 +156,9 @@ struct IMCredentialPair: Codable,
     }
 
     private static func counter(_ value: String) -> UInt64? {
-        guard let number = UInt64(value), number > 0, String(number) == value else {
+        guard let number = UInt64(value),
+              number > 0,
+              String(number) == value else {
             return nil
         }
         return number
@@ -141,6 +166,7 @@ struct IMCredentialPair: Codable,
 
     private static func date(_ value: String) -> Date? {
         let fractional = ISO8601DateFormatter.make(options: [.withInternetDateTime, .withFractionalSeconds])
-        return fractional.date(from: value) ?? ISO8601DateFormatter.make().date(from: value)
+        return fractional.date(from: value) ?? ISO8601DateFormatter.make()
+            .date(from: value)
     }
 }

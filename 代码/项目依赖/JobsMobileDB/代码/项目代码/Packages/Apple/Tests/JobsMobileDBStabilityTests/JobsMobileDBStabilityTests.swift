@@ -6,9 +6,10 @@
 //
 
 import XCTest
-import JobsMobileDBKit
+import JobsMobileDBKit  // 异步数据库连接
 
 final class JobsMobileDBStabilityTests: XCTestCase {
+
     @MainActor
     func testReplayAfterReopen() async throws {
         let files = FileManager.default
@@ -34,14 +35,17 @@ final class JobsMobileDBStabilityTests: XCTestCase {
             "steps": [["stmt": "save", "values": [message], "changes": 1]]
         ]
 
-        for replay in [false, true] {
+        for replay in [false,
+                       true] {
             let db = try await JobsMobileDB.open(file: file,
                                                  configuration: schema)
             do {
                 let receipt = try await db.call(write)
-                XCTAssertEqual(receipt["replay"] as? Bool ?? false, replay)
+                XCTAssertEqual(receipt["replay"] as? Bool ?? false,
+                               replay)
                 let result = try await db.call(["op": "read", "stmt": "list", "values": []])
-                XCTAssertEqual(result["rows"] as? [[String]], [[message]])
+                XCTAssertEqual(result["rows"] as? [[String]],
+                               [[message]])
             } catch {
                 await db.close()
                 throw error
@@ -57,6 +61,7 @@ final class JobsMobileDBStabilityTests: XCTestCase {
         }
         let data = Data(String(cString: reply).utf8)
         let response = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(response["ok"] as? Bool, false)
+        XCTAssertEqual(response["ok"] as? Bool,
+                       false)
     }
 }

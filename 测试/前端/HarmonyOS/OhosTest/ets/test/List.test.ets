@@ -1,5 +1,6 @@
 import { describe, it, expect } from '@ohos/hypium';
 import { Isolation, Rules, ContactRequest, GroupMember, Conversation, SessionPointer, AuthContext, Message, Bootstrap, AnnouncementMutation, AuthRules, AuthConnection, AuthResult, AuthRecord } from '../../../../../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/Models';
+import { MobileText } from '../../../../../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/MobileText';
 import { Strings } from '../../../../../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/Strings';
 import { DeploymentAddress } from '../../../../../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/DeploymentAddress';
 import { SyncRules, SyncJSON, SyncIdentity, SyncRef } from '../../../../../../代码/项目代码/项目代码/HarmonyOS/entry/src/main/ets/Data/SyncProtocol';
@@ -375,6 +376,12 @@ export default function testsuite(): void {
     it('tenLanguagesHaveMessageAndRecoveryControls', 0, () => {
       expect(Strings.languages.length).assertEqual(10);
       Strings.languages.forEach((language: string) => {
+        for (const key of ['contactVerificationText', 'contactAddMedia', 'contactAlbum', 'contactCamera',
+          'contactDragDelete', 'videoCallTitle', 'contactMute', 'contactUnmute', 'reviewContactRequest']) {
+          const text = MobileText.text(language, key);
+          expect(text.length > 0 && text !== key).assertTrue();
+          if (language !== 'en') { expect(text !== MobileText.text('en', key)).assertTrue(); }
+        }
         expect(Strings.text(language, 'message') !== 'message').assertTrue();
         expect(Strings.text(language, 'recover') !== 'recover').assertTrue();
         expect(Strings.text(language, 'contentUnavailable') !== 'contentUnavailable').assertTrue();

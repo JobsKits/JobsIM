@@ -95,6 +95,79 @@ async function prepare(page) {
     async function test(name, callback) {
       await callback(); checks.push({ name, status: "passed" }); console.log("PASS " + name);
     }
+    await test("snapshot then durable catch-up, bounded resume, backpressure and identity fence", async () => assert(await page.evaluate(async () => {
+      const t = window.syncTest;
+      for (const total of [500, 501, 1001, 10000, 12501]) {
+        const f = await t.create(), normal = f.request;
+        let committed = 0, requests = 0, turns = 0;
+        f.request = async (url, init) => {
+          if (!url.startsWith("/sync/changes?")) return normal(url, init);
+          const state = await t.read("sync-state|" + f.namespace);
+          if (committed && (!state.catchingUp || state.position !== String(committed) ||
+              !url.includes("cursor=at-" + committed + "&"))) throw Error("did not wait for previous IndexedDB commit");
+          const from = String(committed + 1);
+          committed = Math.min(total, committed + 500);
+          requests++;
+          return { items: [{ kind: "redacted", from, to: String(committed), rangeDigest: f.permission }],
+            position: String(committed), cursor: "at-" + committed, head: String(total), hasMore: committed < total,
+            permissionGeneration: f.permission, restoreEpoch: "1", snapshotRequired: false, qualifiedAck: false };
+        };
+        let result;
+        do {
+          const before = requests;
+          result = await f.run();
+          if (++turns > 30 || requests - before > 8 || result.position !== String(committed)) return false;
+        } while (result.hasMore);
+        if (committed !== total || requests !== Math.ceil(total / 500) || (total > 4000 && turns < 2)) return false;
+        if ((await t.read("sync-state|" + f.namespace)).catchingUp) return false;
+      }
+      for (const fault of ["stall", "429", "old", "SYNC_EVENT_TOO_LARGE", "SYNC_METADATA_TOO_LARGE"]) {
+        const f = await t.create(), normal = f.request;
+        let calls = 0;
+        f.request = async (url, init) => {
+          if (!url.startsWith("/sync/changes?")) return normal(url, init);
+          if (++calls > 2) throw Error("unbounded pull");
+          if (calls === 2) {
+            if (fault === "old") f.current = false;
+            else if (fault !== "stall") throw Object.assign(Error(fault), { code: fault, status: Number(fault) || 409 });
+          }
+          return { items: calls === 1 ? [{kind:"redacted",from:"1",to:"1",rangeDigest:f.permission}] : [],
+            position: "1", cursor: "at-1", head: "2", hasMore: true, permissionGeneration: f.permission,
+            restoreEpoch: "1", snapshotRequired: false, qualifiedAck: false };
+        };
+        let code;
+        try { await f.run(); } catch (e) { code = e.code; }
+        const state = await t.read("sync-state|" + f.namespace);
+        if (calls !== 2 || state.position !== "1" || !state.catchingUp || state.restriction ||
+            code !== (fault === "stall" ? "SYNC_NO_PROGRESS" : fault === "old" ? "SYNC_CONTEXT_CHANGED" : fault)) return false;
+      }
+      return true;
+    }), "catch-up and cursor fences"));
+    await test("cycle across an eight-page yield keeps the last committed cursor", async () => assert(await page.evaluate(async () => {
+      const t = window.syncTest, f = await t.create(), normal = f.request;
+      let calls = 0;
+      f.request = async (url, init) => {
+        if (!url.startsWith("/sync/changes?")) return normal(url, init);
+        if (++calls > 9) throw Error("cycle");
+        const position = String(calls);
+        return { items: [{ kind: "redacted", from: position, to: position, rangeDigest: f.permission }],
+          position, cursor: "cursor-" + (calls === 9 ? 7 : calls), head: "10", hasMore: true,
+          permissionGeneration: f.permission, restoreEpoch: "1", snapshotRequired: false, qualifiedAck: false };
+      };
+      let code;
+      try { while ((await f.run()).hasMore) {} } catch (error) { code = error.code; }
+      const state = await t.read("sync-state|" + f.namespace);
+      return code === "SYNC_NO_PROGRESS" && calls === 9 && state.position === "8" &&
+        state.cursor === "cursor-8" && state.catchingUp && !state.restriction;
+    }), "cycle must not advance durable cursor"));
+    await test("history follows creation epoch and sequence without precision loss", async () => assert(await page.evaluate(() => {
+      const rows = [
+        ["b", "2", "1", "1"], ["late", "2", "9007199254740993", "1"],
+        ["a", "1", "10", "2"], ["f", "1", "9", "3"], ["early", "2", "9007199254740992", "1"],
+        ["legacy", "unknown", "unknown", "2"], ["pending", undefined, undefined, "0"]
+      ].map(([id, creationEpoch, creationSequence, sequence]) => ({ id, creationEpoch, creationSequence, sequence, pending: id === "pending" }));
+      return rows.sort(window.syncTest.view.compareMessageOrder).map(row => row.id).join() === "legacy,f,a,b,early,late,pending";
+    }), "message order"));
     await test("single flight and snapshot/cursor atomic install", async () => assert(await page.evaluate(async () => {
       const t = window.syncTest, f = await t.create();
       const all = await Promise.all(Array.from({ length: 6 }, () => f.run()));

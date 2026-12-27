@@ -9,10 +9,10 @@ import QuickLook
 import JobsSwiftDSL  // 链式配置扩展
 
 extension QLPreviewController {
+
     @MainActor
     static func make(dataSource: QLPreviewControllerDataSource) -> QLPreviewController {
-        return QLPreviewController.jobsMake {
-            controller in
+        return QLPreviewController.jobsMake { controller in
             controller.dataSource = dataSource
         }
     }

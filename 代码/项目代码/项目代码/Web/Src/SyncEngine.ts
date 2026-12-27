@@ -3,11 +3,11 @@ import { loadSpace } from "./storage";
 import {
   SyncProtocolError, checkSyncBinding, checkSyncValidation, parseSyncChanges,
   parseSyncManifest, parseSyncPage, syncCounter, syncID, syncRecord, syncRefKey,
-  type SyncBinding, type SyncPage, type SyncProjection, type SyncSchema,
+  type SyncBinding, type SyncManifest, type SyncPage, type SyncProjection, type SyncSchema,
 } from "./SyncProtocol";
 import {
   beginSyncSnapshot, bindSyncStream, commitSyncProjection, ensureSyncState,
-  restrictSyncProjection, selectSyncSchema, stageSyncManifest, stageSyncPage,
+  markSyncPending, restrictSyncProjection, selectSyncSchema, stageSyncManifest, stageSyncPage,
   type DurableSyncState, type OutboxProof, type SyncIdentity, type SyncMaterializer,
 } from "./SyncStore";
 export type { OutboxProof } from "./SyncStore";
@@ -21,15 +21,16 @@ export type DurableSyncOptions = {
   isTransportFailure?: (error: unknown) => boolean;
   materialize: SyncMaterializer;
   reconcileOutbox?: (candidates: readonly Message[]) => Promise<OutboxProof[]>;
+  onCatchUp?: () => void;
   onRestriction?: (reason: string) => void;
 };
-export type DurableSyncResult = { space: Space; position: string; snapshotId: string };
+export type DurableSyncResult = { space: Space; position: string; snapshotId: string; hasMore: boolean };
 
 const running = new Map<string, { promise: Promise<DurableSyncResult>; isCurrent: () => boolean }>();
 const jsonBody = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 const codeOf = (error: unknown) => error !== null && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "SYNC_UNAVAILABLE";
 function assertCurrent(options: DurableSyncOptions) {
-  if (!options.isCurrent()) throw new SyncProtocolError("SYNC_CONTEXT_CHANGED");
+  if (options.signal?.aborted || !options.isCurrent()) throw new SyncProtocolError("SYNC_CONTEXT_CHANGED");
 }
 async function reconcile(options: DurableSyncOptions): Promise<OutboxProof[]> {
   if (!options.reconcileOutbox) return [];
@@ -80,7 +81,7 @@ async function run(options: DurableSyncOptions): Promise<DurableSyncResult> {
   assertCurrent(options);
   checkSyncBinding(context, binding);
   if (context.qualification !== "transport_only" || context.qualifiedAck !== false || context.afterReceiptEnabled !== false) throw new SyncProtocolError("SYNC_INVALID_RESPONSE");
-  syncCounter(context.head);
+  let observedHead = BigInt(syncCounter(context.head));
   if (typeof context.permissionGeneration !== "string" || !/^[0-9a-f]{64}$/.test(context.permissionGeneration)) throw new SyncProtocolError("SYNC_INVALID_RESPONSE");
   if (schema === "2") {
     const coverage = syncRecord(context.coverage), included = coverage.included;
@@ -94,63 +95,82 @@ async function run(options: DurableSyncOptions): Promise<DurableSyncResult> {
     state = await ensureSyncState(options.namespace, options.binding, options.isCurrent);
   }
 
-  if (!baseline) {
-    const changes = await options.request<unknown>("/sync/changes?cursor=" + encodeURIComponent(state.cursor!) + "&limit=500" + suffix);
+  let manifest: SyncManifest | undefined;
+  const projections: SyncProjection[] = [];
+  const verifiedPages: { value: SyncPage; referenceEnvelope: string }[] = [];
+  let classificationWatermark = state.classificationWatermark ?? "0";
+  if (baseline || state.catchingUp || observedHead > BigInt(state.position)) {
+    options.onCatchUp?.();
+    state = await markSyncPending(options.namespace, options.binding, state.guardGeneration, options.isCurrent);
+  }
+  if (baseline) {
+    state = await beginSyncSnapshot(options.namespace, options.binding, options.isCurrent);
+    const intent = state.snapshotIntent!;
+    const rawManifest = await options.request<unknown>("/sync/snapshots", jsonBody(intent));
     assertCurrent(options);
-    const delta = await parseSyncChanges(changes, state.position, binding.restoreEpoch, state.permissionGeneration!, schema);
+    manifest = parseSyncManifest(rawManifest, binding, schema);
+    state = await stageSyncManifest(options.namespace, options.binding, manifest, intent.requestId, options.isCurrent);
+    const seen = new Set<string>();
+    for (let page = 0; page < manifest.pageManifest.length; page++) {
+      const raw = await options.request<unknown>("/sync/snapshots/" + manifest.snapshotId + "/pages/" + page);
+      assertCurrent(options);
+      const value = await parseSyncPage(raw, manifest, page);
+      assertCurrent(options);
+      for (const ref of value.refs) {
+        const key = syncRefKey(ref);
+        if (seen.has(key)) throw new SyncProtocolError("SYNC_DUPLICATE_REFERENCE");
+        seen.add(key);
+      }
+      const referenceEnvelope = syncRecord(raw).referenceEnvelope as string;
+      await stageSyncPage(options.namespace, options.binding, manifest, value, referenceEnvelope, options.isCurrent);
+      verifiedPages.push({ value, referenceEnvelope });
+      projections.push(...value.items);
+    }
+    const validation = await options.request<unknown>("/sync/snapshots/" + manifest.snapshotId + "/validate", jsonBody({ pageDigests: manifest.pageManifest.map(page => page.digest) }));
     assertCurrent(options);
-    const outboxProofs = await reconcile(options);
-    return commitSyncProjection({
-      namespace: options.namespace, identity: options.binding, binding, expectedCursor: state.cursor,
-      expectedGuardGeneration: state.guardGeneration,
-      cursor: delta.cursor, position: delta.position, permissionGeneration: delta.permissionGeneration,
-      classificationWatermark: state.classificationWatermark ?? "0",
-      projections: delta.items.flatMap(item => item.kind === "reference" ? [item.projection] : []),
-      events: delta.items,
-      outboxProofs,
-      materialize: options.materialize, isCurrent: options.isCurrent,
-    });
+    classificationWatermark = checkSyncValidation(validation, manifest);
   }
 
-  state = await beginSyncSnapshot(options.namespace, options.binding, options.isCurrent);
-  const intent = state.snapshotIntent!;
-  const rawManifest = await options.request<unknown>("/sync/snapshots", jsonBody(intent));
-  assertCurrent(options);
-  const manifest = parseSyncManifest(rawManifest, binding, schema);
-  state = await stageSyncManifest(options.namespace, options.binding, manifest, intent.requestId, options.isCurrent);
-  const projections: SyncProjection[] = [], seen = new Set<string>();
-  const verifiedPages: { value: SyncPage; referenceEnvelope: string }[] = [];
-  for (let page = 0; page < manifest.pageManifest.length; page++) {
-    const raw = await options.request<unknown>("/sync/snapshots/" + manifest.snapshotId + "/pages/" + page);
+  // A validated snapshot still needs a current delta. Use the committed guard for each next page.
+  let cursor = manifest?.boundaryToken ?? state.cursor!;
+  let position = manifest?.boundary ?? state.position;
+  let guard = state.guardGeneration;
+  const permission = manifest?.permissionGeneration ?? state.permissionGeneration!;
+  const deadline = performance.now() + 2_000;
+  const seenCursors = new Set([cursor]);
+  if (!manifest && state.catchingUp && state.previousCursor) seenCursors.add(state.previousCursor);
+  for (let page = 1; ; page++) {
     assertCurrent(options);
-    const value = await parseSyncPage(raw, manifest, page);
+    const raw = await options.request<unknown>("/sync/changes?cursor=" + encodeURIComponent(cursor) + "&limit=500" + suffix);
     assertCurrent(options);
-    for (const ref of value.refs) {
-      const key = syncRefKey(ref);
-      if (seen.has(key)) throw new SyncProtocolError("SYNC_DUPLICATE_REFERENCE");
-      seen.add(key);
+    const delta = await parseSyncChanges(raw, position, binding.restoreEpoch, permission, schema);
+    assertCurrent(options);
+    if (BigInt(delta.head) < observedHead) throw new SyncProtocolError("SYNC_CONTINUITY_GAP");
+    observedHead = BigInt(delta.head);
+    if (delta.hasMore) options.onCatchUp?.();
+    if ((delta.hasMore && delta.position === position) ||
+        (delta.position !== position && seenCursors.has(delta.cursor))) throw new SyncProtocolError("SYNC_NO_PROGRESS");
+    const outboxProofs = delta.hasMore ? [] : await reconcile(options);
+    const first = page === 1 && manifest !== undefined;
+    const items = delta.items.flatMap(item => item.kind === "reference" ? [item.projection] : []);
+    const result = await commitSyncProjection({
+      namespace: options.namespace, identity: options.binding, binding,
+      manifest: first ? manifest : undefined, verifiedPages: first ? verifiedPages : undefined,
+      expectedCursor: cursor, expectedGuardGeneration: guard,
+      cursor: delta.cursor, position: delta.position, permissionGeneration: delta.permissionGeneration,
+      classificationWatermark, projections: first ? [...projections, ...items] : items,
+      events: delta.items, hasMore: delta.hasMore, outboxProofs,
+      materialize: options.materialize, isCurrent: options.isCurrent,
+    });
+    assertCurrent(options);
+    if (!delta.hasMore || page >= 8 || performance.now() >= deadline) {
+      return { space: result.space, snapshotId: result.snapshotId, position: result.position, hasMore: delta.hasMore };
     }
-    const referenceEnvelope = syncRecord(raw).referenceEnvelope as string;
-    await stageSyncPage(options.namespace, options.binding, manifest, value, referenceEnvelope, options.isCurrent);
-    verifiedPages.push({ value, referenceEnvelope });
-    projections.push(...value.items);
+    position = result.position;
+    cursor = delta.cursor;
+    guard = result.guardGeneration;
+    seenCursors.add(cursor);
   }
-  const validation = await options.request<unknown>("/sync/snapshots/" + manifest.snapshotId + "/validate", jsonBody({ pageDigests: manifest.pageManifest.map(page => page.digest) }));
-  assertCurrent(options);
-  const classificationWatermark = checkSyncValidation(validation, manifest);
-  // A final validation is not permission to display before the first current delta.
-  const rawChanges = await options.request<unknown>("/sync/changes?cursor=" + encodeURIComponent(manifest.boundaryToken) + "&limit=500" + suffix);
-  assertCurrent(options);
-  const delta = await parseSyncChanges(rawChanges, manifest.boundary, manifest.restoreEpoch, manifest.permissionGeneration, schema);
-  assertCurrent(options);
-  projections.push(...delta.items.flatMap(item => item.kind === "reference" ? [item.projection] : []));
-  const outboxProofs = await reconcile(options);
-  return commitSyncProjection({
-    namespace: options.namespace, identity: options.binding, binding, manifest,
-    expectedGuardGeneration: state.guardGeneration,
-    cursor: delta.cursor, position: delta.position, permissionGeneration: delta.permissionGeneration,
-    classificationWatermark, projections, events: delta.items, verifiedPages, outboxProofs, materialize: options.materialize, isCurrent: options.isCurrent,
-  });
 }
 
 export function runDurableSync(options: DurableSyncOptions): Promise<DurableSyncResult> {
@@ -163,7 +183,9 @@ export function runDurableSync(options: DurableSyncOptions): Promise<DurableSync
       try { return await run(options); }
       catch (error) {
         const code = codeOf(error);
-        if (options.isCurrent() && !options.isTransportFailure?.(error)) {
+        const resumable = ["SYNC_NO_PROGRESS", "SYNC_STREAM_INCOMPLETE", "SYNC_EVENT_TOO_LARGE", "SYNC_METADATA_TOO_LARGE"].includes(code) ||
+          (error instanceof Object && "status" in error && error.status === 429);
+        if (options.isCurrent() && !options.signal?.aborted && !resumable && !options.isTransportFailure?.(error)) {
           try { await restrictSyncProjection(options.namespace, options.binding, code, options.isCurrent, obsoleteCodes.has(code)); }
           catch { /* Keep the original protocol failure; the UI must still hide cloud content. */ }
           options.onRestriction?.(code);
@@ -172,7 +194,7 @@ export function runDurableSync(options: DurableSyncOptions): Promise<DurableSync
       }
     });
   })();
-  running.set(options.namespace, { promise, isCurrent: options.isCurrent });
+  running.set(options.namespace, { promise, isCurrent: () => !options.signal?.aborted && options.isCurrent() });
   void promise.finally(() => { if (running.get(options.namespace)?.promise === promise) running.delete(options.namespace); }).catch(() => {});
   return promise;
 }

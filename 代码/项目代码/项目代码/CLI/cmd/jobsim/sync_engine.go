@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 )
 
 func (c *client) syncCurrent(store *localStore, pair *authPair) bool {
@@ -17,6 +20,17 @@ func (c *client) syncCurrent(store *localStore, pair *authPair) bool {
 		return false
 	}
 	return pair == nil || c.auth != nil && c.auth.owns(*pair)
+}
+
+// A paused page retains its cursor and is distinct from a rejected permission snapshot.
+func syncDelay(now time.Time, value string) int64 {
+	delay := 3 * time.Second
+	if seconds, e := strconv.ParseInt(value, 10, 32); e == nil && seconds > 3 {
+		delay = time.Duration(seconds) * time.Second
+	} else if date, e := http.ParseTime(value); e == nil && date.Sub(now) > delay {
+		delay = date.Sub(now)
+	}
+	return now.Add(delay).UnixMilli()
 }
 func (c *client) authoritativeSync() (err error) {
 	c.syncMu.Lock()
@@ -72,6 +86,9 @@ func (c *client) authoritativeSync() (err error) {
 	if err != nil {
 		return err
 	}
+	if control.RetryAt > time.Now().UnixMilli() {
+		return syncRefuse("SYNC_BACKOFF")
+	}
 	defer func() {
 		if err != nil && current() {
 			code := "SYNC_UNAVAILABLE"
@@ -81,6 +98,26 @@ func (c *client) authoritativeSync() (err error) {
 				code = failure.Code
 			} else if errors.As(err, &api) {
 				code = api.Code
+			}
+			if code == "SYNC_CATCHING_UP" || code == "SYNC_LOCAL_GUARD_CHANGED" {
+				return
+			}
+			var transport *url.Error
+			interrupted := control.Cursor != "" && control.CatchingUp && errors.As(err, &transport)
+			if interrupted || code == "SYNC_NO_PROGRESS" || code == "SYNC_EVENT_TOO_LARGE" || code == "SYNC_METADATA_TOO_LARGE" || api != nil && (api.Status == 429 || api.Code == "SYNC_STREAM_INCOMPLETE") {
+				next := control
+				next.CatchingUp, next.Paused, next.RetryAt = true, "", 0
+				if api != nil && (api.Status == 429 || api.Code == "SYNC_STREAM_INCOMPLETE") {
+					next.RetryAt = syncDelay(time.Now(), api.RetryAfter)
+				} else if interrupted || code == "SYNC_NO_PROGRESS" {
+					next.RetryAt = syncDelay(time.Now(), "")
+				} else {
+					next.Paused = code
+				}
+				if _, guardErr := s.updateSync(control, next, nil); guardErr != nil {
+					err = fmt.Errorf("%w; sync pause: %v", err, guardErr)
+				}
+				return
 			}
 			obsolete := code == "SNAPSHOT_EXPIRED" || code == "SNAPSHOT_INVALIDATED" || code == "SYNC_SNAPSHOT_EXPIRED" || code == "SYNC_PERMISSION_CHANGED"
 			if restrictErr := s.restrictSync(code, obsolete); restrictErr != nil {
@@ -163,6 +200,7 @@ func (c *client) authoritativeSync() (err error) {
 	}
 	next := control
 	next.StreamID = bound.StreamID
+	next.CatchingUp = true
 	control, err = s.updateSync(control, next, nil)
 	if err != nil {
 		return err
@@ -206,18 +244,9 @@ func (c *client) authoritativeSync() (err error) {
 	var manifest *syncManifest
 	var pages []syncPage
 	var projections []syncProjection
-	var delta syncDelta
 	classification := control.Classification
-	if control.Cursor != "" && control.Restriction == "" && control.Permission == context.Permission {
-		raw, e := call("GET", syncSchemaPath("/api/sync/changes?cursor="+url.QueryEscape(control.Cursor)+"&limit=500", control.schema()), nil)
-		if e != nil {
-			return e
-		}
-		delta, err = syncReadChanges(raw, control.Position, s.epoch, control.Permission, control.schema())
-		if err != nil {
-			return err
-		}
-	} else {
+	cursor, position := control.Cursor, control.Position
+	if cursor == "" || control.Restriction != "" || control.Permission != context.Permission {
 		if len(control.SnapshotRequest) == 0 {
 			request, e := syncNewUUID()
 			if e != nil {
@@ -289,43 +318,95 @@ func (c *client) authoritativeSync() (err error) {
 		if err != nil {
 			return err
 		}
-		// A final validate alone does not unlock cloud bodies: check current permission first.
-		raw, e = call("GET", syncSchemaPath("/api/sync/changes?cursor="+url.QueryEscape(m.BoundaryToken)+"&limit=500", control.schema()), nil)
+		cursor, position = m.BoundaryToken, m.Boundary
+	}
+	// The last snapshot page and its first delta are one install. Later pages each commit separately.
+	deadline := time.Now().Add(2 * time.Second)
+	rounds, inRound := 1, 0
+	seenCursors := map[string]bool{cursor: true}
+	if manifest == nil && control.CatchingUp && control.PreviousCursor != "" {
+		seenCursors[control.PreviousCursor] = true
+	}
+	observedHead, _ := syncCounter(context.Head)
+	for {
+		inRound++
+		raw, e := call("GET", syncSchemaPath("/api/sync/changes?cursor="+url.QueryEscape(cursor)+"&limit=500", control.schema()), nil)
 		if e != nil {
 			return e
 		}
-		delta, err = syncReadChanges(raw, m.Boundary, s.epoch, m.PermissionGeneration, control.schema())
-		if err != nil {
+		delta, e := syncReadChanges(raw, position, s.epoch, context.Permission, control.schema())
+		if e != nil {
+			return e
+		}
+		head, _ := syncCounter(delta.Head)
+		if head < observedHead {
+			return syncRefuse("SYNC_CONTINUITY_GAP")
+		}
+		observedHead = head
+		if delta.HasMore && position == delta.Position || position != delta.Position && seenCursors[delta.Cursor] {
+			return syncRefuse("SYNC_NO_PROGRESS")
+		}
+		next = control
+		var proofs []syncProof
+		if delta.HasMore {
+			next.PreviousCursor = cursor
+		} else {
+			next.PreviousCursor = ""
+			proofs, err = c.syncOutboxProofs(call, current, &next)
+			if err != nil {
+				return err
+			}
+		}
+		next.Cursor, next.Position, next.Permission, next.Classification = delta.Cursor, delta.Position, delta.Permission, classification
+		if !current() {
+			return syncRefuse("SYNC_CONTEXT_CHANGED")
+		}
+		if err = s.commitSync(control, next, manifest, pages, append(projections, delta.Items...), delta, proofs, current, &control); err != nil {
 			return err
 		}
+		c.lookup = nil
+		if err = s.drainSyncCleanup(); err != nil {
+			return err
+		}
+		if !current() {
+			return syncRefuse("SYNC_CONTEXT_CHANGED")
+		}
+		if !delta.HasMore {
+			return nil
+		}
+		if inRound >= 8 || !time.Now().Before(deadline) {
+			// Leave long-running streams resumable by the next chat tick or explicit sync.
+			if rounds >= 8 {
+				return syncRefuse("SYNC_CATCHING_UP")
+			}
+			time.Sleep(50 * time.Millisecond)
+			if !current() {
+				return syncRefuse("SYNC_CONTEXT_CHANGED")
+			}
+			rounds++
+			inRound = 0
+			deadline = time.Now().Add(2 * time.Second)
+		}
+		manifest, pages, projections = nil, nil, nil
+		cursor, position = control.Cursor, control.Position
+		seenCursors[cursor] = true
 	}
-	projections = append(projections, delta.Items...)
-	proofs, err := c.syncOutboxProofs(call, current, control.Guard)
-	if err != nil {
-		return err
-	}
-	next = control
-	next.Cursor = delta.Cursor
-	next.Position = delta.Position
-	next.Permission = delta.Permission
-	next.Classification = classification
-	if !current() {
-		return syncRefuse("SYNC_CONTEXT_CHANGED")
-	}
-	if err = s.commitSync(control, next, manifest, pages, projections, delta, proofs, current); err != nil {
-		return err
-	}
-	c.lookup = nil
-	return s.drainSyncCleanup()
 }
 
-func (c *client) syncOutboxProofs(call func(string, string, any) (json.RawMessage, error), current func() bool, guard string) ([]syncProof, error) {
-	items, err := c.store.outbox()
+func (c *client) syncOutboxProofs(call func(string, string, any) (json.RawMessage, error), current func() bool, next *syncControl) ([]syncProof, error) {
+	// Only the last page reviews original intents. Commit its bookmark with the verified page.
+	const query = "WHERE client_msg_id>? AND restore_epoch=? AND state!='confirmed' ORDER BY client_msg_id LIMIT 32"
+	items, err := c.store.readOutbox(query, next.ReviewAfter, c.epoch)
+	if err == nil && len(items) == 0 && next.ReviewAfter != "" {
+		items, err = c.store.readOutbox(query, "", c.epoch)
+	}
 	if err != nil {
 		return nil, err
 	}
 	proofs := []syncProof{}
+	next.ReviewAfter = ""
 	for _, p := range items {
+		next.ReviewAfter = p.ClientMsgID
 		if p.State == "confirmed" || p.RestoreEpoch != c.epoch || p.UserID != c.user || p.DeploymentID != c.deployment || !syncUUIDPattern.MatchString(p.ConversationID) {
 			continue
 		}
@@ -335,7 +416,7 @@ func (c *client) syncOutboxProofs(call func(string, string, any) (json.RawMessag
 		}
 		if e != nil {
 			var api *apiFailure
-			if errors.As(e, &api) && (api.Status == 401 || api.Code == "RESTORE_EPOCH_CHANGED" || api.Code == "STORE_GENERATION_CHANGED" || api.Code == "DEPLOYMENT_CHANGED") {
+			if errors.As(e, &api) && (api.Status == 401 || api.Status == 429 || api.Code == "RESTORE_EPOCH_CHANGED" || api.Code == "STORE_GENERATION_CHANGED" || api.Code == "DEPLOYMENT_CHANGED") {
 				return nil, e
 			}
 			continue
@@ -344,7 +425,7 @@ func (c *client) syncOutboxProofs(call func(string, string, any) (json.RawMessag
 		if e != nil || m.ClientMsgID != p.ClientMsgID || m.SenderID != p.UserID || m.ConversationID != p.ConversationID {
 			continue
 		}
-		proofs = append(proofs, syncProof{Original: p, Result: raw, Guard: guard})
+		proofs = append(proofs, syncProof{Original: p, Result: raw, Guard: next.Guard})
 	}
 	return proofs, nil
 }

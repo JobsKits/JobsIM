@@ -183,6 +183,7 @@
               <Grid x:Name="NameField">
                 <TextBox x:Name="Username" AutomationProperties.Name="{DynamicResource Username}" MaxLength="32" Padding="10,7,44,7"
                          TextChanged="UsernameChanged" PreviewMouseLeftButtonUp="OpenHistory" PreviewKeyDown="UsernameKey"/>
+                <TextBlock x:Name="UsernameIcon" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="{DynamicResource Ink}" Opacity=".62" TextTrimming="CharacterEllipsis"><Run FontFamily="Segoe MDL2 Assets" Text="&#xE77B;"/>  <Run Text="{DynamicResource Username}"/></TextBlock>
                 <Button x:Name="HistoryButton" Content="⌄" HorizontalAlignment="Right" Margin="2" Width="36" Padding="6,3"
                         ToolTip="{DynamicResource LoginHistory}" AutomationProperties.Name="{DynamicResource LoginHistory}" Click="OpenHistory"/>
                 <Popup x:Name="AccountPopup" PlacementTarget="{Binding ElementName=NameField}" Placement="Bottom"
@@ -203,14 +204,17 @@
                   </Border>
                 </Popup>
               </Grid>
-              <StackPanel x:Name="RecoveryFields" Visibility="Collapsed">
-                <CheckBox x:Name="UseGrant" Content="{DynamicResource UseGrant}" Margin="0,12,0,5" Foreground="{DynamicResource Ink}"
-                          Click="ProofTypeChanged"/>
-                <TextBlock x:Name="ProofLabel" Text="{DynamicResource RecoveryCode}" Margin="0,6,0,5"/>
-                <PasswordBox x:Name="Proof" MaxLength="1024" PasswordChanged="ResetRequest" AutomationProperties.LabeledBy="{Binding ElementName=ProofLabel}"/>
-              </StackPanel>
               <TextBlock x:Name="PasswordLabel" Text="{DynamicResource Password}" Margin="0,10,0,5"/>
-              <PasswordBox x:Name="Password" AutomationProperties.LabeledBy="{Binding ElementName=PasswordLabel}" MaxLength="256" PasswordChanged="ResetRequest"/>
+              <TextBlock x:Name="PasswordFeedback" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Margin="0,1,0,4"/>
+              <Border x:Name="PasswordOutline" CornerRadius="4" BorderThickness="2" BorderBrush="Transparent">
+                <DockPanel>
+                  <Button DockPanel.Dock="Right" Click="ClearRegistrationField" Tag="Password" Content="×" ToolTip="{DynamicResource Prefs_profileClearBirthday}"
+                          AutomationProperties.Name="{DynamicResource Prefs_profileClearBirthday}" Padding="9,2"/>
+                  <Grid><PasswordBox x:Name="Password" AutomationProperties.LabeledBy="{Binding ElementName=PasswordLabel}" MaxLength="256" PasswordChanged="ResetRequest"/>
+                    <TextBlock x:Name="PasswordIcon" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="{DynamicResource Ink}" Opacity=".62" TextTrimming="CharacterEllipsis"><Run FontFamily="Segoe MDL2 Assets" Text="&#xE72E;"/>  <Run Text="{DynamicResource Password}"/></TextBlock>
+                  </Grid>
+                </DockPanel>
+              </Border>
               <DockPanel x:Name="LoginAssistance" Margin="0,9,0,0">
                 <Button DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" Padding="8,5"
                         Content="{DynamicResource ForgotPassword}" Click="ChooseRecovery"/>
@@ -219,11 +223,33 @@
               </DockPanel>
               <StackPanel x:Name="ConfirmationFields" Visibility="Collapsed">
                 <TextBlock Text="{DynamicResource ConfirmLoginPassword}" Margin="0,10,0,5"/>
-                <PasswordBox x:Name="PasswordAgain" AutomationProperties.Name="{DynamicResource ConfirmLoginPassword}"
-                             MaxLength="256" PasswordChanged="ResetRequest"/>
+                <TextBlock x:Name="PasswordAgainFeedback" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Margin="0,1,0,4"/>
+                <Border x:Name="PasswordAgainOutline" CornerRadius="4" BorderThickness="2" BorderBrush="Transparent">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" Click="ClearRegistrationField" Tag="PasswordAgain" Content="×" ToolTip="{DynamicResource Prefs_profileClearBirthday}"
+                            AutomationProperties.Name="{DynamicResource Prefs_profileClearBirthday}" Padding="9,2"/>
+                    <Grid><PasswordBox x:Name="PasswordAgain" AutomationProperties.Name="{DynamicResource ConfirmLoginPassword}"
+                             MaxLength="256" PasswordChanged="ResetRequest" GotKeyboardFocus="ConfirmFocused"
+                             LostKeyboardFocus="ConfirmBlurred"/>
+                    <TextBlock x:Name="ConfirmIcon" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="{DynamicResource Ink}" Opacity=".62" TextTrimming="CharacterEllipsis"><Run FontFamily="Segoe MDL2 Assets" Text="&#xE73E;"/>  <Run Text="{DynamicResource ConfirmLoginPassword}"/></TextBlock>
+                  </Grid>
+                  </DockPanel>
+                </Border>
               </StackPanel>
+              <DockPanel x:Name="CaptchaPanel" Visibility="Collapsed" Margin="0,12,0,0">
+                <Button DockPanel.Dock="Right" Margin="8,0,0,0" Padding="2" Click="ReloadCaptcha"
+                        AutomationProperties.Name="{DynamicResource RefreshCaptcha}" ToolTip="{DynamicResource RefreshCaptcha}">
+                  <Image x:Name="CaptchaPicture" Width="124" Height="43" Stretch="Uniform"/>
+                </Button>
+                <Grid>
+                  <TextBox x:Name="CaptchaInput" MaxLength="5" TextChanged="CaptchaChanged" AutomationProperties.Name="{DynamicResource CaptchaLabel}"/>
+                  <TextBlock x:Name="CaptchaIcon" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="{DynamicResource Ink}" Opacity=".62" TextTrimming="CharacterEllipsis"><Run FontFamily="Segoe MDL2 Assets" Text="&#xE91B;"/>  <Run Text="{DynamicResource CaptchaLabel}"/></TextBlock>
+                </Grid>
+              </DockPanel>
               <Expander x:Name="OtpPanel" Header="{DynamicResource Otp}" Margin="0,12,0,4" Foreground="{DynamicResource Ink}">
-                <PasswordBox x:Name="Otp" MaxLength="8" Margin="0,7" PasswordChanged="ResetRequest" AutomationProperties.Name="{DynamicResource Otp}"/>
+                <Grid><PasswordBox x:Name="Otp" MaxLength="8" Margin="0,7" PasswordChanged="ResetRequest" AutomationProperties.Name="{DynamicResource Otp}"/>
+                    <TextBlock x:Name="OtpIcon" IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,4,0" Foreground="{DynamicResource Ink}" Opacity=".62" TextTrimming="CharacterEllipsis"><Run FontFamily="Segoe MDL2 Assets" Text="&#xE83D;"/>  <Run Text="{DynamicResource Otp}"/></TextBlock>
+                  </Grid>
               </Expander>
               <Button x:Name="SubmitLogin" Content="{DynamicResource Login}" Margin="0,14,0,2" Style="{StaticResource Action}" IsDefault="True" Click="SubmitCredentials"/>
               <Button x:Name="ReturnApplication" Click="CancelAddAccount" Visibility="Collapsed" Margin="0,8,0,0"
@@ -235,7 +261,6 @@
               </Button>
               <Button x:Name="AccountProgress" Content="{DynamicResource SafetyStatus}" HorizontalAlignment="Center" Padding="9,5"
                       Margin="0,8,0,0" Foreground="{DynamicResource Accent}" Background="Transparent" Click="CheckAccountProgress"/>
-              <Button x:Name="BackLogin" Content="{DynamicResource BackLogin}" Margin="0,8,0,0" Visibility="Collapsed" Click="ChooseLogin"/>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
@@ -340,6 +365,18 @@
       </Border>
       <DockPanel Grid.Column="1" Margin="30,26">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+          <Button x:Name="BindingInfo" DockPanel.Dock="Right" Visibility="Collapsed" Margin="8,0,0,0" Background="Transparent" Padding="0"
+                  AutomationProperties.Name="{DynamicResource BindingHelp}" Click="ToggleBindingInfo">
+            <Grid Width="32" Height="32"><Ellipse Fill="#DBEAFE"/><TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" Text="?" FontSize="21" FontWeight="Bold" Foreground="#1748BF"/></Grid>
+          </Button>
+          <Popup x:Name="BindingTip" PlacementTarget="{Binding ElementName=BindingInfo}" Placement="Bottom" HorizontalOffset="-248" StaysOpen="False" AllowsTransparency="True">
+            <StackPanel Width="280">
+              <Polygon Points="0,9 9,0 18,9" HorizontalAlignment="Right" Margin="0,0,7,0" Fill="{DynamicResource Tint}"/>
+              <Border Background="{DynamicResource Tint}" Padding="14" CornerRadius="10">
+                <TextBox Text="{DynamicResource BindingHelp}" IsReadOnly="True" TextWrapping="Wrap" Background="Transparent" BorderThickness="0"/>
+              </Border>
+            </StackPanel>
+          </Popup>
           <Button DockPanel.Dock="Right" Content="{DynamicResource Prefs_reload}" Click="ReloadSection"/>
           <TextBlock x:Name="SectionTitle" FontSize="21" FontWeight="SemiBold"/>
         </DockPanel>

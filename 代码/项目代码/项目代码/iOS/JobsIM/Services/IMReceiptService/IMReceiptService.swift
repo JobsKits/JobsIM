@@ -27,7 +27,9 @@ final class IMReceiptService {
 
     init(
         session: IMSession = .shared,
-        isCurrent: @escaping @MainActor () -> Bool = { true },
+        isCurrent: @escaping @MainActor () -> Bool = {
+            true
+        },
         request: Request? = nil,
         binary: Binary? = nil
     ) throws {
@@ -37,7 +39,8 @@ final class IMReceiptService {
         binaryOverride = binary
         namespace = session.namespace
         family = session.currentCredentialPair?.familyID ?? ""
-        guard let state = try session.store.syncStateIfPresent(namespace: namespace), !state["streamId"].text.isEmpty
+        guard let state = try session.store.syncStateIfPresent(namespace: namespace),
+              !state["streamId"].text.isEmpty
         else {
             try IMReceiptProtocol.fail("RECEIPT_SYNC_REQUIRED")
         }
@@ -47,16 +50,23 @@ final class IMReceiptService {
     }
 
     func stateNow(writable: Bool = false) throws -> IMJSON {
-        guard !Task.isCancelled, current(), !session.demo, session.namespace == namespace,
-            namespace.sourceContextID == "personal", !family.isEmpty,
-            session.currentCredentialPair?.familyID == family,
-            session.currentCredentialPair?.userID == namespace.account,
-            session.currentCredentialPair?.deviceID == namespace.deviceID,
-            let state = try session.store.syncStateIfPresent(namespace: namespace),
-            state["storeGeneration"].text == physical, !state["streamId"].text.isEmpty,
-            state["scopeId"].text == namespace.deploymentID, state["principalId"].text == namespace.account,
-            state["deviceId"].text == namespace.deviceID, state["restoreEpoch"].text == namespace.restoreEpoch,
-            !writable || state["restriction"].text.isEmpty
+        guard !Task.isCancelled,
+              current(),
+              !session.demo,
+              session.namespace == namespace,
+              namespace.sourceContextID == "personal",
+              !family.isEmpty,
+              session.currentCredentialPair?.familyID == family,
+              session.currentCredentialPair?.userID == namespace.account,
+              session.currentCredentialPair?.deviceID == namespace.deviceID,
+              let state = try session.store.syncStateIfPresent(namespace: namespace),
+              state["storeGeneration"].text == physical,
+              !state["streamId"].text.isEmpty,
+              state["scopeId"].text == namespace.deploymentID,
+              state["principalId"].text == namespace.account,
+              state["deviceId"].text == namespace.deviceID,
+              state["restoreEpoch"].text == namespace.restoreEpoch,
+              !writable || state["restriction"].text.isEmpty
         else {
             try IMReceiptProtocol.fail("RECEIPT_CONTEXT_CHANGED")
         }
@@ -65,7 +75,8 @@ final class IMReceiptService {
 
     private func schema(_ state: IMJSON) throws -> String {
         let value = state["schemaVersion"] == .null ? "1" : state["schemaVersion"].text
-        guard ["1", "2"].contains(value) else {
+        guard ["1",
+               "2"].contains(value) else {
             try IMReceiptProtocol.fail()
         }
         return value
@@ -78,7 +89,8 @@ final class IMReceiptService {
     ) async throws -> IMJSON {
         _ = try stateNow()
         let value: IMJSON
-        if let requestOverride, let token = session.token {
+        if let requestOverride,
+           let token = session.token {
             value = try await requestOverride(path,
                                               method,
                                               body,
@@ -132,14 +144,17 @@ final class IMReceiptService {
         }
         let value = try await request("sync/receipt-targets/" + messageID + "?schemaVersion=" + schema(stateNow()) + suffix,
                                       method: "GET")
-        guard value["protocol"].text == IMReceiptProtocol.version, value["messageId"].text == messageID,
-            value["restoreEpoch"].text == namespace.restoreEpoch, value["deletionEligible"] == .bool(false),
-            ["all_target_devices", "per_user_any_device"].contains(value["receiptScope"].text)
+        guard value["protocol"].text == IMReceiptProtocol.version,
+              value["messageId"].text == messageID,
+              value["restoreEpoch"].text == namespace.restoreEpoch,
+              value["deletionEligible"] == .bool(false),
+              ["all_target_devices",
+               "per_user_any_device"].contains(value["receiptScope"].text)
         else {
             try IMReceiptProtocol.fail()
         }
         guard case .string = value["qualificationId"],
-            qualificationID == nil || value["qualificationId"].text == qualificationID
+              qualificationID == nil || value["qualificationId"].text == qualificationID
         else {
             try IMReceiptProtocol.fail()
         }
@@ -149,10 +164,13 @@ final class IMReceiptService {
         _ = try IMReceiptProtocol.counter(value["contentVersion"])
         _ = try IMReceiptProtocol.counter(value["deliveryGeneration"])
         _ = try IMReceiptProtocol.hash(value["manifestDigest"])
-        for field in [
-            "originalTarget", "contentTarget", "objectTarget", "contentRecorded", "objectRecorded", "current",
-            "messageCurrent",
-        ] {
+        for field in ["originalTarget",
+                      "contentTarget",
+                      "objectTarget",
+                      "contentRecorded",
+                      "objectRecorded",
+                      "current",
+                      "messageCurrent",] {
             _ = try IMReceiptProtocol.flag(value[field])
         }
         guard
@@ -162,7 +180,8 @@ final class IMReceiptService {
         else {
             try IMReceiptProtocol.fail()
         }
-        for field in ["contentCompleteAt", "objectCompleteAt"]
+        for field in ["contentCompleteAt",
+                      "objectCompleteAt"]
         where value[field] != .null && IMSyncProtocol.date(value[field].text) == nil {
             try IMReceiptProtocol.fail()
         }
@@ -211,12 +230,14 @@ final class IMReceiptService {
     ) throws {
         _ = try stateNow(writable: true)
         guard report["verificationVersion"].text == "ios-receipt-durability-v1",
-            report["storeGeneration"].text == physical, report["restoreEpoch"].text == namespace.restoreEpoch,
-            report["qualifiedAck"] == .bool(false),
-            currentBuild == nil || report["buildDigest"].text == currentBuild,
-            let time = IMSyncProtocol.date(report["verifiedAt"].text), time <= Date(),
-            Date().timeIntervalSince(time) <= 3600,
-            IMReceiptProtocol.contracts.contains(report["storageContract"].text)
+              report["storeGeneration"].text == physical,
+              report["restoreEpoch"].text == namespace.restoreEpoch,
+              report["qualifiedAck"] == .bool(false),
+              currentBuild == nil || report["buildDigest"].text == currentBuild,
+              let time = IMSyncProtocol.date(report["verifiedAt"].text),
+              time <= Date(),
+              Date().timeIntervalSince(time) <= 3600,
+              IMReceiptProtocol.contracts.contains(report["storageContract"].text)
         else {
             try IMReceiptProtocol.fail("RECEIPT_LOCAL_VERIFICATION_REQUIRED")
         }
@@ -225,17 +246,27 @@ final class IMReceiptService {
         let objects = report["storageContract"].text == IMReceiptProtocol.contracts[1]
         let checks = report["checks"]
         try IMReceiptProtocol.exact(checks,
-                                    [
-                                        "wal", "synchronousFull", "fullfsync", "checkpointFullfsync", "atomicCommit",
-                                        "independentConnectionRead", "completeOriginalRead", "fileFsync", "directoryFsync",
-                                    ])
-        for field in [
-            "wal", "synchronousFull", "fullfsync", "checkpointFullfsync", "atomicCommit", "independentConnectionRead",
-        ]
+                                    ["wal",
+                                     "synchronousFull",
+                                     "fullfsync",
+                                     "checkpointFullfsync",
+                                     "atomicCommit",
+                                     "independentConnectionRead",
+                                     "completeOriginalRead",
+                                     "fileFsync",
+                                     "directoryFsync",])
+        for field in ["wal",
+                      "synchronousFull",
+                      "fullfsync",
+                      "checkpointFullfsync",
+                      "atomicCommit",
+                      "independentConnectionRead",]
         where checks[field] != .bool(true) {
             try IMReceiptProtocol.fail()
         }
-        for field in ["completeOriginalRead", "fileFsync", "directoryFsync"] where checks[field] != .bool(objects) {
+        for field in ["completeOriginalRead",
+                      "fileFsync",
+                      "directoryFsync"] where checks[field] != .bool(objects) {
             try IMReceiptProtocol.fail()
         }
         let stable: IMJSON = .object([
@@ -282,15 +313,15 @@ final class IMReceiptService {
         try validateReport(report)
         let storage = context["storage"]
         guard storage[objects ? "objectQualified" : "qualified"] == .bool(true),
-            storage["buildDigest"] == report["buildDigest"],
-            storage["verificationDigest"] == report["verificationDigest"],
-            storage["storageContract"] == report["storageContract"],
-            !objects || report["storageContract"].text == IMReceiptProtocol.contracts[1],
-            approvedProfiles.contains(where: {
-                $0["id"] == storage["profileId"] && $0["buildDigest"] == report["buildDigest"]
+              storage["buildDigest"] == report["buildDigest"],
+              storage["verificationDigest"] == report["verificationDigest"],
+              storage["storageContract"] == report["storageContract"],
+              !objects || report["storageContract"].text == IMReceiptProtocol.contracts[1],
+              approvedProfiles.contains(where: {
+                  $0["id"] == storage["profileId"] && $0["buildDigest"] == report["buildDigest"]
                     && $0["verificationDigest"] == report["verificationDigest"]
                     && $0["storageContract"] == report["storageContract"]
-            })
+              })
         else {
             try IMReceiptProtocol.fail("RECEIPT_LOCAL_VERIFICATION_REQUIRED")
         }
@@ -305,7 +336,9 @@ final class IMReceiptService {
                                               namespace: namespace,
                                               physical: physical)
         }
-        return rows.sorted { $0["createdAt"].text > $1["createdAt"].text }
+        return rows.sorted {
+            $0["createdAt"].text > $1["createdAt"].text
+        }
     }
 
     func intents() throws -> [IMJSON] {
@@ -317,17 +350,26 @@ final class IMReceiptService {
                                               namespace: namespace,
                                               physical: physical)
         }
-        return rows.sorted { $0["createdAt"].text > $1["createdAt"].text }
+        return rows.sorted {
+            $0["createdAt"].text > $1["createdAt"].text
+        }
     }
 
     func candidates() throws -> [IMJSON] {
         _ = try stateNow(writable: true)
         let denied = Set(try session.store.syncGlobalIDs(namespace: namespace))
         let queued = Set(
-            try session.store.allOutbox(namespace: namespace).map { $0["clientMsgId"].text }.filter { !$0.isEmpty })
+            try session.store.allOutbox(namespace: namespace).map {
+                $0["clientMsgId"].text
+            }.filter {
+                !$0.isEmpty
+            })
         return try session.store.list("conversations",
                                       namespace: namespace)
-            .filter { ["active", "owner_unavailable"].contains($0["state"].text) }
+            .filter {
+                ["active",
+                 "owner_unavailable"].contains($0["state"].text)
+            }
             .flatMap { conversation in
                 return try session.store.list("messages:" + conversation["id"].text,
                                               namespace: namespace)
@@ -336,7 +378,11 @@ final class IMReceiptService {
                     && $0["contentUnavailable"] != .bool(true) && $0["forwarded"] != .bool(true)
                     && $0["state"].text != "pending" && $0["pending"] != .bool(true) && $0["frozen"] != .bool(true)
                     && !queued.contains($0["clientMsgId"].text)
-                    && ["text", "image", "audio", "video", "file"].contains($0["type"].text)
+                    && ["text",
+                        "image",
+                        "audio",
+                        "video",
+                        "file"].contains($0["type"].text)
                     && (try? IMReceiptProtocol.counter($0["contentVersion"])) != nil
             }
     }
@@ -344,13 +390,16 @@ final class IMReceiptService {
     func declare(_ profileID: String) async throws -> IMJSON? {
         return try await exclusive {
             guard let report = self.verification,
-                let profile = self.approvedProfiles.first(where: { $0["id"].text == profileID })
+                  let profile = self.approvedProfiles.first(where: {
+                      $0["id"].text == profileID
+                  })
             else {
                 try IMReceiptProtocol.fail("RECEIPT_LOCAL_VERIFICATION_REQUIRED")
             }
             try self.validateReport(report)
             if let pending = try self.declarations().first(where: {
-                ["prepared", "unknown"].contains($0["state"].text)
+                ["prepared",
+                 "unknown"].contains($0["state"].text)
             }) {
                 return try await self.declaration(pending,
                                                   retry: true)
@@ -363,7 +412,8 @@ final class IMReceiptService {
             ])
             let row: IMJSON = .object([
                 "id": .string(identifier), "familyId": .string(self.family),
-                "createdAt": .string(ISO8601DateFormatter.make().string(from: Date())), "attempts": .number(0),
+                "createdAt": .string(ISO8601DateFormatter.make()
+                    .string(from: Date())), "attempts": .number(0),
                 "state": .string("prepared"), "originalBody": body, "result": .null,
             ])
             try self.session.store.compareReceiptDeclaration(namespace: self.namespace,
@@ -380,7 +430,9 @@ final class IMReceiptService {
         retry: Bool = false
     ) async throws -> IMJSON? {
         return try await exclusive {
-            guard let row = try self.declarations().first(where: { $0["id"].text == id }) else {
+            guard let row = try self.declarations().first(where: {
+                $0["id"].text == id
+            }) else {
                 try IMReceiptProtocol.fail()
             }
             return try await self.declaration(row,
@@ -404,8 +456,11 @@ final class IMReceiptService {
             }
         }
         if response == nil {
-            guard retry, row["familyId"].text == family, !["frozen", "completed"].contains(row["state"].text),
-                let report = verification
+            guard retry,
+                  row["familyId"].text == family,
+                  !["frozen",
+                    "completed"].contains(row["state"].text),
+                  let report = verification
             else {
                 try IMReceiptProtocol.fail("RECEIPT_ORIGINAL_SESSION_REQUIRED")
             }
@@ -432,20 +487,28 @@ final class IMReceiptService {
                                          method: "PUT",
                                          body: body.fields)
         }
-        guard let value = response, value["afterReceiptEnabled"] == .bool(false),
-            value["deletionEligible"] == .bool(false)
+        guard let value = response,
+              value["afterReceiptEnabled"] == .bool(false),
+              value["deletionEligible"] == .bool(false)
         else {
             try IMReceiptProtocol.fail()
         }
         try IMReceiptProtocol.exact(value,
-                                    ["result", "current", "storage", "deletionEligible", "afterReceiptEnabled"])
+                                    ["result",
+                                     "current",
+                                     "storage",
+                                     "deletionEligible",
+                                     "afterReceiptEnabled"])
         let fact = try IMReceiptProtocol.declarationFact(value["result"])
-        for field in ["storeGeneration", "profileId", "buildDigest", "verificationDigest"]
+        for field in ["storeGeneration",
+                      "profileId",
+                      "buildDigest",
+                      "verificationDigest"]
         where fact[field] != body[field] {
             try IMReceiptProtocol.fail()
         }
         guard fact["restoreEpoch"] == body["revisionEpoch"],
-            IMReceiptProtocol.contracts.contains(fact["storageContract"].text)
+              IMReceiptProtocol.contracts.contains(fact["storageContract"].text)
         else {
             try IMReceiptProtocol.fail()
         }
@@ -481,7 +544,8 @@ final class IMReceiptService {
             "id": originalBody["requestId"], "kind": .string(kind), "familyId": .string(family),
             "storeGeneration": .string(physical), "restoreEpoch": .string(namespace.restoreEpoch),
             "schemaVersion": .string(version),
-            "createdAt": .string(ISO8601DateFormatter.make().string(from: Date())), "attempts": .number(0),
+            "createdAt": .string(ISO8601DateFormatter.make()
+                .string(from: Date())), "attempts": .number(0),
             "state": .string("prepared"), "originalBody": originalBody, "messageId": proof["message"],
             "conversationId": proof["conversation"], "contentVersion": proof["contentVersion"],
             "membershipGeneration": membership, "qualificationId": proof["qualification"],
@@ -495,8 +559,11 @@ final class IMReceiptService {
         guard
             let row = try session.store.list("conversations",
                                              namespace: namespace)
-                .first(where: { $0["id"] == conversation }),
-            ["active", "owner_unavailable"].contains(row["state"].text)
+                .first(where: {
+                    $0["id"] == conversation
+                }),
+            ["active",
+             "owner_unavailable"].contains(row["state"].text)
         else {
             try IMReceiptProtocol.fail("RECEIPT_MEMBERSHIP_CHANGED")
         }
@@ -510,7 +577,9 @@ final class IMReceiptService {
     ) async throws -> IMJSON? {
         return try await exclusive {
             _ = try IMReceiptProtocol.id(.string(messageID))
-            guard let local = try self.candidates().first(where: { $0["id"].text == messageID }) else {
+            guard let local = try self.candidates().first(where: {
+                $0["id"].text == messageID
+            }) else {
                 try IMReceiptProtocol.fail("RECEIPT_CONTENT_UNAVAILABLE")
             }
             if let previous = try self.intents().first(where: {
@@ -537,29 +606,36 @@ final class IMReceiptService {
                                                     namespace: self.namespace,
                                                     physical: self.physical)
             if let expectedTarget {
-                guard expectedTarget["contentTarget"] == .bool(true), expectedTarget["originalTarget"] == .bool(true),
-                    expectedTarget["contentRecorded"] == .bool(false), expectedTarget["messageCurrent"] == .bool(true),
-                    expectedTarget["messageId"] == proof["message"], expectedTarget["contentVersion"] == proof["contentVersion"],
-                    expectedTarget["qualificationId"] == proof["qualification"],
-                    expectedTarget["deliveryGeneration"].text == proof["deliveryGeneration"].text,
-                    expectedTarget["manifestDigest"].text == proof["manifestDigest"].text else {
+                guard expectedTarget["contentTarget"] == .bool(true),
+                      expectedTarget["originalTarget"] == .bool(true),
+                      expectedTarget["contentRecorded"] == .bool(false),
+                      expectedTarget["messageCurrent"] == .bool(true),
+                      expectedTarget["messageId"] == proof["message"],
+                      expectedTarget["contentVersion"] == proof["contentVersion"],
+                      expectedTarget["qualificationId"] == proof["qualification"],
+                      expectedTarget["deliveryGeneration"].text == proof["deliveryGeneration"].text,
+                      expectedTarget["manifestDigest"].text == proof["manifestDigest"].text else {
                     try IMReceiptProtocol.fail("RECEIPT_TARGET_CHANGED")
                 }
             }
-            guard proof["message"].text == messageID, proof["contentVersion"] == local["contentVersion"],
-                proof["conversation"] == local["conversationId"],
-                proof["qualification"] == eligibility["storage"]["qualificationId"],
-                challenge["requiresAtomicLocalCommit"] == .bool(true), challenge["objectComplete"] == .bool(false),
-                challenge["deletionEligible"] == .bool(false),
-                IMSyncProtocol.date(challenge["expiresAt"].text)?.timeIntervalSince1970 == Double(proof["expires"].text)
+            guard proof["message"].text == messageID,
+                  proof["contentVersion"] == local["contentVersion"],
+                  proof["conversation"] == local["conversationId"],
+                  proof["qualification"] == eligibility["storage"]["qualificationId"],
+                  challenge["requiresAtomicLocalCommit"] == .bool(true),
+                  challenge["objectComplete"] == .bool(false),
+                  challenge["deletionEligible"] == .bool(false),
+                  IMSyncProtocol.date(challenge["expiresAt"].text)?.timeIntervalSince1970 == Double(proof["expires"].text)
             else {
                 try IMReceiptProtocol.fail()
             }
-            for (outer, inner) in [
-                ("messageId", "message"), ("conversationId", "conversation"), ("contentVersion", "contentVersion"),
-                ("restoreEpoch", "epoch"), ("storeGeneration", "store"), ("qualificationId", "qualification"),
-                ("bodyDigest", "bodyDigest"),
-            ]
+            for (outer, inner) in [("messageId", "message"),
+                                   ("conversationId", "conversation"),
+                                   ("contentVersion", "contentVersion"),
+                                   ("restoreEpoch", "epoch"),
+                                   ("storeGeneration", "store"),
+                                   ("qualificationId", "qualification"),
+                                   ("bodyDigest", "bodyDigest"),]
             where challenge[outer] != proof[inner] {
                 try IMReceiptProtocol.fail()
             }
@@ -612,7 +688,7 @@ final class IMReceiptService {
             }
             let eligibility = try await self.context()
             guard eligibility["objectReceiptEnabled"] == .bool(true),
-                eligibility["storage"]["qualificationId"] == parent["qualificationId"]
+                  eligibility["storage"]["qualificationId"] == parent["qualificationId"]
             else {
                 try IMReceiptProtocol.fail("STORAGE_NOT_QUALIFIED")
             }
@@ -628,37 +704,51 @@ final class IMReceiptService {
                                                     object: true,
                                                     namespace: self.namespace,
                                                     physical: self.physical)
-            guard proof["parentReceiptId"].text == parentID, proof["message"] == parent["messageId"],
-                proof["conversation"] == parent["conversationId"], proof["contentVersion"] == parent["contentVersion"],
-                proof["bodyDigest"] == parent["bodyDigest"], proof["qualification"] == parent["qualificationId"],
-                proof["permission"] == parent["permissionGeneration"],
-                proof["deliveryGeneration"].text == parent["deliveryGeneration"].text,
-                proof["manifestDigest"].text == parent["manifestDigest"].text,
-                challenge["requiresDurableOriginalObject"] == .bool(true), challenge["objectComplete"] == .bool(false),
-                challenge["targetRangeComplete"] == .bool(false), challenge["deletionEligible"] == .bool(false),
-                IMSyncProtocol.date(challenge["expiresAt"].text)?.timeIntervalSince1970 == Double(proof["expires"].text)
+            guard proof["parentReceiptId"].text == parentID,
+                  proof["message"] == parent["messageId"],
+                  proof["conversation"] == parent["conversationId"],
+                  proof["contentVersion"] == parent["contentVersion"],
+                  proof["bodyDigest"] == parent["bodyDigest"],
+                  proof["qualification"] == parent["qualificationId"],
+                  proof["permission"] == parent["permissionGeneration"],
+                  proof["deliveryGeneration"].text == parent["deliveryGeneration"].text,
+                  proof["manifestDigest"].text == parent["manifestDigest"].text,
+                  challenge["requiresDurableOriginalObject"] == .bool(true),
+                  challenge["objectComplete"] == .bool(false),
+                  challenge["targetRangeComplete"] == .bool(false),
+                  challenge["deletionEligible"] == .bool(false),
+                  IMSyncProtocol.date(challenge["expiresAt"].text)?.timeIntervalSince1970 == Double(proof["expires"].text)
             else {
                 try IMReceiptProtocol.fail()
             }
-            for (outer, inner) in [
-                ("parentReceiptId", "parentReceiptId"), ("messageId", "message"),
-                ("conversationId", "conversation"), ("contentVersion", "contentVersion"), ("restoreEpoch", "epoch"),
-                ("storeGeneration", "store"), ("qualificationId", "qualification"), ("bodyDigest", "bodyDigest"),
-            ]
+            for (outer, inner) in [("parentReceiptId", "parentReceiptId"),
+                                   ("messageId", "message"),
+                                   ("conversationId", "conversation"),
+                                   ("contentVersion", "contentVersion"),
+                                   ("restoreEpoch", "epoch"),
+                                   ("storeGeneration", "store"),
+                                   ("qualificationId", "qualification"),
+                                   ("bodyDigest", "bodyDigest"),]
             where challenge[outer] != proof[inner] {
                 try IMReceiptProtocol.fail()
             }
             let object = challenge["object"]
             try IMReceiptProtocol.exact(object,
-                                        ["objectId", "sizeBytes", "sha256", "contentType"])
-            guard object["objectId"] == proof["objectId"], object["sizeBytes"] == proof["sizeBytes"],
-                object["sha256"] == proof["objectDigest"], !object["contentType"].text.isEmpty,
-                object["contentType"].text.utf8.count <= 200
+                                        ["objectId",
+                                         "sizeBytes",
+                                         "sha256",
+                                         "contentType"])
+            guard object["objectId"] == proof["objectId"],
+                  object["sizeBytes"] == proof["sizeBytes"],
+                  object["sha256"] == proof["objectDigest"],
+                  !object["contentType"].text.isEmpty,
+                  object["contentType"].text.utf8.count <= 200
             else {
                 try IMReceiptProtocol.fail()
             }
             var bytes: Data
-            if let binary = self.binaryOverride, let token = self.session.token {
+            if let binary = self.binaryOverride,
+               let token = self.session.token {
                 bytes = try await binary(proof["objectId"].text,
                                          token,
                                          self.physical)
@@ -674,8 +764,9 @@ final class IMReceiptService {
                 bytes.resetBytes(in: 0..<bytes.count)
             }
             _ = try self.stateNow(writable: true)
-            guard bytes.count == Int(proof["sizeBytes"].text), bytes.count <= 64 * 1024 * 1024,
-                IMMigrationProtocol.hash(bytes) == proof["objectDigest"].text
+            guard bytes.count == Int(proof["sizeBytes"].text),
+                  bytes.count <= 64 * 1024 * 1024,
+                  IMMigrationProtocol.hash(bytes) == proof["objectDigest"].text
             else {
                 try IMReceiptProtocol.fail("RECEIPT_OBJECT_INVALID")
             }
@@ -706,7 +797,9 @@ final class IMReceiptService {
         retry: Bool = false
     ) async throws -> IMJSON? {
         return try await exclusive {
-            guard let row = try self.intents().first(where: { $0["id"].text == id }) else {
+            guard let row = try self.intents().first(where: {
+                $0["id"].text == id
+            }) else {
                 try IMReceiptProtocol.fail()
             }
             return try await self.receipt(row,
@@ -728,14 +821,16 @@ final class IMReceiptService {
                                          body: body.fields)
         } catch let error as IMAPIError
             where error.status == 404
-            && error.code == (object ? "OBJECT_RECEIPT_OPERATION_NOT_FOUND" : "RECEIPT_OPERATION_NOT_FOUND")
-        {
+            && error.code == (object ? "OBJECT_RECEIPT_OPERATION_NOT_FOUND" : "RECEIPT_OPERATION_NOT_FOUND") {
             if !retry {
                 return nil
             }
         }
         if response == nil {
-            guard retry, row["familyId"].text == family, ["prepared", "unknown"].contains(row["state"].text) else {
+            guard retry,
+                  row["familyId"].text == family,
+                  ["prepared",
+                   "unknown"].contains(row["state"].text) else {
                 try IMReceiptProtocol.fail("RECEIPT_ORIGINAL_SESSION_REQUIRED")
             }
             _ = try IMReceiptProtocol.proof(body["challenge"],
@@ -744,7 +839,7 @@ final class IMReceiptService {
                                             physical: physical)
             let eligibility = try await context()
             guard eligibility["storage"]["qualificationId"] == row["qualificationId"],
-                eligibility[object ? "objectReceiptEnabled" : "contentReceiptEnabled"] == .bool(true)
+                  eligibility[object ? "objectReceiptEnabled" : "contentReceiptEnabled"] == .bool(true)
             else {
                 try IMReceiptProtocol.fail("STORAGE_NOT_QUALIFIED")
             }
@@ -754,7 +849,9 @@ final class IMReceiptService {
                 _ = try session.store.receiptObject(namespace: namespace,
                                                     requestId: row["id"].text)
             }
-            let latest = try intents().first(where: { $0["id"] == row["id"] })
+            let latest = try intents().first(where: {
+                $0["id"] == row["id"]
+            })
             guard latest == row else {
                 try IMReceiptProtocol.fail("RECEIPT_ORIGINAL_CHANGED")
             }
@@ -780,7 +877,10 @@ final class IMReceiptService {
         let result = try IMReceiptProtocol.recorded(response,
                                                     intent: row,
                                                     namespace: namespace)
-        guard let latest = try intents().first(where: { $0["id"] == row["id"] }), latest["originalBody"] == body else {
+        guard let latest = try intents().first(where: {
+            $0["id"] == row["id"]
+        }),
+              latest["originalBody"] == body else {
             try IMReceiptProtocol.fail("RECEIPT_ORIGINAL_CHANGED")
         }
         let completed = latest.setting("state",

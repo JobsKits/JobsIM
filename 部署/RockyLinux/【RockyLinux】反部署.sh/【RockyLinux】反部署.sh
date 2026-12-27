@@ -1731,7 +1731,7 @@ write_connection() {
             deploy_notice '0' '本轮 HTTPS 文件下载未就绪，可直接传输这两份本地公开文件。'
         fi
         deploy_notice '0;34' "浏览器尚未信任本实例时，可直接传输上方连接描述和这份公开 CA：$STATE/TLS/ca.crt"
-        deploy_notice '0;34' "在「实例专用证书信任」导入 CA 并核对 SHA256：${fingerprint}。再点「验证并连接」，保持部署终端开启。"
+        deploy_notice '0;34' "核对 CA 的完整 SHA256 指纹：${fingerprint}。保持部署终端开启。"
     else
         deploy_notice '0' "把这份公开连接描述传到手机的「文件」：$STATE/connection.json"
         if [[ "$LOCAL_ACCESS" == quick && -f "$RUN_DIR/phone-connection.json" ]]; then
@@ -1836,6 +1836,7 @@ run_instance() {
     fi
     start_parent_guardian; release_lock; stop_startup_guardian
     print_deployment_summary "$deployment" || return $?
+    prepare_mobile_builds
     if (( YES == 0 )) && [[ -t 0 && -t 1 ]]; then
         wait_to_open_deployed_pages || return $?
     fi
@@ -2111,6 +2112,9 @@ undeploy_delete_plan() {
         current="$(resource_identity "$STATE/$relative")"; [[ "$current" == "$identity" ]] || return 2
         if [[ "$kind" == file ]]; then
             [[ "$(stat -c %s -- "$STATE/$relative")" == "$size" && "$(sha256sum -- "$STATE/$relative" | cut -d' ' -f1)" == "$digest" ]] || return 2
+        fi
+        if [[ "$relative" == frontend-build.json && -d "$REPO/.jobsim-local/mobile" ]]; then
+            mobile_files clear || print -u2 '移动端构建资料未清理，请核对本期实例归属和 Node 环境。'
         fi
         printf '%s\n' "$relative" >> "$checkpoint/attempted.txt"
         if [[ "$kind" == directory ]]; then rmdir -- "$STATE/$relative" || return $?
@@ -3609,40 +3613,37 @@ open_deployed_cli() {
     printf 'CLI 未自动打开。请以同一用户另开本机终端或 SSH 会话运行 /bin/bash %q\n' "$entry" >&2
     return 1
 }
-# 只传已生成的公开联调资料，多个设备时交由操作者选择连接对象。
-resend_mobile_debug_files() {
-    local connection="$RUN_DIR/phone-connection.json" ca="$STATE/TLS/ca.crt" files target
-    if [[ "$DEPLOY_MODE" != local || ! -f "$connection" || -L "$connection" || ! -f "$ca" || -L "$ca" ]]; then
-        deploy_notice '0' '本轮没有可补送的同网真机调试资料。'
+# 仅传递公开资料，三端代码都从本期工作树构建。设备离线不影响工程就绪。
+mobile_files() {
+    local output code=0
+    output="$(node "$REPO/部署/公共组件/移动端联调/mobile.mjs" "$1" "$REPO" "$STATE" "${2:-}" 2>&1)" || code=$?
+    if [[ -n "$output" ]]; then
+        if (( code == 0 )); then deploy_notice '0' "$output"; else deploy_notice '1;33' "$output"; fi
+    fi
+    return "$code"
+}
+prepare_mobile_builds() {
+    local target
+    if [[ "$DEPLOY_MODE" == local && ( "${LOCAL_ACCESS:-}" == lan || "${LOCAL_ACCESS:-}" == quick ) ]]; then
+        target="https://$PUBLIC_HOST:$HTTPS_PORT"
+    elif [[ "$DEPLOY_MODE" == server ]]; then
+        target=online
+    else
         return 0
     fi
-    if command -v adb >/dev/null; then
-        files="$(adb devices | awk '$2=="device" && $1 ~ /^[a-zA-Z0-9._:-]+$/ {print $1}')" || files=''
-        if [[ -n "$files" && "$files" != *$'\n'* ]]; then
-            target='/sdcard/Download'
-            if adb -s "$files" push "$connection" "$target/JobsIM-connection.json" &&
-                adb -s "$files" push "$ca" "$target/JobsIM-ca.crt"; then
-                deploy_notice '1;32' 'Android 联调文件已发送到「下载」。'
-            fi
-        else
-            deploy_notice '0' 'Android 补送需连接一台已授权的 ADB 设备。'
-        fi
+    if ! mobile_files prepare "$target"; then
+        deploy_notice '1;33' '移动端构建资料未就绪，请检查本期目录权限、部署收据和证书。'
+        return 0
     fi
-    if command -v hdc >/dev/null; then
-        files="$(hdc list targets | tr -d '\r' | awk 'NF==1 && $1 ~ /^[a-zA-Z0-9._:-]+$/ {print $1}')" || files=''
-        if [[ -n "$files" && "$files" != *$'\n'* ]]; then
-            target='/storage/media/100/local/files/Docs'
-            if hdc -t "$files" file send "$connection" "$target/JobsIM-connection.json" &&
-                hdc -t "$files" file send "$ca" "$target/JobsIM-ca.crt"; then
-                deploy_notice '1;32' '鸿蒙联调文件已发送到「文档」。'
-            fi
-        else
-            deploy_notice '0' '鸿蒙补送需连接一台 HDC 设备。'
-        fi
+    deploy_notice '1;32' '移动端构建资料已就绪，可手动运行 iOS、Android 或鸿蒙任一端。'
+    if [[ "$DEPLOY_MODE" == local ]]; then
+        deploy_notice '0' 'iOS 可手动导入本轮地址和 CA。Android 核对指纹后勾选信任。鸿蒙核对实例 ID 和证书 PEM，填写完整 SHA256 指纹。'
+        mobile_files send all || deploy_notice '1;33' '设备直传未完成，仍可手动传输本轮公开文件。'
     fi
-    deploy_notice '0' "手动传输（包括 Linux 上的 iPhone）：$connection"
-    deploy_notice '0' "公开 CA：$ca"
-    deploy_notice '0' '在 JobsIM「服务器连接」导入部署地址和实例公开 CA。'
+}
+resend_mobile_debug_files() {
+    mobile_files send all || deploy_notice '1;33' '请按本轮部署结果手动传输公开资料。'
+    deploy_notice '0' "iOS 可手动传输本轮资料，三端均可在 JobsIM 的服务器连接设置中导入。"
 }
 # 浏览器不可用时仍保留本轮地址，预填凭证不进入常规 URL 或日志。
 open_im_web_entry() {

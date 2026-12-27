@@ -178,3 +178,25 @@ test("new message prompt localizes singular, plural and counts", async () => {
   assert.equal(newMessagesLabel("ru", 22), "22 новых сообщения");
   for (const locale of ["zh-CN", "zh-TW", "bo", "en", "ja", "fr", "es", "de", "ru", "ko"]) assert.match(newMessagesLabel(locale, 3), /3/);
 });
+
+test("unfinished rounds yield, coalesce wakes and stop at an account boundary", async t => {
+  const { createLiveSync } = await source("LiveSync.ts");
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 10_000 });
+  let pulls = 0, current = true;
+  const sync = createLiveSync({ isCurrent: () => current, pull: async () => {
+    pulls++;
+    return { hasMore: true };
+  } });
+  t.after(sync.dispose);
+  sync.resume();
+  for (let i=0; i<12; i++) void sync.request();
+  await flush();
+  t.mock.timers.tick(49);
+  assert.equal(pulls, 1);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(pulls, 2);
+  current = false;
+  t.mock.timers.tick(60_000);
+  assert.equal(pulls, 2);
+});

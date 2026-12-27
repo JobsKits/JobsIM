@@ -8,7 +8,6 @@
 "forgotPassword" = "忘记密码？";
 "loginHistory" = "登录历史";
 "resetGrant" = "管理员重置凭据";
-"recoveryPasswordHelp" = "请输入 15～128 个字符的新密码，UTF-8 最多 512 字节。";
 "recoveryRejected" = "恢复码或重置凭据无效或已过期，请检查后重试。";
 "loginStorageFailure" = "无法读写登录钥匙串，请检查本机访问权限。";
 "accountArchive" = "导出账号资料（JSON）";

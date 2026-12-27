@@ -115,7 +115,7 @@ public partial class MainWindow
         var byCode = new CheckBox { Content = T("RecoveryCode"), Margin = new Thickness(0, 8, 0, 0) };
         byCode.SetResourceReference(ForegroundProperty, "Ink");
         panel.Children.Add(byCode);
-        var nextLabel = Label(T("NewLoginPassword"));
+        var nextLabel = Label(string.Format(T("NewLoginPassword"), live.NewPasswordMinimum));
         var next = PasswordField(nextLabel);
         var confirmLabel = Label(T("ConfirmLoginPassword"));
         var again = PasswordField(confirmLabel);
@@ -164,17 +164,18 @@ public partial class MainWindow
             submit.SetResourceReference(BackgroundProperty, action == deletion ? "Soft" : "Primary");
             if (action == deletion) submit.SetResourceReference(ForegroundProperty, "Danger");
             else submit.Foreground = Brushes.White;
-            detail.Text = ticket == null ? T(action == codes ? "SafetyCodesHint" : action == deletion ? "SafetyDeleteHint" : "SafetyChangeHint") :
+            detail.Text = ticket == null ? action == change ? string.Format(T("SafetyChangeHint"), live.NewPasswordMinimum) :
+                T(action == codes ? "SafetyCodesHint" : "SafetyDeleteHint") :
                 T(heading) + " · " + T("Safety_" + ticket.Status);
             if (ticket?.CancelUntil != null && ticket.Status == "requested")
                 detail.Text += "\n" + T("SafetyDeadline") + "  " + ticket.CancelUntil.Value.ToLocalTime().ToString("g");
             if (ticket != null && !final) detail.Text += "\n" + T("SafetyOriginal");
             secretLabel.Text = T(byCode.IsChecked == true ? "RecoveryCode" : "Password");
-            secretLabel.Visibility = secret.Visibility = final ? Visibility.Collapsed : Visibility.Visible;
+            secretLabel.Visibility = secret.Visibility = final || action == change ? Visibility.Collapsed : Visibility.Visible;
             byCode.Visibility = rights ? Visibility.Visible : Visibility.Collapsed;
             nextLabel.Visibility = next.Visibility = confirmLabel.Visibility = again.Visibility =
                 !final && action == change ? Visibility.Visible : Visibility.Collapsed;
-            otpLabel.Visibility = otp.Visibility = !final && action != codes && byCode.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
+            otpLabel.Visibility = otp.Visibility = !final && (action == deletion || action == change && live.Self?.Admin == true) && byCode.IsChecked != true ? Visibility.Visible : Visibility.Collapsed;
             submit.Visibility = ticket == null ? Visibility.Visible : Visibility.Collapsed;
             retry.Visibility = ticket?.Status is "unknown" or "pending" ? Visibility.Visible : Visibility.Collapsed;
             check.Visibility = ticket != null && !final ? Visibility.Visible : Visibility.Collapsed;
@@ -194,10 +195,11 @@ public partial class MainWindow
         async void Perform(object sender, RoutedEventArgs args)
         {
             if (busy || closed || !anonymous && client != live) return;
-            if (secret.Password.Length == 0) { secret.Focus(); return; }
-            if (action == change && (next.Password != again.Password || next.Password.Normalize().EnumerateRunes().Count() is < 15 or > 128))
+            if (action != change && secret.Password.Length == 0) { secret.Focus(); return; }
+            if (action == change && (next.Password != again.Password || !Client.ValidPassword(next.Password, live.NewPasswordMinimum)))
             {
-                feedback.Text = T(next.Password != again.Password ? "PasswordMismatch" : "NewLoginPassword");
+                feedback.Text = next.Password != again.Password ? T("PasswordMismatch") :
+                    Client.CommonPassword(next.Password) ? T("WeakPassword") : nextLabel.Text;
                 return;
             }
             if (!anonymous && action != codes && accounts.Current?.HasUnsent == true && !Confirm(T("Discard"))) return;

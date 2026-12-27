@@ -1,7 +1,10 @@
 import { ProfileAvatarHistory } from "./ProfileAvatarHistory";
+import { PasswordPair, AccountLink, ImageCaptcha, type PasswordCheck } from "./ContactFields";
+import { AccountRecovery } from "./AccountHelp";
+import { ProfileContacts } from "./ProfileContacts";
 import { ContactDirectoryRows } from "./ContactDirectoryRows";
 import { isRectInVisibleViewport, useVisibleViewport } from "./useVisibleViewport";
-import { authProtocol, authSnapshot, authSnapshotCurrent, clearInitialProofs, expireInitial, finishActivatedInitial, hasAuthResponsibility, matchesInitialProof, pendingInitial, prepareInitial, retainInitialProof, unconfirmedInitial, type InitialAuth } from "./AuthSession";
+import { authProtocol, authSnapshot, authSnapshotCurrent, clearInitialProofs, expireInitial, finishActivatedInitial, finishInitial, hasAuthResponsibility, matchesInitialProof, pendingInitial, prepareInitial, retainInitialProof, unconfirmedInitial, type InitialAuth } from "./AuthSession";
 import PrivateMedia from "./PrivateMedia";
 import { MessageTab, type UnreadSnapshot } from "./MessageTab";
 import { prepareAvatarFile } from "./AvatarFile";
@@ -26,6 +29,7 @@ import DataExportPanel from "./DataExportPanel";
 import { dataExportLabel } from "./DataExportLabels";
 import PasswordChangePanel from "./PasswordChangePanel";
 import type { PasswordChangeContext } from "./PasswordChangeActions";
+import { userPasswordMinimum } from "./PasswordChangeProtocol";
 import { passwordChangeLabel } from "./PasswordChangeLabels";
 import AccountDeletionPanel from "./AccountDeletionPanel";
 import type { AccountDeletionContext } from "./AccountDeletionActions";
@@ -41,7 +45,7 @@ import { groupLabel } from "./GroupGovernanceLabels";
 import type { DataExportContext } from "./DataExportActions";
 import { emptyPersonalState, personalStateRecord, type PersonalState } from "./SelfStateProtocol";
 import { selfLabel } from "./SelfStateLabels";
-import { materializeSyncSpace, refreshSyncForwardViews, validOriginalMessageResult } from "./SyncView";
+import { compareMessageOrder, materializeSyncSpace, refreshSyncForwardViews, validOriginalMessageResult } from "./SyncView";
 import { SyncProtocolError } from "./SyncProtocol";
 import { applyGlobalMessages } from "./GlobalMessages";
 import { applyKnownGlobals, bindMessageNamespace, refreshMessageFacts, subscribeGlobalMessages } from "./MessageFacts";
@@ -147,7 +151,8 @@ import {
   loadIntent,
   clearIntent,
 } from "./storage";
-import { browserLanguage, translate } from "./i18n";
+import { translate } from "./i18n";
+import { pref, rememberPreference, useAppearance } from "./useAppearance";
 import {
   emptySpace,
   type Space,
@@ -241,13 +246,6 @@ const contactRequestErrorLabels = new Map([
   ["IDEMPOTENCY_CONFLICT", "contactRequestConflict"],
   ["REQUEST_STALE", "contactRequestStale"],
 ]);
-const pref = <T,>(key: string, fallback: T): T => {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback;
-  } catch {
-    return fallback;
-  }
-};
 function isCallRecord(message: Message) {
   return message.type === "text" && /^jobsim-call:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(message.clientMsgId ?? "");
 }
@@ -404,7 +402,7 @@ function AdminLoginPassword({
           id="admin-login-password"
           required
           type={visible ? "text" : "password"}
-          name="password"
+          name="password" placeholder={t("password")}
           autoComplete="current-password"
           minLength={6}
           maxLength={128}
@@ -472,12 +470,9 @@ const mobileLayout = "(max-width: 700px), (max-width: 1000px) and (hover: none) 
 export default function App() {
   useVisibleViewport();
   const administrationEntry = /^\/admin\/?$/.test(location.pathname);
-  const [language, setLocale] = useState(() => pref("jobsim.locale", "zh-CN"));
-  const [systemLanguage, setSystemLanguage] = useState(browserLanguage);
-  const locale = language === "system" ? systemLanguage : language;
+  const { language, locale, theme, setLanguage, setTheme } = useAppearance();
   const t = useCallback((k: string) => settingsLabel(locale, k) ?? translate(locale, k), [locale]);
   const settingsNavigation = useSettingsNavigation();
-  const [theme, setTheme] = useState(() => pref("jobsim.theme", "system"));
   const [font, setFont] = useState(() => pref("jobsim.font", "normal"));
   const [personalHolder, setPersonalHolder] = useState<{ namespace: string; data: PersonalState }>({ namespace: "", data: emptyPersonalState() });
   const [chatFilter, setChatFilter] = useState("inbox");
@@ -531,7 +526,7 @@ export default function App() {
   const [adminPassword, setAdminPassword] = useState("");
   const [productionSetupToken, setProductionSetupToken] = useState("");
   const [confirmedProductionSetupToken, setConfirmedProductionSetupToken] = useState("");
-  const [registrationPasswordMinimum, setRegistrationPasswordMinimum] = useState(15);
+  const [registrationPasswordMinimum, setRegistrationPasswordMinimum] = useState<4 | 15>(15);
   const [adminPrefillRevision, setAdminPrefillRevision] = useState(0);
   const openAdminLoginOnBoot = useRef(false);
   const adminDeploymentToken = useRef("");
@@ -539,6 +534,10 @@ export default function App() {
   const adminPrefillCredentials = useRef<{ username: string; password: string } | null>(null);
   const adminPrefillRequest = useRef<AbortController | null>(null);
   const authRequest = useRef("");
+  const registrationCheck = useRef<PasswordCheck>(null);
+  const [captchaRevision, setCaptchaRevision] = useState(0);
+  const [loginReady, setLoginReady] = useState(false);
+  const [authUsername, setAuthUsername] = useState("");
   const discardAdminPrefill = () => {
     adminDeploymentToken.current = "";
     adminPrefillRequest.current?.abort();
@@ -546,6 +545,12 @@ export default function App() {
   };
   const adminSignInForm = useRef<HTMLFormElement>(null);
   const adminSignInEdited = useRef(false);
+  const checkLogin = () => {
+    const form = adminSignInForm.current;
+    const fields = form && new FormData(form);
+    setLoginReady(!!fields && !!String(fields.get("username") || "").trim() && !!fields.get("password"));
+  };
+  useLayoutEffect(checkLogin, [modal, adminUsername, adminPassword]);
   const modalGeneration = useRef(0);
   const modalValue = useRef("");
   const setModal = useCallback((value: string) => {
@@ -554,6 +559,7 @@ export default function App() {
       setServerAddressDraft(location.protocol === "https:" ? location.origin : "");
       setServerHistory(loadServerHistory());
     }
+    if (!["signIn", "register", "recovery"].includes(value)) setAuthUsername("");
     if (value !== "signIn") {
       setAdminUsername("");
       setAdminPassword("");
@@ -642,6 +648,7 @@ export default function App() {
   const [peopleQueried, setPeopleQueried] = useState(false);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
   const featureState = useRef<Record<string, boolean>>({});
+  const [syncPhase, setSyncPhase] = useState<"" | "catchingUp" | "syncPaused">("");
   const syncGuard = useRef({ namespace: "", required: false, ready: false });
   const publishFeatures = (next: Record<string, boolean>) => {
     if (featureState.current.admin_totp_required === false && next.admin_totp_required !== false) {
@@ -774,7 +781,7 @@ export default function App() {
     features.send_admission === true;
   const canSend = canAttemptText && !!conversation.sendAdmission;
   useEffect(() => {
-    localStorage.setItem("jobsim.notifications", JSON.stringify(notify));
+    rememberPreference("jobsim.notifications", notify);
   }, [notify]);
   useEffect(() => {
     if (!previewKey) return;
@@ -887,27 +894,9 @@ export default function App() {
     return () => window.removeEventListener("jobsim-auth-required", required);
   }, [t]);
   useEffect(() => {
-    document.documentElement.lang = locale;
-    localStorage.setItem("jobsim.locale", JSON.stringify(language));
-  }, [language, locale]);
-  useEffect(() => {
-    const update = () => setSystemLanguage(browserLanguage());
-    window.addEventListener("languagechange", update);
-    return () => window.removeEventListener("languagechange", update);
-  }, []);
-  useEffect(() => {
-    localStorage.setItem("jobsim.theme", JSON.stringify(theme));
-    localStorage.setItem("jobsim.font", JSON.stringify(font));
-    const media = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      document.documentElement.dataset.theme =
-        theme === "system" ? (media.matches ? "dark" : "light") : theme;
-      document.documentElement.dataset.font = effectiveFont;
-    };
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, [theme, font, effectiveFont]);
+    rememberPreference("jobsim.font", font);
+    document.documentElement.dataset.font = effectiveFont;
+  }, [font, effectiveFont]);
   useLayoutEffect(() => {
     if (modal === "profile") {
       const dialog = profileDialog.current;
@@ -977,6 +966,7 @@ export default function App() {
     if (generation !== changing.current) return;
     syncSnapshot.current = "";
     syncGuard.current = { namespace: key, required: requiresSync, ready: false };
+    setSyncPhase(requiresSync ? "catchingUp" : "");
     namespace.current = key;
     globalStorageFailure.current = false;
     bindMessageNamespace(key);
@@ -1003,7 +993,7 @@ export default function App() {
         registrationPasswordMinimum?: number;
       }>("/bootstrap", {}, bootstrapTimeout);
       setDeployment(b.deploymentId);
-      setRegistrationPasswordMinimum(b.registrationPasswordMinimum === 4 ? 4 : 15);
+      setRegistrationPasswordMinimum(userPasswordMinimum(b.registrationPasswordMinimum));
       publishFeatures(b.features ?? {});
       setOnline(true);
       if (location.protocol === "https:" && /^[a-zA-Z0-9_-]{1,128}$/.test(b.deploymentId)) {
@@ -1173,8 +1163,10 @@ export default function App() {
   const performSync = async (signal: AbortSignal): Promise<SyncPullResult> => {
     if (!session || signal.aborted) return {};
     const current = changing.current;
+    const family = authSnapshot().auth?.familyId;
     const creationAtStart = creationRevision.current;
-    const isActive = () => !signal.aborted && current === changing.current;
+    const isActive = () => !signal.aborted && current === changing.current &&
+      (!family || authSnapshot().auth?.familyId === family);
     const request: typeof api = (path, init, timeout) => api(path, { ...init, signal }, timeout);
     try {
       if (Date.now() - capabilityChecked.current > 30000) {
@@ -1227,13 +1219,20 @@ export default function App() {
             const pending = candidates.filter(row => row.sendAttempted && !row.frozen && row.senderId === session.user.id && (row.restoreEpoch ?? "1") === (session.restoreEpoch ?? "1"));
             if (!pending.length) return [];
             const start = outboxReviewOffset.current % pending.length;
-            const batch = [...pending.slice(start), ...pending.slice(0, start)].slice(0, 32);
+            const batch = pending.slice(start, start + 32);
+            if (batch.length < 32) batch.push(...pending.slice(0, Math.min(start, 32 - batch.length)));
             outboxReviewOffset.current = start + batch.length;
             return proveOriginalOutbox(batch, key, session.user.id, session.restoreEpoch ?? "1", isCurrent, request);
+          },
+          onCatchUp: () => {
+            if (!isCurrent()) return;
+            syncGuard.current.ready = false;
+            setSyncPhase("catchingUp");
           },
           onRestriction: restrict,
         });
         if (!isCurrent()) return {};
+        if (result.hasMore) return { hasMore: true };
         const personalState = featureState.current.sync_self_state === true
           ? await loadPersonalState(key, { scopeId: deployment, principalId: session.user.id, sourceContextId: "personal", deviceId: session.deviceId, restoreEpoch: session.restoreEpoch ?? "1" }, isCurrent)
           : emptyPersonalState();
@@ -1264,6 +1263,7 @@ export default function App() {
         }
         syncSnapshot.current = result.snapshotId;
         syncGuard.current.ready = true;
+        setSyncPhase("");
         const concurrentCreations = [...createdConversations.current.values()].filter(
           row => row.generation === current && row.revision > creationAtStart &&
             !refreshed.conversations.some(conversation => conversation.id === row.conversation.id),
@@ -1447,11 +1447,7 @@ export default function App() {
                   outbox: s.outbox.filter((m) => !accepted.has(m.clientMsgId)),
                   messages: {
                     ...s.messages,
-                    [conversation.id]: [...map.values()].sort(
-                      (a, b) =>
-                        Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
-                        a.id.localeCompare(b.id),
-                    ),
+                    [conversation.id]: [...map.values()].sort(compareMessageOrder),
                   },
                   cursors: { ...s.cursors, [conversation.id]: r.cursor },
                 };
@@ -1574,6 +1570,16 @@ export default function App() {
       return {};
     } catch (e) {
       if (!isActive()) return {};
+      if (syncGuard.current.required) {
+        syncGuard.current.ready = false;
+        setSyncPhase("syncPaused");
+      }
+      if (e instanceof SyncProtocolError && e.code === "SYNC_NO_PROGRESS") return { retryAfterMs: 3_000 };
+      if (e instanceof ApiError && e.code === "SYNC_STREAM_INCOMPLETE") return { retryAfterMs: e.retryAfterMs ?? 3_000 };
+      if (e instanceof ApiError && ["SYNC_EVENT_TOO_LARGE", "SYNC_METADATA_TOO_LARGE"].includes(e.code)) {
+        setOnline(true);
+        return { blocked: true };
+      }
       const answered = e instanceof ApiError && e.fromServer;
       if (answered) setOnline(true);
       setLive((value) => ({
@@ -1632,6 +1638,11 @@ export default function App() {
     const transport = createLiveSync({
       isCurrent,
       connect: syncSocketFactory(window.location, familyId),
+      onReconnect: () => {
+        if (!isCurrent() || !syncGuard.current.required) return;
+        syncGuard.current.ready = false;
+        setSyncPhase("catchingUp");
+      },
       pull: async signal => {
         while (syncFlight.current) {
           await syncFlight.current;
@@ -1924,6 +1935,8 @@ export default function App() {
     const scopeId = deployment, generation = changing.current, family = authSnapshot().auth?.familyId;
     const original = captureDataExportContext();
     return { scopeId,
+      minimum: registrationPasswordMinimum,
+      onMinimum: setRegistrationPasswordMinimum,
       identity: original && session ? { ...original.identity, username: session.user.username, epoch: original.identity.epoch, familyId: family!, namespace: original.namespace } : undefined,
       isCurrent: () => deployment === scopeId && changing.current === generation && authSnapshot().auth?.familyId === family,
       onPause: () => { invalidateSession(); },
@@ -2067,7 +2080,8 @@ export default function App() {
     const sendCurrent = () => generation === changing.current && (!originalFamily || authSnapshot().auth?.familyId === originalFamily);
     if (!sendCurrent() || !session || m.frozen) return;
     if (globalStorageFailure.current) { setNotice(t("syncRestricted")); return; }
-    if (syncGuard.current.required && !syncGuard.current.ready) {
+    const mayPublish = () => !syncGuard.current.required || syncGuard.current.ready;
+    if (mode !== "check" && !mayPublish()) {
       setNotice(t("syncRestricted"));
       return;
     }
@@ -2092,6 +2106,7 @@ export default function App() {
         return;
       }
       const key = namespace.current;
+      if (mode !== "check" && !mayPublish()) return;
       const original = mode === "check"
         ? (await loadSpace(key)).outbox.find(row => row.clientMsgId === m.clientMsgId)
         : await prepareOutboxAttempt(key, m.clientMsgId);
@@ -2138,7 +2153,10 @@ export default function App() {
           setNotice(t("notSupported"));
           return;
         }
-        const publish = () => api<Message>(`/conversations/${m.conversationId}/messages`, json("POST", payload));
+        const publish = () => {
+          if (!sendCurrent() || namespace.current !== key || !mayPublish()) throw new SyncProtocolError("SYNC_NOT_READY");
+          return api<Message>(`/conversations/${m.conversationId}/messages`, json("POST", payload));
+        };
         if (m.attachmentRequestId) {
           const context = captureAttachmentContext();
           if (!context || context.identity.familyId !== m.originFamilyId) return;
@@ -2285,7 +2303,7 @@ export default function App() {
         createdAt: now,
         updatedAt: now,
         version: "1",
-        sequence: String(Date.now()),
+        sequence: "0",
         deleted: false,
         reactions: [],
         pinned: false,
@@ -2401,7 +2419,7 @@ export default function App() {
       const now = new Date().toISOString(), id = uid(), latest = liveRef.current;
       const message: Message = {
         id, clientMsgId: id, conversationId, senderId: me.id, type: "text", text: link,
-        createdAt: now, updatedAt: now, sequence: String(Date.now()), version: "1",
+        createdAt: now, updatedAt: now, sequence: "0", version: "1",
         deleted: false, reactions: [], pinned: false, favorite: false, pending: true,
         restoreEpoch: session?.restoreEpoch ?? "1", sendAdmission: admission,
       };
@@ -2912,6 +2930,11 @@ export default function App() {
   };
   const auth = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (busy || (modal === "signIn" && !loginReady)) return;
+    if (modal === "register" && !registrationCheck.current?.validate()) return;
+    if (modal === "register" && features.registration_captcha && !new FormData(event.currentTarget).get("captchaId")) {
+      setAuthNotice(t("invalidImage")); return;
+    }
     return submitAuthForm(new FormData(event.currentTarget), modal);
   };
   const submitAuthForm = async (data: FormData, flow: string) => {
@@ -2936,6 +2959,8 @@ export default function App() {
     const requestId = authRequest.current || (authRequest.current = uid());
     const username = String(data.get("username") ?? "").trim();
     const password = String(data.get("password") ?? "");
+    const captcha = flow === "register" && features.registration_captcha
+      ? { captchaId: String(data.get("captchaId") || ""), captchaCode: String(data.get("captchaCode") || "") } : {};
     const otp = String(data.get("otp") ?? "");
     const submittedModal = modalGeneration.current;
     const pausePreviousPresentation = () => {
@@ -2980,6 +3005,7 @@ export default function App() {
           live.features?.admin_totp_required === false && live.features?.auth_retirement_chain === true;
       }
       const proofFor = (intent: InitialAuth) => JSON.stringify({ username: intent.username, password, otp, deviceName: intent.deviceName,
+        ...(intent.kind === "register" ? captcha : {}),
         ...(initialNewPassword ? { initialNewPassword } : {}) });
       if (authProtocol()) {
         const previous = pendingInitial(username);
@@ -3002,6 +3028,7 @@ export default function App() {
           username: intent?.username ?? username,
           password,
           ...(initialNewPassword ? { initialNewPassword } : {}),
+          ...(!intent || intent.kind === "register" ? captcha : {}),
           deviceName: intent?.deviceName ?? navigator.platform + " Web",
           requestId: intent?.requestId ?? requestId,
           ...(intent?.previousFamilyId ? { previousFamilyId: intent.previousFamilyId } : {}),
@@ -3013,6 +3040,16 @@ export default function App() {
       try {
         await sendAuthentication(initial);
       } catch (error) {
+        if (flow === "register" && (!initial || initial.kind === "register") &&
+            error instanceof ApiError && error.fromServer && error.status < 500 &&
+            (error.code === "CAPTCHA_INVALID" || (features.registration_captcha && error.status === 400))) {
+          if (initial) finishInitial(initial.requestId);
+          if (submittedModal !== modalGeneration.current) return;
+          setCaptchaRevision(value => value + 1);
+          authRequest.current = "";
+          setAuthNotice(t(error.code === "CAPTCHA_INVALID" ? "invalidImage" : "failure"));
+          return;
+        }
         if (!recoverRejectedDebugAdminFamily || submittedModal !== modalGeneration.current ||
           initial?.kind !== "reauthenticate" || !initial.previousFamilyId ||
           !(error instanceof ApiError) || !error.fromServer || error.status !== 403 ||
@@ -3041,7 +3078,8 @@ export default function App() {
       }
       if (submittedModal !== modalGeneration.current) throw new ApiError(409, "AUTH_REQUEST_ABORTED", "Authentication view changed");
       await activate(s, deployment);
-      setModal("");
+      const registered = initial ? initial.kind === "register" : flow === "register";
+      setModal(registered && (featureState.current.email_otp || featureState.current.sms_otp) ? "linkPrompt" : "");
       setOnline(true);
       authRequest.current = "";
       return true;
@@ -3443,11 +3481,7 @@ export default function App() {
           [message.conversationId]: [
             ...previous.filter((item) => item.id !== message.id),
             result,
-          ].sort(
-            (a, b) =>
-              Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
-              a.id.localeCompare(b.id),
-          ),
+          ].sort(compareMessageOrder),
         },
       };
     });
@@ -3572,7 +3606,7 @@ export default function App() {
   };
   const closeModal = () => {
     if (accountAction.current) return;
-    if (modal === "cancelAvatar") { setModal("profile"); return; }
+    if (modal === "cancelAvatar" || modal === "myFile") { setModal("profile"); return; }
     if (modal === "confirmSignOut") {
       setModal(logoutSource);
       return;
@@ -3694,7 +3728,7 @@ export default function App() {
         <Avatar name={me?.displayName || "JobsIM"} src={me?.avatarThumbnailURL || me?.avatarURL} size={44} />
         <span className="settings-identity-copy"><strong>{me?.displayName || "JobsIM"}</strong>{me?.username && <span>@{me.username}</span>}</span>
       </button>}
-      theme={theme} setTheme={setTheme} language={language} setLanguage={setLocale}
+      theme={theme} setTheme={setTheme} language={language} setLanguage={setLanguage}
       font={{ value: effectiveFont, busy: selfBusy, change: value => void changeFont(value).catch(report),
         hint: features.sync_self_state === true ? selfLabel(locale, "cloudFont") : undefined,
         retry: fontPending.length && features.sync_self_state === true ? () => void retryFont().catch(report) : undefined,
@@ -3767,7 +3801,8 @@ export default function App() {
         <AdminWorkspace
           t={t}
           locale={locale}
-          onLocale={setLocale}
+          language={language}
+          onLocale={setLanguage}
           theme={theme}
           onTheme={setTheme}
           reportsEnabled={features.reports === true}
@@ -3873,7 +3908,7 @@ export default function App() {
           <span
             className={"status-dot " + (online ? "connected" : "")}
           />
-          <span>{t(online ? "online" : "offline")}</span>
+          <span role="status">{t(online ? syncPhase || "online" : "offline")}</span>
           <button
             onClick={() => {
               if (section === "favorites")
@@ -4048,7 +4083,7 @@ export default function App() {
         </div>
         <footer className="sidebar-footer">
           {online ? <ShieldCheck size={15} aria-hidden="true" /> : <WifiOff size={15} aria-hidden="true" />}
-          <span>{t(online ? "secure" : "offline")}</span>
+          <span role="status">{t(online ? syncPhase || "secure" : "offline")}</span>
           {!online && <button onClick={() => setModal("connect")}>{t("connect")}</button>}
         </footer>
       </aside>
@@ -4762,7 +4797,7 @@ export default function App() {
           className={"modal-overlay" + (modal === "switchAccount" ? " account-switch-overlay" : "")}
           onMouseDown={(e) => {
             if (e.target !== e.currentTarget) return;
-            if (modal === "signIn" || modal === "confirmSignOut") e.preventDefault();
+            if (modal === "signIn" || modal === "confirmSignOut" || modal === "linkPrompt") e.preventDefault();
             else closeModal();
           }}
         >
@@ -4822,7 +4857,20 @@ export default function App() {
                 <button type="button" className="secondary" onClick={() => setModal("profile")}>{t("continueUpload")}</button>
                 <button type="button" className="danger" onClick={cancelAvatar}>{t("cancelUpload")}</button>
               </div>
-            </> : authFormOpen ? (
+            </> : (modal === "linkPrompt" || modal === "linkAccount") && session ? (
+              <AccountLink owner={session.user.id} key={session.familyId} t={t} enabled={features} start={modal === "linkAccount"}
+                next={() => setModal("linkAccount")} cancel={closeModal} />
+            ) : modal === "myFile" && me ? (
+              <>
+                <h2 id="modal-title">{t("myFile")}</h2>
+                <ProfileContacts owner={me.id} key={namespace.current + "|" + session?.familyId} t={t} emailEnabled={features.email_otp === true} phoneEnabled={features.sms_otp === true} />
+              </>
+            ) : modal === "recovery" && !administrationEntry ? (
+              <>
+                <AccountRecovery t={t} account={authUsername} onSuccess={() => { setModal("signIn"); setAuthNotice(t("saved")); }} />
+                <div className="auth-links"><button type="button" onClick={() => setModal("signIn")}>{t("signIn")}</button></div>
+              </>
+            ) : authFormOpen ? (
               <>
                 <img
                   key={modal}
@@ -4830,15 +4878,17 @@ export default function App() {
                   src="/Logo.svg" width="44" height="44" alt="JobsIM"
                 />
                 <h2 id="modal-title">{changingInitialPassword ? passwordChangeLabel(locale, "submit") : t(modal)}</h2>
-                <p role="status">{changingInitialPassword ? (authNotice || passwordChangeLabel(locale, "initial")) : administrationEntry && modal === "signIn" && features.admin_totp_required === false
+                {modal !== "register" && <p role="status">{changingInitialPassword ? (authNotice || passwordChangeLabel(locale, "initial")) : administrationEntry && modal === "signIn" && features.admin_totp_required === false
                   ? debugAdminPrefillHelp[locale] ?? debugAdminPrefillHelp.en
-                  : t("loginHint")}</p>
+                  : t("loginHint")}</p>}
                 <form
-                  key={addingAccount ? modal : undefined}
-                  ref={administrationEntry && modal === "signIn" ? adminSignInForm : undefined}
+                  key={"form-" + modal}
+                  ref={modal === "signIn" ? adminSignInForm : undefined}
+                  onInput={() => { if (modal === "signIn") checkLogin(); }}
                   onSubmit={(e) => void auth(e)}
                   onChange={() => {
                     if (administrationEntry && modal === "signIn") adminSignInEdited.current = true;
+                    if (modal === "register") setAuthNotice("");
                     authRequest.current = "";
                   }}
                 >
@@ -4846,11 +4896,12 @@ export default function App() {
                     {t("username")}
                     <input
                       required
-                      name="username"
+                      name="username" placeholder={t("username")}
                       readOnly={modal === "signIn" && !!initialTeacher}
+                      onChange={e => setAuthUsername(e.target.value.trim())}
                       autoComplete="username"
-                      defaultValue={addingAccount ? "" : (administrationEntry && modal === "signIn" && adminUsername)
-                        || (pendingInitial()?.username ?? authSnapshot().auth?.username ?? "")}
+                      defaultValue={authUsername || (addingAccount ? "" : (administrationEntry && modal === "signIn" && adminUsername)
+                        || (pendingInitial()?.username ?? authSnapshot().auth?.username ?? ""))}
                       minLength={3}
                       maxLength={32}
                       pattern="[A-Za-z0-9_]+"
@@ -4861,7 +4912,7 @@ export default function App() {
                     <label>
                       {t("displayName")}
                       <input
-                        name="displayName"
+                        name="displayName" placeholder={t("displayName")}
                         autoComplete="nickname"
                         maxLength={60}
                       />
@@ -4872,12 +4923,17 @@ export default function App() {
                       {t("recoveryCode")}
                       <input
                         required
-                        name="code"
+                        name="code" placeholder={t("recoveryCode")}
                         autoComplete="one-time-code"
                       />
                     </label>
                   )}
-                  {administrationEntry && modal === "signIn" ? (
+                  {modal === "register" ? (
+                    <>
+                      <PasswordPair t={t} minimum={registrationPasswordMinimum} check={registrationCheck} />
+                      {features.registration_captcha === true && <ImageCaptcha t={t} refresh={captchaRevision} disabled={busy} />}
+                    </>
+                  ) : administrationEntry && modal === "signIn" ? (
                     <AdminLoginPassword
                       t={t}
                       password={adminPassword}
@@ -4893,11 +4949,11 @@ export default function App() {
                       <input
                         required
                         type="password"
-                        name="password"
+                        name="password" placeholder={t(modal === "recovery" ? "newPassword" : "password")}
                         autoComplete={
                           modal === "signIn" ? "current-password" : "new-password"
                         }
-                        minLength={modal === "register" ? registrationPasswordMinimum : undefined}
+                        minLength={modal === "recovery" ? 15 : undefined}
                         maxLength={128}
                       />
                     </label>
@@ -4908,18 +4964,18 @@ export default function App() {
                   {modal === "signIn" && initialTeacher && <>
                     <label>
                       {passwordChangeLabel(locale, "new")}
-                      <input required autoFocus type="password" name="initialNewPassword" autoComplete="new-password" minLength={15} maxLength={128} />
+                      <input required autoFocus type="password" name="initialNewPassword" placeholder={passwordChangeLabel(locale, "new")} autoComplete="new-password" minLength={15} maxLength={128} />
                     </label>
                     <label>
                       {passwordChangeLabel(locale, "confirm")}
-                      <input required type="password" name="initialConfirmation" autoComplete="new-password" minLength={15} maxLength={128} />
+                      <input required type="password" name="initialConfirmation" placeholder={t("confirmPassword")} autoComplete="new-password" minLength={15} maxLength={128} />
                     </label>
                   </>}
                   {requiresOTP && features.admin_totp_required !== false && (
                     <label>
                       {t("otp")}
                       <input
-                        name="otp"
+                        name="otp" placeholder={t("otp")}
                         required
                         inputMode="numeric"
                         autoComplete="one-time-code"
@@ -4929,8 +4985,8 @@ export default function App() {
                       />
                     </label>
                   )}
-                  {modal === "register" && <small>{registrationPasswordMinimum === 4 ? t("passwordHint").replace("15", "4") : t("passwordHint")}</small>}
-                  <button className="primary" disabled={busy}>
+
+                  <button className="primary" disabled={busy || (modal === "signIn" && !loginReady)}>
                     {!busy && initialTeacher && modal === "signIn" ? passwordChangeLabel(locale, "submit") : t(busy ? "working" : modal)}
                   </button>
                   {modal === "signIn" && addingAccount && session && (
@@ -5381,6 +5437,7 @@ export default function App() {
                   <button className="primary" type="submit">{t("save")}</button>
                 </form>
                 <div className="account-profile-actions">
+                  <SettingsRow icon={<UserRound />} label={t("myFile")} arrow onClick={() => setModal("myFile")} />
                   <SettingsRow icon={<Settings />} label={t("settings")} arrow onClick={() => {
                     closeModal();
                     settingsNavigation.navigate("overview");

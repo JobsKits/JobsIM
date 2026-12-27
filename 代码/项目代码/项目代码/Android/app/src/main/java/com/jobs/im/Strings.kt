@@ -42,15 +42,22 @@ object Strings {
             )
             .mapValues { it.value.split('|') }
 
-    private val contactMedia = mapOf(
-        "contactVerificationText" to Triple("好友申请留言", "好友申請留言", "Friend request message"),
-        "contactAddMedia" to Triple("添加图片或视频", "新增圖片或影片", "Add photo or video"),
-        "contactAlbum" to Triple("相册", "相簿", "Photo library"),
-        "contactCamera" to Triple("相机", "相機", "Camera"),
-        "contactPhoto" to Triple("照片", "照片", "Photo"),
-        "contactVideo" to Triple("视频", "影片", "Video"),
-        "contactDragDelete" to Triple("拖动到此处进行删除", "拖曳至此處移除", "Drag here to remove"),
+    private val mediaKeys = listOf(
+        "contactVerificationText", "contactAddMedia", "contactAlbum", "contactCamera", "contactPhoto",
+        "contactVideo", "contactDragDelete", "videoCallTitle", "videoCallUnavailable",
     )
+    private val media = mapOf(
+        "zh-Hans" to "好友申请留言|添加图片或视频|相册|相机|照片|视频|拖动到此处进行删除|视频通话|请检查设备的 WebView 和实例的 HTTPS 证书。",
+        "zh-Hant" to "好友申請留言|新增圖片或影片|相簿|相機|照片|影片|拖曳至此處移除|視訊通話|請檢查裝置的 WebView 和執行個體的 HTTPS 憑證。",
+        "bo" to "གྲོགས་པོའི་རེ་ཞུའི་འཕྲིན།|པར་རམ་བརྙན་ཐུང་སྣོན།|པར་དེབ།|པར་ཆས།|པར།|བརྙན་ཐུང་།|འདིར་འདྲུད་ནས་སུབ།|བརྙན་ལམ་ཁ་པར།|སྒྲིག་ཆས་ཀྱི་ WebView དང་ཞབས་ཞུ་ཆས་ཀྱི་ HTTPS ལག་ཁྱེར་ལ་ཞིབ་བཤེར་བྱོས།",
+        "en" to "Friend request message|Add photo or video|Photo library|Camera|Photo|Video|Drag here to remove|Video call|Check the device WebView and the server HTTPS certificate.",
+        "ja" to "友だち申請メッセージ|写真や動画を追加|写真ライブラリ|カメラ|写真|動画|ここにドラッグして削除|ビデオ通話|端末の WebView とサーバーの HTTPS 証明書を確認してください。",
+        "fr" to "Message de demande d’amitié|Ajouter une photo ou une vidéo|Photothèque|Appareil photo|Photo|Vidéo|Déposer ici pour supprimer|Appel vidéo|Vérifiez la WebView de l’appareil et le certificat HTTPS du serveur.",
+        "es" to "Mensaje de solicitud de amistad|Añadir foto o vídeo|Galería|Cámara|Foto|Vídeo|Arrastra aquí para eliminar|Videollamada|Revisa el WebView del dispositivo y el certificado HTTPS del servidor.",
+        "de" to "Nachricht zur Freundschaftsanfrage|Foto oder Video hinzufügen|Fotomediathek|Kamera|Foto|Video|Zum Entfernen hierher ziehen|Videoanruf|Prüfe die WebView des Geräts und das HTTPS-Zertifikat des Servers.",
+        "ru" to "Сообщение к заявке в друзья|Добавить фото или видео|Галерея|Камера|Фото|Видео|Перетащите сюда для удаления|Видеозвонок|Проверьте WebView устройства и HTTPS-сертификат сервера.",
+        "ko" to "친구 요청 메시지|사진 또는 동영상 추가|사진 보관함|카메라|사진|동영상|여기로 드래그하여 삭제|영상 통화|기기의 WebView와 서버의 HTTPS 인증서를 확인하세요.",
+    ).mapValues { it.value.split('|') }
 
     private val contactRequestKeys = "contactQueuedDraft|contactRetryQueued|contactRecipientPending|contactAlreadyFriends|contactRateLimit|contactRequestConflict|contactRequestNetwork".split('|')
     private val contactRequests = mapOf(
@@ -86,13 +93,8 @@ object Strings {
         }
         val contactIndex = contactRequestKeys.indexOf(key)
         if (contactIndex >= 0) return contactRequests.getOrDefault(language, contactRequests.getValue("en"))[contactIndex]
-        contactMedia[key]?.let {
-            return when (language) {
-                "zh-Hans" -> it.first
-                "zh-Hant" -> it.second
-                else -> it.third
-            }
-        }
+        val mediaIndex = mediaKeys.indexOf(key)
+        if (mediaIndex >= 0) return media.getOrDefault(language, media.getValue("en"))[mediaIndex]
         PersonalExportStrings.text(language, key)?.let { return it }
         SelfStateStrings.text(language, key)?.let { return it }
         SessionStrings.text(language, key)?.let { return it }
@@ -111,6 +113,7 @@ object Strings {
     fun complete(): Boolean =
         languages.keys.all { translations[it]?.size == keys.size } &&
             languages.keys.all { contactRequests[it]?.size == contactRequestKeys.size } &&
+            languages.keys.all { media[it]?.size == mediaKeys.size && media.getValue(it).none(String::isBlank) } &&
             languages.keys.all { it in chatConnection } &&
             ExtraStrings.complete() &&
             FeatureStrings.complete() && SessionStrings.complete() && SelfStateStrings.complete() && PersonalExportStrings.complete()

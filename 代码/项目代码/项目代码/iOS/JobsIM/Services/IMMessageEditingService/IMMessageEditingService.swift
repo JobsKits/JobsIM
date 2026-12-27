@@ -10,11 +10,13 @@ import JobsIMCore       // 即时通讯基础模型与协议
 import JobsIMTransport  // 即时通讯请求与实例信任
 
 enum IMDraftReplacementPolicy: Equatable {
+
     case overwrite
     case saveCurrent
 }
 
 enum IMMessageRecallWindow {
+
     static let duration: TimeInterval = 5 * 60
 
     static func remainingSeconds(
@@ -40,15 +42,18 @@ enum IMMessageRecallWindow {
 }
 
 extension IMSession {
+
     func recallMessage(
         _ message: IMJSON,
         conversationID: String
     ) async throws {
         let ns = namespace
         let id = message["id"].text
-        guard !id.isEmpty, message["senderId"] == user["id"],
-            message["deleted"] != .bool(true), message["contentUnavailable"] != .bool(true),
-            message["conversationId"].text.isEmpty || message["conversationId"].text == conversationID
+        guard !id.isEmpty,
+              message["senderId"] == user["id"],
+              message["deleted"] != .bool(true),
+              message["contentUnavailable"] != .bool(true),
+              message["conversationId"].text.isEmpty || message["conversationId"].text == conversationID
         else {
             throw SessionError.invalidInstance
         }
@@ -69,17 +74,19 @@ extension IMSession {
                              namespace: ns)
             return
         }
-        guard UUID(uuidString: id) != nil, UUID(uuidString: conversationID) != nil,
-            UInt64(message["version"].text) != nil
+        guard UUID(uuidString: id) != nil,
+              UUID(uuidString: conversationID) != nil,
+              UInt64(message["version"].text) != nil
         else {
             throw SessionError.invalidInstance
         }
         let collection = "message-retraction-outbox"
         let previous = try store.list(collection,
                                       namespace: ns).first {
-            $0["id"].text == id
-        }
-        if let previous, previous["expectedVersion"] != message["version"] {
+                                          $0["id"].text == id
+                                      }
+        if let previous,
+           previous["expectedVersion"] != message["version"] {
             throw IMAPIError(status: 409,
                              code: "VERSION_CONFLICT",
                              message: IMStrings.text("messageChanged"))
@@ -108,9 +115,11 @@ extension IMSession {
             }
             throw IMMessageRecallWindow.expiredError()
         }
-        guard namespace == ns, result["id"].text == id,
-            result["conversationId"].text == conversationID,
-            result["senderId"] == user["id"], result["deleted"] == .bool(true)
+        guard namespace == ns,
+              result["id"].text == id,
+              result["conversationId"].text == conversationID,
+              result["senderId"] == user["id"],
+              result["deleted"] == .bool(true)
         else {
             throw SessionError.invalidInstance
         }
@@ -136,7 +145,8 @@ extension IMSession {
             .object([
                 "id": .string(UUID().uuidString), "text": .string(draft),
                 "conversationId": .string(conversationID), "sourceMessageId": .string(sourceMessageID),
-                "savedAt": .string(ISO8601DateFormatter.make().string(from: Date())),
+                "savedAt": .string(ISO8601DateFormatter.make()
+                    .string(from: Date())),
             ])
         ],
                        collection: "saved-editing-drafts",
@@ -161,8 +171,8 @@ extension IMSession {
         guard
             let draft = try store.list("saved-editing-drafts",
                                        namespace: namespace).first(where: {
-                $0["id"].text == id && $0["conversationId"].text == conversationID
-            })
+                                           $0["id"].text == id && $0["conversationId"].text == conversationID
+                                       })
         else {
             throw SessionError.invalidInstance
         }

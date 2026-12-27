@@ -11,7 +11,7 @@ using System.Text.RegularExpressions;
 
 namespace JobsIM;
 
-record Person(string Id, string Username, string DisplayName)
+record Person(string Id, string Username, string DisplayName, bool Admin = false)
 {
     public string Label => string.IsNullOrWhiteSpace(DisplayName) ? Username : DisplayName;
 }
@@ -44,7 +44,10 @@ record Batch<T>(T[]? Items);
 record ErrorBody(string Code);
 record Fault(ErrorBody Error);
 record Instance(string DeploymentId, string ProtocolVersion, string RestoreEpoch, int RegistrationPasswordMinimum,
-                Dictionary<string, bool> Features, string Name);
+                Dictionary<string, bool> Features, string Name)
+{
+    public int PasswordMinimum(bool admin = false) => !admin && RegistrationPasswordMinimum == 4 ? 4 : 15;
+}
 record Session(string Token, Person User, string DeviceId, string FamilyId, string RestoreEpoch,
                string RefreshToken, string RefreshGeneration, string? SourceContextId = null)
 {
@@ -85,6 +88,7 @@ sealed partial class Client : IDisposable
     Session? session;
     Instance? server;
     public Person? Self => session?.User;
+    public int NewPasswordMinimum => server?.PasswordMinimum(Self?.Admin == true) ?? 15;
     public Uri Origin => http.BaseAddress!;
     public static string Nonce() => Guid.NewGuid().ToString();
     static readonly JsonSerializerOptions json = new(JsonSerializerDefaults.Web);
@@ -185,7 +189,7 @@ sealed partial class Client : IDisposable
         if (profile.Id != userId || session?.User.Id != userId) throw new GatewayError("PROFILE_CONFLICT");
     }
 
-    public async Task Authenticate(bool register, string username, string password, string otp, string requestId)
+    public async Task Authenticate(bool register, string username, string password, string otp, string requestId, string? captchaId = null, string? captchaCode = null)
     {
         if (session != null) throw new GatewayError("SESSION_ACTIVE");
         var bootstrap = server ?? await Bootstrap();
@@ -193,11 +197,13 @@ sealed partial class Client : IDisposable
         if (register)
         {
             var size = password.Normalize().EnumerateRunes().Count();
-            if (size < (bootstrap.RegistrationPasswordMinimum == 4 ? 4 : 15)) throw new GatewayError("PASSWORD_TOO_SHORT");
+            if (size < bootstrap.PasswordMinimum()) throw new GatewayError("PASSWORD_TOO_SHORT");
             if (size > 128) throw new GatewayError("PASSWORD_TOO_LONG");
         }
         var auth = await Request<Session>(register ? "auth/register" : "auth/login",
-            new { username, password, requestId, deviceName = "WindowsOS", otp }, null);
+            register && !string.IsNullOrEmpty(captchaId)
+                ? new { username, password, requestId, deviceName = "WindowsOS", otp, captchaId, captchaCode }
+                : new { username, password, requestId, deviceName = "WindowsOS", otp }, null);
         if (auth.User?.Username != username || string.IsNullOrEmpty(auth.Token) ||
             string.IsNullOrEmpty(auth.FamilyId) || auth.RestoreEpoch != bootstrap.RestoreEpoch)
             throw new GatewayError("INVALID_SESSION");

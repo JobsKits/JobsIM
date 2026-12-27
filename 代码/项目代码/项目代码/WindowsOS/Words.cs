@@ -1,9 +1,34 @@
 // Created by Jobs on 2026年12月18日，星期五.
+using System.Globalization;
+
 namespace JobsIM;
 
 // 顺序与窗口语言选择一致，系统模式复用匹配项。
 static class Words
 {
+    public static int LocaleColumn(CultureInfo culture)
+    {
+        if (culture.TwoLetterISOLanguageName == "zh")
+        {
+            // 显式文字优先于区域，不能将 zh-Hant-HK 当作简体。
+            var tags = culture.Name.Split('-');
+            if (tags.Contains("Hant")) return 2;
+            if (tags.Contains("Hans")) return 1;
+            return tags.Any(tag => tag is "HK" or "MO" or "TW") ? 2 : 1;
+        }
+        return culture.TwoLetterISOLanguageName switch
+        {
+            "bo" => 3,
+            "ja" => 5,
+            "fr" => 6,
+            "es" => 7,
+            "de" => 8,
+            "ru" => 9,
+            "ko" => 10,
+            _ => 4
+        };
+    }
+
     public static readonly string[][] All = """
 SwitchAccount|切换账号|切換帳號|ཐོ་ཁོངས་བརྗེ་བ།|Switch account|アカウントを切り替える|Changer de compte|Cambiar de cuenta|Konto wechseln|Сменить аккаунт|계정 전환
 CurrentAccount|当前账号|目前帳號|ད་ལྟའི་ཐོ་ཁོངས།|Current account|現在のアカウント|Compte actuel|Cuenta actual|Aktuelles Konto|Текущий аккаунт|현재 계정
@@ -27,7 +52,7 @@ UseGrant|使用管理员签发的重置凭据|使用管理員核發的重設憑�
 RecoveryCode|一次性恢复码|一次性復原碼|ཐེངས་གཅིག་སླར་གསོའི་ཨང་།|One-time recovery code|使い捨て復旧コード|Code de récupération unique|Código de recuperación|Einmaliger Wiederherstellungscode|Одноразовый код восстановления|일회용 복구 코드
 ResetGrant|管理员重置凭据|管理員重設憑證|དོ་དམ་པའི་དཔང་ཡིག|Administrator reset grant|管理者のリセット用認証情報|Code de l’administrateur|Credencial del administrador|Admin-Nachweis|Код администратора|관리자 재설정 코드
 CheckRecovery|请检查恢复码或重置凭据|請檢查復原碼或重設憑證|སླར་གསོའི་ཨང་བཤེར་རོགས།|Check your recovery code or grant|復旧コードまたは認証情報を確認|Vérifiez le code|Comprueba tu código|Code oder Nachweis prüfen|Проверьте код|복구 코드 확인
-NewLoginPassword|新密码（15–128 个字符）|新密碼（15–128 個字元）|གསང་གྲངས་གསར་པ། (15–128)|New password (15–128 characters)|新しいパスワード（15～128文字）|Nouveau mot de passe (15–128 caractères)|Nueva contraseña (15–128 caracteres)|Neues Passwort (15–128 Zeichen)|Новый пароль (15–128 символов)|새 비밀번호(15~128자)
+NewLoginPassword|新密码（{0}–128 个字符）|新密碼（{0}–128 個字元）|གསང་གྲངས་གསར་པ། ({0}–128)|New password ({0}–128 characters)|新しいパスワード（{0}～128文字）|Nouveau mot de passe ({0}–128 caractères)|Nueva contraseña ({0}–128 caracteres)|Neues Passwort ({0}–128 Zeichen)|Новый пароль ({0}–128 символов)|새 비밀번호({0}~128자)
 ConfirmLoginPassword|确认密码|確認密碼|གསང་གྲངས་ངོས་འཛིན།|Confirm password|パスワードの確認|Confirmer le mot de passe|Confirmar contraseña|Passwort bestätigen|Повторите пароль|비밀번호 확인
 PasswordMismatch|两次密码不一致|兩次密碼不一致|གསང་གྲངས་མི་མཐུན།|Passwords do not match|パスワードが一致しません|Les mots de passe diffèrent|Las contraseñas no coinciden|Passwörter stimmen nicht überein|Пароли не совпадают|비밀번호가 일치하지 않습니다
 RecoveryDone|已重设密码，请用新密码登录|已重設密碼，請用新密碼登入|གསང་གྲངས་གསར་པས་ནང་འཛུལ་རོགས།|Password reset. Sign in with your new password.|新しいパスワードでログインしてください|Connectez-vous avec le nouveau mot de passe|Entra con tu nueva contraseña|Mit neuem Passwort anmelden|Войдите с новым паролем|새 비밀번호로 로그인하세요

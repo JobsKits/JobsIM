@@ -15,11 +15,13 @@ import JobsSwiftDSL  // 链式配置扩展
 final class IMSavedEditingDraftsVC: IMBaseVC,
                                     UITableViewDataSource,
                                     UITableViewDelegate {
+
     private let conversationID: String
     private let boundNamespace = IMSession.shared.namespace
     private let selected: (IMJSON) -> Void
     private var drafts: [IMJSON] = []
-    private lazy var table = UITableView.make().byDataSource(self)
+    private lazy var table = UITableView.make()
+        .byDataSource(self)
         .byDelegate(self)
         .byBackgroundColor(
             IMUI.background

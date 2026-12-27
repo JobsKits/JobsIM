@@ -252,9 +252,11 @@ export async function prepareOutboxAttempt(
     const scope = activeScopeKey(key);
     const active = scope ? store.get(scope) : undefined;
     const fence = store.get(authFenceKey(key));
+    const sync = store.get("sync-state|" + key);
     const read = store.get(queueKey(key));
     let original: Message | null = null;
     const prepare = (queue: Message[]) => {
+      if (sync.result?.catchingUp || sync.result?.restriction) return;
       const reason = fence.result || (active?.result && active.result !== key ? "AUTH_SESSION_CHANGED" : "");
       if (reason) {
         store.put(reason, authFenceKey(key));

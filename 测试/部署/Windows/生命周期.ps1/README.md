@@ -17,7 +17,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：15（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：16（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、范围 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -36,6 +36,8 @@
 独立窗口用例检查[**命令提示符（CMD）**](https://learn.microsoft.com/zh-cn/windows-server/administration/windows-commands/cmd) 的启动参数和独立控制台标志。用窗口替身核对连续启动、公开 CA 的使用范围、`interactive` 参数、[**fzf**](https://formulae.brew.sh/formula/fzf) 路径的传递与缺省、异常参数和失败提示。客户端交互不占用部署控制台。目标系统的窗口显示和关闭行为另验。
 
 本地访问专项核对回环未调用编码器且无扫码菜单。合成私有 IPv4 验证两项访问菜单、默认局域网、可选 Quick 以及公网切换后依旧独立交付局域网描述。ngrok 夹具核对取消、运行菜单独立确认、请求格式及仅清理临时分享资料。使用实际 OpenSSL 签发并严格验真会话证书，核对原 TLS 文件。证书夹具提供固定磁盘预算，真实磁盘门禁另有专项检查。可用 `JOBS_IM_OPENSSL` 指定已安装的 OpenSSL。
+
+[移动端交付](../../../../部署/Windows/README.md#modes)用 PowerShell 子进程替身验证本地调试、Quick 局域网地址、正式上线、宿主隔离、设备补送和移动构建就绪提示。临时目录验证反部署检查收据后才调用撤回工具，收据变更时保留现场。未启动移动应用，也未向真机发送文件。
 
 部署计时专项在宿主 PowerShell 核对实际子命令等待、连续 HTTPS 试探、失败状态及纯文本阶段起止。控制台缓冲区替身验证同一秒内计时行的行尾依次旋转，后台日志照常保留，行位置失效或终端缩放时降级为纯文本。Windows 原生终端的呈现待验。
 

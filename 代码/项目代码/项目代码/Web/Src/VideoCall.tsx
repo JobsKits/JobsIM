@@ -63,6 +63,7 @@ type Port = {
   audioEnabled: boolean;
   nativeMode?: CallMode;
   nativeIntent?: "incoming" | "outgoing";
+  systemAnswerID?: string;
   backgroundAudio?: boolean;
   simulatorCapture?: CaptureRequest;
   active: boolean;
@@ -479,7 +480,12 @@ export function useVideoCall(port: Port) {
           const incoming: Session = { id: call.id, mode, call, peer: call.callerId, pending: false,
             identity: port.identity, lastSignalAt: Date.now() };
           session.current = incoming;
-          show(incoming, "incoming");
+          // Only the native host can attest an explicit system answer for this invitation.
+          if (port.nativeIntent === "incoming" && port.systemAnswerID === incoming.id) {
+            await accept();
+          } else {
+            show(incoming, "incoming");
+          }
         } else if (canPoll()) {
           const call = await request<Call>("/calls/" + before.id, "GET");
           if (stopped || session.current !== before || call.id !== before.id) return;

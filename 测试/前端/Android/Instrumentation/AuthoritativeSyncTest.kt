@@ -98,6 +98,56 @@ class AuthoritativeSyncTest {
     }
 
     @Test
+    fun oneWakeUsesEachDurableRoomBoundaryAndRejectsStalls() = runBlocking {
+        fixture { f ->
+            f.install(listOf(f.conversationProjection()))
+            var at = 0
+            var requests = 0
+            var stalled = false
+            val raw = object : Api("https://localhost") {
+                override suspend fun request(path: String, method: String, data: JSONObject?): JSONObject = when {
+                    path == "/bootstrap" -> JSONObject().put("deploymentId", f.deployment).put("restoreEpoch", "1")
+                        .put("features", JSONObject().put("authoritative_sync", true))
+                    path == "/sync/device" -> f.identity.binding(f.control.getString("storeGeneration"), f.stream)
+                        .put("qualification", "transport_only").put("qualifiedAck", false)
+                    path == "/sync/context" -> f.identity.binding(f.control.getString("storeGeneration"), f.stream)
+                        .put("qualification", "transport_only").put("qualifiedAck", false).put("afterReceiptEnabled", false)
+                        .put("head", "1001").put("permissionGeneration", f.permission)
+                    path.startsWith("/sync/changes?") -> {
+                        requests++
+                        val saved = f.store.ensure(f.identity) { true }
+                        assertEquals(at.toString(), saved.getString("position"))
+                        assertTrue(path.contains("cursor=opaque-$at&"))
+                        if (at in 1..1000) assertFalse(f.store.projectionGuard(f.ns)!!.ready)
+                        val items = JSONArray()
+                        if (!stalled) {
+                            val start = at + 1
+                            at = minOf(at + 500, 1001)
+                            items.put(JSONObject().put("kind", "redacted").put("from", start.toString())
+                                .put("to", at.toString()).put("rangeDigest", "a".repeat(64)))
+                        }
+                        JSONObject().put("restoreEpoch", "1").put("permissionGeneration", f.permission)
+                            .put("snapshotRequired", false).put("qualifiedAck", false).put("position", at.toString())
+                            .put("head", if (stalled) "1002" else "1001").put("cursor", "opaque-$at")
+                            .put("hasMore", stalled || at < 1001).put("items", items)
+                    }
+                    else -> error("unexpected request: $method $path")
+                }
+            }
+            val engine = NativeSyncEngine(f.database)
+            assertEquals("1001", engine.run(f.identity, raw, null, { true }).position)
+            assertEquals(3, requests)
+            assertTrue(f.store.projectionGuard(f.ns)!!.ready)
+            stalled = true
+            val failure = runCatching { engine.run(f.identity, raw, null, { true }) }.exceptionOrNull()
+            assertEquals("SYNC_NO_PROGRESS", (failure as SyncFailure).reason)
+            assertEquals(4, requests)
+            assertEquals("opaque-1001", f.store.ensure(f.identity) { true }.getString("cursor"))
+            assertFalse(f.store.projectionGuard(f.ns)!!.ready)
+        }
+    }
+
+    @Test
     fun incompleteStageNeverInstallsOrAdvancesCursorAndOriginalNonceSurvivesRestart() = runBlocking {
         val name = "JobsIM-test-authoritative-${uuid()}.db"
         var database = ChatDatabase.open(context, false, name)

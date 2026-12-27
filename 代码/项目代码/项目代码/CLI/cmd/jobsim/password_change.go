@@ -24,14 +24,15 @@ import (
 // Only public responsibility metadata is durable: no password pair, OTP or
 // password-derived/request digest is stored, even when delivery is unknown.
 type passwordChangeIntent struct {
-	ID        string                `json:"requestId"`
-	Username  string                `json:"username"`
-	Binding   dataExportBinding     `json:"binding"`
-	Namespace string                `json:"namespace"`
-	Created   string                `json:"createdAt"`
-	Attempts  int                   `json:"attempts"`
-	State     string                `json:"state"`
-	Result    *passwordChangeResult `json:"result,omitempty"`
+	SessionProof bool                  `json:"sessionProof,omitempty"`
+	ID           string                `json:"requestId"`
+	Username     string                `json:"username"`
+	Binding      dataExportBinding     `json:"binding"`
+	Namespace    string                `json:"namespace"`
+	Created      string                `json:"createdAt"`
+	Attempts     int                   `json:"attempts"`
+	State        string                `json:"state"`
+	Result       *passwordChangeResult `json:"result,omitempty"`
 }
 type passwordChangeResult struct {
 	ID         string `json:"requestId"`
@@ -324,8 +325,8 @@ func (c *client) performPasswordChange(db *sql.DB, o passwordChangeIntent, proof
 	if unseen && token == "" {
 		return empty, syncRefuse("PASSWORD_CHANGE_ORIGINAL_FAMILY_REQUIRED")
 	}
-	if token != "" && len(proof.OTP) == 0 && c.reader != nil {
-		proof.OTP, err = secretInput(c.reader, tr("验证器动态码（选填，无需验证时直接回车）：", "Authenticator code (optional; Enter if not required): "))
+	if token != "" && len(proof.OTP) == 0 && c.reader != nil && c.passwordChangeAdmin() {
+		proof.OTP, err = secretInput(c.reader, tr("管理员验证器动态码：", "Administrator authenticator code: "))
 		if err != nil {
 			return empty, err
 		}
@@ -379,6 +380,33 @@ func (c *client) performPasswordChange(db *sql.DB, o passwordChangeIntent, proof
 	}
 	return c.applyPasswordChangeResult(db, o, result)
 }
+func (c *client) passwordChangeAdmin() bool {
+	if c.auth == nil {
+		return false
+	}
+	pair, err := c.auth.snapshot()
+	return err == nil && pair.User.Admin
+}
+
+func readSessionPassword(reader *bufio.Reader, sessionProof bool, minimum int) (passwordChangeProof, error) {
+	if !sessionProof {
+		return readPasswordChangeProof(reader)
+	}
+	var proof passwordChangeProof
+	var err error
+	proof.New, err = secretInput(reader, newPasswordPrompt(minimum))
+	if err != nil {
+		return proof, err
+	}
+	confirm, err := secretInput(reader, tr("确认新密码：", "Confirm new password: "))
+	defer erase(confirm)
+	if err != nil || !validContactPassword(proof.New, confirm, minimum) {
+		proof.clear()
+		return proof, syncRefuse("PASSWORD_CHANGE_PROOF_INPUT_INVALID")
+	}
+	return proof, nil
+}
+
 func readPasswordChangeProof(reader *bufio.Reader) (passwordChangeProof, error) {
 	var proof passwordChangeProof
 	var err error
@@ -417,6 +445,7 @@ func (c *client) preparePasswordChange() (passwordChangeIntent, error) {
 	o.Binding = b
 	o.Created = time.Now().UTC().Format(time.RFC3339Nano)
 	o.State = "unsent"
+	o.SessionProof = true
 	if err = validatePasswordChangeIntent(o, c.base, c.deployment, m.profile, m.username); err != nil {
 		return o, err
 	}
@@ -506,8 +535,8 @@ func (c *client) passwordChangeCommand(cmd, args string) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	notice(tr("原改密请求 ID：", "Original password-change request:"), o.ID, tr("请按原请求输入相同的新旧密码。客户端不会保存密码。", "; re-enter the exact original pair; passwords are never saved."))
-	proof, err := readPasswordChangeProof(c.reader)
+	notice(tr("原改密请求 ID：", "Original password-change request:"), o.ID, tr("客户端不会保存密码。", "Passwords are never saved."))
+	proof, err := readSessionPassword(c.reader, o.SessionProof, c.passwordPolicy.minimum(c.passwordChangeAdmin()))
 	if err != nil {
 		return true, err
 	}
@@ -607,7 +636,7 @@ func (c *client) runPasswordChangeResume(dataDirectory, trust string, args []str
 		return err
 	}
 	notice(tr("原改密请求 ID：", "Original password-change request:"), o.ID, tr("匿名查询原请求结果不会登录账号，也不会替换已有会话。", "; anonymous original-result lookup does not log in or replace a family."))
-	proof, err := readPasswordChangeProof(reader)
+	proof, err := readSessionPassword(reader, o.SessionProof, c.passwordPolicy.minimum(false))
 	if err != nil {
 		return err
 	}

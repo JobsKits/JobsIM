@@ -106,8 +106,10 @@ final class IMAccountSwitchSheetVC: UIViewController,
             let start = CGPoint(x: location.x - translation.x,
                                 y: location.y - translation.y)
             guard abs(velocity.x) > abs(velocity.y),
-                  presentedViewController == nil, !isBeingDismissed,
-                  let row = table.indexPathForRow(at: start), accounts.indices.contains(row.row),
+                  presentedViewController == nil,
+                  !isBeingDismissed,
+                  let row = table.indexPathForRow(at: start),
+                  accounts.indices.contains(row.row),
                   let cell = table.cellForRow(at: row) else {
                 return false
             }
@@ -136,7 +138,8 @@ final class IMAccountSwitchSheetVC: UIViewController,
         /// 列表拉回顶部后，继续向下拉才关闭弹层。
         case .ended:
             let pull = translation - remainingScrollAtPanStart
-            guard !isBeingDismissed, distanceToTop <= 1,
+            guard !isBeingDismissed,
+                  distanceToTop <= 1,
                   pull >= 36 || (pull >= 12 && gesture.velocity(in: view).y >= 500)
             else {
                 return
@@ -245,7 +248,8 @@ final class IMAccountSwitchSheetVC: UIViewController,
             guard let image = await IMAvatarLoader.image(path,
                                                          namespace: owner,
                                                          maxPixelSize: 144),
-                IMSession.shared.namespace == owner, let cell
+                  IMSession.shared.namespace == owner,
+                  let cell
             else {
                 return
             }
@@ -259,9 +263,12 @@ final class IMAccountSwitchSheetVC: UIViewController,
         cell: UITableViewCell?
     ) -> Bool {
         let session = IMSession.shared
-        guard !session.demo, session.namespace == namespace, session.currentCredentialPair?.familyID == family,
+        guard !session.demo,
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
               presentedViewController == nil,
-              !isBeingDismissed, viewIfLoaded?.window != nil else {
+              !isBeingDismissed,
+              viewIfLoaded?.window != nil else {
             return false
         }
         if account["userId"].text == currentUserID {
@@ -273,13 +280,16 @@ final class IMAccountSwitchSheetVC: UIViewController,
         let avatar = (cell?.contentConfiguration as? UIListContentConfiguration)?.image
         let dialog = IMRemoveSavedAccountConfirmationVC(accountName: name,
                                                         avatar: avatar) { [weak self] in
-            guard let self, session.namespace == self.namespace,
+            guard let self,
+                  session.namespace == self.namespace,
                   session.currentCredentialPair?.familyID == self.family else {
                 return
             }
             do {
                 try session.authentication.hideSavedAccount(userID: account["userId"].text)
-                self.accounts.removeAll { $0["userId"] == account["userId"] }
+                self.accounts.removeAll {
+                    $0["userId"] == account["userId"]
+                }
                 self.table.byReloadData()
                 self.sheetPresentationController?.animateChanges {
                     self.sheetPresentationController?.invalidateDetents()

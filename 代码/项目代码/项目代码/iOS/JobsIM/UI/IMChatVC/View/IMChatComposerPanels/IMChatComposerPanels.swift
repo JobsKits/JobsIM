@@ -14,9 +14,11 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMChatComposerPanels: UIView {
+
     enum Kind { case emoji, tools }
 
     struct Tool: Equatable {
+
         let id: String
         let title: String
         let icon: String
@@ -36,18 +38,15 @@ final class IMChatComposerPanels: UIView {
     private var toolPageWidth: CGFloat = 0
     private lazy var emojiControls = IMUI.stack(spacing: 6)
         .byAccessibilityIdentifier("chat.composer.emojiPanel")
-    private lazy var emojiCategories = UISegmentedControl.make([
-        IMStrings.text("composerEmojiRecent"),
-        IMStrings.text("composerEmojiAll"),
-    ])
+    private lazy var emojiCategories = UISegmentedControl.make([IMStrings.text("composerEmojiRecent"),
+                                                                IMStrings.text("composerEmojiAll"),])
         .byAccessibilityIdentifier("chat.composer.emojiCategories")
         .byAddAction(for: .valueChanged) { [weak self] _ in
             self?.selectEmojiCategory()
         }
     private lazy var recentEmojiGrid = makeEmojiGrid()
     private lazy var allEmojiGrid = makeEmojiGrid()
-    private let emojiCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> {
-        cell, _, emoji in
+    private let emojiCell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { cell, _, emoji in
         var content = UIListContentConfiguration.cell()
         content.text = emoji
         content.textProperties.alignment = .center
@@ -130,9 +129,11 @@ final class IMChatComposerPanels: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        for grid in [recentEmojiGrid, allEmojiGrid] {
+        for grid in [recentEmojiGrid,
+                     allEmojiGrid] {
             let width = grid.bounds.width
-            if width >= 44, let layout = grid.collectionViewLayout as? UICollectionViewFlowLayout {
+            if width >= 44,
+               let layout = grid.collectionViewLayout as? UICollectionViewFlowLayout {
                 let columns = min(12,
                                   Int(width / 44))
                 let cellSize = CGSize(width: floor(width / CGFloat(columns)),
@@ -150,12 +151,14 @@ final class IMChatComposerPanels: UIView {
 
     private func assembleEmoji() {
         let grids = UIView.jobsMake { _ in }
-        for grid in [recentEmojiGrid, allEmojiGrid] {
+        for grid in [recentEmojiGrid,
+                     allEmojiGrid] {
             grid.byAddTo(grids) { make in
                 make.edges.equalToSuperview()
             }
         }
-        emojiControls.byAddArrangedSubviews([emojiCategories, grids])
+        emojiControls.byAddArrangedSubviews([emojiCategories,
+                                             grids])
             .byAddTo(self) { make in
                 make.leading.trailing.equalToSuperview().inset(10)
                 make.top.bottom.equalToSuperview().inset(8)
@@ -178,7 +181,8 @@ final class IMChatComposerPanels: UIView {
     }
 
     private func assembleTools() {
-        toolsShelf.byAddArrangedSubviews([toolScroll, pageIndicator])
+        toolsShelf.byAddArrangedSubviews([toolScroll,
+                                          pageIndicator])
             .byAddTo(self) { make in
                 make.edges.equalToSuperview()
             }
@@ -192,7 +196,8 @@ final class IMChatComposerPanels: UIView {
     }
 
     private func selectEmojiCategory() {
-        guard !emojiControls.isHidden, emojiCategories.selectedSegmentIndex != UISegmentedControl.noSegment else {
+        guard !emojiControls.isHidden,
+              emojiCategories.selectedSegmentIndex != UISegmentedControl.noSegment else {
             return
         }
         let showsRecent = emojiCategories.selectedSegmentIndex == 0
@@ -204,7 +209,9 @@ final class IMChatComposerPanels: UIView {
     }
 
     private func rememberEmoji(_ emoji: String) {
-        let updated = Array(([emoji] + savedRecentEmoji().filter { $0 != emoji }).prefix(Self.recentLimit))
+        let updated = Array(([emoji] + savedRecentEmoji().filter {
+            $0 != emoji
+        }).prefix(Self.recentLimit))
         let record: IMJSON = .object([
             "id": .string("recent"),
             "items": .array(updated.map(IMJSON.string)),
@@ -232,13 +239,24 @@ final class IMChatComposerPanels: UIView {
     private static func loadEmoji() -> [String] {
         guard let source = Bundle.main.url(forResource: "ComposerEmoji",
                                            withExtension: "txt"),
-            let entries = try? String(contentsOf: source,
-                                      encoding: .utf8)
+              let entries = try? String(contentsOf: source,
+                                        encoding: .utf8)
         else {
-            return ["😀", "😄", "😂", "🙂", "😊", "🥰", "😉", "👍", "❤️", "🎉"]
+            return ["😀",
+                    "😄",
+                    "😂",
+                    "🙂",
+                    "😊",
+                    "🥰",
+                    "😉",
+                    "👍",
+                    "❤️",
+                    "🎉"]
         }
         return entries.split(whereSeparator: \.isNewline)
-            .filter { $0 != "#" && !$0.hasPrefix("# ") }
+            .filter {
+                $0 != "#" && !$0.hasPrefix("# ")
+            }
             .map(String.init)
     }
 
@@ -272,12 +290,12 @@ final class IMChatComposerPanels: UIView {
         let rows = stride(from: 0,
                           to: views.count,
                           by: Self.toolColumns).map { start in
-            UIStackView.jobsMake { row in
-                row.byAxis(.horizontal)
-                    .byDistribution(.fillEqually)
-                    .byAddArrangedSubviews(Array(views[start..<(start + Self.toolColumns)]))
-            }
-        }
+                              UIStackView.jobsMake { row in
+                                  row.byAxis(.horizontal)
+                                      .byDistribution(.fillEqually)
+                                      .byAddArrangedSubviews(Array(views[start..<(start + Self.toolColumns)]))
+                              }
+                          }
         return IMUI.stack(spacing: 0)
             .byDistribution(.fillEqually)
             .byAddArrangedSubviews(rows)
@@ -307,7 +325,8 @@ final class IMChatComposerPanels: UIView {
             .byLineBreakMode(.byTruncatingTail)
         title.setContentCompressionResistancePriority(.defaultLow,
                                                       for: .horizontal)
-        IMUI.stack(spacing: 6).byAddArrangedSubviews([icon, title])
+        IMUI.stack(spacing: 6).byAddArrangedSubviews([icon,
+                                                      title])
             .byUserInteractionEnabled(false)
             .byAddTo(button) { make in
                 make.centerY.equalToSuperview()
@@ -332,6 +351,7 @@ final class IMChatComposerPanels: UIView {
 
 extension IMChatComposerPanels: UICollectionViewDataSource,
                                 UICollectionViewDelegate {
+
     func collectionView(
         _ collectionView: UICollectionView,
         numberOfItemsInSection section: Int
@@ -355,7 +375,9 @@ extension IMChatComposerPanels: UICollectionViewDataSource,
         collectionView.deselectItem(at: indexPath,
                                     animated: false)
         let items = emojiItems(for: collectionView)
-        guard !emojiControls.isHidden, !collectionView.isHidden, IMSession.shared.namespace == namespace,
+        guard !emojiControls.isHidden,
+              !collectionView.isHidden,
+              IMSession.shared.namespace == namespace,
               items.indices.contains(indexPath.item) else {
             return
         }
@@ -369,7 +391,9 @@ extension IMChatComposerPanels: UICollectionViewDataSource,
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === toolScroll, toolPageWidth > 0, pageIndicator.numberOfPages > 0 else {
+        guard scrollView === toolScroll,
+              toolPageWidth > 0,
+              pageIndicator.numberOfPages > 0 else {
             return
         }
         let page = Int((scrollView.contentOffset.x / toolPageWidth).rounded())

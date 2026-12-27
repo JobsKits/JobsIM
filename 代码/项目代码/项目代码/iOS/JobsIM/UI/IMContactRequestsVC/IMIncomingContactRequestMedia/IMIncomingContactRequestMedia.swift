@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 import JobsIMCore  // 即时通讯基础模型与协议
 
 struct IMIncomingContactRequestMedia: Sendable {
+
     let id: String
     let type: UTType
 
@@ -26,14 +27,16 @@ struct IMIncomingContactRequestMedia: Sendable {
         var seen = Set<String>()
         return IMContactService.verificationAttachments(in: request).prefix(9).compactMap { entry in
             let id = entry["id"].text.lowercased()
-            guard UUID(uuidString: id) != nil, seen.insert(id).inserted else {
+            guard UUID(uuidString: id) != nil,
+                  seen.insert(id).inserted else {
                 return nil
             }
             let mime = entry["contentType"].text
             let suffix = URL(fileURLWithPath: entry["name"].text).pathExtension
             let declared = UTType(mimeType: mime)
             let type: UTType
-            if let declared, declared.conforms(to: .image) || declared.conforms(to: .movie) || declared.conforms(to: .video) {
+            if let declared,
+               declared.conforms(to: .image) || declared.conforms(to: .movie) || declared.conforms(to: .video) {
                 type = declared
             } else {
                 type = UTType(filenameExtension: suffix) ?? .jpeg
@@ -50,7 +53,8 @@ struct IMIncomingContactRequestMedia: Sendable {
         family: String
     ) async throws -> URL {
         guard session.ownsSynchronization(namespace: namespace,
-                                          family: family), !Task.isCancelled else {
+                                          family: family),
+              !Task.isCancelled else {
             throw IMSession.SessionError.noInstance
         }
         let fallback = isVideo ? "mp4" : "jpg"

@@ -20,7 +20,9 @@ class IMFriendSearchVC: IMBaseVC,
                         UITableViewDelegate,
                         UITextFieldDelegate,
                         UIGestureRecognizerDelegate {
+
     enum Scope {
+
         case contacts, people
     }
     private let scope: Scope
@@ -58,12 +60,20 @@ class IMFriendSearchVC: IMBaseVC,
         IMUI.styleSearch(field,
                          placeholder: placeholder)
     }
-    override var preferredBackTitle: String? { scope == .people ? IMStrings.text("back") : nil }
-    override var hidesNavigationSeparator: Bool { scope == .people }
+    override var preferredBackTitle: String? {
+        scope == .people ? IMStrings.text("back") : nil
+    }
+    override var hidesNavigationSeparator: Bool {
+        scope == .people
+    }
     private lazy var contactSearch = IMUI.searcher(placeholder: IMStrings.text("searchContacts"),
                                                    identifier: "contacts.search",
-                                                   onChange: { [weak self] text in self?.updateContactQuery(text) },
-                                                   onSubmit: { [weak self] text in self?.updateContactQuery(text) })
+                                                   onChange: { [weak self] text in
+                                                       self?.updateContactQuery(text)
+                                                   },
+                                                   onSubmit: { [weak self] text in
+                                                       self?.updateContactQuery(text)
+                                                   })
     private var searchControl: UIView {
         scope == .contacts ? contactSearch : search
     }
@@ -111,14 +121,12 @@ class IMFriendSearchVC: IMBaseVC,
                 search.text = "@" + exactUsername
             }
         }
-        searchControl.byAddTo(content) {
-            make in
+        searchControl.byAddTo(content) { make in
             make.top.equalToSuperview().inset(self.scope == .contacts ? 0 : 6)
             make.leading.trailing.equalToSuperview().inset(self.scope == .contacts ? 0 : 16)
             make.height.equalTo(self.scope == .contacts ? IMUI.searchInputHeight : 38)
         }
-        table.byAddTo(content) {
-            make in
+        table.byAddTo(content) { make in
             make.top.equalTo(self.searchControl.snp.bottom).offset(self.scope == .contacts ? 0 : 6)
             make.leading.trailing.bottom.equalToSuperview()
         }
@@ -147,7 +155,8 @@ class IMFriendSearchVC: IMBaseVC,
                 contactSearch.focus()
             }
             refreshContactProfiles()
-        } else if exactUsername == nil, !scanFlow.isScanning {
+        } else if exactUsername == nil,
+                  !scanFlow.isScanning {
             search.becomeFirstResponder()
         }
         searchNow()
@@ -170,8 +179,12 @@ class IMFriendSearchVC: IMBaseVC,
         if hasCurrentContactSession {
             let current = (try? session.store.list("contacts",
                                                    namespace: boundNamespace)) ?? []
-            let previous = Dictionary(people.map { ($0["id"].text, $0) },
-                                      uniquingKeysWith: { first, _ in first })
+            let previous = Dictionary(people.map {
+                ($0["id"].text, $0)
+            },
+                                      uniquingKeysWith: { first, _ in
+                                          first
+                                      })
             people = current.map { contact in
                 guard let cached = previous[contact["id"].text] else {
                     return contact
@@ -207,11 +220,14 @@ class IMFriendSearchVC: IMBaseVC,
     private func refreshContactProfiles() {
         contactRefresh?.cancel()
         contactRefresh = Task { [weak self] in
-            guard let self, !Task.isCancelled, self.hasCurrentContactSession else {
+            guard let self,
+                  !Task.isCancelled,
+                  self.hasCurrentContactSession else {
                 return
             }
             let snapshot = await self.session.contactsSnapshot(synchronize: false)
-            guard !Task.isCancelled, self.hasCurrentContactSession else {
+            guard !Task.isCancelled,
+                  self.hasCurrentContactSession else {
                 return
             }
             self.people = snapshot
@@ -225,7 +241,9 @@ class IMFriendSearchVC: IMBaseVC,
                 return
             }
             let own = session.displayedUser
-            let users = own["id"].text.isEmpty ? people : [own] + people.filter { $0["id"] != own["id"] }
+            let users = own["id"].text.isEmpty ? people : [own] + people.filter {
+                $0["id"] != own["id"]
+            }
             let matches = users.filter {
                 let name = $0.firstText("displayName",
                                         "title",
@@ -241,11 +259,15 @@ class IMFriendSearchVC: IMBaseVC,
         }
         queryTask?.cancel()
         let query = IMUI.searchQuery(search.text)
-        let lookup = String(query.drop(while: { $0 == "@" }))
+        let lookup = String(query.drop(while: {
+            $0 == "@"
+        }))
         let original = session.namespace
         queryTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(250))
-            guard let self, !Task.isCancelled, self.session.namespace == self.boundNamespace else {
+            guard let self,
+                  !Task.isCancelled,
+                  self.session.namespace == self.boundNamespace else {
                 return
             }
             let rows: [IMJSON]
@@ -270,11 +292,15 @@ class IMFriendSearchVC: IMBaseVC,
                     rows = response?["items"].list ?? []
                 }
             }
-            guard !Task.isCancelled, self.session.namespace == original, IMUI.searchQuery(self.search.text) == query else {
+            guard !Task.isCancelled,
+                  self.session.namespace == original,
+                  IMUI.searchQuery(self.search.text) == query else {
                 return
             }
             let currentUserID = self.session.user["id"].text
-            self.displayResults(rows.filter { $0["id"].text.caseInsensitiveCompare(currentUserID) != .orderedSame })
+            self.displayResults(rows.filter {
+                $0["id"].text.caseInsensitiveCompare(currentUserID) != .orderedSame
+            })
         }
     }
     private func displayResults(_ rows: [IMJSON]) {
@@ -314,7 +340,8 @@ class IMFriendSearchVC: IMBaseVC,
     ) {
         tableView.deselectRow(at: indexPath,
                               animated: true)
-        guard session.namespace == boundNamespace, results.indices.contains(indexPath.row) else {
+        guard session.namespace == boundNamespace,
+              results.indices.contains(indexPath.row) else {
             return
         }
         view.byEndEditing(true)
@@ -329,11 +356,13 @@ class IMFriendSearchVC: IMBaseVC,
         }
         if scope == .contacts {
             perform { [weak self] in
-                guard let self, self.hasCurrentContactSession else {
+                guard let self,
+                      self.hasCurrentContactSession else {
                     return
                 }
                 let conversation = try await self.session.directConversation(user: person)
-                guard self.hasCurrentContactSession, self.navigationController?.topViewController === self else {
+                guard self.hasCurrentContactSession,
+                      self.navigationController?.topViewController === self else {
                     return
                 }
                 self.byIMPush(IMChatVC(conversation: conversation))
@@ -345,15 +374,17 @@ class IMFriendSearchVC: IMBaseVC,
 
     private func openUsernameResult(_ person: IMJSON) {
         #if DEBUG
-        let process = ProcessInfo.processInfo
-        if session.demo, process.environment["JOBS_IM_SYNC_INJECTED_TESTS"] == "1",
-           process.arguments.contains("--ui-test-contact-request") {
-            byIMPush(IMContactRequestComposerVC(target: person))
-            return
-        }
+            let process = ProcessInfo.processInfo
+            if session.demo,
+               process.environment["JOBS_IM_SYNC_INJECTED_TESTS"] == "1",
+               process.arguments.contains("--ui-test-contact-request") {
+                byIMPush(IMContactRequestComposerVC(target: person))
+                return
+            }
         #endif
         perform { [weak self] in
-            guard let self, self.session.namespace == self.boundNamespace else {
+            guard let self,
+                  self.session.namespace == self.boundNamespace else {
                 return
             }
             do {

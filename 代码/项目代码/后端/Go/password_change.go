@@ -43,6 +43,10 @@ type passwordChangeRequest struct {
 }
 
 type passwordChangeRecord struct {
+	// Transient checks are made under the account lock, before committing the change.
+	contactProof                                   []byte
+	sessionOwner                                   *User
+	sessionToken                                   string
 	User, Request, Device, Epoch, Operation, State string
 	ExpectedGeneration, ExpectedSecurity           int64
 	Generation, Security                           int64
@@ -59,7 +63,7 @@ func scanPasswordChange(row pgx.Row) (passwordChangeRecord, error) {
 	return value, err
 }
 
-func decodePasswordChange(r *http.Request) (passwordChangeRequest, error) {
+func (a *App) decodePasswordChange(r *http.Request) (passwordChangeRequest, error) {
 	var q passwordChangeRequest
 	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 8<<10))
 	if err != nil || !utf8.Valid(raw) {
@@ -74,13 +78,13 @@ func decodePasswordChange(r *http.Request) (passwordChangeRequest, error) {
 	if err != nil {
 		return q, err
 	}
-	q.NewPassword, err = normalizePassword(q.NewPassword)
+	q.NewPassword, err = a.Config.normalizeUserPassword(q.NewPassword)
 	if err != nil {
 		return q, err
 	}
 	q.CurrentPassword = norm.NFC.String(q.CurrentPassword)
-	if !utf8.ValidString(q.CurrentPassword) || len(q.CurrentPassword) == 0 || len(q.CurrentPassword) > 512 || !validReceiptNonce(q.RequestID) || !syncValidationID(q.DeviceID) || !syncValidationCounter(q.RestoreEpoch, false) {
-		return q, fail(400, "INVALID_PASSWORD_CHANGE", "Original request, device, epoch and current-password proof are required")
+	if !utf8.ValidString(q.CurrentPassword) || len(q.CurrentPassword) > 512 || !validReceiptNonce(q.RequestID) || !syncValidationID(q.DeviceID) || !syncValidationCounter(q.RestoreEpoch, false) {
+		return q, fail(400, "INVALID_PASSWORD_CHANGE", "Original request, device and epoch are required")
 	}
 	if q.OTP != "" && (len(q.OTP) != 6 || strings.IndexFunc(q.OTP, func(r rune) bool { return r < '0' || r > '9' }) >= 0) {
 		return q, fail(400, "INVALID_PASSWORD_CHANGE", "Authenticator code must contain six digits")
@@ -125,7 +129,7 @@ func (a *App) ownPasswordChangeResults(w http.ResponseWriter, r *http.Request) e
 	if err := a.anonymousAuthOrigin(r); err != nil {
 		return err
 	}
-	q, err := decodePasswordChange(r)
+	q, err := a.decodePasswordChange(r)
 	if err != nil {
 		return err
 	}
@@ -175,7 +179,7 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request) error {
 	if err := a.anonymousAuthOrigin(r); err != nil {
 		return err
 	}
-	q, err := decodePasswordChange(r)
+	q, err := a.decodePasswordChange(r)
 	if err != nil {
 		return err
 	}
@@ -188,7 +192,7 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if !exists {
-		u, err := a.current(r)
+		u, token, err := a.profileOwnerSession(r)
 		if err != nil {
 			return err
 		}
@@ -198,7 +202,7 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request) error {
 		if err = a.rate(r.Context(), "password-change:"+u.ID, 5); err != nil {
 			return err
 		}
-		value, err = a.preparePasswordChange(r.Context(), u, q)
+		value, err = a.preparePasswordChange(r.Context(), u, q, token)
 		if err != nil {
 			return err
 		}
@@ -215,13 +219,19 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request) error {
 	return a.respondPasswordChange(w, r, value)
 }
 
-func (a *App) preparePasswordChange(ctx context.Context, u User, q passwordChangeRequest) (passwordChangeRecord, error) {
+func (a *App) preparePasswordChange(ctx context.Context, u User, q passwordChangeRequest, tokens ...string) (passwordChangeRecord, error) {
 	value := passwordChangeRecord{User: u.ID, Request: q.RequestID, Device: q.DeviceID, Epoch: q.RestoreEpoch, Operation: "password-change:" + u.ID + ":" + hex.EncodeToString(tokenDigest(q.RequestID)), State: "prepared", Digest: a.passwordChangeDigest(q)}
 	var previous string
-	err := a.DB.QueryRow(ctx, `SELECT password_hash,credential_generation,security_version FROM auth.users
-WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='none' AND pending_operation_id IS NULL`, u.ID).Scan(&previous, &value.ExpectedGeneration, &value.ExpectedSecurity)
+	var managed bool
+	err := a.DB.QueryRow(ctx, `SELECT password_hash,credential_generation,security_version,admin OR host_teacher_id IS NOT NULL FROM auth.users
+WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='none' AND pending_operation_id IS NULL`, u.ID).Scan(&previous, &value.ExpectedGeneration, &value.ExpectedSecurity, &managed)
 	if err != nil {
 		return value, fail(403, "PASSWORD_CHANGE_REJECTED", "The current active account is required")
+	}
+	if managed {
+		if _, err = normalizePassword(q.NewPassword); err != nil {
+			return value, err
+		}
 	}
 	if value.ExpectedGeneration >= math.MaxInt64 || value.ExpectedSecurity >= math.MaxInt64 {
 		return value, fail(409, "GENERATION_EXHAUSTED", "The account requires controlled security maintenance")
@@ -229,7 +239,14 @@ WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='n
 	if err = a.passwordSlot(ctx); err != nil {
 		return value, err
 	}
-	valid := verifyPassword(previous, q.CurrentPassword)
+	valid := false
+	if q.CurrentPassword != "" {
+		valid = verifyPassword(previous, q.CurrentPassword)
+	} else if len(tokens) == 1 && tokens[0] != "" {
+		value.sessionOwner = &u
+		value.sessionToken = tokens[0]
+		valid = true
+	}
 	var replacement string
 	if valid && !verifyPassword(previous, q.NewPassword) {
 		replacement = hashPassword(q.NewPassword)
@@ -271,6 +288,26 @@ func (a *App) stagePasswordChange(ctx context.Context, value passwordChangeRecor
 WHERE id=$1 AND state='active' AND recovery_state='normal' AND deletion_state='none' FOR UPDATE`, value.User).Scan(&generation, &security, &hash, &pending)
 	if err != nil || pending != nil || generation != value.ExpectedGeneration || security != value.ExpectedSecurity || !bytes.Equal([]byte(hash), []byte(previous)) {
 		return value, fail(409, "PASSWORD_CHANGE_CONTEXT_CHANGED", "Account state changed before the original password change was prepared")
+	}
+	if value.sessionOwner != nil {
+		if _, err = lockProfileOwnerSession(ctx, tx, *value.sessionOwner, value.sessionToken); err != nil {
+			return value, err
+		}
+		value.sessionOwner = nil
+		value.sessionToken = ""
+	}
+	if value.contactProof != nil {
+		res, err := tx.Exec(ctx, `DELETE FROM auth.contact_proofs p WHERE p.proof_digest=$1 AND p.purpose='recover' AND p.user_id=$2 AND p.security_version=$3 AND p.restore_epoch=$4 AND p.expires_at>clock_timestamp()
+   AND EXISTS(SELECT 1 FROM auth.users WHERE id=p.user_id AND NOT admin)
+   AND (EXISTS(SELECT 1 FROM auth.contact_bindings WHERE binding_id=p.binding_id AND user_id=p.user_id AND kind=p.kind)
+   OR EXISTS(SELECT 1 FROM auth.contact_binding_items WHERE binding_id=p.binding_id AND user_id=p.user_id AND kind=p.kind))`, value.contactProof, value.User, value.ExpectedSecurity, value.Epoch)
+		if err != nil {
+			return value, err
+		}
+		if res.RowsAffected() != 1 {
+			return value, invalidContactBindingCode()
+		}
+		value.contactProof = nil
 	}
 	var epoch string
 	if err = tx.QueryRow(ctx, `SELECT restore_epoch::text FROM auth.instance WHERE singleton FOR SHARE`).Scan(&epoch); err != nil {

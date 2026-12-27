@@ -19,6 +19,20 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal object MobileSettings {
+    val themes = listOf("system", "light", "dark")
+
+    fun language(value: String?) = value?.takeIf { it in Strings.languages } ?: "zh-Hans"
+
+    fun theme(value: String?) = value?.takeIf { it in themes } ?: "system"
+
+    fun isDark(theme: String, systemDark: Boolean) = when (theme) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
+}
+
 internal data class SavedAccount(
     val binding: SessionBinding,
     val userId: String,
@@ -31,8 +45,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     constructor(app: Application) : this(app, { base, token, ca -> Api(base, token, ca) })
 
     val preferences = app.getSharedPreferences("JobsIM.settings", 0)
-    var language by mutableStateOf(preferences.getString("language", "zh-Hans")!!)
-    var theme by mutableStateOf(preferences.getString("theme", "system")!!)
+    var language by mutableStateOf(MobileSettings.language(preferences.getString("language", null)))
+    var theme by mutableStateOf(MobileSettings.theme(preferences.getString("theme", null)))
     var font by mutableFloatStateOf(preferences.getFloat("font", 1f))
     var url by mutableStateOf(preferences.getString("url", "https://localhost:9443")!!)
     var deployment by mutableStateOf(preferences.getString("deployment", "")!!)
@@ -46,13 +60,33 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     private var connectionFailure by mutableStateOf(false)
     val chatConnectionFailed get() = offline && connectionFailure
     var busy by mutableStateOf(false)
-    var error by mutableStateOf("")
+    internal var errorKey by mutableStateOf("")
+    val error: String
+        get() = when (val key = errorKey) {
+            "" -> ""
+            "avatarVideoLimit", "avatarFormat" -> MobileChatText.text(language, key)
+            "savedAccountUnavailable" -> MobileProfileText.text(language, key)
+            else -> Strings.text(language, key)
+        }
     var errorCode by mutableStateOf("")
-    var info by mutableStateOf("")
-    var authenticationMessage by mutableStateOf("")
-        private set
-    var authenticationNotice by mutableStateOf("")
-        private set
+    internal var infoKey by mutableStateOf("")
+    val info: String
+        get() = when (val key = infoKey) {
+            "" -> ""
+            "voiceUploadSaved" -> VoiceUploadText.text(language, "saved")
+            else -> Strings.text(language, key)
+        }
+    private var authenticationMessageKey by mutableStateOf("")
+    private var authenticationNoticeKey by mutableStateOf("")
+    val authenticationMessage: String
+        get() = when (val key = authenticationMessageKey) {
+            "" -> ""
+            "accountAlreadyActive" -> MobileProfileText.text(language, key)
+            "captchaError" -> ContactSecurityText.text(language, key)
+            else -> Strings.text(language, key)
+        }
+    val authenticationNotice: String
+        get() = if (authenticationNoticeKey.isBlank()) "" else Strings.text(language, authenticationNoticeKey)
     private var addAccountProfile by mutableStateOf<String?>(null)
     val addingAccount get() = addAccountProfile != null && userId.isNotBlank() && token.isNotBlank()
     private var accountRecords by mutableStateOf(loadSavedAccounts())
@@ -150,6 +184,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     var showArchived by mutableStateOf(false)
     var showHidden by mutableStateOf(false)
     private var syncReady = false
+    private var visibilityEpoch = 0L
     private var syncLifecycle = 0L
     private val vault = TokenVault(app)
     private val notifications = LocalAlerts(app)
@@ -168,7 +203,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     private val chatAlbumUploads = ChatAlbumUploadQueue(
         app, viewModelScope, ::mayUploadChatAlbum, ::api, ::enqueueChatAlbum,
         { owner, id -> liveDb.messages().one(owner.owner.namespace, id) },
-        { error = Strings.text(language, "failure") },
+        { errorKey = "failure" },
     )
     internal val chatAlbumVideos get() = chatAlbumOwner()?.let(chatAlbumUploads::visible).orEmpty()
     internal val canSelectAlbumVideo get() = chatAlbumOwner() != null
@@ -197,7 +232,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 try { sessions.clearKnown(active) }
                 finally { clearIdentity(); loadAuthenticationState() }
             }
-        }, { api().request("/auth/context"); Unit })
+        }, { api().request("/auth/context"); Unit }, { passwordChangeMinimum })
     val ownDeletions: OwnDeletionModel = OwnDeletionModel(liveDb, viewModelScope,
         { PasswordEnvironment(profile, url, deployment, restoreEpoch, "$generation|$profile|$url|$deployment|$restoreEpoch") },
         { sessions.session?.let { PasswordOwner(it.userId, it.username, it.deviceId, it.familyId, namespace, it.token) } },
@@ -349,6 +384,46 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         )
     }
 
+    internal var bindingOffer by mutableStateOf("")
+    internal val codeCooldown = mutableStateMapOf<String, Long>()
+    internal fun visitorChat() = VisitorConversation(url, caBytes?.copyOf())
+
+    var registrationProofRevision by mutableIntStateOf(0)
+        private set
+    var registrationPasswordMinimum by mutableIntStateOf(15)
+        private set
+
+    internal val passwordChangeMinimum: Int
+        get() = OwnPasswordRules.minimum(registrationPasswordMinimum, me?.administrator == true)
+
+    private var contactRequests by mutableIntStateOf(0)
+    internal val contactBusy get() = contactRequests > 0
+
+    private suspend fun <T> contactOperation(action: suspend () -> T): T {
+        contactRequests++
+        return try { action() } finally { contactRequests-- }
+    }
+
+    internal suspend fun contactFeatures() = contactOperation {
+        if (deployment.isNotBlank()) verifyEpoch()
+    }
+
+    internal suspend fun contactRequest(path: String, body: JSONObject? = null): JSONObject {
+        val stamp = generation
+        val tag = ownerTag()
+        val guest = path.startsWith("/auth/contact/") || path == "/auth/captcha"
+        val delivery = if (guest) makeApi(url, "", caBytes?.copyOf()) else api()
+        val method = when {
+            body == null -> "GET"
+            path == "/me/profile-contact-details" -> "PUT"
+            else -> "POST"
+        }
+        val result = contactOperation { delivery.request(path, method, body) }
+        requireCurrent(stamp)
+        require(ownerTag() == tag)
+        return result
+    }
+
     private fun api(): Api {
         val stamp = generation
         val ns = namespace
@@ -471,8 +546,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     }
 
     internal fun clearAuthenticationFeedback() {
-        authenticationMessage = ""
-        authenticationNotice = ""
+        authenticationMessageKey = ""
+        authenticationNoticeKey = ""
     }
 
     private fun showAuthenticationFailure(error: Exception) {
@@ -480,15 +555,13 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         loadAuthenticationState()
         val reason = (error as? ApiFailure)?.code ?: error.message.orEmpty()
         errorCode = if (error is SessionVerificationRequired) error.reason else reason
-        val label = when {
+        authenticationMessageKey = when {
             error is SessionVerificationRequired -> "verifySession"
             reason.startsWith("MFA_") -> "otpRequired"
             reason == "INVALID_USERNAME" || reason == "INVALID_CREDENTIALS" -> "authFailed"
             reason == "CURRENT_ACCOUNT" -> "accountAlreadyActive"
             else -> "failure"
         }
-        authenticationMessage = if (label == "accountAlreadyActive") MobileProfileText.text(language, label)
-            else Strings.text(language, label)
     }
 
 
@@ -505,7 +578,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             loadAuthenticationState()
             verificationRequired = true
             errorCode = e.reason
-            error = Strings.text(language, "verifySession")
+            errorKey = "verifySession"
             return
         }
         offline = e is java.io.IOException || e is org.json.JSONException
@@ -529,11 +602,11 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 errorCode == "CONTACT_DRAFT_PENDING" -> "contactQueuedDraft"
                 else -> "failure"
             }
-        error = when (errorCode) {
-            "AVATAR_VIDEO_LIMIT" -> MobileChatText.text(language, "avatarVideoLimit")
-            "AVATAR_FORMAT", "INVALID_AVATAR_VIDEO" -> MobileChatText.text(language, "avatarFormat")
-            "ATTACHMENT_LIMIT", "AVATAR_UPLOAD_LIMIT" -> Strings.text(language, "attachmentLimit")
-            else -> Strings.text(language, label)
+        errorKey = when (errorCode) {
+            "AVATAR_VIDEO_LIMIT" -> "avatarVideoLimit"
+            "AVATAR_FORMAT", "INVALID_AVATAR_VIDEO" -> "avatarFormat"
+            "ATTACHMENT_LIMIT", "AVATAR_UPLOAD_LIMIT" -> "attachmentLimit"
+            else -> label
         }
         if (e is ApiFailure && e.status == 401 && token.isNotBlank() && sessions.session == null) {
             val binding = sessionBinding()
@@ -546,7 +619,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     private fun job(onFailure: (Exception) -> Unit = ::showFailure, block: suspend () -> Unit): Job {
         if (busy) return viewModelScope.launch {}
         busy = true
-        error = ""
+        errorKey = ""
         return viewModelScope.launch {
             try {
                 block()
@@ -657,7 +730,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             reload()
             if (stamp == generation && foreground) {
                 if (connectionFailure) {
-                    error = ""
+                    errorKey = ""
                     errorCode = ""
                 }
                 offline = false
@@ -674,6 +747,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     }
 
     private fun clearIdentity(forgetSession: Boolean = true) {
+        bindingOffer = ""
         parkedIds = emptyList()
         chatVoiceDurations.clear()
         chatAlbumUploads.display(null)
@@ -716,7 +790,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         contactGroupRead++
         addAccountProfile = null
         clearAuthenticationFeedback()
-        info = ""
+        infoKey = ""
         recoveryCodes = emptyList()
         token = ""
         userId = ""
@@ -745,8 +819,12 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     }
 
     fun setting(key: String, value: String) {
-        preferences.edit().putString(key, value).apply()
-        if (key == "language") language = value else if (key == "theme") theme = value
+        val selected = when (key) {
+            "language" -> MobileSettings.language(value).also { language = it }
+            "theme" -> MobileSettings.theme(value).also { theme = it }
+            else -> value
+        }
+        preferences.edit().putString(key, selected).apply()
     }
 
     fun fontScale(value: Float) {
@@ -851,7 +929,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         if (ns != namespace) throw CancellationException("SELF_STATE_CONTEXT_CHANGED")
         val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText(Strings.text(language, "cloudDraft"), text))
-        info = Strings.text(language, "copied")
+        infoKey = "copied"
     }
 
     suspend fun observeVisible(conversationId: String, keys: Set<String>) {
@@ -905,6 +983,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         if (!changed && restoreEpoch != next) rotateEpoch(next) else restoreEpoch = next
         url = base
         deployment = identity
+        registrationPasswordMinimum = OwnPasswordRules.minimum(result.opt("registrationPasswordMinimum"))
         caBytes = ca
         preferences
             .edit()
@@ -919,8 +998,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             )
             .apply()
         loadAuthenticationState()
-        if (fromAuthentication) authenticationNotice = Strings.text(language, "verified")
-        else info = Strings.text(language, "verified")
+        if (fromAuthentication) authenticationNoticeKey = "verified"
+        else infoKey = "verified"
         confirmed()
     }
 
@@ -980,6 +1059,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             rotateEpoch(boot.getString("restoreEpoch"))
             error("RESTORE_EPOCH_CHANGED")
         }
+        registrationPasswordMinimum = OwnPasswordRules.minimum(boot.opt("registrationPasswordMinimum"))
         val caps = boot.optJSONObject("features")
         caps?.keys()?.forEach { features[it] = caps.optBoolean(it) }
         loadAuthenticationState()
@@ -1026,6 +1106,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     fun authenticate(
         mode: String, name: String, password: String, code: String = "", otp: String = "",
         replaceUnknown: Boolean = false,
+        captchaId: String = "", captchaCode: String = "",
     ) = job(onFailure = ::showAuthenticationFailure) {
         clearAuthenticationFeedback()
         require(deployment.isNotBlank()) { "VERIFY_SERVER_FIRST" }
@@ -1059,7 +1140,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 .put("password", password).put("code", code)
                 .put("requestId", UUID.randomUUID().toString()).put("deviceName", "JobsIM Android"))
             requireCurrent(stamp)
-            authenticationNotice = Strings.text(language, "login")
+            authenticationNoticeKey = "login"
             return@job
         }
         require(mode in listOf("login", "register", "reauthenticate"))
@@ -1100,10 +1181,15 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             if (authDigest != digest) { authDigest = digest; authRequestId = UUID.randomUUID().toString() }
         }
         val purpose = intent?.purpose ?: mode
+        // Publishing the new session clears the old identity and its feature map.
+        val offerAfterSignup = purpose == "register" && ContactRules.offer(features)
         val requestId = intent?.requestId ?: authRequestId
         val payload = JSONObject().put("username", name).put("password", password)
             .put("requestId", requestId).put("deviceName", "JobsIM Android")
         if (otp.isNotBlank()) payload.put("otp", otp)
+        if (purpose == "register" && captchaId.isNotEmpty()) {
+            payload.put("captchaId", captchaId).put("captchaCode", captchaCode)
+        }
         intent?.previousFamilyId?.takeIf { it.isNotBlank() }?.let { payload.put("previousFamilyId", it) }
         intent?.previousRequestId?.takeIf { it.isNotBlank() }?.let { payload.put("previousRequestId", it) }
         intent?.previousRequestIds?.takeIf { it.isNotEmpty() }?.let { payload.put("previousRequestIds", JSONArray(it)) }
@@ -1114,6 +1200,14 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         } catch (failure: ApiFailure) {
             requireCurrent(stamp)
             if (native && failure.code == "DELIVERY_EXPIRED") sessionMarkers.expired(target)
+            if (purpose == "register" && failure.code == "CAPTCHA_INVALID") {
+                if (native) sessionMarkers.rejectRegistration(target, requestId) else authDigest = ""
+                features["registration_captcha"] = true
+                registrationProofRevision++
+                loadAuthenticationState()
+                authenticationMessageKey = "captchaError"
+                return@job
+            }
             loadAuthenticationState()
             throw failure
         }
@@ -1133,6 +1227,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             applySecurityRows(targetPasswordRows, targetDeletionRows)
         }
         if (source != null) preferences.edit().remove(source).apply()
+        if (offerAfterSignup) bindingOffer = storageNamespace
         authDigest = ""
         authRequestId = ""
         try {
@@ -1163,6 +1258,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             rotateEpoch(next)
             throw IllegalStateException("RESTORE_EPOCH_CHANGED")
         }
+        registrationPasswordMinimum = OwnPasswordRules.minimum(result.opt("registrationPasswordMinimum"))
         val caps = result.optJSONObject("features")
         features.clear()
         caps?.keys()?.forEach { features[it] = caps.optBoolean(it) }
@@ -1283,13 +1379,16 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         val ns = namespace
         val oldSelection = selected?.id
         val wasReady = syncReady
+        val visibility = visibilityEpoch
         val current = {
-            generation == stamp && namespace == ns &&
+            generation == stamp && namespace == ns && visibilityEpoch == visibility &&
                 runCatching { sessions.requireCurrent(capture) }.isSuccess
         }
         if (!syncReady) restrictCloud()
         val result = try {
-            syncEngine.run(identity, api(), if (foreground) oldSelection else null, current) {
+            syncEngine.run(identity, api(), if (foreground) oldSelection else null, current, intermediate = { page ->
+                applySyncPage(page, identity, stamp, oldSelection, wasReady, current)
+            }) {
                 if (current()) restrictCloud()
             }
         } catch (failure: Exception) {
@@ -1298,8 +1397,16 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 sessions.reject(capture, "STORE_GENERATION_CHANGED")
             throw failure
         }
+        applySyncPage(result, identity, stamp, oldSelection, wasReady, current)
+    }
+
+    private suspend fun applySyncPage(
+        result: SyncInstall, identity: SyncIdentity, stamp: Int, oldSelection: String?,
+        wasReady: Boolean, current: () -> Boolean,
+    ) {
         if (!current()) throw CancellationException("SYNC_CONTEXT_CHANGED")
-        syncReady = true
+        val ns = identity.namespace
+        syncReady = !result.more
         if(result.globalIds.isNotEmpty()||result.messages.isNotEmpty())migrationReadRevision++
         syncLifecycle++
         receiptAutomatic.offer(result.messages.filter{!it.retracted&&!it.forwarded&&!it.contentUnavailable&&it.state !in setOf("pending","frozen")&&it.contentVersion.isNotEmpty()}.map{ReceiptCandidate(it.id,it.contentVersion)})
@@ -1380,8 +1487,10 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         val chosen = next.firstOrNull { it.id == oldSelection }
         if (oldSelection != null && selected?.id == oldSelection && chosen == null) closeConversation()
         if (chosen != null && selected?.id == oldSelection) {
-            completeComposerMetadata(chosen, api(), stamp)
-            refreshForwardProjections(chosen, stamp)
+            if (!result.more) {
+                completeComposerMetadata(chosen, api(), stamp)
+                refreshForwardProjections(chosen, stamp)
+            }
             refreshVisible(chosen, ns, stamp)
         }
         if (!current()) throw CancellationException("SYNC_CONTEXT_CHANGED")
@@ -1530,6 +1639,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     fun onForeground(value: Boolean) {
         if (foreground == value) return
         foreground = value
+        visibilityEpoch++
         if (!value) {
             chatAlbumUploads.interrupt()
             val owner = presenceIdentity()
@@ -1742,14 +1852,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                         }
                     }
                 }
-        val next =
-            combined
-                .sortedWith(
-                    compareBy<MessageRow> { if (it.state in setOf("pending", "frozen")) 1 else 0 }
-                        .thenBy { it.createdAt }
-                        .thenBy { BigInteger(it.sequence) }
-                        .thenBy { it.id }
-                )
+        val next = combined.sortedWith(messageOrder)
         Snapshot.withMutableSnapshot {
             messages.clear()
             messages.addAll(
@@ -2063,6 +2166,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 requireCurrent(stamp)
                 existing ?: run {
                     if (unavailable) throw ApiFailure(409, "SEND_ADMISSION_CHANGED")
+                    requireSendBoundary(ns, stamp)
                     api().request("/conversations/${row.conversationId}/messages", "POST", originalMessageBody(row))
                 }
             } catch (e: ApiFailure) {
@@ -2091,6 +2195,11 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         installOriginalResult(row, result, stamp)
     }
 
+    private suspend fun requireSendBoundary(ns: String, stamp: Int) {
+        if (requiresDurableSync()) require(syncReady && syncStore.projectionGuard(ns)?.ready == true) { "SYNC_NOT_READY" }
+        requireCurrent(stamp)
+    }
+
     private suspend fun lookupOriginal(row: MessageRow): JSONObject? =
         try {
             api().request("/conversations/${row.conversationId}/message-results", "POST", originalMessageBody(row))
@@ -2109,10 +2218,10 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         requireCurrent(stamp)
         val result = lookupOriginal(row)
         requireCurrent(stamp)
-        if (result == null) info = Strings.text(language, if (row.state == "pending") "forwardUnknown" else "cloudUnavailable")
+        if (result == null) infoKey = if (row.state == "pending") "forwardUnknown" else "cloudUnavailable"
         else {
             installOriginalResult(row, result, stamp)
-            info = Strings.text(language, "saved")
+            infoKey = "saved"
         }
     }
 
@@ -2317,12 +2426,13 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                         if (!missingForwardResults.contains(row.id))
                             missingForwardResults.add(row.id)
                         selected?.let { refreshVisible(it, ns, stamp) }
-                        info = Strings.text(language, "forwardUnknown")
+                        infoKey = "forwardUnknown"
                         return
                     }
                     require(features["forwarding"] == true) { "FORWARD_PROTOCOL_REQUIRED" }
                     require(liveDb.messages().one(ns, row.id) == row) { "OUTBOX_FROZEN_OR_CHANGED" }
                     requireCurrent(stamp)
+                    requireSendBoundary(ns, stamp)
                     transport.request("/conversations/${row.conversationId}/messages", "POST", body)
                 }
             } catch (e: ApiFailure) {
@@ -2341,7 +2451,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         acceptOriginalResult(row, accepted, stamp)
         missingForwardResults.remove(row.id)
         selected?.let { loadMessages(it) }
-        info = Strings.text(language, "saved")
+        infoKey = "saved"
     }
 
     fun retryOriginalForward(row: MessageRow) = job {
@@ -2513,7 +2623,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         }
         requireCurrent(stamp)
         liveDb.messages().clearOperation(ns, purpose, op.requestId)
-        info = Strings.text(language, "requestSent")
+        infoKey = "requestSent"
         onSent()
     }
 
@@ -2534,7 +2644,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
             "IDEMPOTENCY_CONFLICT", "CONTACT_VERIFICATION_ALREADY_USED", "REQUEST_STALE" -> "contactRequestConflict"
             else -> if (failure is java.io.IOException) "contactRequestNetwork" else return
         }
-        error = Strings.text(language, label)
+        errorKey = label
     }
 
     private suspend fun uploadContactVerification(item: com.jobs.mediagrid.JobsMediaItem, stamp: Int): String {
@@ -2700,7 +2810,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         requireCurrent(stamp)
         refreshContacts()
         refreshRelationship(id, stamp)
-        info = Strings.text(language, "saved")
+        infoKey = "saved"
     }
 
     private suspend fun refreshRelationship(id: String, stamp: Int) {
@@ -2979,7 +3089,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 saved()
                 if (stableVoiceUploadOwner() != owner) voiceUploadQueue.freeze(intent.requestId)
                 requireCurrent(stamp)
-                info = VoiceUploadText.text(language, "saved")
+                infoKey = "voiceUploadSaved"
                 loadVoiceUploads()
                 voiceUploadCoordinator(stamp).act(intent.requestId, true)
             } catch (failure: Exception) {
@@ -3288,7 +3398,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         val user = api().request("/me", "PATCH", body)
         requireCurrent(stamp)
         me = person(user)
-        info = Strings.text(language, "saved")
+        infoKey = "saved"
     }
 
     suspend fun avatarFrames(): List<String> {
@@ -3388,8 +3498,8 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
                 liveDb.messages().clearOperation(ns, "avatar", op.requestId)
                 pendingAvatar = null
                 file.delete()
-                info = Strings.text(language, "saved")
-            } else info = Strings.text(language, "pending")
+                infoKey = "saved"
+            } else infoKey = "pending"
         } catch (failure: Exception) {
             currentCoroutineContext().ensureActive()
             throw failure
@@ -3460,7 +3570,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         if (result != null) {
             require(result.optString("operationId") == op.requestId)
             if (result.optString("status") !in listOf("cancelled", "superseded", "applied")) {
-                info = Strings.text(language, "pending")
+                infoKey = "pending"
                 return
             }
             result.optJSONObject("user")?.let {
@@ -3539,7 +3649,7 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
         requireCurrent(stamp)
         liveDb.messages().clearOperation(ns, "report", op.requestId)
         pendingReport = null
-        info = Strings.text(language, "saved")
+        infoKey = "saved"
     }
 
     fun codes(password: String) = job {
@@ -3595,10 +3705,10 @@ class ChatModel(app: Application, private val makeApi: (String, String, ByteArra
     internal fun switchSavedAccount(account: SavedAccount) = job(onFailure = { failure ->
         if (failure !is CancellationException) {
             errorCode = (failure as? ApiFailure)?.code ?: failure.message.orEmpty()
-            error = if (failure is SessionVerificationRequired || failure is ApiFailure && failure.status == 401 ||
+            errorKey = if (failure is SessionVerificationRequired || failure is ApiFailure && failure.status == 401 ||
                 errorCode == "SAVED_ACCOUNT_UNAVAILABLE" || errorCode == "SESSION_BINDING_CHANGED") {
-                MobileProfileText.text(language, "savedAccountUnavailable")
-            } else Strings.text(language, "failure")
+                "savedAccountUnavailable"
+            } else "failure"
         }
     }) {
         if (account.binding == sessionBinding() || account !in savedAccounts || userId.isBlank())

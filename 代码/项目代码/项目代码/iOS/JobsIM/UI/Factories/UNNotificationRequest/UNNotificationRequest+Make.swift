@@ -8,6 +8,7 @@
 import UserNotifications
 
 extension UNNotificationRequest {
+
     static func make(
         identifier: String,
         content: UNNotificationContent

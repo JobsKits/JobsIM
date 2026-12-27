@@ -8,6 +8,7 @@
 import UIKit
 
 extension UISwipeActionsConfiguration {
+
     @MainActor
     static func makeContactActions(_ actions: [UIContextualAction]) -> UISwipeActionsConfiguration {
         let configuration = UISwipeActionsConfiguration(actions: actions)

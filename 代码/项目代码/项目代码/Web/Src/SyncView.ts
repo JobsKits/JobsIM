@@ -11,6 +11,24 @@ function clientMessageID(value: unknown): string {
   return value;
 }
 
+// Legacy rows stay in their own range. A draft never borrows server order from the device clock.
+export function compareMessageOrder(left: Message, right: Message): number {
+  const known = (row: Message) => !!row.creationEpoch && !!row.creationSequence &&
+    /^[1-9][0-9]*$/.test(row.creationEpoch) && /^[1-9][0-9]*$/.test(row.creationSequence);
+  const bucket = (row: Message) => row.pending || row.frozen ? 2 : known(row) ? 1 : 0;
+  const a = bucket(left), b = bucket(right);
+  if (a !== b) return a - b;
+  if (a === 1) {
+    for (const key of ["creationEpoch", "creationSequence"] as const) {
+      const l = BigInt(left[key]!), r = BigInt(right[key]!);
+      if (l !== r) return l < r ? -1 : 1;
+    }
+  } else if (left.createdAt !== right.createdAt) {
+    return left.createdAt < right.createdAt ? -1 : 1;
+  }
+  return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+}
+
 export function validOriginalMessageResult(value: unknown, principalId: string, conversationId: string, clientMsgId: string): boolean {
   try {
     const row = syncRecord(value);
@@ -119,11 +137,7 @@ export function materializeSyncSpace(previous: Space, projections: SyncProjectio
     const rows = grouped[row.conversationId] ??= [];
     if (!rows.some(message => message.pending && message.senderId === row.senderId && message.clientMsgId === row.clientMsgId)) rows.push(row);
   }
-  for (const rows of Object.values(grouped)) rows.sort((left, right) => {
-    if (!!left.pending !== !!right.pending) return left.pending ? 1 : -1;
-    const l = BigInt(left.sequence), r = BigInt(right.sequence);
-    return l === r ? left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id) : l < r ? -1 : 1;
-  });
+  for (const rows of Object.values(grouped)) rows.sort(compareMessageOrder);
   const visibleIDs = new Set(Object.values(grouped).flat().filter(row => !row.deleted && !row.contentUnavailable).map(row => row.id));
   const unread: Record<string, string[]> = Object.fromEntries(Object.entries(previous.unread ?? {}).filter(([id]) => allowed.has(id)).map(([id, rows]) => [id, rows.filter(id => visibleIDs.has(id))]));
   const mentionUnread: Record<string, string[]> = Object.fromEntries(Object.entries(previous.mentionUnread ?? {}).filter(([id]) => allowed.has(id)).map(([id, rows]) => [id, rows.filter(id => visibleIDs.has(id))]));

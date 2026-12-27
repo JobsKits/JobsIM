@@ -23,7 +23,9 @@ final class IMForwardHistoryVC: IMBaseVC,
                                 QLPreviewControllerDataSource,
                                 @preconcurrency QLPreviewControllerDelegate {
 
-    override var usesConversationAppearance: Bool { true }
+    override var usesConversationAppearance: Bool {
+        true
+    }
 
     private let message: IMJSON
     private let namespace = IMSession.shared.namespace
@@ -73,9 +75,10 @@ final class IMForwardHistoryVC: IMBaseVC,
                                         color: IMUI.secondary)
         .byTextAlignment(.center)
         .byHidden(true)
-    private lazy var closeItem = UIBarButtonItem.make(title: IMStrings.text("close")).onTap { [weak self] _ in
-        self?.dismiss(animated: true)
-    }
+    private lazy var closeItem = UIBarButtonItem.make(title: IMStrings.text("close"))
+        .onTap { [weak self] _ in
+            self?.dismiss(animated: true)
+        }
     private lazy var dismissPan = UIPanGestureRecognizer.byConfig { [weak self] (pan: UIPanGestureRecognizer) in
         self?.dragSheet(pan)
     }
@@ -102,7 +105,9 @@ final class IMForwardHistoryVC: IMBaseVC,
         attachmentTask?.cancel()
         voiceTask?.cancel()
         voicePreparation?.cancel()
-        voiceDownloads.values.forEach { $0.task.cancel() }
+        voiceDownloads.values.forEach {
+            $0.task.cancel()
+        }
         voiceFiles.values.forEach(Self.removeTemporaryFile)
         if let previewFile {
             Self.removeTemporaryFile(previewFile)
@@ -114,7 +119,8 @@ final class IMForwardHistoryVC: IMBaseVC,
         layout.byAddTo(content) { make in
             make.edges.equalToSuperview()
         }
-            .byAddArrangedSubviews([range, table])
+            .byAddArrangedSubviews([range,
+                                    table])
         status.byAddTo(content) { make in
             make.centerY.equalToSuperview()
             make.leading.trailing.equalToSuperview().inset(20)
@@ -164,8 +170,11 @@ final class IMForwardHistoryVC: IMBaseVC,
             return
         }
         let newest = session.cachedMessages(message["conversationId"].text)
-            .first { $0["id"] == message["id"] }
-        guard let newest, IMMessageCell.isOpenableForwardBundle(newest),
+            .first {
+                $0["id"] == message["id"]
+            }
+        guard let newest,
+              IMMessageCell.isOpenableForwardBundle(newest),
               newest["contentVersion"] == message["contentVersion"] else {
             invalidate()
             return
@@ -197,7 +206,9 @@ final class IMForwardHistoryVC: IMBaseVC,
     }
 
     private func startRefresh() {
-        guard refreshTask == nil, hasCurrentIdentity, view.window != nil else {
+        guard refreshTask == nil,
+              hasCurrentIdentity,
+              view.window != nil else {
             return
         }
         refreshTask = Task { [weak self] in
@@ -216,17 +227,26 @@ final class IMForwardHistoryVC: IMBaseVC,
         let service = IMForwardService()
         do {
             let newest = try await service.bundleEntries(message)
-            guard !Task.isCancelled, hasCurrentIdentity, view.window != nil else {
+            guard !Task.isCancelled,
+                  hasCurrentIdentity,
+                  view.window != nil else {
                 return
             }
             show(newest,
                  statusText: IMStrings.text("forwardUnavailable"))
             extendBundleVisibility(for: .seconds(12))
         } catch {
-            guard !Task.isCancelled, hasCurrentIdentity else {
+            guard !Task.isCancelled,
+                  hasCurrentIdentity else {
                 return
             }
-            let forbidden = (error as? IMAPIError).map { [401, 403, 404, 409, 503].contains($0.status) } ?? false
+            let forbidden = (error as? IMAPIError).map {
+                [401,
+                 403,
+                 404,
+                 409,
+                 503].contains($0.status)
+            } ?? false
             if forbidden || (try? service.cachedBundleEntries(message)) == nil {
                 show(nil,
                      statusText: IMStrings.text("forwardUnavailable"))
@@ -235,7 +255,8 @@ final class IMForwardHistoryVC: IMBaseVC,
     }
 
     private func extendBundleVisibility(for duration: Duration) {
-        guard !session.demo, !rows.isEmpty else {
+        guard !session.demo,
+              !rows.isEmpty else {
             return
         }
         bundleExpiryTask?.cancel()
@@ -271,16 +292,25 @@ final class IMForwardHistoryVC: IMBaseVC,
         guard updated != rows else {
             return
         }
-        if let previewRow, !updated.contains(where: { $0.sameMedia(as: previewRow) }) {
+        if let previewRow,
+           !updated.contains(where: {
+               $0.sameMedia(as: previewRow)
+           }) {
             closeAttachment()
         }
         if let playing = voicePlayer.state?.id ?? pendingVoiceID,
-           let previous = rows.first(where: { $0.id == playing }),
-           !updated.contains(where: { $0.sameMedia(as: previous) }) {
+           let previous = rows.first(where: {
+               $0.id == playing
+           }),
+           !updated.contains(where: {
+               $0.sameMedia(as: previous)
+           }) {
             stopVoice()
         }
         let discarded = rows.filter { row in
-            row.isVoice && !updated.contains(where: { $0.sameMedia(as: row) })
+            row.isVoice && !updated.contains(where: {
+                $0.sameMedia(as: row)
+            })
         }
         for row in discarded {
             voiceDownloads.removeValue(forKey: row.id)?.task.cancel()
@@ -296,7 +326,8 @@ final class IMForwardHistoryVC: IMBaseVC,
         rows = updated
         table.reloadData()
         let dates = updated.compactMap(\.date)
-        guard let first = dates.first, let last = dates.last else {
+        guard let first = dates.first,
+              let last = dates.last else {
             range.byText("")
                 .byHidden(true)
             return
@@ -313,13 +344,21 @@ final class IMForwardHistoryVC: IMBaseVC,
         let source = rows.first?.entry["sourceConversationTitle"].text.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let group = rows.first?.entry["sourceConversationKind"].text == "group"
         // Older records only identify the original authors whose messages are present.
-        let containsViewer = rows.contains { $0.isFrom(identity) }
+        let containsViewer = rows.contains {
+            $0.isFrom(identity)
+        }
         let anchor = containsViewer ? identity : activeSender
-        let peers = rows.filter { !$0.isFrom(anchor) }
+        let peers = rows.filter {
+            !$0.isFrom(anchor)
+        }
         let candidates = peers.isEmpty && !containsViewer ? rows : peers
         let peer = candidates.first?.senderID ?? .null
-        let fallback = candidates.allSatisfy { $0.isFrom(peer) }
-            ? candidates.first { !$0.senderName.isEmpty }?.senderName ?? "" : ""
+        let fallback = candidates.allSatisfy {
+            $0.isFrom(peer)
+        }
+            ? candidates.first {
+                !$0.senderName.isEmpty
+            }?.senderName ?? "" : ""
         let name = source.isEmpty ? fallback : source
         let title = name.isEmpty ? IMStrings.text("forwardChatHistory")
             : String(format: IMStrings.text(group ? "forwardGroupHistoryTitle" : "forwardDirectHistoryTitle"),
@@ -350,7 +389,8 @@ final class IMForwardHistoryVC: IMBaseVC,
         let row = rows[indexPath.row]
         let outgoing = row.isFrom(activeSender)
         let day = row.date.flatMap { date -> Date? in
-            if indexPath.row > 0, let prior = rows[indexPath.row - 1].date,
+            if indexPath.row > 0,
+               let prior = rows[indexPath.row - 1].date,
                Calendar.autoupdatingCurrent.isDate(date,
                                                    inSameDayAs: prior) {
                 return nil
@@ -366,9 +406,13 @@ final class IMForwardHistoryVC: IMBaseVC,
         cell.observableMessageView.byAccessibilityIdentifier(
             outgoing ? "chat.forwardHistory.outgoing" : "chat.forwardHistory.incoming")
         if row.isVoice {
-            cell.onVoice = { [weak self] in self?.toggleVoice(row) }
-            cell.configureVoiceSeek { [weak self] fraction in self?.toggleVoice(row,
-                                                                                seekTo: fraction) }
+            cell.onVoice = { [weak self] in
+                self?.toggleVoice(row)
+            }
+            cell.configureVoiceSeek { [weak self] fraction in
+                self?.toggleVoice(row,
+                                  seekTo: fraction)
+            }
             cell.showVoiceState(voicePlayer.state,
                                 fraction: voiceProgress[row.id] ?? 0)
             if let file = voiceFiles[row.id] {
@@ -384,7 +428,8 @@ final class IMForwardHistoryVC: IMBaseVC,
         willDisplay cell: UITableViewCell,
         forRowAt indexPath: IndexPath
     ) {
-        guard rows.indices.contains(indexPath.row), rows[indexPath.row].isVoice else {
+        guard rows.indices.contains(indexPath.row),
+              rows[indexPath.row].isVoice else {
             return
         }
         prepareVisibleWaveforms()
@@ -407,7 +452,9 @@ final class IMForwardHistoryVC: IMBaseVC,
 
     private func canUse(_ row: IMForwardHistoryRow) -> Bool {
         return hasCurrentIdentity && view.window != nil && UIApplication.shared.applicationState == .active
-            && rows.contains(where: { $0.sameMedia(as: row) })
+            && rows.contains(where: {
+                $0.sameMedia(as: row)
+            })
     }
 
     private func prepareVisibleWaveforms() {
@@ -420,11 +467,13 @@ final class IMForwardHistoryVC: IMBaseVC,
             }
             defer {
                 self.voicePreparation = nil
-                if Task.isCancelled, self.nextVoiceWaveform != nil {
+                if Task.isCancelled,
+                   self.nextVoiceWaveform != nil {
                     self.prepareVisibleWaveforms()
                 }
             }
-            while !Task.isCancelled, let row = self.nextVoiceWaveform {
+            while !Task.isCancelled,
+                  let row = self.nextVoiceWaveform {
                 self.attemptedWaveforms.insert(row.id)
                 _ = try? await self.voiceFile(for: row)
             }
@@ -432,12 +481,17 @@ final class IMForwardHistoryVC: IMBaseVC,
     }
 
     private var nextVoiceWaveform: IMForwardHistoryRow? {
-        guard table.window != nil, UIApplication.shared.applicationState == .active else {
+        guard table.window != nil,
+              UIApplication.shared.applicationState == .active else {
             return nil
         }
         let visible = table.indexPathsForVisibleRows ?? []
-        return visible.compactMap { rows.indices.contains($0.row) ? rows[$0.row] : nil }
-            .first { $0.isVoice && voiceFiles[$0.id] == nil && !attemptedWaveforms.contains($0.id) }
+        return visible.compactMap {
+            rows.indices.contains($0.row) ? rows[$0.row] : nil
+        }
+            .first {
+                $0.isVoice && voiceFiles[$0.id] == nil && !attemptedWaveforms.contains($0.id)
+            }
     }
 
     private func voiceFile(for row: IMForwardHistoryRow) async throws -> URL {
@@ -452,12 +506,16 @@ final class IMForwardHistoryVC: IMBaseVC,
         let download = Task { [weak self] in
             let file = try await IMForwardService().bundleAttachment(row.entry,
                                                                      from: message)
-            guard let self, !Task.isCancelled, self.canUse(row) else {
+            guard let self,
+                  !Task.isCancelled,
+                  self.canUse(row) else {
                 Self.removeTemporaryFile(file)
                 throw CancellationError()
             }
             self.voiceFiles[row.id] = file
-            if let index = self.rows.firstIndex(where: { $0.id == row.id }),
+            if let index = self.rows.firstIndex(where: {
+                $0.id == row.id
+            }),
                let cell = self.table.cellForRow(at: IndexPath(row: index,
                                                               section: 0)) as? IMMessageCell {
                 cell.loadVoiceWaveform(from: file,
@@ -498,7 +556,8 @@ final class IMForwardHistoryVC: IMBaseVC,
         _ row: IMForwardHistoryRow,
         seekTo fraction: Double? = nil
     ) {
-        guard row.isVoice, canUse(row) else {
+        guard row.isVoice,
+              canUse(row) else {
             return
         }
         if voicePlayer.state?.id == row.id {
@@ -528,15 +587,19 @@ final class IMForwardHistoryVC: IMBaseVC,
             }
             do {
                 let file = try await self.voiceFile(for: row)
-                guard !Task.isCancelled, self.voiceRequest == request, self.canUse(row) else {
+                guard !Task.isCancelled,
+                      self.voiceRequest == request,
+                      self.canUse(row) else {
                     return
                 }
                 try await self.voicePlayer.play(file,
                                                 id: row.id,
                                                 from: fraction ?? 0)
             } catch {
-                guard !Task.isCancelled, !(error is CancellationError),
-                      self.voiceRequest == request, self.canUse(row) else {
+                guard !Task.isCancelled,
+                      !(error is CancellationError),
+                      self.voiceRequest == request,
+                      self.canUse(row) else {
                     return
                 }
                 IMUI.alert(self,
@@ -546,7 +609,9 @@ final class IMForwardHistoryVC: IMBaseVC,
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === dismissPan, !isSettlingDismissal, presentedViewController == nil else {
+        guard gestureRecognizer === dismissPan,
+              !isSettlingDismissal,
+              presentedViewController == nil else {
             return false
         }
         let velocity = dismissPan.velocity(in: view)
@@ -568,7 +633,8 @@ final class IMForwardHistoryVC: IMBaseVC,
     }
 
     private func dragSheet(_ gesture: UIPanGestureRecognizer) {
-        guard let sheet = navigationController?.view, let container = sheet.superview else {
+        guard let sheet = navigationController?.view,
+              let container = sheet.superview else {
             return
         }
         let translation = max(0,
@@ -576,10 +642,12 @@ final class IMForwardHistoryVC: IMBaseVC,
         let distance = max(1,
                            sheet.bounds.height)
         switch gesture.state {
+        /// 把横向拖动距离换算为面板下移距离。
         case .began, .changed:
             sheet.transform = CGAffineTransform(translationX: 0,
                                                 y: min(distance,
                                                        translation * 1.35))
+        /// 根据手势结果、速度和位移决定关闭面板或使其复位。
         case .ended, .cancelled, .failed:
             let velocity = gesture.velocity(in: container).x
             let threshold = min(180,
@@ -599,20 +667,23 @@ final class IMForwardHistoryVC: IMBaseVC,
                     self?.dismiss(animated: false)
                 }
             }
+        /// 忽略未触发面板位移的手势状态。
         default:
             break
         }
     }
 
     private func openAttachment(_ row: IMForwardHistoryRow) {
-        guard attachmentTask == nil, canUse(row) else {
+        guard attachmentTask == nil,
+              canUse(row) else {
             return
         }
         stopVoice()
         previewRow = row
         attachmentTask = Task { [weak self] in
             defer {
-                if !Task.isCancelled, self?.previewRow == row {
+                if !Task.isCancelled,
+                   self?.previewRow == row {
                     self?.attachmentTask = nil
                     if self?.attachmentPreview == nil {
                         self?.previewRow = nil
@@ -622,20 +693,26 @@ final class IMForwardHistoryVC: IMBaseVC,
             do {
                 let file = try await IMForwardService().bundleAttachment(row.entry,
                                                                          from: self?.message ?? .null)
-                guard let self, !Task.isCancelled, self.canUse(row), self.presentedViewController == nil,
+                guard let self,
+                      !Task.isCancelled,
+                      self.canUse(row),
+                      self.presentedViewController == nil,
                       self.previewRow == row else {
                     Self.removeTemporaryFile(file)
                     return
                 }
                 self.previewFile = file
-                let preview = QLPreviewController.make(dataSource: self).byModalPresentationStyle(.pageSheet)
+                let preview = QLPreviewController.make(dataSource: self)
+                    .byModalPresentationStyle(.pageSheet)
                 preview.delegate = self
                 self.attachmentPreview = preview
                 self.previewIdentity = ObjectIdentifier(preview)
                 self.present(preview,
                              animated: true)
             } catch {
-                guard let self, !Task.isCancelled, self.canUse(row) else {
+                guard let self,
+                      !Task.isCancelled,
+                      self.canUse(row) else {
                     return
                 }
                 IMUI.alert(self,

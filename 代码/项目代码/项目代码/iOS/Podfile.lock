@@ -62,6 +62,7 @@ PODS:
   - JobsByWebKit (0.0.1):
     - JobsByUIKit
     - JobsSwiftDSL
+  - JobsCallKit (1.0.0)
   - JobsCountdownButton (0.0.1):
     - JobsByUIKit
     - JobsSwiftBaseDefines
@@ -176,6 +177,9 @@ PODS:
   - JobsSwiftFoundation (0.1.1):
     - JobsByUIKit
     - JobsSwiftDSL
+  - JobsSwiftGraphicCaptcha (1.0.0):
+    - JobsSwiftBaseDefines
+    - JobsSwiftDSL
   - JobsSwiftOpen (0.0.1):
     - GKNavigationBarSwift
     - JobsByUIKit
@@ -261,55 +265,57 @@ PODS:
 DEPENDENCIES:
   - Alamofire
   - BMPlayer
-  - "BRPickerViewSwift (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/BRPickerViewSwift@Pods`)"
+  - "BRPickerViewSwift (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/BRPickerViewSwift@Pods`)"
   - CocoaLumberjack
   - ESPullToRefresh
   - FSPopoverView
   - GKNavigationBarSwift
   - "GRDB.swift (from `{http: \"https://codeload.github.com/groue/GRDB.swift/tar.gz/refs/tags/v7.11.1\", type: \"tgz\", sha256: \"8a32c2c6c1c60e13799052ab73aea5c5ea888596a1cf2a660fe5b295bb4dda99\"}`)"
-  - "JobsAvatarHistory (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarHistory@Pods`)"
-  - "JobsAvatarInitials (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarInitials@Pods`)"
-  - "JobsAvatarInitials/Stability (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarInitials@Pods`)"
-  - "JobsByPhotosUI (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByPhotosUI@Pods`)"
-  - "JobsByQuartzCore (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByQuartzCore@Pods`)"
-  - "JobsByUIKit (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByUIKit@Pods`)"
-  - "JobsByWebKit (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByWebKit@Pods`)"
-  - "JobsCountdownButton (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsCountdownButton@Pods`)"
-  - "JobsGetWindow (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsGetWindow@Pods`)"
-  - "JobsImageTools (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsImageTools@Pods`)"
+  - "JobsAvatarHistory (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsAvatarHistory@Pods`)"
+  - "JobsAvatarInitials (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsAvatarInitials@Pods`)"
+  - "JobsAvatarInitials/Stability (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsAvatarInitials@Pods`)"
+  - "JobsByPhotosUI (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsByPhotosUI@Pods`)"
+  - "JobsByQuartzCore (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsByQuartzCore@Pods`)"
+  - "JobsByUIKit (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsByUIKit@Pods`)"
+  - "JobsByWebKit (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsByWebKit@Pods`)"
+  - "JobsCallKit (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsCallKit@Pods`)"
+  - "JobsCountdownButton (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsCountdownButton@Pods`)"
+  - "JobsGetWindow (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsGetWindow@Pods`)"
+  - "JobsImageTools (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsImageTools@Pods`)"
   - JobsIMCore (from `JobsByPods/JobsIMCore`)
   - JobsIMCore/Stability (from `JobsByPods/JobsIMCore`)
   - JobsIMStorage (from `JobsByPods/JobsIMStorage`)
   - JobsIMStorage/Stability (from `JobsByPods/JobsIMStorage`)
   - JobsIMTransport (from `JobsByPods/JobsIMTransport`)
   - JobsIMTransport/Stability (from `JobsByPods/JobsIMTransport`)
-  - "JobsInheritance (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsInheritance@Pods`)"
-  - "Jobsl10n (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/Jobsl10n@Pods`)"
-  - "JobsMediaGrid (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsMediaGrid@Pods`)"
-  - "JobsMediaGrid/Stability (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsMediaGrid@Pods`)"
+  - "JobsInheritance (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsInheritance@Pods`)"
+  - "Jobsl10n (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/Jobsl10n@Pods`)"
+  - "JobsMediaGrid (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsMediaGrid@Pods`)"
+  - "JobsMediaGrid/Stability (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsMediaGrid@Pods`)"
   - "JobsMobileDB (from `JobsByPods/JobsMobileDB@Pods`)"
   - "JobsMobileDB/Stability (from `JobsByPods/JobsMobileDB@Pods`)"
-  - "JobsNavBar (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNavBar@Pods`)"
-  - "JobsNetworking (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNetworking@Pods`)"
-  - "JobsNetworking/Async (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNetworking@Pods`)"
-  - "JobsPhotoSourceSheet (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsPhotoSourceSheet@Pods`)"
-  - "JobsScale (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsScale@Pods`)"
-  - "JobsSwiftBaseDefines (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBaseDefines@Pods`)"
-  - "JobsSwiftBlock (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBlock@Pods`)"
-  - "JobsSwiftCountryCodeCtrl (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftCountryCodeCtrl@Pods`)"
-  - "JobsSwiftDebugTools (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDebugTools@Pods`)"
-  - "JobsSwiftDSL (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDSL@Pods`)"
-  - "JobsSwiftFoundation (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftFoundation@Pods`)"
-  - "JobsSwiftOpen (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftOpen@Pods`)"
-  - "JobsSwiftSearcher (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftSearcher@Pods`)"
-  - "JobsSwiftSplash (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftSplash@Pods`)"
-  - "JobsSwiftStandardLibrary (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftStandardLibrary@Pods`)"
-  - "JobsSwiftTimer (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTimer@Pods`)"
-  - "JobsSwiftTools/Core (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTools@Pods`)"
-  - "JobsTextTools (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsTextTools@Pods`)"
-  - "JobsToast (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsToast@Pods`)"
-  - "JobsViewPush (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsViewPush@Pods`)"
-  - "JobsVoicePlayback (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsVoicePlayback@Pods`)"
+  - "JobsNavBar (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsNavBar@Pods`)"
+  - "JobsNetworking (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsNetworking@Pods`)"
+  - "JobsNetworking/Async (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsNetworking@Pods`)"
+  - "JobsPhotoSourceSheet (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsPhotoSourceSheet@Pods`)"
+  - "JobsScale (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsScale@Pods`)"
+  - "JobsSwiftBaseDefines (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftBaseDefines@Pods`)"
+  - "JobsSwiftBlock (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftBlock@Pods`)"
+  - "JobsSwiftCountryCodeCtrl (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftCountryCodeCtrl@Pods`)"
+  - "JobsSwiftDebugTools (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftDebugTools@Pods`)"
+  - "JobsSwiftDSL (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftDSL@Pods`)"
+  - "JobsSwiftFoundation (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftFoundation@Pods`)"
+  - "JobsSwiftGraphicCaptcha (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftGraphicCaptcha@Pods`)"
+  - "JobsSwiftOpen (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftOpen@Pods`)"
+  - "JobsSwiftSearcher (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftSearcher@Pods`)"
+  - "JobsSwiftSplash (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftSplash@Pods`)"
+  - "JobsSwiftStandardLibrary (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftStandardLibrary@Pods`)"
+  - "JobsSwiftTimer (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftTimer@Pods`)"
+  - "JobsSwiftTools/Core (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftTools@Pods`)"
+  - "JobsTextTools (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsTextTools@Pods`)"
+  - "JobsToast (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsToast@Pods`)"
+  - "JobsViewPush (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsViewPush@Pods`)"
+  - "JobsVoicePlayback (from `../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsVoicePlayback@Pods`)"
   - JXSegmentedView
   - Kingfisher
   - lottie-ios
@@ -353,29 +359,31 @@ SPEC REPOS:
 
 EXTERNAL SOURCES:
   BRPickerViewSwift:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/BRPickerViewSwift@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/BRPickerViewSwift@Pods"
   GRDB.swift:
     :http: https://codeload.github.com/groue/GRDB.swift/tar.gz/refs/tags/v7.11.1
     :sha256: 8a32c2c6c1c60e13799052ab73aea5c5ea888596a1cf2a660fe5b295bb4dda99
     :type: tgz
   JobsAvatarHistory:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarHistory@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsAvatarHistory@Pods"
   JobsAvatarInitials:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsAvatarInitials@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsAvatarInitials@Pods"
   JobsByPhotosUI:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByPhotosUI@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsByPhotosUI@Pods"
   JobsByQuartzCore:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByQuartzCore@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsByQuartzCore@Pods"
   JobsByUIKit:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByUIKit@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsByUIKit@Pods"
   JobsByWebKit:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsByWebKit@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsByWebKit@Pods"
+  JobsCallKit:
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsCallKit@Pods"
   JobsCountdownButton:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsCountdownButton@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsCountdownButton@Pods"
   JobsGetWindow:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsGetWindow@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsGetWindow@Pods"
   JobsImageTools:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsImageTools@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsImageTools@Pods"
   JobsIMCore:
     :path: JobsByPods/JobsIMCore
   JobsIMStorage:
@@ -383,53 +391,55 @@ EXTERNAL SOURCES:
   JobsIMTransport:
     :path: JobsByPods/JobsIMTransport
   JobsInheritance:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsInheritance@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsInheritance@Pods"
   Jobsl10n:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/Jobsl10n@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/Jobsl10n@Pods"
   JobsMediaGrid:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsMediaGrid@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsMediaGrid@Pods"
   JobsMobileDB:
     :path: "JobsByPods/JobsMobileDB@Pods"
   JobsNavBar:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNavBar@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsNavBar@Pods"
   JobsNetworking:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsNetworking@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsNetworking@Pods"
   JobsPhotoSourceSheet:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsPhotoSourceSheet@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsPhotoSourceSheet@Pods"
   JobsScale:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsScale@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsScale@Pods"
   JobsSwiftBaseDefines:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBaseDefines@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftBaseDefines@Pods"
   JobsSwiftBlock:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftBlock@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftBlock@Pods"
   JobsSwiftCountryCodeCtrl:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftCountryCodeCtrl@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftCountryCodeCtrl@Pods"
   JobsSwiftDebugTools:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDebugTools@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftDebugTools@Pods"
   JobsSwiftDSL:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftDSL@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftDSL@Pods"
   JobsSwiftFoundation:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftFoundation@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftFoundation@Pods"
+  JobsSwiftGraphicCaptcha:
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftGraphicCaptcha@Pods"
   JobsSwiftOpen:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftOpen@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftOpen@Pods"
   JobsSwiftSearcher:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftSearcher@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftSearcher@Pods"
   JobsSwiftSplash:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftSplash@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftSplash@Pods"
   JobsSwiftStandardLibrary:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftStandardLibrary@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftStandardLibrary@Pods"
   JobsSwiftTimer:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTimer@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftTimer@Pods"
   JobsSwiftTools:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsSwiftTools@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsSwiftTools@Pods"
   JobsTextTools:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsTextTools@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsTextTools@Pods"
   JobsToast:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsToast@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsToast@Pods"
   JobsViewPush:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsViewPush@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsViewPush@Pods"
   JobsVoicePlayback:
-    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsByPods/JobsVoicePlayback@Pods"
+    :path: "../../../../../../../JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo/JobsModules/JobsVoicePlayback@Pods"
 
 CHECKOUT OPTIONS:
   GRDB.swift:
@@ -452,6 +462,7 @@ SPEC CHECKSUMS:
   JobsByQuartzCore: 41493f659577e1ddff651abbd43bd8e64e240e1c
   JobsByUIKit: 437e436309baa3e43b7729ef16f5179bd1e38745
   JobsByWebKit: 78551d0e427142cf3d575e808236bd6985742956
+  JobsCallKit: 8b75e5e23255a5618272deac5f223586387cefc0
   JobsCountdownButton: 4ed384b44bb192305fa311b0c08869381b2472d5
   JobsGetWindow: fd200c6cbccc169499d95f7da8b989c445505fa9
   JobsImageTools: 644082e165132e36efe6e0001c300eb08be6f371
@@ -472,6 +483,7 @@ SPEC CHECKSUMS:
   JobsSwiftDebugTools: 7203364a684746f154eb73b717439ce6e7f7aa71
   JobsSwiftDSL: 1c16adb57597ef5497c23c673a10ae9a2c767dce
   JobsSwiftFoundation: 2a12060ff7d66a298a9fa9665301ed79d98748c3
+  JobsSwiftGraphicCaptcha: ed9fbd2777817d3282c55b7457bced26702d7d21
   JobsSwiftOpen: 35aefb9f4248a61b29bfe31530854123f762fd5a
   JobsSwiftSearcher: e0bca3a175a00fa1aa3a74fcad11caaa1ae2b255
   JobsSwiftSplash: bb0e6ed05cfbcbc0ec257e15ea475505b07ccf7c
@@ -499,6 +511,6 @@ SPEC CHECKSUMS:
   SVGKit: 1ad7513f8c74d9652f94ed64ddecda1a23864dea
   SwiftMessages: bfefe945bc05ce7cd328303d53d0d1849e29109d
 
-PODFILE CHECKSUM: a131a0f3c80c35ddc2497c67ea5a151a5ddb9159
+PODFILE CHECKSUM: 1588e6fc170517ed8f3da392c69a3d7b7855e21a
 
 COCOAPODS: 1.17.0

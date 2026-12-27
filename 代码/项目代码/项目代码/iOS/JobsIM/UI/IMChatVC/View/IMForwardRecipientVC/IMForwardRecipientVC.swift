@@ -16,15 +16,21 @@ import JobsSwiftDSL          // 链式配置扩展
 final class IMForwardRecipientVC: IMBaseVC,
                                   UITableViewDataSource,
                                   UITableViewDelegate {
+
     struct Recipient {
+
         let value: IMJSON
         let isContact: Bool
 
-        var title: String { value.firstText("displayName",
-                                            "title",
-                                            "username",
-                                            "id") }
-        var subtitle: String { value["username"].text }
+        var title: String {
+            value.firstText("displayName",
+                            "title",
+                            "username",
+                            "id")
+        }
+        var subtitle: String {
+            value["username"].text
+        }
     }
 
     private let recipients: [Recipient]
@@ -48,9 +54,10 @@ final class IMForwardRecipientVC: IMBaseVC,
                                         style: .body,
                                         color: IMUI.secondary)
         .byTextAlignment(.center)
-    private lazy var closeItem = UIBarButtonItem.make(title: IMStrings.text("close")).onTap { [weak self] _ in
-        self?.dismiss(animated: true)
-    }
+    private lazy var closeItem = UIBarButtonItem.make(title: IMStrings.text("close"))
+        .onTap { [weak self] _ in
+            self?.dismiss(animated: true)
+        }
 
     init(
         contacts: [IMJSON],
@@ -58,10 +65,14 @@ final class IMForwardRecipientVC: IMBaseVC,
         count: Int,
         onSend: @escaping (Recipient) -> Void
     ) {
-        recipients = contacts.map { Recipient(value: $0,
-                                              isContact: true) }
-            + groups.map { Recipient(value: $0,
-                                     isContact: false) }
+        recipients = contacts.map {
+            Recipient(value: $0,
+                      isContact: true)
+        }
+            + groups.map {
+                Recipient(value: $0,
+                          isContact: false)
+            }
         messageCount = count
         self.onSend = onSend
         super.init(nibName: nil,
@@ -128,7 +139,10 @@ final class IMForwardRecipientVC: IMBaseVC,
     ) {
         tableView.deselectRow(at: indexPath,
                               animated: true)
-        guard displayed.indices.contains(indexPath.row), presentedViewController == nil else { return }
+        guard displayed.indices.contains(indexPath.row),
+              presentedViewController == nil else {
+            return
+        }
         let recipient = displayed[indexPath.row]
         view.byEndEditing(true)
         let count = String(format: IMStrings.text("forwardSelectedCount"),
@@ -139,7 +153,10 @@ final class IMForwardRecipientVC: IMBaseVC,
         alert.addAction(UIAlertAction.make(IMStrings.text("cancel"),
                                            style: .cancel) {})
         alert.addAction(UIAlertAction.make(IMStrings.text("send")) { [weak self] in
-            guard let self, let host = self.navigationController?.presentingViewController else { return }
+            guard let self,
+                  let host = self.navigationController?.presentingViewController else {
+                return
+            }
             let send = self.onSend
             host.dismiss(animated: true) {
                 send(recipient)

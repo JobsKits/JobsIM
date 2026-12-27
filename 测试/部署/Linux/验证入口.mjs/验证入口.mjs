@@ -1281,23 +1281,17 @@ for PUBLIC_URL in 'https://192.0.2.15:19443' 'https://fixture.trycloudflare.com'
     [[ "$(cat "$previous")" == expired && ! -e "$old_dir/01.png" && -e "$old_dir/other-file" ]]
 done
 `]);
-cases.push(['mobile-resend-android-harmony-selects-one-device',accessFixture+String.raw`
+cases.push(['mobile-prepare-and-resend-no-launch',accessFixture+String.raw`
 LOG_FILE="$RUN_DIR/operation.log"; : > "$LOG_FILE"
-DEPLOY_MODE=local
-mkdir -p "$STATE/TLS"; printf 'fixture-CA\n' > "$STATE/TLS/ca.crt"
-printf 'fixture-connection\n' > "$RUN_DIR/phone-connection.json"
-adb(){
-  if [[ "$1" == devices ]]; then printf 'List of devices attached\nandroid-fixture\tdevice\nunauthorized\tunauthorized\n'; else printf 'adb %s\n' "$*" >> "$TRACE"; fi
-}
-hdc(){
-  if [[ "$1" == list ]]; then printf 'harmony-fixture\n'; else printf 'hdc %s\n' "$*" >> "$TRACE"; fi
-}
+mobile_files(){ printf '%s\n' "$*" >> "$TRACE"; }
+prepare_mobile_builds > "$RUN_DIR/output"
+grep -Fq '可手动运行 iOS、Android 或鸿蒙任一端' "$RUN_DIR/output"
 resend_mobile_debug_files
-grep -Fq 'adb -s android-fixture push ' "$TRACE"
-grep -Fq '/sdcard/Download/JobsIM-connection.json' "$TRACE"
-grep -Fq 'hdc -t harmony-fixture file send ' "$TRACE"
-grep -Fq '/storage/media/100/local/files/Docs/JobsIM-ca.crt' "$TRACE"
-[[ "$(wc -l < "$TRACE" | tr -d ' ')" == 4 ]]
+[[ "$(cat "$TRACE")" == $'prepare https://192.168.50.7:9443\nsend all\nsend all' ]]
+mobile_files(){ return 2; }
+prepare_mobile_builds > "$RUN_DIR/failed"
+grep -Fq '未就绪' "$RUN_DIR/failed"
+if grep -Fq '可手动运行' "$RUN_DIR/failed"; then exit 80; fi
 `]);
 cases.push(['local-mode-monitor-does-not-demand-tunnel',accessFixture+String.raw`
 LOCAL_ACCESS=local; tunnel_matches() { return 79; }; process_matches() { return 0; }

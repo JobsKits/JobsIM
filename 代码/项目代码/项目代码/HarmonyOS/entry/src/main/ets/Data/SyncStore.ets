@@ -173,11 +173,15 @@ export class SyncStore implements SyncStorePort {
     if (previous.length) { if (previous[0] !== original.hash) { throw new Error('SYNC_ORIGINAL_BODY_CHANGED'); } if (row.state === 'frozen') { await db.executeSql("UPDATE sync_originals SET state='frozen' WHERE namespace=? AND id=? AND state='pending'", [ns, original.id]); } return; }
     await db.executeSql('INSERT INTO sync_originals VALUES(?,?,?,?,?,?,?,?,?)', [ns, original.id, original.conversation, original.sender, original.route, original.body, original.hash, row.state ?? 'pending', '']);
   }
-  async syncOriginals(identity: SyncIdentity): Promise<SyncOriginal[]> {
+  async syncOriginals(identity: SyncIdentity, after?: string, scanned?: (id: string) => void): Promise<SyncOriginal[]> {
     return this.store.syncAccess(async (db: relationalStore.RdbStore) => {
-      const result = await db.querySql("SELECT id,conversation,sender,route,body,hash FROM sync_originals WHERE namespace=? AND state IN('pending','frozen') ORDER BY id", [identity.namespace]); const rows: SyncOriginal[] = [];
+      const sql = "SELECT id,conversation,sender,route,body,hash FROM sync_originals WHERE namespace=? AND state IN('pending','frozen')";
+      const result = after === undefined ? await db.querySql(sql + ' ORDER BY id', [identity.namespace]) :
+        await db.querySql(sql + ' ORDER BY CASE WHEN id > ? THEN 0 ELSE 1 END, id LIMIT 32', [identity.namespace, after]);
+      const rows: SyncOriginal[] = [];
       try { while (result.goToNextRow()) { rows.push({ id: result.getString(0), conversation: result.getString(1), sender: result.getString(2), route: result.getString(3), body: result.getString(4), hash: result.getString(5) }); } } finally { result.close(); }
       const valid: SyncOriginal[] = [];
+      if (rows.length > 0) { scanned?.(rows[rows.length - 1].id); }
       for (const row of rows) {
         try { if (await this.originalHash(identity.namespace, row) === row.hash && row.sender === identity.user && row.route === '/conversations/' + encodeURIComponent(row.conversation) + '/message-results' && SyncJSON.parse(row.body).get('clientMsgId').string() === row.id) { valid.push(row); } } catch (_) {}
       }
@@ -353,7 +357,8 @@ export class SyncStore implements SyncStorePort {
       const control = await this.matched(db, identity);
       if (!control || ['authentication_device_changed', 'restore_epoch_changed', 'SYNC_AUTH_CONTEXT_CHANGED', 'RESTORE_EPOCH_CHANGED', 'SYNC_CONTEXT_CHANGED', 'STORE_GENERATION_CHANGED'].includes(control.restriction)) { throw new Error('SYNC_REVALIDATION_REQUIRED'); }
       const rows = await db.querySql('SELECT r.payload,e.version,e.hash FROM sync_retained r JOIN sync_eligibility e ON e.namespace=r.namespace AND e.id=r.id LEFT JOIN sync_terminal t ON t.scope=? AND t.id=r.id WHERE r.namespace=? AND r.conversation=? AND t.id IS NULL ORDER BY r.id', [SyncRules.scope(identity), identity.namespace, conversation]); const result: Message[] = [];
-      try { while (rows.goToNextRow()) { const raw = rows.getString(0); const row = JSON.parse(raw) as Message; if (!row.forwarded && !row.deleted && !row.contentUnavailable && row.version === rows.getString(1) && await this.hash(raw) === rows.getString(2)) { result.push(row); } } } finally { rows.close(); } return result;
+      try { while (rows.goToNextRow()) { const raw = rows.getString(0); const row = JSON.parse(raw) as Message; if (!row.forwarded && !row.deleted && !row.contentUnavailable && row.version === rows.getString(1) && await this.hash(raw) === rows.getString(2)) { result.push(row); } } } finally { rows.close(); }
+      return result.sort(Rules.messageOrder);
     });
   }
   async cleanups(): Promise<SyncCleanup[]> {
@@ -362,6 +367,10 @@ export class SyncStore implements SyncStorePort {
     });
   }
   async cleaned(item: SyncCleanup): Promise<void> { await this.transaction(async (db: relationalStore.RdbStore) => { await db.executeSql('DELETE FROM sync_cleanup WHERE namespace=? AND key=? AND path=?', [item.namespace, item.key, item.path]); if (item.key !== '__notification__') { await this.set(db, item.namespace, item.key, ''); } }); }
-  async ready(identity: SyncIdentity): Promise<string> { const control = await this.syncControl(identity); if (!control || control.restriction || !control.cursor) { throw new Error('SYNC_NOT_READY'); } return control.guard; }
+  async ready(identity: SyncIdentity): Promise<string> {
+    const control = await this.syncControl(identity);
+    if (!control || control.restriction || control.more || !control.cursor) { throw new Error('SYNC_NOT_READY'); }
+    return control.guard;
+  }
   async canShow(identity: SyncIdentity, guard: string, id: string): Promise<boolean> { return this.store.syncAccess(async (db: relationalStore.RdbStore) => { const control = await this.matched(db, identity); return !!control && !control.restriction && control.guard === guard && !(await this.terminal(db, SyncRules.scope(identity), id)); }); }
 }

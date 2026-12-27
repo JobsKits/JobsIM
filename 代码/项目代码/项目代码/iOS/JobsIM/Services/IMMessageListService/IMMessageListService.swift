@@ -9,6 +9,7 @@ import Foundation
 import JobsIMCore  // 即时通讯基础模型与协议
 
 extension IMJSON {
+
     var groupDisplayTitle: String? {
         guard self["kind"].text == "group" else {
             return nil
@@ -22,7 +23,9 @@ extension IMJSON {
         }
         // Older snapshots may carry active IDs instead of a total. The server total also covers paginated rosters.
         let count = Int(self["memberCount"].text) ?? Set(
-            self["memberIds"].list.map(\.text).filter { !$0.isEmpty }
+            self["memberIds"].list.map(\.text).filter {
+                !$0.isEmpty
+            }
         ).count
         guard count > 0 else {
             return title.isEmpty ? groupName : title
@@ -46,8 +49,7 @@ final class IMMessageListService {
         cursor: String = "0",
         limit: Int = 50
     ) async throws
-        -> IMMessagePage
-    {
+        -> IMMessagePage {
         guard (1...100).contains(limit) else {
             throw IMSession.SessionError.invalidInstance
         }
@@ -113,7 +115,9 @@ final class IMMessageListService {
             guard
                 let value = try session.store.list("conversations",
                                                    namespace: namespace).first(
-                    where: { $0["id"].text == id })
+                    where: {
+                        $0["id"].text == id
+                    })
             else {
                 throw IMSession.SessionError.invalidInstance
             }
@@ -123,17 +127,22 @@ final class IMMessageListService {
         var value = try await session.action("conversations/" + Self.escape(id),
                                              method: "GET",
                                              synchronizationFamily: family)
-        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family,
+        guard session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
               value["id"].text == id else {
             throw IMSession.SessionError.noInstance
         }
-        if value["kind"].text == "direct", value["title"].text.isEmpty {
+        if value["kind"].text == "direct",
+           value["title"].text.isEmpty {
             let members = try await session.action("conversations/" + Self.escape(id) + "/members",
                                                    method: "GET")
-            guard session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+            guard session.namespace == namespace,
+                  session.currentCredentialPair?.familyID == family else {
                 throw IMSession.SessionError.noInstance
             }
-            if let peer = members["items"].list.first(where: { $0["id"] != session.user["id"] }) {
+            if let peer = members["items"].list.first(where: {
+                $0["id"] != session.user["id"]
+            }) {
                 value = value.setting("title",
                                       .string(peer.firstText("displayName",
                                                              "username",
@@ -155,8 +164,10 @@ final class IMMessageListService {
         let value = try await session.action("conversations/" + Self.escape(id) + "/messages?tail=true",
                                              method: "GET",
                                              synchronizationFamily: family)
-        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family,
-              case .array(let messages) = value["items"], messages.allSatisfy({
+        guard session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
+              case .array(let messages) = value["items"],
+              messages.allSatisfy({
                   $0["conversationId"].text == id && $0["senderId"].text == namespace.account
               }) else {
             throw IMSession.SessionError.invalidInstance
@@ -169,14 +180,16 @@ final class IMMessageListService {
         let conversationID = source["conversationId"].text
         let messageID = session.demo ? source.firstText("demoMessageID",
                                                         "id") : source["id"].text
-        guard !conversationID.isEmpty, !messageID.isEmpty else {
+        guard !conversationID.isEmpty,
+              !messageID.isEmpty else {
             throw IMSession.SessionError.invalidInstance
         }
         let metadata: IMJSON
         do {
             metadata = try await conversation(conversationID)
         } catch {
-            if IMForwardService.isForward(source), session.namespace == namespace {
+            if IMForwardService.isForward(source),
+               session.namespace == namespace {
                 try? session.store.redactForward(messageID: messageID,
                                                  conversation: conversationID,
                                                  namespace: namespace)
@@ -191,7 +204,9 @@ final class IMMessageListService {
                 let cached = try session.store.list("messages:" + conversationID,
                                                     namespace: namespace)
                     .first(
-                        where: { $0["id"].text == messageID })
+                        where: {
+                            $0["id"].text == messageID
+                        })
             else {
                 throw IMSession.SessionError.invalidInstance
             }
@@ -204,8 +219,9 @@ final class IMMessageListService {
                 : try await session.action("messages/" + Self.escape(messageID),
                                            method: "GET")
         }
-        guard session.namespace == namespace, message["id"].text == messageID,
-            message["conversationId"].text == conversationID
+        guard session.namespace == namespace,
+              message["id"].text == messageID,
+              message["conversationId"].text == conversationID
         else {
             throw IMSession.SessionError.noInstance
         }

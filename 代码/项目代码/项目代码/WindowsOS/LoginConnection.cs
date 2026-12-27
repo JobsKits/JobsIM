@@ -73,7 +73,7 @@ sealed partial class Client
         if (server == null) await Bootstrap();
         if (!Regex.IsMatch(username, @"\A[A-Za-z0-9_]{3,32}\z")) throw new GatewayError("INVALID_USERNAME");
         if (string.IsNullOrWhiteSpace(proof)) throw new GatewayError("RECOVERY_REJECTED");
-        if (password.Normalize().EnumerateRunes().Count() is < 15 or > 128) throw new GatewayError("INVALID_PASSWORD");
+        if (!ValidPassword(password, NewPasswordMinimum)) throw new GatewayError("INVALID_PASSWORD");
         var result = resetGrant
             ? await Request<JsonElement>("auth/reset-password", new { username, grant = proof, password, requestId }, null)
             : await Request<JsonElement>("auth/recover", new { username, code = proof, password, requestId }, null);

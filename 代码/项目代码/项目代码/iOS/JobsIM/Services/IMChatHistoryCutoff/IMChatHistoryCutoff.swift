@@ -23,7 +23,8 @@ enum IMChatHistoryCutoff {
         let sender = message["senderId"].text
         var keys = id.isEmpty ? [] : ["server:" + id]
         // The same local message can acquire a different ID after server acknowledgement.
-        if !client.isEmpty, !sender.isEmpty {
+        if !client.isEmpty,
+           !sender.isEmpty {
             keys.append("client:" + sender + ":" + client)
         }
         return keys
@@ -39,8 +40,12 @@ enum IMChatHistoryCutoff {
         guard !markers.isEmpty else {
             return messages
         }
-        let deleted = Set(markers.map { $0["id"].text })
-        return messages.filter { deleted.isDisjoint(with: deletionKeys($0)) }
+        let deleted = Set(markers.map {
+            $0["id"].text
+        })
+        return messages.filter {
+            deleted.isDisjoint(with: deletionKeys($0))
+        }
     }
 
     static func deleteForSelf(
@@ -50,17 +55,23 @@ enum IMChatHistoryCutoff {
     ) throws {
         let session = IMSession.shared
         let keys = deletionKeys(message)
-        guard session.namespace == namespace, !conversation.isEmpty, !keys.isEmpty else {
+        guard session.namespace == namespace,
+              !conversation.isEmpty,
+              !keys.isEmpty else {
             throw IMSession.SessionError.noInstance
         }
-        try session.store.save(keys.map { .object(["id": .string($0)]) },
+        try session.store.save(keys.map {
+            .object(["id": .string($0)])
+        },
                                collection: deletionCollection(conversation),
                                namespace: namespace)
     }
 
     private static func order(_ row: IMJSON) -> (UInt64, UInt64)? {
-        guard let epoch = UInt64(row["creationEpoch"].text), epoch > 0,
-            let sequence = UInt64(row["creationSequence"].text), sequence > 0
+        guard let epoch = UInt64(row["creationEpoch"].text),
+              epoch > 0,
+              let sequence = UInt64(row["creationSequence"].text),
+              sequence > 0
         else {
             return nil
         }
@@ -73,14 +84,20 @@ enum IMChatHistoryCutoff {
     ) -> IMJSON? {
         let markers = try? IMSession.shared.store.list(collection,
                                                        namespace: namespace)
-        return markers?.first { $0["id"].text == conversation }
+        return markers?.first {
+            $0["id"].text == conversation
+        }
     }
 
     static func forAccount(_ namespace: IMNamespace) -> [String: IMJSON] {
         let markers = (try? IMSession.shared.store.list(collection,
                                                         namespace: namespace)) ?? []
-        return Dictionary(markers.map { ($0["id"].text, $0) },
-                          uniquingKeysWith: { first, _ in first })
+        return Dictionary(markers.map {
+            ($0["id"].text, $0)
+        },
+                          uniquingKeysWith: { first, _ in
+                              first
+                          })
     }
 
     static func includes(
@@ -92,7 +109,8 @@ enum IMChatHistoryCutoff {
         if !clientID.isEmpty && cutoff["clientIDs"].list.contains(.string(clientID)) {
             return false
         }
-        if let known = order(message), let boundary = order(cutoff) {
+        if let known = order(message),
+           let boundary = order(cutoff) {
             return known > boundary
         }
         let date = message["createdAt"].text
@@ -117,10 +135,12 @@ enum IMChatHistoryCutoff {
         let states = IMConversationListState.states(in: namespace)
         return groups.filter { group in
             let id = group["id"].text
-            guard group["kind"].text == "group", group["state"].text != "dissolved" else {
+            guard group["kind"].text == "group",
+                  group["state"].text != "dissolved" else {
                 return false
             }
-            guard let cutoff = markers[id], states[id]?["deletedFromList"] == .bool(true) else {
+            guard let cutoff = markers[id],
+                  states[id]?["deletedFromList"] == .bool(true) else {
                 return true
             }
             return latestAfterDeletion(id,
@@ -134,20 +154,37 @@ enum IMChatHistoryCutoff {
         namespace: IMNamespace
     ) throws {
         let session = IMSession.shared
-        guard session.namespace == namespace, !conversation.isEmpty else {
+        guard session.namespace == namespace,
+              !conversation.isEmpty else {
             throw IMSession.SessionError.noInstance
         }
         let old = load(conversation,
                        namespace: namespace) ?? .null
-        let boundary = (messages + [old]).compactMap(order).max { $0 < $1 }
-        let date = (messages + [old]).map { $0["createdAt"].text }.max() ?? ""
-        let clientIDs = Set(old["clientIDs"].list.map { $0.text }).union(
-            messages.filter { order($0) == nil }.map { $0["clientMsgId"].text }.filter { !$0.isEmpty }
+        let boundary = (messages + [old]).compactMap(order).max {
+            $0 < $1
+        }
+        let date = (messages + [old]).map {
+            $0["createdAt"].text
+        }.max() ?? ""
+        let clientIDs = Set(old["clientIDs"].list.map {
+            $0.text
+        }).union(
+            messages.filter {
+                order($0) == nil
+            }.map {
+                $0["clientMsgId"].text
+            }.filter {
+                !$0.isEmpty
+            }
         )
         let marker = IMJSON.object([
             "id": .string(conversation),
-            "creationEpoch": boundary.map { .string(String($0.0)) } ?? .null,
-            "creationSequence": boundary.map { .string(String($0.1)) } ?? .null,
+            "creationEpoch": boundary.map {
+                .string(String($0.0))
+            } ?? .null,
+            "creationSequence": boundary.map {
+                .string(String($0.1))
+            } ?? .null,
             "createdAt": .string(date),
             "clientIDs": .array(clientIDs.sorted().map(IMJSON.string)),
         ])

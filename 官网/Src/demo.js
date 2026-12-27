@@ -1,6 +1,7 @@
+import { bindVerification, watchDemoCaptchas, clearProof, demoIdentity, mailPanel, verificationLabels } from "./demo-verification.js";
 import { createElement, ArrowUp, ArrowDown, BatteryFull, Check, CheckCheck, ChevronLeft, ContactRound, Globe, LogOut, Pin, Reply, Search, X, MessageCircle, Monitor,
-  RotateCcw, Settings, Smartphone, Star, Terminal, Trash2, Users, Video, Wifi, WifiOff } from "lucide";
-import { authScreen, authAction, changeAuthPreference, submitAuth } from "./demo-auth.js";
+  RotateCcw, Settings, Smartphone, PanelRight, Columns2, Phone, PhoneIncoming, PhoneOff, Star, Terminal, Trash2, Users, Video, Wifi, WifiOff } from "lucide";
+import { bindAuth, authScreen, authAction, changeAuthPreference, restoreAuthInputs, submitAuth } from "./demo-auth.js";
 import { bindProfile, profileAction, profileScreen, profileTab, releaseProfile } from "./demo-profile.js";
 import { createMedia, mediaTools, mediaBubble, mediaLabel, releaseMedia } from "./demo-media.js";
 import { timeline, wallpaper } from "./demo-timeline.js";
@@ -22,8 +23,9 @@ const button = (action, label, picture, pressed, extra = "") =>
 const peer = side => side === "phone" ? "Alex" : "Lin";
 const opposite = side => side === "phone" ? "desk" : "phone";
 const terminals = {phone:Smartphone, pc:Monitor, web:Globe};
+const screens = {regular:Smartphone, folded:PanelRight, unfolded:Columns2};
 const modes = {macos:"MacOS", windowsos:"WindowsOS", cli:"CLI"};
-const authPages = ["login","register","forgot"];
+const authPages = ["login","register","forgot","support","change","prompt","link"];
 const queries = ["conversations", "history 42", "sync 42", "outbox"];
 
 // 每一期单独保留当前页状态，Web、原生桌面与 CLI 观察同一个会话。永不调用客户端或客服的发送路径。
@@ -32,19 +34,19 @@ function clock() {
 }
 
 function conversation() {
-  return {share:false, clearedThrough:0, scroll:{}, reply:{}, pin:{}, attachments:{},
+  return {share:false, clearedThrough:0, scroll:{}, anchor:{}, added:{phone:0,desk:0}, reply:{}, pin:{}, attachments:{},
     drafts:{phone:"",desk:"",cli:""}, unread:{phone:0,desk:0}};
 }
 
 function session(phase) {
   return {
-    page:phase === "standard" ? "devices" : "messages", mobile:"login", profile:{}, appearance:{},
+    page:phase === "standard" ? "devices" : "messages", mobile:"login", screen:"regular", profile:{}, appearance:{}, identity:demoIdentity(),
     channel:phase === "basic" ? "macos" : "web", pc:"macos", desktop:"login", completed:{},
     filter:"", search:"", category:"all", menu:{}, parked:[],
     selected:{phone:"direct",desk:"direct"}, rooms:{direct:conversation(),group:conversation()},
     groupInfo:initialGroup(), recent:{phone:[],desk:[]},
     focus:phase === "basic" ? "phone" : "web", offline:false,
-    list:[],
+    list:[], syncPage:0,
     logs:[], cli:{chat:false,history:[],index:0,staged:"",error:""}, unread:{}, notice:"", devices:{mic:0,camera:0,speaker:0}, weak:false, size:50, index:0,
   };
 }
@@ -58,10 +60,13 @@ export function mountDemo() {
   const phone = get('[data-end="phone"]');
   const desk = get('[data-end="desk"]');
   const compact = matchMedia("(max-width: 900px)");
-  let phase = "basic", w = demoCopy(document.documentElement.lang);
+  let phase = "basic";
   const sessions = new Map();
   let s = session(phase);
   sessions.set(phase,s);
+  bindAuth(root);
+  bindVerification(root, () => s.identity);
+  const syncCaptchas=watchDemoCaptchas(root);
   bindProfile(phone, () => s.profile);
   const deskInGroup=()=>s.groupInfo.members.includes("Alex");
   bindGroupDetails(phone,()=>s,render,name=>{
@@ -70,6 +75,7 @@ export function mountDemo() {
     if (name!=="Alex") return;
     s.selected.desk="direct";
     s.rooms.group.unread.desk=0;
+    s.rooms.group.added.desk=0;
     s.cli.picking=null;
     if (s.cli.room==="group") {
       s.cli.chat=false;
@@ -79,7 +85,7 @@ export function mountDemo() {
   const roomId=side=>side==="cli" ? "direct" : side==="desk" && s.channel==="cli" ?
     s.cli.room ?? "direct" : s.selected[side];
   const room=side=>s.rooms[roomId(side)];
-  const roomName=(side,id)=>id==="group" ? "JobsIM · "+w.group : peer(side);
+  const roomName=(side,id)=>id==="group" ? "JobsIM · "+words(side).group : peer(side);
   const avatar=name=>{
     const photo=name==="Lin" && s.profile.avatar;
     const picture=photo && !photo.video ? `<img alt="" draggable="false" src="${escapeText(photo.url)}">` : name[0];
@@ -103,8 +109,16 @@ export function mountDemo() {
   live.hidden = false;
   const fly = demoScene(stage);
 
-  const lang = () => document.documentElement.lang;
-  const feeds=timeline(root);
+  const lang = side => side==="phone" && s.appearance.language ? s.appearance.language : document.documentElement.lang;
+  // 手机手动选语后，官网和电脑端仍使用页头语言。
+  const copies = new Map();
+  const words = side => {
+    const locale = lang(side);
+    if (!copies.has(locale)) copies.set(locale,demoCopy(locale));
+    return copies.get(locale);
+  };
+  let w=words();
+  const feeds=timeline(root,words);
   phone.style.setProperty("--motifs",wallpaper());
   const editor = side => get(`[data-side="${side}"] .im-editor`);
   const media = createMedia({
@@ -128,6 +142,7 @@ export function mountDemo() {
   });
 
   function compose(side) {
+    const w=words(side);
     const cli = side==="cli";
     const placeholder = cli ? (s.cli.chat ? w.placeholder : "send 42 …") : side==="desk" && s.channel!=="web" ?
       w.send+(s.channel==="macos" ? " · ⌘ Return" : " · Enter") : w.placeholder;
@@ -136,7 +151,7 @@ export function mountDemo() {
     const quote = room(side).reply[side];
     return `<form class="im-compose" data-side="${side}" autocomplete="off">
       ${quote ? `<div class="im-quote"><span>${escapeText(display(quote,side))}</span>${button("unquote","",X,undefined,`aria-label="${w.cancel}"`)}</div>` : ""}
-      ${cli ? `<code>${escapeText(prompt())}</code>` : mediaTools(side,lang(),draft,s.recent[side])}
+      ${cli ? `<code>${escapeText(prompt())}</code>` : mediaTools(side,lang(side),draft,s.recent[side])}
       ${cli ? `<input ${attrs} value="${escapeText(room(side).drafts[side])}">` :
         `<textarea rows="1" ${attrs}>${escapeText(room(side).drafts[side])}</textarea>`}
       <button type="submit" aria-label="${escapeText(w.send)}" ${room(side).drafts[side].trim() || draft ? "" : "disabled"}>
@@ -144,12 +159,14 @@ export function mountDemo() {
     </form>`;
   }
   function display(item, side) {
+    const w=words(side);
     if (item.expired) return w.expired;
     if (item.secret && item.from!==side && !item.until) return w.reveal;
-    return item.attachment ? mediaLabel(item.attachment,lang()) : item.text;
+    return item.attachment ? mediaLabel(item.attachment,lang(side)) : item.text;
   }
   function options(side, item) {
-    const labels=JOBSIM_PROFILE_LABELS[lang()];
+    const w=words(side);
+    const labels=JOBSIM_PROFILE_LABELS[lang(side)];
     const saved=s.saved?.has(item);
     return `<div class="im-options" role="menu">
       ${button("reply",w.reply,Reply)}${button("pin",room(side).pin[side]===item ? w.unpin : w.pin,Pin)}
@@ -157,25 +174,26 @@ export function mountDemo() {
       ${button("dismiss","",X,undefined,`aria-label="${w.close}"`)}</div>`;
   }
   function history(side) {
+    const w=words(side);
     let date="";
     return s.list.map((item,i) => {
       if (item.room!==roomId(side) || (side==="phone" && i < room(side).clearedThrough)) return "";
       const own = item.from===side;
       if (item.pending && !own) return "";
-      const day = new Date(item.created).toLocaleDateString(lang(),{dateStyle:"medium"});
+      const day = new Date(item.created).toLocaleDateString(lang(side),{dateStyle:"medium"});
       const dateLabel=date===day ? "" : `<span class="im-day">${day}</span>`;
       date=day;
       const locked = item.secret && !item.expired && !item.until && !own;
       const timer = item.until ? `<strong data-until="${item.until}">${remaining(item.until)}s</strong>` : "";
       const quote = item.quote && !locked ? `<blockquote>${escapeText(display(item.quote,side))}</blockquote>` : "";
-      const attachment = item.attachment && !locked ? mediaBubble(item.attachment,lang()) : "";
+      const attachment = item.attachment && !locked ? mediaBubble(item.attachment,lang(side)) : "";
       const text = locked ? button("reveal", s.offline ? w.waiting : w.reveal, null, undefined,
         `data-index="${i}" ${s.offline ? "disabled" : ""}`) : escapeText(item.expired ? w.expired : item.text);
       const tick = own && !item.pending ? icon(item.read ? CheckCheck : Check) : "";
       const meta = `<small class="im-time">${item.pending ? w.pending : item.time}${tick}</small>`;
       const menu = !item.secret && !item.pending ? `data-message="${i}" tabindex="0" aria-haspopup="menu"` : "";
       const actions=s.menu[side]===i ? options(side,item) : "";
-      return `${dateLabel}<div class="im-bubble ${own ? "im-self" : ""}">
+      return `${dateLabel}<div data-message-key="${i}" class="im-bubble ${own ? "im-self" : ""}">
         ${side==="phone" ? avatar(own ? "Lin" : "Alex") : ""}
         <div class="im-body" ${menu}>${quote}${attachment}<span>${text}</span>${timer}${meta}${actions}</div></div>`;
     }).join("");
@@ -186,13 +204,14 @@ export function mountDemo() {
     return item ? display(item,side) : "";
   }
   function chat(side) {
+    const w=words(side);
     const pin=room(side).pin[side];
     const pinned=pin ? `<div class="im-pin">${icon(Pin)}<span>${w.pinned} · ${escapeText(display(pin,side))}</span>
       ${button("unpin","",X,undefined,`aria-label="${w.unpin}"`)}</div>` : "";
     const content = history(side) || (side==="phone" ? "" : `<div class="im-empty">${icon(MessageCircle)}${escapeText(w.empty)}</div>`);
     return `${pinned}<div class="im-timeline">
       <div class="im-feed" data-timeline="${side}" aria-label="${w.history}" tabindex="0"><div class="im-history">${content}</div></div>
-      <button class="im-latest" hidden type="button" aria-label="${w.latest}">${icon(ArrowDown)}</button>
+      <button class="im-latest" hidden type="button" aria-live="polite" aria-label="${w.latest}">${icon(ArrowDown)}<span></span></button>
       </div>${compose(side)}`;
   }
 
@@ -204,7 +223,8 @@ export function mountDemo() {
       ${count ? `<b class="demo-count">${count}</b>` : ""}</button>`;
   }
   function directory() {
-    const labels=JOBSIM_PROFILE_LABELS[lang()];
+    const w=words("phone");
+    const labels=JOBSIM_PROFILE_LABELS[lang("phone")];
     const contacts=s.mobile==="contacts", groups=s.mobile==="groups", count=s.unread.phone;
     const filters=contacts ? button("groups",labels.groupChats,Users) : groups ? "" :
       `<div class="im-segments">${["all","unread","group"].map(id=>
@@ -224,6 +244,8 @@ export function mountDemo() {
   function clearPhoneChat(thread) {
     thread.drafts.phone="";
     thread.scroll.phone=null;
+    delete thread.anchor.phone;
+    thread.added.phone=0;
     delete thread.reply.phone;
     releaseMedia(thread.attachments.phone);
     delete thread.attachments.phone;
@@ -238,15 +260,40 @@ export function mountDemo() {
     if (!s.parked.length) s.parkingOpen=false;
   }
 
+  function callScreen() {
+    const w=words("phone");
+    const connected=s.call==="connected";
+    return `<section class="im-incoming" role="region" aria-label="${escapeText(w.incomingDemo)}">
+      <div>${avatar("Alex")}<strong>Alex</strong><span role="status">${escapeText(connected ? w.callLive : w.voiceInvite)}</span></div>
+      <small>CallKit · PushKit<br>${escapeText(w.callScope)}</small>
+      <footer>${connected ? button("call-end",w.hangUp,PhoneOff) :
+        button("call-decline",w.decline,PhoneOff)+button("call-answer",w.pickUp,Phone)}</footer>
+    </section>`;
+  }
+
+  function changeCall(state) {
+    s.call=state;
+    s.menu={};
+    s.parkingOpen=false;
+    render();
+    const target=state==="ringing" ? "call-answer" : state==="connected" ? "call-end" : "call-demo";
+    phone.querySelector(`[data-action="${target}"]`)?.focus({preventScroll:true});
+  }
+
   function phoneScreen() {
+    const w=words("phone");
     const status=`<div class="im-island"><time>${clock()}</time><b></b><span>${icon(s.offline ? WifiOff : Wifi)}${icon(BatteryFull)}</span></div>`;
-    if (authPages.includes(s.mobile)) return status+authScreen(lang(),s.mobile,s.completed.phone,"phone",s.appearance);
+    if (authPages.includes(s.mobile)) return status+authScreen(lang("phone"),s.mobile,s.completed.phone,"phone",s.appearance,s.identity);
+    if (s.call) return status+callScreen();
     const inChat=s.mobile==="chat", details=s.mobile==="info", groups=s.mobile==="groups";
-    const labels=JOBSIM_PROFILE_LABELS[lang()];
+    const labels=JOBSIM_PROFILE_LABELS[lang("phone")];
     const name=escapeText(roomName("phone",s.selected.phone));
+    const incoming=inChat && s.selected.phone==="direct";
     const head = `<header class="im-head">
       ${inChat || details || groups ? button("back","",ChevronLeft,undefined,`aria-label="${w.back}"`) : ""}
       <strong>${inChat ? `${name}<small>${s.offline ? w.offline : w.online}</small>` : groups ? labels.groupChats : w[s.mobile]}</strong>
+      ${incoming ? button("call-demo","",PhoneIncoming,undefined,
+        `aria-label="${escapeText(w.incomingDemo)}" title="${escapeText(w.incomingDemo)}" ${s.offline ? "disabled" : ""}`) : ""}
       ${inChat ? button("info","",Settings,undefined,`aria-label="${w.settings}"`) : ""}</header>`;
     if (inChat) return status+'<div class="im-chat-sheet">'+head+chat("phone")+'</div>';
     if (details) {
@@ -257,9 +304,12 @@ export function mountDemo() {
     const personal=s.mobile==="profile";
     if (personal) {
       s.profile.theme=s.appearance.theme;
+      s.profile.language=lang("phone");
+      s.profile.font=s.appearance.font;
+      s.profile.identity=s.identity;
       s.profile.saved=Array.from(s.saved ?? [],item=>display(item,"phone")).reverse();
     }
-    const content=personal ? profileScreen(lang(),s.profile) : head+`<div class="im-list">${directory()}</div>`;
+    const content=personal ? profileScreen(lang("phone"),s.profile) : head+`<div class="im-list">${directory()}</div>`;
     const menu=s.readMenu ? `<div class="im-read-menu">${button("read-all",labels.messageTabDismissAll,CheckCheck)}</div>` : "";
     const confirmation=s.deleteGroup ? `<div class="im-park-mask">
       <div class="im-delete-chat" role="alertdialog" aria-label="${escapeText(labels.deleteAction)}">
@@ -270,7 +320,7 @@ export function mountDemo() {
       ${button("contacts",w.contacts,ContactRound,s.mobile==="contacts")}
       <button type="button" data-action="messages" aria-pressed="${s.mobile==="messages"}" aria-expanded="${!!s.readMenu}">
         ${icon(MessageCircle)}${escapeText(w.messages)}${s.unread.phone ? `<b class="im-badge">${s.unread.phone}</b>` : ""}</button>
-      ${profileTab(lang(),personal,s.profile)}
+      ${profileTab(lang("phone"),personal,s.profile)}
     </div>${confirmation}`;
   }
   function selector(kind, title, variants, current) {
@@ -305,7 +355,8 @@ export function mountDemo() {
         ${web && phase!=="basic" ? button("devices",w.devices,Video,current==="devices")+
           button("favorites",w.favorites,Star,current==="favorites") : ""}
         <div class="im-owner">${avatar("Alex")} Alex
-          ${web ? "" : button("auth-login","",LogOut,undefined,`aria-label="${w.logout}" title="${w.logout}"`)}
+          ${button("account","",Settings,undefined,`aria-label="${w.settings}" title="${w.settings}"`)}
+          ${button("auth-login","",LogOut,undefined,`aria-label="${w.logout}" title="${w.logout}"`)}
         </div>
       </div>
       <div class="im-pane"><div class="im-head"><strong>${label}</strong>
@@ -318,7 +369,7 @@ export function mountDemo() {
   }
   function cliGuide() {
     return s.cli.chat ? w.command+" · /sync · /outbox · /error · /back" :
-      w.command+" · help · chat · chat 42 · send 42 …";
+      w.command+" · help · chat · chat 42 · sync-status · send 42 …\nregister · recover · profile-contacts · password-change";
   }
   const cliNumber=id=>id==="group" ? "43" : "42";
   function openCLIChat(id) {
@@ -343,6 +394,26 @@ export function mountDemo() {
     }).join("");
     return `<div class="im-cli-picker">${rows}${button("cancel-cli",labels.cancel)}</div>`;
   }
+  // 单独收集模拟身份信息，私密输入不走命令行、回显或上下键历史。
+  function cliAccount() {
+    const labels=verificationLabels(lang());
+    const panel=s.cli.account;
+    const close=button("cancel-cli-account",labels.back);
+    const title='<b>JobsIM · CLI · '+escapeText(s.cli.operation)+'</b>';
+    let content;
+    if (panel==="identify") {
+      content='<form data-identify method="dialog" autocomplete="off"><label>'+labels.username+
+        '<input name="username" required pattern="[a-zA-Z0-9_]{3,32}" maxlength="32"></label><button type="submit">'+w.recovery+'</button></form>';
+    } else if (panel==="support") {
+      content='<p>'+labels.chat+' · /?accountHelp=1</p>';
+    } else if (panel==="account") {
+      content='<p>add · replace · remove · verify</p>'+mailPanel(lang(),"profile",s.identity,"desk");
+    } else {
+      content=authScreen(lang(),panel,null,"cli",{},s.identity);
+    }
+    return '<div class="im-terminal im-cli-account">'+title+content+close+'</div>';
+  }
+
   function terminal() {
     return `<div class="im-terminal"><b>JobsIM · CLI</b>
       <div class="im-command">${queries.map((cmd,i) => button("cmd",cmd,null,undefined,`data-cmd="${i}"`)).join("")}</div>
@@ -365,15 +436,20 @@ export function mountDemo() {
 
   // 另一端收发时保留正在编辑的表单，模拟密码只在输入控件里存在。
   function renderDevice(screen, page, device, content) {
-    const preserve=authPages.includes(page) || page==="profile";
-    const key=preserve ? [phase,page,device,lang()].join("/") : "";
-    if (key && screen.dataset.screenKey===key && screen.childElementCount) {
+    const preserve=page==="identify" || authPages.includes(page) || page==="profile" || page==="account";
+    const key=preserve ? [phase,page,device,s.identity.enabled,s.identity.captcha,s.identity.sms].join("/") : "";
+    const locale=lang(device);
+    const samePage=key && screen.dataset.screenKey===key && screen.childElementCount;
+    if (samePage && screen.lang===locale) {
       const signal=screen.querySelector(".im-island span");
       if (signal) signal.innerHTML=icon(s.offline ? WifiOff : Wifi)+icon(BatteryFull);
       return;
     }
-    const from=screen.querySelector("form[data-auth]")?.dataset.auth;
+    const form=screen.querySelector("form[data-auth]");
+    const from=form?.dataset.auth;
+    screen.lang=locale;
     screen.innerHTML=content();
+    if (samePage && form) restoreAuthInputs(form,screen);
     screen.dataset.screenKey=key;
     entry.unobserve(screen);
     if (page==="login" || page==="register") entry.observe(screen);
@@ -391,9 +467,10 @@ export function mountDemo() {
     phone.querySelector(s.parkingOpen ? ".im-park-open" : ".im-parked")?.focus({preventScroll:true});
   }
   function renderParking() {
+    const w=words("phone");
     phone.querySelectorAll(".im-parked,.im-park-mask:has(.im-park-panel)").forEach(node=>node.remove());
-    if (!s.parked.length || authPages.includes(s.mobile)) return;
-    const {parkedChats,unparkChat}=JOBSIM_PROFILE_LABELS[lang()];
+    if (s.call || !s.parked.length || authPages.includes(s.mobile)) return;
+    const {parkedChats,unparkChat}=JOBSIM_PROFILE_LABELS[lang("phone")];
     const count=s.parked.length;
     const hint=escapeText(parkedChats+" · "+(count===1 ? roomName("phone",s.parked[0]) : count));
     phone.insertAdjacentHTML("beforeend",button("resume","",MessageCircle,undefined,
@@ -410,7 +487,7 @@ export function mountDemo() {
       ${button("close-parking","",null,undefined,`class="im-park-dismiss" aria-label="${escapeText(w.close)}"`)}
       <div class="im-park-panel" role="dialog" aria-label="${escapeText(parkedChats)}">
         <header><b>${escapeText(parkedChats)}</b>${button("close-parking","",X,undefined,`aria-label="${escapeText(w.close)}"`)}</header>
-        ${rows}${button("clear-parking",clearParkingLabel(lang()))}
+        ${rows}${button("clear-parking",clearParkingLabel(lang("phone")))}
       </div></div>`);
   }
 
@@ -429,18 +506,22 @@ export function mountDemo() {
     get("#demo-guide").textContent=w[phase];
     get("#demo-local").textContent=w.local;
     stage.dataset.offline=String(s.offline);
+    stage.dataset.sync=s.offline ? "offline" : s.syncPage ? "catching-up" : "ready";
+    for (const thread of Object.values(s.rooms)) {
+      for (const side of ["phone","desk"]) if (room(side)!==thread) thread.added[side]=0;
+    }
     const plane=get(".demo-plane");
     plane.title=w.fly;
     plane.setAttribute("aria-label",plane.title);
-    if (s.mobile==="chat" && (!compact.matches || s.focus==="phone")) {
-      room("phone").unread.phone=0;
-      if (room("phone").share && !s.offline && room("phone").scroll.phone==null) {
+    if (!s.call && s.mobile==="chat" && (!compact.matches || s.focus==="phone")) {
+      if (room("phone").scroll.phone==null) room("phone").unread.phone=0;
+      if (room("phone").share && !s.offline && !s.syncPage && room("phone").scroll.phone==null) {
         for (const item of s.list) if (item.room===roomId("phone") && item.from==="desk" && !item.pending && !item.secret) item.read=true;
       }
     }
     s.unread.phone=s.rooms.direct.unread.phone+s.rooms.group.unread.phone;
     if ((!compact.matches || s.focus!=="phone") && (s.channel==="web" ? s.page==="messages" : s.channel==="cli" || !authPages.includes(s.desktop))) {
-      room("desk").unread.desk=0;
+      if (room("desk").scroll.desk==null || s.channel==="cli") room("desk").unread.desk=0;
     }
     if (!compact.matches) {
       delete s.unread.web;
@@ -448,13 +529,21 @@ export function mountDemo() {
     }
     get(".demo-view").innerHTML=Object.entries(terminals).map(([id,picture])=>
       button(id,w[id],picture,s.focus===id)).join("");
+    get(".demo-phone").hidden=s.focus!=="phone";
+    get(".demo-phone").innerHTML=Object.entries(screens).map(([id,picture])=>
+      button(id,w[id],picture,s.screen===id)).join("");
+    phone.dataset.screen=s.screen;
     get(".demo-pc").hidden=s.focus!=="pc";
     get(".demo-pc").innerHTML=Object.entries(modes).map(([id,label])=>
       button(id,label,id==="cli" ? Terminal : null,s.pc===id)).join("");
     for (const [id,number] of Object.entries(s.unread)) {
       if (number) get('[data-action="'+id+'"]').insertAdjacentHTML("beforeend",'<b class="demo-count">'+number+'</b>');
     }
-    get(".demo-tools").innerHTML=button("network",s.offline ? w.restore : w.disconnect,s.offline ? Wifi : WifiOff)+
+    const mail=verificationLabels(lang());
+    get(".demo-tools").innerHTML=button("mail-toggle",mail.admin+" · "+mail.verifyEmail,null,s.identity.enabled)+
+      button("sms-toggle",mail.smsBind,null,s.identity.sms)+
+      button("captcha-toggle",mail.registrationCaptcha,null,s.identity.captcha)+
+      button("network",s.offline ? w.restore : w.disconnect,s.offline ? Wifi : WifiOff)+
       button("reset",w.reset,RotateCcw);
     phone.hidden=compact.matches && s.focus!=="phone";
     phone.dataset.themeChoice=s.appearance.theme ?? "";
@@ -462,20 +551,30 @@ export function mountDemo() {
     renderDevice(phone,s.mobile,"phone",phoneScreen);
     renderParking();
     desk.dataset.channel=s.channel;
-    const pcLogin=["macos","windowsos"].includes(s.channel) && authPages.includes(s.desktop);
-    renderDevice(desk,pcLogin ? s.desktop : null,s.channel,()=>{
-      if (pcLogin) return authScreen(lang(),s.desktop,s.completed.desk,s.channel);
+    const deskPage=s.channel==="web" ? s.webAuth : s.channel==="cli" ? s.cli.account : s.desktop;
+    renderDevice(desk,deskPage,s.channel,()=>{
+      if (s.channel==="cli" && s.cli.account) return cliAccount();
+      if (authPages.includes(deskPage)) return authScreen(lang(),deskPage,s.completed.desk,s.channel,{},s.identity);
+      if (deskPage==="account") {
+        return '<div class="im-account"><b>'+mail.myProfile+' · '+mail.profileContactSection+'</b>'+
+          mailPanel(lang(),"profile",s.identity,"desk")+button("auth-change",mail.passwordChange)+button("close-account",w.back)+'</div>';
+      }
       return s.channel==="cli" ? terminal() : webScreen();
     });
+    syncCaptchas();
     filterConversations();
     for (const field of root.querySelectorAll("textarea.im-editor")) resizeEditor(field);
     feeds.attach(room);
     const output=desk.querySelector(".im-output");
     if (output) output.scrollTop=output.scrollHeight;
-    get(".demo-status").textContent=s.notice || (s.offline ? w.offline : "");
+    const queued=s.list.filter(item=>item.pending).length;
+    get(".demo-status").textContent=s.syncPage
+      ? w.catchingUp+" "+s.syncPage+"/2"+(queued ? " · "+w.pending+" "+queued : "")
+      : s.notice || (s.offline ? w.offline : "");
     if (active && !active.isConnected) {
       const area=side ? get(`[data-end="${side}"]`) : root;
       const query=previousInput ? `[data-side="${previousInput}"] .im-editor` :
+        active.dataset.timeline ? "[data-timeline]" :
         active.dataset.pref ? `[data-pref="${active.dataset.pref}"]` :
         active.dataset.cmd ? `[data-cmd="${active.dataset.cmd}"]` : `[data-action="${active.dataset.action}"]`;
       const next=area.querySelector(query);
@@ -488,7 +587,9 @@ export function mountDemo() {
     if (item.from==="phone" && item.room==="group" && !deskInGroup()) return;
     if (item.from==="phone" && s.channel==="cli" && item.room===roomId("desk")) printLine({items:[item]});
     if (item.room==="group" && item.from==="desk") s.rooms.group.hidden=false;
-    s.rooms[item.room].unread[opposite(item.from)]++;
+    const receiver=opposite(item.from), thread=s.rooms[item.room];
+    thread.unread[receiver]++;
+    if (thread===room(receiver) && thread.scroll[receiver]!=null) thread.added[receiver]++;
     const to=item.from==="desk" ? "phone" : s.channel==="web" ? "web" : "pc";
     s.notice=`${to==="pc" ? modes[s.pc] : w[to]} · ${w.arrived}`;
     if (to!=="phone" && compact.matches && s.focus!==to) {
@@ -500,14 +601,37 @@ export function mountDemo() {
   function send(side,text,attachment,id=roomId(side)) {
     const cli=side==="desk" && s.channel==="cli";
     if (id==="direct") s.directStarted=true;
-    const item={room:id,from:side,text,attachment,quote:cli ? null : room(side).reply[side],secret:phase==="advanced",pending:s.offline,
+    const item={room:id,from:side,text,attachment,quote:cli ? null : room(side).reply[side],secret:phase==="advanced",pending:s.offline || !!s.syncPage,
       created:Date.now(),time:clock()};
     if (attachment) delete room(side).attachments[side];
     if (!cli) delete room(side).reply[side];
     s.jump=side;
     s.list.push(item);
-    if (!s.offline) delivered(item);
+    if (!item.pending) delivered(item);
     else s.notice=w.pending;
+  }
+  // A connection is only the first step. Finish the two local pages before releasing queued intents.
+  let recovery;
+  function resumePages(state) {
+    clearTimeout(recovery);
+    if (!state.syncPage || state.offline) return;
+    recovery=setTimeout(()=>{
+      if (s!==state || state.offline) return;
+      if (state.syncPage===1) {
+        state.syncPage=2;
+        render();
+        resumePages(state);
+        return;
+      }
+      state.syncPage=0;
+      for (const item of state.list) {
+        if (!item.pending || (item.room==="group" && !deskInGroup())) continue;
+        item.pending=false;
+        delivered(item);
+      }
+      state.notice=w.caughtUp;
+      render();
+    },400);
   }
   function printLine(row) {
     s.logs.push(row);
@@ -527,6 +651,12 @@ export function mountDemo() {
     const query=cli.chat && ["/sync","/outbox"].includes(raw) ? (raw==="/sync" ? "sync "+cliNumber(selected) : "outbox") : raw;
     let recall=raw;
     if (raw==="help" || raw==="/help") log.result=cliGuide()+"\n"+queries.join(" · ");
+    else if (!cli.chat && ["register","recover","profile-contacts","password-change"].includes(raw)) {
+      cli.operation=raw;
+      cli.account={register:"register",recover:s.identity.enabled ? "identify" : "support",
+        "profile-contacts":"account","password-change":"change"}[raw];
+    }
+    else if (raw==="sync-status" && !cli.chat) log.result=JSON.stringify({catchingUp:!!s.syncPage,qualifiedAck:false});
     else if (raw==="chat" && !cli.chat) {
       if (s.offline) log.error=log.result=cli.error=w.offline;
       else cli.picking=!deskInGroup() ? ["direct"] : s.directStarted ? ["direct","group"] : ["group","direct"];
@@ -543,6 +673,7 @@ export function mountDemo() {
     } else if (query==="conversations") log.result=(s.directStarted ? "42  Lin\n" : "")+(deskInGroup() ? "43  "+roomName("desk","group") : "");
     else if (/^(history|sync) (42|43)$/.test(query)) {
       if (s.offline) log.error=log.result=cli.error=w.offline;
+      else if (s.syncPage) log.result=w.catchingUp;
       else if (query.endsWith("43") && !deskInGroup()) log.error=log.result=cli.error=w.noResults;
       else log.items=s.list.filter(m=>cliNumber(m.room)===query.slice(-2) && !m.pending);
     } else if (query==="outbox") log.items=s.list.filter(m=>m.room===selected && m.pending && m.from==="desk");
@@ -551,7 +682,7 @@ export function mountDemo() {
       // Do not retain a second copy of the body in the command log or input history.
       recall=text ? "send 42 " : "";
       log.cmd=text ? "send 42 …" : "";
-      if (s.offline) {
+      if (s.offline || s.syncPage) {
         log.error=true;
         log.result=w.pending+" · /error";
         cli.error=w.offline+" · "+w.pending;
@@ -586,6 +717,7 @@ export function mountDemo() {
     phase=next;
     if (!sessions.has(phase)) sessions.set(phase,session(phase));
     s=sessions.get(phase);
+    resumePages(s);
     render();
     fly(s.focus==="phone" ? "phone" : "desk",false);
   }
@@ -632,6 +764,10 @@ export function mountDemo() {
         (event.key==="ArrowUp" || event.key==="ArrowDown")) {
       event.preventDefault();
       return recallCommand(event.target,event.key==="ArrowUp" ? -1 : 1);
+    }
+    if (event.key==="Escape" && s.call && phone.contains(event.target)) {
+      event.preventDefault();
+      return changeCall(null);
     }
     if (event.key==="Escape" && s.cli.picking && desk.contains(event.target)) {
       event.preventDefault();
@@ -695,12 +831,24 @@ export function mountDemo() {
   root.addEventListener("submit",event => {
     event.preventDefault();
     const form=event.target;
+    if (form.hasAttribute("data-identify")) {
+      const username=form.elements.username.value.trim();
+      s.identity.recovery.desk=username;
+      s.cli.account=s.identity.enabled && s.identity.contacts.get(username)?.verified ? "forgot" : "support";
+      return render();
+    }
     if (form.dataset.auth) {
-      const result=submitAuth(form,form.closest(".im-auth").lang);
+      const result=submitAuth(form,form.closest(".im-auth").lang,s.identity);
       if (!result) return;
       const side=form.closest("[data-end]").dataset.end;
+      if (side==="desk" && s.channel==="cli") {
+        s.cli.account=result==="prompt" ? result : null;
+        printLine({result:s.cli.operation+" · "+verificationLabels(lang()).done});
+        return render();
+      }
       s.completed[side]=result==="login" ? form.dataset.auth : null;
       if (side==="phone") s.mobile=result==="chat" ? "messages" : result;
+      else if (s.channel==="web") s.webAuth=result==="chat" ? null : result;
       else s.desktop=result;
       render();
       return;
@@ -716,8 +864,12 @@ export function mountDemo() {
     editor(side)?.focus({preventScroll:true});
   });
   root.addEventListener("change",event => {
-    if (event.target.dataset.authPref) return changeAuthPreference(event.target,s.appearance,s.completed.phone);
-    if (event.target.hasAttribute("data-media-input")) return media.mediaChange(event.target,lang());
+    if (event.target.dataset.authPref) {
+      changeAuthPreference(event.target,s.appearance,s.completed.phone,s.identity);
+      syncCaptchas();
+      return;
+    }
+    if (event.target.hasAttribute("data-media-input")) return media.mediaChange(event.target,lang(event.target.closest("[data-end]")?.dataset.end));
     if (event.target.hasAttribute("data-share")) {
       room("phone").share=event.target.checked;
       return;
@@ -743,6 +895,7 @@ export function mountDemo() {
   }
   function reset() {
     clearTimeout(timer);
+    clearTimeout(recovery);
     for (const state of sessions.values()) {
       releaseProfile(state.profile);
       for (const thread of Object.values(state.rooms)) {
@@ -758,13 +911,27 @@ export function mountDemo() {
   root.addEventListener("click",event => {
     const control=event.target.closest("button");
     if (!control || control.type==="submit") return;
-    if (control.dataset.mediaAction) return media.mediaAction(control,lang());
+    if (control.dataset.mediaAction) return media.mediaAction(control,lang(control.closest("[data-end]")?.dataset.end));
     if (control.dataset.authAction) return authAction(control,s.appearance);
-    if (control.dataset.profileAction) return profileAction(control,lang(),s.profile);
+    if (control.dataset.profileAction) return profileAction(control,lang("phone"),s.profile);
     const {action,phase:next,index}=control.dataset;
     if (next) return choose(next);
     if (!action) return;
+    // 只改当前设备的可用区域，保留已输入内容、未发送附件和正在阅读的会话。
+    if (Object.hasOwn(screens,action)) {
+      feeds.capture();
+      phone.dataset.screen=s.screen=action;
+      for (const item of root.querySelectorAll(".demo-phone button")) {
+        item.setAttribute("aria-pressed",String(item===control));
+      }
+      for (const field of root.querySelectorAll("textarea.im-editor")) resizeEditor(field);
+      feeds.attach(room);
+      return;
+    }
     s.readMenu=s.deleteGroup=false;
+    if (action==="call-demo" && !s.offline && s.mobile==="chat" && s.selected.phone==="direct") return changeCall("ringing");
+    if (action==="call-answer" && s.call==="ringing") return changeCall("connected");
+    if (action==="call-end" || action==="call-decline") return changeCall(null);
     if (action==="read-all") {
       for (const thread of Object.values(s.rooms)) thread.unread.phone=0;
       return render();
@@ -797,16 +964,53 @@ export function mountDemo() {
       bubble.focus({preventScroll:true});
       return;
     }
+    if (action==="cancel-cli-account") {
+      s.cli.account=null;
+      render();
+      return editor("cli")?.focus({preventScroll:true});
+    }
+    if (action==="sms-toggle" || action==="captcha-toggle") {
+      const key=action==="sms-toggle" ? "sms" : "captcha";
+      s.identity[key]=!s.identity[key];
+      render();
+      get('[data-action="'+action+'"]').focus({preventScroll:true});
+      return;
+    }
+    if (action==="mail-toggle") {
+      if (["forgot","identify"].includes(s.cli.account)) s.cli.account="support";
+      s.identity.enabled=!s.identity.enabled;
+      for (const panel of root.querySelectorAll("[data-mail]")) {
+        clearProof(panel);
+        if (panel.dataset.mail==="profile") panel.closest("[data-end]").dataset.screenKey="";
+      }
+      for (const key of ["mobile","desktop","webAuth"]) {
+        if (s[key]==="forgot") s[key]="support";
+      }
+      render();
+      get('[data-action="mail-toggle"]').focus({preventScroll:true});
+      return;
+    }
+    if (action==="account" || action==="close-account") {
+      if (s.channel==="web") s.webAuth=action==="account" ? "account" : null;
+      else s.desktop=action==="account" ? "account" : "chat";
+      return render();
+    }
     if (switching) {
       s.parkingOpen=false;
       switchView(action);
       fly(s.focus==="phone" ? "phone" : "desk",false);
     } else if (action.startsWith("auth-")) {
-      const page=action.slice(5);
+      let page=action.slice(5);
+      if (page==="forgot") {
+        const user=control.form.elements.username.value.trim();
+        s.identity.recovery[side]=user;
+        if (!s.identity.enabled || !s.identity.contacts.get(user)?.verified) page="support";
+      }
       if (!authPages.includes(page)) return;
-      s.completed[side]=null;
+      if (side==="desk" && s.channel==="cli") { s.cli.account=page==="login"?null:page;return render(); }
+      s.completed[side]=page==="login" && ["prompt","link"].includes(control.form?.dataset.auth) ? "register" : null;
       if (side==="phone") {
-        if (s.mobile==="profile") {
+        if (s.mobile==="profile" && page==="login") {
           s.parked=[];
           s.parkingOpen=false;
           s.selected.phone="direct";
@@ -824,14 +1028,15 @@ export function mountDemo() {
         s.search="";
         s.category="all";
       } else {
-        s.desktop=page;
+        if (s.channel==="web") s.webAuth=page;
+        else s.desktop=page;
         s.filter="";
       }
     } else if (action==="network") {
       s.offline=!s.offline;
-      for (const item of s.list) {
-        if (!s.offline && item.pending) { item.pending=false; delivered(item); }
-      }
+      if (s.offline) s.call=null;
+      s.syncPage=s.offline ? 0 : 1;
+      resumePages(s);
       if (!s.notice) fly(s.focus==="phone" ? "phone" : "desk",false);
     } else if (action==="reset") return reset();
     else if (action==="cmd") command(queries[control.dataset.cmd],true);
@@ -883,7 +1088,7 @@ export function mountDemo() {
   function resizeEditor(field) {
     if (field.tagName!=="TEXTAREA" || !field.clientWidth) return;
     field.style.height="auto";
-    field.style.height=Math.min(74,field.scrollHeight)+"px";
+    if (field.value) field.style.height=Math.min(74,field.scrollHeight)+"px";
   }
 
   // 切换分期或页面进入后台不会延长预览时间。
@@ -913,7 +1118,7 @@ export function mountDemo() {
     link.addEventListener("click",()=>choose(link.dataset.try));
   }
   new MutationObserver(()=>{
-    w=demoCopy(document.documentElement.lang);
+    w=words();
     s.notice="";
     render();
   }).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});

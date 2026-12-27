@@ -4,6 +4,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OwnPasswordRulesTest {
+    @Test fun recoveryAndChangeShareVerifiedMinimum() {
+        val local = OwnPasswordRules.minimum(4)
+        val short = "e\u0301🧷字"
+        val valid = short + "1"
+        assertEquals(4, local)
+        assertEquals("", ContactRules.problem(valid, local))
+        assertEquals("passwordRule", ContactRules.problem(short, local))
+        assertEquals("é🧷字1", OwnPasswordRules.normalized("", valid, "é🧷字1", local).second)
+        assertThrows(IllegalArgumentException::class.java) { OwnPasswordRules.normalized("", short, short, local) }
+        for (invalid in listOf(15, null, "4", 4.2, true, 0)) {
+            val minimum = OwnPasswordRules.minimum(invalid)
+            assertEquals(15, minimum)
+            assertEquals("passwordRule", ContactRules.problem(valid, minimum))
+            assertThrows(IllegalArgumentException::class.java) { OwnPasswordRules.normalized("", valid, valid, minimum) }
+        }
+        assertEquals(15, OwnPasswordRules.minimum(4, administrator = true))
+        for (language in Strings.languages.keys) {
+            assertTrue(OwnPasswordText.text(language, "help", local).contains("4"))
+            assertTrue(OwnPasswordText.text(language, "help").contains("15"))
+        }
+    }
+
     @Test fun passwordUsesNfcCodePointsAndRejectsReuse() {
         val result = OwnPasswordRules.normalized("original-password", "abcdefghijklmn" + "e\u0301", "abcdefghijklmn\u00e9")
         assertEquals("abcdefghijklmn\u00e9", result.second)

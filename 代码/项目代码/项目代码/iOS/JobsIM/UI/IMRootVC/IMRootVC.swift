@@ -18,6 +18,7 @@ final class IMRootVC: UITabBarController,
                       UITabBarControllerDelegate,
                       UIGestureRecognizerDelegate,
                       UIPopoverPresentationControllerDelegate {
+
     static let messagesTabIndex = 1
     static let contactsSymbol = "person.2"
     static let messagesSymbol = "bubble.left.and.bubble.right"
@@ -51,7 +52,8 @@ final class IMRootVC: UITabBarController,
             stack.byAxis(.horizontal)
                 .byAlignment(.center)
                 .bySpacing(7)
-                .byAddArrangedSubviews([glyph, label])
+                .byAddArrangedSubviews([glyph,
+                                        label])
         }
         glyph.snp.makeConstraints { make in
             make.height.equalTo(label.snp.height).multipliedBy(0.84)
@@ -73,13 +75,16 @@ final class IMRootVC: UITabBarController,
     }
 
     lazy var parkedChats = IMParkedConversations(root: self)
-    override var canBecomeFirstResponder: Bool { true }
+    override var canBecomeFirstResponder: Bool {
+        true
+    }
 
     override func motionEnded(
         _ motion: UIEvent.EventSubtype,
         with event: UIEvent?
     ) {
-        if motion == .motionShake, parkedChats.clearOnShake() {
+        if motion == .motionShake,
+           parkedChats.clearOnShake() {
             return
         }
         super.motionEnded(motion,
@@ -87,7 +92,6 @@ final class IMRootVC: UITabBarController,
     }
 
     var preferredIndex = 0
-    var restoresSettings = false
     private let namespaceKey = IMSession.shared.namespace.key
     private let language = IMStrings.effectiveLanguage
     private let fontScale = UserDefaults.standard.integer(forKey: "fontScale")
@@ -110,6 +114,7 @@ final class IMRootVC: UITabBarController,
     }
     private var pendingIncomingCount = 0
     private let tabSelectionAnimation = IMTabSelectionAnimation()
+    private weak var messageSideButton: UIControl?
     private var chatTabSuppressed = false
 
     func suppressTabBarForChat() {
@@ -124,13 +129,17 @@ final class IMRootVC: UITabBarController,
     }
 
     func restoreTabBarAfterChat() {
-        guard chatTabSuppressed else { return }
+        guard chatTabSuppressed else {
+            return
+        }
         // UIKit must commit its navigation update before the tab bar's native container can reappear.
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.chatTabSuppressed,
-                let navigation = self.selectedViewController as? UINavigationController,
-                let page = navigation.topViewController,
-                !(page is IMChatVC), !page.hidesBottomBarWhenPushed
+            guard let self,
+                  self.chatTabSuppressed,
+                  let navigation = self.selectedViewController as? UINavigationController,
+                  let page = navigation.topViewController,
+                  !(page is IMChatVC),
+                  !page.hidesBottomBarWhenPushed
             else {
                 return
             }
@@ -156,8 +165,16 @@ final class IMRootVC: UITabBarController,
                       pendingIncomingCount)
     }
 
+    func restoreParkedChats(from previous: IMRootVC) {
+        guard previous.namespaceKey == namespaceKey else {
+            return
+        }
+        parkedChats.restore(from: previous.parkedChats)
+    }
+
     var representsCurrentSession: Bool {
-        guard namespaceKey == IMSession.shared.namespace.key, language == IMStrings.effectiveLanguage else {
+        guard namespaceKey == IMSession.shared.namespace.key,
+              language == IMStrings.effectiveLanguage else {
             return false
         }
         if fontScale == UserDefaults.standard.integer(forKey: "fontScale") {
@@ -165,7 +182,9 @@ final class IMRootVC: UITabBarController,
         }
         // Keep the settings stack, including its presented size picker, alive during a font update.
         let navigation = selectedViewController as? UINavigationController
-        return navigation?.viewControllers.contains { $0 is IMSettingsVC } == true
+        return navigation?.viewControllers.contains {
+            $0 is IMSettingsVC
+        } == true
     }
 
     override func viewDidLoad() {
@@ -174,11 +193,9 @@ final class IMRootVC: UITabBarController,
         let contacts = IMContactsVC()
         let conversations = IMConversationsVC()
         let personal = IMPersonalCenterVC()
-        let items: [(String, String, IMBaseVC)] = [
-            ("contacts", Self.contactsSymbol, contacts),
-            ("messages", Self.messagesSymbol, conversations),
-            ("personalCenter", "person.crop.circle", personal),
-        ]
+        let items: [(String, String, IMBaseVC)] = [("contacts", Self.contactsSymbol, contacts),
+                                                   ("messages", Self.messagesSymbol, conversations),
+                                                   ("personalCenter", "person.crop.circle", personal),]
         let controllers = items.enumerated().map { index, item in
             item.2.hidesScreenHeader = item.0 == "personalCenter"
             let navigation = UINavigationController.make(item.2)
@@ -219,14 +236,12 @@ final class IMRootVC: UITabBarController,
             self?.refreshMessageBadge()
         }
         refreshIdentity()
-        if restoresSettings, let navigation = selectedViewController as? UINavigationController {
-            navigation.pushViewController(IMSettingsVC().byHidesBottomBarWhenPushed(true))
-        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if presentedViewController == nil, selectedViewController?.children.last is IMListVC {
+        if presentedViewController == nil,
+           selectedViewController?.children.last is IMListVC {
             becomeFirstResponder()
         }
         listenForCalls()
@@ -244,11 +259,13 @@ final class IMRootVC: UITabBarController,
 
     // 前台来电属于当前登录会话，独立于所选标签页、会话及消息同步进度。
     private func listenForCalls() {
-        guard incomingCallTask == nil, !IMSession.shared.demo else {
+        guard incomingCallTask == nil,
+              !IMSession.shared.demo else {
             return
         }
         incomingCallTask = Task { [weak self] in
-            while !Task.isCancelled, self != nil {
+            while !Task.isCancelled,
+                  self != nil {
                 await self?.checkIncomingCall()
                 do {
                     try await Task.sleep(for: .seconds(2))
@@ -267,38 +284,52 @@ final class IMRootVC: UITabBarController,
 
     private func checkIncomingCall() async {
         let session = IMSession.shared
-        guard canPresentCall, let pair = session.currentCredentialPair else {
+        guard canPresentCall,
+              let pair = session.currentCredentialPair else {
             return
         }
+        IMSystemCalls.shared.refresh()
         guard let result = try? await session.action("calls/active?audio=1",
                                                      method: "GET",
                                                      synchronizationFamily: pair.familyID),
-              !Task.isCancelled, canPresentCall,
+              !Task.isCancelled,
+              canPresentCall,
               session.ownsSynchronization(namespace: pair.namespace,
-                                           family: pair.familyID) else {
+                                          family: pair.familyID) else {
             return
         }
         let call = result["call"]
         let id = call["id"].text
         let conversation = call["conversationId"].text
         let caller = call["callerId"].text
-        guard call["direction"].text == "incoming", call["state"].text == "ringing",
-              call["calleeId"].text == pair.userID, caller != pair.userID,
-              UUID(uuidString: caller) != nil, UUID(uuidString: conversation) != nil,
-              UUID(uuidString: id) != nil, id != presentedInvitationID,
+        guard call["direction"].text == "incoming",
+              call["state"].text == "ringing",
+              call["calleeId"].text == pair.userID,
+              caller != pair.userID,
+              UUID(uuidString: caller) != nil,
+              UUID(uuidString: conversation) != nil,
+              UUID(uuidString: id) != nil,
+              id != presentedInvitationID,
               let mode = IMVideoCallVC.Mode(signal: call) else {
+            return
+        }
+        if IMSystemCalls.shared.presentIfSupported(id: id,
+                                                   video: mode == .video) {
+            presentedInvitationID = id
             return
         }
         var peer = IMJSON.null
         if session.permitsCachedHistory(in: pair.namespace) {
             let contacts = try? session.store.list("contacts",
                                                    namespace: pair.namespace)
-            peer = contacts?.first { $0["id"].text == caller || $0["peerId"].text == caller } ?? .null
+            peer = contacts?.first {
+                $0["id"].text == caller || $0["peerId"].text == caller
+            } ?? .null
         }
         guard let screen = IMVideoCallVC(conversation: conversation,
-                                          mode: mode,
-                                          incomingID: id,
-                                          peer: peer) else {
+                                         mode: mode,
+                                         incomingID: id,
+                                         peer: peer) else {
             return
         }
         presentedInvitationID = id
@@ -311,7 +342,9 @@ final class IMRootVC: UITabBarController,
         incomingCallTask?.cancel()
         messageCountTask?.cancel()
         if let observation = messageBadgeObserver {
-            Task { @MainActor in IMSession.shared.removeSyncObserver(observation) }
+            Task { @MainActor in
+                IMSession.shared.removeSyncObserver(observation)
+            }
         }
     }
 
@@ -346,19 +379,24 @@ final class IMRootVC: UITabBarController,
     func refreshMessageBadge() {
         let session = IMSession.shared
         guard session.namespace.key == namespaceKey,
-              let items = tabBar.items, items.count > Self.messagesTabIndex else { return }
+              let items = tabBar.items,
+              items.count > Self.messagesTabIndex else {
+            return
+        }
         let namespace = session.namespace
         let requests = IMContactRequestsVC.pendingRequesterCount(session.cachedContactRequests(namespace: namespace),
                                                                  user: session.user,
                                                                  namespace: namespace)
         items[0].badgeValue = requests == 0 ? nil : String(requests)
         let rooms = IMConversationListState.tabRooms(in: namespace)
-        guard !rooms.isEmpty, session.personalStatesEnabled,
+        guard !rooms.isEmpty,
+              session.personalStatesEnabled,
               IMSyncCoordinator.shared.connectionStatus == .connected else {
             messageCountTask?.cancel()
             messageCountTask = nil
             messageCountRefreshRequested = false
-            displayMessageCounts(rooms, in: namespace)
+            displayMessageCounts(rooms,
+                                 in: namespace)
             return
         }
         if messageCountTask != nil {
@@ -367,10 +405,16 @@ final class IMRootVC: UITabBarController,
         }
         messageCountTask = Task { [weak self] in
             await Task.yield()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else {
+                return
+            }
             let result = try? await IMConversationListState.readTabCounts(for: rooms,
                                                                           in: namespace)
-            guard !Task.isCancelled, let self, session.namespace == namespace else { return }
+            guard !Task.isCancelled,
+                  let self,
+                  session.namespace == namespace else {
+                return
+            }
             self.messageCountTask = nil
             let currentReads = IMSyncCoordinator.shared.connectionStatus == .connected ? result?.reads : nil
             self.displayMessageCounts(IMConversationListState.tabRooms(in: namespace,
@@ -392,7 +436,7 @@ final class IMRootVC: UITabBarController,
         displayedBadgeFamily = IMSession.shared.currentCredentialPair?.familyID
         let savedNotice = IMConversationListState.tabNotice(in: namespace)
         let notice = IMConversationListState.reconciledNotice(savedNotice,
-                                                            rooms: rooms)
+                                                              rooms: rooms)
         if notice != savedNotice {
             try? IMSession.shared.store.save([notice],
                                              collection: "message-tab-notices",
@@ -400,14 +444,15 @@ final class IMRootVC: UITabBarController,
         }
         let ids = Set(notice["messages"].list.map(\.text))
         var dismissal = IMConversationListState.ListDismissal(manual: notice["manual"].fields,
-                                                               messages: ids)
+                                                              messages: ids)
         let count = rooms.reduce(0) { sum, entry in
             let visible = entry.value.visible(since: notice["rooms"][entry.key],
                                               dismissedIDs: ids)
             if notice["listRooms"][entry.key] == .string(entry.value.generation) {
                 dismissal.incoming[entry.key] = visible
             }
-            return sum + min(visible, Int.max - sum)
+            return sum + min(visible,
+                             Int.max - sum)
         }
         pendingIncomingCount = count
         tabBar.items?[Self.messagesTabIndex].badgeValue = count == 0 ? nil : String(count)
@@ -423,7 +468,8 @@ final class IMRootVC: UITabBarController,
 
     private var messageTabFrame: CGRect {
         let index = Self.messagesTabIndex
-        guard let items = tabBar.items, items.indices.contains(index),
+        guard let items = tabBar.items,
+              items.indices.contains(index),
               let window = tabBar.window else {
             return .null
         }
@@ -449,8 +495,37 @@ final class IMRootVC: UITabBarController,
         guard gestureRecognizer === messageHold else {
             return true
         }
-        return !tabBar.isHidden && !chatTabSuppressed && tabBar.alpha > 0
-            && messageTabFrame.contains(touch.location(in: tabBar))
+        guard !tabBar.isHidden,
+              !chatTabSuppressed,
+              tabBar.alpha > 0 else {
+            return false
+        }
+        messageSideButton = nil
+        if tabBar.bounds.height > tabBar.bounds.width {
+            // 侧栏标签由独立容器承载，UITabBarItem 可能没有可用的辅助功能矩形。
+            guard tabBar.bounds.contains(touch.location(in: tabBar)),
+                  let button = touch.view as? UIControl,
+                  let group = button.superview else {
+                return false
+            }
+            let buttons = group.subviews.compactMap {
+                $0 as? UIControl
+            }
+                .filter {
+                    !$0.isHidden
+                }
+                .sorted {
+                    $0.frame.midY < $1.frame.midY
+                }
+            guard buttons.count == tabBar.items?.count,
+                  buttons.indices.contains(Self.messagesTabIndex),
+                  buttons[Self.messagesTabIndex] === button else {
+                return false
+            }
+            messageSideButton = button
+            return true
+        }
+        return messageTabFrame.contains(touch.location(in: tabBar))
     }
 
     func gestureRecognizer(
@@ -468,16 +543,19 @@ final class IMRootVC: UITabBarController,
     }
 
     func presentMessageActions() {
-        guard representsCurrentSession, presentedViewController == nil else {
+        guard representsCurrentSession,
+              presentedViewController == nil else {
             return
         }
-        let anchor = messageTabFrame
         let family = IMSession.shared.currentCredentialPair?.familyID
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         IMUI.playWhoosh()
         let menu = UIViewController()
         let button = IMUI.button(IMStrings.text("messageTabDismissAll")) { [weak self, weak menu] in
-            guard let self, self.representsCurrentSession else { return }
+            guard let self,
+                  self.representsCurrentSession else {
+                return
+            }
             let namespace = IMSession.shared.namespace
             guard family == IMSession.shared.currentCredentialPair?.familyID,
                   self.displayedBadgeRooms.isEmpty || self.displayedBadgeFamily == family else {
@@ -488,25 +566,40 @@ final class IMRootVC: UITabBarController,
                 let rooms = self.displayedBadgeRooms.isEmpty
                     ? IMConversationListState.tabRooms(in: namespace) : self.displayedBadgeRooms
                 try IMConversationListState.dismissTabRooms(rooms,
-                                                           in: namespace)
+                                                            in: namespace)
                 self.displayMessageCounts(rooms,
                                           in: namespace)
                 menu?.dismiss(animated: true)
             } catch {
-                if let menu { IMUI.presentFailure(error, on: menu, title: nil) }
+                if let menu {
+                    IMUI.presentFailure(error,
+                                        on: menu,
+                                        title: nil)
+                }
             }
         }.byAccessibilityIdentifier("messages.dismissTabBadge")
         button.byAddTo(menu.view) { make in
             make.edges.equalToSuperview()
         }
-        menu.preferredContentSize = CGSize(width: max(145, button.intrinsicContentSize.width + 28), height: 52)
+        menu.preferredContentSize = CGSize(width: max(145,
+                                                      button.intrinsicContentSize.width + 28),
+                                           height: 52)
         menu.modalPresentationStyle = .popover
-        guard let popover = menu.popoverPresentationController else { return }
-        popover.sourceView = tabBar
-        popover.sourceRect = anchor
-        popover.permittedArrowDirections = .down
+        guard let popover = menu.popoverPresentationController else {
+            return
+        }
+        if let messageSideButton {
+            popover.sourceView = messageSideButton
+            popover.sourceRect = messageSideButton.bounds
+            popover.permittedArrowDirections = [.left, .right]
+        } else {
+            popover.sourceView = tabBar
+            popover.sourceRect = messageTabFrame
+            popover.permittedArrowDirections = .down
+        }
         popover.delegate = self
-        present(menu, animated: true)
+        present(menu,
+                animated: true)
     }
 
     func adaptivePresentationStyle(for controller: UIPresentationController) -> UIModalPresentationStyle {
@@ -521,11 +614,14 @@ final class IMRootVC: UITabBarController,
     }
 
     func refreshIdentity() {
-        guard representsCurrentSession, let personalStack = viewControllers?.last as? UINavigationController else {
+        guard representsCurrentSession,
+              let personalStack = viewControllers?.last as? UINavigationController else {
             return
         }
         (personalStack.viewControllers.first as? IMPersonalCenterVC)?.refreshProfileIdentity()
-        for navigation in viewControllers?.compactMap({ $0 as? UINavigationController }) ?? [] {
+        for navigation in viewControllers?.compactMap({
+            $0 as? UINavigationController
+        }) ?? [] {
             (navigation.viewControllers.first as? IMContactsVC)?.refreshIdentity()
             (navigation.viewControllers.first as? IMConversationsVC)?.refreshIdentity()
         }
@@ -547,7 +643,8 @@ final class IMRootVC: UITabBarController,
             return
         }
         let original = isVideo ? "" : profile["avatarURL"].text
-        for localPath in [path, original] where !localPath.isEmpty {
+        for localPath in [path,
+                          original] where !localPath.isEmpty {
             if let image = IMAvatarLoader.cachedOwnImage(localPath,
                                                          namespace: namespace,
                                                          maxPixelSize: 144) {
@@ -564,10 +661,12 @@ final class IMRootVC: UITabBarController,
                                                    maxPixelSize: 144,
                                                    own: true)
             guard !Task.isCancelled,
-                let self, self.representsCurrentSession, session.namespace == namespace,
-                session.currentCredentialPair?.familyID == family,
-                session.displayedUser["avatarThumbnailURL"] == profile["avatarThumbnailURL"],
-                session.displayedUser["avatarURL"] == profile["avatarURL"]
+                  let self,
+                  self.representsCurrentSession,
+                  session.namespace == namespace,
+                  session.currentCredentialPair?.familyID == family,
+                  session.displayedUser["avatarThumbnailURL"] == profile["avatarThumbnailURL"],
+                  session.displayedUser["avatarURL"] == profile["avatarURL"]
             else {
                 return
             }
@@ -584,7 +683,8 @@ final class IMRootVC: UITabBarController,
 
     private func updatePersonalTab(selected selection: Bool? = nil) {
         let index = Self.personalTabIndex
-        guard let controllers = viewControllers, controllers.indices.contains(index),
+        guard let controllers = viewControllers,
+              controllers.indices.contains(index),
               let item = controllers[index].tabBarItem else {
             return
         }
@@ -630,11 +730,14 @@ final class IMRootVC: UITabBarController,
 }
 
 extension UIImage {
+
     static func makeTabAvatar(
         _ image: UIImage?,
         pointSize: CGFloat = 28
     ) -> UIImage? {
-        guard let image = image?.images?.first ?? image, image.size.width > 0, image.size.height > 0 else {
+        guard let image = image?.images?.first ?? image,
+              image.size.width > 0,
+              image.size.height > 0 else {
             return nil
         }
         let renderer = UIGraphicsImageRenderer.make(size: CGSize(width: pointSize,
@@ -662,6 +765,7 @@ extension UIImage {
 }
 
 extension UIViewController {
+
     @discardableResult
     fileprivate func byTabBarItem(_ value: UITabBarItem) -> Self {
         tabBarItem = value
@@ -670,6 +774,7 @@ extension UIViewController {
 }
 
 extension UITabBarItem {
+
     @discardableResult
     fileprivate func bySelectedImage(_ value: UIImage?) -> Self {
         selectedImage = value

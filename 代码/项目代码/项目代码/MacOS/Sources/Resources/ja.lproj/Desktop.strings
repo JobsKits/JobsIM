@@ -8,7 +8,6 @@
 "forgotPassword" = "パスワードをお忘れですか？";
 "loginHistory" = "ログイン履歴";
 "resetGrant" = "管理者によるリセット許可";
-"recoveryPasswordHelp" = "15～128 文字、UTF-8 で 512 バイト以内で入力してください。";
 "recoveryRejected" = "復旧コードまたはリセット許可が無効か、期限切れです。";
 "loginStorageFailure" = "キーチェーンにアクセスできません。Mac の権限を確認してください。";
 "accountArchive" = "アカウント情報を書き出す（JSON）";

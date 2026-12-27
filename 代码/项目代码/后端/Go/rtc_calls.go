@@ -206,6 +206,7 @@ func (a *App) rtcInvite(w http.ResponseWriter, r *http.Request) error {
 	if e != nil {
 		return e
 	}
+	a.notifyVoIP(r.Context(), call, status)
 	respond(w, status, call.view(u))
 	return nil
 }

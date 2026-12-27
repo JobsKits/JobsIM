@@ -1,0 +1,37 @@
+{
+  "package": "JobsMobileDB@Pods",
+  "hostTests": [],
+  "digest": "468213ca90d393818f79875ae9df6a1aaf358b17eaddb55a28d6583c5b4b5dc0",
+  "runs": [
+    {
+      "date": "2026-12-26",
+      "environment": "Xcode 27.3 · iPhone 17 模拟器 · iOS 27.3 · Debug arm64",
+      "kind": "UIKit 基座 XCTest",
+      "scope": "重新打开数据库并重放同一写入请求后，离线消息仍只有一条，非法请求会返回错误。",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        "JobsMobileDBStabilityTests/testInvalidDemoRequestReturnsError()",
+        "JobsMobileDBStabilityTests/testReplayAfterReopen()"
+      ],
+      "root": "Swift UIKit 基础工程",
+      "command": "ruby Scripts/ScriptsByPods/jobs_swift_pods_tests.rb/jobs_swift_pods_tests.rb --pods JobsMobileDB --destination \"platform=iOS Simulator,id=$SIMULATOR_UDID\""
+    },
+    {
+      "date": "2026-12-26",
+      "environment": "Xcode 27.3 · iPhone 17 模拟器 · iOS 27.3 · Debug arm64",
+      "kind": "SwiftUI 基座 XCTest",
+      "scope": "重新打开数据库并重放同一写入请求后，离线消息仍只有一条，非法请求会返回错误。",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        "JobsMobileDBStabilityTests/testInvalidDemoRequestReturnsError()",
+        "JobsMobileDBStabilityTests/testReplayAfterReopen()"
+      ],
+      "root": "SwiftUI 基础工程",
+      "command": "tmp=$(mktemp -d) && mkdir -p \"$tmp/project/Scripts/ScriptsByPods\" && cp -cR JobsByPods Pods Podfile* \"$tmp/project/\" && ln -s \"$PWD/../JobsBaseConfig@JobsSwiftBaseConfigDemo\" \"$tmp/JobsBaseConfig@JobsSwiftBaseConfigDemo\" && cp -cR ../JobsBaseConfig@JobsSwiftBaseConfigDemo/Scripts/ScriptsByPods/jobs_swift_pods_tests.rb \"$tmp/project/Scripts/ScriptsByPods/\" && ruby \"$tmp/project/Scripts/ScriptsByPods/jobs_swift_pods_tests.rb/jobs_swift_pods_tests.rb\" --pods JobsMobileDB --destination \"platform=iOS Simulator,id=$SIMULATOR_UDID\""
+    }
+  ]
+}

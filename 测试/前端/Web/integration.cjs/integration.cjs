@@ -127,6 +127,7 @@ async function forwardVerified(request) {
     await page.getByRole("button", { name: "注册", exact: true }).click();
     await page.locator("input[name=username]").fill(a);
     await page.locator("input[name=password]").fill(password);
+    await page.locator("input[name=confirmPassword]").fill(password);
     await page.locator("input[name=displayName]").fill("Web 联调用户");
     const registrationValidity = await page
       .locator(".modal form")

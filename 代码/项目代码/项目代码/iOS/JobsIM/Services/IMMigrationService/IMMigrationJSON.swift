@@ -2,7 +2,7 @@
 //  IMMigrationJSON.swift
 //  JobsIM
 //
-//  Created by Jobs on 2026年11月17日，星期二。
+//  Created by Jobs on 2026年11月17日，星期二.
 //
 
 import Foundation
@@ -21,19 +21,24 @@ enum IMMigrationJSON {
     }
 
     private struct Reader {
+
         let bytes: UnsafeBufferPointer<UInt8>
         var index = 0
         var tokens = 0
 
         mutating func whitespace() {
-            while index < bytes.count && [UInt8(32), 9, 10, 13].contains(bytes[index]) {
+            while index < bytes.count && [UInt8(32),
+                                          9,
+                                          10,
+                                          13].contains(bytes[index]) {
                 index += 1
             }
         }
 
         mutating func take(_ byte: UInt8) throws {
             whitespace()
-            guard index < bytes.count, bytes[index] == byte else {
+            guard index < bytes.count,
+                  bytes[index] == byte else {
                 throw Invalid.structure
             }
             index += 1
@@ -65,7 +70,14 @@ enum IMMigrationJSON {
                             }
                         }
                         index += 4
-                    } else if ![UInt8(34), 92, 47, 98, 102, 110, 114, 116].contains(escape) {
+                    } else if ![UInt8(34),
+                                92,
+                                47,
+                                98,
+                                102,
+                                110,
+                                114,
+                                116].contains(escape) {
                         throw Invalid.structure
                     }
                 } else if byte < 32 {
@@ -102,7 +114,9 @@ enum IMMigrationJSON {
                 guard (49...57).contains(bytes[index]) else {
                     throw Invalid.structure
                 }
-                repeat { index += 1 } while index < bytes.count && (48...57).contains(bytes[index])
+                repeat {
+                    index += 1
+                } while index < bytes.count && (48...57).contains(bytes[index])
             }
             if index < bytes.count && bytes[index] == 46 {
                 index += 1
@@ -114,9 +128,11 @@ enum IMMigrationJSON {
                     throw Invalid.structure
                 }
             }
-            if index < bytes.count && [UInt8(101), 69].contains(bytes[index]) {
+            if index < bytes.count && [UInt8(101),
+                                       69].contains(bytes[index]) {
                 index += 1
-                if index < bytes.count && [UInt8(43), 45].contains(bytes[index]) {
+                if index < bytes.count && [UInt8(43),
+                                           45].contains(bytes[index]) {
                     index += 1
                 }
                 let start = index
@@ -132,12 +148,16 @@ enum IMMigrationJSON {
         mutating func value(depth: Int) throws {
             whitespace()
             tokens += 1
-            guard depth <= 24, tokens <= 65536, index < bytes.count else {
+            guard depth <= 24,
+                  tokens <= 65536,
+                  index < bytes.count else {
                 throw Invalid.structure
             }
             switch bytes[index] {
+            /// 双引号标记字符串起点。
             case 34:
                 _ = try string()
+            /// 左花括号标记对象起点，逐对读取键和值。
             case 123:
                 index += 1
                 whitespace()
@@ -159,6 +179,7 @@ enum IMMigrationJSON {
                     }
                     try take(44)
                 }
+            /// 左方括号标记数组起点，依次读取元素。
             case 91:
                 index += 1
                 whitespace()
@@ -175,13 +196,15 @@ enum IMMigrationJSON {
                     }
                     try take(44)
                 }
+            /// 根据首字节核对 true、false 或 null 的完整拼写。
             case 116, 102, 110:
                 let literal = Array((bytes[index] == 116 ? "true" : bytes[index] == 102 ? "false" : "null").utf8)
                 guard index + literal.count <= bytes.count,
-                    Array(bytes[index..<(index + literal.count)]) == literal else {
+                      Array(bytes[index..<(index + literal.count)]) == literal else {
                     throw Invalid.structure
                 }
                 index += literal.count
+            /// 其他起始字符交由数字解析器校验。
             default:
                 try number()
             }
@@ -198,7 +221,9 @@ enum IMMigrationJSON {
             while true {
                 whitespace()
                 let start = index
-                guard index < bytes.count, bytes[index] == 123, ranges.count < 256 else {
+                guard index < bytes.count,
+                      bytes[index] == 123,
+                      ranges.count < 256 else {
                     throw Invalid.structure
                 }
                 try value(depth: 1)
@@ -235,7 +260,8 @@ enum IMMigrationJSON {
                 try take(44)
             }
             whitespace()
-            guard index == bytes.count, let ranges else {
+            guard index == bytes.count,
+                  let ranges else {
                 throw Invalid.structure
             }
             return ranges

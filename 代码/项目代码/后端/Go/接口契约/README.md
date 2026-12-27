@@ -10,20 +10,22 @@
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
 - [一、公共对象](#jobs-toc-heading-2)
 - [二、身份与会话](#jobs-toc-heading-3)
+  - [注册绑定与访客找回](#contact-recovery)
   - [2.1、访问／刷新家族与未知结果](#session-refresh-implementation)
   - [2.2、Web BFF 与多标签身份围栏](#bff-refresh-implementation)
   - [2.3、本人主动改密](#own-password-change)
   - [2.4、本人注销与受限数据权利](#own-account-deletion)
   - [2.5、宿主聊天服务接口](#host-chat-implementation)
   - [2.6、官网独立咨询](#website-contact-implementation)
-- [三、会话与消息](#jobs-toc-heading-10)
-  - [普通引用式转发](#jobs-toc-heading-11)
-  - [结构化提及与群公告](#jobs-toc-heading-12)
-- [四、联系人、媒体与运维](#jobs-toc-heading-13)
-- [五、独立角色](#jobs-toc-heading-14)
-- [六、管理员强验证与凭据重置](#jobs-toc-heading-15)
-- [七、头像与举报治理](#jobs-toc-heading-16)
-- [八、受控导出实验](#jobs-toc-heading-17)
+  - [2.7、iOS 一对一系统来电](#voip-wire)
+- [三、会话与消息](#jobs-toc-heading-12)
+  - [普通引用式转发](#jobs-toc-heading-13)
+  - [结构化提及与群公告](#jobs-toc-heading-14)
+- [四、联系人、媒体与运维](#jobs-toc-heading-15)
+- [五、独立角色](#jobs-toc-heading-16)
+- [六、管理员强验证与凭据重置](#jobs-toc-heading-17)
+- [七、头像与举报治理](#jobs-toc-heading-18)
+- [八、受控导出实验](#jobs-toc-heading-19)
 - [九、权威快照与增量同步底座](#authoritative-sync)
   - [9.1、设备与流绑定](#sync-registration)
   - [9.2、完整页清单与安装顺序](#sync-snapshot)
@@ -34,8 +36,8 @@
 - [十、存储批准与独立正文收讫](#durable-content-receipts)
   - [10.1、独立完整对象收讫](#durable-object-receipts)
 - [十一、正式本人数据导出](#personal-data-export)
-- [十一、普通个人端侧迁移](#jobs-toc-heading-28)
-- [十二、本人资料二维码与群成员确认](#jobs-toc-heading-29)
+- [十一、普通个人端侧迁移](#jobs-toc-heading-30)
+- [十二、本人资料二维码与群成员确认](#jobs-toc-heading-31)
 - [十三、本人联系方式绑定](#verified-contact-bindings)
 - [十四、本人填写的邮箱和电话](#profile-contact-details)
 
@@ -46,7 +48,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：335（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：357（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 当前代码切片的接口，全部使用 `/api`。单一现行需求仍是产品目标；本文只记录已实现或本轮正在实现的接口，不能据此宣称全量验收。ID、序号、游标均为字符串；时间为UTC RFC3339。
 
@@ -75,7 +77,26 @@
 
 ## <span id="jobs-toc-heading-3" data-jobs-toc="v2">二、身份与会话</span><!-- jobs-toc:heading-end -->
 
-- `GET /api/bootstrap` → `{deploymentId,name,features,protocolVersion,restoreEpoch,registrationPasswordMinimum}`。`restoreEpoch` 为十进制字符串。`registrationPasswordMinimum` 是该实例的注册下限，正式生产实例为数字 15，调试实例及显式开启的受控本地测试可返回数字 4。临时 Tunnel 沿用同一调试实例策略。iOS 验真实例后采用此值，旧实例或缺有效值时按 15。
+### <span id="contact-recovery">注册绑定与访客找回</span>
+
+`GET /api/bootstrap` 的 `features` 公开三个独立开关。`email_otp` 为邮箱绑定，`sms_otp` 为手机短信验证码绑定，`registration_captcha` 为注册图形验证码，默认均关闭。只读能力 `sms_recovery` 在短信开关开启且已配置短信通道时为真，仅有短信演示时直接转客服，无需先填用户名。管理员通过 `PUT /api/capabilities/{key}` 更新，沿用版本校验与二次授权。注册后任一绑定开启才询问是否继续。未开启或没有可投递的已验证联系方式时，访客进入[一对一客服](#website-contact-implementation)。管理员账户沿用独立的恢复流程。普通用户持有的验证凭据不能用于管理其他人。
+
+以下均为 JSON POST。浏览器通过同源请求发送 `X-JobsIM-Client: web`。真实邮件与短信验证码是六位字符串，图形码是五位字符串，均保留前导零。客户端只在内存中保存短时证明，切换账号、编辑目标或离开对应页面即丢弃。页面不预填完整邮箱。
+
+| 路径 | 请求 | 成功结果及约束 |
+| --- | --- | --- |
+| `/api/auth/captcha` | `{}` 或 `{previousId}` | 注册和图形码均开启时返回 201 与 `{captchaId,imageBase64,expiresAt}`。`imageBase64` 为 PNG 标准 Base64，不含 URL 前缀。点击换图传旧编号使其失效。每来源每分钟限 20 次，图形码三分钟有效 |
+| `/api/auth/contact/options` | `{username}` | `{email:[],phone:[]}`，只返回掩码。邮箱保留首字符和域名，每个被隐藏字符显示一个星号。仅一字符的前缀全部隐藏 |
+| `/api/auth/contact/send` | `{username,purpose,kind,value}` | `register` 仅兼容未启用图形码时的旧客户端邮箱流程，`recover` 只接受该账号已验证的邮箱或电话。完整值不匹配不投递。成功返回 201 和 `{challengeId,expiresAt}` |
+| `/api/auth/contact/verify` | `{challengeId,code}` | 挑战最长五分钟，最多尝试五次。成功返回一次性 `{proof}`，五分钟内用于对应操作 |
+| `/api/auth/register` | 图形码开启时附加 `captchaId,captchaCode` | 由[身份服务](../registration_captcha.go)核验。答错也消费该图，缺失、错误、过期或重复使用返回 400 `CAPTCHA_INVALID`，应换图。已成功的同一请求可幂等重试。旧字段 `emailProof` 保持兼容，新版在注册成功后调用[本人绑定接口](#verified-contact-bindings) |
+| `/api/auth/contact/reset` | `{proof,newPassword}` | 重查绑定、账户状态、安全版本和恢复代际。原子领取找回证明，沿用受保护的改密及旧会话撤销流程，成功返回 `{status:"changed"}`，需重新登录 |
+
+[发码间隔](../contact_delivery_limits.go)由数据库时钟控制。按渠道、账号及规范化目标分别检查，绑定与找回共用，旧版注册也受目标限制。任一维度未满 60 秒则拒绝再次投递，冷却命中返回 429 和 `Retry-After` 秒数。接口另有限流。投递结果不明时保留冷却记录。
+
+[验证服务适配器](../contact_jev.go)仅由身份服务调用。绑定、注册和恢复分别使用 `jobsim_bind`、`jobsim_register`、`jobsim_recover`。依次调用 `send`、`verify` 和 `consume`。只接受同一用途、请求编号和目标的结果。投递受限返回 429，未配置或通道故障返回 503。配置方式见[部署说明](../../../../../部署/README.md#contact-verification)。
+
+- `GET /api/bootstrap` → `{deploymentId,name,features,protocolVersion,restoreEpoch,registrationPasswordMinimum}`。`restoreEpoch` 为十进制字符串。`registrationPasswordMinimum` 沿用原字段名，统一适用于普通用户注册、密码登录、验证码找回（`contact/reset`）、恢复码找回（`recover`）、重置凭据（`reset-password`）及[本人主动改密](#own-password-change)。调试实例和显式开启的受控本地测试返回数字 4，临时 Tunnel 沿用同一实例策略。正式实例返回数字 15。客户端验证实例后使用该值，缺失或无效时按 15。管理员、宿主代注册老师找回或更换密码仍至少需要 15 个码点。
 - bootstrap和capabilities的只读`features.send_admission=true`表示服务端执行严格原准入快照校验，管理员不能关闭。旧服务没有该标志时，客户端停止新发送及旧缺快照队列的POST对账，避免旧服务首次创建旧意图。
 - `POST /api/auth/register|login`，JSON `{username,password,requestId,deviceName,otp?}` → 下述AuthResult。正式管理员登录需要当前 TOTP，调试管理员可用密码登录。客户端持稳定requestId；相同ID异参409。用户名使用 3～32 个 ASCII 字母、数字或下划线，注册、登录、恢复及更名按原大小写匹配和保存。系统保留名忽略大小写检查。完全相同的用户名重复注册时返回 409 和 `USERNAME_TAKEN`。注册密码先 NFC。下限由服务端的 `registrationPasswordMinimum` 决定，最多 128 个码点、512 个 UTF-8 字节，使用 Argon2id 存储。密码登录采用同一实例下限，再核对已保存的凭据。
   - 原生客户端在 `POST /api/auth/login` 带 `X-JobsIM-Auth-Feedback: fields-v1` 时，401 `USERNAME_NOT_FOUND` 表示未找到完全匹配的用户名，401 `INCORRECT_PASSWORD` 表示可登录账户的密码校验或验证失败。此模式先按现有限速核对用户名，短密码等不合规输入也使用对应字段错误。该请求头只控制反馈，成功的原请求重放仍按同一请求体核验。旧客户端、Web 和重新验证身份沿用既有错误。状态受限账户继续按通用 401 `INVALID_CREDENTIALS` 拒绝登录。触发 IP 或用户名限速时返回 429 `RATE_LIMITED`。
@@ -122,11 +143,11 @@ previousRequest尚未创建时，已验证的**现有账号**也可先持久退�
 
 ### 2.3、<span id="own-password-change">本人主动改密</span>
 
-只读内建`features.own_password_change=true`表示后端提供本协议，客户端接线与实际验证分别登记。首次`POST /api/auth/password-change`提交`{requestId,username,deviceId,restoreEpoch,currentPassword,newPassword,otp?}`，须当前已登录本人、原设备及当前恢复代际；Web仍需原family／CSRF／同源Origin。新密码沿用NFC后15～128码点／最多512字节规则，拒绝复用当前密码；管理员另消费当前有效TOTP，不更换或清除MFA。
+只读内建`features.own_password_change=true`表示后端提供本协议，客户端接线与实际验证分别登记。首次`POST /api/auth/password-change`提交`{requestId,username,deviceId,restoreEpoch,currentPassword?,newPassword,otp?}`，须当前已登录本人、原设备及当前恢复代际。新流程省略旧密码，服务端在写入时再检查当前个人会话。旧客户端提供旧密码时继续校验，Web仍需原family／CSRF／同源Origin。新密码先做 NFC 规范化，普通用户下限取 `registrationPasswordMinimum`，上限为 128 个码点、512 个 UTF-8 字节。原单查询沿用同一规则。拒绝复用当前密码。管理员另消费当前有效 TOTP，不更换或清除 MFA。
 
 返回`{requestId,status,restoreEpoch,credentialGeneration,securityVersion,current,requiresNewLogin}`，代际均十进制字符串。`status=pending|changed|retired`；已完成历史结果的`current`只有在当前账号／安全代际／业务和独立日志epoch均核齐时为true，日志不可核或恢复门禁未开返回503。安全提交后必须重新登录，不发AT／RT或自动代登录。
 
-`POST /api/auth/password-change-results`接受上述规范化原密码对、原nonce／用户名／设备／epoch，仅查原单：未知404 `PASSWORD_CHANGE_OPERATION_NOT_FOUND`，原证明不匹配403 `PASSWORD_CHANGE_REJECTED`；不首建、不重投、不恢复后台责任、不追加journal或改会话，仅更新每IP每分钟20次的限流计数。原操作`POST password-change`每IP20次／分钟，新建每本人5次／分钟；过限429。已成原单可在旧会话已撤销后凭原证明查询或显式同单重试，原OTP仅授权首次创建，不进入持久业务意图，查单不要求重放过期验证码。两条入口均保持JSON／同源Web标识要求，不以新登录的凭据续投旧意图；历史回放不清后来登录的Cookie。
+`POST /api/auth/password-change-results`接受原请求的新密码及原请求实际提供的旧密码、原nonce／用户名／设备／epoch，仅查原单：未知404 `PASSWORD_CHANGE_OPERATION_NOT_FOUND`，原证明不匹配403 `PASSWORD_CHANGE_REJECTED`；不首建、不重投、不恢复后台责任、不追加journal或改会话，仅更新每IP每分钟20次的限流计数。原操作`POST password-change`每IP20次／分钟，新建每本人5次／分钟；过限429。已成原单可在旧会话已撤销后凭原证明查询或显式同单重试，原OTP仅授权首次创建，不进入持久业务意图，查单不要求重放过期验证码。两条入口均保持JSON／同源Web标识要求，不以新登录的凭据续投旧意图；历史回放不清后来登录的Cookie。
 
 identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的AEAD密封替换Argon2id哈希，再写独立最小`auth.invalidate_user` intent、跨owner源排空，最后在本域事务中推进凭据／安全代际、撤销全部旧family、RT、BFF与初始凭据交付，停用旧恢复码批次及重置凭证；不解封或记录原密码。提交后清除替换密文，journal result／导出清理完成才标`completed`。后台按有界批次续原责任，不要求再持有密码；旧epoch／已被其他安全操作取代则退休原责任，不能安装旧哈希、解除封禁或降低安全floor。客户端只持久非秘密原nonce与身份上下文，密码对／OTP留内存，重启后由本人重新输入原证明；不得持久无钥密码摘要或把unknown当失败换ID。
 
@@ -208,7 +229,21 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 
 一条消息最多 2000 个字符、9 个文件。附件提交和消息写入处于同一事务，相同请求 ID 对应不同内容时返回冲突。每个网关验证的来源累计最多使用 1 GB（1,000,000,000 字节），同时计入已发、暂存及待过期清理的文件。访客文件以首次成功上传的数据块来源计入额度，后续块复用该预留。后台文件计入会话创建时的来源。超额返回 `413 WEBSITE_CONTACT_ATTACHMENT_QUOTA`。IP 依据网关直连地址的 IPv4 或 IPv6 /64，不信任来访者提交的转发头；无可信访客来源的代理连接按可见对端共享额度。每次成功发消息将会话有效期推进 7 天，两方均适用。过期后立即拒绝读取和下载，后台任务删除会话并级联清理消息和附件。未提交的附件闲置 1 小时后清理。恢复代际变化会撤下之前的访客会话。普通账户、好友和群聊不使用这组接口。[官网咨询需求](../../../../../需求/IM需求明细表.md/IM需求明细表.md#website-contact-kits)
 
-## <span id="jobs-toc-heading-10" data-jobs-toc="v2">三、会话与消息</span><!-- jobs-toc:heading-end -->
+### 2.7、<span id="voip-wire">iOS 一对一系统来电</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+下列接口仅接受当前原生会话的 `Authorization: Bearer …`。客户端先查[本实例配置](../../../../../部署/README.md#voip-configuration)，仅在环境和签名应用标识都匹配时提交 [**PushKit**](https://developer.apple.com/documentation/pushkit/responding-to-voip-notifications-from-pushkit) 的 VoIP 令牌。
+
+| 方法与路径 | 请求 | 成功响应及边界 |
+| --- | --- | --- |
+| `GET /api/me/voip-token` | 无请求体 | 未配置或证书已到期返回 `{"enabled":false}`。可用时返回 `{"enabled":true,"environment":"sandbox","bundleId":"com.jobs.im"}`，仅表示本地配置就绪 |
+| `POST /api/me/voip-token` | `token` 包含 32～512 个小写十六进制字符，长度须为偶数，另传 `environment` 和 `bundleId` | `{"registered":true}`。无有效原生会话返回 401，参数不符返回 400，未启用注册返回 503 |
+| `POST /api/me/voip-token/revoke` | 与注册相同，传原令牌和原环境 | `{"registered":false}`。只删除当前会话下匹配的旧绑定。重复调用不影响新令牌，停用推送后仍可撤销 |
+
+[身份服务](../voip_tokens.go)按会话和认证家族写入 `auth.voip_tokens`，保存实例密钥生成的摘要和密文。每个会话一条绑定，同一环境和应用的同一令牌转交给新账号后，原账号不再接收。刷新访问令牌保留绑定，家族撤销时删除。发送时核对账号状态、设备归属、身份来源、有效期与恢复代际。收到 [**APNs** 失效响应](https://developer.apple.com/documentation/usernotifications/handling-notification-responses-from-apns)只按原绑定编号清理，早于当前登记时间的 `Unregistered` 不生效。
+
+[新呼叫](../rtc_calls.go)首次进入 `ringing` 时才触发。服务端向被叫发送 `aps={}`、`callId`、`mode`、`calleeId`、`deviceId`、`familyId`、`deploymentId`、`restoreEpoch` 和 `expiresAt`。最后一项为 Unix 秒整数，振铃窗口 45 秒。载荷不含正文、主叫资料、凭据或 SDP。系统回调按 [**CallKit**](https://developer.apple.com/documentation/callkit) 要求上报后，用 `GET /api/calls/{id}` 复核被叫、方向、模式和振铃状态。同一呼叫仅接受一次有效接听，过期、撤权或异机接听时收回来电。推送受理不代表已接听。
+
+## <span id="jobs-toc-heading-12" data-jobs-toc="v2">三、会话与消息</span><!-- jobs-toc:heading-end -->
 
 - `GET /api/conversations` → `{items:[Conversation]}`。
 - `GET /api/conversations/groups?limit=100&after=<群会话 ID>` → `{items:[Conversation],nextCursor}`。只返回本人当前已加入且未解散的群，按稳定会话 ID 分页，末页的 `nextCursor` 为空字符串。联系人群目录在消息同步重建时可独立读取，消息正文继续由原会话权限判断。
@@ -240,7 +275,7 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 
 `features.role_admission=true`为只读内建角色围栏标志，表示sendAdmission同时绑定本人roleGeneration；角色名称不是代际。owner→member→owner不能恢复旧token，普通未建旧意图也保守返回SEND_ADMISSION_CHANGED；当前readACL下已提交原ID不受新写资格检查阻断。旧send_admission-only服务尚无该保护，客户端@all新发送与原未成重放须明确检查role_admission；普通消息／单独成员提及仍按既有send_admission门禁。只读message-results与公告原operation查询不要求角色写能力，也绝不降级为创建型发送。
 
-### <span id="jobs-toc-heading-11" data-jobs-toc="v2">普通引用式转发</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-13" data-jobs-toc="v2">普通引用式转发</span><!-- jobs-toc:heading-end -->
 
 `features.forwarding=true`是只读内建实现标志，旧`text_forward`保持false。支持普通text／image／audio／video／file及最多8层转发，新增写仍复查messages／media父能力和目标发信资格。旧服务缺forwarding时不提交这个新分支。消息读取给当前读者可用的`forwardAdmission`，为不透明`fa1.`证明，绑定本人、源消息／contentVersion、源会话原成员代际、本人securityVersion及restoreEpoch；不含正文，也不授予目标收件人源会话权限。
 
@@ -256,7 +291,7 @@ identity先持久`prepared`原责任及绑定实例／本人／设备／epoch的
 
 新意图错误：400 `INVALID_FORWARD`／`FORWARD_PROTOCOL_REQUIRED`／`FORWARD_DEPTH_LIMIT`；409 `FORWARD_ADMISSION_CHANGED`／`FORWARD_SOURCE_CHANGED`／`FORWARD_SOURCE_UNAVAILABLE`；源成员期明确403 `NOT_A_MEMBER`／`HISTORY_NOT_ALLOWED`；临时不可证明503 `FORWARD_QUALIFICATION_UNAVAILABLE`。明确原证明／资格失败保留原body并冻结，503保留未知，不换ID或证明。真实范围见[普通转发测试](../../../../../测试/后端/接口/forward_refs.py/README.md)。
 
-### <span id="jobs-toc-heading-12" data-jobs-toc="v2">结构化提及与群公告</span><!-- jobs-toc:heading-end -->
+### <span id="jobs-toc-heading-14" data-jobs-toc="v2">结构化提及与群公告</span><!-- jobs-toc:heading-end -->
 
 bootstrap／capabilities的`features.mentions=true`及`features.announcements=true`为只读内建实现标志，不能经管理员切换。新结构化提及仍检查groups及消息发送的messages父能力，公告新发布检查groups／messages；既有获权读取、原结果核对和清除引用不因关闭新能力而旁路身份／群权限，也不阻止必要清理。
 
@@ -270,7 +305,7 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 
 公告只保存本群源messageId／sourceVersion／到期引用，不复制聊天正文。每次GET校验当前群加入下界、源当前精确contentVersion、未撤回、正文可用及来源未冻结；源变化只回占位，需群主新操作明确刷新引用。公告sourceVersion绑定Message.contentVersion（十进制字符串，旧行初始1），仅正文编辑／撤回／正文不可用等内容变化递增；反应／置顶／个人收藏只推进Message.version，不使公告失效。客户端兼容旧服务取source.contentVersion存在时优先使用，旧版没有该字段时才用source.version；新服务只校验contentVersion。公告父群行锁内的源RPC不回调持锁群；发布／清除、成员／关系变更及消息内容写由同主机OS围栏串行，公告读取持共享围栏，不宣称跨主机原子或完整strong-profile公告灾备已验收。
 
-## <span id="jobs-toc-heading-13" data-jobs-toc="v2">四、联系人、媒体与运维</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-15" data-jobs-toc="v2">四、联系人、媒体与运维</span><!-- jobs-toc:heading-end -->
 
 基础版私聊市县标签由目录服务处理。`GET /api/me/location` 查看开启状态和本人标签；`PUT /api/me/location` 需要 `region`、`latitudeTenths`、`longitudeTenths`，整数每单位 0.1 度；`DELETE /api/me/location` 清除已存值。`GET /api/conversations/{id}/location` 仅面向权限有效的私聊双方，返回 `enabled` 和可读时的 `region`。关闭、拉黑和失权时省略标签。接口禁止缓存，响应省略坐标和历史值。
 
@@ -322,13 +357,13 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 
 各角色在业务错误出口只记录最近一次 HTTP 5xx 时间，15 秒内以 `http` 告警。无新故障时自动解除，进程重启清空。客户端取消、4xx 和监控查询本身不触发此告警。探针不写入聊天数据。该快照反映采样时点的可达性、依赖和负载，无法单独证明消息端到端送达或完整灾备可用。详见[角色与数据所有权](../README.md#roles)。
 
-## <span id="jobs-toc-heading-14" data-jobs-toc="v2">五、独立角色</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-16" data-jobs-toc="v2">五、独立角色</span><!-- jobs-toc:heading-end -->
 
 单Go工程提供`--service=gateway|identity|directory|conversation|message|media|control|journal|governance|sync`独立启动；开发`--service=all`在同进程拉起独立HTTP角色、每角色数据库池和schema。内部端口从base起依次为identity至sync，共9个；journal使用另一个真实PG集群。角色通过受鉴权内部HTTP调用，不JOIN其他域私表、不共享事务。此开发切片尚未等于已验收微服务部署，跨机mTLS、最小权限、完整日志恢复、强保护等须后续真实验收。
 
 `GET /api/me/export`仍仅导出本人账号／联系人／有效会话目录元数据，不含聊天正文、Cookie、token、密码哈希、恢复码或E2EE秘密；正式本人包另见[第十一节](#personal-data-export)。引用式转发与实验导出是独立能力，不能因转发可用便宣称链级导出holder已完成。
 
-## <span id="jobs-toc-heading-15" data-jobs-toc="v2">六、管理员强验证与凭据重置</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-17" data-jobs-toc="v2">六、管理员强验证与凭据重置</span><!-- jobs-toc:heading-end -->
 
 首位管理员只通过`jobsimops --mode bootstrap-admin`在本人受控机器初始化，显式提供私密TOTP登记文件和密码环境变量。普通注册不占用admin/root等保留名，不交付共享默认密码，不把管理员重置等同于登录目标账号。
 
@@ -339,7 +374,7 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 - `POST /api/admin/users/{id}/reset-grants` `{reason,expectedVersion,requestId,stepUpId}` → `{id,userId,credential?,credentialAvailable,expiresAt,status,version,requestId}`。密码重置凭证为600秒、单次、绑定用户／用途／安全代际／恢复epoch，颁发即撤旧会话并拒绝旧密码登录。原凭证只首次返回；丢响应后查询不再回显，必须经新的强验证操作重发。
 - `POST /api/auth/reset-password` `{username,grant,password,requestId}` → `{status}`，提交本人新密码、消费凭证并再次撤旧会话，不自动登录，不改变封禁，不重置MFA；不能拿账号恢复码或重置凭证互换用途。
 
-## <span id="jobs-toc-heading-16" data-jobs-toc="v2">七、头像与举报治理</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-18" data-jobs-toc="v2">七、头像与举报治理</span><!-- jobs-toc:heading-end -->
 
 - `POST /api/me/avatar`，multipart `file`＋`requestId`＋`expectedVersion=profileVersion`。静态图和 GIF 的文件上限为 2 MiB。JPEG／PNG 解码后去除元数据并中心裁剪，生成 512 和 128 像素 JPEG。多帧 GIF 按原图像预算验证并重编码。静音 MP4 的 `file` 以 `JIMV1` 开头，后接 4 字节大端海报长度、有效图片海报、单视频轨 MP4。服务端检查时长、画面尺寸和轨道，拒绝音轨，将海报转为 128 像素 JPEG。iOS 视频可选择不超过 60 秒的原片，上传沿用通用媒体服务容量（文件 64 MiB、请求 65 MiB）。响应为 `{user,operationId,status,current,result}`，状态为 `applied`、`prepared`、`cancelled` 或 `superseded`。
 - `DELETE /api/me/avatar/operations/{requestId}` 取消本账号的这一次头像上传，返回与查询原操作相同的结构。先到的取消请求会记录原单，随后到达的同 ID 上传也返回 `cancelled`。正在准备的原单转为 `cancelled`，已发布或已被取代的原单保留结果。再次取消可安全重试。
@@ -357,7 +392,7 @@ bootstrap／capabilities的`features.mentions=true`及`features.announcements=tr
 
 联系人／改名／举报材料的新增8个顶层用例已按当前源码实际通过，含2项纯规则、6项隔离PG生产角色处理器；补验17项既有上传／保留期／用户名／准入锁及2项锁复制夹具，共27个不同顶层方法通过，完整外置overlay和生产包go vet均通过。原附件首次下载失败及修正、原vet失败、环境skip与固定SHA原件补验分别保留在[恢复窗口证据](../../../../../.项目相关报告/测试/前端/iOS/20261118-UI整改/Backend/Resume/20261118T062611Z/summary.json)，不将重复执行累加为新方法数。PG用例为每例随机专属数据库、角色同库各schema及进程内RPC，不代表真实HTTPS／NATS／双PG灾备／原生UI；3份已同步断言的HTTP脚本及跨端接线仍待真实环境验证。此前[低磁盘源码阶段](../../../../../.项目相关报告/测试/前端/iOS/20261118-UI整改/Backend/summary.json)原件冻结保留。申诉、群头像和完整I验收仍不在本切片结论内。
 
-## <span id="jobs-toc-heading-17" data-jobs-toc="v2">八、受控导出实验</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-19" data-jobs-toc="v2">八、受控导出实验</span><!-- jobs-toc:heading-end -->
 
 只有显式启动`--experimental-exports`才开放本节实验路由与构建器；实验包范围为可获权普通聊天及真实附件，不能替代[正式本人数据导出](#personal-data-export)。`chat_export`现在声明正式入口，不开启或改写实验协议。实验关闭后保留受控清理组件继续排空此前责任。
 
@@ -421,6 +456,8 @@ schema1实际覆盖本人公开账号／设备元数据／本人profile、本人
 实时通道只接受协议控制帧，发送固定提示 `{"type":"sync_available","version":1}`。客户端初次接入、重连和收到提示时均以最后落盘的连续游标请求 changes。连接失效、通知遗漏或超限时沿同一 HTTPS 路径补齐，游标提交、权限重验、消息接受和合格收讫仍经各自原接口。服务端每连接只保留一项待发提示，合并或放弃提示不会跳过权威历史。
 
 `GET /api/sync/changes?cursor=<boundaryToken>&limit=100`，limit为1～500。cursor是不透明签名值，必须原样耐久保存，不能用history的epoch:sequence或拆成浮点数。返回`{items,cursor,position,head,hasMore,restoreEpoch,permissionGeneration,authorizedScopes,snapshotRequired,qualifiedAck:false}`。每个owner原origin只导入一次，用户流origin唯一与head同事务分配；重放不新占游标。
+
+**[增量响应边界](../sync_changes.go)**　默认 100 个位置。完整 JSON（含授权范围、签名游标、转义及末尾换行）最多 1 MiB，先到字节上限就返回可容纳的连续前缀。`position` 和 `cursor` 同指末个覆盖位置，`head` 保留本次读取的流头。`hasMore=true` 时，本页事务落盘后从新游标续取。首个完整事件或授权元数据单独超限分别返回 HTTP 409 `SYNC_EVENT_TOO_LARGE`、`SYNC_METADATA_TOO_LARGE`。流内缺口返回 HTTP 503 `SYNC_STREAM_INCOMPLETE`。错误响应均不签发新游标，保留上次有效位置，禁止跳过或立即循环请求。见[字节边界与续页测试](../sync_changes_test.go)。
 
 - 可见项为`{kind:'reference',position,originEventId,eventDigest,eventEnvelope,ref,projection}`。eventEnvelope为原`{position,originEventId,ref}` JSON的base64url，SHA256核eventDigest后深比较公开字段；projection当前body单独按bodyEnvelope验证。事件不因正文后来变化重新签发origin或改eventDigest。
 - 已分配但当前失权项为`{kind:'redacted',from,to,rangeDigest}`，明确覆盖闭区间，不暴露禁见对象ID／来源／origin。客户端把引用事件或明确跳过区间、origin去重事实和新cursor在同一事务提交，不能静默越洞。
@@ -538,11 +575,11 @@ ZIP内有`account-export.json`、`manifest.json`、`Data/<owner>/<kind>/<id>.jso
 
 恢复只重建拒旧事实，全部旧epoch任务取消、sealed key／ticket清空、完整prefix与metadata／media holder退休；旧create body仍可查metadata，旧未成epoch409 `RESTORE_EPOCH_CHANGED`。已交付到用户控制的外部ZIP不由服务端声称远程抹除。收讫+n及cloud_only任务已接入相同源撤交付和期限收紧边界；原生批准、实际传输与独立事实未就绪时after_receipt仍false，不能借独立24小时包延寿。
 
-## <span id="jobs-toc-heading-28" data-jobs-toc="v2">十一、普通个人端侧迁移</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-30" data-jobs-toc="v2">十一、普通个人端侧迁移</span><!-- jobs-toc:heading-end -->
 
 独立同实例／同账号／personal迁移采用配对、加密capsule、另一次已认证HTTPS重新认证取钥和目标整批联网validate；不会新建服务器消息或迁移凭据／Outbox／qualified ACK。源撤权、原版本变化、global、截止与恢复均退旧交付，失败保源。完整请求、公开manifest原字节信封及AES-GCM格式见[普通迁移合同](./普通迁移/README.md)，当前源码与实际验证边界见[实现报告](../../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/普通端侧迁移.md)。
 
-## <span id="jobs-toc-heading-29" data-jobs-toc="v2">十二、本人资料二维码与群成员确认</span><!-- jobs-toc:heading-end -->
+## <span id="jobs-toc-heading-31" data-jobs-toc="v2">十二、本人资料二维码与群成员确认</span><!-- jobs-toc:heading-end -->
 
 | 入口 | 当前授权和结果 |
 | --- | --- |
@@ -560,13 +597,15 @@ ZIP内有`account-export.json`、`manifest.json`、`Data/<owner>/<kind>/<id>.jso
 
 | 入口 | 合同 |
 | --- | --- |
-| `GET /api/me/contact-bindings` | 返回 `{email:[],phone:[],delivery:{email:Bool,phone:Bool}}`。每项含 `id,kind,value,verifiedAt,isPrimary`，主项在前，时间为 RFC 3339。通道未配置时对应 `false`，已验证记录仍可读。 |
-| `POST /api/me/contact-bindings/challenges` | 传 `{kind:"email"｜"phone",value}`。邮箱使用完整地址，手机号使用含国家码的国际格式。实例的投递服务确认接收后返回 201 和 `{challengeId,expiresAt}`。客户端响应无验证码，未配置或投递失败返回 503 `CONTACT_BINDING_DELIVERY_UNAVAILABLE`。无效输入返回 400 `INVALID_CONTACT_BINDING`。 |
-| `POST /api/me/contact-bindings/verify` | 传 `{challengeId,code}`，六位码保留前导零。验证当前账号、登录会话家族、恢复代际以及原请求中已固定的类型和目标。有效期 10 分钟，单挑战最多试错 5 次。未知挑战、跨账号或家族、错误、过期及超次均返回 400 `CONTACT_BINDING_CODE_INVALID`。成功返回列表，同次成功原码在短有效期内重试幂等。 |
+| `GET /api/me/contact-bindings` | 返回 `{email:[],phone:[],delivery:{email:Bool,phone:Bool}}`。每项含 `id,kind,value,verifiedAt,isPrimary`，主项在前，时间为 RFC 3339。通道关闭或未配置时对应 `false`，已验证记录仍可读。模拟短信不计入真实投递能力。 |
+| `POST /api/me/contact-bindings/challenges` | 传 `{kind:"email"｜"phone",value}`。邮箱使用完整地址，手机号使用含国家码的国际格式。实例的投递服务确认接收后返回 201 和 `{challengeId,expiresAt}`。短信开关开启且未配置供应商时返回 `simulated:true`，不投递。客户端响应无验证码，邮箱未配置或实际投递失败返回 503 `CONTACT_BINDING_DELIVERY_UNAVAILABLE`。无效输入返回 400 `INVALID_CONTACT_BINDING`。 |
+| `POST /api/me/contact-bindings/verify` | 传 `{challengeId,code}`，六位码保留前导零。验证当前账号、登录会话家族、恢复代际以及原请求中已固定的类型和目标。有效期最多 10 分钟，以返回的到期时间为准。单挑战最多试错 5 次。未知挑战、跨账号或家族、错误、过期及超次均返回 400 `CONTACT_BINDING_CODE_INVALID`。成功返回列表，直投渠道的同次成功原码在短有效期内重试幂等，JobsEmailVerification 结果只领取一次，回包丢失时重新读取绑定列表。 |
+
+仅 `simulated:true` 的短信挑战允许任意含非空白字符的测试输入，最多 128 字符。成功响应也有 `simulated:true`，只保存本人未验证的联系方式，不生成可找回凭据，不进入真实验证码验证流程。接入供应商后新挑战须按六位真实码验证。
 
 同账号重复的规范化目标在验证后保持同一条，已被其他账号占用的目标仅在验证邮箱或手机号控制权后返回通用 409 `CONTACT_BINDING_UNAVAILABLE`。发码对本人及目标分别限流，验证按本人再限流。每类型第一项占原兼容主槽，之后的项在本人列表附加。主槽仍仅作档案兼容投影。
 
-通道由服务进程的 `JOBS_IM_CONTACT_BINDING_DELIVERY_FILE` 提供独立的 `email`、`phone` 配置。每通道包含 `endpoint`、`token`，可选 `caPEM`。文件由实例服务账户独占。提供方使用 HTTPS POST 接收 `{kind,destination,challengeId,code,expiresAt,purpose:"profile_contact_binding"}`，并用 `Authorization: Bearer <token>` 鉴权；`Idempotency-Key` 为 `challengeId`。提供方接受实际投递后返回 2xx，并避免记录验证码。受信 CA、域名及有效期检查由 TLS 校验，重定向直接失败。邮件或短信渠道的发送与生产凭据由部署方配置。
+服务进程从 `JOBS_IM_CONTACT_BINDING_DELIVERY_FILE` 读取[验证服务配置](../../../../../部署/README.md#contact-verification)。配置 `jev` 后，普通邮箱通过 JobsEmailVerification v1 申请、核验并领取结果。直投通道单独使用 `email`、`phone` 配置。每通道包含 `endpoint`、`token`，可选 `caPEM`。文件由实例服务账户独占。提供方使用 HTTPS POST 接收 `{kind,destination,challengeId,code,expiresAt,purpose:"profile_contact_binding"}`，并用 `Authorization: Bearer <token>` 鉴权；`Idempotency-Key` 为 `challengeId`。注册和找回时直投的 `purpose` 分别为 `jobsim_register`、`jobsim_recover`。提供方接受实际投递后返回 2xx，并避免记录验证码。受信 CA、域名及有效期检查由 TLS 校验，重定向直接失败。邮件或短信渠道的发送与生产凭据由部署方配置。
 
 ## 十四、<span id="profile-contact-details">本人填写的邮箱和电话</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
@@ -575,8 +614,8 @@ ZIP内有`account-export.json`、`manifest.json`、`Data/<owner>/<kind>/<id>.jso
 | 入口 | 合同 |
 | --- | --- |
 | `GET /api/me/profile-contact-details` | 返回 `{emails:[String],phones:[String]}`。无值返回空数组，每组按添加顺序。 |
-| `PUT /api/me/profile-contact-details` | 使用 `{kind:"email"｜"phone",value:String,operation:"add"｜"remove"}` 原子修改一项并返回当前两组数组。同值的重复添加或移除幂等。每类上限 20 条。无效输入返回 400 `INVALID_PROFILE_CONTACT_DETAIL`，新条目超容量返回 409 `PROFILE_CONTACT_DETAILS_LIMIT`。 |
+| `PUT /api/me/profile-contact-details` | 使用 `{kind:"email"｜"phone",value:String,operation:"add"｜"remove"｜"replace",previousValue?:String}` 原子修改一项并返回当前两组数组。同值的重复添加或移除幂等。每类上限 20 条。无效输入返回 400 `INVALID_PROFILE_CONTACT_DETAIL`，新条目超容量返回 409 `PROFILE_CONTACT_DETAILS_LIMIT`。 |
 
-邮箱在去除两侧空白后最多 254 字节，同一账户按忽略大小写去重。电话可包含国家／区域区号，保存输入形式，校验时允许开头加号、3 至 15 个数字及空格、连字号、圆括号、小数点，总长最多 40 字节。电话去重忽略分隔符，保留有无国际区号前缀的含义。本人填写数据采用独立存储，和邮箱短信投递、已验证绑定、登录、找回、搜索以及公开资料无关。
+邮箱在去除两侧空白后最多 254 字节，同一账户按忽略大小写去重。电话可包含国家／区域区号，保存输入形式，校验时允许开头加号、3 至 15 个数字及空格、连字号、圆括号、小数点，总长最多 40 字节。电话去重忽略分隔符，保留有无国际区号前缀的含义。本人填写的数据私有保存。仅填写内容不能证明身份。删除同时撤销该值的验证及找回资格。修改用 `previousValue` 指定旧值。规范化后相同的地址保留验证状态。换值时在同一事务中撤销旧绑定和找回凭证、保存新值。新地址须重新验证。
 
 <a id="🔚" href="#前言" style="font-size:17px; color:green; font-weight:bold;">我是有底线的➤点我回到首页</a>

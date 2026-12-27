@@ -8,6 +8,7 @@
 import SwiftUI
 
 struct OutboxView: View {
+
     @State private var message: (token: String, pending: Bool)?
     @State private var work: String? = "load"
     @State private var failed = false
@@ -84,12 +85,14 @@ struct OutboxView: View {
                     if action == "send" {
                         try await Outbox.write("send",
                                                token: UUID().uuidString)
-                    } else if action == "ack", let message {
+                    } else if action == "ack",
+                              let message {
                         try await Outbox.write("ack",
                                                token: message.token)
                     }
                     let stored = try await Outbox.read()
-                    if action == "read", !failed,
+                    if action == "read",
+                       !failed,
                        stored?.token != message?.token || stored?.pending != message?.pending {
                         throw CocoaError(.fileReadCorruptFile)
                     }

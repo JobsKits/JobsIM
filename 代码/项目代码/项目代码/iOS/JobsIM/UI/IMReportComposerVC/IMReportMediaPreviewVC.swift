@@ -9,6 +9,7 @@ import UIKit
 
 @MainActor
 final class IMReportMediaPreviewVC: IMLocalMediaGalleryVC {
+
     init(
         items: [IMReportMediaTile],
         page: Int

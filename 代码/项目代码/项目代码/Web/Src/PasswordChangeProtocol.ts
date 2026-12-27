@@ -27,8 +27,12 @@ export function validatePasswordChangeIntent(row: PasswordChangeIntent, scope: s
     if (Object.keys(row.result).some(key => !(key in clean)) || row.state !== clean.status && row.state !== "unknown") passwordChangeFailure("PASSWORD_CHANGE_STORE_INVALID");
   }
 }
-export function normalizePasswordChangeProof(proof: PasswordChangeProof): PasswordChangeProof {
+// Only an explicit debug minimum in the instance bootstrap can relax the user policy.
+export function userPasswordMinimum(value: unknown): 4 | 15 {
+  return value === 4 ? 4 : 15;
+}
+export function normalizePasswordChangeProof(proof: PasswordChangeProof, minimum: 4 | 15 = 15): PasswordChangeProof {
   const currentPassword = proof.currentPassword.normalize("NFC"), newPassword = proof.newPassword.normalize("NFC"), encoder = new TextEncoder();
-  if (!currentPassword || encoder.encode(currentPassword).length > 512 || [...newPassword].length < 15 || [...newPassword].length > 128 || encoder.encode(newPassword).length > 512 || currentPassword === newPassword || proof.otp && !/^\d{6}$/.test(proof.otp)) passwordChangeFailure("PASSWORD_CHANGE_PROOF_INVALID");
+  if (encoder.encode(currentPassword).length > 512 || [...newPassword].length < minimum || [...newPassword].length > 128 || encoder.encode(newPassword).length > 512 || currentPassword === newPassword || proof.otp && !/^\d{6}$/.test(proof.otp)) passwordChangeFailure("PASSWORD_CHANGE_PROOF_INVALID");
   return { currentPassword, newPassword, ...(proof.otp ? { otp: proof.otp } : {}) };
 }

@@ -1,5 +1,6 @@
 // Created by Jobs on 2026年12月18日，星期五.
 using JobsIM;
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -19,6 +20,16 @@ Check(Client.ParseOrigin("https://localhost:8443/").Port == 8443, "strict HTTPS 
 Check(Words.All.All(row => row.Length == 11 && row.All(value => !string.IsNullOrWhiteSpace(value))), "ten complete translations");
 var keys = Words.All.Select(row => row[0]).ToHashSet();
 Check(Words.All.Length == keys.Count, "unique translations");
+var locales = new[] { "zh-Hans-CN", "zh-Hant-HK", "bo-CN", "en-US", "ja-JP", "fr-CA", "es-MX", "de-AT", "ru-RU", "ko-KR" };
+Check(locales.Select(id => Words.LocaleColumn(CultureInfo.GetCultureInfo(id))).SequenceEqual(Enumerable.Range(1, 10)),
+    "system locale maps regional variants to all ten translation columns");
+Check(new[] { "zh-TW", "zh-MO", "zh-HK", "zh-Hant", "zh-Hant-TW" }.All(id => Words.LocaleColumn(CultureInfo.GetCultureInfo(id)) == 2) &&
+    Words.LocaleColumn(CultureInfo.GetCultureInfo("zh-Hans-HK")) == 1 &&
+    Words.LocaleColumn(CultureInfo.GetCultureInfo("it-IT")) == 4, "explicit Chinese script, region and English fallback");
+Check(new[] { "Light", "Dark", "Glass" }.All(key => Words.All.Single(row => row[0] == key).Length == 11) &&
+    AccountWords.All.Single(row => row[0] == "PasswordLimit").Skip(1).All(text =>
+        string.Format(text, 4).Contains("4") && string.Format(text, 15).Contains("15")),
+    "theme choices and registration feedback support dark, light, glass and both minimums in each language");
 Check(SettingsWords.All.All(row => row.Length == 11 && row.All(value => !string.IsNullOrWhiteSpace(value))) &&
     SettingsWords.All.Select(row => row[0]).Distinct().Count() == SettingsWords.All.Length, "settings ten languages");
 keys.UnionWith(SettingsWords.All.Select(row => "Prefs_" + row[0]));

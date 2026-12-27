@@ -8,7 +8,6 @@
 "forgotPassword" = "Mot de passe oublié ?";
 "loginHistory" = "Historique de connexion";
 "resetGrant" = "Autorisation de réinitialisation";
-"recoveryPasswordHelp" = "Utilisez 15 à 128 caractères et au plus 512 octets UTF-8.";
 "recoveryRejected" = "Le code de récupération ou l’autorisation est incorrect ou a expiré.";
 "loginStorageFailure" = "Accès au trousseau impossible. Vérifiez les autorisations de votre Mac.";
 "accountArchive" = "Exporter les données du compte (JSON)";

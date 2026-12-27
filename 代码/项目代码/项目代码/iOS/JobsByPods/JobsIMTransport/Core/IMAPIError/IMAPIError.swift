@@ -12,6 +12,7 @@ public struct IMAPIError: LocalizedError,
 
     public enum TransportFailure: String,
                                   Sendable {
+
         case certificate = "JOBS_IM_CERTIFICATE"
         case unreachable = "JOBS_IM_UNREACHABLE"
         case timeout = "JOBS_IM_TIMEOUT"
@@ -24,19 +25,22 @@ public struct IMAPIError: LocalizedError,
     public let message: String
     public let transportFailure: TransportFailure?
     public let isServerResponse: Bool
+    public let retryAfter: TimeInterval?
 
     public init(
         status: Int,
         code: String,
         message: String,
         transportFailure: TransportFailure? = nil,
-        isServerResponse: Bool = false
+        isServerResponse: Bool = false,
+        retryAfter: TimeInterval? = nil
     ) {
         self.status = status
         self.code = code
         self.message = message
         self.transportFailure = transportFailure
         self.isServerResponse = isServerResponse
+        self.retryAfter = retryAfter
     }
 
     public var errorDescription: String? {
