@@ -80,12 +80,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JobsIM(model: ChatModel = viewModel()) {
-    val dark =
-        when (model.theme) {
-            "dark" -> true
-            "light" -> false
-            else -> isSystemInDarkTheme()
-        }
+    val dark = MobileSettings.isDark(model.theme, isSystemInDarkTheme())
     val colors =
         if (dark)
             darkColorScheme(
@@ -160,6 +155,7 @@ fun JobsIM(model: ChatModel = viewModel()) {
             shapes = Shapes(small = RoundedCornerShape(10.dp)),
         ) {
             Surface(Modifier.fillMaxSize()) { Home(model) }
+            RegistrationBinding(model)
         }
     }
 }
@@ -995,9 +991,9 @@ private fun MessageBubble(
                                 file.inputStream().use { it.copyTo(output) }
                             } ?: error("OUTPUT_UNAVAILABLE")
                         }
-                        model.info = t("saved")
+                        model.infoKey = "saved"
                     } catch (_: Exception) {
-                        model.error = t("failure")
+                        model.errorKey = "failure"
                     }
                 }
             }
@@ -1169,7 +1165,7 @@ private fun MessageBubble(
                         try {
                             context.startActivity(intent)
                         } catch (_: android.content.ActivityNotFoundException) {
-                            model.info = t("download")
+                            model.infoKey = "download"
                         }
                     }
                 },
@@ -1309,12 +1305,25 @@ private fun Authentication(model: ChatModel, onConnect: () -> Unit) {
     fun t(key: String) = Strings.text(model.language, key)
     var mode by remember(model.profile) { mutableStateOf("login") }
     var name by remember(model.profile) { mutableStateOf(model.pendingAuthentication?.username.orEmpty()) }
-    var password by remember(model.profile) { mutableStateOf("") }
-    var code by remember(model.profile) { mutableStateOf("") }
-    var otp by remember(model.profile) { mutableStateOf("") }
+    var password by remember(model.profile, mode) { mutableStateOf("") }
+    var confirmation by remember(model.profile, mode) { mutableStateOf("") }
+    var attempts by remember(model.profile, mode) { mutableIntStateOf(0) }
+    val captcha = remember(model.profile, model.deployment, mode, model.registrationProofRevision) { RegistrationCaptcha() }
+    LaunchedEffect(model.profile, model.deployment, mode) {
+        if (mode == "register") runCatching { model.contactFeatures() }
+    }
+    var otp by remember(model.profile, mode) { mutableStateOf("") }
     val pending = model.pendingAuthentication
+    val switchingBlocked = model.busy || model.contactBusy
+    fun resumeAuthentication() {
+        pending?.let { name = it.username }
+        mode = ContactRules.returnMode(pending?.purpose)
+    }
     LaunchedEffect(pending?.requestId) {
-        pending?.let { name = it.username; mode = if (it.purpose == "register") "register" else "login" }
+        if (pending != null && mode != "recover") resumeAuthentication()
+    }
+    androidx.activity.compose.BackHandler(enabled = mode == "recover") {
+        if (!switchingBlocked) resumeAuthentication()
     }
     Column(
         Modifier.fillMaxSize()
@@ -1342,54 +1351,73 @@ private fun Authentication(model: ChatModel, onConnect: () -> Unit) {
                         mode = key
                         model.clearAuthenticationFeedback()
                     },
-                    enabled = pending == null && !model.linkedAuthenticationRequired,
+                    enabled = ContactRules.canSwitch(key, pending != null, model.linkedAuthenticationRequired, switchingBlocked),
                     label = { Text(t(key)) },
                 )
             }
         }
-        if (pending != null || model.verificationRequired) {
+        if (mode != "recover" && (pending != null || model.verificationRequired)) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer,
                 shape = MaterialTheme.shapes.medium) {
                 Text(t(if (pending != null) "authUnknown" else "verifySession"), Modifier.padding(16.dp))
             }
+        }
+        if (mode == "recover") {
+            key(model.profile, model.deployment) {
+                RecoveryContacts(model, name, ::resumeAuthentication)
+            }
+            TextButton(onClick = ::resumeAuthentication, enabled = !switchingBlocked) { Text(t("back")) }
+            if (!model.linkedAuthenticationRequired && pending == null) {
+                TextButton(onClick = onConnect, enabled = !switchingBlocked) { Text(t("connect")) }
+            }
+            return@Column
         }
         OutlinedTextField(
             name,
             { name = it },
             enabled = pending == null,
             label = { Text(t("username")) },
+            leadingIcon = placeholderIcon(name, "username"),
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
-            password,
-            { password = it },
-            label = { Text(t(if (mode == "recover") "newPassword" else "password")) },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (mode == "recover")
+        if (mode == "register") {
+            ContactPasswordPair(model, model.registrationPasswordMinimum, password, { password = it },
+                confirmation, { confirmation = it }, attempts)
+            if (model.features["registration_captcha"] == true) CaptchaField(model, captcha)
+        } else {
             OutlinedTextField(
-                code,
-                { code = it },
-                label = { Text(t("code")) },
+                password,
+                { password = it },
+                leadingIcon = placeholderIcon(password, "password"),
+                label = { Text(t("password")) },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-        if (mode != "recover")
             OutlinedTextField(
                 otp,
                 { otp = it },
+                leadingIcon = placeholderIcon(otp, "otp"),
                 label = { Text(t("otp")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
         Button(
-            onClick = { model.authenticate(mode, name, password, code, otp) },
+            onClick = {
+                attempts++
+                if (mode != "register" || (ContactRules.problem(password, model.registrationPasswordMinimum).isEmpty() &&
+                    ContactRules.same(password, confirmation))) {
+                    model.authenticate(mode, name, password, otp = if (mode == "register") "" else otp,
+                        captchaId = captcha.id, captchaCode = captcha.answer)
+                }
+            },
             enabled =
                 !model.busy &&
                     name.isNotBlank() &&
                     password.isNotBlank() &&
+                    (mode != "register" || model.features["registration_captcha"] != true || captcha.ready()) &&
                     model.deployment.isNotBlank() &&
                     pending?.deliveryExpired != true &&
                     (!model.linkedAuthenticationRequired || pending != null),
@@ -1502,7 +1530,7 @@ private fun Settings(model: ChatModel, listState: LazyListState, openQR: () -> U
             )
             Text(t("theme"), style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("system", "light", "dark").forEach { key ->
+                MobileSettings.themes.forEach { key ->
                     FilterChip(
                         model.theme == key,
                         { model.setting("theme", key) },

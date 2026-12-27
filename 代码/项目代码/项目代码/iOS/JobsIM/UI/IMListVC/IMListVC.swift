@@ -24,25 +24,39 @@ class IMListVC: IMBaseVC,
                 @preconcurrency JXSegmentedViewDelegate {
 
     enum Kind {
+
         case conversations, saved
     }
     private let kind: Kind
     enum ConversationScope {
+
         case inbox, archive, hidden
     }
     private let conversationScope: ConversationScope
     private let pickSaved: ((IMJSON) -> Void)?
     private let isMessageSearch: Bool
     private var didFocusSearch = false
-    private var query: String { isMessageSearch ? messageSearcher.normalizedQuery : "" }
-    private var inbox: Bool { isMessagesTab && conversationScope == .inbox && !isMessageSearch }
+    private var query: String {
+        isMessageSearch ? messageSearcher.normalizedQuery : ""
+    }
+    private var inbox: Bool {
+        isMessagesTab && conversationScope == .inbox && !isMessageSearch
+    }
     private var isMessagesTab: Bool {
         return kind == .conversations
     }
-    override var usesConversationAppearance: Bool { isMessagesTab }
-    override var hidesNavigationSeparator: Bool { inbox }
-    var messageListSubtitle: UIView? { nil }
-    var messageListAction: UIButton? { nil }
+    override var usesConversationAppearance: Bool {
+        isMessagesTab
+    }
+    override var hidesNavigationSeparator: Bool {
+        inbox
+    }
+    var messageListSubtitle: UIView? {
+        nil
+    }
+    var messageListAction: UIButton? {
+        nil
+    }
     private var cellReuseIdentifier: String {
         return isMessagesTab ? IMConversationCell.messageListReuseIdentifier : "conversation"
     }
@@ -63,10 +77,14 @@ class IMListVC: IMBaseVC,
     private var batchNamespace: IMNamespace?
     private var selectedConversations = Set<String>()
     private weak var batchDeletionAlert: UIAlertController?
-    var hasBatchSelection: Bool { !selectedConversations.isEmpty }
+    var hasBatchSelection: Bool {
+        !selectedConversations.isEmpty
+    }
     var hasEditableConversations: Bool {
-        inbox && items.indices.contains { conversationRow(at: IndexPath(row: $0,
-                                                                        section: 0)) != nil }
+        inbox && items.indices.contains {
+            conversationRow(at: IndexPath(row: $0,
+                                          section: 0)) != nil
+        }
     }
     private var pageGeneration = 0
     private var pageLoading = false
@@ -74,7 +92,9 @@ class IMListVC: IMBaseVC,
     private var pageHasMore = false
     private var queryTask: Task<Void, Never>?
     private let messageLists = IMMessageListService()
-    private var showingMessageResults: Bool { kind == .saved || isMessageSearch }
+    private var showingMessageResults: Bool {
+        kind == .saved || isMessageSearch
+    }
     private lazy var pageStatus = IMUI.label("",
                                              style: .caption1,
                                              color: IMUI.secondary)
@@ -97,10 +117,15 @@ class IMListVC: IMBaseVC,
     }
     private lazy var messageSearcher = IMUI.searcher(placeholder: IMStrings.text("search"),
                                                      identifier: "messages.search",
-                                                     onChange: { [weak self] _ in self?.changeSearchQuery() },
-                                                     onSubmit: { [weak self] _ in self?.submitSearchQuery() })
+                                                     onChange: { [weak self] _ in
+                                                         self?.changeSearchQuery()
+                                                     },
+                                                     onSubmit: { [weak self] _ in
+                                                         self?.submitSearchQuery()
+                                                     })
     private lazy var dismissSearchTap = UITapGestureRecognizer.byConfig { [weak self] (gesture: UITapGestureRecognizer) in
-        guard let self, !self.messageSearcher.bounds.contains(gesture.location(in: self.messageSearcher)) else {
+        guard let self,
+              !self.messageSearcher.bounds.contains(gesture.location(in: self.messageSearcher)) else {
             return
         }
         self.messageSearcher.dismissKeyboard()
@@ -108,7 +133,9 @@ class IMListVC: IMBaseVC,
         .byCancelsTouchesInView(false)
     private lazy var filterData: JXSegmentedTitleDataSource = {
         let source = IMConversationFilterDataSource()
-        source.titles = ["all", "unread", "groups"].map(IMStrings.text)
+        source.titles = ["all",
+                         "unread",
+                         "groups"].map(IMStrings.text)
         source.itemSpacing = 0
         source.isItemSpacingAverageEnabled = false
         source.titleNormalFont = IMUI.font(.subheadline)
@@ -144,8 +171,7 @@ class IMListVC: IMBaseVC,
     private lazy var filterRow = UIView.jobsMake { _ in }
     private var measuredFilterWidth: CGFloat = 0
     private var unreadBadgeLeading: Constraint?
-    private lazy var unreadBadge = IMUnreadCountBadge()
-        .byAccessibilityIdentifier("messages.unreadCount")
+    private lazy var unreadBadge = IMUnreadCountBadge().byAccessibilityIdentifier("messages.unreadCount")
 
     init(
         kind: Kind,
@@ -184,7 +210,8 @@ class IMListVC: IMBaseVC,
         screenTitle = IMStrings.text(titleKey)
         super.viewDidLoad()
         assemble()
-        if isMessagesTab, !showingMessageResults {
+        if isMessagesTab,
+           !showingMessageResults {
             onNotification(IMPresence.didPublish.rawValue,
                            object: IMPresence.shared,
                            queue: .main) { [weak self] _ in
@@ -195,8 +222,9 @@ class IMListVC: IMBaseVC,
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard let unreadBadgeLeading, filters.bounds.width > 0,
-            measuredFilterWidth != filters.bounds.width
+        guard let unreadBadgeLeading,
+              filters.bounds.width > 0,
+              measuredFilterWidth != filters.bounds.width
         else {
             return
         }
@@ -210,7 +238,9 @@ class IMListVC: IMBaseVC,
 
     override func applyNavigationAppearance() {
         super.applyNavigationAppearance()
-        guard inbox, isViewLoaded, filters.window != nil else {
+        guard inbox,
+              isViewLoaded,
+              filters.window != nil else {
             return
         }
         filterData.titleNormalFont = IMUI.font(.subheadline)
@@ -224,7 +254,8 @@ class IMListVC: IMBaseVC,
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        if isMessagesTab, !showingMessageResults {
+        if isMessagesTab,
+           !showingMessageResults {
             renderCachedConversations()
         }
         if isMessageSearch {
@@ -235,7 +266,8 @@ class IMListVC: IMBaseVC,
         poll = Task { [weak self] in
             await self?.reload()
             while !Task.isCancelled {
-                if UIApplication.shared.applicationState == .active, self?.showingMessageResults == false {
+                if UIApplication.shared.applicationState == .active,
+                   self?.showingMessageResults == false {
                     await self?.reload(synchronize: !IMSyncCoordinator.shared.hasLiveConnection)
                 }
                 try? await Task.sleep(for: .seconds(5))
@@ -247,10 +279,12 @@ class IMListVC: IMBaseVC,
         super.viewDidAppear(animated)
         isPresenceVisible = true
         restartPresencePolling()
-        if inbox, !session.demo {
+        if inbox,
+           !session.demo {
             IMSyncCoordinator.shared.start()
         }
-        if isMessageSearch, !didFocusSearch {
+        if isMessageSearch,
+           !didFocusSearch {
             didFocusSearch = true
             messageSearcher.focus()
         }
@@ -269,16 +303,20 @@ class IMListVC: IMBaseVC,
         }
     }
 
-    override var canBecomeFirstResponder: Bool { isBatchEditing }
+    override var canBecomeFirstResponder: Bool {
+        isBatchEditing
+    }
 
     override func motionEnded(
         _ motion: UIEvent.EventSubtype,
         with event: UIEvent?
     ) {
-        if motion == .motionShake, (tabBarController as? IMRootVC)?.parkedChats.clearOnShake() == true {
+        if motion == .motionShake,
+           (tabBarController as? IMRootVC)?.parkedChats.clearOnShake() == true {
             return
         }
-        if motion == .motionShake, isBatchEditing {
+        if motion == .motionShake,
+           isBatchEditing {
             setBatchEditing(false)
         } else {
             super.motionEnded(motion,
@@ -287,7 +325,9 @@ class IMListVC: IMBaseVC,
     }
 
     override func accessibilityPerformEscape() -> Bool {
-        guard isBatchEditing else { return super.accessibilityPerformEscape() }
+        guard isBatchEditing else {
+            return super.accessibilityPerformEscape()
+        }
         setBatchEditing(false)
         return true
     }
@@ -296,7 +336,11 @@ class IMListVC: IMBaseVC,
         _ editing: Bool,
         animated: Bool = true
     ) {
-        guard inbox, isBatchEditing != editing, !editing || hasEditableConversations else { return }
+        guard inbox,
+              isBatchEditing != editing,
+              !editing || hasEditableConversations else {
+            return
+        }
         view.byEndEditing(true)
         if rowSwipeOpen {
             table.setEditing(false,
@@ -326,15 +370,23 @@ class IMListVC: IMBaseVC,
     func batchSelectionDidChange() {}
 
     func confirmBatchConversationDeletion() {
-        guard isBatchEditing, let batchNamespace else { return }
-        let ids = items.map { $0["id"].text }.filter { selectedConversations.contains($0) }
+        guard isBatchEditing,
+              let batchNamespace else {
+            return
+        }
+        let ids = items.map {
+            $0["id"].text
+        }.filter {
+            selectedConversations.contains($0)
+        }
         confirmConversationDeletion(ids,
                                     in: batchNamespace,
                                     batch: true)
     }
 
     func refreshIdentity() {
-        guard isViewLoaded, isMessagesTab else {
+        guard isViewLoaded,
+              isMessagesTab else {
             return
         }
         applyFilter()
@@ -385,26 +437,24 @@ class IMListVC: IMBaseVC,
         } else if conversationScope == .hidden {
             table.byAccessibilityIdentifier("messages.hiddenList")
         }
-        header.byAddTo(content) {
-            [unowned self] make in
+        header.byAddTo(content) { [unowned self] make in
             make.top.equalToSuperview().inset(isMessagesTab ? 3 : 24)
             make.leading.trailing.equalToSuperview().inset(isMessagesTab ? 16 : 24)
             if conversationScope != .inbox || kind == .saved {
                 make.height.equalTo(0)
             }
         }
-        pageFooter.byAddArrangedSubviews([pageStatus, moreButton])
+        pageFooter.byAddArrangedSubviews([pageStatus,
+                                          moreButton])
             .byAddTo(content) { make in
                 make.leading.trailing.equalToSuperview().inset(24)
                 make.bottom.equalToSuperview().inset(8)
             }
-        moreButton.snp.makeConstraints {
-            make in
+        moreButton.snp.makeConstraints { make in
             make.height.greaterThanOrEqualTo(44).priority(999)
         }
         updatePageFooter()
-        table.byAddTo(content) {
-            [unowned self] make in
+        table.byAddTo(content) { [unowned self] make in
             make.top.equalTo(header.snp.bottom).offset(isMessagesTab ? 6 : 14)
             make.leading.trailing.equalToSuperview()
             make.bottom.equalTo(pageFooter.snp.top).offset(-6)
@@ -458,7 +508,8 @@ class IMListVC: IMBaseVC,
     }
 
     private func selectFilter(_ index: Int) {
-        guard filter != index, filterData.titles.indices.contains(index) else {
+        guard filter != index,
+              filterData.titles.indices.contains(index) else {
             return
         }
         filter = index
@@ -477,7 +528,10 @@ class IMListVC: IMBaseVC,
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard gestureRecognizer === categoryPan, !isBatchEditing, !rowSwipeOpen, !showingMessageResults else {
+        guard gestureRecognizer === categoryPan,
+              !isBatchEditing,
+              !rowSwipeOpen,
+              !showingMessageResults else {
             return false
         }
         let velocity = categoryPan.velocity(in: table)
@@ -492,7 +546,9 @@ class IMListVC: IMBaseVC,
         let translation = categoryPan.translation(in: table)
         let start = CGPoint(x: point.x - translation.x,
                             y: point.y - translation.y)
-        if step == 1, let indexPath = table.indexPathForRow(at: start), conversationRow(at: indexPath) != nil {
+        if step == 1,
+           let indexPath = table.indexPathForRow(at: start),
+           conversationRow(at: indexPath) != nil {
             // The leading strip pages the list. A swipe over the rest of a conversation keeps its native actions.
             let leading = table.effectiveUserInterfaceLayoutDirection == .rightToLeft
                 ? table.bounds.maxX - start.x : start.x - table.bounds.minX
@@ -509,11 +565,14 @@ class IMListVC: IMBaseVC,
     }
 
     private func finishCategorySwipe(_ gesture: UIPanGestureRecognizer) {
-        guard gesture.state == .ended, !isBatchEditing, !showingMessageResults else {
+        guard gesture.state == .ended,
+              !isBatchEditing,
+              !showingMessageResults else {
             return
         }
         let translation = gesture.translation(in: table)
-        guard abs(translation.x) >= 50, abs(translation.x) > abs(translation.y) * 1.45 else {
+        guard abs(translation.x) >= 50,
+              abs(translation.x) > abs(translation.y) * 1.45 else {
             return
         }
         let next = filter + categoryStep(horizontal: translation.x)
@@ -528,7 +587,9 @@ class IMListVC: IMBaseVC,
     }
 
     func refreshDismissedUnread() {
-        guard isViewLoaded, isMessagesTab, !showingMessageResults else {
+        guard isViewLoaded,
+              isMessagesTab,
+              !showingMessageResults else {
             return
         }
         applyFilter(notifyTab: false)
@@ -536,25 +597,31 @@ class IMListVC: IMBaseVC,
 
     private func applyFilter(notifyTab: Bool = true) {
         defer {
-            if inbox, notifyTab {
+            if inbox,
+               notifyTab {
                 conversationActivityChanged?()
             }
         }
         var filtered = allItems
         let namespace = session.namespace
-        if isBatchEditing, batchNamespace != namespace {
+        if isBatchEditing,
+           batchNamespace != namespace {
             setBatchEditing(false,
                             animated: false)
         }
         let cutoffs = IMChatHistoryCutoff.forAccount(namespace)
         if kind == .conversations && showingMessageResults {
             let byConversation = Dictionary(grouping: filtered,
-                                            by: { $0["conversationId"].text })
+                                            by: {
+                                                $0["conversationId"].text
+                                            })
             let visibleIDs = Set(byConversation.flatMap { conversation, results in
                 IMChatHistoryCutoff.removeDeleted(results,
                                                   conversation: conversation,
                                                   namespace: namespace)
-                    .map { $0["id"].text }
+                    .map {
+                        $0["id"].text
+                    }
             })
             filtered = filtered.filter { value in
                 guard visibleIDs.contains(value["id"].text) else {
@@ -572,7 +639,9 @@ class IMListVC: IMBaseVC,
             draftPreviews = Dictionary(drafts.map {
                 ($0["id"].text, $0["text"].text.trimmingCharacters(in: .whitespacesAndNewlines))
             },
-                                       uniquingKeysWith: { first, _ in first })
+                                       uniquingKeysWith: { first, _ in
+                                           first
+                                       })
             let localStates = IMConversationListState.states(in: namespace)
             let dismissal = (tabBarController as? IMRootVC)?.listDismissal ?? IMConversationListState.ListDismissal()
             let conversations = allItems.compactMap { value -> IMJSON? in
@@ -585,21 +654,24 @@ class IMListVC: IMBaseVC,
                 var projected = dismissal.applying(to: value,
                                                    view: personal,
                                                    unread: unread)
-                if value["kind"].text == "group", IMConversationCell.unreadCount(projected) > 0 {
+                if value["kind"].text == "group",
+                   IMConversationCell.unreadCount(projected) > 0 {
                     let unreadRows = (try? session.store.list("unread:" + id,
                                                               namespace: namespace)) ?? []
-                    let unreadIDs = Set(unreadRows.map { $0["id"].text })
+                    let unreadIDs = Set(unreadRows.map {
+                        $0["id"].text
+                    })
                     let marker = state["readMarker"]
                     let mentioned = !unreadIDs.isEmpty
                         && IMConversationListState.acceptedMessages(id,
                                                                     in: namespace).contains { message in
-                            message["mentionedMe"] == .bool(true)
+                                                                        message["mentionedMe"] == .bool(true)
                                 && message["senderId"].text != namespace.account
                                 && unreadIDs.contains(message["id"].text)
                                 && !dismissal.messages.contains(message["id"].text)
                                 && (marker == .null || IMChatHistoryCutoff.includes(message,
                                                                                     after: marker))
-                        }
+                                                                    }
                     projected = projected.setting("hasUnreadMention",
                                                   .bool(mentioned))
                 }
@@ -607,8 +679,9 @@ class IMListVC: IMBaseVC,
                     return projected
                 }
                 let last = IMChatHistoryCutoff.latestAfterDeletion(id,
-                                                                    cutoff: cutoff)
-                if state["deletedFromList"] == .bool(true), last == nil {
+                                                                   cutoff: cutoff)
+                if state["deletedFromList"] == .bool(true),
+                   last == nil {
                     return nil
                 }
                 return projected.setting("lastMessage",
@@ -637,7 +710,8 @@ class IMListVC: IMBaseVC,
                                                                           filter: 1).count
                 unreadBadge.show(count: count)
             }
-            if conversationScope == .inbox, filter == 0 {
+            if conversationScope == .inbox,
+               filter == 0 {
                 var folders: [IMJSON] = []
                 if conversations.contains(where: {
                     $0["personalView"]["archived"] == .bool(true) && $0["personalView"]["hidden"] != .bool(true)
@@ -647,7 +721,9 @@ class IMListVC: IMBaseVC,
                         "title": .string(IMStrings.text("archiveFolder")),
                     ]))
                 }
-                if conversations.contains(where: { $0["personalView"]["hidden"] == .bool(true) }) {
+                if conversations.contains(where: {
+                    $0["personalView"]["hidden"] == .bool(true)
+                }) {
                     folders.append(.object([
                         "id": .string(IMConversationCell.hiddenRowID),
                         "title": .string(IMStrings.text("conversationListHiddenFolder")),
@@ -687,14 +763,24 @@ class IMListVC: IMBaseVC,
                     .setting("conversationSearchMatch",
                              .bool(true))
             }
-            let hidden = Set(snapshot.map { $0["id"].text })
-                .subtracting(eligible.map { $0["id"].text })
-            filtered = matches + filtered.filter { !hidden.contains($0["conversationId"].text) }
+            let hidden = Set(snapshot.map {
+                $0["id"].text
+            })
+                .subtracting(eligible.map {
+                    $0["id"].text
+                })
+            filtered = matches + filtered.filter {
+                !hidden.contains($0["conversationId"].text)
+            }
         }
-        if isMessagesTab, !showingMessageResults {
+        if isMessagesTab,
+           !showingMessageResults {
             updatePresencePeers(from: filtered)
         }
-        if isMessagesTab, !showingMessageResults, !filtered.isEmpty, filtered == items {
+        if isMessagesTab,
+           !showingMessageResults,
+           !filtered.isEmpty,
+           filtered == items {
             // Revalidate visible avatars without restarting their playback on every sync tick.
             for indexPath in table.indexPathsForVisibleRows ?? [] where items.indices.contains(indexPath.row) {
                 if let cell = table.cellForRow(at: indexPath) as? IMConversationCell {
@@ -738,22 +824,30 @@ class IMListVC: IMBaseVC,
                                                 namespace: presenceNamespace)) ?? []
         let relationships = (try? session.store.list("relationships",
                                                      namespace: presenceNamespace)) ?? []
-        let blockedIDs = Set(relationships.filter { $0["blockedByMe"] == .bool(true) }.map {
+        let blockedIDs = Set(relationships.filter {
+            $0["blockedByMe"] == .bool(true)
+        }.map {
             $0.firstText("peerId",
                          "id").lowercased()
         })
-        let friendIDs = Set(contacts.map { $0.firstText("peerId",
-                                                        "id").lowercased() })
+        let friendIDs = Set(contacts.map {
+            $0.firstText("peerId",
+                         "id").lowercased()
+        })
             .subtracting(blockedIDs)
         let ownID = presenceNamespace.account.lowercased()
         var peers: [String: String] = [:]
         for row in conversations where row["kind"] == .string("direct") {
-            let candidates = [row["peer"]["id"].text, row["peerId"].text]
+            let candidates = [row["peer"]["id"].text,
+                              row["peerId"].text]
                 + row["memberIds"].list.map(\.text)
-            let peer = candidates.map { $0.lowercased() }.first {
+            let peer = candidates.map {
+                $0.lowercased()
+            }.first {
                 $0 != ownID && UUID(uuidString: $0) != nil
             }
-            if let peer, friendIDs.contains(peer) {
+            if let peer,
+               friendIDs.contains(peer) {
                 peers[row["id"].text] = peer
             }
         }
@@ -768,11 +862,14 @@ class IMListVC: IMBaseVC,
         presencePolling?.cancel()
         presencePolling = nil
         let ids = Array(Set(presencePeers.values))
-        guard isPresenceVisible, hasPresenceSession, !ids.isEmpty else {
+        guard isPresenceVisible,
+              hasPresenceSession,
+              !ids.isEmpty else {
             return
         }
         presencePolling = Task { [weak self] in
-            while !Task.isCancelled, self != nil {
+            while !Task.isCancelled,
+                  self != nil {
                 if UIApplication.shared.applicationState == .active {
                     await self?.refreshPresence(for: ids)
                 }
@@ -786,11 +883,14 @@ class IMListVC: IMBaseVC,
     }
 
     private func refreshPresence(for ids: [String]) async {
-        guard hasPresenceSession, isPresenceVisible else {
+        guard hasPresenceSession,
+              isPresenceVisible else {
             return
         }
         let statuses = try? await IMPresence.shared.statuses(for: ids)
-        guard !Task.isCancelled, hasPresenceSession, isPresenceVisible,
+        guard !Task.isCancelled,
+              hasPresenceSession,
+              isPresenceVisible,
               UIApplication.shared.applicationState == .active else {
             return
         }
@@ -802,14 +902,17 @@ class IMListVC: IMBaseVC,
     }
 
     private func presenceStatus(for item: IMJSON) -> Bool? {
-        guard hasPresenceSession, let peer = presencePeers[item["id"].text] else {
+        guard hasPresenceSession,
+              let peer = presencePeers[item["id"].text] else {
             return nil
         }
         return presenceStatuses[peer]
     }
 
     private func restoreBatchSelection() {
-        selectedConversations.formIntersection(items.map { $0["id"].text })
+        selectedConversations.formIntersection(items.map {
+            $0["id"].text
+        })
         for (row, item) in items.enumerated() where selectedConversations.contains(item["id"].text) {
             table.selectRow(at: IndexPath(row: row,
                                           section: 0),
@@ -830,10 +933,13 @@ class IMListVC: IMBaseVC,
         /// 同步正式会话或隔离演示列表。
         case .conversations:
             renderCachedConversations()
-            if !session.demo, IMSyncCoordinator.shared.connectionStatus == .connected {
+            if !session.demo,
+               IMSyncCoordinator.shared.connectionStatus == .connected {
                 let namespace = session.namespace
                 let conversations = await session.conversationSnapshot(synchronize: synchronize)
-                guard namespace == session.namespace else { return }
+                guard namespace == session.namespace else {
+                    return
+                }
                 recentConversations = conversations
                 if !showingMessageResults {
                     allItems = conversations
@@ -850,12 +956,14 @@ class IMListVC: IMBaseVC,
         guard !session.demo else {
             return
         }
-        if isMessagesTab, !showingMessageResults {
+        if isMessagesTab,
+           !showingMessageResults {
             renderCachedConversations()
             return
         }
         let state = try? session.store.syncStateIfPresent(namespace: session.namespace)
-        guard state?["restriction"].text.isEmpty == true, session.currentCredentialPair != nil else {
+        guard state?["restriction"].text.isEmpty == true,
+              session.currentCredentialPair != nil else {
             recentConversations = []
             allItems = []
             applyFilter()
@@ -872,9 +980,9 @@ class IMListVC: IMBaseVC,
                 recentConversations = session.cachedConversationSnapshot()
             }
             let global = Set((try? session.store.syncGlobalIDs(namespace: session.namespace)) ?? [])
-            allItems = allItems.compactMap {
-                value in
-                guard !global.contains(value["id"].text), allowed.contains(value["conversationId"].text)
+            allItems = allItems.compactMap { value in
+                guard !global.contains(value["id"].text),
+                      allowed.contains(value["conversationId"].text)
                 else {
                     return nil
                 }
@@ -925,7 +1033,8 @@ class IMListVC: IMBaseVC,
     }
 
     private func loadMessagePage(reset: Bool) async {
-        guard showingMessageResults, kind == .saved || !query.isEmpty else {
+        guard showingMessageResults,
+              kind == .saved || !query.isEmpty else {
             return
         }
         if reset {
@@ -934,7 +1043,8 @@ class IMListVC: IMBaseVC,
             pageHasMore = false
             pageLoading = false
         }
-        guard !pageLoading, reset || pageHasMore else {
+        guard !pageLoading,
+              reset || pageHasMore else {
             return
         }
         let generation = pageGeneration
@@ -954,8 +1064,9 @@ class IMListVC: IMBaseVC,
             let page = try await messageLists.page(favorites: kind == .saved,
                                                    query: requestedQuery,
                                                    cursor: pageCursor)
-            guard generation == pageGeneration, namespace == session.namespace,
-                kind == .saved || query == requestedQuery
+            guard generation == pageGeneration,
+                  namespace == session.namespace,
+                  kind == .saved || query == requestedQuery
             else {
                 return
             }
@@ -975,21 +1086,28 @@ class IMListVC: IMBaseVC,
             pageStatus.byText("")
             applyFilter()
         } catch {
-            guard generation == pageGeneration, namespace == session.namespace else {
+            guard generation == pageGeneration,
+                  namespace == session.namespace else {
                 return
             }
-            if let denied = error as? IMAPIError, [401, 403, 404, 409].contains(denied.status) {
+            if let denied = error as? IMAPIError,
+               [401,
+                403,
+                404,
+                409].contains(denied.status) {
                 allItems = []
                 pageHasMore = false
                 applyFilter()
             } else {
-                allItems = allItems.map {
-                    value in
+                allItems = allItems.map { value in
                     guard IMForwardService.isForward(value) else {
                         return value
                     }
                     var fields = value.fields
-                    for key in ["text", "attachmentId", "attachmentURL", "forwardAdmission"] {
+                    for key in ["text",
+                                "attachmentId",
+                                "attachmentURL",
+                                "forwardAdmission"] {
                         fields.removeValue(forKey: key)
                     }
                     fields["contentUnavailable"] = .bool(true)
@@ -1005,7 +1123,8 @@ class IMListVC: IMBaseVC,
 
     private func updatePageFooter() {
         let hasNextPage = showingMessageResults && pageHasMore
-        if hasNextPage, table.footer == nil {
+        if hasNextPage,
+           table.footer == nil {
             table.pullUp({ [weak self] in
                 self?.requestNextPage(fromPullUp: true)
             }) { animator in
@@ -1014,7 +1133,8 @@ class IMListVC: IMBaseVC,
                 IMUI.styleRefreshAnimator(animator)
             }
         }
-        if let footer = table.footer, footer.isHidden == hasNextPage {
+        if let footer = table.footer,
+           footer.isHidden == hasNextPage {
             footer.byHidden(!hasNextPage)
         }
         moreButton.byTitle(IMStrings.text(pageLoading ? "loadingMessages" : "loadMore"))
@@ -1039,11 +1159,12 @@ class IMListVC: IMBaseVC,
                                           for: indexPath)
             as! IMConversationCell
         var value = items[indexPath.row]
-        if showingMessageResults, value["conversationSearchMatch"] != .bool(true) {
+        if showingMessageResults,
+           value["conversationSearchMatch"] != .bool(true) {
             let metadata = (try? session.store.list("conversations",
                                                     namespace: session.namespace))?.first {
-                $0["id"] == value["conversationId"]
-            }
+                                                        $0["id"] == value["conversationId"]
+                                                    }
             value = value.setting("title",
                                   .string(metadata?.firstText("title",
                                                               "displayName") ?? IMStrings.text("messages")))
@@ -1128,14 +1249,17 @@ class IMListVC: IMBaseVC,
                 do {
                     source = try await self.messageLists.locate(item)
                 } catch {
-                    if self.session.namespace == namespace, IMForwardService.isForward(item) {
-                        self.allItems = self.allItems.map {
-                            value in
+                    if self.session.namespace == namespace,
+                       IMForwardService.isForward(item) {
+                        self.allItems = self.allItems.map { value in
                             guard value["id"] == item["id"] else {
                                 return value
                             }
                             var fields = value.fields
-                            for key in ["text", "attachmentId", "attachmentURL", "forwardAdmission"] {
+                            for key in ["text",
+                                        "attachmentId",
+                                        "attachmentURL",
+                                        "forwardAdmission"] {
                                 fields.removeValue(forKey: key)
                             }
                             fields["contentUnavailable"] = .bool(true)
@@ -1148,15 +1272,20 @@ class IMListVC: IMBaseVC,
                 guard self.session.namespace == namespace else {
                     return
                 }
-                if self.kind == .saved, let pickSaved = self.pickSaved {
+                if self.kind == .saved,
+                   let pickSaved = self.pickSaved {
                     if self.navigationController?.topViewController === self {
                         pickSaved(source.message)
                     }
                     return
                 }
                 self.allItems = self.allItems.map {
-                    guard $0["id"] == item["id"] else { return $0 }
-                    guard !item["demoMessageID"].text.isEmpty else { return source.message }
+                    guard $0["id"] == item["id"] else {
+                        return $0
+                    }
+                    guard !item["demoMessageID"].text.isEmpty else {
+                        return source.message
+                    }
                     return source.message.setting("id",
                                                   item["id"])
                         .setting("demoMessageID",
@@ -1178,7 +1307,10 @@ class IMListVC: IMBaseVC,
         _ tableView: UITableView,
         didDeselectRowAt indexPath: IndexPath
     ) {
-        guard isBatchEditing, let row = conversationRow(at: indexPath) else { return }
+        guard isBatchEditing,
+              let row = conversationRow(at: indexPath) else {
+            return
+        }
         selectedConversations.remove(row["id"].text)
         batchSelectionDidChange()
     }
@@ -1188,7 +1320,8 @@ class IMListVC: IMBaseVC,
         contextMenuConfigurationForRowAt indexPath: IndexPath,
         point: CGPoint
     ) -> UIContextMenuConfiguration? {
-        guard !isBatchEditing, let conversation = conversationRow(at: indexPath) else {
+        guard !isBatchEditing,
+              let conversation = conversationRow(at: indexPath) else {
             return nil
         }
         let id = conversation["id"].text
@@ -1205,26 +1338,24 @@ class IMListVC: IMBaseVC,
                 }
                 return UIMenu.make(children: [restore])
             }
-            let actions = [
-                UIAction.make(title: IMStrings.text(unread ? "conversationListMarkRead" : "conversationListMarkUnread"),
-                              image: (unread ? "envelope.open" : "envelope.badge").sysImg) { [weak self] _ in
-                    self?.changeConversationRead(conversation,
-                                                 in: namespace,
-                                                 markedRead: unread)
-                },
-                UIAction.make(title: IMStrings.text(pinned ? "unpinChat" : "pinChat"),
-                              image: (pinned ? "pin.slash" : "pin").sysImg) { [weak self] _ in
-                    self?.changeConversationView(id,
-                                                 in: namespace,
-                                                 changes: ["pinnedRank": pinned ? .null : .number(0)])
-                },
-                UIAction.make(title: IMStrings.text("deleteAction"),
-                              image: "trash".sysImg,
-                              attributes: .destructive) { [weak self] _ in
-                    self?.confirmConversationDeletion(id,
-                                                      in: namespace)
-                },
-            ]
+            let actions = [UIAction.make(title: IMStrings.text(unread ? "conversationListMarkRead" : "conversationListMarkUnread"),
+                                         image: (unread ? "envelope.open" : "envelope.badge").sysImg) { [weak self] _ in
+                self?.changeConversationRead(conversation,
+                                             in: namespace,
+                                             markedRead: unread)
+            },
+                           UIAction.make(title: IMStrings.text(pinned ? "unpinChat" : "pinChat"),
+                                         image: (pinned ? "pin.slash" : "pin").sysImg) { [weak self] _ in
+                               self?.changeConversationView(id,
+                                                            in: namespace,
+                                                            changes: ["pinnedRank": pinned ? .null : .number(0)])
+                           },
+                           UIAction.make(title: IMStrings.text("deleteAction"),
+                                         image: "trash".sysImg,
+                                         attributes: .destructive) { [weak self] _ in
+                               self?.confirmConversationDeletion(id,
+                                                                 in: namespace)
+                           },]
             return UIMenu.make(children: actions)
         }
     }
@@ -1234,7 +1365,8 @@ class IMListVC: IMBaseVC,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
     )
         -> UISwipeActionsConfiguration? {
-        guard !isBatchEditing, let conversation = conversationRow(at: indexPath) else {
+        guard !isBatchEditing,
+              let conversation = conversationRow(at: indexPath) else {
             return nil
         }
         let id = conversation["id"].text
@@ -1269,7 +1401,9 @@ class IMListVC: IMBaseVC,
             self?.confirmConversationDeletion(id,
                                               in: namespace)
         }
-        return UISwipeActionsConfiguration.makeContactActions([delete, hide, readAction])
+        return UISwipeActionsConfiguration.makeContactActions([delete,
+                                                               hide,
+                                                               readAction])
     }
 
     func tableView(
@@ -1287,7 +1421,9 @@ class IMListVC: IMBaseVC,
     }
 
     private func conversationRow(at indexPath: IndexPath) -> IMJSON? {
-        guard isMessagesTab, !showingMessageResults, items.indices.contains(indexPath.row) else {
+        guard isMessagesTab,
+              !showingMessageResults,
+              items.indices.contains(indexPath.row) else {
             return nil
         }
         let item = items[indexPath.row]
@@ -1360,7 +1496,8 @@ class IMListVC: IMBaseVC,
         in namespace: IMNamespace,
         batch: Bool
     ) {
-        guard session.namespace == namespace, !ids.isEmpty else {
+        guard session.namespace == namespace,
+              !ids.isEmpty else {
             return
         }
         let alert = UIAlertController.make(title: IMStrings.text("deleteAction"),
@@ -1370,7 +1507,9 @@ class IMListVC: IMBaseVC,
                                            style: .cancel) {})
         alert.addAction(UIAlertAction.make(IMStrings.text("deleteAction"),
                                            style: .destructive) { [weak self] in
-            guard let self, self.session.namespace == namespace, !batch || self.isBatchEditing else {
+            guard let self,
+                  self.session.namespace == namespace,
+                  !batch || self.isBatchEditing else {
                 return
             }
             self.batchDeletionAlert = nil
@@ -1408,7 +1547,8 @@ class IMListVC: IMBaseVC,
                 failure = failure ?? error
             }
         }
-        if batch, failure == nil {
+        if batch,
+           failure == nil {
             setBatchEditing(false)
         }
         applyFilter()
@@ -1425,7 +1565,8 @@ class IMListVC: IMBaseVC,
     ) {
         let id = conversation["id"].text
         perform { [weak self] in
-            guard let self, self.session.namespace == namespace else {
+            guard let self,
+                  self.session.namespace == namespace else {
                 return
             }
             if !markedRead || conversation["personalView"]["manualUnread"] == .bool(true) {
@@ -1434,7 +1575,9 @@ class IMListVC: IMBaseVC,
                                                      changes: ["manualUnread": .bool(!markedRead)])
             }
             if markedRead {
-                let source = self.allItems.first { $0["id"].text == id } ?? conversation
+                let source = self.allItems.first {
+                    $0["id"].text == id
+                } ?? conversation
                 try IMConversationListState.save(IMConversationListState.readChanges(for: source,
                                                                                      in: namespace),
                                                  conversation: id,
@@ -1450,14 +1593,17 @@ class IMListVC: IMBaseVC,
         changes: [String: IMJSON]
     ) {
         perform { [weak self] in
-            guard let self, self.session.namespace == namespace else {
+            guard let self,
+                  self.session.namespace == namespace else {
                 return
             }
             try await self.writeConversationView(conversation,
                                                  in: namespace,
                                                  changes: changes)
             await self.reload()
-            if self.conversationScope == .hidden, changes["hidden"] == .bool(false), self.items.isEmpty,
+            if self.conversationScope == .hidden,
+               changes["hidden"] == .bool(false),
+               self.items.isEmpty,
                self.navigationController?.topViewController === self {
                 self.byIMPop()
             }
@@ -1479,7 +1625,9 @@ class IMListVC: IMBaseVC,
             await session.synchronizeAuthoritatively()
         } else {
             var fallback = IMConversationListState.states(in: namespace)[conversation]?["fallbackView"].fields ?? [:]
-            fallback.merge(changes) { _, latest in latest }
+            fallback.merge(changes) { _, latest in
+                latest
+            }
             if changes["manualUnread"] != nil {
                 fallback["manualUnreadGeneration"] = .string(UUID().uuidString)
             }

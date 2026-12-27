@@ -4,7 +4,9 @@
 
 ## 🔥 前言
 
-> 当前总行数：14（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：15（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+<span id="component-sites"></span>**离线组件官网**　[Swift](./Apple/官网/index.html) · [Objective-C](./CocoaPods/官网/index.html) · [Flutter](./Flutter/官网/index.html)。查看各自的接入路径、存储范围和测试证据。
 
 按宿主选择一套包。当前版本为 `0.1.0-dev`，内置 [**SQLite**](https://www.sqlite.org/) 3.53.0。用本地路径安装，无需从公共仓库下载 JobsMobileDB。一个应用只链接一套核心。
 

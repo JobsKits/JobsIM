@@ -10,12 +10,13 @@ import JobsIMCore  // 即时通讯基础模型与协议
 
 @MainActor
 enum IMContactLocalStars {
+
     static func ids(session: IMSession) -> Set<String> {
         Set(
             ((try? session.store.list("contact-stars",
                                       namespace: session.namespace)) ?? []).map {
-                $0["id"].text
-            })
+                                          $0["id"].text
+                                      })
     }
     static func set(
         _ starred: Bool,

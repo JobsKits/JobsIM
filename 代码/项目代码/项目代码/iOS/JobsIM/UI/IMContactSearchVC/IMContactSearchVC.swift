@@ -10,6 +10,7 @@ import JobsIMCore  // 即时通讯基础模型与协议
 
 @MainActor
 final class IMContactSearchVC: IMFriendSearchVC {
+
     init(people: [IMJSON]) {
         super.init(scope: .contacts,
                    people: people)

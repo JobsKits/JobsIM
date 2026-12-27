@@ -16,7 +16,9 @@ import JobsSwiftDSL          // 链式配置扩展
 @MainActor
 class IMLocalMediaGalleryVC: IMBaseVC,
                              UIScrollViewDelegate {
+
     struct Item: Sendable {
+
         let id: String
         let url: URL?
         let thumbnail: UIImage?
@@ -51,8 +53,7 @@ class IMLocalMediaGalleryVC: IMBaseVC,
             .byUserInteractionEnabled(false)
             .byAccessibilityIdentifier(accessibilityPrefix + ".dots")
     }
-    private lazy var delete = UIButton.sys()
-        .byImage(UIImage.make(symbol: "trash"))
+    private lazy var delete = UIButton.sys().byImage(UIImage.make(symbol: "trash"))
         .byAccessibilityLabel(IMStrings.text("contactVerificationRemove"))
         .byAccessibilityIdentifier(accessibilityPrefix + ".delete")
         .onTap { [weak self] _ in
@@ -142,7 +143,8 @@ class IMLocalMediaGalleryVC: IMBaseVC,
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let width = pages.bounds.width
-        guard width > 0, width != laidOutWidth else {
+        guard width > 0,
+              width != laidOutWidth else {
             return
         }
         laidOutWidth = width
@@ -183,7 +185,9 @@ class IMLocalMediaGalleryVC: IMBaseVC,
     }
 
     private func renderPages() {
-        photos.forEach { $0.removeFromSuperview() }
+        photos.forEach {
+            $0.removeFromSuperview()
+        }
         photos = items.enumerated().map { index, item in
             let photo = SDAnimatedImageView(frame: .zero).byMaxBufferSize(24 * 1024 * 1024)
                 .byImage(item.thumbnail)
@@ -202,7 +206,8 @@ class IMLocalMediaGalleryVC: IMBaseVC,
     }
 
     private func adoptVisiblePage() {
-        guard pages.bounds.width > 0, !items.isEmpty else {
+        guard pages.bounds.width > 0,
+              !items.isEmpty else {
             return
         }
         let visible = Int((pages.contentOffset.x / pages.bounds.width).rounded())
@@ -219,7 +224,8 @@ class IMLocalMediaGalleryVC: IMBaseVC,
 
     private func loadPage() {
         clearPageContent()
-        guard items.indices.contains(page), photos.indices.contains(page) else {
+        guard items.indices.contains(page),
+              photos.indices.contains(page) else {
             return
         }
         screenTitle = pageTitle
@@ -247,7 +253,9 @@ class IMLocalMediaGalleryVC: IMBaseVC,
         loading.byHidden(false)
         loading.startAnimating()
         remoteTask = Task { [weak self, weak photo, resolvePoster] in
-            if item.isVideo, item.thumbnail == nil, let resolvePoster {
+            if item.isVideo,
+               item.thumbnail == nil,
+               let resolvePoster {
                 let image = await resolvePoster(item.id)
                 guard !Task.isCancelled else {
                     return
@@ -256,7 +264,9 @@ class IMLocalMediaGalleryVC: IMBaseVC,
             }
             do {
                 let url = try await resolve(item.id)
-                guard !Task.isCancelled, let self, let photo else {
+                guard !Task.isCancelled,
+                      let self,
+                      let photo else {
                     try? FileManager.default.removeItem(at: url)
                     return
                 }
@@ -267,7 +277,8 @@ class IMLocalMediaGalleryVC: IMBaseVC,
                           at: url,
                           in: photo)
             } catch {
-                guard !Task.isCancelled, let self else {
+                guard !Task.isCancelled,
+                      let self else {
                     return
                 }
                 self.loading.stopAnimating()
@@ -287,13 +298,16 @@ class IMLocalMediaGalleryVC: IMBaseVC,
                                                          videoGravity: .resizeAspect)
             player = controller
             addChild(controller)
-            controller.view.byAddTo(photo) { $0.edges.equalToSuperview() }
+            controller.view.byAddTo(photo) {
+                $0.edges.equalToSuperview()
+            }
             photo.byUserInteractionEnabled(true)
             controller.didMove(toParent: self)
         } else {
             photoTask = Task { [weak self, weak photo] in
                 let image: UIImage?
-                if item.isGIF, !UIAccessibility.isReduceMotionEnabled {
+                if item.isGIF,
+                   !UIAccessibility.isReduceMotionEnabled {
                     image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
                         return SDAnimatedImage(contentsOfFile: url.path)
                     }.value
@@ -327,7 +341,8 @@ class IMLocalMediaGalleryVC: IMBaseVC,
         photoTask = nil
         if photos.indices.contains(page) {
             photos[page].stopAnimating()
-            if items.indices.contains(page), items[page].url == nil {
+            if items.indices.contains(page),
+               items[page].url == nil {
                 photos[page].byImage(nil)
             }
         }
@@ -345,7 +360,8 @@ class IMLocalMediaGalleryVC: IMBaseVC,
     }
 
     private func deletePage() {
-        guard let remove, items.indices.contains(page) else {
+        guard let remove,
+              items.indices.contains(page) else {
             return
         }
         clearPageContent()

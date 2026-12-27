@@ -5,43 +5,57 @@
 //  Created by Jobs on 2026年12月17日，星期四.
 //
 
-import AVFoundation
 import WebKit
+import AVFoundation
 
 @MainActor
 final class IMCallAudioSession: NSObject {
+
     private let audio = AVAudioSession.sharedInstance()
     // 来电、挂断和系统中断共用一条串行队列，切换设备时不阻塞页面转场。
     private static let queue = DispatchQueue(label: "JobsIM.call.audio",
                                              qos: .userInitiated)
     private var previous: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private var video = false
+    private var systemManaged = false
 
     // 系统维护授权结果。拒绝和受限状态不重复弹窗，撤权后不复用旧决定。
     static func authorize(
         _ type: WKMediaCaptureType,
-        status: (AVMediaType) -> AVAuthorizationStatus = { AVCaptureDevice.authorizationStatus(for: $0) },
-        request: @MainActor (AVMediaType) async -> Bool = { await AVCaptureDevice.requestAccess(for: $0) }
+        status: (AVMediaType) -> AVAuthorizationStatus = {
+            AVCaptureDevice.authorizationStatus(for: $0)
+        },
+        request: @MainActor (AVMediaType) async -> Bool = {
+            await AVCaptureDevice.requestAccess(for: $0)
+        }
     ) async -> Bool {
         let devices: [AVMediaType]
         switch type {
+        /// 仅核查麦克风权限。
         case .microphone:
             devices = [.audio]
+        /// 仅核查摄像头权限。
         case .camera:
             devices = [.video]
+        /// 同时核查麦克风和摄像头权限。
         case .cameraAndMicrophone:
-            devices = [.audio, .video]
+            devices = [.audio,
+                       .video]
+        /// 拒绝未支持的媒体采集类型。
         @unknown default:
             return false
         }
         for device in devices {
             switch status(device) {
+            /// 已授权时继续检查下一种设备。
             case .authorized:
                 continue
+            /// 首次使用时请求权限，用户拒绝即停止。
             case .notDetermined:
                 guard await request(device) else {
                     return false
                 }
+            /// 权限被拒绝或受限时禁止采集。
             default:
                 return false
             }
@@ -49,12 +63,16 @@ final class IMCallAudioSession: NSObject {
         return true
     }
 
-    func start(video: Bool) async throws {
+    func start(
+        video: Bool,
+        systemManaged: Bool = false
+    ) async throws {
         guard previous == nil else {
             return
         }
         previous = (audio.category, audio.mode, audio.categoryOptions)
         self.video = video
+        self.systemManaged = systemManaged
         do {
             try await activate()
             guard previous != nil else {
@@ -84,7 +102,7 @@ final class IMCallAudioSession: NSObject {
 
     private func activate() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            Self.queue.async { [video] in
+            Self.queue.async { [video, systemManaged] in
                 let session = AVAudioSession.sharedInstance()
                 do {
                     #if targetEnvironment(simulator)
@@ -100,7 +118,10 @@ final class IMCallAudioSession: NSObject {
                                                 mode: video ? .videoChat : .voiceChat,
                                                 options: options)
                     #endif
-                    try session.setActive(true)
+                    // 系统接听时由来电框架负责激活与释放。
+                    if !systemManaged {
+                        try session.setActive(true)
+                    }
                     continuation.resume()
                 } catch {
                     continuation.resume(throwing: error)
@@ -111,7 +132,8 @@ final class IMCallAudioSession: NSObject {
 
     @objc private nonisolated func resumeAfterReset() {
         Task { @MainActor [weak self] in
-            guard let self, self.previous != nil else {
+            guard let self,
+                  self.previous != nil else {
                 return
             }
             try? await self.activate()
@@ -143,10 +165,12 @@ final class IMCallAudioSession: NSObject {
         }
         self.previous = nil
         NotificationCenter.default.removeObserver(self)
-        Self.queue.async {
+        Self.queue.async { [systemManaged] in
             let session = AVAudioSession.sharedInstance()
-            try? session.setActive(false,
-                                   options: .notifyOthersOnDeactivation)
+            if !systemManaged {
+                try? session.setActive(false,
+                                       options: .notifyOthersOnDeactivation)
+            }
             try? session.setCategory(previous.0,
                                      mode: previous.1,
                                      options: previous.2)

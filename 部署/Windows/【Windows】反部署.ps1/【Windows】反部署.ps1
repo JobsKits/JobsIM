@@ -588,12 +588,15 @@ function Find-InstalledHostChatTool([string]$Name,[string]$Override) {
     }
     throw "缺少已准备的原生 $Name；请先准备可用工具。"
 }
-function Find-HostChatTools {
+function Initialize-ToolArchitecture {
     $script:ToolArch = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
         'X64' { 'amd64' }
         'Arm64' { 'arm64' }
         default { throw '未支持本机原生架构。' }
     }
+}
+function Find-HostChatTools {
+    Initialize-ToolArchitecture
     $script:Go = Find-InstalledHostChatTool 'go' $env:JOBS_IM_GO
     $script:Node = Find-InstalledHostChatTool 'node' $env:JOBS_IM_NODE
     $script:NatsBin = Find-InstalledHostChatTool 'nats-server' $env:JOBS_IM_NATS_BIN
@@ -1083,6 +1086,7 @@ function Run-Instance {
     if ($AccessMode -ne 'quick') { Write-PublishedWebEntries }
     Complete-DeploymentProgress '部署就绪'
     Write-FinalDeploymentResults
+    Publish-MobileDeployment
     $Lock.Dispose();$script:Lock=$null
     try { Wait-InstanceSession $script:ActiveBackend -ConfirmFirstOpen }
     finally { Stop-Backend;Require-Stopped;Stop-Nats }
@@ -1411,6 +1415,11 @@ function Remove-VerifiedSnapshot($Original,$Journal,$Retained=@()) {
         $expected=@($Original|Where-Object{$_.path -notin @($Journal.removed)})
         if((Get-SnapshotHash (Get-ResourceSnapshot)) -cne (Get-SnapshotHash $expected)){throw '确认后源资源变化；保留剩余源与已验备份，停止清理。'}
         $target=Join-Path $State $row.path;Assert-PlainPath $target
+        if ($row.path -ceq 'frontend-build.json' -and (Test-Path -LiteralPath (Join-Path $Repo '.jobsim-local/mobile'))) {
+            # 仍持有已核对的实例收据时，才可撤回同一期同实例发布的移动资料。
+            try { Invoke-MobileDeploymentTool clear }
+            catch { Write-Warning '无法撤回本期移动端构建资料，请核对 Node 与 .jobsim-local/mobile 中的实例归属。' }
+        }
         $identity=Get-ResourceIdentity $target
         if($identity.objectId -cne $row.objectId -or $identity.ownerSid -cne $row.ownerSid -or $identity.links -ne $row.links -or $identity.attributes -ne $row.attributes){throw '删除前对象身份/归属/链接数发生变化，保留。'}
         if($row.type -eq 'file'){
@@ -2132,7 +2141,7 @@ function Select-LocalAccess([string]$Page = 'address') {
 # Bootstrap minimal menu tools into a machine cache, then select mode before building application resources.
 function Select-RunMode {
     if($Mode){throw '-Mode仅供plan审阅；真实运行须通过菜单选择。'}
-    $script:ToolArch=switch([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()){'X64'{'amd64'};'Arm64'{'arm64'};default{throw '未支持本机原生架构。'}}
+    Initialize-ToolArchitecture
     $goCandidate=Get-Command 'go.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $script:Go=if($env:JOBS_IM_GO){$env:JOBS_IM_GO}elseif($goCandidate){$goCandidate.Source}else{''}
     if(!(Test-ToolCandidate $Go 'go')){$script:Go=Install-VerifiedTool (Get-BootstrapAsset 'go')}
@@ -2235,6 +2244,12 @@ function Get-LanHandoffFile {
 function Start-BackendProcess([string[]]$Arguments,[hashtable]$Environment) {
     Assert-NoHostStop
     $launchEnvironment = $Environment.Clone()
+    # 仅后端可接收来电推送环境及私有文件路径。
+    foreach ($suffix in @('ENVIRONMENT', 'BUNDLE_ID', 'CERT_FILE', 'KEY_FILE')) {
+        $name = 'JOBS_IM_APNS_VOIP_' + $suffix
+        $value = [Environment]::GetEnvironmentVariable($name, 'Process')
+        if (![string]::IsNullOrEmpty($value)) { $launchEnvironment[$name] = $value }
+    }
     $launchEnvironment.Remove('JOBS_IM_LAN_CONNECTION_FILE')
     $launchEnvironment.Remove('JOBS_IM_NGROK_CA_SHARE')
     $launchEnvironment.NGROK_AUTHTOKEN = $null
@@ -2886,13 +2901,49 @@ function Open-InstanceCLI {
         Write-Host '无法打开 JobsIM CLI。请检查 Windows 桌面会话、cmd.exe、Go 和磁盘空间，再从运行菜单重试。'
     }
 }
+function Invoke-MobileDeploymentTool([ValidateSet('prepare','send','clear')][string]$Operation,[string]$Target) {
+    $helper=Join-Path $Repo '部署/公共组件/移动端联调/mobile.mjs'
+    Assert-PlainPath $helper
+    $arguments=@($helper,$Operation,$Repo,$State)
+    if ($Operation -eq 'clear') {
+        Initialize-ToolArchitecture
+        $executable=Find-InstalledHostChatTool 'node' ''
+    } else {
+        $executable=$Node
+        $arguments+=$Target
+    }
+    $seconds=if ($Operation -eq 'send') { 120 } else { 15 }
+    $result=Invoke-Capture $executable $arguments $seconds -CaptureUtf8
+    if ($result.text.Trim()) { Write-Host $result.text.Trim() }
+    if ($result.code -ne 0) { throw "移动端资料处理失败，退出码 $($result.code)。" }
+}
+function Publish-MobileDeployment {
+    if ($Action -ne 'run') { return }
+    if ($Mode -eq 'local' -and $AccessMode -in @('lan','quick')) {
+        $target="https://${BindAddress}:$HttpsPort"
+    } elseif ($Mode -eq 'server') {
+        $target='online'
+    } else { return }
+    try { Invoke-MobileDeploymentTool prepare $target }
+    catch {
+        Write-Warning '移动端构建资料未就绪，请核对本期目录权限、部署收据和证书。可从运行菜单手动传输公开资料。'
+        return
+    }
+    Write-Host '移动端构建资料已就绪，可手动运行 iOS、Android 或鸿蒙任一端。'
+    if ($Mode -eq 'local') {
+        Write-Host 'iOS 可手动导入本轮地址和 CA。Android 核对指纹后勾选信任。鸿蒙核对实例 ID 和证书 PEM，填写完整 SHA256 指纹。'
+        try { Invoke-MobileDeploymentTool send all }
+        catch { Write-Warning '设备直传未完成，仍可手动传输本轮公开文件。' }
+    }
+}
 function Send-MobileDeploymentFiles {
-    $choice=Select-KeyboardChoice @('ios|iPhone','android|Android','harmony|鸿蒙') '选择手机平台，按左方向键返回上一层' -AllowBack
+    $choice=Select-KeyboardChoice @('ios|iOS','android|Android','harmony|鸿蒙') '选择手机平台，按左方向键返回上一层' -AllowBack
     if ($choice -in @('back','cancel','recover-tunnel')) { return $choice }
-    $isLan=$Mode -eq 'local'
-    $descriptor=if ($isLan) { Get-LanHandoffFile } else { Join-Path $State 'connection.json' }
-    $files=@($descriptor)
-    if ($isLan) { $files+=Join-Path $State 'TLS/ca.crt' }
+    if ($choice -in @('android','harmony')) {
+        try { Invoke-MobileDeploymentTool send $choice; return }
+        catch { Write-Warning '设备直传未完成，可手动传输下列公开文件。' }
+    }
+    $files=if ($Mode -eq 'local') { Get-LanHandoffFile; Join-Path $State 'TLS/ca.crt' } else { Join-Path $State 'connection.json' }
     foreach ($file in $files) {
         Assert-PlainPath $file
         if (!(Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -2900,44 +2951,8 @@ function Send-MobileDeploymentFiles {
             return
         }
     }
-    if ($choice -eq 'ios') {
-        Write-Host '在 Windows 上可用 iCloud Drive 或 USB 文件传输将下列公开文件送到 iPhone，再从 JobsIM 的服务器连接设置导入。'
-        $files | ForEach-Object { Write-Host $_ }
-        return
-    }
-    $name=if ($choice -eq 'android') { 'adb' } else { 'hdc' }
-    $tool=Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (!$tool) {
-        Write-Host "未找到 $name，可把下面的公开文件手动传送到已连接的手机。"
-        $files | ForEach-Object { Write-Host $_ }
-        return
-    }
-    $list=if ($choice -eq 'android') { @('devices') } else { @('list','targets') }
-    $probe=Invoke-Capture $tool.Source $list 5
-    $devices=@(
-        if ($choice -eq 'android') {
-            ($probe.text -split '\r?\n') | Where-Object { $_ -cmatch '^[A-Za-z0-9_.:\[\]-]+\s+device$' } | ForEach-Object { ($_ -split '\s+')[0] }
-        } else {
-            ($probe.text -split '\r?\n') | Where-Object { $_ -cmatch '^[A-Za-z0-9_.:\[\]-]+$' }
-        }
-    )
-    if ($probe.code -ne 0 -or $devices.Count -ne 1) {
-        Write-Host "请在 $name 中保留一台已授权的在线设备后再发送。"
-        return
-    }
-    foreach ($file in $files) {
-        $leaf=if ($file -ceq $descriptor) { 'JobsIM-connection.json' } else { 'JobsIM-ca.crt' }
-        $destination=if ($choice -eq 'android') { '/sdcard/Download/'+$leaf } else { '/storage/media/100/local/files/Docs/'+$leaf }
-        $command=if ($choice -eq 'android') { @('-s',$devices[0],'push',$file,$destination) } else { @('-t',$devices[0],'file','send',$file,$destination) }
-        $sent=Invoke-Capture $tool.Source $command 20
-        if ($sent.code -ne 0) {
-            Write-Host "文件未送达：$leaf。可将以下公开文件手动传输到设备。"
-            $files | ForEach-Object { Write-Host $_ }
-            return
-        }
-        Write-Host "已送达 $destination"
-    }
-    Write-Host '在 JobsIM 的「服务器连接」导入本轮部署地址；局域网调试同时导入本轮实例公开 CA。'
+    Write-Host '手动传输下列文件，打开 JobsIM 后在「服务器连接」导入本轮资料。'
+    $files | ForEach-Object { Write-Host $_ }
 }
 function Invoke-OtherDeploymentMenu {
     $items=@('stop|停止本轮服务并保留资料','diagnose|查看穿透诊断','mobile|重新发送移动端联调文件')
@@ -3171,7 +3186,7 @@ function Write-PhoneSetup {
     param([switch]$DownloadReady)
     if (!(Test-AccessQR)) { return }
     $lan = $Mode -eq 'local' -and $AccessMode -in @('lan','quick')
-    $title = if ($lan) { '手机真机设置（手机和本机接入同一 Wi-Fi）' } else { '手机设置（服务器部署）' }
+    $title = if ($lan) { 'iOS、Android、鸿蒙真机设置（手机和本机接入同一 Wi-Fi）' } else { 'iOS、Android、鸿蒙设置（服务器部署）' }
     $descriptor = Join-Path $State 'connection.json'
     $phoneOrigin = $script:PublicURL
     if ($lan) {
@@ -3195,8 +3210,8 @@ function Write-PhoneSetup {
         $instructions += @(
             "直接用浏览器打开局域网 HTTPS 时，请核对指纹并将公开 CA 导入当前用户的受信任根证书颁发机构：$ca"
             "浏览器尚未信任本实例时，可直接传输上方连接描述和这份公开 CA：$ca"
-            "在「实例专用证书信任」导入 CA 并核对 SHA256：$CaFingerprint"
-            '点「验证并连接」。系统提示访问本地网络时选择允许，部署终端保持开启。'
+            "核对 CA 的完整 SHA256 指纹：$CaFingerprint"
+            '验证连接时请允许访问本地网络，保持部署终端开启。'
         )
         @($title) + $instructions | Add-Content -LiteralPath (Join-Path $State 'Logs/phone-setup.log') -Encoding utf8
     } else { $instructions += '选择「验证并连接」并核对实例身份。' }

@@ -15,7 +15,14 @@ struct ProfileSettings: View {
     @State private var fields: [String: String] = [:]
     @State private var details: IMClient.ContactDetails?
     @State private var email = ""
+    @State private var domain = ""
+    @State private var editing: [String: String] = [:]
+    @State private var bindings: IMClient.ContactBindings?
+    @State private var smsEnabled = false
     @State private var phone = ""
+    @State private var region = IMDialingRegion.initial()
+    @State private var phoneResendAt = Date.distantPast
+    @State private var emailResendAt = Date.distantPast
     @State private var removing: (kind: String, value: String)?
     @State private var saved = false
 
@@ -118,6 +125,8 @@ struct ProfileSettings: View {
                         self.details = try await session.client.contactDetails(kind: item.kind,
                                                                                value: item.value,
                                                                                removing: true)
+                        editing.removeValue(forKey: item.kind)
+                        bindings = try? await session.client.contactBindings()
                     }
                 }
             } message: { item in
@@ -144,12 +153,46 @@ struct ProfileSettings: View {
         input: Binding<String>
     ) -> some View {
         let kind = emailKind ? "email" : "phone"
+        let trusted = (emailKind ? bindings?.email : bindings?.phone)?.map(\.value) ?? []
+        let displayed = trusted + items.filter { item in
+            !trusted.contains {
+                $0.caseInsensitiveCompare(item) == .orderedSame
+            }
+        }
+        let previous = editing[kind]
+        let target = emailKind ? input.wrappedValue + "@" + domain.lowercased()
+            : region.internationalNumber(input.wrappedValue) ?? ""
+        let saved = previous.map { value in
+            return emailKind ? value : region.internationalNumber(value) ?? value
+        }
+        let verified = trusted.contains { value in
+            return emailKind ? value == target : region.internationalNumber(value) == target
+        }
+        let valid = emailKind ? target.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#,
+                                             options: .regularExpression) != nil : !target.isEmpty
         return Group {
-            ForEach(items,
+            ForEach(displayed,
                     id: \.self) { value in
                 HStack {
                     Text(verbatim: value).textSelection(.enabled)
+                    if trusted.contains(value) {
+                        Label("contactVerified",
+                              systemImage: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                    }
                     Spacer()
+                    Button("edit") {
+                        editing[kind] = value
+                        if emailKind, let separator = value.firstIndex(of: "@") {
+                            email = String(value[..<separator])
+                            domain = String(value[value.index(after: separator)...])
+                        } else if !emailKind, let number = region.split(value) {
+                            region = number.region
+                            input.wrappedValue = number.national
+                        } else {
+                            input.wrappedValue = value
+                        }
+                    }
                     Button("deleteAction",
                            role: .destructive) {
                         removing = (kind, value)
@@ -157,16 +200,57 @@ struct ProfileSettings: View {
                 }
             }
             HStack {
-                TextField(LocalizedStringKey(emailKind ? "profileEmail" : "profilePhone"),
-                          text: input)
-                Button(LocalizedStringKey(emailKind ? "profileAddEmail" : "profileAddPhone")) {
+                if emailKind {
+                    TextField("profileEmailLocalPart",
+                              text: input)
+                    Text(verbatim: "@")
+                    TextField("profileEmailDomain",
+                              text: $domain)
+                } else {
+                    IMDialingField(region: $region,
+                                   value: input)
+                }
+                Button(LocalizedStringKey(previous != nil ? "save" : emailKind ? "profileAddEmail" : "profileAddPhone")) {
                     task {
                         details = try await session.client.contactDetails(kind: kind,
-                                                                         value: input.wrappedValue)
+                                                                         value: target,
+                                                                         previous: previous)
+                        bindings = try? await session.client.contactBindings()
+                        editing[kind] = nil
                         input.wrappedValue = ""
+                        if emailKind {
+                            domain = ""
+                        }
                     }
                 }
-                .disabled(input.wrappedValue.isEmpty || items.count >= 20)
+                .disabled(!valid || saved == target || (previous == nil && displayed.count >= 20))
+                if previous != nil {
+                    Button("cancel") {
+                        editing[kind] = nil
+                        input.wrappedValue = ""
+                        if emailKind {
+                            domain = ""
+                        }
+                    }
+                }
+            }
+            if bindings?.delivery[kind] == true || !emailKind && smsEnabled,
+               !verified, previous == nil || saved == target {
+                IdentityCodeRow(client: session.client,
+                                kind: kind,
+                                address: target,
+                                regionID: emailKind ? "" : region.id,
+                                timer: emailKind ? $emailResendAt : $phoneResendAt) { result in
+                    bindings = result
+                    editing[kind] = nil
+                    if result.simulated != true {
+                        input.wrappedValue = ""
+                        if emailKind {
+                            domain = ""
+                        }
+                    }
+                    details = try? await session.client.contactDetails()
+                }
             }
         }
     }
@@ -174,8 +258,10 @@ struct ProfileSettings: View {
     private func load() {
         task {
             saved = false
+            smsEnabled = (try? await session.client.bootstrap().features["sms_otp"]) == true
             apply(try await session.client.profile())
             details = try await session.client.contactDetails()
+            bindings = try? await session.client.contactBindings()
         }
     }
 
@@ -184,6 +270,7 @@ struct ProfileSettings: View {
         fields = profile.fields
         session.user = IMUser(id: profile.id,
                               username: profile.username,
-                              displayName: profile.displayName)
+                              displayName: profile.displayName,
+                              admin: session.user.admin)
     }
 }

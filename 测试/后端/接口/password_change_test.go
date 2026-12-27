@@ -13,6 +13,7 @@ func passwordChangeTestRequest() passwordChangeRequest {
 }
 
 func TestPasswordChangeDecodeRejectsAmbiguousOrUnboundedInput(t *testing.T) {
+	a := App{}
 	q := passwordChangeTestRequest()
 	raw, _ := json.Marshal(q)
 	for _, body := range [][]byte{
@@ -22,15 +23,31 @@ func TestPasswordChangeDecodeRejectsAmbiguousOrUnboundedInput(t *testing.T) {
 		[]byte(strings.Replace(string(raw), q.CurrentPassword, strings.Repeat("a", 9000), 1)),
 		[]byte(strings.Replace(string(raw), `"restoreEpoch":"1"`, `"restoreEpoch":"01"`, 1)),
 	} {
-		if _, err := decodePasswordChange(httptest.NewRequest("POST", "/", bytes.NewReader(body))); err == nil {
+		if _, err := a.decodePasswordChange(httptest.NewRequest("POST", "/", bytes.NewReader(body))); err == nil {
 			t.Fatal("malformed credential request was accepted")
 		}
 	}
 	q.Username, q.NewPassword = "OWNER_ONE", "Replacement cafe\u0301 password 29"
 	raw, _ = json.Marshal(q)
-	normalized, err := decodePasswordChange(httptest.NewRequest("POST", "/", bytes.NewReader(raw)))
+	normalized, err := a.decodePasswordChange(httptest.NewRequest("POST", "/", bytes.NewReader(raw)))
 	if err != nil || normalized.Username != "OWNER_ONE" || normalized.NewPassword != "Replacement café password 29" {
 		t.Fatal("username case or NFC password normalization changed")
+	}
+}
+
+func TestPasswordChangeDecodeUsesInstanceMinimum(t *testing.T) {
+	for _, mode := range []string{"debug", "online", ""} {
+		a := App{Config: Config{DeploymentMode: mode}}
+		for _, length := range []int{3, 4, 14, 15} {
+			q := passwordChangeTestRequest()
+			q.NewPassword = strings.Repeat("e\u0301", length)
+			raw, _ := json.Marshal(q)
+			got, err := a.decodePasswordChange(httptest.NewRequest("POST", "/", bytes.NewReader(raw)))
+			valid := length >= 15 || mode == "debug" && length >= 4
+			if (err == nil) != valid || valid && got.NewPassword != strings.Repeat("é", length) {
+				t.Fatalf("mode=%q length=%d: unexpected NFC password validation result", mode, length)
+			}
+		}
 	}
 }
 

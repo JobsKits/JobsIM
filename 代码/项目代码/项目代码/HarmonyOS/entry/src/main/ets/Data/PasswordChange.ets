@@ -9,12 +9,15 @@ export interface PasswordResult { requestId: string; status: string; restoreEpoc
 export interface PasswordRepository { list: () => Promise<PasswordIntent[]>; insert: (row: PasswordIntent) => Promise<void>; replace: (before: PasswordIntent, after: PasswordIntent) => Promise<void>; }
 export interface PasswordProof { currentPassword: string; newPassword: string; otp: string; }
 export interface PasswordBody { requestId: string; username: string; deviceId: string; restoreEpoch: string; currentPassword: string; newPassword: string; otp?: string; }
-export interface PasswordPorts { profile: string; origin: string; deployment: string; epoch: string; current: () => boolean; owner: () => PasswordOwner | undefined; uuid: () => string; repository: PasswordRepository; request: (route: string, body: string, token: string) => Promise<string>; bootstrap: () => Promise<Bootstrap>; stop: (row: PasswordIntent) => Promise<void>; prepare?: () => Promise<void>; }
+export interface PasswordPorts { administrator?: boolean; profile: string; origin: string; deployment: string; epoch: string; current: () => boolean; owner: () => PasswordOwner | undefined; uuid: () => string; repository: PasswordRepository; request: (route: string, body: string, token: string) => Promise<string>; bootstrap: () => Promise<Bootstrap>; stop: (row: PasswordIntent) => Promise<void>; prepare?: () => Promise<void>; }
 export class PasswordRules {
   static fail(code: string = 'PASSWORD_CHANGE_INVALID'): never { throw new Error(code); }
-  static normalized(old: string, next: string, confirm: string, otp: string): PasswordProof {
+  static minimum(declared: number | undefined, administrator: boolean = false): number {
+    return !administrator && declared === 4 ? 4 : 15;
+  }
+  static normalized(old: string, next: string, confirm: string, otp: string, minimum: number = 15): PasswordProof {
     old = old.normalize('NFC'); next = next.normalize('NFC');
-    if (!old || old === next || next !== confirm.normalize('NFC') || Array.from(next).length < 15 || Array.from(next).length > 128 ||
+    if (old === next || next !== confirm.normalize('NFC') || Array.from(next).length < minimum || Array.from(next).length > 128 ||
       SelfRules.bytes(old) > 512 || SelfRules.bytes(next) > 512 || otp && !/^[0-9]{6}$/.test(otp)) { PasswordRules.fail('PASSWORD_CHANGE_INPUT_INVALID'); }
     return { currentPassword: old, newPassword: next, otp: otp };
   }
@@ -39,14 +42,13 @@ export class PasswordChange {
   private ports: PasswordPorts;
   constructor(ports: PasswordPorts) { this.ports = ports; }
   private check(): void { if (!this.ports.current()) { PasswordRules.fail('PASSWORD_CHANGE_CONTEXT_CHANGED'); } }
-  private async capability(row: PasswordIntent, required: boolean): Promise<boolean> {
+  private async capability(row: PasswordIntent, required: boolean): Promise<Bootstrap> {
     this.check(); const boot = await this.ports.bootstrap(); this.check();
     if (boot.deploymentId !== row.deployment) { PasswordRules.fail('PASSWORD_CHANGE_CONTEXT_CHANGED'); }
     const enabled = boot.restoreEpoch === row.epoch && boot.features?.own_password_change === true;
-    if (required && !enabled) { PasswordRules.fail('PASSWORD_CHANGE_UNAVAILABLE'); } return enabled;
+    if (required && !enabled) { PasswordRules.fail('PASSWORD_CHANGE_UNAVAILABLE'); } return boot;
   }
   async perform(id: string, proof: PasswordProof, retry: boolean): Promise<PasswordResult | undefined> {
-    proof = PasswordRules.normalized(proof.currentPassword, proof.newPassword, proof.newPassword, proof.otp);
     this.check(); let rows = await this.ports.repository.list(); this.check();
     let row: PasswordIntent;
     if (!id) {
@@ -54,15 +56,20 @@ export class PasswordChange {
       const owner = this.ports.owner(); if (!owner) { PasswordRules.fail('PASSWORD_CHANGE_LOGIN_REQUIRED'); }
       row = { id: this.ports.uuid(), profile: this.ports.profile, origin: this.ports.origin, deployment: this.ports.deployment, epoch: this.ports.epoch,
         user: owner.user, username: owner.username, device: owner.device, family: owner.family, namespace: owner.namespace, created: new Date().toISOString(), attempts: 0, state: 'unsent', result: '' };
-      PasswordRules.validate(row); await this.capability(row, true); this.check();
-      if (this.ports.owner()?.family !== owner.family) { PasswordRules.fail('PASSWORD_CHANGE_CONTEXT_CHANGED'); }
-      await this.ports.repository.insert(row);
     } else {
       const found = rows.find((item: PasswordIntent) => item.id === id); if (!found) { PasswordRules.fail(); } row = found;
     }
     PasswordRules.validate(row);
     if (row.profile !== this.ports.profile || row.origin !== this.ports.origin || row.deployment !== this.ports.deployment) { PasswordRules.fail(); }
-    const available = await this.capability(row, !id);
+    const boot = await this.capability(row, !id); this.check();
+    const minimum = PasswordRules.minimum(boot.registrationPasswordMinimum, this.ports.administrator);
+    proof = PasswordRules.normalized(proof.currentPassword, proof.newPassword, proof.newPassword, proof.otp, minimum);
+    if (!id) {
+      if (this.ports.owner()?.family !== row.family) { PasswordRules.fail('PASSWORD_CHANGE_CONTEXT_CHANGED'); }
+      await this.ports.repository.insert(row);
+      this.check();
+    }
+    const available = boot.restoreEpoch === row.epoch && boot.features?.own_password_change === true;
     const body: PasswordBody = { requestId: row.id, username: row.username, deviceId: row.device, restoreEpoch: row.epoch, currentPassword: proof.currentPassword, newPassword: proof.newPassword };
     let result: PasswordResult | undefined; let unseen = false;
     try { result = PasswordRules.result(await this.ports.request('/auth/password-change-results', JSON.stringify(body), ''), row); }

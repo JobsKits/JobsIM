@@ -11,14 +11,21 @@ import UniformTypeIdentifiers
 import JobsIMTransport  // 即时通讯请求与实例信任
 
 struct IMChatPhotoSelection: Sendable {
+
     let file: URL
     let directory: URL
     let messageType: String
 
     static func preferredType(_ identifiers: [String]) -> UTType? {
-        let types = identifiers.compactMap { UTType($0) }
-        return types.first { $0 == .gif }
-            ?? types.first { $0.conforms(to: .image) || $0.conforms(to: .movie) }
+        let types = identifiers.compactMap {
+            UTType($0)
+        }
+        return types.first {
+            $0 == .gif
+        }
+            ?? types.first {
+                $0.conforms(to: .image) || $0.conforms(to: .movie)
+            }
     }
 
     static func stage(
@@ -27,8 +34,11 @@ struct IMChatPhotoSelection: Sendable {
         suggestedName: String?
     ) throws -> Self {
         let isVideo = type.conforms(to: .movie)
-        let attributes = try source.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-        guard attributes.isRegularFile == true, let size = attributes.fileSize, size > 0,
+        let attributes = try source.resourceValues(forKeys: [.isRegularFileKey,
+                                                             .fileSizeKey])
+        guard attributes.isRegularFile == true,
+              let size = attributes.fileSize,
+              size > 0,
               isVideo || size <= 20 * 1024 * 1024 else {
             throw IMAPIError(status: 413,
                              code: "MEDIA_LIMIT",
@@ -74,11 +84,17 @@ struct IMChatPhotoSelection: Sendable {
     ) throws -> URL {
         guard let image = CGImageSourceCreateWithURL(source as CFURL,
                                                      nil),
-              let type = CGImageSourceGetType(image).flatMap({ UTType($0 as String) })
+              let type = CGImageSourceGetType(image).flatMap({
+                  UTType($0 as String)
+              })
         else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        if [.gif, .png, .jpeg, .webP].contains(type), let ext = type.preferredFilenameExtension {
+        if [.gif,
+            .png,
+            .jpeg,
+            .webP].contains(type),
+           let ext = type.preferredFilenameExtension {
             let destination = directory.appendingPathComponent(name).appendingPathExtension(ext)
             try FileManager.default.copyItem(at: source,
                                              to: destination)

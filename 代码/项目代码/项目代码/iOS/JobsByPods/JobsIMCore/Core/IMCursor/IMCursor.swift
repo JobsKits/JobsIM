@@ -27,8 +27,9 @@ public struct IMCursor: Sendable,
             epoch = expectedEpoch
             sequence = "0"
         } else {
-            guard parts.count == 2, String(parts[0]) == expectedEpoch,
-                Self.isDecimal(String(parts[1]))
+            guard parts.count == 2,
+                  String(parts[0]) == expectedEpoch,
+                  Self.isDecimal(String(parts[1]))
             else {
                 return nil
             }
@@ -48,6 +49,8 @@ public struct IMCursor: Sendable,
 
     private static func isDecimal(_ value: String) -> Bool {
         return !value.isEmpty && (value == "0" || value.first != "0")
-            && value.utf8.allSatisfy { $0 >= 48 && $0 <= 57 }
+            && value.utf8.allSatisfy {
+                $0 >= 48 && $0 <= 57
+            }
     }
 }

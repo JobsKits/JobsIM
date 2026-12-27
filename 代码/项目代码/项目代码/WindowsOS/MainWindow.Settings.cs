@@ -25,7 +25,7 @@ public partial class MainWindow
     {
         Languages.SelectionChanged += (_, _) =>
         {
-            if (SettingsPane.IsVisible && SettingsSections.SelectedIndex == 0)
+            if (!configuring && SettingsPane.IsVisible && SettingsSections.SelectedIndex == 0)
                 Dispatcher.InvokeAsync(() => { if (SettingsSections.SelectedIndex == 0) ReloadSection(); });
         };
         foreach (var key in sections)
@@ -54,6 +54,17 @@ public partial class MainWindow
         Deactivated += (_, _) => _ = UpdatePresence();
     }
 
+    void ToggleBindingInfo(object sender, RoutedEventArgs e) => BindingTip.IsOpen = !BindingTip.IsOpen;
+
+    void ShowBindingPage()
+    {
+        Workspace.Visibility = Visibility.Collapsed;
+        SettingsSections.SelectedIndex = -1;
+        SettingsPane.Visibility = Visibility.Visible;
+        ReloadSection();
+        BackToChat.Focus();
+    }
+
     void ShowSettings(object sender, RoutedEventArgs e)
     {
         if (switching || client == null || SettingsPane.IsVisible) return;
@@ -66,6 +77,7 @@ public partial class MainWindow
     void LeaveSettings(object sender, RoutedEventArgs e)
     {
         settingsRevision++;
+        BindingTip.IsOpen = false;
         SettingsPane.Visibility = Visibility.Collapsed;
         SettingsSections.SelectedIndex = -1;
         SectionBody.Children.Clear();
@@ -85,15 +97,22 @@ public partial class MainWindow
     async void ReloadSection()
     {
         var index = SettingsSections.SelectedIndex;
-        if (index < 0 || client is not { } live || SettingsPane.Visibility != Visibility.Visible) return;
+        if (client is not { } live || SettingsPane.Visibility != Visibility.Visible) return;
+        BindingTip.IsOpen = false;
+        BindingInfo.Visibility = index < 0 ? Visibility.Visible : Visibility.Collapsed;
         int revision = ++settingsRevision;
-        SectionTitle.SetResourceReference(TextBlock.TextProperty, "Prefs_" + sections[index]);
+        SectionTitle.SetResourceReference(TextBlock.TextProperty, index < 0 ? "BindingTitle" : "Prefs_" + sections[index]);
         SectionResult.Text = "";
         SectionBody.Children.Clear();
         SettingsScroll.ScrollToTop();
         SectionBody.IsEnabled = false;
         try
         {
+            if (index < 0)
+            {
+                await EditBindings(live, revision);
+                return;
+            }
             switch (sections[index])
             {
                 case "settingsBasic": BasicPreferences(live); break;

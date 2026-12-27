@@ -9,16 +9,15 @@
 import PackageDescription
 
 let package = Package(name: "JobsRemoteKits",
-                      platforms: [.iOS(.v15), .macOS(.v12)],
+                      platforms: [.iOS(.v15),
+                                  .macOS(.v12)],
                       products: [
                           .library(name: "JobsRemoteKits",
                                    targets: ["JobsRemoteKits"])
                       ],
-                      targets: [
-                          .binaryTarget(name: "CJobsRemoteKits",
-                                        path: "CJobsRemoteKits.xcframework"),
-                          .target(name: "JobsRemoteKits",
-                                  dependencies: ["CJobsRemoteKits"]),
-                          .testTarget(name: "JobsRemoteKitsTests",
-                                      dependencies: ["JobsRemoteKits"])
-                      ])
+                      targets: [.binaryTarget(name: "CJobsRemoteKits",
+                                              path: "CJobsRemoteKits.xcframework"),
+                                .target(name: "JobsRemoteKits",
+                                        dependencies: ["CJobsRemoteKits"]),
+                                .testTarget(name: "JobsRemoteKitsTests",
+                                            dependencies: ["JobsRemoteKits"])])

@@ -26,8 +26,12 @@ final class IMForwardModeSheetVC: UIViewController {
         super.init(nibName: nil,
                    bundle: nil)
         byModalPresentationStyle(.pageSheet)
-        sheetPresentationController?.detents = [.custom { min(216,
-                                                              $0.maximumDetentValue) }, .medium(), .large()]
+        sheetPresentationController?.detents = [.custom {
+            min(216,
+                $0.maximumDetentValue)
+        },
+                                                .medium(),
+                                                .large()]
         sheetPresentationController?.prefersGrabberVisible = true
         sheetPresentationController?.prefersEdgeAttachedInCompactHeight = true
     }
@@ -40,8 +44,7 @@ final class IMForwardModeSheetVC: UIViewController {
         super.viewDidLoad()
         view.byBackgroundColor(IMUI.background)
         view.byAccessibilityIdentifier("chat.forward.mode.sheet")
-        let scroll = UIScrollView
-            .jobsMake { _ in }
+        let scroll = UIScrollView.jobsMake { _ in }
             .byAddTo(view) { [unowned self] make in
                 make.edges.equalTo(view.safeAreaLayoutGuide)
             }
@@ -78,15 +81,20 @@ final class IMForwardModeSheetVC: UIViewController {
             .byCornerRadius(14)
             .byClipsToBounds(true)
             .byAccessibilityIdentifier("chat.forward.mode.options")
-            .byAddArrangedSubviews([individual, divider, merge])
+            .byAddArrangedSubviews([individual,
+                                    divider,
+                                    merge])
         IMUI.stack(spacing: 10)
-            .byAddArrangedSubviews([modes, cancel])
+            .byAddArrangedSubviews([modes,
+                                    cancel])
             .byAddTo(scroll) { make in
                 make.top.bottom.equalTo(scroll.contentLayoutGuide).inset(14)
                 make.leading.trailing.equalTo(scroll.contentLayoutGuide).inset(16)
                 make.width.equalTo(scroll.frameLayoutGuide).offset(-32)
             }
-        for button in [individual, merge, cancel] {
+        for button in [individual,
+                       merge,
+                       cancel] {
             button.snp.makeConstraints { make in
                 make.height.greaterThanOrEqualTo(52)
             }
@@ -94,7 +102,8 @@ final class IMForwardModeSheetVC: UIViewController {
     }
 
     private func finish(merged: Bool?) {
-        guard !isFinishing, merged != true || allowsMerge else {
+        guard !isFinishing,
+              merged != true || allowsMerge else {
             return
         }
         isFinishing = true

@@ -45,31 +45,39 @@ func TestAdminStepUpProofCannotCrossDeploymentModes(t *testing.T) {
 }
 
 func TestRegistrationPasswordProfile(t *testing.T) {
-	production := Config{}
 	localTest := Config{LocalTestRegistration: true}
 
-	if production.registrationPasswordMinimum() != 15 || localTest.registrationPasswordMinimum() != 4 {
-		t.Fatal("registration profiles must advertise their actual accepted minimum")
-	}
-	if _, err := normalizePasswordWithMinimum("1234", production.registrationPasswordMinimum()); err == nil {
-		t.Fatal("production must reject a 4-character registration")
+	for _, profile := range []struct {
+		config Config
+		want   int
+	}{
+		{Config{}, 15},
+		{Config{DeploymentMode: "online"}, 15},
+		{Config{DeploymentMode: "online", LocalTestRegistration: true}, 15},
+		{Config{DeploymentMode: "unknown", LocalTestRegistration: true}, 15},
+		{Config{DeploymentMode: "debug"}, 4},
+		{Config{DeploymentMode: "debug", LocalTestRegistration: true}, 4},
+		{localTest, 4},
+	} {
+		cfg := profile.config
+		minimum := cfg.registrationPasswordMinimum()
+		if minimum != profile.want {
+			t.Fatalf("mode=%q localTest=%t: got minimum %d, want %d", cfg.DeploymentMode, cfg.LocalTestRegistration, minimum, profile.want)
+		}
+		for _, length := range []int{3, 4, 14, 15, 128, 129} {
+			_, err := cfg.normalizeUserPassword(strings.Repeat("🧷", length))
+			if (err == nil) != (length >= profile.want && length <= 128) {
+				t.Fatalf("mode=%q localTest=%t: unexpected %d-character user password result: %v", cfg.DeploymentMode, cfg.LocalTestRegistration, length, err)
+			}
+		}
 	}
 	if _, err := normalizePassword("1234"); err == nil {
-		t.Fatal("password reset and change must retain their production minimum")
+		t.Fatal("managed accounts must retain their separate strong password policy")
 	}
-	if _, err := normalizePasswordWithMinimum("123", localTest.registrationPasswordMinimum()); err == nil {
-		t.Fatal("local test must reject a 3-character registration")
-	}
-	if _, err := normalizePasswordWithMinimum("1234", localTest.registrationPasswordMinimum()); err != nil {
-		t.Fatalf("local test must accept a 4-character registration: %v", err)
-	}
-	if password, err := normalizePasswordWithMinimum(strings.Repeat("e\u0301", 4), localTest.registrationPasswordMinimum()); err != nil || password != "éééé" {
+	if password, err := localTest.normalizeUserPassword(strings.Repeat("e\u0301", 4)); err != nil || password != "éééé" {
 		t.Fatal("local test must normalize to NFC before enforcing its minimum")
 	}
-	if _, err := normalizePasswordWithMinimum(strings.Repeat("🧷", 129), localTest.registrationPasswordMinimum()); err == nil {
-		t.Fatal("local test must retain the 128-character and 512-byte cap")
-	}
-	if _, err := normalizePasswordWithMinimum("123456789012345", localTest.registrationPasswordMinimum()); err == nil {
+	if _, err := localTest.normalizeUserPassword("123456789012345"); err == nil {
 		t.Fatal("local test must retain the existing blocked-password check")
 	}
 }

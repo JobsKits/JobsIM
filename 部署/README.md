@@ -10,6 +10,7 @@
 - [🔥 前言](#jobs-toc-heading-1)
 - [一、平台入口](#systems)
 - [二、边界与要求](#jobs-toc-heading-3)
+  - [2.1、可选的 iOS 一对一来电推送](#voip-configuration)
 
 </details>
 <!-- jobs-toc:end -->
@@ -18,9 +19,27 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：64（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：88（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## 一、<span id="systems">平台入口</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+<span id="contact-verification">**邮箱验证与短信通道**</span>　六套部署入口共用[身份服务](../代码/项目代码/后端/Go/contact_jev.go)。可以使用 [**JobsEmailVerification**](https://github.com/JobsKits/JobsEmailVerification) 的托管实例，或将它部署到自己的服务器。使用自有地址、受信任的 HTTPS 证书及 JobsIM 独立的业务密钥。免费资源有投递配额，部署前需要单独确认发信渠道。
+
+1. 在实例的私有目录准备仅服务账号可读的 JSON 配置文件，Unix 权限设为 `0600`。将 `JOBS_IM_CONTACT_BINDING_DELIVERY_FILE` 设为文件路径后启动或重启服务。下面是配置结构，尖括号内替换为该实例的实际值。已有的 `email`、`phone` 参数保留。
+2. 在管理后台 → 功能开关，按需打开「邮箱绑定」「手机短信验证码绑定」或「注册图形验证码」。用 `GET /api/bootstrap` 检查 `features` 下的 `email_otp`、`sms_otp`、`registration_captcha`，新实例默认均关闭。图形码启用前先升级注册客户端。任一绑定开关开启才会在注册成功后询问，绑定可跳过，找回仅使用已验证且通道可用的联系方式。测试阶段使用独立沙箱和模拟邮箱。
+3. 更换验证服务时更新 `jev.endpoint`、`appId` 和 `token`，重启身份服务。地址填写基地址，不带 `/v1/email`。凭据不得放到官网、安装包或代码仓库。
+
+```json
+{
+  "jev": {
+    "endpoint": "https://verification.example.com",
+    "appId": "<JobsIM 业务标识>",
+    "token": "<JobsIM 业务密钥>"
+  }
+}
+```
+
+`jev` 优先处理普通用户邮箱验证。已有的 `email` 直投协议仍用于首次创建生产管理员，未配置 `jev` 时也可用于普通邮箱。短信按同一[直投协议](../代码/项目代码/后端/Go/接口契约/README.md#verified-contact-bindings)预留 `phone`。短信通道的「尚未接入」只在管理后台展示。未接短信供应商时，开启短信绑定仍可在用户端体验，不向外投递。只有短信绑定开启且服务已配置短信通道时，`features.sms_recovery` 才为真。分进程部署时，控制服务与身份服务应读取一致的通道配置。输入任意非空测试码可保存未验证的号码，无法据此重置密码。邮件、短信按通道分别限频，同一账号或目标在 60 秒内不能重发。客服沿用当前 HTTPS 实例的访客会话，管理后台从访客咨询入口接收和回复。
 
 部署中的模式、局域网地址、证书交付、穿透和数据库归零选项按当前路线出现。看到 `← 回到上一页配置` 时，可立即返回最近显示的页面。回车跳过部署前归零的约定继续适用。反部署阶段，清理配置、最终确认和可选归零按实际提示用 `←` 返回，重新选择后须再次确认。
 
@@ -65,11 +84,17 @@ MacOS 和 Windows 宿主调试从同一套目录解析结果构建 Web，并核�
 
 从对应平台的双击部署快捷入口进入，阅读自述并确认后，选择「本地调试」或「正式上线」。本地调试要求有可用的私有局域网 IPv4，回环给内部服务和探针使用。正式域名需要匹配的公有 CA 证书与明确端口，并保留原有目标确认。
 
-<span id="debug-access"></span>「本地调试访问方式」默认「局域网 IP（同网真机，默认）」，另可选「局域网 IP ＋ 临时 HTTPS 域名（Cloudflare Tunnel）」。选中后按回车确认。两项都先验证局域网 HTTPS、生成本轮设备连接资料及构建收据。第二项在本机与页面构建就绪后再独立确认公开。通过可信探测的 Tunnel 网页使用公信证书，回源仍校验证书及主机名。手机同网连接及 Debug 打包继续使用本轮 LAN 地址和项目公开 CA。交互部署的临时公网探测超时后，可继续等待当前域名、重建穿透以取得新域名，或回退到局域网。按 Esc 回退。非交互运行会明确记录回退。选择 Tunnel 的本轮部署若最终没有通过公网校验，明确记录回退。回退后用已验证的局域网地址生成三张终端二维码并更新本地扫码页。按回车打开当前网页。运行菜单也可查看穿透诊断或再次尝试，无需重部署。同网设备扫码使用该局域网 HTTPS 地址，并按现有流程验证证书。保持运行终端开启。普通用户的密码在调试部署至少 4 字符，正式生产至少 15 字符。[MacOS 真机操作](./MacOS/README.md#wifi-device-debug) · [Windows 操作](./Windows/README.md#modes)
+<span id="debug-access"></span>「本地调试访问方式」默认「局域网 IP（同网真机，默认）」，另可选「局域网 IP ＋ 临时 HTTPS 域名（Cloudflare Tunnel）」。选中后按回车确认。两项都先验证局域网 HTTPS、生成本轮设备连接资料及构建收据。第二项在本机与页面构建就绪后再独立确认公开。通过可信探测的 Tunnel 网页使用公信证书，回源仍校验证书及主机名。手机同网连接及 Debug 打包继续使用本轮 LAN 地址和项目公开 CA。交互部署的临时公网探测超时后，可继续等待当前域名、重建穿透以取得新域名，或回退到局域网。按 Esc 回退。非交互运行会明确记录回退。选择 Tunnel 的本轮部署若最终没有通过公网校验，明确记录回退。回退后用已验证的局域网地址生成三张终端二维码并更新本地扫码页。按回车打开当前网页。运行菜单也可查看穿透诊断或再次尝试，无需重部署。同网设备扫码使用该局域网 HTTPS 地址，并按现有流程验证证书。保持运行终端开启。普通用户注册、密码登录、找回密码和修改密码共用实例下限。本地调试至少 4 个字符，正式生产至少 15 个字符。临时域名沿用原调试实例的规则。[MacOS 真机操作](./MacOS/README.md#wifi-device-debug) · [Windows 操作](./Windows/README.md#modes)
 
-部署通过健康检查后，终端显示本轮公开连接描述和局域网连接文件路径。六系统自动提供局域网连接描述 `connection.json` 和公开 `ca.crt` 的下载，两个文件由现有 HTTPS 网关的 `/api/deployment/connection.json` 和 `/api/deployment/ca.crt` 提供。终端显示完整下载 URL、两份文件路径及 CA SHA256 指纹。浏览器已经信任签发 CA 时可用 HTTPS 下载。手机首次尚无信任时，从部署机按终端所列路径取得两份文件，经设备文件传输保存到手机。MacOS 在唯一已配对 iPhone 和 JobsIM 文件容器均可用时还会尝试将两份公开文件直接写到手机，名称为 `部署地址.json` 与 `信任证书.crt`，结果与目录见终端。两份新文件读回核对后，脚本可用已安装的 `ios-deploy` 逐个清理经验证的同实例旧件。MacOS 同网会话保持运行时，iPhone 重连或 App 安装／重装后会补送缺失资料，也可从终端菜单选择「重新发送 iPhone 联调文件」，或通过新版入口的 `sync-iphone` 补送既有同网实例。配对 iPhone 安装支持自动联调的 Debug 构建后，可在应用验证通过时同步更新生效地址与实例 CA。需要手动导入时，取得文件后打开 JobsIM「登录设置 → 服务器连接」，用「导入部署地址」选择得到的地址 JSON，再用「实例专用证书信任」导入得到的公开证书，iOS 在「更多设置」中展开该操作。核对终端指纹后点击「验证并连接」。该步骤建立当前 JobsIM 实例的应用内信任。地址变化时取新一轮文件。手机及模拟器以本轮已就绪的局域网或上线地址接入。 [原生连接合同](../需求/IM需求明细表.md/IM需求明细表.md#instance-connection-contract)
+<span id="mobile-build-handoff">**手动运行移动端**</span>　六系统在健康检查通过后，将本期的 `部署地址.json` 和 `信任证书.crt` 写入工程根目录下的 `.jobsim-local/mobile/`。核对实例、同网 HTTPS 地址和证书指纹后，终端提示「移动端构建资料已就绪，可手动运行 iOS、Android 或鸿蒙任一端。」保持调试服务运行，任选本期的 [iOS](../代码/项目代码/项目代码/iOS/README.md)、[Android](../代码/项目代码/项目代码/Android/README.md) 或[鸿蒙](../代码/项目代码/项目代码/HarmonyOS/README.md)工程手动构建。鸿蒙工具链限制中文路径时，使用该端的临时目录构建入口。部署、重连和补送均不安装、启动或激活移动端，也不打开模拟器和通话助手。
 
-先完成后端部署，通过健康检查后取得终端打印的本轮公开 `frontend-build.json`。正常前端构建通过 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 读取收据，收据缺失或无效时在编译前停止。同网 Debug 包可按客户端构建说明同时带入本轮公开 CA。已安装的原生应用可导入终端标出的局域网连接文件。独立开发与隔离测试可显式以 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1` 放行无收据构建，遵循各工具链的测试范围。使用终端和日志打印的、带明确端口的 HTTPS origin。支持终端样式时地址显示为绿色下划线。MacOS 主终端和日志保留可复制的普通行。支持双倍字高且宽度足够的 MacOS 终端在原日志内突出显示部署结果标题。收据仅含 `mode`、带明确端口的 HTTPS `url` 和 `deploymentId`。平台原生部署同步构建 Web，实例目录保存收据，终端打印本轮 Web 公开包 `frontend-web.tar.gz` 的实际路径。同网运行菜单的「临时分享公开 CA（ngrok）」在本机已准备工具和令牌时可用，需独立确认，最多开放十分钟。指纹以可信终端为准。业务 Cloudflare 临时入口须本轮健康、网络预检及公开目标校验通过。
+没有连接设备也可以构建。已安装的应用也可使用两份文件手动配置。调试部署还会分别尝试向唯一可用的授权 Android 和鸿蒙设备直传并回读，目录见终端。MacOS 可向已配对的 iPhone 交付，其他系统提供手动传输路径。单端未送达时可在「其他」补送。文件送达和应用内验证连接分别确认。已保存的连接按各端原有规则处理。
+
+[构建资料](./公共组件/移动端联调/mobile.mjs)随本期工作树隔离，不进入 Git。临时穿透仍使用局域网地址。正式部署只写正式地址和实例身份，撤下调试 CA。停止服务或归零保留资料。反部署清理时只撤回与本次收据和文件摘要匹配的资料，已改动或归属不明的文件保留并提示。
+
+部署通过健康检查后，终端显示本轮公开连接描述和局域网连接文件路径。六系统自动提供局域网连接描述 `connection.json` 和公开 `ca.crt` 的下载，两个文件由现有 HTTPS 网关的 `/api/deployment/connection.json` 和 `/api/deployment/ca.crt` 提供。终端显示完整下载 URL、两份文件路径及 CA SHA256 指纹。浏览器已经信任签发 CA 时可用 HTTPS 下载。手机首次尚无信任时，从部署机按终端所列路径取得两份文件，经设备文件传输保存到手机。MacOS 在唯一已配对 iPhone 和 JobsIM 文件容器均可用时还会尝试将两份公开文件直接写到手机，名称为 `部署地址.json` 与 `信任证书.crt`，结果与目录见终端。两份新文件读回核对后，脚本可用已安装的 `ios-deploy` 逐个清理经验证的同实例旧件。MacOS 同网会话保持运行时，iPhone 重连或 App 安装／重装后会补送缺失资料，也可从终端菜单选择「其他 → 重新发送移动端联调文件 · iPhone」，或通过新版入口的 `sync-iphone` 补送既有同网实例。配对 iPhone 安装支持自动联调的 Debug 构建后，可在应用验证通过时同步更新生效地址与实例 CA。需要手动导入时，取得文件后打开 JobsIM「登录设置 → 服务器连接」，用「导入部署地址」选择得到的地址 JSON，再核对终端提供的 CA 指纹。iOS 在「更多设置 → 实例专用证书信任」导入公开证书。Android 核对指纹并勾选信任。鸿蒙核对预填的实例 ID 和证书 PEM，输入完整 SHA256 指纹。缺少预填内容时从地址文件复制 `deploymentId`，并粘贴公开证书的 PEM 全文。最后在应用内验证连接。该步骤建立当前 JobsIM 实例的应用内信任。地址变化时取新一轮文件。手机及模拟器以本轮已就绪的局域网或上线地址接入。 [原生连接合同](../需求/IM需求明细表.md/IM需求明细表.md#instance-connection-contract)
+
+先完成后端部署，通过健康检查后取得终端打印的本轮公开 `frontend-build.json`。三端移动工程默认读取上述本期资料。需要显式指定时通过 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 读取收据，收据缺失或无效时在编译前停止。同网 Debug 包可按客户端构建说明同时带入本轮公开 CA。已安装的原生应用可导入终端标出的局域网连接文件。独立开发与隔离测试可显式以 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1` 放行无收据构建，遵循各工具链的测试范围。使用终端和日志打印的、带明确端口的 HTTPS origin。支持终端样式时地址显示为绿色下划线。MacOS 主终端和日志保留可复制的普通行。支持双倍字高且宽度足够的 MacOS 终端在原日志内突出显示部署结果标题。收据仅含 `mode`、带明确端口的 HTTPS `url` 和 `deploymentId`。平台原生部署同步构建 Web，实例目录保存收据，终端打印本轮 Web 公开包 `frontend-web.tar.gz` 的实际路径。同网运行菜单的「临时分享公开 CA（ngrok）」在本机已准备工具和令牌时可用，需独立确认，最多开放十分钟。指纹以可信终端为准。业务 Cloudflare 临时入口须本轮健康、网络预检及公开目标校验通过。
 
 构建收据记录编译时验真的部署来源。开启 Tunnel 前核对本机 HTTPS、工具版本与能力、Cloudflare 节点 TCP 和 API TLS。Quick Tunnel 分配 `*.trycloudflare.com` 域名后，脚本等待 `cloudflared` 注册连接，再用系统信任验证公网 HTTPS。在最多 60 秒内重试暂时性的 DNS、连接或边缘网关错误。MacOS 的临时穿透进程仍在运行时，可通过 fzf 继续等待或重建。进程退出后提供重建或回退选项，并明确显示域名申请阶段的 HTTP 429。公网 API、部署身份、五个页面和四个脚本均通过校验后，公网网页地址、二维码、运行菜单和实例目录内的 `connection.json` 使用同一个公网域名。会话内的 `phone-connection.json` 和局域网下载接口继续交付内网地址和公开 CA。浏览器访问调试站点请使用这组运行时入口。工具缺失则从官方发行包校验安装，已有旧版时尝试更新到受管版本。更新未完成时，只复用已通过回源能力复检的候选，并在终端说明实际版本。
 
@@ -129,6 +154,21 @@ Web 同时提供桌面和手机 H5，由 HTTPS 网关同源提供。未连接时
 
 反部署依据created／reused原点、设备／inode或等价平台身份及当前快照逐项撤回，仅清理有证明的本实例新建资源。缺原点、未知对象、链接／junction、并发改变或验证失败时保留并报告未完成。独立journal、匹配实例身份／凭据与TLS材料、既有备份及恢复钥受保护，部分完成明确报告，不能宣称整机恢复；旧无清单实例也不追认删除资格。
 
-本期外部推送、RTC、地图、支付及强保护能力保持关闭。后续标段按[需求](../需求/README.md)接入；当前测试结果及已知缺口见[实现进度](../.项目相关报告/实现进度/README.md)。
+### 2.1、<span id="voip-configuration">可选的 iOS 一对一来电推送</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+未配置时保留[前台语音与视频通话](../代码/项目代码/后端/Go/README.md#ios-voip)。后台唤醒使用[支持 VoIP 的 APNs 提供方证书](https://developer.apple.com/documentation/usernotifications/establishing-a-certificate-based-connection-to-apns)。为每个实例分别设置进程环境，证书链和配套密钥分别存放在仓库外的私有常规文件中，使用明确的绝对路径，不使用符号链接。限制为服务账号可读，Unix 建议 `0600`。不要把密钥正文写入环境或日志。
+
+| 变量 | 取值 |
+| --- | --- |
+| `JOBS_IM_APNS_VOIP_ENVIRONMENT` | `sandbox` 对应开发签名，`production` 对应生产签名。单实例只选一档 |
+| `JOBS_IM_APNS_VOIP_BUNDLE_ID` | 与签名一致的应用标识，如 `com.jobs.im`。服务端自动追加 `.voip` 形成主题 |
+| `JOBS_IM_APNS_VOIP_CERT_FILE` | 有效期内、包含 VoIP 服务扩展的 PEM 客户端证书链。与网关 HTTPS 证书分开 |
+| `JOBS_IM_APNS_VOIP_KEY_FILE` | 与客户端证书配对、可由服务直接读取的 PEM 私钥。此入口采用证书认证，不接收 `.p8` 令牌签名配置 |
+
+六个系统的部署入口均启动 `jobsimd --service=all`，在启动前传入四项。MacOS 与四种 Linux 继承导出的环境变量，[Windows](./Windows/README.md#voip-process) 在后端进程单独传入。若在同一主机分角色启动，`identity` 需要四项，`conversation` 只需相同的环境名。其余角色无需提供推送密钥。更换证书或环境后重启对应服务，再按[设备接口](../代码/项目代码/后端/Go/接口契约/README.md#voip-wire)重新核验及登记。
+
+仅放行所选环境的出站 HTTPS。服务通过 [**HTTP/2** 与 TLS](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns) 访问 `api.sandbox.push.apple.com:443` 或 `api.push.apple.com:443`，设置 `apns-push-type=voip`、`apns-priority=10` 和 `apns-expiration=0`。配置缺失或无效时停用此通道。移除四项并重启可关闭推送，已有设备可主动撤销登记。[本地验证](../测试/后端/README.md#voip-tests)未覆盖真实证书投递及锁屏来电。
+
+普通聊天的外部推送、地图、支付及强保护能力仍按[分期需求](../需求/README.md)推进。当前测试结果及已知缺口见[实现进度](../.项目相关报告/实现进度/README.md)。
 
 <a id="🔚" href="#前言">回到首页</a>

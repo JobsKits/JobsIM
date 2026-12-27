@@ -82,6 +82,16 @@ test('all ten language tables cover the current control vocabulary',()=>{
   assert.equal(Strings.rows.length,10);
   for(const row of Strings.rows){assert.equal(row.length,Strings.keys.length);assert.ok(row.every(x=>typeof x==='string'&&x.length>0));}
 });
+test('only the system theme follows live host color changes', () => {
+  for (const hostDark of [false, true, false]) {
+    for (const theme of ['system', 'dark', 'light']) {
+      assert.equal(Rules.theme(theme), theme);
+      assert.equal(Rules.darkTheme(theme, hostDark), theme === 'system' ? hostDark : theme === 'dark');
+    }
+    assert.equal(Rules.theme('glass'), 'system');
+    assert.equal(Rules.darkTheme(Rules.theme('glass'), hostDark), hostDark);
+  }
+});
 test('literal UI actions and labels resolve in every language',async()=>{
   const {readFile}=await import('node:fs/promises');
   const source=await readFile(process.env.JOBS_IM_HARMONY_UI_SOURCE,'utf8');

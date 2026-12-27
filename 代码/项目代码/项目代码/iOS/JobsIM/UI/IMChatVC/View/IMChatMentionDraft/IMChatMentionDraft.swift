@@ -8,7 +8,9 @@
 import Foundation
 
 enum IMChatMentionDraft {
+
     struct Occurrence: Equatable {
+
         let userID: String
         let token: String
         var location: Int
@@ -19,10 +21,13 @@ enum IMChatMentionDraft {
         }
 
         func isValid(in text: String) -> Bool {
-            guard !userID.isEmpty, token.hasPrefix("@"), location >= 0,
-                location < text.utf16.count, let match = Range(range,
-                                                               in: text),
-                text[match] == token
+            guard !userID.isEmpty,
+                  token.hasPrefix("@"),
+                  location >= 0,
+                  location < text.utf16.count,
+                  let match = Range(range,
+                                    in: text),
+                  text[match] == token
             else {
                 return false
             }
@@ -38,7 +43,9 @@ enum IMChatMentionDraft {
         guard let start = Range(NSRange(location: caret,
                                         length: 0),
                                 in: text)?.lowerBound,
-            let marker = text[..<start].lastIndex(where: { $0 == "@" || $0 == "＠" })
+              let marker = text[..<start].lastIndex(where: {
+                  $0 == "@" || $0 == "＠"
+              })
         else {
             return nil
         }

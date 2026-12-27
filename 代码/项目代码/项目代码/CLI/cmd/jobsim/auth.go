@@ -45,6 +45,7 @@ type authPair struct {
 	StoreGeneration   string `json:"storeGeneration,omitempty"`
 	MessageStore      string `json:"messageStore,omitempty"`
 	User              struct {
+		Admin    bool   `json:"admin,omitempty"`
 		ID       string `json:"id"`
 		Username string `json:"username"`
 	} `json:"user"`
@@ -458,13 +459,13 @@ func (m *authManager) prepareInitial(mode string) (authIntent, error) {
 func initialAuthRejected(api *apiFailure) bool {
 	switch api.Status {
 	case 400:
-		return oneOf(api.Code, "INVALID_USERNAME", "INVALID_PASSWORD", "WEAK_PASSWORD", "RESERVED_USERNAME")
+		return oneOf(api.Code, "INVALID_USERNAME", "INVALID_PASSWORD", "WEAK_PASSWORD", "RESERVED_USERNAME", "CONTACT_BINDING_CODE_INVALID", "CAPTCHA_INVALID")
 	case 401:
 		return oneOf(api.Code, "INVALID_CREDENTIALS", "USERNAME_NOT_FOUND", "INCORRECT_PASSWORD")
 	case 403:
 		return oneOf(api.Code, "FEATURE_DISABLED", "MFA_REQUIRED", "MFA_NOT_ENROLLED", "MFA_INVALID", "MFA_REPLAY")
 	case 409:
-		return oneOf(api.Code, "USERNAME_TAKEN", "USERNAME_RESERVED")
+		return oneOf(api.Code, "USERNAME_TAKEN", "USERNAME_RESERVED", "CONTACT_BINDING_UNAVAILABLE")
 	case 429:
 		return api.Code == "RATE_LIMITED"
 	}
@@ -490,12 +491,15 @@ func (m *authManager) authenticate(mode string, reader *bufio.Reader) error {
 		return cause
 	}
 	var capability struct {
-		DeploymentID    string `json:"deploymentId"`
-		RestoreEpoch    string `json:"restoreEpoch"`
-		PasswordMinimum int    `json:"registrationPasswordMinimum"`
+		DeploymentID    string         `json:"deploymentId"`
+		RestoreEpoch    string         `json:"restoreEpoch"`
+		PasswordMinimum passwordPolicy `json:"registrationPasswordMinimum"`
 		Features        struct {
 			Refresh bool `json:"auth_refresh"`
 			Chain   bool `json:"auth_retirement_chain"`
+			Email   bool `json:"email_otp"`
+			SMS     bool `json:"sms_otp"`
+			Captcha bool `json:"registration_captcha"`
 		} `json:"features"`
 	}
 	if err = m.c.callWithToken("GET", "/api/bootstrap", nil, &capability, ""); err != nil {
@@ -510,9 +514,7 @@ func (m *authManager) authenticate(mode string, reader *bufio.Reader) error {
 			passwordPrompt = "请重新输入上次注册时的密码："
 		} else {
 			passwordPrompt = "请设置注册密码："
-			if capability.PasswordMinimum > 0 {
-				notice(fmt.Sprintf("注册密码至少需要 %d 个字符。", capability.PasswordMinimum))
-			}
+			notice(fmt.Sprintf("注册密码至少需要 %d 个字符。", capability.PasswordMinimum.minimum(false)))
 		}
 	}
 	if m.confirmWithPassword {
@@ -531,6 +533,23 @@ func (m *authManager) authenticate(mode string, reader *bufio.Reader) error {
 		return cancelInitial(errors.New(tr("没有输入密码，已取消", "No password entered, canceled")))
 	}
 	payload := map[string]any{"username": intent.Username, "password": string(password), "requestId": intent.RequestID, "deviceName": intent.DeviceName}
+	if intent.Mode == "register" && isConsole() && len(previous.Pending) != len(m.state.Pending) {
+		confirm, e := secretInput(reader, tr("确认注册密码：", "Confirm registration password: "))
+		if e != nil {
+			return cancelInitial(e)
+		}
+		valid := validContactPassword(password, confirm, capability.PasswordMinimum.minimum(false))
+		erase(confirm)
+		if !valid {
+			return cancelInitial(errors.New(tr("密码长度不符、过于常见或两次输入不一致", "Passwords do not meet the requirements or differ")))
+		}
+	}
+	if intent.Mode == "register" && capability.Features.Captcha {
+		if err = m.c.readCaptcha(reader, payload); err != nil {
+			return cancelInitial(err)
+		}
+		defer delete(payload, "captchaCode")
+	}
 	if intent.PreviousFamilyID != "" {
 		payload["previousFamilyId"] = intent.PreviousFamilyID
 	}
@@ -566,7 +585,15 @@ func (m *authManager) authenticate(mode string, reader *bufio.Reader) error {
 		}
 		return fmt.Errorf(tr("%w。已保留原认证请求，请使用原凭据重试或选择重新验证身份", "%w; original authentication intent retained; use its original proof or explicit reauthenticate"), err)
 	}
-	return m.accept(pair, intent.RequestID)
+	if err = m.accept(pair, intent.RequestID); err != nil {
+		return err
+	}
+	if intent.Mode == "register" && isConsole() && (capability.Features.Email || capability.Features.SMS) {
+		if err = m.c.offerBinding(capability.Features.Email, capability.Features.SMS); err != nil {
+			reportError(errorText(err))
+		}
+	}
+	return nil
 }
 
 func (m *authManager) snapshot() (authPair, error) {

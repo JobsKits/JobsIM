@@ -25,7 +25,9 @@ final class IMPasswordChangeService {
     init(
         session: IMSession = .shared,
         username: String,
-        isCurrent: @escaping @MainActor () -> Bool = { true },
+        isCurrent: @escaping @MainActor () -> Bool = {
+            true
+        },
         request: Request? = nil
     ) {
         self.session = session
@@ -51,15 +53,22 @@ final class IMPasswordChangeService {
     ) throws -> Bool {
         return try session.store.list("password-change-operations",
                                       namespace: metadata(session)).contains {
-            $0["familyId"].text == pair.familyID && $0["userId"].text == pair.userID
-                && ["unknown", "pending", "changed"].contains($0["state"].text)
-        }
+                                          $0["familyId"].text == pair.familyID && $0["userId"].text == pair.userID
+                && ["unknown",
+                    "pending",
+                    "changed"].contains($0["state"].text)
+                                      }
     }
 
     private func requireContext() throws {
-        guard !Task.isCancelled, current(), !session.demo, !username.isEmpty,
-            !profile.isEmpty, UUID(uuidString: deployment) != nil,
-            session.profile == profile, session.deployment == deployment else {
+        guard !Task.isCancelled,
+              current(),
+              !session.demo,
+              !username.isEmpty,
+              !profile.isEmpty,
+              UUID(uuidString: deployment) != nil,
+              session.profile == profile,
+              session.deployment == deployment else {
             throw IMAPIError(status: 0,
                              code: "PASSWORD_CHANGE_CONTEXT_CHANGED",
                              message: IMStrings.text("passwordChangeUnknown"))
@@ -95,11 +104,12 @@ final class IMPasswordChangeService {
 
     private func capability(
         _ original: IMJSON? = nil,
-        required: Bool
+        required: Bool,
+        replacement: String? = nil
     ) async throws -> Bool {
         let value = try await request("bootstrap")
         guard value["deploymentId"].text == deployment,
-            Self.counter(value["restoreEpoch"].text) else {
+              Self.counter(value["restoreEpoch"].text) else {
             throw IMAPIError(status: 409,
                              code: "RESTORE_EPOCH_CHANGED",
                              message: IMStrings.text("passwordChangeUnknown"))
@@ -111,6 +121,15 @@ final class IMPasswordChangeService {
                              code: "PASSWORD_CHANGE_UNAVAILABLE",
                              message: IMStrings.text("connectionNeeded"))
         }
+        let minimum = session.user["admin"] == .bool(true)
+            ? IMSession.productionPasswordMinimum : IMSession.passwordMinimum(from: value)
+        if let replacement,
+           replacement.precomposedStringWithCanonicalMapping.unicodeScalars.count < minimum {
+            throw IMAPIError(status: 0,
+                             code: "PASSWORD_CHANGE_INPUT_INVALID",
+                             message: String(format: IMStrings.text("passwordChangeInvalid"),
+                                             minimum))
+        }
         return available
     }
 
@@ -118,17 +137,25 @@ final class IMPasswordChangeService {
         try requireContext()
         return try session.store.list("password-change-operations",
                                       namespace: Self.metadata(session))
-            .filter { $0["username"].text == username }
-            .sorted { $0["createdAt"].text > $1["createdAt"].text }
+            .filter {
+                $0["username"].text == username
+            }
+            .sorted {
+                $0["createdAt"].text > $1["createdAt"].text
+            }
     }
 
     private func original(_ id: String) throws -> IMJSON {
-        guard let value = try rows().first(where: { $0["id"].text == id }),
-            value["profile"].text == profile, value["deploymentId"].text == deployment,
-            UUID(uuidString: value["id"].text) != nil,
-            UUID(uuidString: value["userId"].text) != nil,
-            UUID(uuidString: value["deviceId"].text) != nil,
-            UUID(uuidString: value["familyId"].text) != nil, Self.counter(value["restoreEpoch"].text) else {
+        guard let value = try rows().first(where: {
+            $0["id"].text == id
+        }),
+              value["profile"].text == profile,
+              value["deploymentId"].text == deployment,
+              UUID(uuidString: value["id"].text) != nil,
+              UUID(uuidString: value["userId"].text) != nil,
+              UUID(uuidString: value["deviceId"].text) != nil,
+              UUID(uuidString: value["familyId"].text) != nil,
+              Self.counter(value["restoreEpoch"].text) else {
             throw IMAPIError(status: 0,
                              code: "PASSWORD_CHANGE_ORIGINAL_INVALID",
                              message: IMStrings.text("passwordChangeUnknown"))
@@ -146,7 +173,7 @@ final class IMPasswordChangeService {
                                                       next: next)
     }
 
-    func prepare() async throws -> IMJSON {
+    func prepare(replacement: String? = nil) async throws -> IMJSON {
         try requireContext()
         // First confirm a usable current family before an unknown change can freeze refresh.
         if requestOverride == nil {
@@ -155,11 +182,19 @@ final class IMPasswordChangeService {
                                              token: token)
             }
         }
-        _ = try await capability(required: true)
-        guard let pair = session.currentCredentialPair, pair.username == username,
-            pair.profile == profile, pair.deploymentID == deployment, pair.sourceContextID == "personal",
-            pair.restoreEpoch == session.restoreEpoch,
-            try !rows().contains(where: { $0["familyId"].text == pair.familyID && ["unsent", "unknown", "pending"].contains($0["state"].text) }) else {
+        _ = try await capability(required: true,
+                                 replacement: replacement)
+        guard let pair = session.currentCredentialPair,
+              pair.username == username,
+              pair.profile == profile,
+              pair.deploymentID == deployment,
+              pair.sourceContextID == "personal",
+              pair.restoreEpoch == session.restoreEpoch,
+              try !rows().contains(where: {
+                  $0["familyId"].text == pair.familyID && ["unsent",
+                                                           "unknown",
+                                                           "pending"].contains($0["state"].text)
+              }) else {
             throw IMAPIError(status: 409,
                              code: "PASSWORD_CHANGE_ORIGINAL_PENDING",
                              message: IMStrings.text("passwordChangeUnknown"))
@@ -169,7 +204,8 @@ final class IMPasswordChangeService {
             "profile": .string(profile), "deploymentId": .string(deployment),
             "userId": .string(pair.userID), "deviceId": .string(pair.deviceID),
             "familyId": .string(pair.familyID), "restoreEpoch": .string(pair.restoreEpoch),
-            "createdAt": .string(ISO8601DateFormatter.make().string(from: Date())),
+            "createdAt": .string(ISO8601DateFormatter.make()
+                .string(from: Date())),
             "state": .string("unsent"),
         ])
         try save(row,
@@ -181,17 +217,22 @@ final class IMPasswordChangeService {
         current: String,
         replacement: String,
         confirmation: String,
-        otp: String
+        otp: String,
+        minimum: Int = IMSession.productionPasswordMinimum
     ) throws -> [String: IMJSON] {
         let before = current.precomposedStringWithCanonicalMapping
         let after = replacement.precomposedStringWithCanonicalMapping
-        guard !before.isEmpty, before.utf8.count <= 512, (15...128).contains(after.unicodeScalars.count),
-            after.utf8.count <= 512, before != after, after == confirmation.precomposedStringWithCanonicalMapping,
-            otp.isEmpty || otp.range(of: "^[0-9]{6}$",
-                                     options: .regularExpression) != nil else {
+        guard before.utf8.count <= 512,
+              (minimum...128).contains(after.unicodeScalars.count),
+              after.utf8.count <= 512,
+              before != after,
+              after == confirmation.precomposedStringWithCanonicalMapping,
+              otp.isEmpty || otp.range(of: "^[0-9]{6}$",
+                                       options: .regularExpression) != nil else {
             throw IMAPIError(status: 0,
                              code: "PASSWORD_CHANGE_INPUT_INVALID",
-                             message: IMStrings.text("passwordChangeInvalid"))
+                             message: String(format: IMStrings.text("passwordChangeInvalid"),
+                                             minimum))
         }
         var fields: [String: IMJSON] = ["currentPassword": .string(before), "newPassword": .string(after)]
         if !otp.isEmpty {
@@ -218,10 +259,13 @@ final class IMPasswordChangeService {
 
     private func originalToken(_ row: IMJSON) -> String? {
         guard let pair = session.currentCredentialPair,
-            pair.familyID == row["familyId"].text, pair.userID == row["userId"].text,
-            pair.deviceID == row["deviceId"].text, pair.username == username,
-            pair.profile == profile, pair.deploymentID == deployment,
-            pair.restoreEpoch == row["restoreEpoch"].text else {
+              pair.familyID == row["familyId"].text,
+              pair.userID == row["userId"].text,
+              pair.deviceID == row["deviceId"].text,
+              pair.username == username,
+              pair.profile == profile,
+              pair.deploymentID == deployment,
+              pair.restoreEpoch == row["restoreEpoch"].text else {
             return nil
         }
         return pair.accessToken
@@ -236,19 +280,26 @@ final class IMPasswordChangeService {
         _ result: IMJSON,
         row: IMJSON
     ) throws -> IMJSON {
-        guard result["requestId"] == row["id"], result["restoreEpoch"] == row["restoreEpoch"],
-            ["pending", "changed", "retired"].contains(result["status"].text),
-            Self.counter(result["credentialGeneration"].text), Self.counter(result["securityVersion"].text),
-            [.bool(true), .bool(false)].contains(result["current"]),
-            [.bool(true), .bool(false)].contains(result["requiresNewLogin"]),
-            result["current"] != .bool(true) || result["status"].text == "changed",
-            result["status"].text != "changed" || result["requiresNewLogin"] == .bool(true) else {
+        guard result["requestId"] == row["id"],
+              result["restoreEpoch"] == row["restoreEpoch"],
+              ["pending",
+               "changed",
+               "retired"].contains(result["status"].text),
+              Self.counter(result["credentialGeneration"].text),
+              Self.counter(result["securityVersion"].text),
+              [.bool(true),
+               .bool(false)].contains(result["current"]),
+              [.bool(true),
+               .bool(false)].contains(result["requiresNewLogin"]),
+              result["current"] != .bool(true) || result["status"].text == "changed",
+              result["status"].text != "changed" || result["requiresNewLogin"] == .bool(true) else {
             throw IMAPIError(status: 0,
                              code: "PASSWORD_CHANGE_RESULT_UNKNOWN",
                              message: IMStrings.text("passwordChangeUnknown"))
         }
         let latest = try original(row["id"].text)
-        guard !["changed", "retired"].contains(latest["state"].text) || latest["state"] == result["status"] else {
+        guard !["changed",
+                "retired"].contains(latest["state"].text) || latest["state"] == result["status"] else {
             throw IMAPIError(status: 0,
                              code: "PASSWORD_CHANGE_RESULT_UNKNOWN",
                              message: IMStrings.text("passwordChangeUnknown"))
@@ -257,7 +308,8 @@ final class IMPasswordChangeService {
                                   result["status"])
         try save(next,
                  previous: latest)
-        if result["requiresNewLogin"] == .bool(true), originalToken(row) != nil {
+        if result["requiresNewLogin"] == .bool(true),
+           originalToken(row) != nil {
             session.invalidateAuthentication(namespace: session.namespace,
                                              token: session.token)
         }
@@ -280,15 +332,19 @@ final class IMPasswordChangeService {
             Self.working.remove(lock)
         }
         let row = try original(id)
-        guard Set(proof.keys).isSubset(of: ["currentPassword", "newPassword", "otp"]),
-            proof["currentPassword"]?.text.isEmpty == false, proof["newPassword"]?.text.isEmpty == false else {
+        guard Set(proof.keys).isSubset(of: ["currentPassword",
+                                            "newPassword",
+                                            "otp"]),
+              proof["newPassword"]?.text.isEmpty == false else {
             throw IMAPIError(status: 0,
                              code: "PASSWORD_CHANGE_INPUT_INVALID",
-                             message: IMStrings.text("passwordChangeInvalid"))
+                             message: String(format: IMStrings.text("passwordChangeInvalid"),
+                                             session.passwordChangeMinimum))
         }
         let capturedToken = originalToken(row)
         if action == .submit {
-            guard row["state"].text == "unsent", capturedToken != nil else {
+            guard row["state"].text == "unsent",
+                  capturedToken != nil else {
                 throw IMAPIError(status: 409,
                                  code: "PASSWORD_CHANGE_FAMILY_REQUIRED",
                                  message: IMStrings.text("connectionNeeded"))
@@ -296,7 +352,9 @@ final class IMPasswordChangeService {
         }
         let available = try await capability(row,
                                              required: action == .submit)
-        if action != .check && ["unsent", "unknown", "pending"].contains(row["state"].text) {
+        if action != .check && ["unsent",
+                                "unknown",
+                                "pending"].contains(row["state"].text) {
             let latest = try original(id)
             try save(latest.setting("state",
                                     .string("unknown")),
@@ -328,8 +386,11 @@ final class IMPasswordChangeService {
             guard action != .check else {
                 return nil
             }
-            guard available, let token = capturedToken, token == originalToken(row),
-                ["unsent", "unknown"].contains(row["state"].text) else {
+            guard available,
+                  let token = capturedToken,
+                  token == originalToken(row),
+                  ["unsent",
+                   "unknown"].contains(row["state"].text) else {
                 throw IMAPIError(status: 409,
                                  code: "PASSWORD_CHANGE_FAMILY_REQUIRED",
                                  message: IMStrings.text("passwordChangeUnknown"))

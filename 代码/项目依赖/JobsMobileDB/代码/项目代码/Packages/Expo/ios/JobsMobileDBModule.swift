@@ -5,11 +5,12 @@
 //  Created by Jobs on 2026年12月15日，星期二.
 //
 
-import ExpoModulesCore
 import Foundation
-import JobsMobileDB
+import ExpoModulesCore  // Expo 原生模块桥接
+import JobsMobileDB     // 移动数据库接口
 
 public final class JobsMobileDBModule: Module {
+
     public func definition() -> ModuleDefinition {
         Name("JobsMobileDBDemo")
 
@@ -25,7 +26,9 @@ public final class JobsMobileDBModule: Module {
             let bytes = try JSONSerialization.data(withJSONObject: input)
             let text = String(decoding: bytes,
                               as: UTF8.self)
-            guard let output = text.withCString({ jmdb_demo_run($0) }) else {
+            guard let output = text.withCString({
+                jmdb_demo_run($0)
+            }) else {
                 throw CocoaError(.fileReadUnknown)
             }
             defer {

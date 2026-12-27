@@ -8,6 +8,7 @@
 import Foundation
 
 extension URLRequest {
+
     static func make(
         url: URL,
         method: String,
@@ -15,15 +16,16 @@ extension URLRequest {
         body: Data?,
         timeout: TimeInterval
     )
-        -> URLRequest
-    {
+        -> URLRequest {
         var request = URLRequest(url: url,
                                  timeoutInterval: timeout)
         request.httpMethod = method
         request.allHTTPHeaderFields = headers
         request.httpBody = body
-        if body != nil { request.setValue("application/json",
-                                          forHTTPHeaderField: "Content-Type") }
+        if body != nil {
+            request.setValue("application/json",
+                             forHTTPHeaderField: "Content-Type")
+        }
         return request
     }
 }

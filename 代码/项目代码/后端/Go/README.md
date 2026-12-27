@@ -24,11 +24,13 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：86（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：89（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 本工程是[现行需求](../../../../需求/IM需求明细表.md/IM需求明细表.md)的首批可执行实现。使用[**Go**](https://go.dev/)及真实[**PostgreSQL**](https://www.postgresql.org/)，没有内存或SQLite服务端替代。它提供独立角色启动和开发联调；当前未达到完整I验收或强保护生产准入。
 
 ## 一、<span id="消息收讫、账号与媒体能力">消息收讫、账号与媒体能力</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+[注册图形验证码](./registration_captcha.go)由后端生成，按开关校验并单次消费。注册后的[身份绑定与找回](./接口契约/README.md#contact-recovery)支持 JobsEmailVerification 和预留的短信通道，发码共用[服务端冷却记录](./contact_delivery_limits.go)。可选验证与[改删联系方式](./profile_contact_details.go)共享已验证条目，改密受原操作日志和会话撤销保护。
 
 收讫链路当前区分正文描述和完整原件：[对象协议](./接口契约/README.md#durable-object-receipts)需新的文件耐久批准、同物理库既成正文事实及独立原件字节证明。实现／固定输入／待验证项见[中央检查点](../../../../.项目相关报告/测试/后端/20261116-完整对象收讫/README.md)；发送时冻结目标、累计ACK、编辑代际与云清理worker已实现，启用值由实际物理库批准、JetStream和独立删除事实就绪派生；未满足时仍关闭。当前验证及边界见[收讫清理](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/收讫清理.md)及[媒体物理清理](../../../../.项目相关报告/实现进度/20261116-剩余能力闭环/媒体收讫清理.md)。旧件只读白名单不补造期限；既成global按原job/event独立事实清理。正式本人导出已有独立后端验证，五端入口仍须接线，不能与收讫能力合并宣称基础版完成。
 
@@ -65,12 +67,16 @@ jobsimd --service=all --addr 127.0.0.1:8443 \
 
 普通私聊的[通话记录](./rtc_messages.go)由消息服务按发起人写入。邀请和聊天消息共用一次呼叫编号，保留 `jobsim-call:` 加小写 UUID 作为 `clientMsgId`。邀请重试复用原记录。接听应答后计时，结束时在原消息同步通话时长、取消、拒绝、未接听或中断。消息保留普通文本供旧端显示，客户端不能伪造保留编号或编辑结果。消息已撤回、已不可用或须删除时不补写。未完成记录在实例重启丢失信令后，经过振铃期限按中断收尾。
 
+**<span id="ios-voip">[iOS 系统来电](../../../../需求/IM需求明细表.md/IM需求明细表.md#ios-system-incoming)</span>**　基础版与标准版共用可选的 [**APNs**](https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns) VoIP 通路。默认关闭，未配置时仍可在前台查询邀请。按[部署说明](../../../../部署/README.md#voip-configuration)为当前实例准备独立证书。普通聊天、群聊及宿主语音不走这条通路。
+
+[通话服务](./rtc_calls.go)在双方授权、邀请写入成功且首次返回 201 时，向身份服务发起最多 750 毫秒的本机交接。身份服务从[设备绑定](./voip_tokens.go)中筛选被叫当前有效的原生会话，按呼叫编号去重，再异步交给[推送客户端](./voip_apns.go)。最多并行 32 个请求，单次最多 4 秒且不越过振铃截止时间。饱和、超时或推送失败时不补发旧来电，原通话状态仍由服务端信令决定。[HTTP 接口与撤销规则](./接口契约/README.md#voip-wire) · [隔离验证及真机待验](../../../../测试/后端/README.md#voip-tests)
+
 默认 ICE 服务列表为空，可在两端网络允许时直接通话。跨 NAT 或限制较多的网络可在同一主机单独运行 TURN，并向 `jobsimd --service=all` 或 conversation 角色提供以下环境变量。JobsIM 通过 HTTPS 提供信令，TURN 使用自己的监听端口和 UDP 中继端口范围。
 
 - `JOBS_IM_RTC_ICE_URLS` 为逗号分隔的 STUN／TURN 地址，例如 `stun:rtc.example.com:3478,turn:rtc.example.com:3478?transport=udp,turns:rtc.example.com:5349?transport=tcp`。在防火墙开放实际启用的监听协议和端口，以及中继配置的 UDP 端口范围；服务在 NAT 后时还要设置中继的外部地址。TURN 与普通 HTTPS 网关分别配置监听端口和 TLS 证书。 [**coturn** 官方配置](https://github.com/coturn/coturn/blob/master/examples/etc/turnserver.conf)
 - `JOBS_IM_RTC_TURN_SECRET_FILE` 为私有常规文件的路径，在 Unix 上权限设为 `0600`。文件中一行 32～256 字节的随机密钥与 [**coturn**](https://github.com/coturn/coturn) 的 `use-auth-secret`／`static-auth-secret` 配置匹配。每次只向当前有权参与该私聊的登录设备签发 2 小时 5 分钟有效的 TURN 派生凭据。共享密钥留在服务端。
 
-注册和密码登录默认至少 15 个 Unicode 码点。受控本地联调可显式传入 `--local-test-registration`，服务只在 HTTPS 发布地址与监听地址指向同一个回环或私有本地地址及端口时允许注册和密码登录使用最少 4 个码点。公开域名或正式入口按 15，恢复及更换密码也按 15。下限由 [bootstrap](./接口契约/README.md) 发布，在服务器端执行。
+普通用户的注册、密码登录、找回、重置和修改密码共用 [bootstrap](./接口契约/README.md) 发布的 `registrationPasswordMinimum`。服务端按 NFC 规范化后的 Unicode 码点计数，调试实例至少 4 个，临时 Tunnel 访问沿用该实例的规则。正式实例和默认配置至少 15 个。受控本地测试未指定部署模式时，可用 `--local-test-registration` 启用 4 个码点的下限，要求 HTTPS 发布地址与监听地址在同一个回环或私有本地地址和端口。管理员和宿主代注册老师更换或找回密码仍至少需要 15 个码点。
 
 同步基础依赖是本机自托管[**NATS JetStream**](https://docs.nats.io/nats-concepts/jetstream)，采用[官方nats-server v2.15.3发行包](https://github.com/nats-io/nats-server/releases/tag/v2.15.3)及同版SHA256SUMS校验。先通过私有配置文件启动回环broker，持久store_dir放实例运行数据目录，不能放易清理Caches；Unix的server私有配置和后端tokenfile均0600且归当前用户；WindowsOS由真实owner／DACL限制为当前用户、SYSTEM及Administrators，不用FileMode假装权限。两份文件保存同一个随机token，不能把token写argv／URL／日志。后端读取`JOBS_IM_NATS_URL`与`JOBS_IM_NATS_TOKEN_FILE`，环境只传无秘密URL和文件路径。基本配置文件存储单副本、stream 7天／256MiB；worker精确核验既有配置，冲突拒绝不覆盖。`--service=all`增加独立sync角色；未配置总线时同步flags为false且接口503，不借HTTP补偿冒称已交付NATS。现三平台部署入口的预检／托管接入由部署模块单独验证。
 

@@ -22,13 +22,13 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：61（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：64（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 [客户端](../../../代码/项目代码/项目代码/MacOS/README.md) · [资产与验证范围](../../../.项目相关报告/资产盘点/README.md#native-desktop)。使用 [**Xcode**](https://developer.apple.com/xcode/) 的 Swift 工具链，在本目录用 zsh 执行。
 
 ## 一、<span id="offline">编译和本机检查</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-[网络层用例](./IMCoreTests.swift)和[登录用例](./IMLoginTests.swift)默认只做本地检查。登录用例使用随机实例和独立钥匙串记录，结束时清除测试记录。[会话用例](./IMDesktopTests.swift)使用应用本身的服务器配置和会话状态，不需要在桌面输入账号。
+[外观用例](./IMAppearanceTests.swift)对照 iOS 资源检查十语区域匹配、密码与恢复提示、繁体主题名。[网络层用例](./IMCoreTests.swift)和[登录用例](./IMLoginTests.swift)默认只做本地检查。网络层还校验注册图形码、绑定挑战、模拟短信应答字段及 245 个地区的号码往返转换、地区回退和跨语言搜索。登录用例检查调试、线上、未知下限及管理员改密边界，使用随机实例和独立钥匙串记录，结束时清除测试记录。[会话用例](./IMDesktopTests.swift)使用应用本身的服务器配置和会话状态，不需要在桌面输入账号。
 
 ```zsh
 sources=../../../代码/项目代码/项目代码/MacOS/Sources
@@ -38,6 +38,9 @@ xcrun swiftc "${swiftFlags[@]}" "$sources"/JobsIMCore/**/*.swift IMCoreTests.swi
 xcrun swiftc "${swiftFlags[@]}" "$sources"/JobsIMCore/**/*.swift IMLoginTests.swift -o "$out/LoginTests"
 xcrun swiftc "${swiftFlags[@]}" "$sources"/JobsIMCore/**/*.swift \
   "$sources"/Desktop/{ChatSession,DesktopError,ServerProfile,DesktopAccounts/DesktopAccounts}.swift IMDesktopTests.swift -o "$out/DesktopTests"
+xcrun swiftc "${swiftFlags[@]}" "$sources"/JobsIMCore/IMClientError/IMClientError.swift \
+  "$sources"/Desktop/{DesktopError,Preferences}.swift IMAppearanceTests.swift -o "$out/AppearanceTests"
+"$out/AppearanceTests" "$PWD/$sources/../../iOS/JobsIM/Resource"
 env -u JOBS_IM_TEST_ORIGIN -u JOBS_IM_TEST_CA "$out/CoreTests"
 env -u JOBS_IM_TEST_ORIGIN -u JOBS_IM_TEST_CA "$out/LoginTests"
 ```
@@ -57,7 +60,7 @@ JOBS_IM_TEST_ORIGIN="$origin" JOBS_IM_TEST_CA="$ca" "$out/DesktopTests"
 ```
 
 - 网络层核对实例身份、证书拒绝、登录和注册重试、令牌刷新、三账号私聊与群聊、重复请求、跨页历史和旧消息撤回、附件上传与下载、退出重登。
-- 登录核对钥匙串范围、账号 ID 匹配、记住及取消保存、凭据发送前的实例身份检查、恢复码签发、拒绝错误码、有效找回、原请求重试和重新登录。
+- 登录核对钥匙串范围、账号 ID 匹配、记住及取消保存、凭据发送前的实例身份检查、恢复码签发、拒绝错误码、低于实例下限时保留恢复码、按实例最短密码有效找回、原请求重试和重新登录。
 - 桌面会话核对双账号好友申请、前后台上线与释放、非好友和拉黑可见范围、本机星标、解除拉黑及删除好友。另验发送权限、超长输入保留、切换会话时的草稿归属、收件去重、撤回和退出清理。
 - [多账号](../../../代码/项目代码/项目代码/MacOS/README.md#accounts)另建三个随机账号。核对添加失败保留、信任配置变更拒绝、切换后的待发回包、草稿与提醒回调隔离，确认原账号释放在线租约。隐藏非当前账号后重新登录，验证去重与原工作区保留。由第二台模拟设备撤销目标会话，验证原账号仍有效。退出当前账号后检查没有自动切换。
 - 结果分开记录。未设置测试变量时，网络层会提示跳过联调，桌面会话用例返回失败。

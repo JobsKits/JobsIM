@@ -8,6 +8,7 @@
 import PhotosUI
 
 extension PHPickerViewController {
+
     static func make(configuration: PHPickerConfiguration) -> PHPickerViewController {
         return PHPickerViewController(configuration: configuration)
     }

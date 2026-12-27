@@ -127,7 +127,8 @@ final class IMConversationCell: UITableViewCell {
         let preview = UIStackView.jobsMake { stack in
             stack.byAlignment(.center)
                 .bySpacing(8)
-                .byAddArrangedSubviews([previewText, pinIcon])
+                .byAddArrangedSubviews([previewText,
+                                        pinIcon])
         }
         pinIcon.snp.makeConstraints { make in
             make.width.height.equalTo(18).priority(999)
@@ -314,7 +315,9 @@ final class IMConversationCell: UITableViewCell {
                                           "text")
             }
         }
-        if usesMessageLayout, item["lastMessageContactCard"] == .bool(true), !preview.isEmpty {
+        if usesMessageLayout,
+           item["lastMessageContactCard"] == .bool(true),
+           !preview.isEmpty {
             let lastLine = preview.split(separator: "\n").last.map(String.init) ?? preview
             let username = lastLine.hasPrefix("@") ? String(lastLine.dropFirst()) : lastLine
             subtitle = "[" + IMStrings.text("contactCardPreview") + "]" + username
@@ -325,7 +328,9 @@ final class IMConversationCell: UITableViewCell {
         let showsMention = usesMessageLayout && item["hasUnreadMention"] == .bool(true)
         if contactSignature {
             subtitle = item["signature"].text
-        } else if !showsMention, !draft.isEmpty, usesMessageLayout {
+        } else if !showsMention,
+                  !draft.isEmpty,
+                  usesMessageLayout {
             subtitle = IMStrings.text("conversationListDraftPrefix") + " " + draft
         }
         if showsMention {
@@ -361,8 +366,14 @@ final class IMConversationCell: UITableViewCell {
         }
         let pinLabel = isPinned ? IMStrings.text("pinnedConversation") : ""
         let unreadLabel = usesMessageLayout && !badge.isHidden ? badge.accessibilityLabel ?? "" : ""
-        accessibilityLabel = [title, summary.text ?? "", meta.text ?? "", pinLabel, unreadLabel]
-            .filter { !$0.isEmpty }
+        accessibilityLabel = [title,
+                              summary.text ?? "",
+                              meta.text ?? "",
+                              pinLabel,
+                              unreadLabel]
+            .filter {
+                !$0.isEmpty
+            }
             .joined(separator: ", ")
     }
 

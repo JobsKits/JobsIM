@@ -9,6 +9,7 @@ import Foundation
 import JobsIMCore  // 即时通讯基础模型与协议
 
 struct IMForwardHistoryRow: Equatable {
+
     let position: Int
     let entry: IMJSON
 
@@ -25,7 +26,9 @@ struct IMForwardHistoryRow: Equatable {
     }
 
     var voiceDuration: TimeInterval? {
-        guard let milliseconds = Double(entry["durationMs"].text), milliseconds.isFinite, milliseconds > 0 else {
+        guard let milliseconds = Double(entry["durationMs"].text),
+              milliseconds.isFinite,
+              milliseconds > 0 else {
             return nil
         }
         return milliseconds / 1_000

@@ -39,9 +39,7 @@ struct JobsIMDesktopApp: App {
             }
             .frame(minWidth: 830,
                    minHeight: 590)
-            .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
-            .environment(\.locale,
-                         language == "system" ? .autoupdatingCurrent : Locale(identifier: language))
+            .preferredColorScheme(Preferences.colorScheme(for: appearance))
             .tint(.jobsBlue)
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
@@ -49,6 +47,8 @@ struct JobsIMDesktopApp: App {
                                 language: $language)
                 }
             }
+            .environment(\.locale,
+                         language == "system" ? .autoupdatingCurrent : Locale(identifier: language))
         }
         .defaultSize(width: 1040,
                      height: 710)

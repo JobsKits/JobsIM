@@ -36,6 +36,7 @@ import kotlin.coroutines.resume
 @Composable
 internal fun AccountDetailsEditors(account: Person, model: ChatModel) {
     var editor by remember(model.storageNamespace) { mutableStateOf<String?>(null) }
+    ProfileContactDetails(model)
     val fields = listOf("profileSignature" to account.signature, "profileAddress" to account.address)
     fields.forEach { (key, value) ->
         TextButton(onClick = { editor = key }) {

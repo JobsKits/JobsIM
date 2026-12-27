@@ -14,6 +14,7 @@ import JobsIMTransport  // 即时通讯请求与实例信任
 enum IMDebugDataResetService {
 
     private struct Cleanup: Codable {
+
         let deployment: String
         let profile: String
         let user: String
@@ -23,6 +24,7 @@ enum IMDebugDataResetService {
     }
 
     private struct Attempt {
+
         let requestID: UUID
         let api: IMAPIClient
         let namespace: IMNamespace
@@ -42,11 +44,13 @@ enum IMDebugDataResetService {
     private static var attempts: [String: Attempt] = [:]
 
     static func available(in session: IMSession) async -> Bool {
-        guard let pair = session.currentCredentialPair, !session.demo else {
+        guard let pair = session.currentCredentialPair,
+              !session.demo else {
             return false
         }
-        if let api = session.api, attempts[pair.deploymentID]?.belongs(to: pair,
-                                                                       api: api) == true {
+        if let api = session.api,
+           attempts[pair.deploymentID]?.belongs(to: pair,
+                                                api: api) == true {
             return true
         }
         let result = try? await session.authorized(synchronizationFamily: pair.familyID) { api, token in
@@ -61,20 +65,26 @@ enum IMDebugDataResetService {
         code: String,
         in session: IMSession
     ) async throws {
-        guard confirmation == "YES", !code.isEmpty else {
+        guard confirmation == "YES",
+              !code.isEmpty else {
             throw failure("debugDataResetInputRequired")
         }
         guard !session.profileMutationInProgress else {
             throw failure("accountOperationBusy")
         }
-        guard let pair = session.currentCredentialPair, let api = session.api, !session.demo else {
+        guard let pair = session.currentCredentialPair,
+              let api = session.api,
+              !session.demo else {
             throw IMSession.SessionError.noInstance
         }
         session.profileMutationInProgress = true
-        defer { session.profileMutationInProgress = false }
+        defer {
+            session.profileMutationInProgress = false
+        }
         let attempt: Attempt
-        if let pending = attempts[pair.deploymentID], pending.belongs(to: pair,
-                                                                      api: api) {
+        if let pending = attempts[pair.deploymentID],
+           pending.belongs(to: pair,
+                           api: api) {
             attempt = pending
         } else {
             let descriptor = try await session.verifyRestoreEpoch(synchronizationFamily: pair.familyID)
@@ -82,7 +92,7 @@ enum IMDebugDataResetService {
                                                        synchronizationFamily: pair.familyID)
             guard session.ownsSynchronization(namespace: pair.namespace,
                                               family: pair.familyID),
-                let token = session.token else {
+                  let token = session.token else {
                 throw IMSession.SessionError.noInstance
             }
             attempt = Attempt(requestID: UUID(),
@@ -121,10 +131,13 @@ enum IMDebugDataResetService {
             value = receipt
         }
         let nextEpoch = value["restoreEpoch"].text
-        guard value["reset"] == .bool(true), value["deploymentId"].text == pair.deploymentID,
-            UUID(uuidString: value["requestId"].text) == attempt.requestID,
-            let before = UInt64(pair.restoreEpoch), let after = UInt64(nextEpoch), after > before,
-            String(after) == nextEpoch else {
+        guard value["reset"] == .bool(true),
+              value["deploymentId"].text == pair.deploymentID,
+              UUID(uuidString: value["requestId"].text) == attempt.requestID,
+              let before = UInt64(pair.restoreEpoch),
+              let after = UInt64(nextEpoch),
+              after > before,
+              String(after) == nextEpoch else {
             throw failure("debugDataResetUnconfirmed")
         }
         let cleanup = Cleanup(deployment: pair.deploymentID,
@@ -133,11 +146,14 @@ enum IMDebugDataResetService {
                               namespaceKey: pair.namespace.key,
                               previousEpoch: pair.restoreEpoch,
                               nextEpoch: nextEpoch)
-        UserDefaults.standard.set(try JSONEncoder.make().encode(cleanup),
+        UserDefaults.standard.set(try JSONEncoder.make()
+            .encode(cleanup),
                                   forKey: cleanupKey(cleanup.deployment))
         attempts.removeValue(forKey: pair.deploymentID)
         recovering.insert(cleanup.deployment)
-        defer { recovering.remove(cleanup.deployment) }
+        defer {
+            recovering.remove(cleanup.deployment)
+        }
         try await finish(cleanup,
                          in: session)
     }
@@ -149,14 +165,18 @@ enum IMDebugDataResetService {
     static func resumeCleanup(in session: IMSession) {
         let deployment = session.deployment
         guard !recovering.contains(deployment),
-            let bytes = UserDefaults.standard.data(forKey: cleanupKey(deployment)),
-            let cleanup = try? JSONDecoder.make().decode(Cleanup.self,
-                                                         from: bytes), cleanup.deployment == deployment else {
+              let bytes = UserDefaults.standard.data(forKey: cleanupKey(deployment)),
+              let cleanup = try? JSONDecoder.make()
+                  .decode(Cleanup.self,
+                          from: bytes),
+              cleanup.deployment == deployment else {
             return
         }
         recovering.insert(deployment)
         Task {
-            defer { recovering.remove(deployment) }
+            defer {
+                recovering.remove(deployment)
+            }
             try? await finish(cleanup,
                               in: session)
         }
@@ -200,7 +220,8 @@ enum IMDebugDataResetService {
             }
             IMNotifications.shared.clearAll(namespaceKeys: Array(keys))
             for key in keys {
-                for prefix in ["notifications:", "notificationPreview:"] {
+                for prefix in ["notifications:",
+                               "notificationPreview:"] {
                     defaults.removeObject(forKey: prefix + key)
                 }
             }

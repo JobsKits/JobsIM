@@ -18,7 +18,9 @@ enum IMContactSectionIndex {
     ) -> IMContactIndexView {
         let sound = Bundle.main.url(forResource: "contact-index-tick",
                                     withExtension: "wav")
-            .flatMap { TickSound(file: $0) }
+            .flatMap {
+                TickSound(file: $0)
+            }
         return IMContactIndexView(keys: keys,
                                   selectionHandler: selectedKey) {
             if let sound {
@@ -30,6 +32,7 @@ enum IMContactSectionIndex {
     }
 
     private final class TickSound {
+
         let id: SystemSoundID
 
         init?(file: URL) {

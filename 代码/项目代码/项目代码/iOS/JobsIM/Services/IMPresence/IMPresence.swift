@@ -18,6 +18,7 @@ final class IMPresence {
     static let didPublish = Notification.Name("JobsIM.presenceDidPublish")
 
     struct Binding: Equatable {
+
         let scope: IMNamespace
         let family: String?
         let api: IMAPIClient
@@ -25,7 +26,8 @@ final class IMPresence {
 
         @MainActor init?(session: IMSession) {
             guard !session.demo,
-                  let api = session.api, let token = session.token,
+                  let api = session.api,
+                  let token = session.token,
                   UUID(uuidString: session.user["id"].text) != nil else {
                 return nil
             }
@@ -79,14 +81,17 @@ final class IMPresence {
         }
         let oldHeartbeat = heartbeat
         oldHeartbeat?.cancel()
-        let oldBinding = previous.flatMap { $0.matchesSession(heartbeatBinding) ? $0 : nil } ?? heartbeatBinding
+        let oldBinding = previous.flatMap {
+            $0.matchesSession(heartbeatBinding) ? $0 : nil
+        } ?? heartbeatBinding
         let pending = withdrawal
         let release = Task {
             await pending?.value
             await oldHeartbeat?.value
             // 同一登录会话续期不会改变服务端租约的主键。
             let resumed = active ? Binding(session: session) : nil
-            if let oldBinding, !oldBinding.matchesSession(resumed) {
+            if let oldBinding,
+               !oldBinding.matchesSession(resumed) {
                 _ = await publish(false,
                                   using: oldBinding)
             }
@@ -101,34 +106,41 @@ final class IMPresence {
             await release.value
             var announced = false
             var retry = 2
-            while !Task.isCancelled, active, Binding(session: session) == current {
+            while !Task.isCancelled,
+                  active,
+                  Binding(session: session) == current {
                 let published = await publish(true,
                                               using: current)
-                guard !Task.isCancelled, active, Binding(session: session) == current else {
+                guard !Task.isCancelled,
+                      active,
+                      Binding(session: session) == current else {
                     break
                 }
-                if published, !announced {
+                if published,
+                   !announced {
                     NSObject.post(Self.didPublish.rawValue,
                                   object: self)
                 }
                 announced = published
                 let delay = published ? 30 : retry
                 retry = published ? 2 : min(retry * 2,
-                                             30)
+                                            30)
                 do {
                     try await Task.sleep(for: .seconds(delay))
                 } catch {
                     return
                 }
             }
-            if !Task.isCancelled, heartbeatBinding == current {
+            if !Task.isCancelled,
+               heartbeatBinding == current {
                 sessionChanged()
             }
         }
     }
 
     func statuses(for userIDs: [String]) async throws -> [String: Bool] {
-        guard active, let binding = Binding(session: session) else {
+        guard active,
+              let binding = Binding(session: session) else {
             return [:]
         }
         func ownsRead() -> Bool {
@@ -136,7 +148,9 @@ final class IMPresence {
         }
         await withdrawal?.value
         var result: [String: Bool] = [:]
-        let uniqueIDs = Set(userIDs.compactMap { UUID(uuidString: $0)?.uuidString.lowercased() }).sorted()
+        let uniqueIDs = Set(userIDs.compactMap {
+            UUID(uuidString: $0)?.uuidString.lowercased()
+        }).sorted()
         for start in stride(from: 0,
                             to: uniqueIDs.count,
                             by: 100) {

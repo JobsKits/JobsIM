@@ -16,9 +16,11 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 final class IMReportVC: IMBaseVC,
                         UITableViewDataSource,
                         UITableViewDelegate {
+
     private var items: [IMJSON] = []
     private let boundNamespace = IMSession.shared.namespace
-    private lazy var table = UITableView.make(style: .insetGrouped).byDataSource(self)
+    private lazy var table = UITableView.make(style: .insetGrouped)
+        .byDataSource(self)
         .byDelegate(self)
         .byBackgroundColor(IMUI.background)
     static func present(
@@ -34,8 +36,7 @@ final class IMReportVC: IMBaseVC,
         hidesBottomBarWhenPushed = true
         screenTitle = IMStrings.text("myReports")
         super.viewDidLoad()
-        table.byAddTo(content) {
-            make in
+        table.byAddTo(content) { make in
             make.edges.equalToSuperview()
         }
         table.byEmptyButtonProvider { [weak self] in
@@ -70,9 +71,9 @@ final class IMReportVC: IMBaseVC,
             self.items += try self.session.store.list("report-outbox",
                                                       namespace: self.session.namespace).map
             {
-                $0.setting("state",
-                           .string("unknown"))
-            }
+                                                          $0.setting("state",
+                                                                     .string("unknown"))
+                                                      }
             self.table.reloadData()
             self.table.byReloadEmptyViewAuto()
         }
@@ -92,14 +93,13 @@ final class IMReportVC: IMBaseVC,
                                         reuseIdentifier: nil)
             .byText(item["reason"].text)
             .bySecondaryText(
-                [
-                    IMStrings.text(
+                [IMStrings.text(
                         [
                             "message": "reportMessage", "user": "reportUser",
                             "conversation": "reportConversation",
-                        ][item["targetType"].text] ?? "report"), IMStrings.text(item["state"].text),
-                    item["id"].text,
-                ].joined(
+                        ][item["targetType"].text] ?? "report"),
+                 IMStrings.text(item["state"].text),
+                 item["id"].text,].joined(
                     separator: " · "))
         IMUI.cellTheme(cell)
         return cell
@@ -117,10 +117,10 @@ final class IMReportVC: IMBaseVC,
         if item["composedIntent"] == .bool(true) {
             IMUI.confirm(self,
                          title: IMStrings.text("retryOriginalReport"),
-                         message: item["reason"].text) {
-                [weak self] in
+                         message: item["reason"].text) { [weak self] in
                 self?.perform {
-                    guard let self, self.session.namespace == self.boundNamespace else {
+                    guard let self,
+                          self.session.namespace == self.boundNamespace else {
                         return
                     }
                     _ = try await self.session.resumeReport(id: item["id"].text)

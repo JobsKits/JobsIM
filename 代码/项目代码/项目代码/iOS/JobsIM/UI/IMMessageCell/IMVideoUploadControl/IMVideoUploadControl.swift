@@ -10,6 +10,7 @@ import JobsByUIKit  // UIKit 控件与配置封装
 
 @MainActor
 final class IMVideoUploadControl: UIButton {
+
     private let track = CAShapeLayer()
     private let uploaded = CAShapeLayer()
 
@@ -19,7 +20,8 @@ final class IMVideoUploadControl: UIButton {
         layer.backgroundColor = UIColor.black.withAlphaComponent(0.58).cgColor
         track.strokeColor = UIColor.systemGray.cgColor
         uploaded.strokeColor = UIColor.white.cgColor
-        for ring in [track, uploaded] {
+        for ring in [track,
+                     uploaded] {
             ring.fillColor = UIColor.clear.cgColor
             ring.lineWidth = 3
             layer.addSublayer(ring)
@@ -37,13 +39,17 @@ final class IMVideoUploadControl: UIButton {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        layer.cornerRadius = min(bounds.width, bounds.height) / 2
-        let path = UIBezierPath(arcCenter: CGPoint(x: bounds.midX, y: bounds.midY),
-                                radius: max(0, layer.cornerRadius - 2),
+        layer.cornerRadius = min(bounds.width,
+                                 bounds.height) / 2
+        let path = UIBezierPath(arcCenter: CGPoint(x: bounds.midX,
+                                                   y: bounds.midY),
+                                radius: max(0,
+                                            layer.cornerRadius - 2),
                                 startAngle: -.pi / 2,
                                 endAngle: .pi * 3 / 2,
                                 clockwise: true).cgPath
-        for ring in [track, uploaded] {
+        for ring in [track,
+                     uploaded] {
             ring.frame = bounds
             ring.path = path
         }
@@ -53,7 +59,9 @@ final class IMVideoUploadControl: UIButton {
         _ fraction: Double,
         paused: Bool
     ) {
-        let progress = min(max(fraction, 0), 1)
+        let progress = min(max(fraction,
+                               0),
+                           1)
         let percent = "\(Int((progress * 100).rounded(.down)))%"
         setTitle(percent,
                  for: .normal)

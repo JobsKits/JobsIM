@@ -18,7 +18,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：41（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：42（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、测试入口 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -31,9 +31,9 @@
 | [auth-session.cjs](./auth-session.cjs/README.md) | 认证续期、跨标签页、原证明与退休链门禁；明确模拟 BFF | Vite、Chrome、Playwright |
 | [auth-https.cjs](./auth-https.cjs/README.md) | 真实 BFF Cookie／原家族单次刷新／本人证明关联退休 | 生产 Dist、独立刷新环境及私密 seed |
 | [sync-protocol.cjs](./sync-protocol.cjs/README.md) | 原始 envelope 摘要、完整页、版本与精确连续位置反例 | 既有 TypeScript CLI、Node WebCrypto；不请求 API |
-| [sync-store.cjs](./sync-store.cjs/README.md) | 真实 IndexedDB／WebLocks 的暂存、事务、生命周期／guard、原请求恢复 | Vite、Chrome、Playwright；明确模拟 API |
+| [sync-store.cjs](./sync-store.cjs/README.md) | 真实 IndexedDB／WebLocks 的逐页落盘、断点续拉、游标回环、创建顺序、身份隔离和原请求恢复 | Vite、Chrome、Playwright；明确模拟 API |
 | [sync-view.cjs](./sync-view.cjs/README.md) | 普通／global 投影、未读、原队列保护和只读 proof 的事务再核 | 真实浏览器模块与 IndexedDB；不请求真实 API |
-| [live-sync.cjs](./live-sync.cjs/live-sync.cjs) | 连接提示合并、限流、降级、前后台、旧上下文与历史视口计数 | Node 24。由项目根运行 `node --test 测试/前端/Web/live-sync.cjs/live-sync.cjs`，协议和时钟采用本地夹具 |
+| [live-sync.cjs](./live-sync.cjs/live-sync.cjs) | 连接提示合并、追平期间让出、限流、降级、前后台、旧上下文与历史视口计数 | Node 24。由项目根运行 `node --test 测试/前端/Web/live-sync.cjs/live-sync.cjs`，协议和时钟采用本地夹具 |
 | [outbox-proof.cjs](./outbox-proof.cjs/README.md) | 原完整请求的队列CAS、opaque client ID及完整DTO反例 | 真实IndexedDB，proof明确注入；全部API阻断 |
 | [global-facts.cjs](./global-facts.cjs/README.md) | 跨设备／代际／隔离持有者的终态ledger、迟到保存围栏 | 真实IndexedDB，投影及上下文明示模拟 |
 | [business-global.cjs](./business-global.cjs/README.md) | 业务DTO原路由绑定、迟到媒体、存储失败后的终态重试 | 真实浏览器模块／IDB，业务API明示模拟 |
@@ -41,7 +41,8 @@
 | [self-state.cjs](./self-state.cjs/README.md) | 本人原动作、版本／成员代际、草稿恢复与采纳CAS，实际组件和移动布局 | 真实Chrome／IDB／WebLocks，HTTP明确注入 |
 | [draft-recovery.cjs](./draft-recovery.cjs/README.md) | 独立草稿发现、精确GET、复制／清空CAS、原单只读核对与迟到身份围栏 | 自启无代理私有Vite、真实Chrome／IDB／WebLocks；HTTP及剪贴板明确注入 |
 | [data-export.cjs](./data-export.cjs/README.md) | 正式导出原创建／取消责任、未知纯查、下载ZIP校验、账号与能力围栏、十语主题 | 自启无代理私有Vite、真实Chrome／IDB／WebLocks；HTTP与保存端明确注入 |
-| [password-change.cjs](./password-change.cjs/README.md) | 本人改密原责任、当前证明／OTP、匿名纯查／显式续跑、冷context／后继Cookie及IDB／锁围栏 | 自启无代理私有Vite、真实Chrome／IDB／WebLocks；响应／密码与Cookie安全路由为隔离夹具 |
+| [contact-security.cjs](./contact-security.cjs/contact-security.cjs) | 登录置灰、注册图形码、密码两栏提示、找回时的调试和线上下限及缺省回退、十语切换时的密码提示与客服草稿保留、注册后四种绑定组合、限频、空用户名仅模拟短信时转客服、短信找回能力、国家号选择与国际号回填、档案更新 | `node 测试/前端/Web/contact-security.cjs/contact-security.cjs`，本地 Vite 和 Chrome，模拟接口，无真实邮件 |
+| [password-change.cjs](./password-change.cjs/README.md) | 本人改密原责任、调试 3／4 与线上 14／15 边界、重试时策略变化、登录态双栏与管理员动态码、匿名纯查／显式续跑、冷context／后继Cookie及IDB／锁围栏 | 自启无代理私有Vite、真实Chrome／IDB／WebLocks；响应／密码与Cookie安全路由为隔离夹具 |
 | [account-deletion.cjs](./account-deletion.cjs/README.md) | 当前本人申请、匿名原单、query/cancel用途隔离、原取消nonce、未知与冷family、十语及真实表单 | 自启无代理私有Vite、真实Chrome／IDB／WebLocks；密码／恢复码／证明及服务端响应为隔离夹具 |
 | [group-governance.cjs](./group-governance.cjs/README.md) | 群原actor／target代际、原单纯查、明确同体重试、标准邀请token只RAM、独立恢复、申请人页及十语空态 | 自启无代理私有Vite、真实Chrome／IDB；群HTTP／identity／clipboard为明确夹具 |
 | [migration.cjs](./migration.cjs/README.md) | 普通迁移原责任、密文／独立取钥、整批原子导入、global与引用门禁、完整空态／十语 | 真实Chrome／IDB／WebCrypto，HTTP／device／剪贴板为明确夹具；不授native资格 |

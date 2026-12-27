@@ -12,12 +12,22 @@ import JobsSwiftDSL  // 链式配置扩展
 @MainActor
 final class IMChatWallpaper: UIView {
 
-    private static let motifs = [
-        "bubble.left", "paperplane", "leaf", "moon.stars",
-        "star", "sparkle", "heart", "music.note",
-        "camera", "cloud", "gift", "lightbulb",
-        "envelope", "sun.max", "bell", "bicycle"
-    ]
+    private static let motifs = ["bubble.left",
+                                 "paperplane",
+                                 "leaf",
+                                 "moon.stars",
+                                 "star",
+                                 "sparkle",
+                                 "heart",
+                                 "music.note",
+                                 "camera",
+                                 "cloud",
+                                 "gift",
+                                 "lightbulb",
+                                 "envelope",
+                                 "sun.max",
+                                 "bell",
+                                 "bicycle"]
     private var outlines: [UIImage] = []
 
     override init(frame: CGRect) {
@@ -32,7 +42,8 @@ final class IMChatWallpaper: UIView {
     }
 
     override func draw(_ rect: CGRect) {
-        guard let context = UIGraphicsGetCurrentContext(), !rect.isEmpty else {
+        guard let context = UIGraphicsGetCurrentContext(),
+              !rect.isEmpty else {
             return
         }
         let stroke = IMUI.wallpaperMotif.resolvedColor(with: traitCollection)
@@ -53,7 +64,9 @@ final class IMChatWallpaper: UIView {
         let step = CGSize(width: 42,
                           height: 38)
         context.saveGState()
-        defer { context.restoreGState() }
+        defer {
+            context.restoreGState()
+        }
         context.concatenate(grid)
         stroke.setFill()
         for row in Int(floor(area.minY / step.height))...Int(ceil(area.maxY / step.height)) {
@@ -67,7 +80,8 @@ final class IMChatWallpaper: UIView {
                 let phase = CGFloat(seed)
                 let center = CGPoint(x: CGFloat(column) * step.width + stagger + 3 * sin(phase),
                                      y: CGFloat(row) * step.height + 3 * cos(phase * 2))
-                let scale = CGFloat(18 + seed % 7) / max(outline.size.width, outline.size.height)
+                let scale = CGFloat(18 + seed % 7) / max(outline.size.width,
+                                                         outline.size.height)
                 let width = outline.size.width * scale
                 let height = outline.size.height * scale
                 context.saveGState()

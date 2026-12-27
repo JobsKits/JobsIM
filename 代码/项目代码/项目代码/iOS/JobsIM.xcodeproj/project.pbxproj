@@ -26,6 +26,7 @@
 		7AB9F9E21209F5BD761F2A33 /* IMStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDC2AD1394644F77C9EB1E88 /* IMStorageTests.swift */; };
 		8805547F478253573ADDD3CE /* IntegrationCA.pem in Resources */ = {isa = PBXBuildFile; fileRef = A55631C7453B74BB5D0B0184 /* IntegrationCA.pem */; };
 		93026AF526428028ED33EE12 /* IMReceiptServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2917CF18442EACF5042D69F7 /* IMReceiptServiceTests.swift */; };
+		96EFE5F27A464CCD8D20B84A /* IMDurableSendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 675EF8E45328AF6004D351FE /* IMDurableSendTests.swift */; };
 		977E2E9B251CF4B105E03E03 /* IMIntegrationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5DFDFDF23EC7C780900D001 /* IMIntegrationFixture.swift */; };
 		A2E9104D804A4B72D94CDCA3 /* IMSelfStateIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D99457091227A3FA87002687 /* IMSelfStateIntegrationTests.swift */; };
 		AAB016A016A016A016A01603 /* IMAuthoritativeSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAB016A016A016A016A01613 /* IMAuthoritativeSyncTests.swift */; };
@@ -78,6 +79,7 @@
 		53E25E4A2D664535D5CBFE62 /* Pods_JobsIM.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_JobsIM.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		5BAAF7219AC5BF04A71553C5 /* IMMobileDBProbeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IMMobileDBProbeTests.swift; sourceTree = "<group>"; };
 		66E31261B88BCA66028F727D /* Avatar.data */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = Avatar.data; path = Fixtures/Avatar.data; sourceTree = "<group>"; };
+		675EF8E45328AF6004D351FE /* IMDurableSendTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IMDurableSendTests.swift; sourceTree = "<group>"; };
 		6840B5040703665C1B5C803C /* AuthRefreshPublic.json */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.json; name = AuthRefreshPublic.json; path = Fixtures/AuthRefreshPublic.json; sourceTree = "<group>"; };
 		6F432F84EF10870C53E588A8 /* IMRememberedLoginTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IMRememberedLoginTests.swift; sourceTree = "<group>"; };
 		7556B7EB0E5C962AE538080D /* IMAuthRefreshIntegrationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IMAuthRefreshIntegrationTests.swift; sourceTree = "<group>"; };
@@ -185,6 +187,7 @@
 				E49A1F78870DC5BD5CD5152C /* IMSendAdmissionTests.swift */,
 				532FF1D1CDD1F86E2C91D29A /* IMSessionTests.swift */,
 				BDC2AD1394644F77C9EB1E88 /* IMStorageTests.swift */,
+				675EF8E45328AF6004D351FE /* IMDurableSendTests.swift */,
 				D56F29A99856FF3C40C7D7E5 /* IMMessageListTests.swift */,
 				FD1A4B7B796DAFDB0F3EB48D /* IMForwardTests.swift */,
 				DEEF2DB97342F0BEFDB3CF03 /* IMAuthCredentialTests.swift */,
@@ -504,6 +507,7 @@
 				0F1665B1EC1EAF97E20FEBAC /* IMSendAdmissionTests.swift in Sources */,
 				DB559BF74475661E23CB3066 /* IMSessionTests.swift in Sources */,
 				7AB9F9E21209F5BD761F2A33 /* IMStorageTests.swift in Sources */,
+				96EFE5F27A464CCD8D20B84A /* IMDurableSendTests.swift in Sources */,
 				2025F609EF2D0F29DE0BB1ED /* IMMessageListTests.swift in Sources */,
 				CAB3A0D764E6FF8C4D9964EC /* IMForwardTests.swift in Sources */,
 				695482462BD6545A7A98E4F6 /* IMAuthCredentialTests.swift in Sources */,
@@ -671,6 +675,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGNING_ALLOWED = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "$(JOBS_APNS_ENTITLEMENTS_$(JOBS_APNS_ENABLED))";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = JobsIM/Resource/Simulator.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
@@ -683,6 +688,11 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JobsIM/Resource/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				JOBS_APNS_ENABLED = "$(JOBS_APNS_TEAM_$(DEVELOPMENT_TEAM):default=YES)";
+				"JOBS_APNS_ENABLED[sdk=iphonesimulator*]" = NO;
+				JOBS_APNS_ENTITLEMENTS_YES = Dependencies/JobsIM.entitlements;
+				JOBS_APNS_ENVIRONMENT = development;
+				JOBS_APNS_TEAM_K5692KLW75 = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -702,6 +712,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGNING_ALLOWED = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "$(JOBS_APNS_ENTITLEMENTS_$(JOBS_APNS_ENABLED))";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = JobsIM/Resource/Simulator.entitlements;
 				"CODE_SIGN_IDENTITY[sdk=iphonesimulator*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
@@ -714,6 +725,11 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JobsIM/Resource/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				JOBS_APNS_ENABLED = "$(JOBS_APNS_TEAM_$(DEVELOPMENT_TEAM):default=YES)";
+				"JOBS_APNS_ENABLED[sdk=iphonesimulator*]" = NO;
+				JOBS_APNS_ENTITLEMENTS_YES = Dependencies/JobsIM.entitlements;
+				JOBS_APNS_ENVIRONMENT = production;
+				JOBS_APNS_TEAM_K5692KLW75 = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

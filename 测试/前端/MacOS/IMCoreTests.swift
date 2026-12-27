@@ -58,6 +58,58 @@ struct IMCoreTests {
     }
 
     private static func validateLocal() async throws {
+        let standard = IMDialingRegion.initial(region: nil)
+        try require(standard.id == "CN" && standard.prefix == "+86",
+                    "未知系统地区默认中国")
+        let regions = IMDialingRegion.all
+        try require(regions.count == 245 && Set(regions.map(\.id)).count == regions.count,
+                    "区号清单完整且国家代码唯一")
+        for region in regions {
+            let body = "5550123"
+            let full = region.prefix + body
+            try require(region.internationalNumber(body) == full && region.split(full)?.region == region,
+                        "区号重叠时保留所选地区")
+        }
+        let local = IMDialingRegion.initial(region: "CH")
+        try require(local.caption == "🇨🇭 +41" && local.internationalNumber("00 1 (202) 555-0123") == "+12025550123",
+                    "国家选择与国际号码粘贴")
+        try require(local.internationalNumber("+86 138-0013-8000") == "+8613800138000" &&
+                    local.internationalNumber("not a phone") == nil,
+                    "手机号码标准化")
+        for query in ["中国", "+86", "CN", "China", "Chine", "🇨🇳"] {
+            let matches = IMDialingRegion.matching(query,
+                                                   locale: Locale(identifier: "fr"))
+            try require(matches.contains { $0.id == "CN" },
+                        "区号筛选")
+        }
+        for email in [false, true] {
+            for phone in [false, true] {
+                for available in [false, true] {
+                    let features = ["email_otp": email,
+                                    "sms_otp": phone,
+                                    "sms_recovery": available]
+                    try require(IMBootstrap.supportsRecovery(features) == (email || (phone && available)),
+                                "模拟短信不应阻塞找回密码转客服")
+                }
+            }
+        }
+        try require(!IMBootstrap.supportsRecovery(["sms_otp": true]),
+                    "缺少真实发信能力声明时默认转客服")
+        let decoder = JSONDecoder()
+        let captcha = try decoder.decode(IMClient.RegistrationCaptcha.self,
+                                         from: Data(#"{"captchaId":"first","imageBase64":"aW1hZ2U="}"#.utf8))
+        try require(captcha.captchaId == "first" && captcha.imageBase64 == "aW1hZ2U=",
+                    "图形码字段")
+        let sms = try decoder.decode(IMClient.ContactChallenge.self,
+                                    from: Data(#"{"challengeId":"demo","simulated":true}"#.utf8))
+        let email = try decoder.decode(IMClient.ContactChallenge.self,
+                                      from: Data(#"{"challengeId":"mail"}"#.utf8))
+        try require(sms.simulated == true && email.simulated != true,
+                    "真实挑战与模拟短信区分")
+        let result = try decoder.decode(IMClient.ContactBindings.self,
+                                        from: Data(#"{"email":[],"phone":[],"delivery":{"email":true,"phone":false},"simulated":true}"#.utf8))
+        try require(result.simulated == true && result.phone.isEmpty && result.delivery["phone"] == false,
+                    "模拟短信不能签发已验证联系方式")
         for value in ["http://127.0.0.1", "file:///tmp", "https://a@b", "https://a/password",
                       "https://a/?secret", "https://a#fragment", "https://server:0", "https://a%2fb"] {
             do {

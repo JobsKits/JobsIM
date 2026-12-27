@@ -10,6 +10,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 extension UIImage {
+
     static func make(named name: String) -> UIImage? {
         return UIImage(named: name)
     }
@@ -35,7 +36,8 @@ extension UIImage {
             return nil
         }
         let count = CGImageSourceGetCount(source)
-        guard count > 1, CGImageSourceGetType(source) as String? == UTType.gif.identifier else {
+        guard count > 1,
+              CGImageSourceGetType(source) as String? == UTType.gif.identifier else {
             return UIImage(contentsOfFile: path)
         }
         guard count <= 120 else {
@@ -51,9 +53,12 @@ extension UIImage {
             guard let properties = CGImageSourceCopyPropertiesAtIndex(source,
                                                                       index,
                                                                       nil) as? [CFString: Any],
-                let width = properties[kCGImagePropertyPixelWidth] as? Int,
-                let height = properties[kCGImagePropertyPixelHeight] as? Int,
-                width > 0, height > 0, width <= 4096, height <= 4096
+                  let width = properties[kCGImagePropertyPixelWidth] as? Int,
+                  let height = properties[kCGImagePropertyPixelHeight] as? Int,
+                  width > 0,
+                  height > 0,
+                  width <= 4096,
+                  height <= 4096
             else {
                 return nil
             }
@@ -62,9 +67,9 @@ extension UIImage {
                                                         height)))
             let expected = Int(ceil(Double(width) * scale)) * Int(ceil(Double(height) * scale))
             guard decodedPixels + expected <= 32_000_000,
-                let image = CGImageSourceCreateThumbnailAtIndex(source,
-                                                                index,
-                                                                [
+                  let image = CGImageSourceCreateThumbnailAtIndex(source,
+                                                                  index,
+                                                                  [
                                                                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                                                                     kCGImageSourceCreateThumbnailWithTransform: true,
                                                                     kCGImageSourceThumbnailMaxPixelSize: pixels,
@@ -80,7 +85,9 @@ extension UIImage {
             let delay =
                 gif?[kCGImagePropertyGIFUnclampedDelayTime] as? Double
                 ?? gif?[kCGImagePropertyGIFDelayTime] as? Double ?? 0.1
-            guard delay.isFinite, delay >= 0, delay <= 600 else {
+            guard delay.isFinite,
+                  delay >= 0,
+                  delay <= 600 else {
                 return nil
             }
             let ticks = delay > 0 ? max(1,

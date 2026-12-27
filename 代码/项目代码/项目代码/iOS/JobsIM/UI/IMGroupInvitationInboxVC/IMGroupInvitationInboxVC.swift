@@ -15,6 +15,7 @@ import JobsSwiftDSL  // 链式配置扩展
 final class IMGroupInvitationInboxVC: IMBaseVC,
                                       UITableViewDataSource,
                                       UITableViewDelegate {
+
     private var invitations: [IMJSON] = []
     private var suggestedLink: URL?
     private var loadTask: Task<Void, Never>?
@@ -41,7 +42,9 @@ final class IMGroupInvitationInboxVC: IMBaseVC,
             make.edges.equalToSuperview()
         }
         table.byEmptyButtonProvider { [weak self] in
-            IMUI.emptyButton { self?.load() }
+            IMUI.emptyButton {
+                self?.load()
+            }
         }
         IMUI.installPullRefresh(on: table) { [weak self] in
             self?.load()
@@ -61,17 +64,25 @@ final class IMGroupInvitationInboxVC: IMBaseVC,
     private func load() {
         loadTask?.cancel()
         loadTask = Task { [weak self] in
-            guard let self else { return }
-            defer { self.table.pullDownStop() }
+            guard let self else {
+                return
+            }
+            defer {
+                self.table.pullDownStop()
+            }
             do {
                 let items = try await IMGroupInviteConfirmation.inbox()
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled else {
+                    return
+                }
                 self.invitations = items
                 self.table.byReloadData()
                     .byReloadEmptyViewAuto()
                 if let link = self.suggestedLink {
                     self.suggestedLink = nil
-                    if let item = items.first(where: { $0["id"].text == IMGroupInviteConfirmation.inviteID(in: link) }) {
+                    if let item = items.first(where: {
+                        $0["id"].text == IMGroupInviteConfirmation.inviteID(in: link)
+                    }) {
                         self.offerJoin(item,
                                        target: link)
                     } else {
@@ -96,9 +107,12 @@ final class IMGroupInvitationInboxVC: IMBaseVC,
                      title: IMStrings.text("groupInvitationJoin"),
                      message: item["title"].text) { [weak self] in
             self?.perform { [weak self] in
-                guard let self else { return }
+                guard let self else {
+                    return
+                }
                 let conversation = try await IMGroupInviteConfirmation.accept(target)
-                guard let navigation = self.navigationController, let index = navigation.viewControllers.firstIndex(of: self) else {
+                guard let navigation = self.navigationController,
+                      let index = navigation.viewControllers.firstIndex(of: self) else {
                     return
                 }
                 let chat = IMChatVC(conversation: conversation)

@@ -696,3 +696,179 @@ func TestSyncPhysicalGenerationMissingAfterRegistrationFailsClosed(t *testing.T)
 		t.Fatal("typed failure unavailable")
 	}
 }
+
+func TestSyncCatchUpCommitsBeforeNextPage(t *testing.T) {
+	for _, total := range []int{500, 501, 1001, 10000, 32500} {
+		t.Run(strconv.Itoa(total), func(t *testing.T) {
+			f := newCLISyncFixture(t)
+			calls := 0
+			f.setHook(func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Path != "/api/sync/changes" {
+					return false
+				}
+				control := f.control()
+				from, _ := strconv.Atoi(control.Position)
+				if calls > 0 && (r.URL.Query().Get("cursor") != "page-"+control.Position || !control.CatchingUp || f.store.syncReady() == nil) {
+					t.Error("must use the committed cursor and hold protected sends")
+				}
+				to := min(total, from+500)
+				d := f.changes()
+				d["cursor"], d["position"], d["head"], d["hasMore"] = "page-"+strconv.Itoa(to), strconv.Itoa(to), strconv.Itoa(total), to < total
+				d["items"] = []any{map[string]string{"kind": "redacted", "from": strconv.Itoa(from + 1), "to": strconv.Itoa(to), "rangeDigest": f.permission}}
+				calls++
+				cliSyncJSON(w, 200, d)
+				return true
+			})
+			err := f.client.authoritativeSync()
+			if total > 32000 {
+				if err == nil || calls > 64 || !f.control().CatchingUp {
+					t.Fatalf("unbounded round: %v, %d", err, calls)
+				}
+				err = f.client.authoritativeSync()
+			}
+			if err != nil || calls != (total+499)/500 || f.control().Position != strconv.Itoa(total) || f.store.syncReady() != nil {
+				t.Fatalf("calls=%d position=%s err=%v", calls, f.control().Position, err)
+			}
+		})
+	}
+}
+
+func TestSyncOutboxReviewRotatesAtMost32Originals(t *testing.T) {
+	f := newCLISyncFixture(t)
+	for i := 0; i < 35; i++ {
+		p := f.pending()
+		p.ClientMsgID = p.ClientMsgID[:30] + strconv.Itoa(10+i)
+		if err := f.store.enqueue(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for turn, expected := range []int{32, 35, 67} {
+		if err := f.client.authoritativeSync(); err != nil {
+			t.Fatal(err)
+		}
+		samples := f.calls("/api/conversations/" + f.conversation + "/message-results")
+		if len(samples) != expected {
+			t.Fatalf("turn %d: reviewed %d, expected %d", turn, len(samples), expected)
+		}
+		if turn == 1 {
+			seen := make(map[string]bool)
+			for _, raw := range samples {
+				seen[string(raw)] = true
+			}
+			if len(seen) != 35 {
+				t.Fatal("rotation missed an original intent")
+			}
+		}
+	}
+}
+
+func TestSyncRejectsReturningCursorWithIncreasingPositions(t *testing.T) {
+	f := newCLISyncFixture(t)
+	calls := 0
+	f.setHook(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/api/sync/changes" {
+			return false
+		}
+		calls++
+		pos := strconv.Itoa(calls)
+		d := f.changes()
+		d["cursor"], d["position"], d["head"], d["hasMore"] = "page-"+strconv.Itoa(calls%2), pos, "5", true
+		d["items"] = []any{map[string]string{"kind": "redacted", "from": pos, "to": pos, "rangeDigest": f.permission}}
+		cliSyncJSON(w, 200, d)
+		return true
+	})
+	var failure *syncFailure
+	err := f.client.authoritativeSync()
+	if !errors.As(err, &failure) || failure.Code != "SYNC_NO_PROGRESS" || calls != 3 || f.control().Position != "2" {
+		t.Fatalf("repeating cursor advanced: %v (%d)", err, calls)
+	}
+}
+
+func TestSyncFirstDeltaPauseHoldsChatTimer(t *testing.T) {
+	f := newCLISyncFixture(t)
+	f.setHook(func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/api/sync/changes" {
+			return false
+		}
+		cliSyncJSON(w, 409, map[string]any{"error": map[string]string{"code": "SYNC_EVENT_TOO_LARGE"}})
+		return true
+	})
+	if err := f.client.authoritativeSync(); err == nil || f.control().Paused != "SYNC_EVENT_TOO_LARGE" || f.control().Cursor != "" {
+		t.Fatal("missing pause before first committed change")
+	}
+	if skip, err := f.client.chatUnchanged(); err != nil || !skip {
+		t.Fatal("chat timer would resume a paused first page")
+	}
+	f.setHook(nil)
+	if err := f.client.authoritativeSync(); err != nil || f.control().Paused != "" || f.store.syncReady() != nil {
+		t.Fatalf("explicit retry did not resume staged snapshot: %v", err)
+	}
+}
+
+func TestSyncCatchUpPausesWithoutDiscardingCommittedCursor(t *testing.T) {
+	for _, fault := range []string{"SYNC_EVENT_TOO_LARGE", "SYNC_METADATA_TOO_LARGE", "SYNC_STREAM_INCOMPLETE", "RATE_LIMITED", "SYNC_NO_PROGRESS", "DISCONNECTED"} {
+		t.Run(fault, func(t *testing.T) {
+			f := newCLISyncFixture(t)
+			calls := 0
+			if fault == "DISCONNECTED" {
+				f.client.http.Transport = &http.Transport{DisableKeepAlives: true}
+			}
+			f.setHook(func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Path != "/api/sync/changes" {
+					return false
+				}
+				calls++
+				if calls == 2 && fault == "DISCONNECTED" {
+					panic(http.ErrAbortHandler)
+				}
+				if calls == 2 && fault != "SYNC_NO_PROGRESS" {
+					code := 409
+					if fault == "RATE_LIMITED" {
+						code = 429
+						w.Header().Set("Retry-After", "20")
+					}
+					if fault == "SYNC_STREAM_INCOMPLETE" {
+						code = 503
+					}
+					cliSyncJSON(w, code, map[string]any{"error": map[string]string{"code": fault}})
+					return true
+				}
+				d := f.changes()
+				d["cursor"], d["position"], d["head"], d["hasMore"] = "page-1", "1", "2", true
+				if calls == 1 {
+					d["items"] = []any{map[string]string{"kind": "redacted", "from": "1", "to": "1", "rangeDigest": f.permission}}
+				}
+				cliSyncJSON(w, 200, d)
+				return true
+			})
+			if err := f.client.authoritativeSync(); err == nil {
+				t.Fatal("fault not reported")
+			}
+			ctl := f.control()
+			if calls != 2 || ctl.Position != "1" || ctl.Cursor != "page-1" || !ctl.CatchingUp || ctl.Restriction != "" || f.store.syncReady() == nil {
+				t.Fatal("resume state lost or allowed to publish")
+			}
+			if fault == "RATE_LIMITED" && ctl.RetryAt < time.Now().Add(15*time.Second).UnixMilli() {
+				t.Fatal("Retry-After lost")
+			}
+			if ok, err := f.client.chatUnchanged(); err != nil || !ok || calls != 2 {
+				t.Fatal("automatic retry bypassed pause")
+			}
+		})
+	}
+}
+
+func TestMessageHistoryUsesCreationOrder(t *testing.T) {
+	raw := []json.RawMessage{}
+	for _, v := range [][4]string{{"b", "2", "1", "01:01:00"}, {"a", "1", "10", "01:01:01"}, {"f", "1", "9", "01:01:01"}, {"late", "2", "9007199254740993", "01:00:00"}, {"old", "unknown", "unknown", "01:02:00"}, {"early", "2", "9007199254740992", "01:02:00"}} {
+		row, _ := json.Marshal(map[string]string{"id": v[0], "creationEpoch": v[1], "creationSequence": v[2], "createdAt": v[3]})
+		raw = append(raw, row)
+	}
+	raw = append(raw, json.RawMessage(`{"id":"pending","pending":true,"createdAt":"00:00:01"}`))
+	for i, row := range orderMessageHistory(raw) {
+		var got struct{ ID string }
+		if err := json.Unmarshal(row, &got); err != nil || got.ID != []string{"old", "f", "a", "b", "early", "late", "pending"}[i] {
+			t.Fatalf("unexpected %d: %s", i, got.ID)
+		}
+	}
+}

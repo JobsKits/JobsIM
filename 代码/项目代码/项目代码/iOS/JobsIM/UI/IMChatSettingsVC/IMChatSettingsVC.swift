@@ -13,6 +13,7 @@ import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMChatSettingsVC: IMBaseVC {
+
     private let user: IMJSON
     private let boundNamespace = IMSession.shared.namespace
     private let conversationID: String
@@ -21,8 +22,7 @@ final class IMChatSettingsVC: IMBaseVC {
     private var isOwnChat: Bool {
         user["id"] == session.user["id"]
     }
-    private lazy var scroll = UIScrollView.jobsMake {
-        view in
+    private lazy var scroll = UIScrollView.jobsMake { view in
         view.byAlwaysBounceVertical(true)
     }
     private lazy var stack = IMUI.stack(spacing: 16)
@@ -38,13 +38,15 @@ final class IMChatSettingsVC: IMBaseVC {
     private lazy var profile = IMUI.button(user.firstText("displayName",
                                                           "username",
                                                           "id")) { [weak self] in
-        guard let self, self.session.namespace == self.boundNamespace else {
+        guard let self,
+              self.session.namespace == self.boundNamespace else {
             return
         }
         self.byIMPush(IMUserProfileVC(user: self.user))
     }
     private lazy var report = IMUI.button(IMStrings.text("report")) { [weak self] in
-        guard let self, self.session.namespace == self.boundNamespace else {
+        guard let self,
+              self.session.namespace == self.boundNamespace else {
             return
         }
         self.byIMPush(IMReportComposerVC(targetType: "user",
@@ -56,7 +58,8 @@ final class IMChatSettingsVC: IMBaseVC {
         self?.reloadRelationship()
     }
     private lazy var recover = IMUI.button(IMStrings.text("savedEditingDrafts")) { [weak self] in
-        guard let self, self.session.namespace == self.boundNamespace else {
+        guard let self,
+              self.session.namespace == self.boundNamespace else {
             return
         }
         self.recoverDrafts?()
@@ -85,10 +88,16 @@ final class IMChatSettingsVC: IMBaseVC {
         }
         stack.byAddArrangedSubview(profile)
         if !isOwnChat {
-            for button in [star, block, remove] {
+            for button in [star,
+                           block,
+                           remove] {
                 button.byEnabled(false)
             }
-            stack.byAddArrangedSubviews([star, block, remove, report, reload])
+            stack.byAddArrangedSubviews([star,
+                                         block,
+                                         remove,
+                                         report,
+                                         reload])
         }
         if recoverDrafts != nil {
             stack.byAddArrangedSubview(recover)
@@ -112,7 +121,8 @@ final class IMChatSettingsVC: IMBaseVC {
     private func reloadRelationship() {
         let original = session.namespace
         perform { [weak self] in
-            guard let self, self.session.namespace == self.boundNamespace else {
+            guard let self,
+                  self.session.namespace == self.boundNamespace else {
                 return
             }
             let value = try await self.session.contactRelationship(userID: self.user["id"].text)
@@ -129,7 +139,9 @@ final class IMChatSettingsVC: IMBaseVC {
             IMStrings.text(
                 IMContactLocalStars.ids(session: session).contains(user["id"].text)
                     ? "unstarContact" : "starContact"))
-        for button in [star, block, remove] {
+        for button in [star,
+                       block,
+                       remove] {
             button.byEnabled(true)
         }
         let friend = relationship["friend"] == .bool(true)
@@ -142,7 +154,8 @@ final class IMChatSettingsVC: IMBaseVC {
         }
         let kind = relationship["blockedByMe"] == .bool(true) ? "unblock" : "block"
         perform { [weak self] in
-            guard let self, self.session.namespace == self.boundNamespace else {
+            guard let self,
+                  self.session.namespace == self.boundNamespace else {
                 return
             }
             try await IMContactService().perform(kind,
@@ -171,7 +184,8 @@ final class IMChatSettingsVC: IMBaseVC {
         }
         IMContactUX.confirmRemoval(on: self) { [weak self] in
             self?.perform {
-                guard let self, self.session.namespace == self.boundNamespace else {
+                guard let self,
+                      self.session.namespace == self.boundNamespace else {
                     return
                 }
                 try await IMContactService().perform("remove",

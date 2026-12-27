@@ -412,7 +412,7 @@ function moveSlide(index, direction = 1, offset = 0) {
 }
 
 function beginDrag(event) {
-  if (drag || !event.isPrimary || event.button !== 0 || event.target.closest("a,button,summary")) return;
+  if (drag || !event.isPrimary || event.button !== 0 || event.target.closest("a,button,summary,.platform-badges li")) return;
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY, width: stories.clientWidth, offset: 0 };
   stories.setPointerCapture(event.pointerId);
   hero.classList.add("is-dragging");

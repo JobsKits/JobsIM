@@ -6,17 +6,19 @@
 //
 
 import UIKit
-import JobsIMCore
-import JobsByUIKit
-import JobsSwiftDSL
-import SnapKit
+import SnapKit       // 自动布局约束
+import JobsIMCore    // 即时通讯基础模型与协议
+import JobsByUIKit   // UIKit 控件与配置封装
+import JobsSwiftDSL  // 链式配置扩展
 
 /// The root belongs to one sign-in. Keep references only, never a chat controller or message text.
 @MainActor
 final class IMParkedConversations: NSObject,
                                    UITableViewDataSource,
                                    UITableViewDelegate {
+
     struct Entry: Equatable {
+
         let id: String
         let generation: String
     }
@@ -93,11 +95,23 @@ final class IMParkedConversations: NSObject,
         let rightInset = contacts?.floatingButtonInset ?? 0
         let margin = Self.diameter / 2 + 12
         let top = safe.minY + margin
-        let bottom = min(safe.maxY, root?.tabBar.frame.minY ?? safe.maxY) - margin
+        // 侧栏已由窗口安全区避让，只有横向底栏会缩短纵向拖动范围。
+        var bottom = safe.maxY - margin
+        if let bar = root?.tabBar,
+           bar.bounds.width > bar.bounds.height {
+            let frame = bar.convert(bar.bounds,
+                                    to: view)
+            if frame.intersects(safe) {
+                bottom = min(bottom,
+                             frame.minY - margin)
+            }
+        }
         return CGRect(x: safe.minX + margin,
                       y: top,
-                      width: max(0, safe.width - 2 * margin - rightInset),
-                      height: max(0, bottom - top))
+                      width: max(0,
+                                 safe.width - 2 * margin - rightInset),
+                      height: max(0,
+                                  bottom - top))
     }
 
     func center(in container: UIView) -> CGPoint {
@@ -107,7 +121,8 @@ final class IMParkedConversations: NSObject,
     }
 
     @objc private func dragButton(_ gesture: UIPanGestureRecognizer) {
-        guard let view = button.superview, current else {
+        guard let view = button.superview,
+              current else {
             return
         }
         if gesture.state == .began {
@@ -118,15 +133,23 @@ final class IMParkedConversations: NSObject,
         }
         let limits = travel(in: view)
         let delta = gesture.translation(in: view)
-        let point = CGPoint(x: min(limits.maxX, max(limits.minX, origin.x + delta.x)),
-                            y: min(limits.maxY, max(limits.minY, origin.y + delta.y)))
+        let point = CGPoint(x: min(limits.maxX,
+                                   max(limits.minX,
+                                       origin.x + delta.x)),
+                            y: min(limits.maxY,
+                                   max(limits.minY,
+                                       origin.y + delta.y)))
         switch gesture.state {
+        /// 拖动过程中让悬浮按钮跟随手指。
         case .began, .changed:
             button.center = point
             return
+        /// 松手时按横向位置选择吸附边，并记录相对高度。
         case .ended:
             dockRight = point.x >= limits.midX
-            verticalPosition = (point.y - limits.minY) / max(1, limits.height)
+            verticalPosition = (point.y - limits.minY) / max(1,
+                                                             limits.height)
+        /// 其他状态沿用原停靠位置。
         default:
             break
         }
@@ -139,7 +162,8 @@ final class IMParkedConversations: NSObject,
     }
 
     func layout() {
-        guard let view = root?.viewIfLoaded, !entries.isEmpty else {
+        guard let view = root?.viewIfLoaded,
+              !entries.isEmpty else {
             return
         }
         guard current else {
@@ -154,8 +178,12 @@ final class IMParkedConversations: NSObject,
             button.center = CGPoint(x: dockRight ? limits.maxX : limits.minX,
                                     y: limits.minY + limits.height * verticalPosition)
         }
-        let height = min(28, max(22, countBadge.intrinsicContentSize.height))
-        let width = min(46, max(height, countBadge.intrinsicContentSize.width))
+        let height = min(28,
+                         max(22,
+                             countBadge.intrinsicContentSize.height))
+        let width = min(46,
+                        max(height,
+                            countBadge.intrinsicContentSize.width))
         countBadge.frame = CGRect(x: Self.diameter + 5 - width,
                                   y: -5,
                                   width: width,
@@ -164,14 +192,32 @@ final class IMParkedConversations: NSObject,
         if backdrop.superview != nil {
             view.bringSubviewToFront(backdrop)
             backdrop.frame = view.bounds
-            let height = min(CGFloat(menuRows.count) * table.rowHeight, safe.height * 0.67)
-            let width = max(0, min(310, safe.width - 40))
+            let height = min(CGFloat(menuRows.count) * table.rowHeight,
+                             safe.height * 0.67)
+            let width = max(0,
+                            min(310,
+                                safe.width - 40))
             panel.frame = CGRect(x: dockRight ? safe.maxX - width - 16 : safe.minX + 16,
-                                 y: min(safe.maxY - height, max(safe.minY, button.center.y - height / 2)),
+                                 y: min(safe.maxY - height,
+                                        max(safe.minY,
+                                            button.center.y - height / 2)),
                                  width: width,
                                  height: height)
             table.frame = panel.bounds
         }
+    }
+
+    /// 切换语言重建标签页时只接续同一登录的会话引用和停靠位置，文案由新页面重新生成。
+    func restore(from previous: IMParkedConversations) {
+        guard current,
+              family == previous.family,
+              !previous.entries.isEmpty else {
+            return
+        }
+        entries = previous.entries
+        dockRight = previous.dockRight
+        verticalPosition = previous.verticalPosition
+        update()
     }
 
     func park(_ room: IMJSON) {
@@ -179,7 +225,9 @@ final class IMParkedConversations: NSObject,
             return
         }
         let id = room["id"].text
-        entries.removeAll { $0.id == id }
+        entries.removeAll {
+            $0.id == id
+        }
         entries.insert(Entry(id: id,
                              generation: room["membershipGeneration"].text),
                        at: 0)
@@ -188,15 +236,20 @@ final class IMParkedConversations: NSObject,
     }
 
     func remove(_ id: String) {
-        guard entries.contains(where: { $0.id == id }) else {
+        guard entries.contains(where: {
+            $0.id == id
+        }) else {
             return
         }
-        entries.removeAll { $0.id == id }
+        entries.removeAll {
+            $0.id == id
+        }
         update()
     }
 
     func clearOnShake() -> Bool {
-        guard current, clear() else {
+        guard current,
+              clear() else {
             return false
         }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -214,7 +267,8 @@ final class IMParkedConversations: NSObject,
 
     private func update() {
         close()
-        guard !entries.isEmpty, let root else {
+        guard !entries.isEmpty,
+              let root else {
             dragOrigin = nil
             button.removeFromSuperview()
             return
@@ -249,7 +303,8 @@ final class IMParkedConversations: NSObject,
     }
 
     @objc private func open() {
-        if entries.count == 1, let entry = entries.first {
+        if entries.count == 1,
+           let entry = entries.first {
             resume(entry.id)
         } else {
             showList()
@@ -257,7 +312,8 @@ final class IMParkedConversations: NSObject,
     }
 
     private func showList() {
-        guard let root, current else {
+        guard let root,
+              current else {
             return
         }
         let session = IMSession.shared
@@ -267,8 +323,11 @@ final class IMParkedConversations: NSObject,
                 return room
             }
             let peer = room["peer"]
-            let ids = [peer["id"].text, room["peerId"].text] + room["memberIds"].list.map(\.text)
-            let profile = ids.lazy.compactMap { contacts[$0.lowercased()] }.first ?? peer
+            let ids = [peer["id"].text,
+                       room["peerId"].text] + room["memberIds"].list.map(\.text)
+            let profile = ids.lazy.compactMap {
+                contacts[$0.lowercased()]
+            }.first ?? peer
             return room.setting("peer",
                                 profile)
         }
@@ -302,13 +361,17 @@ final class IMParkedConversations: NSObject,
 
     private func resume(_ id: String) {
         close()
-        guard let root, current, root.presentedViewController == nil,
+        guard let root,
+              current,
+              root.presentedViewController == nil,
               let navigation = root.viewControllers?[IMRootVC.messagesTabIndex] as? UINavigationController,
               navigation.transitionCoordinator == nil,
               let list = navigation.viewControllers.first else {
             return
         }
-        guard let room = rooms().first(where: { $0["id"].text == id }) else {
+        guard let room = rooms().first(where: {
+            $0["id"].text == id
+        }) else {
             remove(id)
             return
         }
@@ -359,6 +422,7 @@ final class IMParkedConversations: NSObject,
 
 @MainActor
 private final class IMParkedRoomCell: UITableViewCell {
+
     private lazy var portrait = IMAvatarView.make(pointSize: 38)
     private lazy var name = IMUI.label("",
                                        style: .body).byNumberOfLines(1)

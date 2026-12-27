@@ -80,6 +80,19 @@
 "invalidURL" = "Introduce HTTPS sin credenciales";
 "invalidInstance" = "Identidad del servidor no disponible";
 "error" = "Acción no completada";
+"savedAccountSwitchErrorTitle" = "No se pudo cambiar de cuenta";
+"groupCreationErrorTitle" = "No se pudo confirmar la creación del grupo";
+"savedAccountRefreshUnknown" = "No se pudo confirmar la renovación de la sesión. Cuando recuperes la conexión, elige «Acceder a otra cuenta» para volver a iniciar sesión en esta cuenta.";
+"requestCertificateFailure" = "No se pudo verificar el certificado del servidor. Revisa la dirección y el certificado de la instancia en «Conexión al servidor».";
+"requestUnreachable" = "No se pudo conectar al servidor. Revisa la red Wi-Fi del teléfono y la dirección en «Conexión al servidor».";
+"requestTimeout" = "El servidor tardó demasiado en responder. Revisa la conexión e inténtalo de nuevo.";
+"requestInvalidResponse" = "No se pudo leer la respuesta del servidor. Comprueba las versiones de la app y del servidor.";
+"requestInterrupted" = "La respuesta del servidor llegó incompleta. Revisa la conexión e inténtalo de nuevo.";
+"groupFriendshipRequired" = "Ya no puedes invitar a algunos de los contactos seleccionados. Actualiza tus contactos y vuelve a elegir.";
+"groupSelectionInvalid" = "Elige al menos dos contactos a los que puedas invitar.";
+"announcementVersionChanged" = "El anuncio ha cambiado. Actualízalo antes de guardarlo.";
+"messageRejected" = "El servidor rechazó el mensaje";
+"messagePageLoadFailed" = "No se pudieron cargar los mensajes";
 "request" = "Añadir contacto";
 "requests" = "Solicitudes";
 "contactRequestRecentlyAdded" = "Añadidos recientemente";
@@ -239,15 +252,15 @@
 "exportRestricted" = "Las nuevas exportaciones y descargas están suspendidas. Puedes comprobar o cancelar las existentes.";
 
 "passwordChange" = "Cambiar contraseña";
-"passwordChangeHelp" = "Las contraseñas solo permanecen en memoria durante este intento. Tras el éxito, todos los dispositivos deben iniciar sesión de nuevo. Si el resultado es incierto, vuelva a introducir el par original para comprobar la misma solicitud.";
+"passwordChangeHelp" = "Cambiar la contraseña cierra la sesión en todos los dispositivos.";
 "currentPassword" = "Contraseña actual";
 "newPassword" = "Nueva contraseña";
 "confirmPassword" = "Confirmar nueva contraseña";
 "passwordChangeCheck" = "Comprobar el cambio original";
 "passwordChangeRetry" = "Reintentar explícitamente el cambio original";
 "passwordChangeEmpty" = "No hay cambios locales";
-"passwordChangeInvalid" = "Use entre 15 y 128 caracteres, confirme el mismo valor y elija una contraseña distinta. El código opcional debe tener seis dígitos.";
-"passwordChangeUnknown" = "Resultado sin confirmar. Introduzca el par de contraseñas original.";
+"passwordChangeInvalid" = "Escribe dos veces una contraseña distinta de %d a 128 caracteres.";
+"passwordChangeUnknown" = "Resultado sin confirmar. Repite la nueva contraseña para comprobarlo.";
 "passwordChangeSignedOut" = "Contraseña cambiada. Inicie sesión de nuevo.";
 "passwordChangeRetired" = "La solicitud original fue retirada y no continuará.";
 
@@ -288,6 +301,8 @@
 "makeAdmin" = "Nombrar administrador";
 "muteMember" = "Silenciar una hora";
 "unmuteMember" = "Quitar silencio individual";
+"copied" = "Copiado";
+"remove" = "Quitar";
 "copyInvite" = "Copiar código de invitación";
 "revokeInvite" = "Revocar invitación";
 "groupInputInvalid" = "Introduce un número válido dentro del intervalo permitido.";
@@ -514,6 +529,13 @@
 "chatNewMessageCount" = "Mensajes nuevos: %ld";
 "chatJumpToLatest" = "Ir a los más recientes.";
 "pullToRefresh" = "Desliza hacia abajo para actualizar";
+"optionalEmailOTP" = "Verificar correo (opcional)";
+"contactSendCode" = "Enviar código";
+"contactOTP" = "Código de seis cifras";
+"contactVerify" = "Verificar";
+"contactVerified" = "Verificado";
+"invalidConfirmation" = "Repite una contraseña válida";
+"contactUsernameRequired" = "Escribe tu usuario y pulsa Recuperar contraseña.";
 "authPasswordRequirements" = "Usa entre %d y 128 caracteres Unicode y hasta 512 bytes UTF-8.";
 "authPasswordTooShort" = "Usa al menos %d caracteres.";
 "authPasswordTooLong" = "Usa hasta 128 caracteres y 512 bytes UTF-8.";
@@ -541,6 +563,7 @@
 "close" = "Cerrar";
 "clearChatHistory" = "Borrar el historial en este dispositivo";
 "clearChatHistoryHelp" = "Borra el historial de este chat en este dispositivo. Los mensajes fijados siguen arriba y se conserva el historial del servidor y otros dispositivos.";
+"chatCatchingUp" = "Sincronizando mensajes…";
 "chatConnecting" = "Conectando…";
 "chatOffline" = "Sin conexión";
 "chatPeerTyping" = "Escribiendo…";
@@ -774,3 +797,24 @@
 "chatVideoResume" = "Reanudar la subida";
 "chatVideoInterrupted" = "Subida de vídeo interrumpida";
 "resendFromBubble" = "Volver a enviar";
+
+"localSendNotQueued" = "No se añadió a la cola. Comprueba el espacio y los límites e inténtalo de nuevo.";
+"cancelLocalSend" = "Cancelar envío local";
+"uploadAwaitingPublish" = "Archivo subido. Reintenta enviar el mensaje original.";
+"bindEmail" = "Vincular correo";
+"bindPhone" = "Vincular por SMS";
+"bindAccount" = "Verificar identidad";
+"bindSuccess" = "Registro completado";
+"bindOffer" = "¿Vincular un correo o teléfono para recuperar la contraseña?";
+"bindContinue" = "Continuar";
+"bindLater" = "Ahora no";
+"bindExplanation" = "Puedes recuperar la contraseña con un contacto verificado. Gestiona los datos en Mi perfil.";
+"bindHelp" = "¿Para qué sirve?";
+"captchaText" = "Código visual";
+"captchaRefresh" = "Pulsa para cambiar el código";
+"bindSimulation" = "Número guardado, sin verificar.";
+"bindSupport" = "Soporte JobsIM";
+"bindTestCode" = "Cualquier carácter";
+"dialingTitle" = "Elige un país o región";
+"dialingSearch" = "Busca por país, región o prefijo";
+"dialingEmpty" = "No hay países ni regiones que coincidan";

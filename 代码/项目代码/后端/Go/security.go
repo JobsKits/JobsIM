@@ -43,6 +43,12 @@ func reservedSystemUsername(name string) bool {
 func normalizePassword(v string) (string, error) {
 	return normalizePasswordWithMinimum(v, productionPasswordMinimum)
 }
+
+// The bootstrap field keeps its original name across all user password flows.
+func (c Config) normalizeUserPassword(v string) (string, error) {
+	return normalizePasswordWithMinimum(v, c.registrationPasswordMinimum())
+}
+
 func normalizePasswordWithMinimum(v string, minimum int) (string, error) {
 	v = norm.NFC.String(v)
 	n := utf8.RuneCountInString(v)

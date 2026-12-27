@@ -56,7 +56,7 @@ async function componentAssets() {
   return componentSites(root, (file: string) => bundle.get(file));
 }
 
-function websiteAssets(): Plugin {
+function websiteAssets(deploymentMode?: string): Plugin {
   const directory = new URL("../../../../官网/", import.meta.url);
   const deployment = new URL("../../../../部署/", import.meta.url);
   const rootReadme = new URL("../../../../README.md", import.meta.url);
@@ -86,7 +86,7 @@ function websiteAssets(): Plugin {
         this.emitFile({
           type: "asset",
           fileName: "website/" + filename,
-          source: filename === "index.html" ? gatewayHome(fs.readFileSync(file, "utf8")) : fs.readFileSync(file),
+          source: filename === "index.html" ? gatewayHome(fs.readFileSync(file, "utf8"), deploymentMode) : fs.readFileSync(file),
         });
       }
       const diagrams = Object.fromEntries(platforms.map((platform) => {
@@ -150,7 +150,7 @@ export default defineConfig(({ command, mode }) => {
   const instance = process.env.JOBS_IM_DEPLOY_STATE;
   const upstreamCA = process.env.JOBSIM_CA_FILE || (instance && path.join(instance, "TLS", "ca.crt"));
   return {
-    plugins: [websiteAssets(), ...(mode === "mobile-db" ? [jobsMobileDB(), {
+    plugins: [websiteAssets(receipt?.mode), ...(mode === "mobile-db" ? [jobsMobileDB(), {
       name: "jobsim-local-db-probe",
       buildStart() {
         this.emitFile({ type: "chunk", id: path.resolve("Src/MobileDBProbe.ts"), fileName: "MobileDBProbe.js", preserveSignature: "strict" });

@@ -275,17 +275,24 @@ func TestAuthRecoveryProofAndResetGrantAreExclusive(t *testing.T) {
 					t.Error("recovery must be anonymous on the selected endpoint")
 				}
 				if json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 4 || body["requestId"] == "" ||
-					body["username"] != "test_user" || body[tc.field] != "dummy-proof" || body["password"] != "new-test-password" {
+					body["username"] != "test_user" || body[tc.field] != "dummy-proof" || body["password"] != "新a12" {
 					t.Error("recovery credential was lost or mixed with a different credential")
 				}
 				io.WriteString(w, `{"status":"recovered"}`)
 			}))
 			defer server.Close()
-			c := &client{base: server.URL, http: server.Client(), token: "unrelated-session", reader: bufio.NewReader(strings.NewReader(" test_user \r\ndummy-proof\r\nnew-test-password\r\n"))}
+			c := &client{base: server.URL, http: server.Client(), token: "unrelated-session", passwordPolicy: 4, reader: bufio.NewReader(strings.NewReader(" test_user \r\ndummy-proof\r\n新a12\r\n"))}
 			out, err := captureCollaboration(t, func() error { return tc.run(c) })
 			if err != nil || !strings.Contains(out, tc.prompt) || !strings.Contains(out, "新密码：") || !strings.Contains(out, "recovered") ||
-				strings.Contains(out, "dummy-proof") || strings.Contains(out, "new-test-password") {
+				strings.Contains(out, "dummy-proof") || strings.Contains(out, "新a12") || !strings.Contains(out, "4 至 128") {
 				t.Fatal("recovery prompts, receipt or hidden input were incorrect")
+			}
+			if tc.field == "grant" {
+				c.reader = bufio.NewReader(strings.NewReader("reset-password\ntest_user\ndummy-proof\n新a12\nquit\n"))
+				out, err = captureCollaboration(t, func() error { return c.accountLobby("", "", nil, false) })
+				if err != nil || !strings.Contains(out, "recovered") {
+					t.Fatal("interactive session lost the verified password policy")
+				}
 			}
 		})
 	}

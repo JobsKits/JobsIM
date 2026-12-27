@@ -11,7 +11,9 @@ export default function PasswordChangePanel({ context, enabled, administrator, l
   context?: PasswordChangeContext; enabled: boolean; administrator: boolean; locale: string;
   t: (key: string) => string; onLogin: () => void;
 }) {
-  const label = (key: string) => passwordChangeLabel(locale, key);
+  const label = (key: string) => !administrator && key === "invalid"
+    ? t("confirmPassword") + " · " + t("passwordRule").replace("{min}", String(context?.minimum ?? 15))
+    : passwordChangeLabel(locale, key);
   const [rows, setRows] = useState<PasswordChangeIntent[]>([]), [selected, setSelected] = useState<string | null>(null);
   const [username, setUsername] = useState(context?.identity?.username ?? ""), [busy, setBusy] = useState(false), [failure, setFailure] = useState("");
   const [shown, setShown] = useState(10);
@@ -21,7 +23,7 @@ export default function PasswordChangePanel({ context, enabled, administrator, l
   live.current = context;
   const capture = () => {
     const original = live.current, ownGeneration = generation.current;
-    return original ? new PasswordChangeActions({ ...original, signal: controller.current?.signal, isCurrent: () => mounted.current && ownGeneration === generation.current && original.isCurrent() }) : undefined;
+    return original ? new PasswordChangeActions({ ...original, administrator, signal: controller.current?.signal, isCurrent: () => mounted.current && ownGeneration === generation.current && original.isCurrent() }) : undefined;
   };
   const load = async (source: PasswordChangeActions, account: string) => {
     const values = await source.rows();
@@ -51,7 +53,7 @@ export default function PasswordChangePanel({ context, enabled, administrator, l
     event.preventDefault();
     const values = new FormData(event.currentTarget), action = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ?? "check";
     const proof = { currentPassword: String(values.get("currentPassword") ?? ""), newPassword: String(values.get("newPassword") ?? ""), otp: String(values.get("otp") ?? "") };
-    const confirmation = String(values.get("confirmPassword") ?? ""), consent = values.get("consent") === "on";
+    const confirmation = String(values.get("confirmPassword") ?? ""), consent = !administrator || values.get("consent") === "on";
     event.currentTarget.reset();
     setShowProof(false);
     if (proof.newPassword.normalize("NFC") !== confirmation.normalize("NFC") || action === "create" && administrator && !proof.otp || (action === "create" || action === "retry") && !consent) { setFailure("invalid"); return; }
@@ -70,13 +72,15 @@ export default function PasswordChangePanel({ context, enabled, administrator, l
     {canCreate && selected !== null && <button type="button" className="secondary" disabled={busy} onClick={() => choose(null)}>{label("submit")}</button>}
     {(canCreate && selected === null || original) && <form ref={form} className="password-change-form" onSubmit={submit} noValidate>
       <p className="self-state-hint">{t("username")} · {original?.username ?? context?.identity?.username}</p>
-      {original && <p className="self-state-hint">{label("originalHint")}</p>}
-      <label>{label("current")}<input name="currentPassword" type={showProof ? "text" : "password"} autoComplete="current-password" required maxLength={512} /></label>
+      {original && <details><summary>{label("current")} · {label("originals")}</summary>
+        <p className="self-state-hint">{label("originalHint")}</p>
+        <label>{label("current")}<input name="currentPassword" type={showProof ? "text" : "password"} autoComplete="current-password" maxLength={512} /></label>
+      </details>}
       <label>{label("new")}<input name="newPassword" type={showProof ? "text" : "password"} autoComplete="new-password" required maxLength={512} /></label>
       <label>{label("confirm")}<input name="confirmPassword" type={showProof ? "text" : "password"} autoComplete="new-password" required maxLength={512} /></label>
       <label className="password-change-consent"><input type="checkbox" checked={showProof} onChange={event => setShowProof(event.target.checked)} />{t("showPassword")}</label>
       {administrator && context?.identity && (!original || original.familyId === context.identity.familyId) && <label>{label("otp")}<input name="otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required={!original} /></label>}
-      <label className="password-change-consent"><input name="consent" type="checkbox" />{label("consent")}</label>
+      {administrator && <label className="password-change-consent"><input name="consent" type="checkbox" />{label("consent")}</label>}
       <div className="self-state-buttons">{original ? <><button type="submit" className="primary" value="check" disabled={busy}>{busy ? t("working") : label("check")}</button><button type="submit" className="secondary" value="retry" disabled={busy}>{label("retry")}</button></> : <button type="submit" className="primary" value="create" disabled={busy || !canCreate}>{busy ? t("working") : label("submit")}</button>}</div>
     </form>}
     <h4>{label("originals")}</h4>

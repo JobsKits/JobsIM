@@ -993,6 +993,9 @@ undeploy_delete_plan() {
         [[ ! -L "$entry" && "$(resource_identity "$entry")" == "$identity" ]] || return 2
         if [[ "$kind" == f ]]; then
             [[ "$(resource_digest "$entry")" == "$hash" ]] || return 2
+            if [[ "$relative" == frontend-build.json && -d "$REPO/.jobsim-local/mobile" ]]; then
+                mobile_files clear || print -u2 '移动端构建资料未清理，请核对本期实例归属和 Node 环境。'
+            fi
             /bin/rm -- "$entry"
         else /bin/rmdir -- "$entry"; fi
     done < "$work/plan.tsv"
@@ -2815,39 +2818,35 @@ open_im_cli() {
         return 1
     fi
 }
-# Send only public connection artifacts to one explicitly connected target.
-send_im_android_or_harmony() {
-    local transport="$1" tool listing target connection="$RUN_DIR/phone-connection.json" ca="$STATE/TLS/ca.crt"
-    local destination suffix file extension
-    [[ -f "$connection" ]] || connection="$STATE/connection.json"
-    [[ -f "$connection" ]] || return 2
-    suffix="${RUN_DIR:t}"
-    [[ "$suffix" =~ '^[A-Za-z0-9._-]+$' ]] || return 2
-    tool="$(command -v "$transport")" || { print "未找到 $transport，可手动传输 $connection"; return 1; }
-    if [[ "$transport" == adb ]]; then
-        listing="$("$tool" devices)" || return $?
-        listing="$(print -r -- "$listing" | awk 'NF==2 && $2=="device"{print $1}')"
-        destination='/sdcard/Download/'
-    else
-        listing="$("$tool" list targets)" || return $?
-        listing="$(print -r -- "$listing" | awk '/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/ && $0!="Empty"{print}')"
-        destination='/storage/media/100/local/files/Docs/'
+# 仅传递公开资料，三端代码都从本期工作树构建。设备离线不影响工程就绪。
+mobile_files() {
+    local output code=0
+    output="$(node "$REPO/部署/公共组件/移动端联调/mobile.mjs" "$1" "$REPO" "$STATE" "${2:-}" 2>&1)" || code=$?
+    if [[ -n "$output" ]]; then
+        if (( code == 0 )); then log_message '0' "$output"; else log_message '1;33' "$output"; fi
     fi
-    [[ "$listing" =~ '^[A-Za-z0-9][A-Za-z0-9_.:-]*$' ]] || {
-        print "请只连接并授权一台 $transport 设备。公开连接文件：$connection"
-        return 1
-    }
-    target="$listing"
-    for file in "$connection" "$ca"; do
-        if [[ "$file" == "$ca" && ( "$DEPLOY_MODE" != local || "$connection" != "$RUN_DIR/phone-connection.json" ) ]]; then continue; fi
-        extension="${file:e}"
-        if [[ "$transport" == adb ]]; then
-            "$tool" -s "$target" push "$file" "${destination}${suffix}.${extension}" || return $?
-        else
-            "$tool" -t "$target" file send "$file" "${destination}${suffix}.${extension}" || return $?
-        fi
-    done
-    print "联调文件已发送到 $destination，请在 JobsIM 的服务器连接设置中导入。"
+    return "$code"
+}
+prepare_mobile_builds() {
+    local target
+    MOBILE_BUILD_READY=0
+    if [[ "$DEPLOY_MODE" == local && ( "${LOCAL_ACCESS:-}" == lan || "${LOCAL_ACCESS:-}" == quick ) ]]; then
+        target="https://$PUBLIC_HOST:$HTTPS_PORT"
+    elif [[ "$DEPLOY_MODE" == server ]]; then
+        target=online
+    else
+        return 0
+    fi
+    if ! mobile_files prepare "$target"; then
+        log_message '1;33' '移动端构建资料未就绪，请检查本期目录权限、部署收据和证书。'
+        return 0
+    fi
+    log_message '1;32' '移动端构建资料已就绪，可手动运行 iOS、Android 或鸿蒙任一端。'
+    if [[ "$DEPLOY_MODE" == local ]]; then
+        MOBILE_BUILD_READY=1
+        mobile_files send all || log_message '1;33' '设备直传未完成，仍可手动传输本轮公开文件。'
+        handoff_lan_files_to_iphone || log_message '0' 'iPhone 自动交付未完成，请通过上方文件路径传输两份公开材料。'
+    fi
 }
 run_im_other_menu() {
     local code=0 file
@@ -2879,8 +2878,8 @@ run_im_other_menu() {
                 print "请用 AirDrop 或「文件」把 $STATE/connection.json 传到 iPhone，再在 JobsIM 导入部署地址。"
             fi
             ;;
-        android) send_im_android_or_harmony adb || true ;;
-        harmony) send_im_android_or_harmony hdc || true ;;
+        android) mobile_files send android || true ;;
+        harmony) mobile_files send harmony || true ;;
         authenticator) prepare_im_production_admin ;;
         trust-browser) open -a 'Keychain Access' || print '可使用 Spotlight 打开「钥匙串访问」。' ;;
         ngrok-ca) request_ngrok_ca_share ;;
@@ -2980,7 +2979,7 @@ stop_iphone_handoff_probe() {
 monitor_im_session() {
     local paused=0 input code result next_iphone_probe=$(( SECONDS + 10 ))
     while kill -0 "$SERVER_PID" 2>/dev/null; do
-        if [[ "$DEPLOY_MODE" == local && ( "${LOCAL_ACCESS:-private}" == lan || "${LOCAL_ACCESS:-private}" == quick ) ]] && (( SECONDS >= next_iphone_probe )); then
+        if [[ "$DEPLOY_MODE" == local && ( "${LOCAL_ACCESS:-private}" == lan || "${LOCAL_ACCESS:-private}" == quick ) ]] && (( ${MOBILE_BUILD_READY:-0} && SECONDS >= next_iphone_probe )); then
             if [[ -z "${IPHONE_HANDOFF_PID:-}" ]] || ! process_live "$IPHONE_HANDOFF_PID"; then
                 if [[ -n "${IPHONE_HANDOFF_PID:-}" ]]; then wait "$IPHONE_HANDOFF_PID" 2>/dev/null || true; fi
                 start_iphone_handoff_probe
@@ -3862,11 +3861,11 @@ iphone_handoff_status() {
 }
 # 开发配对通道把同一份已核验的地址和 CA 交给 App 私有目录。
 send_iphone_debug_configuration() {
-    local work="$1" device="$2" installation="$3" receipt="$4" ca="$5" fingerprint="$6"
+    local work="$1" device="$2" installation="$3" receipt="$4" ca="$5"
     local name=JobsIM-Debug-Deployment.json marker="$RUN_DIR/iphone-debug-delivered.tsv" key="$device"$'\t'"$installation"
     if [[ -f "$marker" && "$(cat "$marker")" == "$key" ]]; then return 0; fi
-    local issued encoded connection count remote_url remote_id applied_at applied_url applied_id applied_ca attempt
-    local listing="$work/debug-destination.json" result="$work/debug-applied.json" endpoint="$work/$name"
+    local issued encoded connection count
+    local listing="$work/debug-destination.json" endpoint="$work/$name"
     local -a domain=(--device "$device" --domain-type appDataContainer --domain-identifier com.jobs.im)
     issued="$(/bin/date +%s)" && encoded="$(/usr/bin/base64 -i "$ca" | tr -d '\r\n')" &&
         connection="$(cat "$receipt")" && [[ -n "$encoded" && -n "$connection" ]] &&
@@ -3888,24 +3887,7 @@ send_iphone_debug_configuration() {
     fi
     iphone_handoff_session_live || return 1
     printf '%s\n' "$key" > "$work/iphone-debug-delivered.tsv" && mv -f -- "$work/iphone-debug-delivered.tsv" "$marker" || return 1
-    remote_url="$(/usr/bin/plutil -extract url raw -expect string -o - "$receipt")" || return 1
-    remote_id="$(/usr/bin/plutil -extract deploymentId raw -expect string -o - "$receipt")" || return 1
-    fingerprint="${fingerprint//:/}"
-    jobs_im_coredevice devicectl device process launch --device "$device" --activate --timeout 6 com.jobs.im >> "$work/devicectl.log" 2>&1 || true
-    for attempt in 1 2 3; do
-        iphone_handoff_session_live || return 1
-        if jobs_im_coredevice devicectl device copy from "${domain[@]}" --source Library/JobsIM-Debug-Deployment-Applied.json --destination "$result" --timeout 5 >> "$work/devicectl.log" 2>&1 &&
-           applied_at="$(/usr/bin/plutil -extract issuedAt raw -o - "$result" 2>/dev/null)" &&
-           applied_url="$(/usr/bin/plutil -extract url raw -expect string -o - "$result" 2>/dev/null)" &&
-           applied_id="$(/usr/bin/plutil -extract deploymentId raw -expect string -o - "$result" 2>/dev/null)" &&
-           applied_ca="$(/usr/bin/plutil -extract caSha256 raw -expect string -o - "$result" 2>/dev/null)" &&
-           [[ "$applied_at" == "$issued" && "$applied_url" == "$remote_url" && "${applied_id:l}" == "${remote_id:l}" && "${applied_ca:l}" == "${fingerprint:l}" ]]; then
-            log_message '1;32' "iPhone Debug 已验证并切换服务器地址及证书：$remote_url"
-            return 0
-        fi
-        [[ "$attempt" == 3 ]] || sleep 2
-    done
-    log_message '0' "已交付 iPhone Debug 自动更新配置：$remote_url。打开或切回最新版 Debug App 后会验证并应用。"
+    log_message '0' '已交付 iPhone Debug 配置。手动打开或切回 JobsIM 后，由客户端验证地址和证书。'
 }
 # 同一实例的菜单、补送命令和自动探测共享收据锁，避免并发互清。
 handoff_lan_files_to_iphone() {
@@ -3997,8 +3979,8 @@ send_lan_files_to_iphone() {
        /usr/bin/cmp -s "$payload/$address_name" "$readback/previous/$address_name" &&
        /usr/bin/cmp -s "$payload/$certificate_name" "$readback/previous/$certificate_name" &&
        [[ "$(iphone_installation_id "$device" "$work/apps-after.json")" == "$installation" ]]; then
-        send_iphone_debug_configuration "$work" "$device" "$installation" "$payload/$address_name" "$payload/$certificate_name" "$fingerprint" ||
-            iphone_handoff_status "$mode" "iPhone Debug 自动更新配置未交付，可手动导入本轮文件。诊断：$work/devicectl.log"
+        send_iphone_debug_configuration "$work" "$device" "$installation" "$payload/$address_name" "$payload/$certificate_name" ||
+            iphone_handoff_status "$mode" "iPhone Debug 配置未交付，可手动导入本轮文件。诊断：$work/devicectl.log"
         iphone_handoff_status "$mode" "iPhone 已有两份本轮联调文件。打开「文件 → 我的 iPhone → JobsIM → $previous_folder」。"
         return 0
     fi
@@ -4022,8 +4004,8 @@ send_lan_files_to_iphone() {
     printf '%s\t%s\t%s\n' "$device" "$installation" "$folder" > "$work/delivered.tsv" &&
         mv -f "$work/delivered.tsv" "$delivered" || return 1
     log_message '0' "已向 iPhone 交付并核验 $address_name 和 $certificate_name。打开「文件 → 我的 iPhone → JobsIM → $folder」。"
-    send_iphone_debug_configuration "$work" "$device" "$installation" "$payload/$address_name" "$payload/$certificate_name" "$fingerprint" ||
-        iphone_handoff_status "$mode" "iPhone Debug 自动更新配置未交付，可手动导入本轮文件。诊断：$work/devicectl.log"
+    send_iphone_debug_configuration "$work" "$device" "$installation" "$payload/$address_name" "$payload/$certificate_name" ||
+        iphone_handoff_status "$mode" "iPhone Debug 配置未交付，可手动导入本轮文件。诊断：$work/devicectl.log"
     local udid
     udid="$(/usr/bin/plutil -extract result.devices.0.hardwareProperties.udid raw -expect string -o - "$probe/devices.json" 2>/dev/null)" || udid=''
     clean_previous_iphone_handoffs "$work" "$device" "$udid" "$folder" "$receipt_id" "$fingerprint"
@@ -4038,7 +4020,7 @@ log_lan_ca_debug_code() {
     local code
     if code="$(lan_ca_debug_code "$1")"; then
         log_deployment_value 'iOS Debug 同 Wi-Fi 证书联调码' "$code" '1;31'
-        log_message '0' '手动联调时，在 iPhone 的「服务器连接 → 更多设置 → 实例专用证书信任」选择本轮证书，在弹出的指纹校验框输入六位码。自动配置已生效时无需输入。'
+        log_message '0' '仅 iOS Debug 手动导入时可在指纹校验框输入六位码。'
     fi
 }
 # 连接步骤同时写入本轮日志，终端只给标题和实际 URL 加样式。
@@ -4047,17 +4029,17 @@ log_phone_setup() {
     if [[ "$DEPLOY_MODE" == local && "$url" == "https://$PUBLIC_HOST:$HTTPS_PORT" &&
           ( "${LOCAL_ACCESS:-private}" == lan || "${LOCAL_ACCESS:-private}" == quick ) ]]; then
         lan=1
-        log_message '1;31' 'iPhone 真机设置（手机和 Mac 接入同一 Wi-Fi）'
+        log_message '1;31' '移动端设置（iOS、Android、鸿蒙与 Mac 接入同一 Wi-Fi）'
     elif [[ -n "$PUBLIC_URL" ]]; then
         log_message '1;31' '手机真机设置（本轮临时公网入口）'
     elif [[ "$DEPLOY_MODE" == server ]]; then
         log_message '1;31' '手机设置（服务器部署）'
     else
-        [[ "$DEPLOY_MODE" != local ]] || log_message '1;31' 'iPhone 真机联调请选择「本地部署 → 同一 Wi-Fi 真机调试（局域网）」。'
+        [[ "$DEPLOY_MODE" != local ]] || log_message '1;31' '移动端真机联调请选择「本地部署 → 同一 Wi-Fi 真机调试（局域网）」。'
         return 0
     fi
     if (( lan )); then
-        log_message '0' '已配对 iPhone 的新版 Debug App 会自动核对并更新服务器地址与证书。自动更新未完成时，可用以下手动导入步骤。'
+        log_message '0' '三端工程共用本轮地址和公开 CA。已有安装包可按以下步骤手动导入。'
         if [[ "$downloads_ready" == 1 ]]; then
             log_message '0' '手机浏览器已信任本实例 HTTPS 时，可在同一 Wi-Fi 下载这两个文件：'
             log_deployment_value '局域网部署地址下载' "$url/api/deployment/connection.json"
@@ -4065,7 +4047,7 @@ log_phone_setup() {
         else
             log_message '1;33' '本轮未启用手机文件下载，可使用下方本机文件。'
         fi
-        log_message '0' '浏览器尚未信任本实例时，可使用下面的 iPhone 直传结果，或将这两个本机文件通过 AirDrop 等文件传输方式传到手机：'
+        log_message '0' '浏览器尚未信任本实例时，可使用设备直传文件，或手动传输这两个本机文件：'
         log_deployment_value '局域网部署地址文件' "$RUN_DIR/phone-connection.json"
         log_deployment_value '公开 CA 证书' "$STATE/TLS/ca.crt"
         log_message '0' '在 JobsIM 登录设置的「服务器连接」选择「导入部署地址」，打开直传的「部署地址.json」、下载的 connection.json 或手动传输的 phone-connection.json。也可手工填入用户端网址。使用公网穿透时，同网真机请填局域网 HTTPS 网关。'
@@ -4074,10 +4056,11 @@ log_phone_setup() {
         log_message '0' '在 JobsIM 登录设置的「服务器连接」选择「导入部署地址」，打开 connection.json。'
     fi
     if (( lan )); then
-        log_message '0' '在「实例专用证书信任」选择直传的「信任证书.crt」或下载、手动传输的 ca.crt，并与本终端核对 SHA256 指纹。'
+        log_message '0' 'iOS 在「实例专用证书信任」选择「信任证书.crt」或 ca.crt。Android 核对证书指纹后勾选信任。'
+        log_message '0' '鸿蒙请核对实例 ID 和证书 PEM，填写完整 SHA256 指纹。已有安装包缺少预填内容时，可从两份文件复制。'
         log_lan_ca_debug_code "$fingerprint"
-        log_message '0' '重装 JobsIM 后保持此终端开启，脚本会补送，也可在菜单选「重新发送 iPhone 联调文件」。'
-        log_message '0' '点「验证并连接」。如果 iOS 提示访问本地网络，选择允许。保持本部署终端开启。'
+        log_message '0' '可在「其他 → 重新发送移动端联调文件」选择 iPhone、Android 或鸿蒙。配对 iPhone 重连或重装后也会尝试补送。'
+        log_message '0' '手动打开 JobsIM 并验证连接。请允许访问本地网络，保持本部署终端开启。'
     else
         log_message '0' '选择「验证并连接」并核对实例身份。'
     fi
@@ -4171,15 +4154,6 @@ request_ngrok_ca_share() {
     done
     log_message '0' "ngrok 公开 CA 尚未就绪，可继续使用局域网或设备文件交付。诊断：$STATE/Logs/server.log；如稍后验真，地址写入 $result"
 }
-# 本机服务重启时复用 iOS 开发环境已有的助手，授权和设备采集留到拨号或接听。
-open_installed_simulator_capture() {
-    local helper="$HOME/Library/Application Support/JobsIM/SimulatorCapture/JobsIMCapture.app"
-    [[ "$DEPLOY_MODE" == local && -z "${SSH_CONNECTION:-}" && -d "$helper" &&
-       -O "$helper" && ! -L "$helper" && "${helper:A}" == "$helper" &&
-       "$(/usr/bin/stat -f %u /dev/console)" == "$EUID" ]] || return 0
-    /usr/bin/codesign --verify --strict -R='identifier "com.jobs.im.simulator.capture"' "$helper" &&
-        /usr/bin/open -g "$helper"
-}
 # 先核对旧实例与备份，再启动本轮依赖和应用。
 run_instance() {
     local RESET_COMPLETED=0
@@ -4259,8 +4233,7 @@ run_instance() {
         show_im_web_entries || return $?
     fi
     print_im_deployment_summary
-    open_installed_simulator_capture || log_message '1;33' 'iOS 模拟器通话助手未启动，请重新构建模拟器 App。'
-    handoff_lan_files_to_iphone || log_message '0' 'iPhone 自动交付未完成，请通过上方文件路径传输两份公开材料。'
+    prepare_mobile_builds
     start_session_guardian
     release_lock
     stop_startup_guardian

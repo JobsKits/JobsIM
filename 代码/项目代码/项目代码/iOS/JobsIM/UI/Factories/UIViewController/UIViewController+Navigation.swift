@@ -8,6 +8,7 @@
 import UIKit
 
 extension UIViewController {
+
     @discardableResult
     func byHidesBottomBarWhenPushed(_ value: Bool) -> Self {
         hidesBottomBarWhenPushed = value

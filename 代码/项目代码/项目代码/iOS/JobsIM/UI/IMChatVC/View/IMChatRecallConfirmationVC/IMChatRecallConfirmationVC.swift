@@ -19,7 +19,8 @@ final class IMChatRecallConfirmationVC: UIViewController {
     private let onRecall: () -> Void
     private var countdown: Task<Void, Never>?
     private lazy var recall = IMUI.button("") { [weak self] in
-        guard let self, self.updateCountdown() else {
+        guard let self,
+              self.updateCountdown() else {
             return
         }
         self.dismiss(animated: true,
@@ -59,15 +60,16 @@ final class IMChatRecallConfirmationVC: UIViewController {
             $0.byBackgroundColor(IMUI.panel)
                 .byCornerRadius(22)
                 .byClipsToBounds(true)
-        }.byAddTo(view) { make in
-            make.centerX.equalTo(self.view.safeAreaLayoutGuide)
-            make.leading.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide).offset(8)
-            make.trailing.lessThanOrEqualTo(self.view.safeAreaLayoutGuide).inset(8)
-            make.top.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide).offset(12)
-            make.bottom.equalTo(self.view.safeAreaLayoutGuide).inset(8)
-            make.width.equalTo(self.view.safeAreaLayoutGuide).offset(-16).priority(.high)
-            make.width.lessThanOrEqualTo(560)
         }
+            .byAddTo(view) { make in
+                make.centerX.equalTo(self.view.safeAreaLayoutGuide)
+                make.leading.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide).offset(8)
+                make.trailing.lessThanOrEqualTo(self.view.safeAreaLayoutGuide).inset(8)
+                make.top.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide).offset(12)
+                make.bottom.equalTo(self.view.safeAreaLayoutGuide).inset(8)
+                make.width.equalTo(self.view.safeAreaLayoutGuide).offset(-16).priority(.high)
+                make.width.lessThanOrEqualTo(560)
+            }
         let question = IMUI.label(prompt,
                                   style: .headline)
             .byTextAlignment(.center)
@@ -76,14 +78,17 @@ final class IMChatRecallConfirmationVC: UIViewController {
         }.byTitleColor(IMUI.foreground)
             .byBackgroundColor(JobsCor.clear)
             .byAccessibilityIdentifier("chat.cancelRecall")
-        for button in [cancel, recall] {
+        for button in [cancel,
+                       recall] {
             button.snp.makeConstraints { make in
                 make.height.greaterThanOrEqualTo(48)
             }
         }
-        let actions = IMUI.stack(spacing: 6).byAddArrangedSubviews([recall, cancel])
+        let actions = IMUI.stack(spacing: 6).byAddArrangedSubviews([recall,
+                                                                    cancel])
         IMUI.stack(spacing: 12)
-            .byAddArrangedSubviews([question, actions])
+            .byAddArrangedSubviews([question,
+                                    actions])
             .byAddTo(panel) { make in
                 make.edges.equalToSuperview().inset(16)
             }
@@ -116,7 +121,8 @@ final class IMChatRecallConfirmationVC: UIViewController {
     }
 
     private func updateCountdown() -> Bool {
-        let seconds = max(0, remainingSeconds() ?? 0)
+        let seconds = max(0,
+                          remainingSeconds() ?? 0)
         let clock = String(format: "%d:%02d",
                            seconds / 60,
                            seconds % 60)
@@ -128,10 +134,9 @@ final class IMChatRecallConfirmationVC: UIViewController {
         if recall.isEnabled != enabled {
             recall.byEnabled(enabled)
             if let configuration = recall.configuration {
-                let updated = configuration
-                    .byBackgroundPatch { background in
-                        background.backgroundColor = enabled ? IMUI.destructiveFill : IMUI.selection
-                    }
+                let updated = configuration.byBackgroundPatch { background in
+                    background.backgroundColor = enabled ? IMUI.destructiveFill : IMUI.selection
+                }
                     .byBaseForegroundColor(enabled ? JobsCor.white : IMUI.secondary)
                 recall.byConfiguration(updated)
             }

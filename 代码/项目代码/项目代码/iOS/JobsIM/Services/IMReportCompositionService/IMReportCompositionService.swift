@@ -12,12 +12,14 @@ import JobsIMCore       // 即时通讯基础模型与协议
 import JobsIMTransport  // 即时通讯请求与实例信任
 
 struct IMReportEvidenceSelection: Sendable {
+
     let url: URL
     let name: String
     let mimeType: String
 }
 
 struct IMReportComposition {
+
     var targetType: String
     var targetID: String
     var targetUserID: String? = nil
@@ -28,6 +30,7 @@ struct IMReportComposition {
 
 @MainActor
 final class IMReportCompositionService {
+
     private let session: IMSession
     private let collection = "report-composition-outbox"
 
@@ -41,7 +44,8 @@ final class IMReportCompositionService {
             try? handle.close()
         }
         var hash = SHA256()
-        while let chunk = try handle.read(upToCount: 262_144), !chunk.isEmpty {
+        while let chunk = try handle.read(upToCount: 262_144),
+              !chunk.isEmpty {
             hash.update(data: chunk)
         }
         return hash.finalize().map {
@@ -57,19 +61,23 @@ final class IMReportCompositionService {
     ) throws -> URL {
         guard namespace.key.range(of: "^[0-9a-f]{64}$",
                                   options: .regularExpression) != nil,
-            UUID(uuidString: intentID) != nil else {
+              UUID(uuidString: intentID) != nil else {
             throw IMSession.SessionError.invalidInstance
         }
         var current = FileManager.default.urls(for: .applicationSupportDirectory,
                                                in: .userDomainMask)[0]
             .resolvingSymlinksInPath()
-        for component in ["JobsIM", "ReportOutbox", namespace.key, intentID] {
+        for component in ["JobsIM",
+                          "ReportOutbox",
+                          namespace.key,
+                          intentID] {
             current.appendPathComponent(component,
                                         isDirectory: true)
             var info = stat()
             if lstat(current.path,
                      &info) != 0 {
-                guard create, errno == ENOENT else {
+                guard create,
+                      errno == ENOENT else {
                     throw CocoaError(.fileReadNoSuchFile)
                 }
                 try FileManager.default.createDirectory(at: current,
@@ -105,7 +113,8 @@ final class IMReportCompositionService {
         }
         var info = stat()
         guard lstat(file.path,
-                    &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
+                    &info) == 0,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else {
             throw CocoaError(.fileReadNoPermission)
         }
         return file
@@ -130,34 +139,39 @@ final class IMReportCompositionService {
         family: String?
     ) throws {
         guard session.namespace == expected,
-            session.currentCredentialPair?.familyID == family,
-            session.demo || session.token != nil
+              session.currentCredentialPair?.familyID == family,
+              session.demo || session.token != nil
         else {
             throw IMSession.SessionError.noInstance
         }
-        if !session.demo, let pair = session.currentCredentialPair,
-            try session.store.accountIsErased(profile: pair.profile,
-                                              deployment: pair.deploymentID,
-                                              user: pair.userID)
-        {
+        if !session.demo,
+           let pair = session.currentCredentialPair,
+           try session.store.accountIsErased(profile: pair.profile,
+                                             deployment: pair.deploymentID,
+                                             user: pair.userID) {
             throw IMSession.SessionError.noInstance
         }
     }
 
     private func selectionMetadata(_ selection: IMReportEvidenceSelection) throws -> IMJSON {
-        let attributes = try selection.url.resourceValues(forKeys: [
-            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
-        ])
+        let attributes = try selection.url.resourceValues(forKeys: [.isRegularFileKey,
+                                                                    .isSymbolicLinkKey,
+                                                                    .fileSizeKey,])
         let name = URL(fileURLWithPath: selection.name).lastPathComponent
         let size = attributes.fileSize ?? 0
         let image = selection.mimeType.hasPrefix("image/")
         let video = selection.mimeType.hasPrefix("video/")
-        guard selection.url.isFileURL, attributes.isRegularFile == true,
-            attributes.isSymbolicLink != true, !name.isEmpty, name.utf8.count <= 180,
-            !name.unicodeScalars.contains(where: {
-                CharacterSet.controlCharacters.contains($0)
-            }),
-            image || video, size > 0, size <= (image ? 20 : 64) * 1_024 * 1_024
+        guard selection.url.isFileURL,
+              attributes.isRegularFile == true,
+              attributes.isSymbolicLink != true,
+              !name.isEmpty,
+              name.utf8.count <= 180,
+              !name.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              }),
+              image || video,
+              size > 0,
+              size <= (image ? 20 : 64) * 1_024 * 1_024
         else {
             throw IMSession.SessionError.invalidInstance
         }
@@ -171,15 +185,19 @@ final class IMReportCompositionService {
         let ns = session.namespace
         let family = session.currentCredentialPair?.familyID
         let reason = composition.reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !reason.isEmpty, reason.unicodeScalars.count <= 1_000 else {
+        guard !reason.isEmpty,
+              reason.unicodeScalars.count <= 1_000 else {
             throw IMAPIError(status: 400,
                              code: "REPORT_REASON_LIMIT",
                              message: IMStrings.text("reportReason") + " · 1–1000")
         }
-        guard ["message", "user", "conversation"].contains(composition.targetType),
-            !composition.targetID.isEmpty,
-            composition.evidence.count <= 10, composition.messageIDs.count <= 50,
-            Set(composition.messageIDs).count == composition.messageIDs.count
+        guard ["message",
+               "user",
+               "conversation"].contains(composition.targetType),
+              !composition.targetID.isEmpty,
+              composition.evidence.count <= 10,
+              composition.messageIDs.count <= 50,
+              Set(composition.messageIDs).count == composition.messageIDs.count
         else {
             throw IMSession.SessionError.invalidInstance
         }
@@ -206,24 +224,25 @@ final class IMReportCompositionService {
                          .string("demo")).setting("reporterId",
                                                   session.user["id"])
                 .setting("createdAt",
-                         .string(ISO8601DateFormatter.make().string(from: Date())))
+                         .string(ISO8601DateFormatter.make()
+                             .string(from: Date())))
             try session.store.save([result],
                                    collection: "reports",
                                    namespace: ns)
             return result
         }
         guard let pair = session.currentCredentialPair,
-            UUID(uuidString: composition.targetID) != nil,
-            composition.messageIDs.allSatisfy({
-                UUID(uuidString: $0) != nil
-            })
+              UUID(uuidString: composition.targetID) != nil,
+              composition.messageIDs.allSatisfy({
+                  UUID(uuidString: $0) != nil
+              })
         else {
             throw IMSession.SessionError.noInstance
         }
         if let pending = try session.store.list(collection,
                                                 namespace: ns).first(where: {
-            $0["fingerprint"].text == fingerprint && $0["familyId"].text == pair.familyID
-        }) {
+                                                    $0["fingerprint"].text == fingerprint && $0["familyId"].text == pair.familyID
+                                                }) {
             return try await resume(pending["id"].text)
         }
         let id = UUID().uuidString
@@ -258,7 +277,7 @@ final class IMReportCompositionService {
                 try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                                                       ofItemAtPath: file.path)
                 guard try Self.digest(file) == item["sha256"].text,
-                    try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == Int(item["size"].text)
+                      try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == Int(item["size"].text)
                 else {
                     throw IMSession.SessionError.invalidInstance
                 }
@@ -299,7 +318,8 @@ final class IMReportCompositionService {
                 for file in copiedFiles {
                     var info = stat()
                     if lstat(file.path,
-                             &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) {
+                             &info) == 0,
+                       info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) {
                         try? FileManager.default.removeItem(at: file)
                     }
                 }
@@ -315,10 +335,12 @@ final class IMReportCompositionService {
         guard
             let original = try session.store.list(collection,
                                                   namespace: ns).first(where: {
-                $0["id"].text == id
-            }),
-            let pair = session.currentCredentialPair, original["userId"].text == pair.userID,
-            original["deviceId"].text == pair.deviceID, original["familyId"].text == pair.familyID,
+                                                      $0["id"].text == id
+                                                  }),
+            let pair = session.currentCredentialPair,
+            original["userId"].text == pair.userID,
+            original["deviceId"].text == pair.deviceID,
+            original["familyId"].text == pair.familyID,
             original["restoreEpoch"].text == pair.restoreEpoch
         else {
             throw IMSession.SessionError.noInstance
@@ -336,14 +358,21 @@ final class IMReportCompositionService {
             if upload["uploadState"].text == "committed" {
                 continue
             }
-            let keys = [
-                "requestId", "userId", "deviceId", "familyId", "restoreEpoch", "name", "size", "sha256",
-            ]
+            let keys = ["requestId",
+                        "userId",
+                        "deviceId",
+                        "familyId",
+                        "restoreEpoch",
+                        "name",
+                        "size",
+                        "sha256",]
             let fields = Dictionary(
                 uniqueKeysWithValues: keys.map { key in
                     (
                         key,
-                        (key == "requestId" || ["name", "size", "sha256"].contains(key)
+                        (key == "requestId" || ["name",
+                                                "size",
+                                                "sha256"].contains(key)
                             ? upload[key] : operation[key]).text
                     )
                 })
@@ -366,8 +395,8 @@ final class IMReportCompositionService {
                                          namespace: ns,
                                          intentID: id)
                 guard !upload["file"].text.isEmpty,
-                    try Self.digest(file) == upload["sha256"].text,
-                    try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == Int(upload["size"].text)
+                      try Self.digest(file) == upload["sha256"].text,
+                      try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == Int(upload["size"].text)
                 else {
                     throw IMSession.SessionError.invalidInstance
                 }
@@ -391,10 +420,12 @@ final class IMReportCompositionService {
                 try checkContext(ns,
                                  family: family)
             }
-            guard result["protocol"].text == "stable-upload-v1", result["uploadState"].text == "committed",
-                result["requestId"] == upload["requestId"], UUID(uuidString: result["id"].text) != nil,
-                result["sha256"].text.lowercased() == upload["sha256"].text.lowercased(),
-                result["size"].text == upload["size"].text
+            guard result["protocol"].text == "stable-upload-v1",
+                  result["uploadState"].text == "committed",
+                  result["requestId"] == upload["requestId"],
+                  UUID(uuidString: result["id"].text) != nil,
+                  result["sha256"].text.lowercased() == upload["sha256"].text.lowercased(),
+                  result["size"].text == upload["size"].text
             else {
                 throw IMSession.SessionError.invalidInstance
             }
@@ -426,8 +457,10 @@ final class IMReportCompositionService {
                                               body: body)
         try checkContext(ns,
                          family: family)
-        guard !result["id"].text.isEmpty, result["reporterId"].text == pair.userID,
-            result["targetType"] == operation["targetType"], result["targetId"] == operation["targetId"]
+        guard !result["id"].text.isEmpty,
+              result["reporterId"].text == pair.userID,
+              result["targetType"] == operation["targetType"],
+              result["targetId"] == operation["targetId"]
         else {
             throw IMSession.SessionError.invalidInstance
         }
@@ -451,6 +484,7 @@ final class IMReportCompositionService {
 }
 
 extension IMSession {
+
     func submitReport(_ composition: IMReportComposition) async throws -> IMJSON {
         return try await IMReportCompositionService(session: self).submit(composition)
     }

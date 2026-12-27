@@ -7,7 +7,7 @@ export function installParking(phone, current, navigate) {
     if (!event.isPrimary || event.button || !sheet || current().mobile!=="chat" ||
         event.clientX-phone.getBoundingClientRect().left > 32 ||
         event.target.closest("button,input,textarea,video,audio,a")) return;
-    drag = {sheet, id:event.pointerId, start:event.clientX, y:event.clientY, width:phone.clientWidth};
+    drag = {sheet, id:event.pointerId, start:event.clientX, y:event.clientY, width:sheet.clientWidth};
   });
   function finish(event) {
     if (!drag || event.pointerId!==drag.id) return;
@@ -68,8 +68,8 @@ export function clearParkingLabel(lang) {
 
 // Store the vertical fraction so the shortcut follows the phone when its frame resizes.
 export function dockShortcut(button, position={left:false,y:.5}) {
-  button.style.left=position.left ? "9px" : "calc(100% - 51px)";
-  button.style.top=`clamp(36px, calc(${position.y*100}% - 21px), calc(100% - 116px))`;
+  button.style.left=position.left ? "9px" : "calc(100% - 51px - var(--side-rail, 0px))";
+  button.style.top=`clamp(36px, calc(${position.y*100}% - 21px), calc(100% - var(--dock-bottom, 116px)))`;
 }
 
 export function parkingGestures(phone, current, openList, openReads) {
@@ -123,8 +123,11 @@ export function parkingGestures(phone, current, openList, openReads) {
         drag.moving=true;
         button.setPointerCapture(id);
       }
-      button.style.left=`${Math.max(9,Math.min(phone.clientWidth-button.offsetWidth-9,left+dx))}px`;
-      button.style.top=`${Math.max(36,Math.min(phone.clientHeight-116,top+dy))}px`;
+      const style=getComputedStyle(phone);
+      const right=phone.clientWidth-parseFloat(style.paddingRight)-button.offsetWidth-9;
+      const bottom=phone.clientHeight-(parseFloat(style.getPropertyValue("--dock-bottom")) || 116);
+      button.style.left=`${Math.max(9,Math.min(right,left+dx))}px`;
+      button.style.top=`${Math.max(36,Math.min(bottom,top+dy))}px`;
       return;
     }
     if (!swipe || swipe.id!==event.pointerId) return;
@@ -151,7 +154,7 @@ export function parkingGestures(phone, current, openList, openReads) {
       held=true;
       if (event.type==="pointerup") {
         current().parkingPosition={
-          left:button.offsetLeft+button.offsetWidth/2<phone.clientWidth/2,
+          left:button.offsetLeft+button.offsetWidth/2<(phone.clientWidth-parseFloat(getComputedStyle(phone).paddingRight))/2,
           y:(button.offsetTop+button.offsetHeight/2)/phone.clientHeight,
         };
       }

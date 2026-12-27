@@ -10,6 +10,7 @@ import JobsIMCore  // 即时通讯基础模型与协议
 
 @MainActor
 final class IMAddFriendVC: IMFriendSearchVC {
+
     init() {
         super.init(scope: .people)
     }

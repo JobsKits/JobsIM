@@ -64,11 +64,14 @@ final class IMRecoveryMaterialsIntroVC: UIViewController {
         }.byAccessibilityIdentifier("settings.recovery.continue")
         let actions = IMUI.stack(spacing: 8).byAxis(.horizontal)
             .byDistribution(.fillEqually)
-            .byAddArrangedSubviews([cancel, confirm])
+            .byAddArrangedSubviews([cancel,
+                                    confirm])
         actions.snp.makeConstraints { make in
             make.height.greaterThanOrEqualTo(44)
         }
-        let stack = IMUI.stack(spacing: 10).byAddArrangedSubviews([titleLabel, explanation, actions])
+        let stack = IMUI.stack(spacing: 10).byAddArrangedSubviews([titleLabel,
+                                                                   explanation,
+                                                                   actions])
         explanation.snp.makeConstraints { make in
             make.height.equalTo(154).priority(.high)
         }

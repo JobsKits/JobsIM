@@ -7,6 +7,25 @@ namespace JobsIM;
 
 public partial class MainWindow
 {
+    readonly Dictionary<(Client, string), long> sendDeadline = new();
+    event Action? refreshCodeButtons;
+
+    async Task EditBindings(Client live, int revision)
+    {
+        var policy = await live.BindingPolicy();
+        if (!Active(live, revision)) return;
+        var bindings = await live.Bindings();
+        if (!Active(live, revision)) return;
+        foreach (var (kind, feature, title) in new[] {
+            ("email", "email_otp", "BindEmail"), ("phone", "sms_otp", "BindPhone") })
+        {
+            if (!policy.Features.GetValueOrDefault(feature)) continue;
+            var values = kind == "email" ? bindings.Email : bindings.Phone;
+            if (values.Length > 0) Note("✓ " + T(title) + " · " + T("ContactVerified"), true);
+            else ContactEditor(live, revision, bindings, kind, T(title), "", true, true);
+        }
+    }
+
     async Task EditProfile(Client live, int revision)
     {
         var profile = await live.Profile();
@@ -38,24 +57,204 @@ public partial class MainWindow
 
         var details = await live.Details();
         if (!Active(live, revision)) return;
+        var bindings = await live.Bindings();
+        if (!Active(live, revision)) return;
+        var policy = await live.BindingPolicy();
+        if (!Active(live, revision)) return;
+        var smsEnabled = policy.Features.GetValueOrDefault("sms_otp");
         Note(P("profileContactSection"), true);
-        foreach (var (kind, label, list) in new[] { ("email", "profileAddEmail", details.Emails), ("phone", "profileAddPhone", details.Phones) })
-        {
-            foreach (var value in list)
-                Command("×   " + value, async () =>
-                {
-                    if (!Confirm(P("profileClearBirthday") + "  " + value)) return;
-                    await live.Details(kind, value, true);
-                    if (Active(live, revision)) ReloadSection();
-                });
-            var input = Field(P(label));
-            Command(P(label), async () =>
+        foreach (var (kind, label, list, verified) in new[]
             {
-                if (string.IsNullOrWhiteSpace(input.Text)) return;
-                await live.Details(kind, input.Text.Trim());
-                if (Active(live, revision)) ReloadSection();
-            });
+                ("email", "profileAddEmail", details.Emails, bindings.Email),
+                ("phone", "profileAddPhone", details.Phones, bindings.Phone)
+            })
+        {
+            foreach (var value in verified.Select(item => item.Value).Concat(list).Distinct(StringComparer.Ordinal))
+                ContactEditor(live, revision, bindings, kind, P(label), value, smsEnabled);
+            ContactEditor(live, revision, bindings, kind, P(label), "", smsEnabled);
         }
+    }
+
+    void ContactEditor(Client live, int revision, ContactBindings bindings, string kind, string label, string original, bool smsEnabled, bool standalone = false)
+    {
+        bool saved = original.Length != 0;
+        bool verified = saved && bindings.Verified(kind, original);
+        var parts = original.Split('@', 2);
+        var title = Note(saved ? original : label, true);
+        var (region, localNumber) = CallingRegion.Default().Split(kind == "phone" ? original : "");
+        var initialCode = region.Code;
+        Action? regionChanged = null;
+        var input = new TextBox { Text = kind == "phone" ? localNumber : parts[0] };
+        var domain = new TextBox { Text = parts.ElementAtOrDefault(1) ?? "" };
+        System.Windows.Automation.AutomationProperties.SetLabeledBy(input, title);
+        if (kind == "email")
+        {
+            System.Windows.Automation.AutomationProperties.SetName(input, T("MailLocalLabel"));
+            System.Windows.Automation.AutomationProperties.SetName(domain, T("MailDomainLabel"));
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new());
+            grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new());
+            var separator = new TextBlock { Text = "@", Margin = new Thickness(8, 0, 8, 0) };
+            Grid.SetColumn(separator, 1);
+            Grid.SetColumn(domain, 2);
+            grid.Children.Add(input);
+            grid.Children.Add(separator);
+            grid.Children.Add(domain);
+            SectionBody.Children.Add(grid);
+        }
+        else
+        {
+            var phone = new DockPanel();
+            var prefix = new Button { Margin = new Thickness(0, 0, 8, 0), MinWidth = 88 };
+            DockPanel.SetDock(prefix, Dock.Left);
+            void UpdatePrefix()
+            {
+                var locale = Languages.SelectedIndex == 0 ? LocaleColumn() : Languages.SelectedIndex;
+                prefix.Content = region.Flag + "  " + region.Prefix + " ▾";
+                prefix.ToolTip = region.Name(locale);
+                System.Windows.Automation.AutomationProperties.SetName(prefix,
+                    T("CallingRegion") + " " + region.Name(locale) + " " + region.Prefix);
+            }
+            UpdatePrefix();
+            prefix.Click += (_, _) =>
+            {
+                if (SelectCallingRegion(region) is not { } chosen || chosen == region || !Active(live, revision)) return;
+                region = chosen;
+                UpdatePrefix();
+                regionChanged?.Invoke();
+                input.Focus();
+            };
+            input.TextChanged += (_, _) =>
+            {
+                var number = input.Text.Trim();
+                if (!number.StartsWith('+') && !number.StartsWith("00", StringComparison.Ordinal)) return;
+                var parsed = region.Split(number);
+                if (parsed.National == number) return;
+                region = parsed.Region;
+                UpdatePrefix();
+                input.Text = parsed.National;
+                input.CaretIndex = input.Text.Length;
+            };
+            phone.Children.Add(prefix);
+            phone.Children.Add(input);
+            SectionBody.Children.Add(phone);
+        }
+        bool Unchanged() => saved && (kind == "phone"
+            ? input.Text == localNumber && region.Code == initialCode
+            : input.Text == parts[0] && domain.Text == (parts.ElementAtOrDefault(1) ?? ""));
+        string Value() => kind == "email" ? Client.EmailAddress(input.Text, domain.Text) :
+            Unchanged() ? original : region.International(input.Text);
+        var badge = Note("✓ " + T("ContactVerified"));
+        badge.SetResourceReference(ForegroundProperty, "Accent");
+        var save = Command(saved ? P("save") : label, async () =>
+        {
+            var replacement = Value();
+            if (replacement.Length == 0 || original == replacement) return;
+            if (verified && !Confirm(original + " → " + replacement)) return;
+            await live.Details(kind, replacement, previousValue: saved ? original : null);
+            if (Active(live, revision)) ReloadSection();
+        });
+        if (standalone) save.Visibility = Visibility.Collapsed;
+        if (saved) Command(P("profileClearBirthday") + " · " + original, async () =>
+        {
+            if (!Confirm(P("profileClearBirthday") + " · " + original)) return;
+            await live.Details(kind, original, true);
+            if (Active(live, revision)) ReloadSection();
+        });
+        bool available = bindings.Delivery.GetValueOrDefault(kind);
+        bool preview = !available && kind == "phone" && smsEnabled;
+        if (standalone && !available && !preview) Note(T("Failed"));
+        VerificationRequest? pending = null;
+        Button? send = null, verify = null;
+        TextBox? code = null;
+        void Refresh()
+        {
+            badge.Visibility = Unchanged() && verified ? Visibility.Visible : Visibility.Collapsed;
+            save.IsEnabled = !Unchanged();
+            if (send != null && code != null && verify != null)
+            {
+                send.Visibility = !saved || Unchanged() ? Visibility.Visible : Visibility.Collapsed;
+                code.Visibility = verify.Visibility = pending == null ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+        if ((available || preview) && !verified)
+        {
+            var key = (live, kind);
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            void Tick()
+            {
+                var remaining = (sendDeadline.GetValueOrDefault(key) - Environment.TickCount64 + 999) / 1000;
+                send!.IsEnabled = remaining <= 0;
+                send.Content = remaining > 0 ? $"{remaining} s" : T("SendContactCode");
+                if (remaining <= 0) timer.Stop();
+            }
+            void SyncDeadline()
+            {
+                Tick();
+                if (sendDeadline.GetValueOrDefault(key) > Environment.TickCount64) timer.Start();
+            }
+            timer.Tick += (_, _) => Tick();
+            send = Command(T("SendContactCode"), async () =>
+            {
+                if (saved && !Unchanged()) return;
+                pending = null;
+                code!.Clear();
+                Refresh();
+                if (sendDeadline.GetValueOrDefault(key) > Environment.TickCount64) return;
+                var request = await live.StartBinding(kind, Value());
+                if (!Active(live, revision)) return;
+                sendDeadline[key] = Environment.TickCount64 + 60000;
+                refreshCodeButtons?.Invoke();
+                pending = request;
+                Refresh();
+                if (SystemParameters.ClientAreaAnimation)
+                    code.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+                code.Focus();
+                code.BringIntoView();
+            });
+            send.Unloaded += (_, _) => { refreshCodeButtons -= SyncDeadline; timer.Stop(); };
+            send.Loaded += (_, _) => { refreshCodeButtons += SyncDeadline; SyncDeadline(); };
+            SectionBody.Children.Remove(send);
+            var row = new DockPanel { Margin = new Thickness(0, 10, 0, 4) };
+            DockPanel.SetDock(send, Dock.Right);
+            send.Margin = new Thickness(8, 0, 0, 0);
+            row.Children.Add(send);
+            var labelCode = T(preview ? "SmsTestCode" : "ContactCode");
+            code = new TextBox { MaxLength = preview ? 128 : 6, ToolTip = labelCode, MinHeight = 36 };
+            System.Windows.Automation.AutomationProperties.SetName(code, labelCode);
+            row.Children.Add(code);
+            SectionBody.Children.Add(row);
+            verify = Command(T("CheckContactCode"), async () =>
+            {
+                if (pending == null || saved && !Unchanged()) return;
+                var result = await live.VerifyBinding(pending.ChallengeId, code.Text.Trim());
+                if (!Active(live, revision)) return;
+                if (result.Simulated)
+                {
+                    pending = null;
+                    Refresh();
+                    input.IsEnabled = false;
+                    row.Visibility = Visibility.Collapsed;
+                    timer.Stop();
+                    Note(T("SmsPreview"));
+                    return;
+                }
+                if (!result.Verified(kind, Value())) throw new GatewayError("INVALID_RESPONSE");
+                pending = null;
+                ReloadSection();
+            }, true);
+        }
+        void InvalidateChallenge()
+        {
+            pending = null;
+            code?.Clear();
+            Refresh();
+        }
+        regionChanged = InvalidateChallenge;
+        input.TextChanged += (_, _) => InvalidateChallenge();
+        domain.TextChanged += (_, _) => InvalidateChallenge();
+        Refresh();
     }
 
     async Task PrivacyPreferences(Client live, int revision)

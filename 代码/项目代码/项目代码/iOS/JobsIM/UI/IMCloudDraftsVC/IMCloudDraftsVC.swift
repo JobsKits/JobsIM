@@ -19,6 +19,7 @@ final class IMCloudDraftsVC: IMBaseVC,
                              UITableViewDelegate {
 
     private struct Row {
+
         let key: String
         let detail: String
         let action: (() -> Void)?
@@ -150,8 +151,10 @@ final class IMCloudDraftsVC: IMBaseVC,
                                                          namespace: personal.namespace)) ?? []
             // Retired, unpublished text is only returned by exact GET; keep a discoverable route after leaving.
             for id in (try? personal.retainedDraftConversationIDs()) ?? [] {
-                let title = conversations.first { $0["id"].text == id }?.firstText("title",
-                                                                                   "displayName") ?? IMStrings.text("retainedDraft")
+                let title = conversations.first {
+                    $0["id"].text == id
+                }?.firstText("title",
+                             "displayName") ?? IMStrings.text("retainedDraft")
                 rows.append(Row(key: "cloudDraft",
                                 detail: title,
                                 action: { [weak self] in
@@ -182,7 +185,8 @@ final class IMCloudDraftsVC: IMBaseVC,
                             detail: "",
                             action: nil))
         }
-        if let editor, observed["writable"] == .bool(true) {
+        if let editor,
+           observed["writable"] == .bool(true) {
             rows.append(Row(key: "saveCloudDraft",
                             detail: "",
                             action: { [weak self] in
@@ -208,7 +212,8 @@ final class IMCloudDraftsVC: IMBaseVC,
                                                  clear: true)
                             }
                         }))
-        for recovery in [false, true] {
+        for recovery in [false,
+                         true] {
             let text = recovery ? observed["recovery"]["ownedText"].text : observed["ownedText"].text
             guard !text.isEmpty else {
                 continue
@@ -220,7 +225,9 @@ final class IMCloudDraftsVC: IMBaseVC,
                                                  recovery: recovery,
                                                  includeReply: false)
                             }))
-            if !recovery, adopt != nil, observed["replyState"] == .string("available") {
+            if !recovery,
+               adopt != nil,
+               observed["replyState"] == .string("available") {
                 rows.append(Row(key: "loadDraftWithReply",
                                 detail: IMStrings.text("reply"),
                                 action: { [weak self] in
@@ -238,7 +245,8 @@ final class IMCloudDraftsVC: IMBaseVC,
         clear: Bool
     ) {
         run { [weak self] in
-            guard let self, let conversation = self.conversation else {
+            guard let self,
+                  let conversation = self.conversation else {
                 return
             }
             let result = try await self.personal.saveDraft(editor,
@@ -260,7 +268,8 @@ final class IMCloudDraftsVC: IMBaseVC,
                      title: IMStrings.text(recovery ? "recoverCloudDraft" : "loadCloudDraft"),
                      message: IMStrings.text("cloudDraftHelp")) { [weak self] in
             self?.run { [weak self] in
-                guard let self, let conversation = self.conversation else {
+                guard let self,
+                      let conversation = self.conversation else {
                     return
                 }
                 let (text, reply) = try await self.personal.textForAdoption(conversation: conversation,
@@ -308,7 +317,8 @@ final class IMCloudDraftsVC: IMBaseVC,
                                 let sheet = UIAlertController.make(title: IMStrings.text("pendingSelfState"),
                                                                    message: nil,
                                                                    style: .actionSheet)
-                                for retry in [false, true] {
+                                for retry in [false,
+                                              true] {
                                     sheet.addAction(UIAlertAction.make(IMStrings.text(retry ? "retryOriginalState" : "checkStateResult")) { [weak self] in
                                         self?.run { [weak self] in
                                             guard let self else {

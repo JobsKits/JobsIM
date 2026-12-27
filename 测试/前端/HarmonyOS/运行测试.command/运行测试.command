@@ -47,32 +47,6 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const root=process.argv[2];
 const manifest=[];
-const receiptPath=process.env.JOBS_IM_FRONTEND_BUILD_RECEIPT;
-if(!receiptPath && process.env.JOBS_IM_ALLOW_UNCONFIGURED_BUILD!=='1'){
-  throw new Error('Deploy JobsIM first and set JOBS_IM_FRONTEND_BUILD_RECEIPT to its frontend-build.json.');
-}
-if(receiptPath){
-  const {mode,url,deploymentId}=JSON.parse(fs.readFileSync(receiptPath,'utf8'));
-  const match=typeof url==='string' && /^https:\/\/(?:\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+):([0-9]{1,5})$/.exec(url);
-  if((mode!=='debug' && mode!=='online') || !match || url.trim()!==url ||
-      !new URL(url).hostname || Number(match[1])<1 ||
-      typeof deploymentId!=='string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(deploymentId) ||
-      deploymentId.trim()!==deploymentId){
-    throw new Error('JOBS_IM_FRONTEND_BUILD_RECEIPT must contain a public deployment receipt with an explicit HTTPS port.');
-  }
-  const receipt={mode,url,deploymentId};
-  const caPath=process.env.JOBS_IM_FRONTEND_PUBLIC_CA_FILE;
-  if(mode==='debug' && caPath){
-    const ca=fs.readFileSync(caPath);
-    if(ca.byteLength>65536)throw new Error('JobsIM public CA exceeds the size limit.');
-    const certificate=new crypto.X509Certificate(ca);
-    if(!certificate.ca)throw new Error('JobsIM build certificate must be a public CA.');
-    receipt.caPem=certificate.toString();
-  }
-  const raw=path.join(root,'entry/src/main/resources/rawfile');
-  fs.mkdirSync(raw,{recursive:true});
-  fs.writeFileSync(path.join(raw,'jobsim-frontend-build.json'),JSON.stringify(receipt)+'\n');
-}
 function walk(dir){
   for(const item of fs.readdirSync(dir,{withFileTypes:true})){
     const file=path.join(dir,item.name);
@@ -117,6 +91,13 @@ JS
     cp "$BUILD_PROJECT/source-manifest.json" "$REPORT_DIR/source-manifest.json"
     # All declared packages are local mirror SDK files. Any accidental remote lookup stays on the designated mirror and fails there.
     (cd "$BUILD_PROJECT" && "$OHPM" install --all --strict_ssl true --registry https://libsdl.org/harmonyos-devtools/ --retry_times 0 --fetch_timeout 10000 --cache "$CACHE/OhpmCache") || return $?
+    # 构建目录位于源码外，插件需按当前期的实际工程根读取联调资料。
+    local -x JOBS_IM_HARMONY_MOBILE_DIR="$PROJECT_ROOT/.jobsim-local/mobile"
+    local receipt="${JOBS_IM_FRONTEND_BUILD_RECEIPT:-}" ca="${JOBS_IM_FRONTEND_PUBLIC_CA_FILE:-}"
+    local state="${JOBS_IM_DEPLOY_STATE:-}"
+    [[ -z "$receipt" ]] || local -x JOBS_IM_FRONTEND_BUILD_RECEIPT="${receipt:a}"
+    [[ -z "$ca" ]] || local -x JOBS_IM_FRONTEND_PUBLIC_CA_FILE="${ca:a}"
+    [[ -z "$state" ]] || local -x JOBS_IM_DEPLOY_STATE="${state:a}"
     (cd "$BUILD_PROJECT" && hvigor --mode module -p product=default -p "module=entry@$target" assembleHap --no-daemon --no-parallel --optimization-strategy memory --offline)
 }
 

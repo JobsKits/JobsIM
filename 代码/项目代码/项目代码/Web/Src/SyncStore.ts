@@ -32,6 +32,8 @@ export type DurableSyncState = {
   permissionGeneration?: string;
   classificationWatermark?: string;
   restriction?: string;
+  catchingUp?: boolean;
+  previousCursor?: string;
   projections: Record<string, ProjectionStamp>;
   origins?: Record<string, Omit<Extract<SyncChange, { kind: "reference" }>, "projection" | "kind">>;
   eventPositions?: Record<string, string>;
@@ -193,17 +195,28 @@ export function ensureSyncState(namespace: string, identity: SyncIdentity, isCur
   });
 }
 
+// Keep a known gap across reloads and block publication from a second tab.
+export function markSyncPending(namespace: string, identity: SyncIdentity, expected: string, isCurrent: () => boolean) {
+  return update(namespace, identity, isCurrent, (store, state) => {
+    if (!state || state.guardGeneration !== expected) fail("SYNC_LOCAL_RESTRICTION_CHANGED");
+    if (state.catchingUp) return state;
+    const pending = { ...state, catchingUp: true, guardGeneration: crypto.randomUUID() };
+    store.put(pending, stateKey(namespace));
+    return pending;
+  });
+}
+
 // Migration observes this physical store; it never creates registration or receipt eligibility.
 export function receiptSyncStore(namespace: string, identity: SyncIdentity, isCurrent: () => boolean) {
   return update(namespace, identity, isCurrent, (_store, state) => {
-    if (!state || !state.streamId || state.restriction) fail("RECEIPT_SYNC_REQUIRED");
+    if (!state || !state.streamId || state.restriction || state.catchingUp) fail("RECEIPT_SYNC_REQUIRED");
     return { storeGeneration: state.storeGeneration, schemaVersion: state.protocolSchema ?? "1" };
   });
 }
 
 export function migrationSyncSource(namespace: string, identity: SyncIdentity, isCurrent: () => boolean) {
   return update(namespace, identity, isCurrent, (_store, state, latest, _stage, _retained, globalIDs) => {
-    if (!state || !state.streamId || state.restriction) fail("MIGRATION_SYNC_REQUIRED");
+    if (!state || !state.streamId || state.restriction || state.catchingUp) fail("MIGRATION_SYNC_REQUIRED");
     return { storeGeneration: state.storeGeneration, guardGeneration: state.guardGeneration,
       messages: structuredClone(Object.values(latest.messages).flat().filter(message =>
         !message.pending && !message.frozen && !message.deleted && !message.contentUnavailable && (!message.forwardUnavailable || message.forwarded) && !globalIDs.has(message.id),
@@ -233,21 +246,21 @@ export function selectSyncSchema(namespace: string, identity: SyncIdentity, expe
 
 export function loadPersonalState(namespace: string, identity: SyncIdentity, isCurrent: () => boolean) {
   return update(namespace, identity, isCurrent, (_store, state, _latest, _stage, _retained, _global, personal) => {
-    if (!state || state.protocolSchema !== "2" || state.restriction) fail("SYNC_SELF_STATE_UNAVAILABLE");
+    if (!state || state.protocolSchema !== "2" || state.restriction || state.catchingUp) fail("SYNC_SELF_STATE_UNAVAILABLE");
     return structuredClone(personal);
   });
 }
 
 export function loadSelfOperations(namespace: string, identity: SyncIdentity, isCurrent: () => boolean) {
   return update(namespace, identity, isCurrent, (_store, state, _latest, _stage, _retained, _global, _personal, operations) => {
-    if (!state || state.protocolSchema !== "2" || state.restriction) fail("SYNC_SELF_STATE_UNAVAILABLE");
+    if (!state || state.protocolSchema !== "2" || state.restriction || state.catchingUp) fail("SYNC_SELF_STATE_UNAVAILABLE");
     return structuredClone(operations);
   });
 }
 
 export function stageSelfOperation(namespace: string, identity: SyncIdentity, operation: SelfOperation, isCurrent: () => boolean) {
   return update(namespace, identity, isCurrent, (store, state, _latest, _stage, _retained, _global, _personal, operations) => {
-    if (!state || state.protocolSchema !== "2" || state.restriction || state.guardGeneration !== operation.guardGeneration || state.storeGeneration !== operation.storeGeneration) fail("SYNC_SELF_STATE_UNAVAILABLE");
+    if (!state || state.protocolSchema !== "2" || state.restriction || state.catchingUp || state.guardGeneration !== operation.guardGeneration || state.storeGeneration !== operation.storeGeneration) fail("SYNC_SELF_STATE_UNAVAILABLE");
     syncID(operation.requestId);
     const old = operations.find(row => row.requestId === operation.requestId);
     if (old) {
@@ -285,7 +298,7 @@ export function finishSelfOperation(namespace: string, identity: SyncIdentity, o
 
 export function adoptSelfDraft(namespace: string, identity: SyncIdentity, conversationId: string, expectedLocal: string, ownedText: string, isCurrent: () => boolean, expectedMentions = { userIds: [] as string[], all: false }) {
   return update(namespace, identity, isCurrent, (store, state, latest, _stage, _retained, globalIDs) => {
-    if (!state || state.protocolSchema !== "2" || state.restriction || (latest.drafts[conversationId] ?? "") !== expectedLocal) fail("SELF_LOCAL_DRAFT_CHANGED");
+    if (!state || state.protocolSchema !== "2" || state.restriction || state.catchingUp || (latest.drafts[conversationId] ?? "") !== expectedLocal) fail("SELF_LOCAL_DRAFT_CHANGED");
     const mentions = latest.mentionDrafts?.[conversationId] ?? { userIds: [], all: false };
     if (JSON.stringify(mentions) !== JSON.stringify(expectedMentions)) fail("SELF_LOCAL_DRAFT_CHANGED");
     const next = applyGlobalMessages({ ...latest, drafts: { ...latest.drafts, [conversationId]: ownedText }, mentionDrafts: { ...latest.mentionDrafts, [conversationId]: { userIds: [], all: false } } }, globalIDs);
@@ -381,6 +394,7 @@ export function commitSyncProjection(options: {
   binding: SyncBinding;
   manifest?: SyncManifest;
   expectedCursor?: string;
+  hasMore?: boolean;
   expectedGuardGeneration: string;
   cursor: string;
   position: string;
@@ -450,6 +464,8 @@ export function commitSyncProjection(options: {
       ...current, projections: selected.next, origins, eventPositions, cursor: options.cursor, position: options.position,
       permissionGeneration: options.permissionGeneration, classificationWatermark: options.classificationWatermark,
       snapshotId: options.manifest?.snapshotId ?? current.snapshotId, restriction: undefined,
+      catchingUp: options.hasMore === true,
+      previousCursor: options.hasMore ? options.expectedCursor : undefined,
       snapshotIntent: undefined, pendingManifest: undefined,
       guardGeneration: crypto.randomUUID(),
     };
@@ -460,7 +476,7 @@ export function commitSyncProjection(options: {
     if (current.protocolSchema === "2") store.put(self, personalKey(options.namespace));
     writeVerifiedGlobals(store, options.namespace, globalIDs, knownGlobals, options.isCurrent);
     if (options.manifest && stage) store.put({ ...stage, installed: true }, stageKey(options.namespace, options.manifest.snapshotId));
-    return { space, position: next.position, snapshotId: next.snapshotId ?? "" };
+    return { space, position: next.position, snapshotId: next.snapshotId ?? "", guardGeneration: next.guardGeneration };
   }, options.manifest?.snapshotId);
 }
 

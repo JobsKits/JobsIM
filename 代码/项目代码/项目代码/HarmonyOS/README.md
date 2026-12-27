@@ -26,11 +26,21 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：84（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：90（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+**连续同步与消息顺序**　[同步引擎](./entry/src/main/ets/Data/SyncEngine.ets)合并同会话的唤醒，快照切换和普通增量共用续页流程。每页先提交 [RDB 事务](./entry/src/main/ets/Data/SyncStore.ets)，再按已保存的游标续取。每 8 页或 2 秒让出 50 毫秒。取消、换号、无进展或限流都会停止本轮，积压未清时暂停发送。前进时不得重用本轮游标，只在末页轮转核查最多 32 笔原单。正式与本地保留历史共用[排序规则](./entry/src/main/ets/Data/Models.ets)，未知旧记录在前，权威消息按十进制创建代际、创建序号及 ID 排列，待发和冻结记录在后。见[本轮测试边界](../../../../测试/前端/HarmonyOS/README.md)。
 
 **JobsMobileDB 隔离验证**　[应用依赖](./entry/oh-package.json5)通过 `jobs_mobile_db` 引入[本地库](./JobsByHarmonyPackages/JobsMobileDB/README.md)。[隔离用例](../../../../测试/前端/HarmonyOS/OhosTest/ets/test/JobsMobileDB.test.ets)以随机缓存目录存放模拟数据，验证离线写入、重开、重复确认和账号隔离，结束后清理本次目录。真实聊天数据仍由原有存储管理。[测试脚本](../../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command)的 `build` 与 `test-build` 均编译通过，未签名，设备执行待验。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">当前实现</span><!-- jobs-toc:heading-end -->
+
+[登录与注册](./entry/src/main/ets/pages/Index.ets)的输入框为空时显示图标。账户或密码为空时登录按钮置灰。确认密码获焦时先检查第一栏。若后台开启注册图形验证码，确认栏下显示五位数字验证码，可点图换一张。注册成功后，仅在邮箱或手机绑定至少开启一项时询问是否继续，取消绑定不影响已创建的账户。
+
+[账户身份绑定](./entry/src/main/ets/Data/ContactVerification.ets)按开关提供邮箱、手机两种方式，也可在「个人中心 → 我的档案 → 联系方式」补绑、修改或删除。邮箱分两栏输入。发送成功后显示验证码输入框，重发需等待 60 秒。开启手机绑定后可通过短信体验流程输入任意非空文本，提交后只保存未验证号码。真实短信验证码须为六位数字。
+
+[手机号输入框](./entry/src/main/ets/pages/Index.ets)左侧可单独选择国家或地区。点开后按名称、两字母地区代码或国家号搜索[245 条离线记录](./entry/src/main/ets/Data/PhoneDirectory.ets)，列表显示旗帜、地区名和区号。首次输入默认采用系统地区，无法匹配时用中国 +86。绑定、档案编辑和短信找回均支持粘贴以 `+` 或 `00` 开头的完整号码。多地共用区号时优先保留当前地区，否则使用同号首项。切换地区会清除旧验证码，保留重发倒计时。提交时号码采用 E.164 格式。
+
+普通用户注册、登录、找回和修改密码共用实例的密码下限。调试实例至少 4 个字符，线上或声明缺失、异常时至少 15 个。管理员改密仍至少 15 个字符。找回密码时根据脱敏提示补全已验证的联系方式。短信找回要求同时具备 `sms_otp` 和 `sms_recovery`。邮箱关闭且无法用短信找回时，无须先输入用户名。没有找回渠道或查无可用绑定时，直接进入[应用内一对一客服](./entry/src/main/ets/Data/Api.ets)，对话使用当前实例独立的访客会话，关闭后清除本地访客凭据。登录后改密只填新密码和确认密码，管理员另验动态码。
 
 [登录和注册的纸飞机标志](./entry/src/main/ets/components/AuthLogo.ets)在进入或切换到这两个页面时向右上方飞起，0.85 秒内归位。输入文字不会重播，找回密码和关闭系统动画时显示静态标志。
 
@@ -65,16 +75,18 @@ ArkTS／ArkUI Stage＋系统RDB原生客户端，保持暖白、墨黑和松绿�
 
 ## <span id="jobs-toc-heading-4" data-jobs-toc="v2">构建与运行</span><!-- jobs-toc:heading-end -->
 
-部署就绪后在现有构建入口通过 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 传入本轮公开 `frontend-build.json`，在独立临时工作区写入 HAP 资源。同网调试收据可附 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE` 指向的公开 CA，App 保留手动指纹核对和确认。正式上线收据只带 HTTPS 地址和部署身份。无有效收据时，部署构建在编译前停止。独立开发与隔离测试可显式使用 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1`。
+在本期部署终端看到移动端资料就绪后，当前中文路径请手动使用下方 `build` 入口，在临时英文路径构建。工具链支持工程路径时，也可自行在 DevEco Studio 运行 Debug。部署脚本不会启动、安装应用或打开模拟器。两种构建方式均由 [Hvigor 插件](./entry/hvigorfile.ts)读取本期根目录 `.jobsim-local/mobile/`，将 `部署地址.json` 与指纹匹配的 `信任证书.crt` 合并成 HAP 内的连接资料。已有连接优先，新连接仍需核对指纹和实例。正式部署只带 HTTPS 地址和部署身份，Release 拒绝调试收据。
+
+可用 `JOBS_IM_DEPLOY_STATE` 指定实例目录，或用 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 显式指定 `frontend-build.json`，调试时可另设 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE`，不混用默认资料。无显式收据时，独立开发和测试可设 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1` 跳过本地部署。见[校验逻辑](./entry/Deployment.cjs)与[主机测试](../../../../测试/前端/HarmonyOS/Unit/Deployment.test.cjs)。
 
 使用用户指定[libsdl镜像工具链](./工具链/README.md)：CLT6.1.1.280、SDK6.1.1.125／API24、Hvigor6.24.2、Node18.20.1；最低兼容API12。源码只保留配置与锁，SDK、Node、缓存均在工程外，不修改系统全局环境、CA或代理。健康已有缓存复用，不切回官网／其它registry间接补工具。
 
 ```sh
-../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command check
-JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" \
-  ../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command build
-../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command test-build
-../../../测试/前端/HarmonyOS/【MacOS】运行规则测试.command/【MacOS】运行规则测试.command
+../../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command check
+node --test ../../../../测试/前端/HarmonyOS/Unit/Deployment.test.cjs
+../../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command build
+../../../../测试/前端/HarmonyOS/运行测试.command/运行测试.command test-build
+../../../../测试/前端/HarmonyOS/【MacOS】运行规则测试.command/【MacOS】运行规则测试.command
 ```
 
 官方构建器拒绝中文路径，入口在用户缓存ASCII快照构建，保留源码／暂存SHA256清单；外置测试仍唯一位于`测试/前端/HarmonyOS/OhosTest`，只在快照调整相对引用和镜像内置测试依赖元数据。应用／测试HAP导出`Dist/`，当前均unsigned。签名材料、目标授权及设备执行单独准备，不因更换下载源而豁免。
@@ -82,7 +94,7 @@ JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" \
 认证纯规则另有入口，使用同镜像已有Node／TypeScript，不安装依赖：
 
 ```sh
-"$HOME/Library/Application Support/JobsIM/Toolchains/HarmonyMirror/ArkTS-6.1.1.280/command-line-tools/tool/node/bin/node" ../../../测试/前端/HarmonyOS/Unit/RunAuth.mjs
+"$HOME/Library/Application Support/JobsIM/Toolchains/HarmonyMirror/ArkTS-6.1.1.280/command-line-tools/tool/node/bin/node" ../../../../测试/前端/HarmonyOS/Unit/RunAuth.mjs
 ```
 
 [测试入口与最新证据](../../../../测试/前端/HarmonyOS/README.md)区分实际主机规则、HAP构建和未执行的设备用例。没有目标设备结果时，不宣称ArkUI、RDB、AssetStore或通知已实机通过。

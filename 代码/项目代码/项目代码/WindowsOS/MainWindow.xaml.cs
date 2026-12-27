@@ -70,7 +70,7 @@ public partial class MainWindow : Window
             "USERNAME_NOT_FOUND" => T("NotFound"),
             "INCORRECT_PASSWORD" => T("Password"),
             "RECOVERY_REJECTED" or "RECOVERY_CONSUMED" or "RECOVERY_EXPIRED" => T("CheckRecovery"),
-            "INVALID_PASSWORD" => T("NewLoginPassword"),
+            "INVALID_PASSWORD" => string.Format(T("NewLoginPassword"), (pendingLogin ?? client)?.NewPasswordMinimum ?? 15),
             "TEXT_LIMIT" => "UTF-8  ≤  16 KiB",
             "READ_ONLY" or "SEND_ADMISSION_CHANGED" => T("ReadOnly"),
             "HTTPS_ORIGIN" => T("Server"),

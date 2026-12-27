@@ -14,9 +14,12 @@ final class IMOwnProfilePresentation {
 
     static let didChange = "JobsIM.ownProfilePresentationDidChange"
     private static let historyCollection = "own-avatar-gallery"
-    private static let avatarFields = ["avatarURL", "avatarThumbnailURL", "contentType"]
+    private static let avatarFields = ["avatarURL",
+                                       "avatarThumbnailURL",
+                                       "contentType"]
 
     struct Selection {
+
         let operation = UUID()
         let namespace: IMNamespace
         let family: String?
@@ -62,7 +65,8 @@ final class IMOwnProfilePresentation {
                 return
             }
             defer {
-                if !Task.isCancelled, initialLoadFamily == family {
+                if !Task.isCancelled,
+                   initialLoadFamily == family {
                     initialLoad = nil
                 }
             }
@@ -70,13 +74,16 @@ final class IMOwnProfilePresentation {
                 let profile = try await session.action("me",
                                                        method: "GET",
                                                        synchronizationFamily: family)
-                guard !Task.isCancelled, session.namespace == namespace,
-                      session.currentCredentialPair?.familyID == family, !session.demo else {
+                guard !Task.isCancelled,
+                      session.namespace == namespace,
+                      session.currentCredentialPair?.familyID == family,
+                      !session.demo else {
                     return
                 }
                 try session.authentication.updateCurrentUser(profile)
             } catch {
-                if !Task.isCancelled, initialLoadFamily == family {
+                if !Task.isCancelled,
+                   initialLoadFamily == family {
                     initialLoad = nil
                     initialLoadFamily = nil
                 }
@@ -124,8 +131,10 @@ final class IMOwnProfilePresentation {
     }
 
     func cacheFamily(in namespace: IMNamespace) -> String? {
-        guard namespace == session.namespace, let pair = session.currentCredentialPair,
-              pair.permitsCachedHistory(at: Date()), UUID(uuidString: pair.familyID) != nil else {
+        guard namespace == session.namespace,
+              let pair = session.currentCredentialPair,
+              pair.permitsCachedHistory(at: Date()),
+              UUID(uuidString: pair.familyID) != nil else {
             return nil
         }
         return pair.familyID
@@ -140,11 +149,16 @@ final class IMOwnProfilePresentation {
         }
         return Self.avatarPaths(session.user).contains(path)
             || Self.avatarPaths(displayedUser).contains(path)
-            || history().contains { Self.avatarPaths($0).contains(path) }
+            || history().contains {
+                Self.avatarPaths($0).contains(path)
+            }
     }
 
     private static func avatarPaths(_ profile: IMJSON) -> [String] {
-        return [profile["avatarURL"].text, profile["avatarThumbnailURL"].text].filter { !$0.isEmpty }
+        return [profile["avatarURL"].text,
+                profile["avatarThumbnailURL"].text].filter {
+                    !$0.isEmpty
+                }
     }
 
     func queueSelection(_ profile: IMJSON) {
@@ -157,7 +171,8 @@ final class IMOwnProfilePresentation {
     }
 
     func beginSubmission() -> Selection? {
-        guard submitting == nil, let selection = currentSelection else {
+        guard submitting == nil,
+              let selection = currentSelection else {
             return nil
         }
         submitting = selection.operation
@@ -171,7 +186,8 @@ final class IMOwnProfilePresentation {
         if submitting == completed.operation {
             submitting = nil
         }
-        guard discard, currentSelection?.operation == completed.operation else {
+        guard discard,
+              currentSelection?.operation == completed.operation else {
             return
         }
         selection = nil

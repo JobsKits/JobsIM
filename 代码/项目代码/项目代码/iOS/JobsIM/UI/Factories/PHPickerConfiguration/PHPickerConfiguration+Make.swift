@@ -8,6 +8,7 @@
 import PhotosUI
 
 extension PHPickerConfiguration {
+
     static func make(filter: PHPickerFilter) -> PHPickerConfiguration {
         var configuration = PHPickerConfiguration(photoLibrary: .shared())
         configuration.filter = filter

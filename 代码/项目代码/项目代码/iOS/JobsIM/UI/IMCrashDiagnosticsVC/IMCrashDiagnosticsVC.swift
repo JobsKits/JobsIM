@@ -16,6 +16,7 @@ import JobsSwiftDSL          // 链式配置扩展
 final class IMCrashDiagnosticsVC: IMBaseVC,
                                   UITableViewDataSource,
                                   UITableViewDelegate {
+
     private var reports: [IMCrashReport] = []
     private lazy var table = UITableView.make(style: .insetGrouped)
         .byDataSource(self)
@@ -67,7 +68,9 @@ final class IMCrashDiagnosticsVC: IMBaseVC,
         guard let self else {
             return
         }
-        let ids = self.selectedRows.compactMap { self.reports.indices.contains($0.row) ? self.reports[$0.row].id : nil }
+        let ids = self.selectedRows.compactMap {
+            self.reports.indices.contains($0.row) ? self.reports[$0.row].id : nil
+        }
         self.confirmDeletion(Set(ids),
                              all: false)
     }.byTitleColor(IMUI.diagnosticsDeleteText)
@@ -75,9 +78,11 @@ final class IMCrashDiagnosticsVC: IMBaseVC,
     private lazy var editToolbar = IMUI.stack(spacing: 8)
         .byAxis(.horizontal)
         .byDistribution(.fillEqually)
-        .byAddArrangedSubviews([selectAll, removeSelection])
+        .byAddArrangedSubviews([selectAll,
+                                removeSelection])
     private lazy var body = IMUI.stack(spacing: 0)
-        .byAddArrangedSubviews([table, editToolbar])
+        .byAddArrangedSubviews([table,
+                                editToolbar])
 
     static func makeSheet() -> UINavigationController {
         let navigation = UINavigationController.make(IMCrashDiagnosticsVC())
@@ -89,7 +94,9 @@ final class IMCrashDiagnosticsVC: IMBaseVC,
     override func viewDidLoad() {
         screenTitle = IMStrings.text("crashReports")
         super.viewDidLoad()
-        body.byAddTo(content) { $0.edges.equalToSuperview() }
+        body.byAddTo(content) {
+            $0.edges.equalToSuperview()
+        }
         editToolbar.snp.makeConstraints { make in
             make.height.greaterThanOrEqualTo(44).priority(999)
         }
@@ -115,7 +122,9 @@ final class IMCrashDiagnosticsVC: IMBaseVC,
     }
 
     private func reloadReports() {
-        let previous = Set(selectedRows.compactMap { reports.indices.contains($0.row) ? reports[$0.row].id : nil })
+        let previous = Set(selectedRows.compactMap {
+            reports.indices.contains($0.row) ? reports[$0.row].id : nil
+        })
         reports = IMCrashDiagnostics.shared.reports()
         table.byReloadData()
         if table.isEditing {
@@ -182,7 +191,9 @@ final class IMCrashDiagnosticsVC: IMBaseVC,
         _ ids: Set<String>,
         all: Bool
     ) {
-        guard !ids.isEmpty else { return }
+        guard !ids.isEmpty else {
+            return
+        }
         let alert = UIAlertController.make(title: IMStrings.text("crashDelete"),
                                            message: IMStrings.text(all ? "crashDeleteAll" : "crashDeleteSelection"),
                                            style: .alert)
@@ -223,8 +234,10 @@ final class IMCrashDiagnosticsVC: IMBaseVC,
         date.locale = Locale(identifier: language)
         date.dateFormat = language.hasPrefix("zh") ? "yyyy年MM月dd日 HH时mm分ss秒" : "yyyy-MM-dd HH:mm:ss"
         let prefix = report.exactTime ? "" : IMStrings.text("crashDiagnosticWindow") + " · "
-        let title = report.sampleIndex.map { String.localizedStringWithFormat(IMStrings.text("crashSampleExample"),
-                                                                              $0) }
+        let title = report.sampleIndex.map {
+            String.localizedStringWithFormat(IMStrings.text("crashSampleExample"),
+                                             $0)
+        }
             ?? (report.reason.isEmpty ? IMStrings.text("crashReports") : report.reason)
         return IMUI.cellTheme(UITableViewCell.make(style: .subtitle,
                                                    reuseIdentifier: nil))
@@ -278,6 +291,7 @@ final class IMCrashDiagnosticsVC: IMBaseVC,
 
 @MainActor
 private final class IMCrashReportDetailVC: IMBaseVC {
+
     private let report: IMCrashReport
     private lazy var details = UITextView.jobsMake {
         $0.byEditable(false)
@@ -286,8 +300,7 @@ private final class IMCrashReportDetailVC: IMBaseVC {
             .byBackgroundColor(IMUI.background)
             .byTextColor(IMUI.foreground)
     }
-    private lazy var share = UIButton.sys()
-        .byImage(UIImage.make(symbol: "square.and.arrow.up"))
+    private lazy var share = UIButton.sys().byImage(UIImage.make(symbol: "square.and.arrow.up"))
         .byAccessibilityLabel(IMStrings.text("crashExport"))
         .byAccessibilityIdentifier("crashReports.export")
         .onTap { [weak self] _ in
@@ -300,7 +313,9 @@ private final class IMCrashReportDetailVC: IMBaseVC {
                    bundle: nil)
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is unavailable")
+    }
 
     override func viewDidLoad() {
         screenTitle = IMStrings.text("crashLogDetail")
@@ -309,13 +324,17 @@ private final class IMCrashReportDetailVC: IMBaseVC {
         rightActions = [share]
         super.viewDidLoad()
         details.text = formatted()
-        details.byAddTo(content) { $0.edges.equalToSuperview().inset(12) }
+        details.byAddTo(content) {
+            $0.edges.equalToSuperview().inset(12)
+        }
     }
 
     private func formatted() -> String {
         let object = try? JSONSerialization.jsonObject(with: report.diagnosis)
-        let bytes = object.flatMap { try? JSONSerialization.data(withJSONObject: $0,
-                                                                 options: [.prettyPrinted, .sortedKeys]) }
+        let bytes = object.flatMap {
+            try? JSONSerialization.data(withJSONObject: $0,
+                                        options: [.prettyPrinted, .sortedKeys])
+        }
         return String(decoding: bytes ?? report.diagnosis,
                       as: UTF8.self)
     }

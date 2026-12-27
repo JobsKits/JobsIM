@@ -252,15 +252,15 @@
 "exportRestricted" = "当前实例暂停新导出和下载，已有任务仍可核对或取消。";
 
 "passwordChange" = "更改密码";
-"passwordChangeHelp" = "密码仅留在本次内存。成功后所有设备须重新登录；未确认时重新输入原密码对核对，不另建请求。";
+"passwordChangeHelp" = "改密成功后，所有设备都需要重新登录。";
 "currentPassword" = "当前密码";
 "newPassword" = "新密码";
 "confirmPassword" = "确认新密码";
 "passwordChangeCheck" = "核对原改密结果";
 "passwordChangeRetry" = "明确重试原改密";
 "passwordChangeEmpty" = "没有本机改密记录";
-"passwordChangeInvalid" = "新密码须为15～128个字符，与确认一致且不同于当前密码；验证码为6位数字。";
-"passwordChangeUnknown" = "结果尚未确认，请输入原密码对核对。";
+"passwordChangeInvalid" = "请输入 %d～128 个字符，两次输入须一致，并与当前密码不同。";
+"passwordChangeUnknown" = "结果未确认。请重新输入本次新密码并核对。";
 "passwordChangeSignedOut" = "密码已更改，请重新登录。";
 "passwordChangeRetired" = "原改密已退休，未以该请求继续更改。";
 
@@ -301,6 +301,8 @@
 "makeAdmin" = "设为管理员";
 "muteMember" = "禁言1小时";
 "unmuteMember" = "解除个人禁言";
+"copied" = "已复制";
+"remove" = "移除";
 "copyInvite" = "复制邀请代码";
 "revokeInvite" = "撤销邀请";
 "groupInputInvalid" = "请输入有效的数值与范围。";
@@ -440,7 +442,7 @@
 "authLoginHint" = "用你的账号登录，消息只属于你。";
 "authRegisterHint" = "在已验证的服务器上创建账号。";
 "authRecoverHint" = "使用本人账号恢复码设置新密码。";
-"authConfirmPassword" = "确认密码";
+"authConfirmPassword" = "密码二次确认";
 "authPasswordMismatch" = "两次输入内容不一致";
 "authMFA" = "已启用双重验证？";
 "authHelp" = "登录帮助与原操作核对";
@@ -527,6 +529,13 @@
 "chatNewMessageCount" = "有 %ld 条新消息";
 "chatJumpToLatest" = "跳到最新消息。";
 "pullToRefresh" = "下拉刷新数据";
+"optionalEmailOTP" = "邮箱验证（选填）";
+"contactSendCode" = "发送验证码";
+"contactOTP" = "六位验证码";
+"contactVerify" = "验证";
+"contactVerified" = "已验证";
+"invalidConfirmation" = "请按密码规则再次输入";
+"contactUsernameRequired" = "请输入账号，再点击找回密码。";
 "authPasswordRequirements" = "密码须为 %d～128 个 Unicode 字符，UTF-8 最多 512 字节。";
 "authPasswordTooShort" = "密码至少需要 %d 个字符。";
 "authPasswordTooLong" = "密码最多 128 个字符，且 UTF-8 不得超过 512 字节。";
@@ -554,6 +563,7 @@
 "close" = "关闭";
 "clearChatHistory" = "清除本机聊天记录";
 "clearChatHistoryHelp" = "清除本机当前聊天记录。置顶消息仍可从顶部查看，服务器和其他设备上的记录会保留。";
+"chatCatchingUp" = "正在同步消息…";
 "chatConnecting" = "连接中…";
 "chatOffline" = "未连接";
 "chatPeerTyping" = "对方正在输入…";
@@ -787,3 +797,24 @@
 "chatVideoResume" = "继续上传";
 "chatVideoInterrupted" = "视频上传已中断";
 "resendFromBubble" = "重新发送";
+
+"localSendNotQueued" = "未入队。请检查存储空间或待发上限后重试。";
+"cancelLocalSend" = "取消本地发送";
+"uploadAwaitingPublish" = "已上传，点按重试原消息以发送";
+"bindEmail" = "邮箱绑定";
+"bindPhone" = "手机短信绑定";
+"bindAccount" = "账户身份绑定";
+"bindSuccess" = "注册成功";
+"bindOffer" = "现在绑定邮箱或手机，方便忘记密码时找回账户。要继续吗？";
+"bindContinue" = "继续绑定";
+"bindLater" = "暂不绑定";
+"bindExplanation" = "已验证的邮箱或手机可用于找回密码，稍后也能在「我的档案」管理。";
+"bindHelp" = "绑定有什么用？";
+"captchaText" = "验证码";
+"captchaRefresh" = "点击更换图形验证码";
+"bindSimulation" = "号码已保存，未验证";
+"bindSupport" = "JobsIM 客服";
+"bindTestCode" = "任意字符";
+"dialingTitle" = "选择国家或地区";
+"dialingSearch" = "搜索国家、地区或区号";
+"dialingEmpty" = "没有匹配的国家或地区";

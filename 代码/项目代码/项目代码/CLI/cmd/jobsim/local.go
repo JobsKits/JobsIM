@@ -347,9 +347,10 @@ func readLimited(reader io.Reader, limit int64) ([]byte, error) {
 }
 
 type apiFailure struct {
-	Status  int
-	Code    string
-	Message string
+	RetryAfter string
+	Status     int
+	Code       string
+	Message    string
 }
 
 func (e *apiFailure) Error() string {

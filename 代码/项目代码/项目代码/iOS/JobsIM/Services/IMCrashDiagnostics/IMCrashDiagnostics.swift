@@ -14,6 +14,7 @@ import JobsByUIKit  // UIKit 控件与配置封装
 
 struct IMCrashReport: Codable,
                       Identifiable {
+
     let id: String
     let date: Date
     let exactTime: Bool
@@ -25,6 +26,7 @@ struct IMCrashReport: Codable,
 @MainActor
 final class IMCrashDiagnostics: NSObject,
                                 MXMetricManagerSubscriber {
+
     static let shared = IMCrashDiagnostics()
     static let reportsDidChange = Notification.Name("JobsIM.crashReportsDidChange")
     private let deletedKey = "JobsIM.discardedCrashDiagnosticIDs"
@@ -59,7 +61,9 @@ final class IMCrashDiagnostics: NSObject,
         started = true
         if prepareFolder() {
             let capture = folder.appendingPathComponent(UUID().uuidString + ".fatal-v1")
-            capture.path.withCString { IMInstallFatalCrashCapture($0) }
+            capture.path.withCString {
+                IMInstallFatalCrashCapture($0)
+            }
             importFatalSignals()
         }
         seedDebugSamples()
@@ -77,28 +81,34 @@ final class IMCrashDiagnostics: NSObject,
     }
 
     #if compiler(>=6.4)
-    @available(iOS 27.0, *)
+        @available(iOS 27.0, *)
     private func startModernDiagnostics() {
-        let manager = MetricManager()
-        Task { [weak self] in
-            for await report in manager.diagnosticReports {
-                guard case .crash(let crash) = report.result,
-                      crash.terminationCategory != .watchdog else { continue }
-                let reason = crash.terminationReason?.rawValue ?? crash.signal.map(String.init) ?? ""
-                guard Self.includesSystemCrash(signal: crash.signal,
-                                               reason: reason) else { continue }
-                let encoder = JSONEncoder.make()
-                encoder.outputFormatting = .sortedKeys
-                guard let data = try? encoder.encode(report) else { continue }
-                let date = report.timeRange.end
-                self?.save([IMCrashReport(id: Self.digest(data),
-                                          date: date,
-                                          exactTime: report.timeRange.duration == 0,
-                                          reason: reason,
-                                          diagnosis: data)])
+            let manager = MetricManager()
+            Task { [weak self] in
+                for await report in manager.diagnosticReports {
+                    guard case .crash(let crash) = report.result,
+                          crash.terminationCategory != .watchdog else {
+                        continue
+                    }
+                    let reason = crash.terminationReason?.rawValue ?? crash.signal.map(String.init) ?? ""
+                    guard Self.includesSystemCrash(signal: crash.signal,
+                                                   reason: reason) else {
+                        continue
+                    }
+                    let encoder = JSONEncoder.make()
+                    encoder.outputFormatting = .sortedKeys
+                    guard let data = try? encoder.encode(report) else {
+                        continue
+                    }
+                    let date = report.timeRange.end
+                    self?.save([IMCrashReport(id: Self.digest(data),
+                                              date: date,
+                                              exactTime: report.timeRange.duration == 0,
+                                              reason: reason,
+                                              diagnosis: data)])
+                }
             }
         }
-    }
     #endif
 
     nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
@@ -106,7 +116,9 @@ final class IMCrashDiagnostics: NSObject,
             (payload.crashDiagnostics ?? []).enumerated().compactMap { index, crash -> IMCrashReport? in
                 let reason = crash.terminationReason ?? crash.signal?.stringValue ?? ""
                 guard Self.includesSystemCrash(signal: crash.signal?.intValue,
-                                               reason: reason) else { return nil }
+                                               reason: reason) else {
+                    return nil
+                }
                 let bytes = crash.jsonRepresentation()
                 let diagnostic = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any]
                 let canonicalBytes = diagnostic.flatMap {
@@ -129,8 +141,10 @@ final class IMCrashDiagnostics: NSObject,
     }
 
     nonisolated private static func digest(_ data: Data) -> String {
-        return SHA256.hash(data: data).map { String(format: "%02x",
-                                                    $0) }.joined()
+        return SHA256.hash(data: data).map {
+            String(format: "%02x",
+                   $0)
+        }.joined()
     }
 
     nonisolated private static func includesSystemCrash(
@@ -149,24 +163,43 @@ final class IMCrashDiagnostics: NSObject,
         for record in records where record.pathExtension == "fatal-v1" {
             let key = record.deletingPathExtension().lastPathComponent
             guard UUID(uuidString: key) != nil,
-                  let bytes = try? Data(contentsOf: record), bytes.count == MemoryLayout<IMFatalCrashEvent>.size else {
+                  let bytes = try? Data(contentsOf: record),
+                  bytes.count == MemoryLayout<IMFatalCrashEvent>.size else {
                 continue
             }
-            let event = bytes.withUnsafeBytes { $0.loadUnaligned(as: IMFatalCrashEvent.self) }
+            let event = bytes.withUnsafeBytes {
+                $0.loadUnaligned(as: IMFatalCrashEvent.self)
+            }
             let name: String
             switch event.signalNumber {
-            case SIGABRT: name = "SIGABRT"
-            case SIGBUS: name = "SIGBUS"
-            case SIGFPE: name = "SIGFPE"
-            case SIGILL: name = "SIGILL"
-            case SIGSEGV: name = "SIGSEGV"
-            case SIGTRAP: name = "SIGTRAP"
-            default: continue
+            /// 记录进程主动中止信号。
+            case SIGABRT:
+                name = "SIGABRT"
+            /// 记录总线访问错误。
+            case SIGBUS:
+                name = "SIGBUS"
+            /// 记录算术运算异常。
+            case SIGFPE:
+                name = "SIGFPE"
+            /// 记录非法指令。
+            case SIGILL:
+                name = "SIGILL"
+            /// 记录非法内存访问。
+            case SIGSEGV:
+                name = "SIGSEGV"
+            /// 记录断点或陷阱信号。
+            case SIGTRAP:
+                name = "SIGTRAP"
+            /// 跳过未纳入诊断的信号。
+            default:
+                continue
             }
             let local: [String: Any] = ["source": "JobsIM fatal signal", "signal": name,
                                         "signalNumber": event.signalNumber, "signalCode": event.signalCode]
             guard let diagnosis = try? JSONSerialization.data(withJSONObject: local,
-                                                              options: .sortedKeys) else { continue }
+                                                              options: .sortedKeys) else {
+                continue
+            }
             let exactTime = event.unixSeconds > 0
             let date = exactTime ? Date(timeIntervalSince1970: Double(event.unixSeconds))
                 : (try? record.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? Date()
@@ -185,10 +218,13 @@ final class IMCrashDiagnostics: NSObject,
         guard let diagnostic else {
             return nil
         }
-        for key in ["timestamp", "timeStamp", "captureTime"] {
+        for key in ["timestamp",
+                    "timeStamp",
+                    "captureTime"] {
             if let stamp = diagnostic[key] as? String {
                 let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                formatter.formatOptions = [.withInternetDateTime,
+                                           .withFractionalSeconds]
                 if let time = formatter.date(from: stamp) {
                     return time
                 }
@@ -202,12 +238,16 @@ final class IMCrashDiagnostics: NSObject,
         let files = (try? FileManager.default.contentsOfDirectory(at: folder,
                                                                   includingPropertiesForKeys: nil)) ?? []
         return files.compactMap { file in
-            guard file.pathExtension == "json", let data = try? Data(contentsOf: file) else {
+            guard file.pathExtension == "json",
+                  let data = try? Data(contentsOf: file) else {
                 return nil
             }
-            return try? JSONDecoder.make().decode(IMCrashReport.self,
-                                                  from: data)
-        }.sorted { $0.date > $1.date }
+            return try? JSONDecoder.make()
+                .decode(IMCrashReport.self,
+                        from: data)
+        }.sorted {
+            $0.date > $1.date
+        }
     }
 
     func delete(_ ids: Set<String>) throws {
@@ -245,7 +285,9 @@ final class IMCrashDiagnostics: NSObject,
                                  sampleIndex: index)
         }
         save(samples)
-        if samples.allSatisfy({ FileManager.default.fileExists(atPath: file($0.id).path) }) {
+        if samples.allSatisfy({
+            FileManager.default.fileExists(atPath: file($0.id).path)
+        }) {
             try? Data().write(to: marker,
                               options: .atomic)
         }
@@ -268,7 +310,10 @@ final class IMCrashDiagnostics: NSObject,
 
     @discardableResult
     private func save(_ reports: [IMCrashReport]) -> Set<String> {
-        guard !reports.isEmpty, prepareFolder() else { return [] }
+        guard !reports.isEmpty,
+              prepareFolder() else {
+            return []
+        }
         let manager = FileManager.default
         let deleted = Set(UserDefaults.standard.stringArray(forKey: deletedKey) ?? [])
         var stored = Set<String>()
@@ -276,9 +321,11 @@ final class IMCrashDiagnostics: NSObject,
         for report in reports {
             do {
                 let destination = file(report.id)
-                if !deleted.contains(report.id), !manager.fileExists(atPath: destination.path) {
-                    try JSONEncoder.make().encode(report).write(to: destination,
-                                                                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                if !deleted.contains(report.id),
+                   !manager.fileExists(atPath: destination.path) {
+                    try JSONEncoder.make()
+                        .encode(report).write(to: destination,
+                                              options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                     added = true
                 }
                 stored.insert(report.id)

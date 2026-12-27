@@ -37,9 +37,11 @@ final class IMPersonalStateService {
     }
 
     func requireCurrent() throws {
-        guard !Task.isCancelled, session.namespace == namespace,
-            family != nil, session.currentCredentialPair?.familyID == family,
-            session.personalStatesEnabled
+        guard !Task.isCancelled,
+              session.namespace == namespace,
+              family != nil,
+              session.currentCredentialPair?.familyID == family,
+              session.personalStatesEnabled
         else {
             try IMSyncProtocol.refuse("SYNC_CONTEXT_CHANGED")
         }
@@ -49,13 +51,16 @@ final class IMPersonalStateService {
         try requireCurrent()
         return try session.store.list("self-state-operations",
                                       namespace: namespace).filter {
-            $0["familyId"].text == family && ["pending", "rejected"].contains($0["state"].text)
+                                          $0["familyId"].text == family && ["pending",
+                                                                            "rejected"].contains($0["state"].text)
                 && (conversation == nil || $0["conversationId"].text == conversation)
-        }
+                                      }
     }
 
     private func requireNoPending(_ path: String) throws {
-        guard try !operations().contains(where: { $0["path"].text == path && $0["state"] == .string("pending") }) else {
+        guard try !operations().contains(where: {
+            $0["path"].text == path && $0["state"] == .string("pending")
+        }) else {
             try IMSyncProtocol.refuse("SELF_OPERATION_PENDING")
         }
     }
@@ -76,17 +81,26 @@ final class IMPersonalStateService {
         family: String,
         epoch: String
     ) -> Set<String> {
-        var ids = Set(drafts.filter { !$0["ownedText"].text.isEmpty }.map { $0["conversationId"].text })
+        var ids = Set(drafts.filter {
+            !$0["ownedText"].text.isEmpty
+        }.map {
+            $0["conversationId"].text
+        })
         for operation in operations {
             let conversation = operation["conversationId"].text
-            if operation["familyId"].text == family, operation["body"]["revisionEpoch"].text == epoch,
-                ["pending", "rejected", "retired"].contains(operation["state"].text),
-                !operation["body"]["ownedText"].text.isEmpty,
-                operation["path"].text == "conversations/" + conversation + "/draft" {
+            if operation["familyId"].text == family,
+               operation["body"]["revisionEpoch"].text == epoch,
+               ["pending",
+                "rejected",
+                "retired"].contains(operation["state"].text),
+               !operation["body"]["ownedText"].text.isEmpty,
+               operation["path"].text == "conversations/" + conversation + "/draft" {
                 ids.insert(conversation)
             }
         }
-        return Set(ids.filter { (try? IMSyncProtocol.id(.string($0))) != nil })
+        return Set(ids.filter {
+            (try? IMSyncProtocol.id(.string($0))) != nil
+        })
     }
 
     func read(
@@ -112,9 +126,10 @@ final class IMPersonalStateService {
         namespace: IMNamespace
     ) throws {
         guard value["scopeId"].text == namespace.deploymentID,
-            value["sourceContextId"] == .string("personal"), value["userId"].text == namespace.account,
-            value["revisionEpoch"].text == namespace.restoreEpoch,
-            value["conversationId"].text == conversation
+              value["sourceContextId"] == .string("personal"),
+              value["userId"].text == namespace.account,
+              value["revisionEpoch"].text == namespace.restoreEpoch,
+              value["conversationId"].text == conversation
         else {
             try IMSyncProtocol.refuse("SYNC_PERSONAL_IDENTITY_MISMATCH")
         }
@@ -130,7 +145,8 @@ final class IMPersonalStateService {
             _ = try IMSyncProtocol.counter(value["readPoint"]["sequence"])
             _ = try IMSyncProtocol.counter(value["membershipGeneration"])
             guard case .bool = value["writable"],
-                ["exact_current_source", "not_computed"].contains(value["countStatus"].text)
+                  ["exact_current_source",
+                   "not_computed"].contains(value["countStatus"].text)
             else {
                 try IMSyncProtocol.refuse()
             }
@@ -147,14 +163,15 @@ final class IMPersonalStateService {
             try IMSyncProtocol.personalBody(.object(projection),
                                             reference: ref)
             guard case .bool = value["writable"],
-                try IMSyncProtocol.text(value["draftAdmission"],
-                                        limit: 16384).hasPrefix("da1.")
+                  try IMSyncProtocol.text(value["draftAdmission"],
+                                          limit: 16384).hasPrefix("da1.")
             else {
                 try IMSyncProtocol.refuse()
             }
             if value["recovery"] != .null {
                 _ = try IMSyncProtocol.id(value["recovery"]["operationId"])
-                guard case .string(let text) = value["recovery"]["ownedText"], text.utf8.count <= 16384 else {
+                guard case .string(let text) = value["recovery"]["ownedText"],
+                      text.utf8.count <= 16384 else {
                     try IMSyncProtocol.refuse()
                 }
             }
@@ -173,7 +190,7 @@ final class IMPersonalStateService {
         let current = try await read("view",
                                      conversation: conversation)
         guard current["version"] == expected["version"],
-            current["manualUnreadGeneration"] == expected["manualUnreadGeneration"]
+              current["manualUnreadGeneration"] == expected["manualUnreadGeneration"]
         else {
             try IMSyncProtocol.refuse("VIEW_CHANGED_RESELECT")
         }
@@ -200,12 +217,14 @@ final class IMPersonalStateService {
         let source = try await session.action("messages/" + id,
                                               method: "GET")
         try requireCurrent()
-        guard source["id"].text == id, source["conversationId"].text == conversation,
-            source["contentVersion"] == seen["sourceVersion"],
-            source["deleted"] != .bool(true), source["contentUnavailable"] != .bool(true),
-            source["forwardUnavailable"] != .bool(true),
-            try IMSyncProtocol.text(source["replyAdmission"],
-                                    limit: 16384).hasPrefix("dr1.")
+        guard source["id"].text == id,
+              source["conversationId"].text == conversation,
+              source["contentVersion"] == seen["sourceVersion"],
+              source["deleted"] != .bool(true),
+              source["contentUnavailable"] != .bool(true),
+              source["forwardUnavailable"] != .bool(true),
+              try IMSyncProtocol.text(source["replyAdmission"],
+                                      limit: 16384).hasPrefix("dr1.")
         else {
             try IMSyncProtocol.refuse("DRAFT_SOURCE_CHANGED")
         }
@@ -231,7 +250,8 @@ final class IMPersonalStateService {
         var body = ["revisionEpoch": IMJSON.string(namespace.restoreEpoch), "expectedVersion": current["version"],
                     "draftAdmission": current["draftAdmission"]]
         if !clear {
-            guard current["writable"] == .bool(true), editor.text.utf8.count <= 16384 else {
+            guard current["writable"] == .bool(true),
+                  editor.text.utf8.count <= 16384 else {
                 try IMSyncProtocol.refuse("DRAFT_NOT_WRITABLE")
             }
             body["ownedText"] = .string(editor.text)
@@ -255,16 +275,20 @@ final class IMPersonalStateService {
         let latest = try await read("draft",
                                     conversation: conversation)
         guard latest["version"] == expected["version"],
-            !recovery || latest["recovery"]["operationId"] == expected["recovery"]["operationId"]
+              !recovery || latest["recovery"]["operationId"] == expected["recovery"]["operationId"]
         else {
             try IMSyncProtocol.refuse("DRAFT_CHANGED_RESELECT")
         }
         let owned = recovery ? latest["recovery"]["ownedText"] : latest["ownedText"]
-        guard case .string(let text) = owned, !text.isEmpty else {
+        guard case .string(let text) = owned,
+              !text.isEmpty else {
             try IMSyncProtocol.refuse("DRAFT_NO_OWNED_TEXT")
         }
         var reply = IMJSON.null
-        if includeReply, !recovery, latest["replyState"] == .string("available"), latest["reply"] != .null {
+        if includeReply,
+           !recovery,
+           latest["replyState"] == .string("available"),
+           latest["reply"] != .null {
             let verified = try await verifiedReply(latest["reply"],
                                                    conversation: conversation)
             reply = .object(["messageId": verified["messageId"], "sourceVersion": verified["sourceVersion"]])
@@ -278,8 +302,9 @@ final class IMPersonalStateService {
         retry: Bool
     ) async throws -> IMJSON {
         try requireCurrent()
-        guard original["state"] == .string("pending"), original["familyId"].text == family,
-            try operations().contains(original)
+        guard original["state"] == .string("pending"),
+              original["familyId"].text == family,
+              try operations().contains(original)
         else {
             try IMSyncProtocol.refuse("SELF_ORIGINAL_OPERATION_MISSING")
         }
@@ -294,7 +319,7 @@ final class IMPersonalStateService {
     func archiveRejected(_ original: IMJSON) throws {
         try requireCurrent()
         guard original["familyId"].text == family,
-            let guardState = try session.store.syncStateIfPresent(namespace: namespace)
+              let guardState = try session.store.syncStateIfPresent(namespace: namespace)
         else {
             try IMSyncProtocol.refuse("SYNC_CONTEXT_CHANGED")
         }
@@ -317,7 +342,8 @@ final class IMPersonalStateService {
             if filter == 4 {
                 return view["hidden"] == .bool(true)
             }
-            guard view["hidden"] != .bool(true), view["archived"] != .bool(true) else {
+            guard view["hidden"] != .bool(true),
+                  view["archived"] != .bool(true) else {
                 return false
             }
             if filter == 1 {
@@ -346,7 +372,9 @@ final class IMPersonalStateService {
         epoch: String
     ) -> Bool {
         let body = original["body"]
-        let ids = body["observedMessageIds"].list.map { $0.text }
+        let ids = body["observedMessageIds"].list.map {
+            $0.text
+        }
         return original["method"] == .string("PUT")
             && body["revisionEpoch"] == .string(epoch)
             && body["membershipGeneration"] == membership
@@ -358,8 +386,9 @@ final class IMPersonalStateService {
         original: String
     ) throws {
         guard try IMSyncProtocol.counter(.string(original)) > 0,
-            read["membershipGeneration"] == .string(original), read["writable"] == .bool(true),
-            read["countStatus"] == .string("exact_current_source")
+              read["membershipGeneration"] == .string(original),
+              read["writable"] == .bool(true),
+              read["countStatus"] == .string("exact_current_source")
         else {
             try IMSyncProtocol.refuse("QUALIFICATION_CHANGED")
         }
@@ -374,15 +403,22 @@ final class IMPersonalStateService {
         _ = try IMSyncProtocol.id(result["operationId"])
         _ = try IMSyncProtocol.counter(result["result"]["version"])
         guard result["result"]["revisionEpoch"].text == namespace.restoreEpoch,
-            case .bool = result["current"],
-            (draft ? ["prepared", "applied", "retired"] : ["applied"]).contains(result["status"].text)
+              case .bool = result["current"],
+              (draft ? ["prepared",
+                        "applied",
+                        "retired"] : ["applied"]).contains(result["status"].text)
         else {
             try IMSyncProtocol.refuse("SYNC_ORIGINAL_RESULT_MISMATCH")
         }
         if draft {
-            guard ["empty", "owned", "unavailable"].contains(result["result"]["contentState"].text),
-                ["none", "available", "unavailable"].contains(result["result"]["replyState"].text),
-                result["result"]["ownedText"] == .null, result["result"]["reply"] == .null
+            guard ["empty",
+                   "owned",
+                   "unavailable"].contains(result["result"]["contentState"].text),
+                  ["none",
+                   "available",
+                   "unavailable"].contains(result["result"]["replyState"].text),
+                  result["result"]["ownedText"] == .null,
+                  result["result"]["reply"] == .null
             else {
                 try IMSyncProtocol.refuse()
             }
@@ -403,8 +439,15 @@ final class IMPersonalStateService {
                 _ = try IMSyncProtocol.id(id)
             }
             guard result["result"]["membershipGeneration"] == original["body"]["membershipGeneration"],
-                Set(ids.map { $0.text }) == Set(original["body"]["observedMessageIds"].list.map { $0.text }),
-                ids.count == Set(ids.map { $0.text }).count, result["result"]["countStatus"] == .string("not_computed")
+                  Set(ids.map {
+                      $0.text
+                  }) == Set(original["body"]["observedMessageIds"].list.map {
+                      $0.text
+                  }),
+                  ids.count == Set(ids.map {
+                      $0.text
+                  }).count,
+                  result["result"]["countStatus"] == .string("not_computed")
             else {
                 try IMSyncProtocol.refuse("SYNC_ORIGINAL_RESULT_MISMATCH")
             }

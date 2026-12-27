@@ -78,6 +78,7 @@ type contactBindingTestDelivery struct {
 func TestContactBindingsPreserveLegacyPrimaryAndVerifyOwnerInPG(t *testing.T) {
 	f := newDeletionPG(t, 7)
 	a := f.nodes["identity"]
+	deletionExec(t, f.ctx, a, `UPDATE control.capabilities SET enabled=true WHERE name IN ('email_otp','sms_otp')`)
 	peer, peerToken := uiRegressionPeer(t, f)
 	legacy := "Owner@example.invalid"
 	sealed, err := a.seal(legacy, "profile-contact:"+a.Config.DeploymentID+":"+f.user.ID+":email")
@@ -101,6 +102,7 @@ func TestContactBindingsPreserveLegacyPrimaryAndVerifyOwnerInPG(t *testing.T) {
 	const endpoint = "/api/me/contact-bindings"
 	issue := func(token, kind, value string) map[string]string {
 		t.Helper()
+		advanceContactCooldown(t, a)
 		out := deletionBody(t, uiRegressionCall(a, "POST", endpoint+"/challenges", token, map[string]string{"kind": kind, "value": value}), 201)
 		id := out["challengeId"].(string)
 		code, ok := codes.Load(id)
@@ -128,6 +130,21 @@ func TestContactBindingsPreserveLegacyPrimaryAndVerifyOwnerInPG(t *testing.T) {
 	results(peerToken, duplicate, 409)
 	if got := deletionBody(t, uiRegressionCall(a, "GET", endpoint, peerToken, nil), 200)["email"].([]any); len(got) != 0 {
 		t.Fatal("verified duplicate created a binding for another owner")
+	}
+	remove := func(token, kind, value string) {
+		t.Helper()
+		deletionBody(t, uiRegressionCall(a, "PUT", "/api/me/profile-contact-details", token,
+			map[string]string{"operation": "remove", "kind": kind, "value": value}), 200)
+	}
+	remove(f.token, "email", legacy)
+	promoted := deletionBody(t, uiRegressionCall(a, "GET", endpoint, f.token, nil), 200)["email"].([]any)
+	if len(promoted) != 1 || promoted[0].(map[string]any)["value"] != "second@example.invalid" || promoted[0].(map[string]any)["isPrimary"] != true {
+		t.Fatal("removing the primary address did not preserve the next verified item")
+	}
+	remove(f.token, "email", "second@example.invalid")
+	results(f.token, additional, 400)
+	if got := deletionBody(t, uiRegressionCall(a, "GET", endpoint, f.token, nil), 200)["email"].([]any); len(got) != 0 {
+		t.Fatal("removed email was restored by replay")
 	}
 	phone := issue(peerToken, "phone", "+16505550190")
 	if got := results(peerToken, phone, 200)["phone"].([]any); len(got) != 1 {

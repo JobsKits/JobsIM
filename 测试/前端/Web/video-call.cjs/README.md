@@ -18,7 +18,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：13（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：14（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 以隔离的回环 HTTPS、真实 PostgreSQL 和 JetStream 服务托管当前 Web 构建。测试在该实例创建账号、接受好友申请并发起私聊。两套独立 Chromium 会话使用浏览器合成的摄像头和麦克风。
 
@@ -34,6 +34,8 @@ node 测试/前端/Web/video-call.cjs/video-call.cjs
 ```
 
 ## 二、<span id="语音与邀请验证">语音与邀请验证</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+在产品根目录运行 `BROWSER_EXECUTABLE="<Chrome 可执行文件>" node 测试/前端/Web/video-call.cjs/system-answer.cjs "<Web 构建目录>"`。此[独立测试](./system-answer.cjs)复用官网的 Playwright，拦截站点请求，使用合成采集源与两个 WebRTC 连接。手动来电和错误 ID 不自动采集。已由系统接听的语音、视频只接受同一 ID 一次，并核对静音。该测试不触达 APNs 或真机。
 
 语音用例核对只有音频轨道、双向传输、静音、权限拒绝、拒接、挂断与旧端兼容。视频用例检查实际双向音视频 RTP 字节、接听前 SDP 隐藏、旁观者及多设备隔离、麦克风／摄像头开关、拒接、挂断、权限撤回和设备轨道释放。另以测试桥接调用真实信令，验证同源原生复用页面与 Web 页面互通。全屏桥接覆盖语音、视频直接拨号、接听、拒接、时长、头像和小窗。还核对本地预览无音轨、远端单播放器、拖动边界、横竖屏切换、轻点换位后音轨不重建。语音模拟已接通后隐藏页面，检查网页暂停轮询、回到前台恢复播放并继续传输。原生 WebView 另见 [iOS 集成测试](../../iOS/README.md)，手机硬件及跨网络 TURN 中继另行验收。
 

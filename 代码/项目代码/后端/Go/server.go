@@ -48,6 +48,8 @@ type Config struct {
 	NATSURL                     string
 	NATSTokenFile               string
 	rtcICE                      rtcICEConfig
+	voip                        *voipAPNS
+	voipNotify                  bool
 	debugDataReset              *debugDataReset
 }
 
@@ -218,6 +220,9 @@ func NewApp(ctx context.Context, c Config, role string) (*App, error) {
 	return a, nil
 }
 func (a *App) Close() {
+	if a.Config.voip != nil {
+		a.Config.voip.client.CloseIdleConnections()
+	}
 	if a.DB != nil {
 		a.DB.Close()
 	}
@@ -272,7 +277,12 @@ func (a *App) rpc(ctx context.Context, role, path string, body any, out any) err
 		return fail(res.StatusCode, e.Error.Code, e.Error.Message)
 	}
 	if out != nil {
-		return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
+		body := &io.LimitedReader{R: res.Body, N: 1 << 20}
+		err := json.NewDecoder(body).Decode(out)
+		if err != nil && body.N == 0 && path == "/internal/sync/hydrate" {
+			return syncChangeTooLarge()
+		}
+		return err
 	}
 	return nil
 }
@@ -378,6 +388,10 @@ func (a *App) Handler() http.Handler {
 		a.selfDraftRoutes(handle, internal)
 	case "identity":
 		a.identityRoutes(handle, internal)
+		handle("GET "+voipTokenPath, a.voipToken)
+		handle("POST "+voipTokenPath, a.voipToken)
+		handle("POST "+voipTokenPath+"/revoke", a.voipToken)
+		handle("POST "+voipNotifyPath, internal(a.receiveVoIP))
 		handle("POST "+debugDeploymentAdminReady, internal(a.verifyDebugDeploymentAdminReady))
 	case "directory":
 		a.directoryRoutes(handle, internal)

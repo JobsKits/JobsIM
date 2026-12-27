@@ -16,8 +16,7 @@ extension UIAlertAction {
         style: UIAlertAction.Style = .default,
         handler: @escaping () -> Void
     )
-        -> UIAlertAction
-    {
+        -> UIAlertAction {
         UIAlertAction(title: title,
                       style: style) { _ in
             handler()

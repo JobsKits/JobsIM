@@ -15,6 +15,7 @@ struct IMUser: Decodable,
     let id: String
     let username: String
     let displayName: String
+    var admin: Bool?
 
     var name: String {
         return displayName.isEmpty ? username : displayName

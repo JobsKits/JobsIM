@@ -10,6 +10,7 @@ import SnapKit               // 自动布局约束
 import JobsIMCore            // 即时通讯基础模型与协议
 import JobsByUIKit           // UIKit 控件与配置封装
 import JobsSwiftDSL          // 链式配置扩展
+import JobsIMTransport       // 即时通讯请求与实例信任
 import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
@@ -37,8 +38,8 @@ final class IMPasswordChangeVC: IMBaseVC {
                                                secure: true)
         .byTextContentType(.newPassword)
         .byAccessibilityIdentifier("passwordChange.confirm")
-    private lazy var otp = IMUI.field(IMStrings.text("authOTP"),
-                                      secure: true)
+    private lazy var adminOTP = IMUI.field(IMStrings.text("authOTP"),
+                                           secure: true)
         .byTextContentType(.oneTimeCode)
         .byKeyboardType(.numberPad)
     private lazy var notice = IMUI.label("",
@@ -95,16 +96,23 @@ final class IMPasswordChangeVC: IMBaseVC {
             make.edges.equalTo(self.scroll.contentLayoutGuide).inset(20)
             make.width.equalTo(self.scroll.frameLayoutGuide).offset(-40)
         }
-        stack.byAddArrangedSubviews([identity, explanation, oldPassword, newPassword])
-        if !verificationOnly {
-            stack.byAddArrangedSubviews([confirmation, otp])
+        var fields = verificationOnly ? [oldPassword,
+                                         newPassword] : [newPassword,
+                                                         confirmation]
+        if !verificationOnly && session.user["admin"] == .bool(true) {
+            fields.append(adminOTP)
         }
-        stack.byAddArrangedSubviews([submit, notice])
+        stack.byAddArrangedSubviews([identity,
+                                     explanation])
+        stack.byAddArrangedSubviews(fields)
+        stack.byAddArrangedSubviews([submit,
+                                     notice])
         if !verificationOnly {
-            stack.byAddArrangedSubviews([reloadButton, originals])
+            stack.byAddArrangedSubviews([reloadButton,
+                                         originals])
         }
         submit.byAccessibilityIdentifier(verificationOnly ? "verification.continue" : "passwordChange.submit")
-        for field in verificationOnly ? [oldPassword, newPassword] : [oldPassword, newPassword, confirmation, otp] {
+        for field in fields {
             field.snp.makeConstraints { make in
                 make.height.greaterThanOrEqualTo(48)
             }
@@ -133,7 +141,7 @@ final class IMPasswordChangeVC: IMBaseVC {
         oldPassword.byText("")
         newPassword.byText("")
         confirmation.byText("")
-        otp.byText("")
+        adminOTP.byText("")
     }
 
     private func clearSensitiveState() {
@@ -151,10 +159,14 @@ final class IMPasswordChangeVC: IMBaseVC {
             if verificationOnly {
                 if verificationRequestID == nil {
                     verificationRequestID = rows.first {
-                        ["unknown", "pending", "changed"].contains($0["state"].text)
+                        ["unknown",
+                         "pending",
+                         "changed"].contains($0["state"].text)
                     }?["id"].text
                 }
-                let original = rows.first { $0["id"].text == verificationRequestID }
+                let original = rows.first {
+                    $0["id"].text == verificationRequestID
+                }
                 submit.byEnabled(!busy && original != nil)
                 if original == nil {
                     notice.byText(IMStrings.text("authVerificationNotFound"))
@@ -162,8 +174,12 @@ final class IMPasswordChangeVC: IMBaseVC {
                 return
             }
             submit.byEnabled(!busy && session.currentCredentialPair?.username == username
-                && !rows.contains(where: { ["unsent", "unknown", "pending"].contains($0["state"].text)
-                    && $0["familyId"].text == session.currentCredentialPair?.familyID }))
+                && !rows.contains(where: {
+                    ["unsent",
+                     "unknown",
+                     "pending"].contains($0["state"].text)
+                    && $0["familyId"].text == session.currentCredentialPair?.familyID
+                }))
             if rows.isEmpty {
                 originals.byAddArrangedSubview(IMUI.button(IMStrings.text("passwordChangeEmpty") + "\n" + IMStrings.text("reload")) { [weak self] in
                     self?.reload()
@@ -178,7 +194,8 @@ final class IMPasswordChangeVC: IMBaseVC {
                     state == "changed" ? "passwordChangeSignedOut" : state == "retired" ? "passwordChangeRetired" : "passwordChangeUnknown"
                 ),
                                                           style: .footnote))
-                for action in [IMPasswordChangeService.Action.check, .retry] {
+                for action in [IMPasswordChangeService.Action.check,
+                               .retry] {
                     let button = IMUI.button(IMStrings.text(action == .check ? "passwordChangeCheck" : "passwordChangeRetry")) { [weak self] in
                         self?.run(id: row["id"].text,
                                   action: action)
@@ -209,23 +226,29 @@ final class IMPasswordChangeVC: IMBaseVC {
         id: String?,
         action: IMPasswordChangeService.Action
     ) {
-        guard mounted, !busy else {
+        guard mounted,
+              !busy else {
             return
         }
         if verificationOnly {
-            guard action == .check, let id, id == verificationRequestID else {
+            guard action == .check,
+                  let id,
+                  id == verificationRequestID else {
                 notice.byText(IMStrings.text("authVerificationNotFound"))
                 return
             }
         }
         let proof: [String: IMJSON]
         do {
-            proof = try IMPasswordChangeService.proof(current: oldPassword.text ?? "",
+            proof = try IMPasswordChangeService.proof(current: verificationOnly ? oldPassword.text ?? "" : "",
                                                       replacement: newPassword.text ?? "",
                                                       confirmation: verificationOnly ? newPassword.text ?? "" : confirmation.text ?? "",
-                                                      otp: verificationOnly ? "" : otp.text ?? "")
+                                                      otp: verificationOnly ? "" : adminOTP.text ?? "",
+                                                      minimum: session.passwordChangeMinimum)
         } catch {
-            notice.byText(IMStrings.text(verificationOnly ? "authVerificationFailed" : "passwordChangeInvalid"))
+            let invalid = String(format: IMStrings.text("passwordChangeInvalid"),
+                                 session.passwordChangeMinimum)
+            notice.byText(verificationOnly ? IMStrings.text("authVerificationFailed") : invalid)
             return
         }
         clearProof()
@@ -247,12 +270,13 @@ final class IMPasswordChangeVC: IMBaseVC {
                 if let id {
                     original = id
                 } else {
-                    original = try await self.changes.prepare()["id"].text
+                    original = try await self.changes.prepare(replacement: proof["newPassword"]?.text)["id"].text
                 }
                 let result = try await self.changes.perform(original,
                                                             proof: proof,
                                                             action: action)
-                guard self.mounted, !Task.isCancelled else {
+                guard self.mounted,
+                      !Task.isCancelled else {
                     return
                 }
                 if self.verificationOnly {
@@ -264,10 +288,17 @@ final class IMPasswordChangeVC: IMBaseVC {
                         : result?["status"].text == "retired" ? "passwordChangeRetired" : "passwordChangeUnknown"))
                 }
             } catch {
-                guard self.mounted, !Task.isCancelled else {
+                guard self.mounted,
+                      !Task.isCancelled else {
                     return
                 }
-                self.notice.byText(IMStrings.text(self.verificationOnly ? "authVerificationFailed" : "passwordChangeUnknown"))
+                if !self.verificationOnly,
+                   let failure = error as? IMAPIError,
+                   failure.code == "PASSWORD_CHANGE_INPUT_INVALID" {
+                    self.notice.byText(failure.message)
+                } else {
+                    self.notice.byText(IMStrings.text(self.verificationOnly ? "authVerificationFailed" : "passwordChangeUnknown"))
+                }
             }
         }
     }

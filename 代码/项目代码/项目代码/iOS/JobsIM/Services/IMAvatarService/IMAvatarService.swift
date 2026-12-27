@@ -12,8 +12,10 @@ import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMAvatarService {
+
     enum VideoUploadState: Equatable,
                            Sendable {
+
         case preparing
         case uploading(Double)
         case finished
@@ -21,6 +23,7 @@ final class IMAvatarService {
 
     @MainActor
     final class Transfer {
+
         private(set) var cancelled = false
         var fileLoad: Progress?
         var encoding: Task<Void, Never>?
@@ -28,7 +31,9 @@ final class IMAvatarService {
         var discardStaged: (() -> Void)?
 
         func cancel() {
-            guard !cancelled else { return }
+            guard !cancelled else {
+                return
+            }
             cancelled = true
             fileLoad?.cancel()
             encoding?.cancel()
@@ -52,7 +57,8 @@ final class IMAvatarService {
         IMAvatarSourceChooser.present(from: presenter,
                                       transfer: transfer,
                                       videoPreparation: { [self] in
-                                          guard session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+                                          guard session.namespace == namespace,
+                                                session.currentCredentialPair?.familyID == family else {
                                               return
                                           }
                                           videoUpload?(.preparing)
@@ -61,7 +67,10 @@ final class IMAvatarService {
                                           videoUpload?(.finished)
                                       }) { @MainActor [self, weak presenter] bytes, type, originalMovie in
             let isVideo = type == .mpeg4Movie
-            guard !transfer.cancelled, let presenter, session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+            guard !transfer.cancelled,
+                  let presenter,
+                  session.namespace == namespace,
+                  session.currentCredentialPair?.familyID == family else {
                 if let originalMovie {
                     try? FileManager.default.removeItem(at: originalMovie)
                 }
@@ -80,11 +89,13 @@ final class IMAvatarService {
                         videoUpload?(.finished)
                     }
                 }
-                guard self.session.namespace == namespace, self.session.currentCredentialPair?.familyID == family else {
+                guard self.session.namespace == namespace,
+                      self.session.currentCredentialPair?.familyID == family else {
                     return
                 }
                 let progress: (@MainActor @Sendable (Double) -> Void)?
-                if isVideo, let videoUpload {
+                if isVideo,
+                   let videoUpload {
                     progress = { [self] fraction in
                         guard self.session.namespace == namespace,
                               self.session.currentCredentialPair?.familyID == family else {
@@ -102,13 +113,18 @@ final class IMAvatarService {
                                            progress: progress,
                                            transfer: transfer)
                 } catch {
-                    if !transfer.cancelled, let presenter {
-                        IMUI.presentFailure(error, on: presenter)
+                    if !transfer.cancelled,
+                       let presenter {
+                        IMUI.presentFailure(error,
+                                            on: presenter)
                     }
                     return
                 }
-                guard !transfer.cancelled else { return }
-                guard self.session.namespace == namespace, self.session.currentCredentialPair?.familyID == family else {
+                guard !transfer.cancelled else {
+                    return
+                }
+                guard self.session.namespace == namespace,
+                      self.session.currentCredentialPair?.familyID == family else {
                     return
                 }
                 didPublish?()
@@ -124,11 +140,15 @@ final class IMAvatarService {
         let family = session.currentCredentialPair?.familyID
         let result = try await session.action("me/avatar/history",
                                               method: "GET")
-        guard !Task.isCancelled, session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+        guard !Task.isCancelled,
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family else {
             throw CancellationError()
         }
         guard case .array(let items) = result["items"],
-            items.allSatisfy({ UUID(uuidString: $0["id"].text) != nil && $0["avatarURL"].text == "/api/avatars/" + $0["id"].text })
+              items.allSatisfy({
+                  UUID(uuidString: $0["id"].text) != nil && $0["avatarURL"].text == "/api/avatars/" + $0["id"].text
+              })
         else {
             throw IMSession.SessionError.invalidInstance
         }
@@ -149,8 +169,10 @@ final class IMAvatarService {
 
     func selectHistoryEntry(_ avatar: IMJSON) async throws {
         let id = avatar["id"].text
-        guard UUID(uuidString: id) != nil, avatar["avatarURL"].text == "/api/avatars/" + id,
-              !session.demo, session.token != nil else {
+        guard UUID(uuidString: id) != nil,
+              avatar["avatarURL"].text == "/api/avatars/" + id,
+              !session.demo,
+              session.token != nil else {
             throw IMSession.SessionError.invalidInstance
         }
         session.ownProfilePresentation.queueSelection(avatar)
@@ -178,7 +200,8 @@ final class IMAvatarService {
                 guard presentation.currentSelection?.operation == selected.operation else {
                     throw CancellationError()
                 }
-                if !selectedURL.text.isEmpty, current["avatarURL"] == selectedURL {
+                if !selectedURL.text.isEmpty,
+                   current["avatarURL"] == selectedURL {
                     return
                 }
                 previousURL = current["avatarURL"]
@@ -200,12 +223,14 @@ final class IMAvatarService {
                 guard presentation.currentSelection?.operation == selected.operation else {
                     throw CancellationError()
                 }
-                if !selectedURL.text.isEmpty, current["avatarURL"] == selectedURL {
+                if !selectedURL.text.isEmpty,
+                   current["avatarURL"] == selectedURL {
                     return
                 }
                 // A nickname or signature change can advance the version without changing the avatar.
                 guard current["avatarURL"] == previousURL,
-                      let updatedVersion = Self.profileVersion(current["profileVersion"]), updatedVersion != version else {
+                      let updatedVersion = Self.profileVersion(current["profileVersion"]),
+                      updatedVersion != version else {
                     throw conflict
                 }
                 response = try await session.action(path,
@@ -229,7 +254,8 @@ final class IMAvatarService {
     }
 
     private static func profileVersion(_ value: IMJSON) -> IMJSON? {
-        guard let version = UInt64(value.text), version > 0 else {
+        guard let version = UInt64(value.text),
+              version > 0 else {
             return nil
         }
         return .string(String(version))
@@ -240,7 +266,8 @@ final class IMAvatarService {
         method: String,
         resultKey: String
     ) async throws {
-        guard UUID(uuidString: id) != nil, !session.demo else {
+        guard UUID(uuidString: id) != nil,
+              !session.demo else {
             throw IMSession.SessionError.invalidInstance
         }
         let namespace = session.namespace
@@ -253,7 +280,8 @@ final class IMAvatarService {
         guard result[resultKey] == .bool(true) else {
             throw IMSession.SessionError.invalidInstance
         }
-        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+        guard session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family else {
             throw CancellationError()
         }
         try await refreshAvatarProfile(namespace: namespace,
@@ -283,7 +311,9 @@ final class IMAvatarService {
         namespace: IMNamespace,
         family: String?
     ) throws -> IMJSON {
-        guard !Task.isCancelled, session.namespace == namespace, session.currentCredentialPair?.familyID == family,
+        guard !Task.isCancelled,
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
               user["id"] == session.user["id"] else {
             throw CancellationError()
         }
@@ -298,7 +328,8 @@ final class IMAvatarService {
         let namespace = session.namespace
         let family = session.currentCredentialPair?.familyID
         Task { [session] in
-            guard session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+            guard session.namespace == namespace,
+                  session.currentCredentialPair?.familyID == family else {
                 return
             }
             await session.synchronizeAuthoritatively()
@@ -310,13 +341,15 @@ final class IMAvatarService {
             try session.authentication.updateCurrentUser(user)
             return
         }
-        guard !user["id"].text.isEmpty, user["id"] == session.user["id"] else {
+        guard !user["id"].text.isEmpty,
+              user["id"] == session.user["id"] else {
             throw IMSession.SessionError.invalidInstance
         }
         guard session.ownProfileVersionAccepts(user) else {
             return
         }
-        let data = try JSONEncoder.make().encode(user)
+        let data = try JSONEncoder.make()
+            .encode(user)
         UserDefaults.standard.set(data,
                                   forKey: "user:" + session.profile)
         session.user = user
@@ -339,12 +372,17 @@ final class IMAvatarService {
             return
         }
         let sizeLimit = (type == .mpeg4Movie ? 64 : 2) * 1024 * 1024
-        guard !bytes.isEmpty, bytes.count <= sizeLimit else {
+        guard !bytes.isEmpty,
+              bytes.count <= sizeLimit else {
             throw IMAPIError(status: 413,
                              code: "AVATAR_LIMIT",
                              message: IMStrings.text("avatarFormats"))
         }
-        guard [.jpeg, .png, .gif, .mpeg4Movie].contains(type), let fileExtension = type.preferredFilenameExtension else {
+        guard [.jpeg,
+               .png,
+               .gif,
+               .mpeg4Movie].contains(type),
+              let fileExtension = type.preferredFilenameExtension else {
             throw IMAPIError(status: 400,
                              code: "AVATAR_FORMAT_REQUIRED",
                              message: IMStrings.text("avatarFormats"))
@@ -361,7 +399,8 @@ final class IMAvatarService {
                                     namespace: ns)).isEmpty {
             try await retry(operationID: nil,
                             progress: nil)
-            guard ns == session.namespace, session.currentCredentialPair?.familyID == family else {
+            guard ns == session.namespace,
+                  session.currentCredentialPair?.familyID == family else {
                 return
             }
             guard (try session.store.list("avatar-operations",
@@ -372,20 +411,28 @@ final class IMAvatarService {
         let id = UUID().uuidString
         let fileName = ns.key + "-" + id + "." + fileExtension
         let target = IMAvatarLocalMedia.directory.appendingPathComponent(fileName)
-        let ownOriginal = originalMovie.map { _ in ns.key + "-" + id + "-original.mov" }
-        let originalTarget = ownOriginal.map { IMAvatarLocalMedia.directory.appendingPathComponent($0) }
+        let ownOriginal = originalMovie.map { _ in
+            ns.key + "-" + id + "-original.mov"
+        }
+        let originalTarget = ownOriginal.map {
+            IMAvatarLocalMedia.directory.appendingPathComponent($0)
+        }
         try await IMAvatarVideoWorker.shared.stageUpload(bytes,
                                                          to: target,
                                                          originalMovie: originalMovie,
                                                          originalTarget: originalTarget)
         do {
-            guard !Task.isCancelled, ns == session.namespace, session.currentCredentialPair?.familyID == family else {
+            guard !Task.isCancelled,
+                  ns == session.namespace,
+                  session.currentCredentialPair?.familyID == family else {
                 throw CancellationError()
             }
             let user = try await session.action("me",
                                                 method: "GET",
                                                 synchronizationFamily: family)
-            guard !Task.isCancelled, ns == session.namespace, session.currentCredentialPair?.familyID == family else {
+            guard !Task.isCancelled,
+                  ns == session.namespace,
+                  session.currentCredentialPair?.familyID == family else {
                 throw CancellationError()
             }
             let operation = IMJSON.object([
@@ -420,7 +467,9 @@ final class IMAvatarService {
                                               family: family)
             }
         }
-        defer { transfer?.discardStaged = nil }
+        defer {
+            transfer?.discardStaged = nil
+        }
         try await retry(operationID: id,
                         progress: progress)
     }
@@ -442,7 +491,8 @@ final class IMAvatarService {
         namespace: IMNamespace,
         family: String?
     ) async throws {
-        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+        guard session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family else {
             return
         }
         let path = "me/avatar/operations/" + id
@@ -451,7 +501,8 @@ final class IMAvatarService {
             result = try await session.action(path,
                                               method: "DELETE",
                                               synchronizationFamily: family)
-        } catch let error as IMAPIError where [404, 405].contains(error.status) {
+        } catch let error as IMAPIError where [404,
+                                               405].contains(error.status) {
             // Older instances support querying a completed upload with its original ID.
             do {
                 result = try await session.action(path,
@@ -460,7 +511,8 @@ final class IMAvatarService {
             } catch let missing as IMAPIError where missing.status == 404 {
             }
         }
-        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+        guard session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family else {
             return
         }
         if result?["status"].text == "applied" {
@@ -485,12 +537,15 @@ final class IMAvatarService {
         let ns = session.namespace
         let family = session.currentCredentialPair?.familyID
         try await session.verifyRestoreEpoch(synchronizationFamily: family)
-        guard !session.demo, session.api != nil, session.token != nil, session.namespace == ns,
+        guard !session.demo,
+              session.api != nil,
+              session.token != nil,
+              session.namespace == ns,
               session.currentCredentialPair?.familyID == family,
               var operation = try session.store.list("avatar-operations",
                                                      namespace: ns).first(where: {
-                  operationID == nil || $0["id"].text == operationID
-              })
+                                                         operationID == nil || $0["id"].text == operationID
+                                                     })
         else {
             return
         }
@@ -522,7 +577,9 @@ final class IMAvatarService {
                     let latest = try await session.action("me",
                                                           method: "GET",
                                                           synchronizationFamily: family)
-                    guard !Task.isCancelled, session.namespace == ns, session.currentCredentialPair?.familyID == family else {
+                    guard !Task.isCancelled,
+                          session.namespace == ns,
+                          session.currentCredentialPair?.familyID == family else {
                         throw CancellationError()
                     }
                     guard let rebased = Self.rebaseUnreservedUpload(operation,
@@ -541,8 +598,10 @@ final class IMAvatarService {
                 }
             } catch let failure as IMAPIError {
                 try Task.checkCancellation()
-                if session.namespace == ns, session.currentCredentialPair?.familyID == family,
-                   [400, 413].contains(failure.status) || failure.code == "VERSION_CONFLICT" {
+                if session.namespace == ns,
+                   session.currentCredentialPair?.familyID == family,
+                   [400,
+                    413].contains(failure.status) || failure.code == "VERSION_CONFLICT" {
                     removeStagedOriginal(operation,
                                          namespace: ns)
                     try session.store.save([operation.setting("failureCode",
@@ -557,11 +616,14 @@ final class IMAvatarService {
                 throw failure
             }
         }
-        guard session.namespace == ns, session.currentCredentialPair?.familyID == family else {
+        guard session.namespace == ns,
+              session.currentCredentialPair?.familyID == family else {
             return
         }
         try Task.checkCancellation()
-        if ["applied", "cancelled", "superseded"].contains(result?["status"].text ?? "") {
+        if ["applied",
+            "cancelled",
+            "superseded"].contains(result?["status"].text ?? "") {
             // 原操作结果只作对账；即使current=false，也只用GET me更新当前头像。
             let originalUsername = session.user["username"]
             let response = try await session.action("me",
@@ -573,7 +635,8 @@ final class IMAvatarService {
                                           family: family)
             if result?["status"].text == "applied" {
                 let avatarID = result?["result"]["avatarId"].text ?? ""
-                if result?["operationId"].text == id, UUID(uuidString: avatarID) != nil,
+                if result?["operationId"].text == id,
+                   UUID(uuidString: avatarID) != nil,
                    user["avatarURL"].text == "/api/avatars/" + avatarID {
                     IMAvatarLoader.cacheConfirmedUpload(at: stagedUpload,
                                                         mimeType: operation["mime"].text,
@@ -609,7 +672,8 @@ final class IMAvatarService {
         guard case .string(let avatar) = operation["expectedAvatarURL"],
               avatar == profile["avatarURL"].text,
               let expected = UInt64(operation["expectedVersion"].text),
-              let current = UInt64(profile["profileVersion"].text), current > expected else {
+              let current = UInt64(profile["profileVersion"].text),
+              current > expected else {
             return nil
         }
         return operation.setting("expectedVersion",
@@ -642,7 +706,8 @@ final class IMAvatarService {
     ) -> URL? {
         let name = operation["originalMovie"].text
         let expected = namespace.key + "-" + operation["id"].text + "-original.mov"
-        guard !name.isEmpty, name == expected else {
+        guard !name.isEmpty,
+              name == expected else {
             return nil
         }
         return directory.appendingPathComponent(name)

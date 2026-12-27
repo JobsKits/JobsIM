@@ -49,7 +49,7 @@ const assert = (value, reason) => { if (!value) throw Error(reason); };
           const route = new URL(url, location.origin).pathname, headers = new Headers(options.headers), body = options.body ? JSON.parse(options.body) : undefined;
           f.log.push({ route, method: options.method, credentials: options.credentials, family: headers.get("X-JobsIM-Auth-Family"), csrf: headers.get("X-CSRF-Token"), body });
           if (headers.get("X-JobsIM-Client") !== "web" || options.redirect !== "error") throw Error("Missing browser/redirect protection");
-          if (route === "/api/bootstrap") return Response.json({ deploymentId: f.identity.scopeId, restoreEpoch: f.identity.epoch, features: { own_password_change: f.feature } });
+          if (route === "/api/bootstrap") return Response.json({ deploymentId: f.identity.scopeId, restoreEpoch: f.identity.epoch, registrationPasswordMinimum: f.minimum, features: { own_password_change: f.feature } });
           if (route === "/api/auth/csrf") { if (f.beforeCSRF) f.beforeCSRF(); return Response.json({ csrfToken: "fixture-csrf" }); }
           if (route === "/api/auth/password-change-results") {
             if (options.credentials !== "omit" || headers.has("X-JobsIM-Auth-Family") || headers.has("X-CSRF-Token") || "otp" in body) throw Error("Original lookup carried current credentials/OTP");
@@ -156,6 +156,34 @@ const assert = (value, reason) => { if (!value) throw Error(reason); };
       await ready; const action = f.actions().create(f.proof).then(() => false, () => true); f.install(crypto.randomUUID()); release(); await held;
       return await action && f.log.length === 0 && (await f.actions().rows()).length === 0;
     }));
+    await test("instance password policy applies before recording an intent and again before sending", () => page.evaluate(async () => {
+      for (const [minimum, administrator, length] of [[4, false, 4], [15, false, 15], [undefined, false, 15], ["4", false, 15], [4, true, 15]]) {
+        const f = window.passwordTest.create();
+        f.minimum = minimum;
+        f.context.administrator = administrator;
+        const short = "e\u0301" + "字".repeat(length - 2);
+        const rejected = await f.actions().create({ ...f.proof, newPassword: short }).catch(error => error.code);
+        if (rejected !== "PASSWORD_CHANGE_PROOF_INVALID" || (await f.actions().rows()).length || f.log.some(row => row.body)) return false;
+        const result = await f.actions().create({ ...f.proof, newPassword: short + "!" });
+        if (result.state !== "changed") return false;
+      }
+      const f = window.passwordTest.create();
+      f.minimum = 4;
+      f.beforeCSRF = () => { f.minimum = 15; };
+      const result = await f.actions().create({ ...f.proof, newPassword: "四字a!" }).catch(error => error.code);
+      return result === "PASSWORD_CHANGE_PROOF_INVALID" && !f.log.some(row => row.route.endsWith("/password-change"));
+    }));
+    await test("debug password survives an original lookup and explicit retry without lowering the default", () => page.evaluate(async () => {
+      const f = window.passwordTest.create();
+      f.minimum = 4;
+      f.mode = "drop-before";
+      const proof = { currentPassword: "", newPassword: "测Ab!" };
+      await f.actions().create(proof).catch(() => {});
+      const [row] = await f.actions().rows();
+      await f.actions().checkOriginal(row.requestId, proof);
+      const result = await f.actions().checkOriginal(row.requestId, proof, true);
+      return result.state === "changed" && f.log.filter(row => row.route.endsWith("/password-change")).length === 2;
+    }));
     await test("NFC proof handling preserves significant spaces and never persists proof material", () => page.evaluate(async () => {
       const f = window.passwordTest.create(); await f.actions().create({ currentPassword: " Original-password-123 ", newPassword: "e\u0301".repeat(15) });
       const body = f.log.find(row => row.route.endsWith("/password-change")).body, raw = JSON.stringify(await f.actions().rows());
@@ -202,18 +230,38 @@ const assert = (value, reason) => { if (!value) throw Error(reason); };
         return !cookieSent && (await context.cookies(fixture.origin)).find(row => row.name === "jobsim_password_fixture")?.value === "successor" && await page.evaluate(family => window.passwordTest.auth.authSnapshot().auth.familyId === family, fixture.next);
       } finally { await page.unroute("**/api/bootstrap", bootstrap); await page.unroute("**/api/auth/password-change-results", lookup); }
     });
+    await test("signed-in users only enter and confirm a new password", async () => {
+      await page.evaluate(() => { const f = window.passwordTest.create(); f.minimum = f.context.minimum = 4; window.passwordFixture = f; f.render(); });
+      const form = page.locator("#password-fixture form");
+      await form.locator("input[name=newPassword]").waitFor();
+      if (await form.locator("input[name=currentPassword],input[name=otp],input[name=consent]").count()) return false;
+      const fillPair = async value => {
+        for (const name of ["newPassword", "confirmPassword"]) await form.locator("input[name=" + name + "]").fill(value);
+      };
+      await fillPair("a😀b");
+      await form.locator("button[value=create]").click();
+      await page.locator("#password-fixture [role=alert]").filter({ hasText: /4.*128/ }).waitFor();
+      await fillPair("a😀b!");
+      await form.locator("button[value=create]").click();
+      await page.getByText("Password changed; sign in again", { exact: true }).waitFor();
+      return page.evaluate(() => {
+        const row = window.passwordFixture.log.find(r => r.route.endsWith("/password-change"));
+        return !!row.family && !!row.csrf && !row.body.currentPassword && !row.body.otp && row.body.newPassword === "a😀b!";
+      });
+    });
     await test("actual form clears proof fields immediately and requires explicit risk consent", async () => {
       await page.evaluate(() => { const f = window.passwordTest.create(); f.administrator = true; window.passwordFixture = f; f.render(); });
-      await page.getByLabel("Current password", { exact: true }).fill("Original-password-123"); await page.getByLabel("New password", { exact: true }).fill("Replacement-password-456"); await page.getByLabel("Repeat new password", { exact: true }).fill("Replacement-password-456"); await page.getByLabel("Administrator authenticator code", { exact: true }).fill("123456");
+      if (await page.locator("#password-fixture input[name=currentPassword]").count()) return false;
+      await page.getByLabel("New password", { exact: true }).fill("Replacement-password-456"); await page.getByLabel("Repeat new password", { exact: true }).fill("Replacement-password-456"); await page.getByLabel("Administrator authenticator code", { exact: true }).fill("123456");
       await page.locator("#password-fixture input[type=checkbox]").first().check();
-      if (await page.getByLabel("Current password", { exact: true }).getAttribute("type") !== "text") return false;
+      if (await page.getByLabel("New password", { exact: true }).getAttribute("type") !== "text") return false;
       await page.locator("#password-fixture form button[value=create]").click();
-      return page.evaluate(() => document.querySelectorAll("#password-fixture input[type=password]").length === 3 && [...document.querySelectorAll("#password-fixture input[type=password]")].every(input => !input.value) && !window.passwordFixture.log.some(r => r.route.endsWith("/password-change")));
+      return page.evaluate(() => document.querySelectorAll("#password-fixture input[type=password]").length === 2 && [...document.querySelectorAll("#password-fixture input[type=password]")].every(input => !input.value) && !window.passwordFixture.log.some(r => r.route.endsWith("/password-change")));
     });
     await test("actual submit includes administrator OTP only on fresh authorization and exposes a truthful changed result", async () => {
-      for (const [label, value] of [["Current password", "Original-password-123"], ["New password", "Replacement-password-456"], ["Repeat new password", "Replacement-password-456"], ["Administrator authenticator code", "123456"]]) await page.getByLabel(label, { exact: true }).fill(value);
+      for (const [label, value] of [["New password", "Replacement-password-456"], ["Repeat new password", "Replacement-password-456"], ["Administrator authenticator code", "123456"]]) await page.getByLabel(label, { exact: true }).fill(value);
       await page.locator("#password-fixture input[name=consent]").check(); await page.locator("#password-fixture form button[value=create]").click(); await page.getByText("Password changed; sign in again", { exact: true }).waitFor();
-      return page.evaluate(() => window.passwordFixture.log.find(r => r.route.endsWith("/password-change")).body.otp === "123456" && window.passwordFixture.log.filter(r => r.route.endsWith("-results")).every(r => !("otp" in r.body)));
+      return page.evaluate(() => !window.passwordFixture.log.find(r => r.route.endsWith("/password-change")).body.currentPassword && window.passwordFixture.log.find(r => r.route.endsWith("/password-change")).body.otp === "123456" && window.passwordFixture.log.filter(r => r.route.endsWith("-results")).every(r => !("otp" in r.body)));
     });
     await test("ten languages and three themes keep the full form and original empty/reload state within mobile width", async () => {
       await page.setViewportSize({ width: 390, height: 844 });

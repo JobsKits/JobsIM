@@ -19,7 +19,11 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：49（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：52（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+**账户身份绑定与注册图形码**　两版分别通过 71 项 JVM 测试，应用及测试 APK 离线构建通过。[联系方式测试](./Unit/ContactSecurityTest.kt)覆盖绑定开关组合、图形码前导零、60 秒边界、短信试用码、脱敏匹配与密码校验。区号测试逐项回填 245 条记录，核对同号地区、搜索、无系统地区时的默认值与完整号码粘贴。两版在独立的 Android 37 模拟器上各通过 14 项账户、会话与改密仪器测试。[注册会话测试](./Instrumentation/MobileAccountTest.kt)核对图形码请求、注册后询问和换号清理。另用本地 HTTPS 模拟接口点测登录按钮置灰、应用内咨询及回复、退后台暂停轮询、注册换图、注册后询问、仅开启手机时的绑定页和带箭头的帮助浮窗。短信试用中，重复点击未再次发起请求，提交字母后显示号码已保存、尚未验证。随后通过单元测试复核短信绑定和找回分开判断的逻辑。仍待真机和真实服务验收，未投递邮件或短信。
+
+**2026-12-25 连续同步**　全套 65 项 JVM 测试通过，含循环游标和前进时重用游标的反例。[同步测试](./Unit/SyncWireTest.kt)覆盖单次唤醒连续推进 501、1,001、10,000 个位置、调度让出、取消与限流、跨代倒时和超过 2⁵³ 的排序。主机 SQLite 按 [Room 9 定义](../../../代码/项目代码/项目代码/Android/app/schemas/com.jobs.im.ChatDatabase/9.json)建表并执行实际升级 SQL，样本原 33 列保持不变，新增两列为空字符串，与 [Room 10](../../../代码/项目代码/项目代码/Android/app/schemas/com.jobs.im.ChatDatabase/10.json) 列定义一致。[连续提交与无进展](./Instrumentation/AuthoritativeSyncTest.kt)和 [V8 起点迁移](./Instrumentation/Migration8To9Test.kt)仪器用例已编译，未在设备执行。真实 HTTPS、万条正文积压与时延指标仍待验证。
 
 ## <span id="jobs-toc-heading-2" data-jobs-toc="v2">一、入口与模式 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
@@ -41,6 +45,7 @@ Gradle connected 测试可能安装后清理本测试包；执行只使用独立
 
 - [OwnPasswordRulesTest](./Unit/OwnPasswordRulesTest.kt)：4项JVM覆盖NFC／码点／边界、拒绝复用、未知／changed家族门禁、秘密诊断脱敏及十语键；[OwnPasswordLifecycleTest](./Instrumentation/OwnPasswordLifecycleTest.kt)另有4项真实Room适配源码，覆盖重建、原责任无秘密、只读查单、错误证明、原家族／新家族隔离与迟到回包。仪器方法本轮仅编译，不写成设备已执行；[独立报告](../../../.项目相关报告/实现进度/20261116-剩余能力闭环/Android-HarmonyOS改密.md)保留实际命令与当前包。
 
+- [语言与主题](./Unit/IsolationTest.kt)核对语言回退和系统明暗。[账户界面](./Instrumentation/MobileAccountTest.kt)核对语言切换后的账户提示，编译与设备执行分开记录。
 - [Unit/IsolationTest.kt](./Unit/IsolationTest.kt)：不同可信连接档案隔离、演示禁止正式发送、拒绝不安全／带秘密URL、十语词条完整，以及恢复代际变化不重发旧Outbox，以及证书输入在整文件分配前受大小限制。
 - [Instrumentation/DatabaseIsolationTest.kt](./Instrumentation/DatabaseIsolationTest.kt)：在实际 Android RDB环境验证 Room 正式与演示分库、pending保持，并检查 SQLite synchronous=FULL。它不等于断电、清云或灾备资格验证。
 
@@ -82,7 +87,7 @@ S2 本人状态／云草稿已完成[限定同源验证](../../../.项目相关�
 
 当前权威同步应用／测试APK已构建，JVM10项（新增4＋原6）与仪器10项（8同步＋1旧Api身份＋1V8迁移）分别通过、无失败／跳过。新增 [SyncWireTest.kt](./Unit/SyncWireTest.kt) 的4个JVM反例和 [AuthoritativeSyncTest.kt](./Instrumentation/AuthoritativeSyncTest.kt) 的8个原生注入方法，另在 NativeSessionLifecycleTest 增加旧 Api 对象不能借新 family 的1个反例；另有 [Migration8To9Test.kt](./Instrumentation/Migration8To9Test.kt) 的1项真实迁移。原9与新增1在最终同包整组10项重跑，不相加旧轮计数。覆盖原始 bytes SHA／UTF8、opaque client ID、缺页／原 nonce 重启、原 body＋route proof CAS、持久 restriction、跨device／retained global终态、forward占位，以及辅助查单503／网络未知／不完整200不阻塞已验同步，以及commit后中断、Room重开、空增量续清与自有媒体删除失败重试，以及精确GET／业务回执的deleted在sync事件前保护所有holder。所有 API 都是进程内注入，不声称实际 HTTPS／NATS 通过。
 
-StorageLifecycleTest 当前源码已改为 history 同 clientID 不自动清 Outbox，迁移目标为 schema9；下列历史报告的 schema2→8、6＋10等原结果仍只证明其原输入／原APK。[权威同步检查点](../../../.项目相关报告/测试/前端/Android/20261116-权威同步/README.md)保存旧认证输入、失败原raw与最终同包证据；新增有界[构建入口](./sync_build.py/README.md)及[定向仪器入口](./sync_instrument.py/README.md)，执行前须协调磁盘与既有原生工具窗口；不要覆盖 canonical e295 包来冒充本轮结果。
+StorageLifecycleTest 当前源码已改为 history 同 clientID 不自动清 Outbox，迁移目标为 schema10；下列历史报告的 schema2→8、6＋10等原结果仍只证明其原输入／原APK。[权威同步检查点](../../../.项目相关报告/测试/前端/Android/20261116-权威同步/README.md)保存旧认证输入、失败原raw与最终同包证据；新增有界[构建入口](./sync_build.py/README.md)及[定向仪器入口](./sync_instrument.py/README.md)，执行前须协调磁盘与既有原生工具窗口；不要覆盖 canonical e295 包来冒充本轮结果。
 
 访问／刷新家族及新CA定向结果见 [访问刷新限定报告](../../../.项目相关报告/测试/前端/Android/20261115-访问刷新/README.md)；该认证历史包6 JVM＋10仪器通过，原始失败与中间轮保留，不与旧轮相加。引用式转发与当前受影响回归见 [引用转发限定证据](../../../.项目相关报告/测试/前端/Android/20261115-引用转发/README.md)。此前搜索协作和角色资格的定向证据见 [搜索协作限定证据](../../../.项目相关报告/测试/前端/Android/20261115-搜索协作/README.md)。原生功能的 6 JVM／8 仪器基线与限定截图保存在 [20261115 基础闭环](../../../.项目相关报告/测试/前端/Android/20261115-基础闭环/README.md)；此前发送准入围栏源码／APK 的实际结果见 [发送准入限定证据](../../../.项目相关报告/测试/前端/Android/20261115-发送准入围栏/README.md)。旧报告保持当时范围，不把跳过的 live 测试计作通过。未真机验收，尚未证明全部页面、十语／主题／字体组合、断电／灾备或完整 I 业务通过。
 

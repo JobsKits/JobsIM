@@ -16,23 +16,27 @@ import JobsSwiftSearcher  // 列表查找与搜索
 final class IMGroupMemberSelectionVC: IMBaseVC,
                                       UITableViewDataSource,
                                       UITableViewDelegate {
+
     private let people: [IMJSON]
     private var visiblePeople: [IMJSON]
     private let titleKey: String
     private let onSelect: (IMJSON) -> Void
-    private lazy var cancel = UIBarButtonItem.make(title: IMStrings.text("cancel")).onTap { [weak self] _ in
-        self?.dismiss(animated: true)
-    }
+    private lazy var cancel = UIBarButtonItem.make(title: IMStrings.text("cancel"))
+        .onTap { [weak self] _ in
+            self?.dismiss(animated: true)
+        }
     private lazy var search = IMUI.searcher(placeholder: IMStrings.text("search"),
                                             identifier: "group.memberPicker.search",
-                                            onChange: { [weak self] in self?.filter($0) },
+                                            onChange: { [weak self] in
+                                                self?.filter($0)
+                                            },
                                             onSubmit: { [weak self] text in
                                                 self?.filter(text)
                                                 self?.view.byEndEditing(true)
                                             })
-    private lazy var dismissKeyboardTap = UITapGestureRecognizer.byConfig {
-        [weak self] (gesture: UITapGestureRecognizer) in
-        guard let self, search.textField.isFirstResponder,
+    private lazy var dismissKeyboardTap = UITapGestureRecognizer.byConfig { [weak self] (gesture: UITapGestureRecognizer) in
+        guard let self,
+              search.textField.isFirstResponder,
               !search.bounds.contains(gesture.location(in: search)) else {
             return
         }

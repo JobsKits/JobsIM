@@ -1,3 +1,6 @@
+import { CaptchaImage, RecoveryOptions, GuestBubble, GuestHistory, BindingResult, ContactVerification, MailChallengeReceipt, ContactDetail, DisplayContact, BoundContacts, ProofResponse } from '../Data/ContactVerification';
+import { PhoneDirectory, PhoneRegion } from '../Data/PhoneDirectory';
+import i18n from '@ohos.i18n';
 import common from '@ohos.app.ability.common';
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
 import preferences from '@ohos.data.preferences';
@@ -127,6 +130,11 @@ interface JobsIMFieldColors {
   .padding(14)
 }
 
+function initialPhoneRegion(): PhoneRegion {
+  try { return PhoneDirectory.initial(i18n.System.getSystemRegion()); }
+  catch (_) { return PhoneDirectory.initial('CN'); }
+}
+
 @Entry
 @Component
 struct Index {
@@ -191,7 +199,6 @@ struct Index {
   @State deletionShown: number = 20;
   private deletionLife: number = 0;
   @State passwordRows: PasswordIntent[] = [];
-  @State passwordOld: string = '';
   @State passwordNew: string = '';
   @State passwordConfirm: string = '';
   @State passwordOTP: string = '';
@@ -226,7 +233,10 @@ struct Index {
   @State language: string = 'zh-Hans';
   @State theme: string = 'system';
   @State fontScale: number = 1;
-  @State dark: boolean = false;
+  @StorageProp('JobsIM.hostDark') hostDark: boolean = false;
+  private get dark(): boolean {
+    return Rules.darkTheme(this.theme, this.hostDark);
+  }
   @State base: string = 'https://localhost:9443';
   @State connectionAddress: string = '';
   @State recentServerAddresses: string[] = [];
@@ -266,6 +276,53 @@ struct Index {
   @State mode: string = 'login';
   @State username: string = '';
   @State password: string = '';
+  @State confirmRegistration: string = '';
+  @State firstError: boolean = false;
+  @State confirmError: boolean = false;
+  @State registrationMinimum: number = 15;
+  @State mailEnabled: boolean = false;
+  @State mailDelivery: boolean = false;
+  @State phoneDelivery: boolean = false;
+  @State contactKind: string = 'email';
+  @State private phoneRegion: PhoneRegion = initialPhoneRegion();
+  @State private regionPicker: boolean = false;
+  @State private regionQuery: string = '';
+  private regionLanguage: string = '';
+  private regionNames: Map<string, string> = new Map<string, string>();
+  private regionScroller: Scroller = new Scroller();
+  @State contactPrefix: string = '';
+  @State contactDomain: string = '';
+  @State contactChallenge: string = '';
+  @State contactCode: string = '';
+  @State contactStatus: string = '';
+  @State smsEnabled: boolean = false;
+  @State simulatedSMS: boolean = false;
+  private smsRecovery: boolean = false;
+  @State captchaEnabled: boolean = false;
+  @State captchaCode: string = '';
+  @State captchaId: string = '';
+  @State captchaImage: string = '';
+  @State identityLayer: string = '';
+  @State remaining: number = 0;
+  @State showBindingHelp: boolean = false;
+  @State recoveryHints: string[] = [];
+  @State recoveryHint: string = '';
+  @State recoveryProof: string = '';
+  @State resetPassword: string = '';
+  @State resetRepeat: string = '';
+  @State guestReady: boolean = false;
+  @State guestInput: string = '';
+  @State guestItems: GuestBubble[] = [];
+  private visitor?: Api;
+  private guestPending: string = '';
+  private guestSequence: number = 0;
+  private guestTimer: number = -1;
+  private guestScroller: Scroller = new Scroller();
+  private countdownTimer: number = -1;
+  private contactDeadlines: Map<string,number> = new Map();
+  @State editingValue: string = '';
+  @State contactEntries: DisplayContact[] = [];
+  private contactRevision: number = 0;
   @State code: string = '';
   @State authNotice: string = '';
   @State addAccountFamily: string = '';
@@ -273,7 +330,8 @@ struct Index {
   private accountConfirmationOpen: boolean = false;
   private accountScroller: ListScroller = new ListScroller();
   @State savedAccounts: User[] = [];
-  @State info: string = '';
+  @State infoKey: string = '';
+  @State infoSource: string = 'raw';
   @State offline: boolean = false;
   @State connectionFailed: boolean = false;
   @State busy: boolean = false;
@@ -460,7 +518,8 @@ struct Index {
       ExportFiles.cleanup(context);
       await this.syncData.open(); await this.drainSyncCleanup();
       this.prefs = await preferences.getPreferences(context, { name: 'JobsIM.settings' });
-      this.language = await this.prefs.get('language', 'zh-Hans') as string;
+      const preferredLanguage = await this.prefs.get('language', 'zh-Hans') as string;
+      this.language = Strings.languages.includes(preferredLanguage) ? preferredLanguage : 'zh-Hans';
       this.base = await this.prefs.get('base', this.base) as string;
       this.deploymentId = await this.prefs.get('deploymentId', '') as string;
       this.restoreEpoch = await this.prefs.get('restoreEpoch', '1') as string;
@@ -477,18 +536,29 @@ struct Index {
       if (!this.connectionAddressEdited) { this.fillConnectionDraft(); }
       this.profile = await this.prefs.get('profile', '') as string;
       if (this.profile.length === 0) { this.profile = util.generateRandomUUID(true); }
-      this.theme = await this.prefs.get('theme', 'system') as string;
+      const preferredTheme = await this.prefs.get('theme', 'system') as string;
       this.fontScale = Number(await this.prefs.get('fontScale', '1'));
       this.notificationsEnabled = await this.prefs.get('notifications', false) as boolean;
-      this.applyTheme(this.theme);
+      this.applyTheme(preferredTheme);
       await this.restoreSession();
       this.startPolling();
     });
   }
-  onPageShow(): void { this.foregroundVisible = true; this.startPolling(); if(this.page==='migration'){this.openMigration(false);} if(this.page==='receipts'){this.openReceipt();} }
-  onPageHide(): void { this.resetChatPanels(); this.cancelAddressLookup(); this.closeAvatarHistory(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.foregroundVisible = false; this.closeExport(); this.stopSync(); this.stopPolling(); }
-  aboutToDisappear(): void { this.foregroundVisible = false; this.clearContactVerification(); this.clearContactAvatars(); this.resetChatPanels(); this.cancelAddressLookup(); this.closeAvatarHistory(); this.clearProfileCode(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.closeExport(); this.stopSync(); this.stopPolling(); }
-  private abilityVisibilityChanged(): void { if (!this.appVisible) { this.resetChatPanels(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.stopSync(); this.stopPolling(); } else if (this.foregroundVisible) { this.startPolling(); if(this.page==='migration'){this.openMigration(false);} if(this.page==='receipts'){this.openReceipt();} } }
+  private updateGuestVisibility(): void {
+    if (this.guestTimer >= 0) { clearTimeout(this.guestTimer); this.guestTimer = -1; }
+    this.guestSequence++;
+    if (this.visitor && this.guestReady && this.isPresenceVisible()) { this.readSupport(this.visitor); }
+  }
+  onPageShow(): void {
+    this.foregroundVisible = true;
+    this.updateGuestVisibility();
+    this.startPolling(); if(this.page==='migration'){this.openMigration(false);} if(this.page==='receipts'){this.openReceipt();} }
+  onPageHide(): void {
+    this.foregroundVisible = false;
+    this.updateGuestVisibility();
+    this.resetChatPanels(); this.cancelAddressLookup(); this.closeAvatarHistory(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.foregroundVisible = false; this.closeExport(); this.stopSync(); this.stopPolling(); }
+  aboutToDisappear(): void { this.closeIdentity(); if (this.countdownTimer >= 0) { clearTimeout(this.countdownTimer); } this.foregroundVisible = false; this.clearContactVerification(); this.clearContactAvatars(); this.resetChatPanels(); this.cancelAddressLookup(); this.closeAvatarHistory(); this.clearProfileCode(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.closeExport(); this.stopSync(); this.stopPolling(); }
+  private abilityVisibilityChanged(): void { this.updateGuestVisibility(); if (!this.appVisible) { this.resetChatPanels(); this.receiptAutomatic?.stop(); this.closeReceipt(); this.closeMigration(); this.closeGroupTools(); this.closeDeletion(); this.clearPasswordInput(); this.passwordLife++; this.passwordBusy = false; this.stopSync(); this.stopPolling(); } else if (this.foregroundVisible) { this.startPolling(); if(this.page==='migration'){this.openMigration(false);} if(this.page==='receipts'){this.openReceipt();} } }
   private stopSync(): void { this.syncLife++; this.synchronizer?.cancel(); this.synchronizer = undefined; this.syncKey = ''; }
   private startPolling(): void {
     this.updateShakeListener();
@@ -679,7 +749,7 @@ struct Index {
     const namespace = this.namespace();
     const key = 'draft:' + this.conversation.id;
     const payload = JSON.stringify({ text: this.draft, replyId: this.replyId, editId: this.editId, editVersion: this.editVersion, mentionedUserIds: this.mentionedUserIds.slice(), mentionAll: this.mentionAll });
-    this.draftTail = this.draftTail.then(async () => { await this.store.setValue(namespace, key, payload); }).catch((error: Error) => { this.info = error.message; });
+    this.draftTail = this.draftTail.then(async () => { await this.store.setValue(namespace, key, payload); }).catch((error: Error) => { this.setInfo(error.message, 'raw'); });
   }
   private updateDraft(value: string): void {
     this.draft = value;
@@ -687,6 +757,11 @@ struct Index {
     this.persistDraft();
   }
   onBackPress(): boolean {
+    if (this.regionPicker) { this.regionPicker = false; return true; }
+    if (this.identityLayer) {
+      if (!this.busy && this.identityLayer !== 'offer') { this.closeIdentity(); }
+      return true;
+    }
     if (this.suspendedMenuOpen) { this.suspendedMenuOpen = false; return true; }
     if (this.page === 'connect' && this.addAccountFamily) { this.page = 'auth'; return true; }
     if (this.page === 'auth' && this.addAccountFamily) {
@@ -797,8 +872,11 @@ struct Index {
   private namespace(): string { return Isolation.namespace(this.profile, this.deploymentId, this.userId, false, this.restoreEpoch, this.deviceId, this.sourceContextId); }
   private operationNamespace(): string { return Isolation.namespace(this.profile, this.deploymentId, this.userId, false, this.restoreEpoch, 'account-operations'); }
   private api(): Api { if (this.passwordPaused() || this.deletionPaused()) { throw new Error('ACCOUNT_SECURITY_RESULT_UNKNOWN'); } return new Api(this.base, this.token, this.caPath, this.auth?.hooks()); }
-  private p(key: string): string { return PasswordText.text(this.language, key); }
-  private clearPasswordInput(): void { this.passwordOld = ''; this.passwordNew = ''; this.passwordConfirm = ''; this.passwordOTP = ''; }
+  private passwordChangeMinimum(): number {
+    return PasswordRules.minimum(this.registrationMinimum, this.me?.admin === true);
+  }
+  private p(key: string): string { return PasswordText.text(this.language, key, this.passwordChangeMinimum()); }
+  private clearPasswordInput(): void { this.passwordNew = ''; this.passwordConfirm = ''; this.passwordOTP = ''; }
   private passwordPaused(): boolean { const family = this.auth?.currentFamily() ?? ''; return Boolean(family) && this.passwordRows.some((row: PasswordIntent) => row.family === family && PasswordRules.blocked(row)); }
   private passwordRepository(): PasswordStore {
     const identity = this.authConnectionIdentity();
@@ -814,12 +892,13 @@ struct Index {
   private submitPassword(id: string, retry: boolean): void {
     if (this.passwordBusy) { return; }
     let proof: PasswordProof;
-    try { proof = PasswordRules.normalized(this.passwordOld, this.passwordNew, this.passwordConfirm, this.passwordOTP); }
+    try { proof = PasswordRules.normalized('', this.passwordNew, this.passwordConfirm, this.passwordOTP, this.passwordChangeMinimum()); }
     catch (_) { this.passwordNotice = this.p('invalid'); return; }
     this.clearPasswordInput(); this.passwordBusy = true; this.passwordNotice = '';
     const life = this.passwordLife; const identity = this.authConnectionIdentity(); const family = this.auth?.currentFamily() ?? ''; const authOwner = this.authOwner;
     const current = (): boolean => this.foregroundVisible && this.appVisible && this.page === 'password' && life === this.passwordLife && identity === this.authConnectionIdentity() && authOwner === this.authOwner && family === (this.auth?.currentFamily() ?? '');
     const ports: PasswordPorts = {
+      administrator: this.me?.admin === true,
       profile: this.profile, origin: this.base, deployment: this.deploymentId, epoch: this.restoreEpoch, current: current,
       owner: (): PasswordOwner | undefined => {
         const pair = this.auth?.passwordOwner(); if (!pair) { return undefined; }
@@ -838,7 +917,7 @@ struct Index {
     };
     const service = new PasswordChange(ports);
     service.perform(id, proof, retry).then(async () => { if (identity === this.authConnectionIdentity() && life === this.passwordLife) { await this.loadPasswordRows(); } })
-      .catch((error: Error) => { if (current()) { this.passwordNotice = this.p(error.message === 'PASSWORD_CHANGE_UNAVAILABLE' ? 'unavailable' : error.message === 'PASSWORD_CHANGE_ORIGINAL_PENDING' ? 'blocked' : 'error'); } })
+      .catch((error: Error) => { if (current()) { this.passwordNotice = this.p(error.message === 'PASSWORD_CHANGE_INPUT_INVALID' ? 'invalid' : error.message === 'PASSWORD_CHANGE_UNAVAILABLE' ? 'unavailable' : error.message === 'PASSWORD_CHANGE_ORIGINAL_PENDING' ? 'blocked' : 'error'); } })
       .finally(() => { proof.currentPassword = ''; proof.newPassword = ''; proof.otp = ''; if (life === this.passwordLife) { this.passwordBusy = false; } });
   }
   private d(key: string): string { return DeletionText.text(this.language, key); }
@@ -1113,7 +1192,7 @@ struct Index {
     const operations = await service.operations();
     if (namespace === this.namespace() && this.page === 'self') { this.selfOperations = operations.filter((row: SelfOperation) => row.state !== 'completed').map((row: SelfOperation) => { const item: SelfOperationItem = { id: row.id, kind: row.kind, state: row.state, reason: row.reason ?? '' }; return item; }); }
   }
-  private async finishSelf(result: SelfResult): Promise<void> { this.info = SelfText.state(this.language, result.status); await this.reload(); if (this.page === 'self') { await this.openSelfState(); } }
+  private async finishSelf(result: SelfResult): Promise<void> { this.setInfo(result.status, 'selfState'); await this.reload(); if (this.page === 'self') { await this.openSelfState(); } }
   private async openOwnDraft(item: SelfDraftItem): Promise<void> {
     const current = this.conversations.find((row: Conversation) => row.id === item.conversation);
     if (current) { await this.open(current); }
@@ -1255,20 +1334,37 @@ struct Index {
     this.auth = new AuthCoordinator(connection, ports);
     return this.auth;
   }
+  private setInfo(key: string, source: string = 'common'): void {
+    this.infoKey = key;
+    this.infoSource = source;
+  }
+
+  private get info(): string {
+    switch (this.infoSource) {
+      case 'raw': return this.infoKey;
+      case 'selfState': return SelfText.state(this.language, this.infoKey);
+      case 'sync': return SyncText.text(this.language, this.infoKey);
+      case 'contact': return ContactRequestText.text(this.language, this.infoKey);
+      case 'account': return this.accountText(this.infoKey);
+      case 'mobile': return this.mobile(this.infoKey);
+      default: return this.t(this.infoKey);
+    }
+  }
+
   private async run(action: () => Promise<void>): Promise<void> {
     if (this.busy) { return; }
     const actionNamespace = this.namespace(); const actionToken = this.token;
-    this.info = ''; this.busy = true;
+    this.setInfo('', 'raw'); this.busy = true;
     try { await action(); this.offline = false; }
     catch (error) {
       if ((error as Error).message === 'SESSION_SCOPE_CHANGED' && actionNamespace !== this.namespace()) { return; }
       hilog.warn(0x0000, 'JobsIM', '%{private}s', (error as Error).message);
-      this.offline = true; this.info = (error as Error).message;
+      this.offline = true; this.setInfo((error as Error).message, 'raw');
       if (actionNamespace === this.namespace() && this.token && error instanceof ApiFailure &&
         (error.status === 0 || error.status >= 500)) { this.connectionFailed = true; }
       if (actionNamespace === this.namespace() && this.userId && ((error instanceof ApiFailure && (error.status >= 500 || error.code === 'INVALID_RESPONSE' || ['NOT_A_MEMBER', 'HISTORY_NOT_ALLOWED'].includes(error.code))) || this.info.startsWith('SYNC_'))) {
         await this.syncData.syncRestrict(this.syncIdentity(), 'SYNC_UNAVAILABLE', false);
-        this.syncRestricted = true; this.clearSyncRAM(); this.info = SyncText.text(this.language, 'restricted');
+        this.syncRestricted = true; this.clearSyncRAM(); this.setInfo('restricted', 'sync');
       }
       for (const conversation of this.conversations) {
         for (const row of await this.store.list(this.namespace(), conversation.id, false)) { if (row.forwarded) { await this.clearForwardSidecar(row.id); } }
@@ -1285,11 +1381,10 @@ struct Index {
     await this.prefs?.put(key, value); await this.prefs?.flush();
   }
   private applyTheme(value: string): void {
-    this.theme = value;
+    this.theme = Rules.theme(value);
     const context = getContext(this) as common.UIAbilityContext;
     const mode = value === 'dark' ? ConfigurationConstant.ColorMode.COLOR_MODE_DARK : value === 'light' ? ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT : ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET;
     context.getApplicationContext().setColorMode(mode);
-    this.dark = value === 'dark' || (value === 'system' && context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
   }
   private loadServerAddresses(json: string): string[] {
     const result: string[] = [];
@@ -1395,12 +1490,12 @@ struct Index {
     if (!/^[1-9][0-9]*$/.test(result.restoreEpoch)) { throw new Error('Invalid restore epoch'); }
     if (this.deploymentId === result.deploymentId && this.restoreEpoch !== result.restoreEpoch) { await this.store.freeze(this.namespace()); }
     this.restoreEpoch = result.restoreEpoch;
-    this.base = base; this.deploymentId = result.deploymentId; this.caPath = caPath; this.applyFeatures(result);
+    this.clearContactEditor(); this.contactEntries = []; this.base = base; this.deploymentId = result.deploymentId; this.caPath = caPath; this.applyFeatures(result);
     this.token = ''; this.userId = ''; this.conversations = []; this.rows = []; this.conversation = undefined;
     await this.saveSetting('base', base); await this.saveSetting('deploymentId', this.deploymentId); await this.saveSetting('profile', this.profile); await this.saveSetting('restoreEpoch', this.restoreEpoch); await this.saveSetting('caPath', caPath); await this.saveSetting('caFingerprint', this.caFingerprint);
     this.recentServerAddresses = [base, ...this.recentServerAddresses.filter((address: string) => address !== base)].slice(0, 8);
     await this.saveSetting('serverAddressHistory', JSON.stringify(this.recentServerAddresses));
-    this.info = result.name + ' · ' + result.deploymentId; this.page = 'chats';
+    this.setInfo(result.name + ' · ' + result.deploymentId, 'raw'); this.page = 'chats';
   }
   private async verifyEpoch(): Promise<Bootstrap | undefined> {
     if (this.deploymentId.length === 0) { return undefined; }
@@ -1423,18 +1518,24 @@ struct Index {
     const requestKey = 'authRequest:' + this.mode + ':' + this.username;
     let requestId = explicitNew ? '' : await this.prefs?.get(requestKey, '') as string;
     if (!requestId) { requestId = util.generateRandomUUID(true); await this.saveSetting(requestKey, requestId); }
-    if (this.mode === 'recover') {
-      await this.api().request<Object>('/auth/recover', 'POST', Rules.authBody('recover', this.username, this.password, this.code, requestId));
-      await auth.recovered(this.username);
-      await this.saveSetting(requestKey, ''); this.password = ''; this.code = ''; this.mode = 'login'; return;
+    const signingUp = this.mode === 'register';
+    try {
+      await auth.authenticate(this.mode, this.username, this.password, this.mode === 'login' ? this.code : '', requestId,
+        explicitNew, signingUp && this.captchaEnabled ? this.captchaId : '', this.captchaCode);
     }
-    try { await auth.authenticate(this.mode, this.username, this.password, this.mode === 'login' ? this.code : '', requestId, explicitNew); }
     catch (error) {
-      if (error instanceof ApiFailure && ['INVALID_CREDENTIALS', 'MFA_REQUIRED', 'MFA_INVALID', 'INVALID_USERNAME', 'INVALID_PASSWORD', 'USERNAME_TAKEN', 'USERNAME_RESERVED', 'RESERVED_USERNAME'].includes(error.code) && !(await auth.pending(this.username))) { await this.saveSetting(requestKey, ''); }
+      if (error instanceof ApiFailure && error.code === 'CAPTCHA_INVALID') {
+        this.captchaEnabled = true;
+        this.contactStatus = 'captchaError';
+        await this.refreshCaptcha();
+      }
+      if (error instanceof ApiFailure && ['CAPTCHA_INVALID', 'INVALID_CREDENTIALS', 'MFA_REQUIRED', 'MFA_INVALID', 'INVALID_USERNAME', 'INVALID_PASSWORD', 'CONTACT_BINDING_CODE_INVALID', 'CONTACT_BINDING_UNAVAILABLE', 'FEATURE_DISABLED', 'USERNAME_TAKEN', 'USERNAME_RESERVED', 'RESERVED_USERNAME'].includes(error.code) && !(await auth.pending(this.username))) { await this.saveSetting(requestKey, ''); }
       throw error as Error;
     }
     await this.saveSetting(requestKey, ''); this.password = ''; this.code = '';
-    this.mode = 'login'; this.addAccountFamily = '';
+    this.captchaId = ''; this.captchaCode = ''; this.captchaImage = '';
+    if (signingUp && (this.mailEnabled || this.smsEnabled) && this.token) { this.identityLayer = 'offer'; }
+    this.clearContactEditor(); this.confirmRegistration = ''; this.mode = 'login'; this.addAccountFamily = '';
     this.username = this.me?.username ?? '';
     if (this.page === 'auth') { this.page = 'settings'; }
   }
@@ -1453,13 +1554,18 @@ struct Index {
     return 'authFailed';
   }
   private async submitAuth(explicitNew: boolean = false): Promise<void> {
+    if (this.mode === 'register') {
+      this.firstError = !this.validRegistrationPassword();
+      this.confirmError = !!this.confirmationIssue();
+      if (this.firstError || this.confirmError) { return; }
+    }
     this.authNotice = '';
     const family = this.auth?.currentFamily();
     try {
       await this.authenticate(explicitNew);
     } catch (error) {
       hilog.warn(0x0000, 'JobsIM', '%{private}s', (error as Error).message);
-      this.authNotice = this.authFailure(error as Error);
+      this.authNotice = error instanceof ApiFailure && error.code === 'CAPTCHA_INVALID' ? '' : this.authFailure(error as Error);
       return;
     }
     if (this.token && family !== this.auth?.currentFamily()) { await this.reload(); }
@@ -1676,11 +1782,8 @@ struct Index {
   }
   private async loadRemainingHistory(): Promise<void> {
     const conversation = this.conversation;
-    const namespace = this.namespace();
     if (!conversation) { return; }
-    do {
-      await this.syncConversation(conversation);
-    } while (this.historyMore && this.conversation?.id === conversation.id && namespace === this.namespace());
+    await this.syncConversation(conversation);
   }
   private async submit(row: Message, checkOriginal: boolean = true): Promise<void> {
     if (this.sendingMessageIDs.includes(row.clientMsgId)) { return; }
@@ -1731,6 +1834,8 @@ struct Index {
       }
       row.sendAttempted = true;
       await this.store.put(namespace, row, false);
+      if (!current()) { return; }
+      await this.syncData.ready(this.syncIdentity());
       if (!current()) { return; }
       result = await this.api().request<Message>('/conversations/' + row.conversationId + '/messages', http.RequestMethod.POST, Rules.outgoingBody(row));
     } catch (error) {
@@ -1837,7 +1942,7 @@ struct Index {
     this.emojiTab = '';
     try { await this.send(); }
     catch (error) {
-      if (namespace === this.namespace()) { this.info = (error as Error).message; }
+      if (namespace === this.namespace()) { this.setInfo((error as Error).message, 'raw'); }
     } finally { this.sendingText = false; }
   }
   private async send(type: string = 'text', attachmentId: string = '', name: string = '', original?: Conversation,
@@ -2280,7 +2385,7 @@ struct Index {
         this.removeChatVideoFile(this.chatVideoFile(id));
       });
     } catch (error) {
-      if (!job && current()) { this.info = (error as Error).message; }
+      if (!job && current()) { this.setInfo((error as Error).message, 'raw'); }
     } finally {
       this.chatVideoSelecting = false;
       if (this.chatVideoUpload === job) {
@@ -2506,7 +2611,7 @@ struct Index {
         profileCode: profileCode || undefined }));
     } else if (action === 'reopen') {
       const result = await this.api().request<ReopenResult>('/contacts/' + encodeURIComponent(peer) + '/reopen', 'POST', JSON.stringify({ requestId: operation.requestId }));
-      this.info = this.t(result.current ? 'gateOpened' : 'originalOnly');
+      this.setInfo(result.current ? 'gateOpened' : 'originalOnly');
     } else {
       const path = action === 'deleteContact' ? '/contacts/' : '/blocks/';
       await this.api().request<Object>(path + encodeURIComponent(peer), action === 'block' ? 'PUT' : 'DELETE');
@@ -2605,7 +2710,7 @@ struct Index {
       }
       this.verificationItems = next;
     } catch (_) {
-      if (generation === this.verificationGeneration) { this.info = this.t('featureUnavailable'); }
+      if (generation === this.verificationGeneration) { this.setInfo('featureUnavailable'); }
     }
   }
 
@@ -2663,7 +2768,7 @@ struct Index {
     this.clearContactVerification();
     this.results = [];
     this.page = 'friends';
-    this.info = ContactRequestText.text(this.language, 'sent');
+    this.setInfo('sent', 'contact');
     await this.refreshContactDirectory(true);
   }
   private async submitContactVerification(): Promise<void> {
@@ -2723,24 +2828,20 @@ struct Index {
         source: fileUri.getUriFromPath(path), video: result.contentType.startsWith('video/') };
       this.verificationItems = this.verificationItems.map((entry: JobsGridMedia) => entry.id === item.id ? resolved : entry);
     } catch (_) {
-      if (!quiet && generation === this.verificationGeneration) { this.info = this.t('featureUnavailable'); }
+      if (!quiet && generation === this.verificationGeneration) { this.setInfo('featureUnavailable'); }
     } finally {
       if (generation === this.verificationGeneration) { this.verificationActive.delete(item.id); }
     }
   }
 
-  private verificationLabel(chinese: string, english: string): string {
-    return this.language.startsWith('zh') ? chinese : english;
-  }
-
   private verificationLabels(): JobsGridLabels {
-    return { add: this.verificationLabel('添加资源', 'Add media'),
-      trash: this.verificationLabel('拖动到此处进行删除', 'Drag here to remove'), close: this.t('back'),
-      mute: this.verificationLabel('关闭声音', 'Mute'), unmute: this.verificationLabel('开启声音', 'Unmute') };
+    return { add: this.mobile('contactAddMedia'),
+      trash: this.mobile('contactDragDelete'), close: this.t('back'),
+      mute: this.mobile('contactMute'), unmute: this.mobile('contactUnmute') };
   }
 
   @Builder private verificationSourceSheet() {
-    JobsMediaSourceSheet({ libraryTitle: this.verificationLabel('相册', 'Library'), cameraTitle: this.verificationLabel('相机', 'Camera'),
+    JobsMediaSourceSheet({ libraryTitle: this.mobile('contactAlbum'), cameraTitle: this.mobile('contactCamera'),
       cancelTitle: this.t('cancel'), cardColor: this.panel(), labelColor: this.foreground(), separatorColor: this.separator(),
       choose: (source: JobsMediaSource) => { this.chooseVerificationSource(source); } });
   }
@@ -2759,7 +2860,7 @@ struct Index {
         if (this.verificationQueued) {
           Text(this.t('resolvePending')).fontColor(this.secondaryText());
         } else {
-          TextArea({ text: this.verificationText, placeholder: this.verificationLabel('验证消息', 'Verification message') })
+          TextArea({ text: this.verificationText, placeholder: this.mobile('contactVerificationText') })
             .fontColor(this.foreground()).maxLength(500).height(92).enabled(!this.busy)
             .onChange((value: string) => this.verificationText = value);
         }
@@ -2873,7 +2974,7 @@ struct Index {
     this.closeExport();
     this.stopSync(); this.forwardViews.clear(); this.clearSyncRAM(); this.syncRestricted = false; this.localEntries = false;
     this.selfService = undefined; this.selfKey = ''; this.selfSupported = false; this.selfAll = false; this.selfViews = {}; this.selfView = undefined; this.selfOperations = []; this.selfDraftEntries = []; this.cloudFontKey = ''; this.cloudFont = 'standard'; this.cloudReplyVersion = ''; this.draftRevision++;
-    this.sessionAlias = ''; this.sourceContextId = ''; this.token = ''; this.userId = ''; this.deviceId = ''; this.me = undefined;
+    this.closeIdentity(); this.sessionAlias = ''; this.sourceContextId = ''; this.token = ''; this.userId = ''; this.deviceId = ''; this.me = undefined;
     this.starredContactRevision++;
     this.starredContactIds = []; this.starredContactsExpanded = true;
     this.conversation = undefined; this.rows = []; this.people = []; this.requests = []; this.results = []; this.conversations = []; this.avatarPath = '';
@@ -2913,7 +3014,7 @@ struct Index {
     } catch (error) {
       hilog.warn(0x0000, 'JobsIM', '%{private}s', (error as Error).message);
       this.accountSheetOpen = false;
-      this.info = this.accountText('unavailable');
+      this.setInfo('unavailable', 'account');
       return;
     }
     this.accountSheetOpen = false;
@@ -2957,7 +3058,7 @@ struct Index {
     const result = await this.api().request<Codes>('/auth/recovery-codes', 'POST', JSON.stringify({ password: this.password, requestId: operation.requestId }));
     this.codes = result.codes ?? []; this.password = '';
     await this.finishOperation('recovery-codes');
-    this.info = this.codes.length === 0 ? this.t('codesUnavailable') : this.t('codes');
+    this.setInfo(this.codes.length === 0 ? 'codesUnavailable' : 'codes');
   }
   private async revokeSession(device: DeviceSession): Promise<void> {
     await this.api().request<Object>('/auth/sessions/' + encodeURIComponent(device.deviceId), 'DELETE');
@@ -3132,16 +3233,16 @@ struct Index {
       if (operation.status === 'prepared') {
         operation = await api.avatar(pending.path, pending.requestId, pending.expectedVersion, job); job.check();
       }
-      if (operation.status === 'prepared') { this.info = this.t('pending'); return; }
+      if (operation.status === 'prepared') { this.setInfo('pending'); return; }
       const profile = await api.request<User>('/me'); job.check();
       this.me = profile;
-      this.info = this.t(operation.current ? 'avatarUpdated' : 'originalOnly');
+      this.setInfo(operation.current ? 'avatarUpdated' : 'originalOnly');
       await this.store.setValue(job.scope, 'avatar', '');
       this.unlinkAvatar(pending.path); job.check(); this.avatarPending = false;
       await this.loadOwnAvatar();
     } catch (error) {
       if (!job.cancelled && this.avatarTransfer === job) {
-        this.info = error instanceof ApiFailure && error.status === 0 ? this.mobile('chatConnectionRetry') : this.mobile('avatarMediaLimit');
+        this.setInfo(error instanceof ApiFailure && error.status === 0 ? 'chatConnectionRetry' : 'avatarMediaLimit', 'mobile');
       }
     } finally {
       try {
@@ -3172,6 +3273,8 @@ struct Index {
     this.addressDraft = this.me?.address ?? '';
     this.signatureDraft = this.me?.signature ?? '';
     this.page = 'profile';
+    this.clearContactEditor(); this.contactEntries = []; this.mailDelivery = false; this.phoneDelivery = false;
+    this.run(async () => this.verificationAction('list'));
   }
 
   private cancelAddressLookup(): void {
@@ -3203,7 +3306,7 @@ struct Index {
       if (!address) { throw new Error(this.mobile('addressUnavailable')); }
       this.addressDraft = address;
     } catch (_) {
-      if (current()) { this.info = this.mobile('addressUnavailable'); }
+      if (current()) { this.setInfo('addressUnavailable', 'mobile'); }
     } finally {
       if (current()) { this.locatingAddress = false; }
     }
@@ -3329,7 +3432,7 @@ struct Index {
   private async copyProfileCode(): Promise<void> {
     if (!this.isProfileCodeCurrent(this.profileCodeLink, this.namespace())) { return; }
     await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.profileCodeLink));
-    this.info = this.t('copied');
+    this.setInfo('copied');
   }
 
   private async saveProfileCode(): Promise<void> {
@@ -3355,7 +3458,7 @@ struct Index {
       if (destinations.length !== 1 || !this.isProfileCodeCurrent(link, namespace)) { return; }
       const destination = fs.openSync(destinations[0], fs.OpenMode.WRITE_ONLY);
       try { fs.copyFileSync(path, destination.fd); } finally { fs.closeSync(destination); }
-      this.info = this.mobile('qrSaved');
+      this.setInfo('qrSaved', 'mobile');
     } finally {
       this.profileCodeSaving = false;
       await packer.release();
@@ -3392,7 +3495,7 @@ struct Index {
           const object = await this.api().upload(paths[0]);
           if (current()) {
             await this.api().request<Object>('/media/profile-files', 'POST', JSON.stringify({ code: code, objectId: object.id }));
-            this.info = this.t('send');
+            this.setInfo('send');
           }
         }, user.displayName + ' · @' + user.username);
       }
@@ -3417,7 +3520,528 @@ struct Index {
     await this.api().request<Report>('/reports', 'POST', JSON.stringify({ targetType: payload.targetType, targetId: payload.targetId, reason: payload.reason, requestId: operation.requestId }));
     await this.finishOperation('report'); this.reportReason = ''; await this.showReports();
   }
+  private contactLabel(key: string): string { return ContactVerification.text(this.language, key); }
+  private validationColor(): string { return this.dark ? '#FFAAA5' : '#B42318'; }
+  private validRegistrationPassword(): boolean {
+    return !ContactVerification.passwordError(this.password, this.registrationMinimum);
+  }
+  private confirmationIssue(): string {
+    return ContactVerification.confirmationError(this.password, this.confirmRegistration, this.registrationMinimum);
+  }
+  private clearChallenge(): void {
+    this.contactRevision++;
+    this.contactStatus = ''; this.contactChallenge = ''; this.contactCode = ''; this.simulatedSMS = false;
+  }
+  private clearContactEditor(): void {
+    this.clearChallenge();
+    this.regionPicker = false; this.regionQuery = ''; this.phoneRegion = initialPhoneRegion();
+    this.contactPrefix = ''; this.contactDomain = ''; this.editingValue = '';
+    this.contactKind = this.identityLayer === 'binding' && !this.mailEnabled ? 'phone' : 'email';
+    this.updateCountdown();
+  }
+  private contactValue(): string {
+    return this.contactKind === 'phone' ? PhoneDirectory.full(this.phoneRegion, this.contactPrefix) :
+      this.contactPrefix.trim() + '@' + this.contactDomain.trim();
+  }
+  private async verificationAction(action: string, item?: DisplayContact): Promise<void> {
+    const layer = this.identityLayer;
+    const recover = layer === 'recover';
+    let trialSaved = false;
+    const client = recover ? new Api(this.base, '', this.caPath) : this.api();
+    const stamp = this.authConnectionIdentity() + this.userId;
+    const revision = ++this.contactRevision;
+    const current = (): boolean => revision === this.contactRevision && stamp === this.authConnectionIdentity() + this.userId &&
+      layer === this.identityLayer && (!!layer || this.page === 'profile');
+    this.contactStatus = '';
+    try {
+      if (action === 'save' || action === 'remove') {
+        const operation = item ? 'remove' : (this.editingValue ? 'replace' : 'add');
+        await client.request<ContactDetail>('/me/profile-contact-details', 'PUT', JSON.stringify({
+          operation: operation, kind: item?.kind ?? this.contactKind, value: item?.value ?? this.contactValue(), previousValue: this.editingValue
+        }));
+      }
+      if (action === 'send') {
+        this.updateCountdown();
+        if (this.remaining > 0 || (recover && !ContactVerification.matches(this.contactValue(), this.recoveryHint))) { return; }
+        const sent = recover ?
+          await client.request<MailChallengeReceipt>('/auth/contact/send', 'POST', JSON.stringify({
+            username: this.username, purpose: 'recover', kind: this.contactKind, value: this.contactValue()
+          })) :
+          await client.request<MailChallengeReceipt>('/me/contact-bindings/challenges', 'POST',
+            JSON.stringify({ kind: this.contactKind, value: this.contactValue() }));
+        if (current()) {
+          this.beginCountdown(60000);
+          this.simulatedSMS = !recover && this.contactKind === 'phone' && sent.simulated === true;
+          this.contactCode = '';
+          animateTo({ duration: 180 }, () => { this.contactChallenge = sent.challengeId; });
+        }
+        return;
+      }
+      if (action === 'verify') {
+        const input = JSON.stringify({ challengeId: this.contactChallenge, code: this.contactCode });
+        if (recover) {
+          const result = await client.request<ProofResponse>('/auth/contact/verify', 'POST', input);
+          if (current()) { this.recoveryProof = result.proof; this.contactCode = ''; this.contactChallenge = ''; }
+          return;
+        }
+        const result = await client.request<BindingResult>('/me/contact-bindings/verify', 'POST', input);
+        if (!current()) { return; }
+        if (this.simulatedSMS || result.simulated) {
+          this.clearChallenge();
+          trialSaved = true;
+        }
+      }
+      if (!current()) { return; }
+      if (action !== 'list') { this.contactEntries = []; }
+      const contacts = await client.request<ContactDetail>('/me/profile-contact-details');
+      if (!current()) { return; }
+      const bound = await client.request<BoundContacts>('/me/contact-bindings');
+      if (!current()) { return; }
+      this.mailDelivery = bound.delivery.email; this.phoneDelivery = bound.delivery.phone;
+      this.contactEntries = ContactVerification.entries('email', contacts.emails, bound.email)
+        .concat(ContactVerification.entries('phone', contacts.phones, bound.phone));
+      if (layer === 'binding' && action === 'verify') { this.chooseChannel(this.contactKind); }
+      else { this.clearContactEditor(); }
+      if (trialSaved) { this.contactStatus = 'trialDone'; }
+    } catch (error) {
+      if (current()) {
+        this.contactStatus = 'error';
+        if (action === 'send' && error instanceof ApiFailure && error.status === 429) { this.beginCountdown(error.retryAfterMs); }
+      }
+    }
+  }
+
+  private async refreshCaptcha(): Promise<void> {
+    const identity = this.authConnectionIdentity();
+    const previousId = this.captchaId;
+    this.captchaId = ''; this.captchaImage = ''; this.captchaCode = '';
+    try {
+      const client = new Api(this.base, '', this.caPath);
+      const image = await client.request<CaptchaImage>('/auth/captcha', 'POST', JSON.stringify({ previousId: previousId }));
+      if (identity !== this.authConnectionIdentity() || this.mode !== 'register' || !this.captchaEnabled) { return; }
+      if (!image.captchaId || image.imageBase64.length > 131072 || !image.imageBase64.startsWith('iVBOR')) { throw new Error('CAPTCHA_INVALID'); }
+      this.captchaImage = 'data:image/png;base64,' + image.imageBase64;
+      this.captchaId = image.captchaId;
+    } catch (_) { this.contactStatus = 'captchaError'; }
+  }
+  private cooldownKey(): string { return this.authConnectionIdentity() + this.contactKind; }
+  private updateCountdown(): void {
+    this.remaining = ContactVerification.seconds(this.contactDeadlines.get(this.cooldownKey()) ?? 0, Date.now());
+    if (this.countdownTimer >= 0) { clearTimeout(this.countdownTimer); this.countdownTimer = -1; }
+    if (this.remaining > 0) { this.countdownTimer = setTimeout(() => this.updateCountdown(), 500); }
+  }
+  private beginCountdown(ms: number): void {
+    this.contactDeadlines.set(this.cooldownKey(), Date.now() + ms);
+    this.updateCountdown();
+  }
+  private chooseChannel(kind: string): void {
+    this.clearContactEditor();
+    this.contactKind = kind;
+    this.updateCountdown();
+  }
+  private closeIdentity(): void {
+    this.identityLayer = ''; this.showBindingHelp = false;
+    this.clearContactEditor(); this.recoveryProof = ''; this.recoveryHints = []; this.recoveryHint = '';
+    this.resetPassword = ''; this.resetRepeat = '';
+    this.visitor = undefined; this.guestItems = []; this.guestReady = false; this.guestInput = ''; this.guestPending = '';
+    if (this.guestTimer >= 0) { clearTimeout(this.guestTimer); this.guestTimer = -1; }
+  }
+  private async bindAfterSignup(): Promise<void> {
+    this.identityLayer = 'binding';
+    this.chooseChannel(this.mailEnabled ? 'email' : 'phone');
+    await this.verificationAction('list');
+  }
+  private async lookupRecovery(): Promise<void> {
+    const identity = this.authConnectionIdentity();
+    this.contactStatus = '';
+    try {
+      await this.verifyEpoch();
+      if (!this.mailEnabled && !this.smsRecovery) {
+        await this.openSupport();
+        return;
+      }
+      if (!/^[A-Za-z0-9_]{3,32}$/.test(this.username)) { this.identityLayer = 'recover'; return; }
+      const client = new Api(this.base, '', this.caPath);
+      const hints = await client.request<RecoveryOptions>('/auth/contact/options', 'POST', JSON.stringify({ username: this.username }));
+      if (identity !== this.authConnectionIdentity()) { return; }
+      const allowed: string[] = this.mailEnabled ? hints.email : [];
+      this.recoveryHints = allowed.concat(this.smsRecovery ? hints.phone : []).filter((hint: string) => hint.indexOf('*') >= 0);
+      if (!this.recoveryHints.length) { await this.openSupport(); return; }
+      this.identityLayer = 'recover';
+      this.recoveryHint = this.recoveryHints[0];
+      this.chooseChannel(this.recoveryHint.includes('@') ? 'email' : 'phone');
+    } catch (_) { this.identityLayer = 'recover'; this.contactStatus = 'error'; }
+  }
+  private async resetByContact(): Promise<void> {
+    if (!this.recoveryProof || this.resetPassword.normalize('NFC') !== this.resetRepeat.normalize('NFC')) {
+      this.contactStatus = 'mismatch'; return;
+    }
+    const problem = ContactVerification.passwordError(this.resetPassword, this.registrationMinimum);
+    if (problem) { this.contactStatus = problem; return; }
+    try {
+      await new Api(this.base, '', this.caPath).request<Object>('/auth/contact/reset', 'POST',
+        JSON.stringify({ proof: this.recoveryProof, newPassword: this.resetPassword }));
+      await this.auth?.recovered(this.username);
+      this.closeIdentity();
+      await this.selectAuthMode('login');
+    } catch (_) { this.contactStatus = 'error'; }
+  }
+  private async openSupport(): Promise<void> {
+    this.closeIdentity(); this.identityLayer = 'guest';
+    const client = new Api(this.base, '', this.caPath);
+    this.visitor = client;
+    try {
+      await client.visitor<Object>('', '{}');
+      if (client !== this.visitor) { return; }
+      this.guestReady = true;
+      await this.readSupport(client);
+    } catch (_) { if (client === this.visitor) { this.contactStatus = 'error'; } }
+  }
+  private async readSupport(client: Api): Promise<void> {
+    if (this.visitor !== client || !this.isPresenceVisible()) { return; }
+    const sequence = ++this.guestSequence;
+    if (this.guestTimer >= 0) { clearTimeout(this.guestTimer); this.guestTimer = -1; }
+    try {
+      const messages = await client.visitor<GuestHistory>('/history');
+      if (this.visitor !== client || sequence !== this.guestSequence) { return; }
+      this.guestItems = messages.items;
+      if (this.guestPending && messages.items.some((item: GuestBubble) => item.clientId === this.guestPending)) {
+        this.guestInput = ''; this.guestPending = '';
+      }
+      this.contactStatus = '';
+      this.guestTimer = setTimeout(() => this.readSupport(client), 3500);
+    } catch (_) {
+      if (this.visitor === client && sequence === this.guestSequence) { this.contactStatus = 'error'; }
+    }
+  }
+  private async submitSupport(): Promise<void> {
+    const client = this.visitor;
+    if (!client || !this.guestReady || !this.guestInput.trim()) { return; }
+    if (!this.guestPending) { this.guestPending = util.generateRandomUUID(true); }
+    try {
+      await client.visitor<Object>('/messages', JSON.stringify({ clientId: this.guestPending, text: this.guestInput.trim() }));
+      if (this.visitor !== client) { return; }
+      this.guestInput = ''; this.guestPending = '';
+      await this.readSupport(client);
+    } catch (_) { if (this.visitor === client) { this.contactStatus = 'error'; } }
+  }
+  private async selectAuthMode(mode: string): Promise<void> {
+    this.authNotice = ''; this.password = ''; this.confirmRegistration = ''; this.code = '';
+    this.firstError = false; this.confirmError = false; this.clearContactEditor();
+    if (mode === 'recover') {
+      if (!this.deploymentId || !this.base.startsWith('https://')) { this.openConnectionForm(); return; }
+      await this.lookupRecovery(); return;
+    }
+    this.mode = mode;
+    if (mode === 'register' && this.deploymentId) {
+      await this.verifyEpoch();
+      if (this.captchaEnabled) { await this.refreshCaptcha(); }
+    }
+  }
+
+  @Builder private bindingTip() {
+    Text(this.contactLabel('bindHelp')).fontColor(this.foreground()).padding(14).constraintSize({ maxWidth: 280 })
+  }
+  @Builder private identityHeader() {
+    Row({ space: 8 }) {
+      Text(this.contactLabel(this.identityLayer === 'guest' ? 'guestChat' :
+        this.identityLayer === 'binding' ? 'bindTitle' : 'recover'))
+        .fontSize(22).fontWeight(FontWeight.Bold).fontColor(this.foreground()).layoutWeight(1)
+      if (this.identityLayer === 'binding') {
+        Button('?').type(ButtonType.Circle).width(44).height(44).fontSize(22)
+          .fontColor('#1551AB').backgroundColor('#DCEAFF').accessibilityText(this.contactLabel('bindHelp'))
+          .onClick(() => { this.showBindingHelp = !this.showBindingHelp; })
+          .bindPopup(this.showBindingHelp, { builder: this.bindingTip, placement: Placement.Bottom, enableArrow: true,
+            popupColor: this.bubble(), onStateChange: (event) => { this.showBindingHelp = event.isVisible; } })
+      }
+    }.width('100%')
+  }
+  @Builder private visitorMessages() {
+    Text(this.contactLabel('guestWarn')).fontColor(this.secondaryText())
+    Scroll(this.guestScroller) {
+      Column({ space: 8 }) {
+        ForEach(this.guestItems, (item: GuestBubble) => {
+          Row() {
+            Text(item.text).fontColor(this.foreground()).padding(12).constraintSize({ maxWidth: '88%' })
+              .borderRadius(12).backgroundColor(item.own ? this.bubble() : this.panel())
+          }.width('100%').justifyContent(item.own ? FlexAlign.End : FlexAlign.Start)
+        })
+      }.width('100%').onAreaChange((old: Area, current: Area) => {
+        if (old.height !== current.height) { this.guestScroller.scrollEdge(Edge.Bottom); }
+      })
+    }.width('100%').height(Math.max(150, this.screenHeight * 0.42))
+    Row({ space: 8 }) {
+      TextInput({ text: this.guestInput }).jobsInputStyle(this.fontScale, this.fieldColors())
+        .enabled(!this.busy).layoutWeight(1).height(48).maxLength(2000)
+        .onChange((value: string) => { this.guestInput = value; this.guestPending = ''; })
+      Button(this.t('send')).height(48).enabled(!this.busy && this.guestReady && !!this.guestInput.trim())
+        .onClick(() => this.run(async () => this.submitSupport()))
+    }.width('100%')
+    if (this.contactStatus) {
+      Text(this.contactLabel('error')).fontColor(this.validationColor())
+      this.action('retry', () => this.run(async () => {
+        if (this.guestReady && this.visitor) { await this.readSupport(this.visitor); }
+        else { await this.openSupport(); }
+      }))
+    }
+  }
+  @Builder private recoveryEntry() {
+    if (this.recoveryProof) {
+      TextInput({ text: this.resetPassword, placeholder: '🔒 ' + this.p('new') })
+        .jobsInputStyle(this.fontScale, this.fieldColors()).height(50).type(InputType.Password)
+        .onChange((value: string) => { this.resetPassword = value; this.contactStatus = ''; })
+      TextInput({ text: this.resetRepeat, placeholder: '✓ ' + this.p('confirm') })
+        .jobsInputStyle(this.fontScale, this.fieldColors()).height(50).type(InputType.Password)
+        .onChange((value: string) => { this.resetRepeat = value; this.contactStatus = ''; })
+      this.action('save', () => this.run(async () => this.resetByContact()), true)
+      if (this.contactStatus) { Text(this.contactLabel(this.contactStatus).replace('{n}', String(this.registrationMinimum))).fontColor(this.validationColor()) }
+    } else if (this.recoveryHints.length === 0) {
+      TextInput({ text: this.username, placeholder: '👤 ' + this.t('username') }).jobsInputStyle(this.fontScale, this.fieldColors())
+        .height(50).enabled(!this.busy).onChange((name: string) => { this.username = name; })
+      Button(this.t('continue')).enabled(!this.busy && !!this.username.trim()).height(48)
+        .onClick(() => this.run(async () => this.lookupRecovery()))
+      if (this.contactStatus) { Text(this.contactLabel(this.contactStatus)).fontColor(this.validationColor()) }
+    } else {
+      ForEach(this.recoveryHints, (hint: string) => {
+        Button(hint).height(46).enabled(!this.busy)
+          .backgroundColor(this.recoveryHint === hint ? this.accentText() : this.bubble())
+          .fontColor(this.recoveryHint === hint ? this.panel() : this.foreground())
+          .onClick(() => { this.recoveryHint = hint; this.chooseChannel(hint.includes('@') ? 'email' : 'phone'); })
+      })
+      this.contactEditor(false)
+    }
+    Button(this.contactLabel('guestChat')).height(46).enabled(!this.busy)
+      .onClick(() => this.run(async () => this.openSupport()))
+  }
+  @Builder private identityOverlay() {
+    if (this.identityLayer === 'offer') {
+      Column() {
+        Column({ space: 18 }) {
+          Text(this.contactLabel('bindAsk')).fontColor(this.foreground()).fontSize(19).fontWeight(FontWeight.Medium)
+          this.action('continue', () => this.run(async () => this.bindAfterSignup()), true)
+          this.action('cancel', () => this.closeIdentity())
+        }.width('85%').constraintSize({ maxWidth: 420 }).backgroundColor(this.panel()).padding(20).borderRadius(18)
+      }.justifyContent(FlexAlign.Center).height('100%').width('100%').backgroundColor('#66000000')
+    } else {
+      Scroll() {
+        Column({ space: 16 }) {
+          this.identityHeader()
+          if (this.identityLayer === 'guest') { this.visitorMessages() }
+          else if (this.identityLayer === 'recover') { this.recoveryEntry() }
+          else {
+            if (this.mailEnabled && this.smsEnabled) {
+              Row({ space: 8 }) {
+                ForEach(['email', 'phone'], (kind: string) => {
+                  Button(this.contactLabel(kind === 'email' ? 'bindMail' : 'bindPhone')).height(48).layoutWeight(1)
+                    .backgroundColor(kind === this.contactKind ? this.accentText() : this.bubble())
+                    .fontColor(kind === this.contactKind ? this.panel() : this.foreground())
+                    .enabled(!this.busy).onClick(() => this.chooseChannel(kind))
+                })
+              }.width('100%')
+            }
+            ForEach(this.contactEntries, (item: DisplayContact) => {
+              if (item.kind === this.contactKind && item.verified) {
+                Text(item.value + ' ✓ ' + this.contactLabel('verified')).fontColor(this.accentText())
+              }
+            })
+            this.contactEditor(false)
+          }
+          this.action('back', () => this.closeIdentity())
+        }.width('100%').padding({ top: 42, left: 20, right: 20, bottom: 32 })
+      }.height('100%').width('100%').backgroundColor(this.surface()).align(Alignment.Top)
+    }
+  }
+  @Builder private imageChallenge() {
+    Row({ space: 8 }) {
+      TextInput({ placeholder: '▧ ' + this.contactLabel('captcha'), text: this.captchaCode }).height(52).layoutWeight(1)
+        .jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.Number).maxLength(5).enabled(!!this.captchaId && !this.busy)
+        .onChange((value: string) => { this.contactStatus = ''; this.captchaCode = value.replace(/[^0-9]/g, ''); })
+      Button() {
+        if (this.captchaImage) { Image(this.captchaImage).width('100%').height('100%').objectFit(ImageFit.Contain) }
+        else { Text(this.t('retry')).fontColor(this.accentText()) }
+      }.type(ButtonType.Normal).width('40%').height(50).backgroundColor(this.bubble()).padding(0)
+        .enabled(!this.busy).accessibilityText(this.contactLabel('captcha')).onClick(() => {
+          this.contactStatus = ''; this.run(async () => this.refreshCaptcha());
+        })
+    }.width('100%')
+    if (this.contactStatus) { Text(this.contactLabel(this.contactStatus)).fontColor(this.validationColor()) }
+  }
+  private changePhone(raw: string): void {
+    this.clearChallenge();
+    const draft = PhoneDirectory.parse(raw, this.phoneRegion);
+    this.phoneRegion = draft.region;
+    this.contactPrefix = draft.local;
+  }
+  private regionName(region: PhoneRegion): string {
+    if (this.language === 'zh-Hans') { return region.chinese; }
+    if (this.regionLanguage !== this.language) {
+      this.regionLanguage = this.language;
+      this.regionNames.clear();
+    }
+    const cached = this.regionNames.get(region.iso);
+    if (cached) { return cached; }
+    let label = region.english;
+    try {
+      const display = i18n.System.getDisplayCountry(region.iso, this.language, true);
+      if (display && display !== region.iso) { label = display; }
+    } catch (_) {}
+    this.regionNames.set(region.iso, label);
+    return label;
+  }
+  private matchingRegions(): PhoneRegion[] {
+    if (this.regionQuery.trim().length === 0) { return PhoneDirectory.regions; }
+    return PhoneDirectory.regions.filter((region: PhoneRegion) => region.matches(this.regionQuery, this.regionName(region)));
+  }
+  private selectRegion(region: PhoneRegion): void {
+    this.regionPicker = false;
+    if (region.iso === this.phoneRegion.iso || this.busy) { return; }
+    // Sharing a dial code does not authorize reuse of the previous challenge.
+    this.clearChallenge();
+    this.phoneRegion = region;
+    this.updateCountdown();
+  }
+  @Builder private callingCodeSheet() {
+    Column({ space: 12 }) {
+      Row({ space: 8 }) {
+        Text(this.contactLabel('countryTitle')).fontColor(this.foreground()).fontSize(20).fontWeight(FontWeight.Bold).layoutWeight(1)
+        Button(this.t('cancel')).height(44).backgroundColor(this.bubble()).fontColor(this.foreground())
+          .onClick(() => { this.regionPicker = false; })
+      }.width('100%')
+      TextInput({ placeholder: this.contactLabel('countrySearch'), text: this.regionQuery })
+        .jobsInputStyle(this.fontScale, this.fieldColors()).height(48).width('100%').maxLength(64)
+        .cancelButton({ style: CancelButtonStyle.INPUT })
+        .onChange((query: string) => {
+          this.regionQuery = query;
+          this.regionScroller.scrollEdge(Edge.Top);
+        })
+      if (!this.matchingRegions().length) { Text(this.t('empty')).fontColor(this.secondaryText()).padding(16) }
+      List({ scroller: this.regionScroller }) {
+        ForEach(this.matchingRegions(), (region: PhoneRegion) => {
+          ListItem() {
+            Row({ space: 10 }) {
+              Text(region.flag).fontSize(24)
+              Text(this.regionName(region)).fontSize(16).fontColor(this.foreground()).layoutWeight(1)
+              if (region.iso === this.phoneRegion.iso) { Text('✓').fontColor(this.accentText()) }
+              Text(region.dial).fontSize(16).fontColor(this.accentText())
+            }.width('100%').padding({ top: 13, bottom: 13, left: 4, right: 4 }).constraintSize({ minHeight: 54 })
+              .accessibilityText(this.regionName(region) + ' ' + region.dial)
+              .onClick(() => this.selectRegion(region))
+          }
+        }, (region: PhoneRegion) => region.iso + this.language)
+      }.width('100%').layoutWeight(1).divider({ strokeWidth: 1, color: this.separator() })
+    }.width('100%').height('100%').padding({ top: 6, left: 18, right: 18, bottom: 18 })
+  }
+  @Builder private phoneEditor() {
+    Button(this.phoneRegion.flag + ' ' + this.phoneRegion.dial + ' ▾')
+      .height(50).borderRadius(12).padding({ left: 10, right: 10 })
+      .fontSize(16).backgroundColor(this.bubble()).fontColor(this.foreground()).enabled(!this.busy)
+      .accessibilityText(this.contactLabel('countryTitle') + ' ' + this.regionName(this.phoneRegion) + ' ' + this.phoneRegion.dial)
+      .onClick(() => { this.regionQuery = ''; this.regionPicker = true; })
+      .bindSheet(this.regionPicker, this.callingCodeSheet(), {
+        height: SheetSize.LARGE, showClose: false, backgroundColor: this.panel(),
+        onDisappear: () => { this.regionPicker = false; }
+      })
+    TextInput({ text: this.contactPrefix, placeholder: this.contactLabel('phone') })
+      .jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.PhoneNumber)
+      .height(50).layoutWeight(1).maxLength(40).enabled(!this.busy)
+      .onChange((value: string) => this.changePhone(value))
+  }
+  private contactAvailable(): boolean {
+    return this.contactKind === 'phone' ? this.smsEnabled : this.mailEnabled && this.mailDelivery;
+  }
+  @Builder private contactEditor(profile: boolean) {
+    Column({ space: 9 }) {
+      Text(this.contactLabel(profile ? 'contacts' : (this.contactKind === 'email' ? 'bindMail' : 'bindPhone'))).fontColor(this.foreground()).fontWeight(FontWeight.Medium)
+      if (profile) {
+        ForEach(this.contactEntries, (item: DisplayContact) => {
+          Column({ space: 4 }) {
+            Text(item.value).width('100%').fontColor(this.foreground()).wordBreak(WordBreak.BREAK_ALL)
+            Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+              if (item.verified) { Text('✓ ' + this.contactLabel('verified')).fontColor(this.accentText()) }
+              Button(item.verified || (item.kind === 'phone' ? !this.smsEnabled : !this.mailEnabled || !this.mailDelivery)
+                ? this.contactLabel('edit') : this.contactLabel('verify') + ' / ' + this.contactLabel('edit'))
+                .height(46).enabled(!this.busy).onClick(() => {
+                  this.chooseChannel(item.kind); this.editingValue = item.value;
+                  if (item.kind === 'phone') { this.changePhone(item.value); }
+                  else { this.contactPrefix = item.value.split('@')[0]; this.contactDomain = item.value.split('@')[1] ?? ''; }
+                })
+              Button(this.contactLabel('remove')).height(46).enabled(!this.busy).onClick(() => {
+                AlertDialog.show({ title: this.contactLabel('remove'), message: item.value,
+                  primaryButton: { value: this.contactLabel('remove'), action: () => this.run(async () => this.verificationAction('remove', item)) },
+                  secondaryButton: { value: this.t('cancel'), action: () => {} } });
+              })
+            }
+          }
+        }, (item: DisplayContact) => item.kind + item.value + String(item.verified))
+        Row({ space: 8 }) {
+          ForEach(['email', 'phone'], (kind: string) => {
+            Button(this.contactLabel(kind === 'email' ? 'mail' : 'phone')).height(46).enabled(!this.busy)
+              .backgroundColor(this.contactKind === kind ? this.accentText() : this.bubble())
+              .fontColor(this.contactKind === kind ? this.panel() : this.foreground())
+              .onClick(() => { this.chooseChannel(kind); })
+          })
+        }
+      }
+      Row({ space: 6 }) {
+        if (this.contactKind === 'phone') { this.phoneEditor() }
+        else {
+          TextInput({ text: this.contactPrefix, placeholder: this.contactLabel('prefix') })
+            .jobsInputStyle(this.fontScale, this.fieldColors()).height(50).layoutWeight(1).enabled(!this.busy)
+            .onChange((value: string) => { this.clearChallenge(); this.contactPrefix = value.replace(/@/g, ''); })
+          Text('@').fontColor(this.foreground())
+          TextInput({ text: this.contactDomain, placeholder: this.contactLabel('domain') })
+            .jobsInputStyle(this.fontScale, this.fieldColors()).height(50).layoutWeight(1).enabled(!this.busy)
+            .onChange((value: string) => { this.clearChallenge(); this.contactDomain = value.replace(/@/g, ''); })
+        }
+      }
+      if (profile && this.contactValue() !== this.editingValue) {
+        Button(this.t('save')).height(46).enabled(!this.busy && this.contactReady()).onClick(() => this.run(async () => this.verificationAction('save')))
+      }
+      if (this.identityLayer !== 'recover' && !this.contactAvailable()) {
+        if (this.contactKind === 'email') { Text(this.contactLabel('unavailable')).fontColor(this.secondaryText()) }
+      } else if (!this.editingValue || this.contactValue() === this.editingValue) {
+        if (this.identityLayer !== 'recover' && this.contactKind === 'phone' && !this.phoneDelivery) {
+          Text(this.contactLabel('trial')).fontColor(this.secondaryText())
+        }
+        Row({ space: 8 }) {
+          if (this.contactChallenge) {
+            TextInput({ text: this.contactCode, placeholder: this.contactLabel(this.simulatedSMS ? 'trialCode' : 'code') })
+              .jobsInputStyle(this.fontScale, this.fieldColors()).height(48)
+              .type(this.simulatedSMS ? InputType.Normal : InputType.Number)
+              .maxLength(this.simulatedSMS ? 128 : 6).layoutWeight(1).enabled(!this.busy)
+              .onChange((code: string) => { this.contactCode = code; })
+          }
+          Button(this.remaining > 0 ? this.remaining + 's' : this.contactLabel('otpSend'))
+            .height(48).enabled(!this.busy && !this.remaining && this.contactReady() &&
+              ContactVerification.matches(this.contactValue(), this.recoveryHint))
+            .onClick(() => this.run(async () => this.verificationAction('send')))
+        }.width('100%')
+        if (this.contactChallenge) {
+          Button(this.contactLabel('verify')).height(48).width('100%')
+            .enabled(!this.busy && ContactVerification.validCode(this.contactCode, this.simulatedSMS))
+            .onClick(() => this.run(async () => this.verificationAction('verify')))
+        }
+      }
+      if (this.editingValue) {
+        Button(this.t('cancel')).height(46).enabled(!this.busy).onClick(() => this.clearContactEditor())
+      }
+      if (this.contactStatus) {
+        Text(this.contactLabel(this.contactStatus)).fontColor(this.contactStatus === 'trialDone' ? this.accentText() : this.validationColor())
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+  private contactReady(): boolean {
+    if (this.contactKind === 'phone') { return /^\+[1-9][0-9]{6,14}$/.test(this.contactValue()); }
+    return this.contactPrefix.trim().length > 0 && this.contactDomain.trim().length > 0;
+  }
+
   private applyFeatures(bootstrap: Bootstrap): void {
+    this.registrationMinimum = PasswordRules.minimum(bootstrap.registrationPasswordMinimum);
+    this.mailEnabled = bootstrap.features?.email_otp === true;
+    this.smsEnabled = bootstrap.features?.sms_otp === true;
+    this.smsRecovery = ContactVerification.smsRecovery(this.smsEnabled, bootstrap.features?.sms_recovery === true);
+    this.captchaEnabled = bootstrap.features?.registration_captcha === true;
+    if (!this.captchaEnabled) { this.captchaCode = ''; this.captchaId = ''; this.captchaImage = ''; }
     this.videoCallsSupported = bootstrap.features?.video_calls === true;
     this.sendAdmissionSupported = Rules.admissionSupported(bootstrap, this.deploymentId);
     this.roleAdmissionSupported = Rules.roleAdmissionSupported(bootstrap, this.deploymentId);
@@ -3462,7 +4086,7 @@ struct Index {
   private toggleMention(member: GroupMember): void {
     if (this.mentionedUserIds.includes(member.id)) { this.mentionedUserIds = this.mentionedUserIds.filter((id: string) => id !== member.id); }
     else {
-      if (this.mentionedUserIds.length >= 20) { this.info = this.t('mentionLimit'); return; }
+      if (this.mentionedUserIds.length >= 20) { this.setInfo('mentionLimit'); return; }
       this.mentionedUserIds = this.mentionedUserIds.concat([member.id]);
     }
     this.mentionAll = false; this.persistDraft();
@@ -3473,10 +4097,10 @@ struct Index {
       if (!await this.ensureSync().resolve(row.clientMsgId)) { throw new Error(this.t('originalNotFound')); }
       if (namespace !== this.namespace()) { return; }
       if (this.conversation?.id === row.conversationId) { this.rows = await this.visibleRows(row.conversationId); }
-      this.info = this.t('originalMessageFound');
+      this.setInfo('originalMessageFound');
     } catch (error) {
       if (error instanceof ApiFailure && error.status === 404 && error.code === 'MESSAGE_RESULT_NOT_FOUND') {
-        this.info = this.t('originalNotFound'); return;
+        this.setInfo('originalNotFound'); return;
       }
       throw error as Error;
     }
@@ -3573,7 +4197,7 @@ struct Index {
     if (namespace !== this.namespace()) { return; }
     await this.store.setValue(operationNamespace, key, '');
     this.announcementPending = false; this.announcementRejected = false; this.announcementCandidate = undefined;
-    this.info = this.t(operation.current ? 'announcementUpdated' : 'originalOnly');
+    this.setInfo(operation.current ? 'announcementUpdated' : 'originalOnly');
   }
   private async discardRejectedAnnouncement(): Promise<void> {
     const conversation = this.conversation;
@@ -3637,17 +4261,42 @@ struct Index {
       this.action('refresh', retry)
     }.width('100%').padding({ top: 28, bottom: 28, left: 16, right: 16 })
   }
+  private authReady(): boolean {
+    return !this.busy && !!this.username.trim() && !!this.password.trim() &&
+      (this.mode !== 'register' || !this.captchaEnabled || (!!this.captchaId && /^[0-9]{5}$/.test(this.captchaCode)));
+  }
   @Builder private authentication() {
     Column({ space: 18 }) {
       AuthLogo({ mode: this.mode })
       Text(this.t('welcome')).fontSize(JobsIMTypeSize.Welcome * this.fontScale).fontWeight(FontWeight.Bold).fontColor(this.foreground()).width('100%')
       Text(this.t('connectionHelp')).fontSize(JobsIMTypeSize.Body * this.fontScale).fontColor(this.secondaryText()).width('100%')
-      Flex({ wrap: FlexWrap.Wrap }) { ForEach(['login', 'register', 'recover'], (key: string) => { Button(this.t(key)).type(ButtonType.Normal).backgroundColor(this.mode === key ? '#287C66' : this.bubble()).fontColor(this.mode === key ? '#FFFFFF' : this.foreground()).height(48).margin({ right: 8, bottom: 8 }).enabled(!this.busy).onClick(() => { this.mode = key; this.code = ''; this.authNotice = ''; }) }) }
-      TextInput({ placeholder: this.t('username'), text: this.username }).jobsInputStyle(this.fontScale, this.fieldColors()).height(52).onChange((value: string) => this.username = value)
-      TextInput({ placeholder: this.t('password'), text: this.password }).jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.Password).height(52).onChange((value: string) => this.password = value)
-      if (this.mode === 'login') { TextInput({ placeholder: this.t('otp'), text: this.code }).jobsInputStyle(this.fontScale, this.fieldColors()).height(52).onChange((value: string) => this.code = value) }
-      if (this.mode === 'recover') { TextInput({ placeholder: this.t('code'), text: this.code }).jobsInputStyle(this.fontScale, this.fieldColors()).height(52).onChange((value: string) => this.code = value) }
-      this.action(this.mode, () => this.run(async () => this.submitAuth()), true)
+      Flex({ wrap: FlexWrap.Wrap }) { ForEach(['login', 'register', 'recover'], (key: string) => { Button(key === 'recover' ? this.contactLabel('recover') : this.t(key)).type(ButtonType.Normal).backgroundColor(this.mode === key ? '#287C66' : this.bubble()).fontColor(this.mode === key ? '#FFFFFF' : this.foreground()).height(48).margin({ right: 8, bottom: 8 }).enabled(!this.busy).onClick(() => { this.run(async () => this.selectAuthMode(key)); }) }) }
+      TextInput({ placeholder: '👤 ' + this.t('username'), text: this.username }).jobsInputStyle(this.fontScale, this.fieldColors()).height(52).onChange((value: string) => { this.clearChallenge(); this.username = value; })
+      if (this.mode === 'register' && this.firstError) {
+        Text(this.contactLabel(ContactVerification.passwordError(this.password, this.registrationMinimum) || 'rule').replace('{n}', String(this.registrationMinimum))).fontColor(this.validationColor()).width('100%')
+      }
+      TextInput({ placeholder: '🔒 ' + this.t('password'), text: this.password }).jobsInputStyle(this.fontScale, this.fieldColors())
+        .type(InputType.Password).height(52).cancelButton({ style: CancelButtonStyle.INPUT })
+        .border({ width: this.firstError ? 2 : 1, color: this.firstError ? this.validationColor() : this.fieldColors().border })
+        .onChange((value: string) => { this.password = value; this.firstError = false; this.confirmError = false; })
+      if (this.mode === 'register') {
+        if (this.confirmError) {
+          Text(this.contactLabel(this.confirmationIssue() || 'mismatch').replace('{n}', String(this.registrationMinimum)))
+            .fontColor(this.validationColor()).width('100%')
+        }
+        TextInput({ placeholder: '✓ ' + this.p('confirm'), text: this.confirmRegistration }).jobsInputStyle(this.fontScale, this.fieldColors())
+          .type(InputType.Password).height(52).cancelButton({ style: CancelButtonStyle.INPUT })
+          .border({ width: this.confirmError ? 2 : 1, color: this.confirmError ? this.validationColor() : this.fieldColors().border })
+          .onFocus(() => { this.firstError = !this.validRegistrationPassword(); })
+          .onChange((value: string) => { this.confirmRegistration = value; this.confirmError = false; })
+          .onBlur(() => { this.confirmError = !!this.confirmRegistration && !!this.confirmationIssue(); })
+        if (this.captchaEnabled) { this.imageChallenge() }
+      }
+      if (this.mode === 'login') { TextInput({ placeholder: '🔑 ' + this.t('otp'), text: this.code }).jobsInputStyle(this.fontScale, this.fieldColors()).height(52).onChange((value: string) => this.code = value) }
+      Button(this.t(this.mode)).type(ButtonType.Normal).height(48).borderRadius(12).width('100%')
+        .enabled(this.authReady()).backgroundColor(this.authReady() ? '#287C66' : this.separator())
+        .fontColor(this.authReady() ? '#FFFFFF' : this.secondaryText())
+        .onClick(() => this.run(async () => this.submitAuth()))
       if (this.mode === 'login' && this.canReturnToAccount()) {
         Button() {
           Row({ space: 8 }) {
@@ -3748,6 +4397,7 @@ struct Index {
         .onClick(() => { this.locateProfileAddress(); })
       Button(this.t('save')).height(48).enabled(!this.locatingAddress && !this.busy)
         .onClick(() => this.run(async () => this.saveProfileEdits()))
+      this.contactEditor(true)
     }.padding(20).width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -3900,10 +4550,11 @@ struct Index {
       Text(this.p('help')).fontColor(this.foreground()).width('100%')
       if (this.passwordNotice) { Text(this.passwordNotice).fontColor(this.foreground()).width('100%') }
       if (this.passwordBusy) { LoadingProgress().width(28).height(28) }
-      TextInput({ placeholder: this.p('current'), text: this.passwordOld }).jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.Password).height(52).onChange((value: string) => this.passwordOld = value)
       TextInput({ placeholder: this.p('new'), text: this.passwordNew }).jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.Password).height(52).onChange((value: string) => this.passwordNew = value)
       TextInput({ placeholder: this.p('confirm'), text: this.passwordConfirm }).jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.Password).height(52).onChange((value: string) => this.passwordConfirm = value)
-      TextInput({ placeholder: this.p('otp'), text: this.passwordOTP }).jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.Password).height(52).onChange((value: string) => this.passwordOTP = value)
+      if (this.me?.admin) {
+        TextInput({ placeholder: this.p('otp'), text: this.passwordOTP }).jobsInputStyle(this.fontScale, this.fieldColors()).type(InputType.Password).height(52).onChange((value: string) => this.passwordOTP = value)
+      }
       Button(this.p('submit')).height(52).width('100%').enabled(!this.passwordBusy && Boolean(this.userId)).onClick(() => {
         AlertDialog.show({ title: this.p('title'), message: this.p('help'), primaryButton: { value: this.p('submit'), action: () => this.submitPassword('', false) }, secondaryButton: { value: this.t('cancel'), action: () => {} } });
       })
@@ -3995,7 +4646,7 @@ struct Index {
         if (!current.hidden) {
           const changes = JSON.parse('{"hidden":true}') as Record<string, Object | null>;
           const result = await service.changeView(id, changes, current.version, current.manualUnreadGeneration);
-          if (result.status !== 'applied') { this.info = this.s('pending'); break; }
+          if (result.status !== 'applied') { this.setInfo('pending', 'selfState'); break; }
         }
       }
     } finally {
@@ -4081,7 +4732,7 @@ struct Index {
           Text(request.requester?.displayName ?? this.t('unavailableUser')).fontSize(JobsIMTypeSize.RowTitle * this.fontScale).fontWeight(FontWeight.Medium).fontColor(this.foreground())
           Text(request.requester?.username ?? request.requesterId).fontSize(JobsIMTypeSize.Metadata * this.fontScale).fontColor(this.secondaryText())
           if (request.verificationText || (request.verificationAttachments?.length ?? 0) > 0) {
-            Button(this.verificationLabel('查看好友申请', 'Review friend request')).onClick(() => this.reviewContactVerification(request));
+            Button(this.mobile('reviewContactRequest')).onClick(() => this.reviewContactVerification(request));
           } else { Row({ space: 8 }) {
             if (request.requester) { this.action('accept', () => this.run(async () => this.requestAction(request, 'accept'))) }
             this.action('reject', () => this.run(async () => this.requestAction(request, 'reject')))
@@ -4612,7 +5263,7 @@ struct Index {
               this.chatTool(this.t('mentions'), true, () => this.run(async () => this.selectMentions()))
             }
             if (this.canVideoCall()) {
-              this.chatTool(this.videoTitle(), true, () => this.startVideoCall())
+              this.chatTool(this.mobile('videoCallTitle'), true, () => this.startVideoCall())
             }
           }.width('100%')
         }
@@ -4774,7 +5425,7 @@ struct Index {
         const conversation = this.conversation;
         if (!conversation) { return; }
         try { Rules.selectedMentions(this.mentionedUserIds, this.mentionAll, this.members, conversation, this.userId); this.persistDraft(); this.page = 'chats'; }
-        catch (_) { this.info = this.t('mentionLimit'); }
+        catch (_) { this.setInfo('mentionLimit'); }
       })
     }.padding(20).width('100%')
   }
@@ -4883,12 +5534,6 @@ struct Index {
       }, (item: SelfOperationItem) => item.id)
     }.padding(20).width('100%')
   }
-  private videoTitle(): string {
-    if (this.language === 'zh-Hant') { return '視訊通話'; }
-    if (this.language.startsWith('zh')) { return '视频通话'; }
-    return 'Video call';
-  }
-
   private showsChatConnectionRetry(): boolean {
     return this.page === 'chats' && !!this.conversation && this.connectionFailed;
   }
@@ -5296,9 +5941,10 @@ struct Index {
     if (this.suspendedChats.length > 0 && this.token && !this.localEntries && !this.addAccountFamily &&
         !this.syncRestricted && !this.authVisible() && !this.videoCall && !this.recallTarget &&
         !this.deletionPaused() && !this.passwordPaused()) { this.suspendedButton() }
+    if (this.identityLayer) { this.identityOverlay() }
     if (this.recallTarget) { this.recallConfirmation() }
     if (this.videoCall) {
-      VideoCall({ bridge: this.videoCall, titleText: this.videoTitle(), closeText: this.t('back'), errorText: this.t('featureUnavailable') })
+      VideoCall({ bridge: this.videoCall, titleText: this.mobile('videoCallTitle'), closeText: this.t('back'), errorText: this.t('featureUnavailable') })
     }
     }.width('100%').height('100%')
       .onAreaChange((_: Area, area: Area) => {

@@ -12,6 +12,49 @@ struct IMLoginTests {
 
     static func main() async {
         do {
+            for weak in ["passwordpassword", "123456789012345", "1234567890123456", "qwertyuiopasdfgh", "letmeinletmeinletmein"] {
+                guard IMClient.passwordIssue(weak.uppercased(),
+                                             minimum: 15) == .common,
+                      IMClient.passwordIssue(weak,
+                                             minimum: 15,
+                                             confirming: weak) == .common else {
+                    throw IMClientError("REGISTRATION_COMMON_PASSWORD")
+                }
+            }
+            guard IMClient.passwordIssue("AnotherFixturePassword",
+                                         minimum: 15) == nil,
+                  IMClient.passwordIssue("abc",
+                                         minimum: 15,
+                                         confirming: "abc") == .length,
+                  IMClient.passwordIssue("passwordpassword",
+                                         minimum: 15,
+                                         confirming: "PasswordPassword") == .mismatch,
+                  IMClient.passwordIssue("a",
+                                         minimum: 15,
+                                         confirming: "abc") == .mismatch,
+                  IMClient.passwordIssue("",
+                                         minimum: 15,
+                                         confirming: "abc") == nil else {
+                throw IMClientError("REGISTRATION_CONFIRMATION")
+            }
+            for declaration in [0, 3, 4, 5, 15] {
+                let policy = IMBootstrap(deploymentID: "test",
+                                         name: "JobsIM",
+                                         restoreEpoch: "1",
+                                         registrationPasswordMinimum: declaration,
+                                         features: [:])
+                let minimum = policy.passwordMinimum()
+                guard minimum == (declaration == 4 ? 4 : 15),
+                      policy.passwordMinimum(admin: true) == 15,
+                      IMClient.passwordIssue(String(repeating: "界",
+                                                    count: minimum - 1),
+                                             minimum: minimum) == .length,
+                      IMClient.passwordIssue(String(repeating: "界",
+                                                    count: minimum),
+                                             minimum: minimum) == nil else {
+                    throw IMClientError("INSTANCE_PASSWORD_MINIMUM")
+                }
+            }
             try await localHistory()
             print("用户名历史、钥匙串读写、取消保存、跨地址和代次隔离通过")
             let env = ProcessInfo.processInfo.environment
@@ -137,13 +180,14 @@ struct IMLoginTests {
     ) async throws {
         let name = "desk_" + UUID().uuidString.lowercased().prefix(8)
         let current = UUID().uuidString
-        let replacement = UUID().uuidString
         let owner = try IMClient(origin: origin,
                                  caData: ca)
         let user = try await owner.authenticate(username: name,
                                                 password: current,
                                                 register: true)
         let scope = try await owner.loginScope()
+        let minimum = await owner.instance?.passwordMinimum() ?? 15
+        let replacement = String(UUID().uuidString.prefix(minimum))
         let requestID = IMClient.nonce()
         let code: String
         do {
@@ -196,6 +240,16 @@ struct IMLoginTests {
             throw IMClientError("WRONG_RECOVERY_CODE_ACCEPTED")
         } catch let error as IMClientError where error.code == "RECOVERY_REJECTED" {
             // 错误恢复码未消费原有恢复材料。
+        }
+        do {
+            try await client.recoverPassword(username: name,
+                                             proof: code,
+                                             isGrant: false,
+                                             password: String(replacement.dropLast()),
+                                             requestID: IMClient.nonce())
+            throw IMClientError("SHORT_RECOVERY_PASSWORD_ACCEPTED")
+        } catch let error as IMClientError where error.code == "RECOVERY_PASSWORD" {
+            // 密码过短不能消费恢复码。
         }
         let recoveryID = IMClient.nonce()
         for _ in 0..<2 {

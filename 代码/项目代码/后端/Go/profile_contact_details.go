@@ -34,9 +34,10 @@ type profileContactDetails struct {
 }
 
 type profileContactDetailChange struct {
-	Kind      string `json:"kind"`
-	Value     string `json:"value"`
-	Operation string `json:"operation"`
+	PreviousValue string `json:"previousValue,omitempty"`
+	Kind          string `json:"kind"`
+	Value         string `json:"value"`
+	Operation     string `json:"operation"`
 }
 
 func normalizeProfileContactDetail(kind, supplied string) (string, string, bool) {
@@ -130,12 +131,27 @@ func (a *App) profileContactDetailAAD(user, kind string, digest []byte) string {
 }
 
 func (a *App) applyProfileContactDetail(ctx context.Context, tx pgx.Tx, user string, change profileContactDetailChange) error {
+	if change.Operation == "replace" {
+		_, oldValue, oldOK := normalizeProfileContactDetail(change.Kind, change.PreviousValue)
+		_, newValue, newOK := normalizeProfileContactDetail(change.Kind, change.Value)
+		// Re-saving the same canonical address must not revoke a verified binding.
+		if oldOK && newOK && oldValue == newValue {
+			return nil
+		}
+		if err := a.applyProfileContactDetail(ctx, tx, user, profileContactDetailChange{Operation: "remove", Kind: change.Kind, Value: change.PreviousValue}); err != nil {
+			return err
+		}
+		change.Operation = "add"
+	}
 	value, canonical, valid := normalizeProfileContactDetail(change.Kind, change.Value)
 	if !valid || (change.Operation != "add" && change.Operation != "remove") {
 		return fail(http.StatusBadRequest, "INVALID_PROFILE_CONTACT_DETAIL", "Enter a valid email or phone number")
 	}
 	digest := keyedDigest(a.Config.Key, "private-profile-contact-value:"+user+":"+change.Kind, []byte(canonical))
 	if change.Operation == "remove" {
+		if err := a.removeVerifiedContact(ctx, tx, user, change.Kind, canonical); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `DELETE FROM auth.profile_contact_details WHERE user_id=$1 AND kind=$2 AND value_digest=$3`,
 			user, change.Kind, digest)
 		return err

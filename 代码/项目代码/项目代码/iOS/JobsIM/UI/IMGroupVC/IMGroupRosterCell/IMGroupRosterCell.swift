@@ -14,6 +14,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMGroupRosterCell: UITableViewCell {
+
     private static let avatarSize: CGFloat = 50
     private static let columns = 4
     private lazy var grid = IMUI.stack(spacing: 12)
@@ -43,7 +44,9 @@ final class IMGroupRosterCell: UITableViewCell {
         remove: (() -> Void)?,
         add: (() -> Void)?
     ) {
-        grid.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        grid.arrangedSubviews.forEach {
+            $0.removeFromSuperview()
+        }
         var items = members.map { member in
             let name = member.firstText("displayName",
                                         "username",
@@ -57,7 +60,9 @@ final class IMGroupRosterCell: UITableViewCell {
             return tile(title: name,
                         identifier: "group.member." + member["id"].text,
                         avatar: avatar,
-                        role: role) { open(member) }
+                        role: role) {
+                open(member)
+            }
         }
         if let remove {
             items.append(control(title: "removeMember",
@@ -121,9 +126,10 @@ final class IMGroupRosterCell: UITableViewCell {
                 .byTintColor(IMUI.green)
                 .byContentMode(.center)
                 .byUserInteractionEnabled(false)
-        }.byAddTo(disc) { make in
-            make.center.equalToSuperview()
         }
+            .byAddTo(disc) { make in
+                make.center.equalToSuperview()
+            }
         return tile(title: IMStrings.text(title),
                     identifier: identifier,
                     avatar: disc,
@@ -137,10 +143,14 @@ final class IMGroupRosterCell: UITableViewCell {
         role: String? = nil,
         action: @escaping () -> Void
     ) -> UIView {
-        let button = UIButton.sys()
-            .byAccessibilityIdentifier(identifier)
-            .byAccessibilityLabel([title, role].compactMap { $0 }.joined(separator: " · "))
-            .onTap { _ in action() }
+        let button = UIButton.sys().byAccessibilityIdentifier(identifier)
+            .byAccessibilityLabel([title,
+                                   role].compactMap {
+                                       $0
+                                   }.joined(separator: " · "))
+            .onTap { _ in
+                action()
+            }
         avatar.byAddTo(button) { make in
             make.top.centerX.equalToSuperview()
             make.width.height.equalTo(Self.avatarSize)

@@ -36,7 +36,10 @@ abstract class SyncRecords {
 
 data class SyncOutboxProof(val clientId: String, val conversationId: String, val originalBody: String)
 data class SyncCleanupPlan(val key: String, val scope: String, val id: String)
-data class SyncInstall(val messages: List<MessageRow>, val objects: List<JSONObject>, val globalIds: Set<String>, val position: String, val newIncoming: List<MessageRow>)
+data class SyncInstall(
+    val messages: List<MessageRow>, val objects: List<JSONObject>, val globalIds: Set<String>,
+    val position: String, val newIncoming: List<MessageRow>, val more: Boolean, val guard: String,
+)
 
 fun originalMessageBody(row: MessageRow): JSONObject {
     if (row.type == "forward") return Forwarding.payload(row)
@@ -66,7 +69,8 @@ class SyncStore(private val database: ChatDatabase) {
     suspend fun projectionGuard(namespace: String): LocalProjectionGuard? =
         records.one(stateKey(namespace))?.let {
             val control = JSONObject(it.payload)
-            LocalProjectionGuard(control.getString("guardGeneration"), control.has("cursor") && !control.has("restriction"))
+            LocalProjectionGuard(control.getString("guardGeneration"),
+                control.has("cursor") && !control.has("restriction") && !control.optBoolean("hasMore"))
         }
 
     private suspend fun checked(identity: SyncIdentity, current: () -> Boolean): JSONObject? {
@@ -109,6 +113,17 @@ class SyncStore(private val database: ChatDatabase) {
 
     suspend fun assertGuard(identity: SyncIdentity, expected: JSONObject, current: () -> Boolean) = database.withTransaction {
         sameGuard(checked(identity, current) ?: SyncWire.fail(), expected)
+    }
+
+    // A newer observed head closes send admission without advancing the durable cursor.
+    suspend fun markBacklog(identity: SyncIdentity, expected: JSONObject, current: () -> Boolean): JSONObject = database.withTransaction {
+        val control = checked(identity, current) ?: SyncWire.fail()
+        sameGuard(control, expected)
+        if (!control.optBoolean("hasMore")) {
+            control.put("hasMore", true).put("guardGeneration", UUID.randomUUID().toString())
+            save(identity, control)
+        }
+        control
     }
 
     suspend fun ensure(identity: SyncIdentity, current: () -> Boolean): JSONObject = database.withTransaction {
@@ -246,6 +261,9 @@ class SyncStore(private val database: ChatDatabase) {
         if (!body.has("senderId")) body.put("senderId", value.ref.raw.optString("subjectUserId").ifBlank { previous?.senderId.orEmpty() })
         if (!body.has("version")) body.put("version", previous?.version ?: "0")
         if (!body.has("sequence")) body.put("sequence", previous?.sequence ?: "0")
+        if (!body.has("creationEpoch") && !body.has("creationSequence") && previous != null) {
+            body.put("creationEpoch", previous.creationEpoch).put("creationSequence", previous.creationSequence)
+        }
         SyncWire.counter(body.opt("version")); SyncWire.counter(body.opt("sequence"))
         if (!body.has("createdAt") && previous != null) body.put("createdAt", Instant.ofEpochMilli(previous.createdAt).toString())
         val row = message(body, identity.namespace, identity.epoch).copy(state = "received")
@@ -350,11 +368,12 @@ class SyncStore(private val database: ChatDatabase) {
             records.put(SyncRecord(key, identity.namespace, "event", event.toString()))
         }
         control.put("cursor", delta.cursor).put("position", delta.position).put("permissionGeneration", manifest?.permission ?: expected.getString("permissionGeneration"))
-            .put("classificationWatermark", classification).put("guardGeneration", UUID.randomUUID().toString())
+            .put("hasMore", delta.more).put("classificationWatermark", classification).put("guardGeneration", UUID.randomUUID().toString())
         control.remove("restriction"); control.remove("snapshotRequest"); control.remove("manifestId")
         save(identity, control)
         if (!current()) SyncWire.fail("SYNC_CONTEXT_CHANGED")
         val cleanup = records.rows(scope(identity), "cleanup").map { SyncWire.id(JSONObject(it.payload).opt("id")) }.toSet()
-        SyncInstall(ram, records.rows(identity.namespace, "object").map { JSONObject(it.payload) }, globals + cleanup, delta.position, fresh.filter { it.conversationId in allowed && it.id !in globals })
+        SyncInstall(ram, records.rows(identity.namespace, "object").map { JSONObject(it.payload) }, globals + cleanup,
+            delta.position, fresh.filter { it.conversationId in allowed && it.id !in globals }, delta.more, control.getString("guardGeneration"))
     }
 }

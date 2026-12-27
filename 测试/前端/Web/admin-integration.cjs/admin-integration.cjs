@@ -243,18 +243,17 @@ async function nativeAPI(route, method = "GET", body, token) {
         await route.abort("failed");
       } else await route.continue();
     });
-    const pinRow = () =>
-      page
-        .locator(".admin-columns section")
-        .nth(1)
-        .getByRole("button", { name: /^置顶/ });
-    await pinRow().click();
-    await page.locator(".admin-operation [name=otp]").fill(await freshCode());
-    await page
-      .locator(".admin-operation")
-      .getByRole("button", { name: "提交", exact: true })
-      .click();
-    await page.locator(".admin-operation").waitFor({ state: "hidden" });
+    const togglePins = async () => {
+      const switches = page.locator(".capability-switches");
+      const control = switches.getByRole("switch", { name:"置顶", exact:true });
+      const before = await control.getAttribute("aria-checked");
+      await switches.locator("[name=otp]").fill(await freshCode());
+      await control.click();
+      await switches.getByText("置顶功能设置成功",{exact:true}).waitFor();
+      assert.notEqual(await control.getAttribute("aria-checked"),before);
+      assert.equal(await page.locator(".admin-operation:visible").count(),0);
+    };
+    await togglePins();
     assert.equal(records.length, 2);
     assert.equal(records[0].requestId, records[1].requestId);
     assert.equal(records[0].stepUpId, records[1].stepUpId);
@@ -266,13 +265,7 @@ async function nativeAPI(route, method = "GET", body, token) {
     );
     console.log("PASS bound step-up and original-result retry");
     await page.unroute("**/api/capabilities/pins");
-    await pinRow().click();
-    await page.locator(".admin-operation [name=otp]").fill(await freshCode());
-    await page
-      .locator(".admin-operation")
-      .getByRole("button", { name: "提交", exact: true })
-      .click();
-    await page.locator(".admin-operation").waitFor({ state: "hidden" });
+    await togglePins();
     const restored = await readCaps();
     assert.equal(restored.features.pins, original.features.pins);
     assert.equal(

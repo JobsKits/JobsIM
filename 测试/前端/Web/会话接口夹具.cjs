@@ -104,7 +104,7 @@ async function installChatFixture(page, { signedIn = true, featureOverrides = {}
     return missing();
   });
   return {
-    messages,
+    messages, session,
     setSignedIn(value) { signedIn = value; },
     seed: () => ({ conversations: [conversation], messages: { [conversation.id]: messages }, cursors: {}, drafts: {}, outbox: [] }),
   };

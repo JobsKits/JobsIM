@@ -12,6 +12,7 @@ import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 final class IMEmptyStateCell: UITableViewCell {
+
     private var reload: (() -> Void)?
     private lazy var empty = IMUI.emptyButton { [weak self] in
         self?.reload?()

@@ -12,13 +12,16 @@ import JobsIMTransport  // 即时通讯请求与实例信任
 
 @MainActor
 final class IMChatVideoUploads {
+
     enum Presentation {
+
         case uploading(Double)
         case paused(Double)
         case interrupted
     }
 
     private struct Transfer {
+
         let source: URL
         let size: Int64
         let mentions: [String]
@@ -27,6 +30,31 @@ final class IMChatVideoUploads {
         var progress = 0.0
         var attempt: UUID?
         var task: Task<Void, Never>?
+    }
+
+    private struct Handoff {
+
+        let namespace: IMNamespace
+        let family: String?
+        let conversation: String
+        let transfer: Transfer
+    }
+
+    // 临时原片仅在同进程和原身份下可恢复。进程结束后只依赖持久首帧。
+    private static var handoffs = [String: Handoff]()
+    private static let owners = NSHashTable<IMChatVideoUploads>.weakObjects()
+    private var isBackgrounded = false
+    private var leftConversation = false
+    private var backgroundPaused = Set<String>()
+
+    static func revoke(family: String) {
+        for owner in owners.allObjects where owner.family == family {
+            owner.interrupt()
+        }
+        for (id, entry) in handoffs where entry.family == family {
+            handoffs.removeValue(forKey: id)
+            removeStagedSource(id)
+        }
     }
 
     private static let chunkSize = 2 * 1024 * 1024
@@ -57,11 +85,33 @@ final class IMChatVideoUploads {
         self.canSend = canSend
         self.projectionChanged = projectionChanged
         self.progressChanged = progressChanged
-        pending = (try? session.store.list(collection,
-                                           namespace: namespace)) ?? []
-        for row in pending {
-            Self.removeStagedSource(row["id"].text)
+        let previous = (try? session.store.list(collection,
+                                                namespace: namespace)) ?? []
+        for row in previous {
+            let id = row["id"].text
+            // 另一聊天页可能仍在上传同一片源，只有明确交接后才能接管。
+            if Self.owners.allObjects.contains(where: {
+                $0.transfers[id] != nil
+            }) {
+                continue
+            }
+            let saved = Self.handoffs.removeValue(forKey: id)
+            guard row["originFamilyId"].text.isEmpty || row["originFamilyId"].text == family else {
+                Self.removeStagedSource(id)
+                continue
+            }
+            pending.append(row)
+            if let saved,
+               saved.namespace == namespace,
+               saved.family == family,
+               saved.conversation == conversation,
+               FileManager.default.fileExists(atPath: saved.transfer.source.path) {
+                transfers[id] = saved.transfer
+            } else {
+                Self.removeStagedSource(id)
+            }
         }
+        Self.owners.add(self)
     }
 
     private var collection: String {
@@ -69,10 +119,17 @@ final class IMChatVideoUploads {
     }
 
     func rows(merging history: [IMJSON]) -> [IMJSON] {
-        guard session.namespace == namespace else {
+        guard !leftConversation,
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family else {
             return history
         }
-        let delivered = Set(history.map { $0.firstText("clientMsgId", "id").lowercased() })
+        let delivered = Set(history.filter {
+            $0["senderId"].text == namespace.account
+        }.map {
+            $0.firstText("clientMsgId",
+                         "id").lowercased()
+        })
         for row in pending where delivered.contains(row["id"].text.lowercased()) {
             finish(row["id"].text,
                    sent: true)
@@ -109,21 +166,28 @@ final class IMChatVideoUploads {
                 Self.removeStagedSource(id)
             }
         }
-        guard canSend(), session.namespace == namespace,
-              let size = try video.file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else {
+        guard canSend(),
+              session.namespace == namespace,
+              let size = try video.file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size > 0 else {
             throw IMSession.SessionError.noInstance
         }
         guard let frame = await IMMediaLoader.videoPoster(video.file,
-                                                           maximumSide: 480),
-              let jpeg = frame.jpegData(compressionQuality: 0.8), jpeg.count <= 512 * 1024 else {
+                                                          maximumSide: 480),
+              let jpeg = frame.jpegData(compressionQuality: 0.8),
+              jpeg.count <= 512 * 1024 else {
             throw IMAPIError(status: 400,
                              code: "INVALID_VIDEO",
                              message: IMStrings.text("contentUnavailable"))
         }
-        guard canSend(), session.namespace == namespace,
-              session.currentCredentialPair?.familyID == family, UIApplication.shared.applicationState == .active else {
+        guard !leftConversation,
+              canSend(),
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
+              UIApplication.shared.applicationState == .active else {
             throw IMSession.SessionError.noInstance
         }
+        let admission = try? session.admissionSnapshot(conversation)
         let thumbnail = try poster(id)
         try jpeg.write(to: thumbnail,
                        options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -131,6 +195,7 @@ final class IMChatVideoUploads {
             "id": .string(id), "clientMsgId": .string(id), "attachmentId": .string(id),
             "type": .string("video"), "createdAt": .string(ISO8601DateFormatter().string(from: Date())),
             "senderId": .string(namespace.account), "conversationId": .string(conversation),
+            "originFamilyId": .string(family ?? ""),
             "text": .string(video.file.lastPathComponent), "localVideoUpload": .bool(true),
         ])
         do {
@@ -145,23 +210,84 @@ final class IMChatVideoUploads {
         transfers[id] = Transfer(source: video.file,
                                  size: Int64(size),
                                  mentions: mentions,
-                                 mentionAll: mentionAll)
+                                 mentionAll: mentionAll,
+                                 admission: admission)
         handedOff = true
         launch(id)
         projectionChanged()
     }
 
     func toggle(_ id: String) {
-        guard canSend(), let transfer = transfers[id] else {
+        guard canSend(),
+              let transfer = transfers[id] else {
+            return
+        }
+        if backgroundPaused.remove(id) != nil {
+            progressChanged(id)
             return
         }
         if transfer.attempt == nil {
             launch(id)
         } else if transfer.progress < 1 {
-            transfers[id]?.attempt = nil
-            transfers[id]?.task = nil
-            transfer.task?.cancel()
-            progressChanged(id)
+            pause(id)
+        }
+    }
+
+    private func pause(_ id: String) {
+        let task = transfers[id]?.task
+        transfers[id]?.attempt = nil
+        transfers[id]?.task = nil
+        task?.cancel()
+        progressChanged(id)
+    }
+
+    func enterBackground() {
+        isBackgrounded = true
+        for (id, transfer) in transfers where transfer.attempt != nil {
+            backgroundPaused.insert(id)
+            pause(id)
+        }
+    }
+
+    func enterForeground() {
+        isBackgrounded = false
+        resumeAfterSync()
+    }
+
+    func resumeAfterSync() {
+        guard !backgroundPaused.isEmpty,
+              !leftConversation,
+              !isBackgrounded,
+              canSend(),
+              session.maySubmitAfterSync,
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family else {
+            return
+        }
+        let waiting = backgroundPaused
+        backgroundPaused.removeAll()
+        for id in waiting where transfers[id]?.attempt == nil {
+            launch(id)
+        }
+    }
+
+    func leaveConversation() {
+        leftConversation = true
+        guard session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
+              canSend() else {
+            interrupt()
+            return
+        }
+        backgroundPaused.removeAll()
+        for id in Array(transfers.keys) {
+            pause(id)
+            if let transfer = transfers.removeValue(forKey: id) {
+                Self.handoffs[id] = Handoff(namespace: namespace,
+                                            family: family,
+                                            conversation: conversation,
+                                            transfer: transfer)
+            }
         }
     }
 
@@ -189,6 +315,16 @@ final class IMChatVideoUploads {
     }
 
     private func launch(_ id: String) {
+        guard transfers[id] != nil,
+              !leftConversation else {
+            return
+        }
+        guard !isBackgrounded,
+              session.maySubmitAfterSync else {
+            backgroundPaused.insert(id)
+            progressChanged(id)
+            return
+        }
         let attempt = UUID()
         transfers[id]?.attempt = attempt
         transfers[id]?.task = Task { [weak self] in
@@ -203,9 +339,16 @@ final class IMChatVideoUploads {
         attempt: UUID
     ) throws {
         try Task.checkCancellation()
-        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family,
-              canSend(), transfers[id]?.attempt == attempt else {
+        guard session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
+              canSend(),
+              session.maySubmitAfterSync,
+              transfers[id]?.attempt == attempt else {
             throw IMSession.SessionError.noInstance
+        }
+        if let admission = transfers[id]?.admission,
+           try session.admissionSnapshot(conversation) != admission {
+            throw IMSession.SessionError.invalidInstance
         }
     }
 
@@ -264,9 +407,9 @@ final class IMChatVideoUploads {
                                        }
                                        if let thumbnail = try? self.poster(id) {
                                            try? IMMediaCache.keepOutgoingVideoPoster(thumbnail,
-                                                                                    clientID: id,
-                                                                                    attachmentID: attachment,
-                                                                                    namespace: self.namespace)
+                                                                                     clientID: id,
+                                                                                     attachmentID: attachment,
+                                                                                     namespace: self.namespace)
                                        }
                                        self.finish(id,
                                                    sent: true)
@@ -277,9 +420,20 @@ final class IMChatVideoUploads {
             }
         } catch {
             guard transfers[id]?.attempt == attempt else {
-                if transfers[id] == nil, session.namespace == namespace {
+                if transfers[id] == nil,
+                   session.namespace == namespace {
                     projectionChanged()
                 }
+                return
+            }
+            if session.namespace == namespace,
+               session.currentCredentialPair?.familyID == family,
+               !session.maySubmitAfterSync || (error as? IMAPIError).map(Self.canRetry) == true
+                || (error as? IMAPIError)?.code == "LOCAL_QUEUE_FULL" {
+                if !session.maySubmitAfterSync {
+                    backgroundPaused.insert(id)
+                }
+                pause(id)
                 return
             }
             finish(id,
@@ -302,6 +456,8 @@ final class IMChatVideoUploads {
         for retry in 0...3 {
             do {
                 return try await session.authorized(synchronizationFamily: family) { [self] api, token in
+                    try check(id,
+                              attempt: attempt)
                     var reply = try await api.chatVideoRequest(Self.endpoint,
                                                                method: "POST",
                                                                bytes: begin,
@@ -316,26 +472,27 @@ final class IMChatVideoUploads {
                     progressChanged(id)
                     if reply["state"].text != "committed" {
                         _ = try await api.chatVideoRequest(path + "/poster",
-                                                          method: "POST",
-                                                          bytes: jpeg,
-                                                          contentType: "image/jpeg",
-                                                          token: token,
-                                                          family: family)
+                                                           method: "POST",
+                                                           bytes: jpeg,
+                                                           contentType: "image/jpeg",
+                                                           token: token,
+                                                           family: family)
                         while offset < transfer.size {
                             try check(id,
                                       attempt: attempt)
-                            let length = Int(min(Int64(Self.chunkSize), transfer.size - offset))
+                            let length = Int(min(Int64(Self.chunkSize),
+                                                 transfer.size - offset))
                             let data = try await Self.readChunk(transfer.source,
                                                                 offset: offset,
                                                                 count: length)
                             try check(id,
                                       attempt: attempt)
                             reply = try await api.chatVideoRequest(path + "?offset=" + String(offset),
-                                                                  method: "PUT",
-                                                                  bytes: data,
-                                                                  contentType: "application/octet-stream",
-                                                                  token: token,
-                                                                  family: family)
+                                                                   method: "PUT",
+                                                                   bytes: data,
+                                                                   contentType: "application/octet-stream",
+                                                                   token: token,
+                                                                   family: family)
                             let next = try received(reply,
                                                     id: id,
                                                     size: transfer.size)
@@ -348,13 +505,18 @@ final class IMChatVideoUploads {
                             transfers[id]?.progress = Double(offset) / Double(transfer.size)
                             progressChanged(id)
                         }
+                        try check(id,
+                                  attempt: attempt)
                         reply = try await api.chatVideoRequest(path + "/finish",
                                                                method: "POST",
                                                                token: token,
                                                                family: family)
                     }
-                    guard try received(reply, id: id, size: transfer.size) == transfer.size,
-                          reply["state"].text == "committed", UUID(uuidString: reply["id"].text) != nil else {
+                    guard try received(reply,
+                                       id: id,
+                                       size: transfer.size) == transfer.size,
+                          reply["state"].text == "committed",
+                          UUID(uuidString: reply["id"].text) != nil else {
                         throw IMSession.SessionError.invalidInstance
                     }
                     return reply["id"].text
@@ -374,7 +536,8 @@ final class IMChatVideoUploads {
         size: Int64
     ) throws -> Int64 {
         guard reply["requestId"].text.lowercased() == id.lowercased(),
-              reply["size"].text == String(size), let offset = Int64(reply["received"].text),
+              reply["size"].text == String(size),
+              let offset = Int64(reply["received"].text),
               (0...size).contains(offset) else {
             throw IMSession.SessionError.invalidInstance
         }
@@ -383,7 +546,11 @@ final class IMChatVideoUploads {
 
     private static func canRetry(_ error: IMAPIError) -> Bool {
         return (error.status == 0 && error.transportFailure != .certificate)
-            || [408, 429, 502, 503, 504].contains(error.status)
+            || [408,
+                429,
+                502,
+                503,
+                504].contains(error.status)
     }
 
     private nonisolated static func readChunk(
@@ -393,9 +560,12 @@ final class IMChatVideoUploads {
     ) async throws -> Data {
         return try await Task.detached(priority: .utility) {
             let handle = try FileHandle(forReadingFrom: file)
-            defer { try? handle.close() }
+            defer {
+                try? handle.close()
+            }
             try handle.seek(toOffset: UInt64(offset))
-            guard let data = try handle.read(upToCount: count), data.count == count else {
+            guard let data = try handle.read(upToCount: count),
+                  data.count == count else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             return data
@@ -407,13 +577,17 @@ final class IMChatVideoUploads {
         sent: Bool,
         cancel: Bool = false
     ) {
+        backgroundPaused.remove(id)
+        Self.handoffs.removeValue(forKey: id)
         let task = transfers.removeValue(forKey: id)?.task
         if cancel {
             task?.cancel()
         }
         Self.removeStagedSource(id)
         if sent {
-            pending.removeAll { $0["id"].text == id }
+            pending.removeAll {
+                $0["id"].text == id
+            }
             try? session.store.remove(id,
                                       collection: collection,
                                       namespace: namespace)
@@ -430,7 +604,7 @@ final class IMChatVideoUploads {
             return
         }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(id,
-                                                                                    isDirectory: true)
+                                                                                   isDirectory: true)
         try? FileManager.default.removeItem(at: folder)
     }
 

@@ -31,7 +31,10 @@ final class IMReceiptVC: IMBaseVC,
     private var shown = 30
     private var originalsShown = 20
     private var rows: [[Row]] = []
-    private let titles = ["receiptTitle", "receiptVerifyReport", "receiptOriginals", "receiptContent"]
+    private let titles = ["receiptTitle",
+                          "receiptVerifyReport",
+                          "receiptOriginals",
+                          "receiptContent"]
     private lazy var help = IMUI.label(IMStrings.text("receiptHelp"),
                                        style: .footnote,
                                        color: IMUI.secondary)
@@ -52,7 +55,9 @@ final class IMReceiptVC: IMBaseVC,
     override func viewDidLoad() {
         screenTitle = IMStrings.text("receiptTitle")
         super.viewDidLoad()
-        header.byAddArrangedSubviews([help, notice, reloadButton])
+        header.byAddArrangedSubviews([help,
+                                      notice,
+                                      reloadButton])
             .byAddTo(content) { make in
                 make.top.left.right.equalToSuperview().inset(16)
             }
@@ -151,7 +156,9 @@ final class IMReceiptVC: IMBaseVC,
     }
 
     private func run(_ action: @escaping @MainActor (IMReceiptService) async throws -> Void) {
-        guard mounted, work == nil, let service else {
+        guard mounted,
+              work == nil,
+              let service else {
             notice.byText(IMStrings.text("receiptUnverified"))
             return
         }
@@ -182,7 +189,9 @@ final class IMReceiptVC: IMBaseVC,
                     self.candidates = (try? service.candidates()) ?? []
                 }
             } catch {
-                if self.mounted, self.lifecycle == owner, !Task.isCancelled {
+                if self.mounted,
+                   self.lifecycle == owner,
+                   !Task.isCancelled {
                     self.notice.byText(IMStrings.text("receiptUnknown"))
                     self.declarations = (try? service.declarations()) ?? []
                     self.intents = (try? service.intents()) ?? []
@@ -255,16 +264,22 @@ final class IMReceiptVC: IMBaseVC,
             return IMStrings.text("receiptAutoOff")
         }
         switch IMReceiptCoordinator.shared.state {
+        /// 自动回执关闭时显示关闭状态。
         case .off:
             return IMStrings.text("receiptAutoOff")
+        /// 提示正在核验自动回执条件。
         case .verifying:
             return IMStrings.text("receiptAutoVerifying")
+        /// 提示自动回执正在运行。
         case .running:
             return IMStrings.text("receiptAutoRunning")
+        /// 自动回执暂停时保留暂停提示。
         case .paused:
             return IMStrings.text("receiptAutoPaused")
+        /// 自动回执受阻时提示尚未通过核验。
         case .blocked:
             return IMStrings.text("receiptUnverified")
+        /// 显示结果未确认的回执数量。
         case .unknown:
             return IMStrings.text("receiptUnknown") + ": " + String(IMReceiptCoordinator.shared.unknownCount)
         }
@@ -275,9 +290,13 @@ final class IMReceiptVC: IMBaseVC,
             return
         }
         let busy = work != nil
-        let eligible = context.map { service?.locallyQualified($0) == true } ?? false
-        let objects = context.map { service?.locallyQualified($0,
-                                                              objects: true) == true } ?? false
+        let eligible = context.map {
+            service?.locallyQualified($0) == true
+        } ?? false
+        let objects = context.map {
+            service?.locallyQualified($0,
+                                      objects: true) == true
+        } ?? false
         let automaticQualified = IMReceiptCoordinator.shared.isQualified(for: session)
         reloadButton.byEnabled(!busy)
         var status: [Row] = [
@@ -308,8 +327,7 @@ final class IMReceiptVC: IMBaseVC,
         } else {
             status.append(empty())
         }
-        var verification: [Row] = [
-            (
+        var verification: [Row] = [(
                 IMStrings.text("receiptVerifyContent"), "",
                 busy || service == nil
                     ? nil
@@ -317,15 +335,14 @@ final class IMReceiptVC: IMBaseVC,
                         self?.verify(objects: false)
                     }
             ),
-            (
+                                   (
                 IMStrings.text("receiptVerifyObjects"), "",
                 busy || service == nil
                     ? nil
                     : { [weak self] in
                         self?.verify(objects: true)
                     }
-            ),
-        ]
+            ),]
         let automatic = IMReceiptCoordinator.shared.isEnabled(for: session)
         verification.insert((IMStrings.text(automatic ? "receiptStopAuto" : "receiptAutoContent"),
             automaticTitle() + "\n" + IMStrings.text("receiptAutoHelp"), busy ? nil : { [weak self] in
@@ -353,9 +370,12 @@ final class IMReceiptVC: IMBaseVC,
                             guard self?.service?.verification == report else {
                                 return
                             }
-                            let bytes = try? JSONEncoder.make().encode(report)
-                            UIPasteboard.general.string = bytes.map { String(decoding: $0,
-                                                                             as: UTF8.self) }
+                            let bytes = try? JSONEncoder.make()
+                                .encode(report)
+                            UIPasteboard.general.string = bytes.map {
+                                String(decoding: $0,
+                                       as: UTF8.self)
+                            }
                             self?.notice.byText(IMStrings.text("copied"))
                         }
                 ))
@@ -380,7 +400,11 @@ final class IMReceiptVC: IMBaseVC,
                 verification.append(empty())
             }
         }
-        let all = declarations.map { ($0, true) } + intents.map { ($0, false) }
+        let all = declarations.map {
+            ($0, true)
+        } + intents.map {
+            ($0, false)
+        }
         var originalRows = all.prefix(originalsShown).map { row, declaration -> Row in
             return (
                 IMStrings.text(
@@ -433,7 +457,10 @@ final class IMReceiptVC: IMBaseVC,
                     }
                 ))
         }
-        rows = [status, verification, originalRows, messages]
+        rows = [status,
+                verification,
+                originalRows,
+                messages]
         if view.window != nil {
             table.reloadData()
             table.byReloadEmptyViewAuto()
@@ -460,7 +487,9 @@ final class IMReceiptVC: IMBaseVC,
                     self?.notice.byText(IMStrings.text(value == nil ? "receiptUnknown" : "receiptFound"))
                 }
             })
-        if ["prepared", "unknown"].contains(row["state"].text), row["familyId"].text == service?.family {
+        if ["prepared",
+            "unknown"].contains(row["state"].text),
+           row["familyId"].text == service?.family {
             sheet.addAction(
                 UIAlertAction.make(IMStrings.text("receiptRetry")) { [weak self] in
                     self?.confirm("receiptRetry") { [weak self] in
@@ -476,7 +505,10 @@ final class IMReceiptVC: IMBaseVC,
                     }
                 })
         }
-        if !declaration, row["kind"].text == "content", row["state"].text == "completed", objects {
+        if !declaration,
+           row["kind"].text == "content",
+           row["state"].text == "completed",
+           objects {
             sheet.addAction(
                 UIAlertAction.make(IMStrings.text("receiptObject")) { [weak self] in
                     self?.confirm("receiptObject") { [weak self] in
@@ -494,10 +526,12 @@ final class IMReceiptVC: IMBaseVC,
                         guard let self else {
                             return
                         }
-                        let body = ["originalTarget", "contentRecorded", "objectRecorded"].map {
-                            return IMStrings.text("receipt" + $0.prefix(1).uppercased() + $0.dropFirst())
+                        let body = ["originalTarget",
+                                    "contentRecorded",
+                                    "objectRecorded"].map {
+                                        return IMStrings.text("receipt" + $0.prefix(1).uppercased() + $0.dropFirst())
                                 + ": " + IMStrings.text(value[$0] == .bool(true) ? "receiptYes" : "receiptNo")
-                        }.joined(separator: "\n")
+                                    }.joined(separator: "\n")
                         IMUI.alert(self,
                                    title: IMStrings.text("receiptRange"),
                                    message: body)

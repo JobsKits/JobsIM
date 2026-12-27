@@ -26,6 +26,9 @@ struct Workspace: View {
     @State private var leaving = false
     @State private var busy = false
 
+    @State private var showBinding = false
+    @State private var bindingChannels: [String] = []
+
     var body: some View {
         HStack(spacing: 0) {
             sidebar
@@ -54,6 +57,27 @@ struct Workspace: View {
         }
         .disabled(leaving || accounts.switching)
         .font(.system(size: 13 + CGFloat(fontScale)))
+        .alert("bindSuccess",
+               isPresented: Binding(get: {
+                   return !session.registrationChannels.isEmpty
+               }, set: { visible in
+                   if !visible {
+                       session.registrationChannels = []
+                   }
+               }),
+               presenting: session.registrationChannels) { channels in
+            Button("bindContinue") {
+                bindingChannels = channels
+                showBinding = true
+            }
+            Button("bindLater",
+                   role: .cancel) {}
+        } message: { _ in
+            Text("bindOffer")
+        }
+        .sheet(isPresented: $showBinding) {
+            IdentityBinding(client: session.client, channels: bindingChannels)
+        }
         .sheet(isPresented: $addingAccount) {
             SignIn(notice: $loginNotice,
                    accounts: accounts,

@@ -27,6 +27,7 @@ data class Person(
     val roleGeneration: String = "",
     val signature: String = "",
     val address: String = "",
+    val administrator: Boolean = false,
 )
 
 data class ContactRequest(
@@ -77,6 +78,7 @@ fun person(value: JSONObject) =
         value.optString("roleGeneration"),
         value.optString("signature"),
         value.optString("address"),
+        value.optBoolean("admin"),
     )
 
 fun message(value: JSONObject, ns: String, epoch: String): MessageRow {
@@ -105,6 +107,8 @@ fun message(value: JSONObject, ns: String, epoch: String): MessageRow {
         retracted = value.optBoolean("deleted"),
         restoreEpoch = epoch,
         sequence = value.optString("sequence", "0"),
+        creationEpoch = value.opt("creationEpoch") as? String ?: "",
+        creationSequence = value.opt("creationSequence") as? String ?: "",
         contentUnavailable = value.optBoolean("contentUnavailable"),
         mentionedUserIds = value.optJSONArray("mentionedUserIds")?.toString() ?: "[]",
         mentionAll = value.optBoolean("mentionAll"),

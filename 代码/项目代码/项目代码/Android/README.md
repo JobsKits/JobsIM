@@ -27,9 +27,19 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：79（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：85（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+**连续同步与消息顺序**　[同步引擎](./app/src/main/java/com/jobs/im/SyncEngine.kt)在快照切换或普通增量后按 `hasMore` 自动续取，每页先提交 [Room 事务](./app/src/main/java/com/jobs/im/SyncStore.kt)。每 8 页或 2 秒让出 50 毫秒，期间复核会话和落盘位置。积压未清时暂停发送，位置前进时拒绝重用本轮游标。只在末页轮转核查最多 32 笔待发原单。取消、换号、无进展或限流都会停止本轮。Room 9→10 为[本地消息](./app/src/main/java/com/jobs/im/Store.kt)增加两个文本字段。未知旧记录在前，有序消息按创建代际、创建序号及 ID 排列，待发和冻结记录在后。见[本轮测试边界](../../../../测试/前端/Android/README.md)。
 
 本页记录 JobsIM 安卓客户端的功能接入和验证范围。
+
+[登录与注册](./app/src/main/java/com/jobs/im/MainActivity.kt)的输入框为空时显示图标。账户或密码为空时登录按钮置灰。确认密码获焦时先检查第一栏。若后台开启注册图形验证码，确认栏下显示五位数字验证码，可点图换一张。注册成功后，仅在邮箱或手机绑定至少开启一项时询问是否继续，取消绑定不影响已创建的账户。
+
+[账户身份绑定](./app/src/main/java/com/jobs/im/ContactSecurity.kt)按开关提供邮箱、手机两种方式，也可在「个人中心 → 我的档案 → 联系方式」补绑、修改或删除。邮箱分两栏输入。发送成功后显示验证码输入框，重发需等待 60 秒。开启手机绑定后可通过短信体验流程输入任意非空文本，提交后只保存未验证号码。真实短信验证码须为六位数字。
+
+[手机号输入框](./app/src/main/java/com/jobs/im/PhoneContactField.kt)左侧可单独选择国家或地区。点开后按名称、两字母地区代码或国家号搜索[245 条离线记录](./app/src/main/java/com/jobs/im/PhoneDirectory.kt)，列表显示旗帜、地区名和区号。首次输入默认采用系统地区，无法匹配时用中国 +86。绑定、档案编辑和短信找回均支持粘贴以 `+` 或 `00` 开头的完整号码。多地共用区号时优先保留当前地区，否则使用同号首项。切换地区会清除旧验证码，保留重发倒计时。提交时号码采用 E.164 格式。
+
+普通用户注册、登录、找回和修改密码共用实例的密码下限。调试实例至少 4 个字符，线上或声明缺失、异常时至少 15 个。管理员改密仍至少 15 个字符。找回密码时根据脱敏提示补全已验证的联系方式。短信找回要求同时具备 `sms_otp` 和 `sms_recovery`。邮箱关闭且无法用短信找回时，无须先输入用户名。没有找回渠道或查无可用绑定时，直接进入[应用内一对一客服](./app/src/main/java/com/jobs/im/VisitorConversation.kt)，对话使用当前实例独立的访客会话，关闭后清除本地访客凭据。登录后改密只填新密码和确认密码，管理员另验动态码。
 
 [登录和注册的纸飞机标志](./app/src/main/java/com/jobs/im/MainActivity.kt)在进入或切换到这两个页面时向右上方飞起，0.85 秒内归位。输入文字不会重播，找回密码和关闭系统动画时显示静态标志。
 
@@ -71,7 +81,7 @@ Debug APK、测试 APK 及 55 项 JVM 测试通过。API 36 模拟器验证工�
 | 入口 | 当前操作与结果 |
 | --- | --- |
 | 连接与账号 | 未登录时可打开「连接服务器」。优先显示已存地址，其次使用构建收据地址。两者均缺失时初始为空，聚焦提供可编辑的 `http://`。用户可手动输入或用「导入部署地址」读取本轮 `connection.json`。近期验证成功的地址去重后供回填，提交时按严格的 HTTPS origin 验证。导入和右侧「清除」只作用于当前草稿，取消或文件无效时保留输入。用户主动连接时核对部署 ID、实例 CA／指纹，再注册／登录、处理 MFA 或恢复密码。AT／RT 整对原子密封与单航班刷新，未知认证可恢复原请求或显式重新验证，冷启动重新核验实例及设备空间 |
-| 本人主动改密 | 设置→“修改本人密码”，首次重新核当前家族与功能，NFC后15～128码点／最多512字节；确认后服务端撤全部旧会话。原请求列表、只读结果核对、显式原单重试和新密码重新登录；密码对／OTP只留RAM，原责任和白名单结果入Room，unknown／pending暂停旧家族业务 |
+| 本人主动改密 | 设置→“修改本人密码”，首次重新核当前家族与功能，按实例规则校验，NFC 规范化后最多 128 个码点和 512 字节；确认后服务端撤全部旧会话。原请求列表、只读结果核对、显式原单重试和新密码重新登录；密码对／OTP只留RAM，原责任和白名单结果入Room，unknown／pending暂停旧家族业务 |
 | 联系人 | 搜索、添加；只展示本人收到的 pending 申请，显示当前申请人并接受／拒绝；本人关系详情支持删除、拉黑／解黑及显式重新开放本人入站申请，解黑不会自动重开 |
 | 会话与群 | 单聊／建群、成员UUID分页、群名、加人、按原 membershipGeneration 移除／退群；转让统一走新治理入口，冻结actor与target两套代际，不调用旧ownerId PATCH；只读群禁新写，权限仍由后端重验 |
 | 消息与历史 | 文字与文件选择上传、回复、编辑、撤回、反应、置顶、收藏；服务端搜索／本人收藏支持原样不透明游标翻页，选择结果重新鉴权会话和原消息并精确定位；每轮每会话最多读取 10 页、每页 200，持久游标后续继续；前台约每 5 秒轮询 |
@@ -94,12 +104,14 @@ Debug APK、测试 APK 及 55 项 JVM 测试通过。API 36 模拟器验证工�
 
 ## <span id="jobs-toc-heading-6" data-jobs-toc="v2">二、构建与运行 <a href="#前言">🔼</a> <a href="#🔚">🔽</a></span><!-- jobs-toc:heading-end -->
 
-部署就绪后通过 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 把本轮公开 `frontend-build.json` 传给 Gradle。`JOBS_IM_FRONTEND_PUBLIC_CA_FILE` 可为 Debug 联调包提供初始公开 CA，用户仍须核对指纹并确认。Release 的构建配置中无此 CA。无有效收据时，正常构建在编译前停止。独立开发与隔离测试可显式使用 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1`。
+看到[部署就绪提示](../../../../需求/IM需求明细表.md/IM需求明细表.md#mobile-build-handoff)后，在 [**Android Studio**](https://developer.android.com/studio) 手动运行 Debug。部署脚本不启动客户端。[Gradle 构建](./app/build.gradle.kts)默认从本期 `../../../../.jobsim-local/mobile/` 读取 `部署地址.json` 和 `信任证书.crt`，核对地址、部署身份、证书有效期和 SHA256 指纹后写入 `BuildConfig`。已有连接优先，首次信任仍需在应用内核对确认。正式部署只有地址和身份。Release 不嵌入调试地址或调试 CA。
+
+其他部署主机可显式传入 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 指向公开 `frontend-build.json`，Debug 可配合 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE` 指定公开 CA。也可用 `JOBS_IM_DEPLOY_STATE` 指定实例目录。显式收据优先。无有效收据时正常构建停止，独立开发和隔离测试可用 `JOBS_IM_ALLOW_UNCONFIGURED_BUILD=1` 跳过自动读取。
 
 源码锁使用 AGP `9.3.1`、Gradle `9.5.0`、Kotlin Compose Compiler `2.4.20`、Compose BOM `2026.09.00`、Room `2.8.5` 与 sqlite-bundled `2.7.1`，minSdk26／target37。当前机器复用了用户级 Android SDK/API37、JDK21 和 Gradle；源码与安装包不包含 SDK。此构建锁与需求内后续目标 AGP9.4／Gradle9.6分别记录，不能称已验同版。
 
 ```sh
-JOBS_IM_FRONTEND_BUILD_RECEIPT="/path/to/frontend-build.json" ./gradlew :app:assembleDebug :app:testDebugUnitTest
+./gradlew :app:assembleDebug :app:testDebugUnitTest
 ```
 
 Android Studio 打开本目录，选择已准备的 API26+ 设备或模拟器。SDK 从 `ANDROID_HOME`／`ANDROID_SDK_ROOT` 或 IDE 的本机配置取得；不要把本机路径提交至源码。Gradle 下载缓存位于用户级目录，`.gradle/` 是工具必要的本工程元数据，`app/build/` 为可再生产物；测试入口会把 APK 导出到 `Dist/JobsIM-debug.apk`。
@@ -108,7 +120,7 @@ Android Studio 打开本目录，选择已准备的 API26+ 设备或模拟器。
 
 先从可信部署终端取得 HTTPS 地址、部署 ID 与证书／CA 信息，点击“连接服务器”核对身份后注册或登录。禁止 HTTP、userinfo、秘密查询参数和跨域重定向。局域网本地 CA 可通过系统文件选择器导入，再与可信部署终端比对展示的 SHA256 指纹并明确确认；信任只影响当前实例的 `SSLContext`，仍校验主机名、SAN 和到期时间，不修改系统信任。
 
-会话令牌不进入 Room、普通偏好或日志，使用 Android Keystore AES-GCM 密封到排除备份的私有目录；冷启动先验证原部署 ID／restoreEpoch，再以 /auth/context 和 /me 恢复本人身份；验证失败不会进入另一账号。`JobsIM-live.db` 按可信连接档案、部署及账户隔离正式数据。正式写入先落 pending，并持久绑定创建时 restoreEpoch、本人 membershipGeneration 和不透明 sendAdmission，再用原 clientMsgId／原完整 payload 提交；超时保留待发。新意图仅取可信 Conversation 快照，旧待发绝不补最新资格；先验证 bootstrap.send_admission=true，避免向旧服务提交缺快照队列。SEND_ADMISSION_CHANGED 永久冻结原行，不换 ID 或 token 自动重发；已提交原 ID 只按服务端当前读取资格对账。bootstrap恢复代际改变时冻结旧待发、隔离旧缓存并要求重新认证，不换ID补发。已验认证 APK 为 Room schema8；当前同步源码为 schema9（构建及独立V8→9真实迁移通过）。原迁移链：1→2 添加原 epoch，2→3 添加字符串序号／不可用占位、会话状态与原操作表，3→4 添加草稿修订号，4→5 添加原成员代际／sendAdmission（旧行留空），5→6 添加结构化提及／提及草稿和独立正文版本（旧正文版本留空兼容读取），6→7 添加引用式转发及原完整意图字段（旧行不补凭据），7→8 添加 native_scopes 原子设备空间交接及晚到旧写入冻结；新源码8→9添加同步记录、消息持久guard、按对象ID清理索引并遮蔽旧received forward正文，不改原pending／frozen payload；不使用破坏性迁移。真实 schema2→8 升级、数据库关闭重开、超大字符串游标／版本、原消息回执对账及未读去重已有独立模拟器验证；完整灾备恢复仍须专项演练。Room 使用 bundled SQLite、WAL 与 `synchronous=FULL`；这是实现配置，断电、完整设备收讫与清云资格仍须专项验收。
+会话令牌不进入 Room、普通偏好或日志，使用 Android Keystore AES-GCM 密封到排除备份的私有目录；冷启动先验证原部署 ID／restoreEpoch，再以 /auth/context 和 /me 恢复本人身份；验证失败不会进入另一账号。`JobsIM-live.db` 按可信连接档案、部署及账户隔离正式数据。正式写入先落 pending，并持久绑定创建时 restoreEpoch、本人 membershipGeneration 和不透明 sendAdmission，再用原 clientMsgId／原完整 payload 提交；超时保留待发。新意图仅取可信 Conversation 快照，旧待发绝不补最新资格；先验证 bootstrap.send_admission=true，避免向旧服务提交缺快照队列。SEND_ADMISSION_CHANGED 永久冻结原行，不换 ID 或 token 自动重发；已提交原 ID 只按服务端当前读取资格对账。bootstrap恢复代际改变时冻结旧待发、隔离旧缓存并要求重新认证，不换ID补发。已验认证 APK 为 Room schema8；当前同步源码为 schema10（历史 V8→9 已有设备验证，本轮 9→10 已核主机 SQLite，设备迁移待验）。原迁移链：1→2 添加原 epoch，2→3 添加字符串序号／不可用占位、会话状态与原操作表，3→4 添加草稿修订号，4→5 添加原成员代际／sendAdmission（旧行留空），5→6 添加结构化提及／提及草稿和独立正文版本（旧正文版本留空兼容读取），6→7 添加引用式转发及原完整意图字段（旧行不补凭据），7→8 添加 native_scopes 原子设备空间交接及晚到旧写入冻结；新源码8→9添加同步记录、消息持久guard、按对象ID清理索引并遮蔽旧received forward正文，不改原pending／frozen payload；不使用破坏性迁移。真实 schema2→8 升级、数据库关闭重开、超大字符串游标／版本、原消息回执对账及未读去重已有独立模拟器验证；完整灾备恢复仍须专项演练。Room 使用 bundled SQLite、WAL 与 `synchronous=FULL`；这是实现配置，断电、完整设备收讫与清云资格仍须专项验收。
 
 
 原生刷新须服务端 `auth_refresh=true`。完整 AT／RT／family／字符串代际／期限／来源／设备／实例绑定以 Keystore AES-GCM 密封并通过 AtomicFile 同步、原子替换；仅安全库和 Room 设备空间交接都完成后发布凭据。普通偏好只持非秘密原认证 requestId／用户名／前序链，以及刷新 unknown／提交回执，不存密码、OTP或秘密摘要。只有业务401 `ACCESS_EXPIRED`触发同档案单航班刷新；原业务完整 body／操作ID不改。刷新丢响应、503／解析未知或安全保存失败为持久 unknown，不自动重用旧RT。显式重新验证输入当前证明，新的关联意图冻结完整 `previousRequestIds`；多层退休须实时 `auth_retirement_chain=true`，已发原body不补字段，不凭本机经过300秒改nonce。
@@ -141,7 +153,7 @@ Room 的 `sync_records` 按 profile／部署／本人／personal来源／epoch�
 
 ## 五、<span id="self-state">本人状态与云草稿接入（本轮候选）</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-本轮源码继续使用 Room9 的 `sync_records`，没有改写旧 schema9 或借协议升级重建数据库。S2 需要实时 `sync_self_state=true`，登记明确携带 `schemaVersion:'2'`，响应、coverage、manifest 与 sync owner 水位逐项核验；同一个物理 storeGeneration 不变，原 S1 control 独立归档，S2 使用独立登记 nonce／stream／cursor。已有 S2 责任后能力缺失会限制云视图，不退回 S1 或旧 poll。没有该标识的旧服务保持 S1，不向固定旧实例探测登记 S2。
+S2 继续使用 Room 9 引入的 `sync_records`。Room 10 仅向消息表添加排序字段。S2 需要实时 `sync_self_state=true`，登记明确携带 `schemaVersion:'2'`，响应、coverage、manifest 与 sync owner 水位逐项核验；同一个物理 storeGeneration 不变，原 S1 control 独立归档，S2 使用独立登记 nonce／stream／cursor。已有 S2 责任后能力缺失会限制云视图，不退回 S1 或旧 poll。没有该标识的旧服务保持 S1，不向固定旧实例探测登记 S2。
 
 | 原生入口 | 默认与行为 | 持久化／生命周期及源码 |
 | --- | --- | --- |
@@ -156,7 +168,7 @@ Room 的 `sync_records` 按 profile／部署／本人／personal来源／epoch�
 
 ## 六、<span id="personal-export">正式本人导出（本轮候选）</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-设置页增加原生“导出本人数据”入口和独立任务页面，继承十语、三主题、字号及系统返回。列表明确只展示本机这份Room空间记录；完整空态与重载始终可达，不用本地JSON或演示ZIP替代正式包。创建前实时核实例／epoch／`chat_export`，原create与独立cancel body／nonce／SHA先入Room9 `sync_records`，绑定当前family／device／已有物理storeGeneration。未知只读原完整body查单；只有用户明确重试且查无结果才原ID同体提交，不改正式消息Outbox。能力撤回仍可核对与取消原任务，禁止新建／下载。
+设置页增加原生“导出本人数据”入口和独立任务页面，继承十语、三主题、字号及系统返回。列表明确只展示本机这份Room空间记录；完整空态与重载始终可达，不用本地JSON或演示ZIP替代正式包。创建前实时核实例／epoch／`chat_export`，原create与独立cancel body／nonce／SHA先入 `sync_records`，绑定当前family／device／已有物理storeGeneration。未知只读原完整body查单；只有用户明确重试且查无结果才原ID同体提交，不改正式消息Outbox。能力撤回仍可核对与取消原任务，禁止新建／下载。
 
 `SessionApi`与`SyncGuardApi`的新增流式下载保持原认证／身份围栏，AT／RT与下载票不进Room，票只走RAM header。ZIP写入排除系统备份的私有临时目录，最多1GiB、目录最多32MiB；完整目录校验及文件／父目录fsync后才调用系统CreateDocument。保存前再次重验当前权限、私有文件长度／SHA与完整ZIP，再写所选描述符并同步。取消选择明确“未保存”，失败尝试删除本轮新文档并提示检查不完整文件，不冒充外部存储或断电验收。外部已保存ZIP不受后续服务器清理控制。
 

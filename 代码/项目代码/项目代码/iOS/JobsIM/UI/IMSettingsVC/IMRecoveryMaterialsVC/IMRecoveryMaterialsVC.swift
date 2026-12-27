@@ -42,7 +42,8 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
     override func viewDidLoad() {
         screenTitle = IMStrings.text("recoveryCodes")
         super.viewDidLoad()
-        let stack = IMUI.stack(spacing: 12).byAddArrangedSubviews([text, generate])
+        let stack = IMUI.stack(spacing: 12).byAddArrangedSubviews([text,
+                                                                   generate])
         stack.byAddTo(content) { make in
             make.edges.equalToSuperview().inset(16)
         }
@@ -87,7 +88,8 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
     }
 
     private func copyMaterials() {
-        guard hasCurrentOwner, !materials.isEmpty else {
+        guard hasCurrentOwner,
+              !materials.isEmpty else {
             return
         }
         UIPasteboard.general.setItems([["public.utf8-plain-text": materials]],
@@ -101,7 +103,8 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
     }
 
     private func confirmGeneration() {
-        guard hasCurrentOwner, pending == nil else {
+        guard hasCurrentOwner,
+              pending == nil else {
             return
         }
         IMUI.confirm(self,
@@ -112,7 +115,8 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
     }
 
     private func generateMaterials() {
-        guard hasCurrentOwner, let pair = session.currentCredentialPair else {
+        guard hasCurrentOwner,
+              let pair = session.currentCredentialPair else {
             return
         }
         pending = Task { [weak self] in
@@ -133,7 +137,9 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
                 }
                 let verified = try await authentication.evaluatePolicy(.deviceOwnerAuthentication,
                                                                        localizedReason: IMStrings.text("settingsRecoveryVerify"))
-                guard verified, self.hasCurrentOwner, !Task.isCancelled else {
+                guard verified,
+                      self.hasCurrentOwner,
+                      !Task.isCancelled else {
                     return
                 }
                 guard let saved = try IMRememberedLoginStore.shared.restore(for: pair.profile,
@@ -147,10 +153,14 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
                                                            body: [
                                                                "password": .string(saved.password), "requestId": .string(UUID().uuidString),
                                                            ])
-                guard self.hasCurrentOwner, !Task.isCancelled, self.viewIfLoaded?.window != nil else {
+                guard self.hasCurrentOwner,
+                      !Task.isCancelled,
+                      self.viewIfLoaded?.window != nil else {
                     return
                 }
-                let issued = result["codes"].list.map(\.text).filter { !$0.isEmpty }
+                let issued = result["codes"].list.map(\.text).filter {
+                    !$0.isEmpty
+                }
                 guard !issued.isEmpty else {
                     IMUI.alert(self,
                                message: IMStrings.text("codesUnavailable"))
@@ -160,7 +170,9 @@ final class IMRecoveryMaterialsVC: IMBaseVC {
             } catch let error as LAError where error.code == .userCancel || error.code == .systemCancel {
                 return
             } catch {
-                guard self.hasCurrentOwner, !Task.isCancelled, self.viewIfLoaded?.window != nil else {
+                guard self.hasCurrentOwner,
+                      !Task.isCancelled,
+                      self.viewIfLoaded?.window != nil else {
                     return
                 }
                 IMUI.alert(self,

@@ -12,6 +12,7 @@ import CJobsRemoteKits  // Rust 会话与 C++ 坐标换算
 public final class RemoteSession {
 
     public enum State: UInt32 {
+
         case idle
         case viewing
         case requested
@@ -41,7 +42,8 @@ public final class RemoteSession {
     }
 
     public var state: State {
-        return State(rawValue: jr_state(handle, now())) ?? .idle
+        return State(rawValue: jr_state(handle,
+                                        now())) ?? .idle
     }
 
     @discardableResult
@@ -61,7 +63,9 @@ public final class RemoteSession {
 
     /// 共享者本机同意后调用。返回本次许可版本，不可当作认证凭据。
     public func grantControl(milliseconds: Double) -> UInt32? {
-        let revision = jr_grant(handle, now(), milliseconds)
+        let revision = jr_grant(handle,
+                                now(),
+                                milliseconds)
         return revision == 0 ? nil : revision
     }
 
@@ -75,7 +79,10 @@ public final class RemoteSession {
         revision: UInt32,
         sequence: UInt32
     ) -> Bool {
-        return jr_accept(handle, revision, sequence, now()) == 1
+        return jr_accept(handle,
+                         revision,
+                         sequence,
+                         now()) == 1
     }
 
     @discardableResult
@@ -89,7 +96,9 @@ public final class RemoteSession {
         extent: Double,
         pixels: UInt32
     ) -> Int? {
-        let position = jr_pixel(jr_map(offset, extent), pixels)
+        let position = jr_pixel(jr_map(offset,
+                                       extent),
+                                pixels)
         return position < 0 ? nil : Int(position)
     }
 }

@@ -24,7 +24,9 @@ struct IMCreateGroupService {
     ) -> [IMJSON] {
         let relationships = (try? session.store.list("relationships",
                                                      namespace: namespace)) ?? []
-        let blocked = Set(relationships.filter { $0["blockedByMe"] == .bool(true) }.map {
+        let blocked = Set(relationships.filter {
+            $0["blockedByMe"] == .bool(true)
+        }.map {
             $0.firstText("peerId",
                          "id").lowercased()
         })
@@ -58,7 +60,9 @@ struct IMCreateGroupService {
         }
         let eligible = Set(Self.eligibleContacts(contacts,
                                                  in: session,
-                                                 namespace: namespace).map { $0["id"].text.lowercased() })
+                                                 namespace: namespace).map {
+                                                     $0["id"].text.lowercased()
+                                                 })
         guard invited.isSubset(of: eligible) else {
             throw IMAPIError(status: 403,
                              code: "FRIENDSHIP_REQUIRED",
@@ -84,12 +88,14 @@ struct IMCreateGroupService {
 
         let collection = "conversation-open-outbox"
         let digest = SHA256.hash(data: Data(members.joined(separator: ",").utf8))
-        let key = "group:" + digest.map { String(format: "%02x",
-                                                 $0) }.joined()
+        let key = "group:" + digest.map {
+            String(format: "%02x",
+                   $0)
+        }.joined()
         let stored = try session.store.list(collection,
                                             namespace: namespace).first {
-            $0["id"] == .string(key)
-        }
+                                                $0["id"] == .string(key)
+                                            }
         let proposal: IMJSON = stored ?? .object([
             "id": .string(key),
             "kind": .string("group"),
@@ -103,7 +109,9 @@ struct IMCreateGroupService {
                                    collection: collection,
                                    namespace: namespace)
         }
-        let request = proposal.fields.filter { $0.key != "id" }
+        let request = proposal.fields.filter {
+            $0.key != "id"
+        }
         let response = try await session.authorized(synchronizationFamily: family) { api, token in
             return try await api.request("conversations",
                                          method: "POST",
@@ -111,7 +119,8 @@ struct IMCreateGroupService {
                                          token: token,
                                          timeout: 15)
         }
-        guard isCurrent(), let family else {
+        guard isCurrent(),
+              let family else {
             throw IMSession.SessionError.invalidInstance
         }
         try session.installCreatedGroup(response,
@@ -121,7 +130,8 @@ struct IMCreateGroupService {
                                  collection: collection,
                                  namespace: namespace)
         Task {
-            guard session.ownsSynchronization(namespace: namespace, family: family) else {
+            guard session.ownsSynchronization(namespace: namespace,
+                                              family: family) else {
                 return
             }
             await session.synchronizeAuthoritatively()

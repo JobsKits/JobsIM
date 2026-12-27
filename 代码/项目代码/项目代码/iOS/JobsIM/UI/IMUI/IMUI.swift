@@ -32,7 +32,8 @@ enum IMUI {
     }()
 
     static func playWhoosh() {
-        if UIApplication.shared.applicationState == .active, let sound = whooshSound {
+        if UIApplication.shared.applicationState == .active,
+           let sound = whooshSound {
             AudioServicesPlaySystemSound(sound)
         }
     }
@@ -58,8 +59,7 @@ enum IMUI {
     ) -> UIButton {
         let title = title ?? IMStrings.text("empty")
         let subtitle = subtitle ?? IMStrings.text("reload")
-        return UIButton.sys()
-            .byAccessibilityIdentifier("empty.state")
+        return UIButton.sys().byAccessibilityIdentifier("empty.state")
             .byTitle(title,
                      for: .normal)
             .bySubTitle(subtitle,
@@ -71,7 +71,8 @@ enum IMUI {
                           for: .normal)
             .bySubTitleColor(secondary,
                              for: .normal)
-            .byImage(UIImage.make(named: "Logo")?.withRenderingMode(.alwaysOriginal),
+            .byImage(UIImage.make(named: "Logo")?
+                .withRenderingMode(.alwaysOriginal),
                      for: .normal)
             .byImagePlacement(.top)
             .byTitlePadding(6)
@@ -85,8 +86,7 @@ enum IMUI {
     static func defaultListEmptyButton(action: (() -> Void)? = nil) -> UIButton {
         let title = "暂无数据".tr
         let subtitle = "下拉刷新或点我试试".tr
-        let button = UIButton.sys()
-            .byAccessibilityIdentifier("empty.state.default")
+        let button = UIButton.sys().byAccessibilityIdentifier("empty.state.default")
             .byTitle(title,
                      for: .normal)
             .bySubTitle(subtitle,
@@ -142,8 +142,7 @@ enum IMUI {
         _ text: String = "",
         style: UIFont.TextStyle = .body,
         color: UIColor? = nil
-    ) -> UILabel
-    {
+    ) -> UILabel {
         UILabel.jobsMake { label in
             label.byText(text)
                 .byDynamicFont(baseFont(style),
@@ -160,16 +159,36 @@ enum IMUI {
     static func baseFont(_ style: UIFont.TextStyle) -> UIFont {
         let role: (size: CGFloat, weight: UIFont.Weight)
         switch style {
-        case .largeTitle: role = (30, .semibold)
-        case .title1: role = (24, .semibold)
-        case .title2: role = (21, .semibold)
-        case .title3: role = (19, .semibold)
-        case .headline: role = (17, .semibold)
-        case .subheadline: role = (14, .regular)
-        case .footnote: role = (13, .regular)
-        case .caption1: role = (12, .medium)
-        case .caption2: role = (11, .medium)
-        default: role = (16, .regular)
+        /// 页面大标题采用最大一档半粗体。
+        case .largeTitle:
+            role = (30, .semibold)
+        /// 一级标题采用 24 点半粗体。
+        case .title1:
+            role = (24, .semibold)
+        /// 二级标题采用 21 点半粗体。
+        case .title2:
+            role = (21, .semibold)
+        /// 三级标题采用 19 点半粗体。
+        case .title3:
+            role = (19, .semibold)
+        /// 段落标题用半粗体突出层次。
+        case .headline:
+            role = (17, .semibold)
+        /// 副标题使用常规字重。
+        case .subheadline:
+            role = (14, .regular)
+        /// 脚注使用较小的常规字体。
+        case .footnote:
+            role = (13, .regular)
+        /// 一级图注采用 12 点中等字重。
+        case .caption1:
+            role = (12, .medium)
+        /// 二级图注采用 11 点中等字重。
+        case .caption2:
+            role = (11, .medium)
+        /// 未单独配置的文本样式沿用正文基准。
+        default:
+            role = (16, .regular)
         }
         let adjustment = CGFloat(UserDefaults.standard.integer(forKey: "fontScale"))
         return JobsFont.systemFont(ofSize: role.size + adjustment,
@@ -192,7 +211,9 @@ enum IMUI {
         _ query: String,
         in text: String
     ) -> Range<String.Index>? {
-        guard !query.isEmpty else { return nil }
+        guard !query.isEmpty else {
+            return nil
+        }
         return text.range(of: query,
                           options: [.caseInsensitive, .diacriticInsensitive])
     }
@@ -207,7 +228,9 @@ enum IMUI {
     ) -> String {
         let normalized = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         guard let range = match(query,
-                                in: normalized) else { return text }
+                                in: normalized) else {
+            return text
+        }
         let start = normalized.index(range.lowerBound,
                                      offsetBy: -12,
                                      limitedBy: normalized.startIndex)
@@ -225,7 +248,9 @@ enum IMUI {
         query: String
     ) -> NSAttributedString? {
         guard let first = match(query,
-                                in: text) else { return nil }
+                                in: text) else {
+            return nil
+        }
         let attributed = NSMutableAttributedString(string: text)
         var remaining = first.lowerBound..<text.endIndex
         while let range = text.range(of: query,
@@ -247,8 +272,7 @@ enum IMUI {
         primary: Bool = false,
         action: @escaping () -> Void
     ) -> UIButton {
-        UIButton.sys()
-            .byTitle(title)
+        UIButton.sys().byTitle(title)
             .byTitleColor(primary ? JobsCor.white : green)
             .byTitleFont(font(.headline))
             .byBackgroundColor(primary ? greenFill : JobsCor.clear)
@@ -266,8 +290,7 @@ enum IMUI {
         let reducesMotion = UIAccessibility.isReduceMotionEnabled
         let toast = JobsToast.show(text: "",
                                    in: window,
-                                   config: .init()
-                                       .byDuration(2.4)
+                                   config: .init().byDuration(2.4)
                                        .byHorizontalPadding(0)
                                        .byVerticalPadding(0)
                                        .byBackgroundColor(panel),
@@ -281,8 +304,9 @@ enum IMUI {
         }
         stack(spacing: 8).byAxis(.horizontal)
             .byAlignment(.center)
-            .byAddArrangedSubviews([check, label(title,
-                                                 style: .subheadline)])
+            .byAddArrangedSubviews([check,
+                                    label(title,
+                                          style: .subheadline)])
             .byAddTo(toast) { make in
                 make.edges.equalToSuperview().inset(UIEdgeInsets(top: 10,
                                                                  left: 16,
@@ -311,8 +335,7 @@ enum IMUI {
         action: @escaping () -> Void
     ) -> UIButton {
         let title = IMStrings.text("search")
-        let button = UIButton.sys()
-            .byAccessibilityLabel(title)
+        let button = UIButton.sys().byAccessibilityLabel(title)
             .byAccessibilityIdentifier(identifier)
             .byConfiguration { configuration in
                 var style = configuration
@@ -324,7 +347,9 @@ enum IMUI {
                                                                 trailing: 0))
                 return style
             }
-            .onTap { _ in action() }
+            .onTap { _ in
+                action()
+            }
         let glyph = UIImageView.jobsMake {
             $0.byImage("magnifyingglass".sysImg(pointSize: 14).withRenderingMode(.alwaysTemplate))
                 .byTintColor(searchEntryForeground)
@@ -337,7 +362,8 @@ enum IMUI {
             .byAxis(.horizontal)
             .byAlignment(.center)
             .byUserInteractionEnabled(false)
-            .byAddArrangedSubviews([glyph, caption])
+            .byAddArrangedSubviews([glyph,
+                                    caption])
         pair.byAddTo(button) { make in
             make.centerX.equalToSuperview()
             make.centerY.equalToSuperview().offset(-4)
@@ -433,21 +459,27 @@ enum IMUI {
         }
         let connection: String?
         switch failure.transportFailure {
+        /// 提示服务器证书验证失败。
         case .certificate:
             connection = IMStrings.text("requestCertificateFailure",
                                         fallback: "The server certificate could not be verified. Check the certificate in Server Connection.")
+        /// 提示服务不可达，引导检查连接。
         case .unreachable:
             connection = IMStrings.text("requestUnreachable",
                                         fallback: "The server could not be reached. Check Wi-Fi and the address in Server Connection.")
+        /// 提示服务器未在限定时间内响应。
         case .timeout:
             connection = IMStrings.text("requestTimeout",
                                         fallback: "The server did not reply in time. Check the connection and try again.")
+        /// 提示收到的响应无法解析。
         case .invalidResponse:
             connection = IMStrings.text("requestInvalidResponse",
                                         fallback: "The server returned an unreadable response. Check that the App and server versions match.")
+        /// 提示接收完整响应前连接已中断。
         case .interrupted:
             connection = IMStrings.text("requestInterrupted",
                                         fallback: "The connection ended before a complete reply arrived. Check the connection and try again.")
+        /// 没有传输故障时继续按业务错误码处理。
         case nil:
             connection = nil
         }
@@ -455,29 +487,40 @@ enum IMUI {
             (failure.code == "REFRESH_REAUTH_REQUIRED" && connection != nil) {
             let recovery = IMStrings.text("savedAccountRefreshUnknown",
                                           fallback: "Login renewal could not be confirmed. Once connected, sign in to this account again.")
-            return [connection, recovery].compactMap { $0 }.joined(separator: "\n")
+            return [connection,
+                    recovery].compactMap {
+                        $0
+                    }.joined(separator: "\n")
         }
         if let connection {
             return connection
         }
         switch failure.code {
+        /// 传输结果不明时提示连接中断。
         case "TRANSPORT_UNKNOWN":
             return IMStrings.text("requestInterrupted",
                                   fallback: "The connection ended before a complete reply arrived. Check the connection and try again.")
+        /// 所选联系人不满足好友关系要求时提示重新选择。
         case "FRIENDSHIP_REQUIRED":
             return IMStrings.text("groupFriendshipRequired",
                                   fallback: "Some selected people are no longer eligible contacts. Review your selection and try again.")
+        /// 提示选择足够数量的有效联系人。
         case "GROUP_SIZE_INVALID":
             return IMStrings.text("groupSelectionInvalid",
                                   fallback: "Select at least two eligible contacts.")
+        /// 已有登录凭据失效时提示重新验证身份。
         case "REFRESH_REAUTH_REQUIRED", "ACCESS_EXPIRED":
             return IMStrings.text("savedAccountReauthenticationRequired")
+        /// 实例身份校验失败时显示证书错误提示。
         case "TLS_IDENTITY_INVALID":
             return IMStrings.text("requestCertificateFailure")
+        /// 发送条件不可用、已变化或不受支持时提示暂停发送。
         case "SEND_ADMISSION_UNAVAILABLE", "SEND_ADMISSION_CHANGED", "SEND_ADMISSION_UNSUPPORTED", "ROLE_ADMISSION_UNSUPPORTED":
             return IMStrings.text("sendAdmissionPaused")
+        /// 会话只读或已退出会话时提示无法发送。
         case "CONVERSATION_READ_ONLY", "NOT_A_MEMBER":
             return IMStrings.text("readOnly")
+        /// 未知服务端异常显示通用提示，本地错误保留原消息。
         default:
             return failure.isServerResponse ? IMStrings.text("error") : failure.message
         }
@@ -495,9 +538,10 @@ enum IMUI {
                                animated: true)
         }
         if let current = controller.presentedViewController {
-            if current.isBeingDismissed, let coordinator = current.transitionCoordinator {
-                coordinator.animate(alongsideTransition: nil) {
-                    _ in present()
+            if current.isBeingDismissed,
+               let coordinator = current.transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { _ in
+                    present()
                 }
             } else {
                 current.dismiss(animated: true,

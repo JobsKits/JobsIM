@@ -11,17 +11,21 @@ import UIKit
 public final class JobsIMSwiftChatPanel: UIViewController,
                                          UITableViewDataSource,
                                          UITextFieldDelegate {
+
     private enum Content {
+
         case text(String)
         case image(Data)
     }
 
     private struct Pending {
+
         let id = UUID().uuidString.lowercased()
         let content: Content
     }
 
     private enum PanelError: Error {
+
         case invalidResult
         case imageUnavailable
     }
@@ -55,8 +59,8 @@ public final class JobsIMSwiftChatPanel: UIViewController,
         text: ((JobsIMSwiftChatLabel) -> String?)?
     ) -> JobsIMSwiftChatPanel? {
         guard conversation.kind == kind,
-            !conversation.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            !conversation.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+              !conversation.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !conversation.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else {
             return nil
         }
@@ -137,9 +141,16 @@ public final class JobsIMSwiftChatPanel: UIViewController,
     private lazy var imageButton = makeButton(.addImage) { [weak self] _ in
         self?.selectImage()
     }
-    private lazy var top = UIStackView(arrangedSubviews: [heading, refreshButton])
-    private lazy var composer = UIStackView(arrangedSubviews: [imageButton, input, sendButton])
-    private lazy var content = UIStackView(arrangedSubviews: [top, table, statusLabel, retryButton, composer])
+    private lazy var top = UIStackView(arrangedSubviews: [heading,
+                                                          refreshButton])
+    private lazy var composer = UIStackView(arrangedSubviews: [imageButton,
+                                                               input,
+                                                               sendButton])
+    private lazy var content = UIStackView(arrangedSubviews: [top,
+                                                              table,
+                                                              statusLabel,
+                                                              retryButton,
+                                                              composer])
 
     private init(
         conversation: JobsIMSwiftConversation,
@@ -183,15 +194,13 @@ public final class JobsIMSwiftChatPanel: UIViewController,
         let bottom = content.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor,
                                                      constant: -8)
         bottom.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            content.topAnchor.constraint(equalTo: margins.topAnchor),
-            content.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
-            content.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
-            content.bottomAnchor.constraint(lessThanOrEqualTo: margins.bottomAnchor),
-            bottom,
-            input.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
-            table.heightAnchor.constraint(greaterThanOrEqualToConstant: 1)
-        ])
+        NSLayoutConstraint.activate([content.topAnchor.constraint(equalTo: margins.topAnchor),
+                                     content.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
+                                     content.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
+                                     content.bottomAnchor.constraint(lessThanOrEqualTo: margins.bottomAnchor),
+                                     bottom,
+                                     input.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+                                     table.heightAnchor.constraint(greaterThanOrEqualToConstant: 1)])
         render(reload: false)
         refresh()
     }
@@ -235,7 +244,8 @@ public final class JobsIMSwiftChatPanel: UIViewController,
     }
 
     @objc public func refresh() {
-        guard let transport, history == nil else {
+        guard let transport,
+              history == nil else {
             return
         }
         let stamp = generation
@@ -244,7 +254,8 @@ public final class JobsIMSwiftChatPanel: UIViewController,
         history = Task { @MainActor [weak self, transport] in
             do {
                 let received = try await transport.loadMessages(conversationID: id)
-                guard let self, self.generation == stamp else {
+                guard let self,
+                      self.generation == stamp else {
                     return
                 }
                 var ids: Set<String> = []
@@ -252,8 +263,10 @@ public final class JobsIMSwiftChatPanel: UIViewController,
                     $0.conversationID == id && !$0.id.isEmpty && ids.insert($0.id).inserted
                 }
                 if let original = self.pending,
-                   self.messages.contains(where: { self.isAccepted($0,
-                                                                   original: original) }) {
+                   self.messages.contains(where: {
+                       self.isAccepted($0,
+                                       original: original)
+                   }) {
                     self.pending = nil
                     self.work?.cancel()
                     self.work = nil
@@ -261,7 +274,8 @@ public final class JobsIMSwiftChatPanel: UIViewController,
                 self.status = self.messages.isEmpty ? .empty : nil
                 self.finishHistory()
             } catch {
-                guard let self, self.generation == stamp else {
+                guard let self,
+                      self.generation == stamp else {
                     return
                 }
                 self.status = .loadFailed
@@ -290,24 +304,32 @@ public final class JobsIMSwiftChatPanel: UIViewController,
 
     public func sendText(_ text: String) {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, transport != nil, work == nil, history == nil, pending == nil else {
+        guard !body.isEmpty,
+              transport != nil,
+              work == nil,
+              history == nil,
+              pending == nil else {
             return
         }
-        if isViewLoaded, input.text?.trimmingCharacters(in: .whitespacesAndNewlines) == body {
+        if isViewLoaded,
+           input.text?.trimmingCharacters(in: .whitespacesAndNewlines) == body {
             input.text = ""
         }
         transmit(Pending(content: .text(body)))
     }
 
     @objc public func retry() {
-        guard let pending, work == nil, history == nil else {
+        guard let pending,
+              work == nil,
+              history == nil else {
             return
         }
         transmit(pending)
     }
 
     private func transmit(_ original: Pending) {
-        guard let transport, work == nil else {
+        guard let transport,
+              work == nil else {
             return
         }
         pending = original
@@ -318,10 +340,12 @@ public final class JobsIMSwiftChatPanel: UIViewController,
             do {
                 let accepted: JobsIMSwiftMessage
                 switch original.content {
+                /// 通过文本通道发送消息正文。
                 case .text(let body):
                     accepted = try await transport.sendText(body,
                                                             conversationID: id,
                                                             clientMessageID: original.id)
+                /// 确认传输层支持媒体后再发送图片。
                 case .image(let data):
                     guard let media = transport as? any JobsIMSwiftMediaTransport else {
                         throw PanelError.imageUnavailable
@@ -330,14 +354,18 @@ public final class JobsIMSwiftChatPanel: UIViewController,
                                                          conversationID: id,
                                                          clientMessageID: original.id)
                 }
-                guard let self, self.generation == stamp, self.pending?.id == original.id else {
+                guard let self,
+                      self.generation == stamp,
+                      self.pending?.id == original.id else {
                     return
                 }
                 guard self.isAccepted(accepted,
                                       original: original) else {
                     throw PanelError.invalidResult
                 }
-                if let index = self.messages.firstIndex(where: { $0.id == accepted.id }) {
+                if let index = self.messages.firstIndex(where: {
+                    $0.id == accepted.id
+                }) {
                     self.messages[index] = accepted
                 } else {
                     self.messages.append(accepted)
@@ -355,7 +383,9 @@ public final class JobsIMSwiftChatPanel: UIViewController,
                                            animated: false)
                 }
             } catch {
-                guard let self, self.generation == stamp, self.pending?.id == original.id else {
+                guard let self,
+                      self.generation == stamp,
+                      self.pending?.id == original.id else {
                     return
                 }
                 self.status = .sendFailed
@@ -366,7 +396,10 @@ public final class JobsIMSwiftChatPanel: UIViewController,
     }
 
     private func selectImage() {
-        guard let transport = transport as? any JobsIMSwiftMediaTransport, work == nil, history == nil, pending == nil else {
+        guard let transport = transport as? any JobsIMSwiftMediaTransport,
+              work == nil,
+              history == nil,
+              pending == nil else {
             return
         }
         let stamp = generation
@@ -380,11 +413,13 @@ public final class JobsIMSwiftChatPanel: UIViewController,
                     return
                 }
                 self.finish()
-                if let data, !data.isEmpty {
+                if let data,
+                   !data.isEmpty {
                     self.transmit(Pending(content: .image(data)))
                 }
             } catch {
-                guard let self, self.generation == stamp else {
+                guard let self,
+                      self.generation == stamp else {
                     return
                 }
                 self.status = .imageFailed
@@ -479,8 +514,10 @@ public final class JobsIMSwiftChatPanel: UIViewController,
             }
         } else if let pending {
             switch pending.content {
+            /// 文本消息直接显示正文。
             case .text(let text):
                 configuration.text = text
+            /// 图片消息显示本地化的图片标签。
             case .image:
                 configuration.text = localized(.image)
             }

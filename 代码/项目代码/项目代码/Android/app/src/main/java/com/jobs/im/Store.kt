@@ -97,7 +97,30 @@ data class MessageRow(
     @ColumnInfo(defaultValue = "''") val attachmentURL: String = "",
     @ColumnInfo(defaultValue = "''") val forwardPayload: String = "",
     @ColumnInfo(defaultValue = "''") val projectionGuard: String = "",
+    @ColumnInfo(defaultValue = "''") val creationEpoch: String = "",
+    @ColumnInfo(defaultValue = "''") val creationSequence: String = "",
 )
+
+private val positiveCounter = Regex("[1-9][0-9]*")
+private fun MessageRow.orderGroup(): Int = when {
+    state == "pending" || state == "frozen" -> 2
+    positiveCounter.matches(creationEpoch) && positiveCounter.matches(creationSequence) -> 1
+    else -> 0
+}
+
+// Old rows have no proven creation counters. Keep them separate from the ordered stream and outbox.
+internal val messageOrder = Comparator<MessageRow> { left, right ->
+    val group = left.orderGroup()
+    val difference = group.compareTo(right.orderGroup())
+    if (difference != 0) return@Comparator difference
+    val order = if (group == 1) {
+        compareValuesBy(left, right, { it.creationEpoch.length }, { it.creationEpoch },
+            { it.creationSequence.length }, { it.creationSequence })
+    } else {
+        left.createdAt.compareTo(right.createdAt)
+    }
+    if (order != 0) order else left.id.compareTo(right.id)
+}
 
 @Entity(tableName = "conversation_state")
 data class ConversationState(
@@ -275,10 +298,11 @@ abstract class Messages {
         )
     }
 
-    @Query(
-        "SELECT * FROM messages WHERE namespace=:namespace AND conversationId=:conversation ORDER BY createdAt, LENGTH(sequence), sequence, id"
-    )
-    abstract suspend fun list(namespace: String, conversation: String): List<MessageRow>
+    @Query("SELECT * FROM messages WHERE namespace=:namespace AND conversationId=:conversation")
+    protected abstract suspend fun conversationRows(namespace: String, conversation: String): List<MessageRow>
+
+    suspend fun list(namespace: String, conversation: String): List<MessageRow> =
+        conversationRows(namespace, conversation).sortedWith(messageOrder)
 
     @Query("SELECT * FROM messages WHERE namespace=:namespace AND id=:id LIMIT 1")
     abstract suspend fun one(namespace: String, id: String): MessageRow?
@@ -287,6 +311,12 @@ abstract class Messages {
         "SELECT * FROM messages WHERE namespace=:namespace AND state='pending' ORDER BY createdAt"
     )
     abstract suspend fun pending(namespace: String): List<MessageRow>
+
+    @Query(
+        "SELECT * FROM messages WHERE namespace=:namespace AND state='pending' " +
+            "ORDER BY CASE WHEN id > :after THEN 0 ELSE 1 END, id LIMIT 32"
+    )
+    abstract suspend fun proofCandidates(namespace: String, after: String): List<MessageRow>
 
     @Query(
         "UPDATE messages SET state='frozen' WHERE state='pending' AND substr(namespace,1,length(:prefix))=:prefix AND substr(namespace,-length(:suffix))=:suffix"
@@ -506,7 +536,7 @@ abstract class Messages {
 @Database(
     entities =
         [MessageRow::class, ConversationState::class, LocalOperation::class, NativeScope::class, SyncRecord::class],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class ChatDatabase : RoomDatabase() {
@@ -610,6 +640,12 @@ abstract class ChatDatabase : RoomDatabase() {
                             connection.prepare("CREATE TABLE IF NOT EXISTS sync_records (`key` TEXT NOT NULL PRIMARY KEY, namespace TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL)").use { it.step() }
                             connection.prepare("CREATE INDEX IF NOT EXISTS index_sync_records_namespace_kind ON sync_records (namespace, kind)").use { it.step() }
                             connection.prepare("CREATE INDEX IF NOT EXISTS index_sync_records_kind ON sync_records (kind)").use { it.step() }
+                        }
+                    },
+                    object : androidx.room.migration.Migration(9, 10) {
+                        override fun migrate(connection: SQLiteConnection) {
+                            connection.prepare("ALTER TABLE messages ADD COLUMN creationEpoch TEXT NOT NULL DEFAULT ''").use { it.step() }
+                            connection.prepare("ALTER TABLE messages ADD COLUMN creationSequence TEXT NOT NULL DEFAULT ''").use { it.step() }
                         }
                     },
                 )

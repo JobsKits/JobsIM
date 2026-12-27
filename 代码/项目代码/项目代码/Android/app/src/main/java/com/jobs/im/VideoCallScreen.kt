@@ -86,18 +86,10 @@ internal fun videoWebViewSupported(): Boolean =
         WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
 
 internal fun videoCallTitle(language: String): String = when (language) {
-    "zh-Hans" -> "视频通话"
-    "zh-Hant" -> "視訊通話"
-    "ja" -> "ビデオ通話"
-    "ko" -> "영상 통화"
-    "fr" -> "Appel vidéo"
-    "de" -> "Videoanruf"
-    "es" -> "Videollamada"
-    "ru" -> "Видеозвонок"
     "ar" -> "مكالمة فيديو"
     "pt" -> "Chamada de vídeo"
     "it" -> "Videochiamata"
-    else -> "Video call"
+    else -> Strings.text(language, "videoCallTitle")
 }
 
 private class VideoCallBridge(private val transport: VideoCallTransport, incoming: String?) {
@@ -214,11 +206,7 @@ internal fun VideoCallScreen(model: ChatModel, target: VideoCallTarget, dismiss:
             if (failed || page == null) {
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(videoCallTitle(model.language), style = MaterialTheme.typography.titleMedium)
-                    Text(when (model.language) {
-                        "zh-Hans" -> "请检查设备的 WebView 和实例的 HTTPS 证书。"
-                        "zh-Hant" -> "請檢查裝置的 WebView 和執行個體的 HTTPS 憑證。"
-                        else -> "Check the device WebView and the server HTTPS certificate."
-                    })
+                    Text(Strings.text(model.language, "videoCallUnavailable"))
                     TextButton(onClick = dismiss) { Text(Strings.text(model.language, "cancel")) }
                 }
             } else {

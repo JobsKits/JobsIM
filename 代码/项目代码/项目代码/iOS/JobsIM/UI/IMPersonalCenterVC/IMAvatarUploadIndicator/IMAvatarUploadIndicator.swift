@@ -27,7 +27,8 @@ final class IMAvatarUploadIndicator: UIButton {
             .byUserInteractionEnabled(true)
             .byTintColor(IMUI.green)
             .byIsAccessibilityElement(false)
-        for shape in [track, ring] {
+        for shape in [track,
+                      ring] {
             shape.fillColor = nil
             shape.lineWidth = 2
             shape.lineCap = .round
@@ -45,8 +46,12 @@ final class IMAvatarUploadIndicator: UIButton {
         fatalError("init(coder:) is unavailable")
     }
 
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        bounds.insetBy(dx: -10, dy: -10).contains(point)
+    override func point(
+        inside point: CGPoint,
+        with event: UIEvent?
+    ) -> Bool {
+        bounds.insetBy(dx: -10,
+                       dy: -10).contains(point)
     }
 
     override func layoutSubviews() {
@@ -61,7 +66,8 @@ final class IMAvatarUploadIndicator: UIButton {
                                 startAngle: -.pi / 2,
                                 endAngle: .pi * 1.5,
                                 clockwise: true)
-        for shape in [track, ring] {
+        for shape in [track,
+                      ring] {
             shape.frame = bounds
             shape.path = path.cgPath
         }
@@ -83,7 +89,8 @@ final class IMAvatarUploadIndicator: UIButton {
     }
 
     func show(_ value: Double?) {
-        if let value, value.isFinite {
+        if let value,
+           value.isFinite {
             let bounded = min(1,
                               max(0,
                                   value))
@@ -126,7 +133,9 @@ final class IMAvatarUploadIndicator: UIButton {
     }
 
     private func updateAnimations() {
-        guard window != nil, !isHidden, !UIAccessibility.isReduceMotionEnabled else {
+        guard window != nil,
+              !isHidden,
+              !UIAccessibility.isReduceMotionEnabled else {
             ring.removeAnimation(forKey: "uploadRotation")
             arrow.layer.removeAnimation(forKey: "uploadArrow")
             return
@@ -146,11 +155,16 @@ final class IMAvatarUploadIndicator: UIButton {
         }
         if arrow.layer.animation(forKey: "uploadArrow") == nil {
             let rises = CAKeyframeAnimation(keyPath: "transform.translation.y")
-            rises.values = [3, 0, -3]
+            rises.values = [3,
+                            0,
+                            -3]
             let fades = CAKeyframeAnimation(keyPath: "opacity")
-            fades.values = [0, 1, 0]
+            fades.values = [0,
+                            1,
+                            0]
             let motion = CAAnimationGroup.jobsMake { _ in }
-            motion.animations = [rises, fades]
+            motion.animations = [rises,
+                                 fades]
             motion.duration = 0.9
             motion.repeatCount = .infinity
             arrow.layer.add(motion,

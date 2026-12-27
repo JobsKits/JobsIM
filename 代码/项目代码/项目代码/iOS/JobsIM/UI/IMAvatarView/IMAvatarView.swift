@@ -18,6 +18,7 @@ import JobsAvatarInitials  // 头像缩写与配色
 final class IMAvatarView: UIView {
 
     private struct Request: Equatable {
+
         let namespace: IMNamespace
         let family: String?
         let paths: [String]
@@ -62,14 +63,16 @@ final class IMAvatarView: UIView {
     private var videoAttempted = false
     private var downloadIndicator: IMAvatarDownloadIndicator?
     private let audioSession = JobsAvatarHistoryAudioSession()
-    private lazy var sound = UIButton.sys()
-        .byBackgroundColor(UIColor.black.withAlphaComponent(0.65))
+    private lazy var sound = UIButton.sys().byBackgroundColor(UIColor.black.withAlphaComponent(0.65))
         .byCornerRadius(22)
         .byTintColor(.white)
         .byHidden(true)
         .byAccessibilityIdentifier("avatar.history.sound")
         .onTap { [weak self] _ in
-            guard let self, let player = self.videoPlayer, self.canPlayAudio, self.playbackVisible else {
+            guard let self,
+                  let player = self.videoPlayer,
+                  self.canPlayAudio,
+                  self.playbackVisible else {
                 return
             }
             if player.isMuted {
@@ -100,10 +103,9 @@ final class IMAvatarView: UIView {
                        queue: .main) { [weak self] _ in
             self?.refreshOwnAvatar()
         }
-        for name in [
-            UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification,
-            UIAccessibility.reduceMotionStatusDidChangeNotification,
-        ] {
+        for name in [UIApplication.didBecomeActiveNotification,
+                     UIApplication.willResignActiveNotification,
+                     UIAccessibility.reduceMotionStatusDidChangeNotification,] {
             onNotification(name.rawValue,
                            queue: .main) { [weak self] notification in
                 self?.updatePlayback(notification)
@@ -138,11 +140,12 @@ final class IMAvatarView: UIView {
         let bounds = CGRect(origin: .zero,
                             size: CGSize(width: 192,
                                          height: 192))
-        return UIGraphicsImageRenderer.make(size: bounds.size).image { context in
-            context.cgContext.setFillColor(UIColor.white.cgColor)
-            context.cgContext.fill(bounds)
-            logo.draw(in: bounds)
-        }
+        return UIGraphicsImageRenderer.make(size: bounds.size)
+            .image { context in
+                context.cgContext.setFillColor(UIColor.white.cgColor)
+                context.cgContext.fill(bounds)
+                logo.draw(in: bounds)
+            }
     }()
 
     override func didMoveToWindow() {
@@ -199,16 +202,19 @@ final class IMAvatarView: UIView {
         let localMovie = IMAvatarLocalMedia.movie(assetID,
                                                   namespace: namespace,
                                                   family: cacheFamily)
-        let hasOriginal = localMovie.map { FileManager.default.fileExists(atPath: $0.path) } == true
+        let hasOriginal = localMovie.map {
+            FileManager.default.fileExists(atPath: $0.path)
+        } == true
         let contentType = source["contentType"].text
         let isVideo = contentType == "video/mp4" || hasOriginal
         // 个人资料可能先于历史媒体类型到达。此阶段只取小封面。
         let awaitsHistoryType = own && (allowsVideo || loopsVideoPreview) && contentType.isEmpty
             && !thumbnail.isEmpty && !IMAvatarLoader.containsOwnFile(root,
                                                                      namespace: namespace)
-        let paths = (isVideo || awaitsHistoryType ? [thumbnail] : [root, thumbnail]).filter {
-            !$0.isEmpty
-        }
+        let paths = (isVideo || awaitsHistoryType ? [thumbnail] : [root,
+                                                                   thumbnail]).filter {
+                                                                       !$0.isEmpty
+                                                                   }
         let next = Request(namespace: namespace,
                            family: family,
                            paths: paths,
@@ -221,7 +227,8 @@ final class IMAvatarView: UIView {
                            contactInitial: contactInitial,
                            contactColorSeed: contactColorSeed,
                            own: own)
-        if request == next, loading != nil || videoLoading != nil || videoPlayer != nil
+        if request == next,
+           loading != nil || videoLoading != nil || videoPlayer != nil
             || displayedPath != nil {
             updatePlayback()
             return
@@ -242,8 +249,11 @@ final class IMAvatarView: UIView {
                          max(32,
                              Int(points * traitCollection.displayScale)))
         if needsClear {
-            if next.own, let path = paths.first(where: { IMAvatarLoader.containsOwnFile($0,
-                                                                                        namespace: next.namespace) }),
+            if next.own,
+               let path = paths.first(where: {
+                   IMAvatarLoader.containsOwnFile($0,
+                                                  namespace: next.namespace)
+               }),
                let image = IMAvatarLoader.cachedOwnImage(path,
                                                          namespace: next.namespace,
                                                          maxPixelSize: pixels) {
@@ -261,7 +271,8 @@ final class IMAvatarView: UIView {
         let stamp = revision
         loading = Task { [weak self] in
             defer {
-                if let self, self.revision == stamp {
+                if let self,
+                   self.revision == stamp {
                     self.loading = nil
                     self.updatePlayback()
                 }
@@ -272,7 +283,9 @@ final class IMAvatarView: UIView {
                                                        namespace: next.namespace,
                                                        maxPixelSize: pixels,
                                                        own: next.own)
-                guard let self, !Task.isCancelled, self.revision == stamp else {
+                guard let self,
+                      !Task.isCancelled,
+                      self.revision == stamp else {
                     return
                 }
                 guard next.belongsToCurrentSession else {
@@ -293,7 +306,8 @@ final class IMAvatarView: UIView {
                 self?.display(nil,
                               path: nil)
             }
-            guard let path = next.gifPath, let assetID = next.assetID else {
+            guard let path = next.gifPath,
+                  let assetID = next.assetID else {
                 return
             }
             if let cached = IMAvatarLocalMedia.preview(assetID,
@@ -301,14 +315,17 @@ final class IMAvatarView: UIView {
                                                        family: cacheFamily),
                let image = UIImage.makeAvatar(contentsOfFile: cached.path,
                                               maxPixelSize: pixels),
-               let self, next.belongsToCurrentSession, self.revision == stamp {
+               let self,
+               next.belongsToCurrentSession,
+               self.revision == stamp {
                 self.display(image,
                              path: path)
                 return
             }
             let file: URL
             let removeWhenFinished: Bool
-            if hasOriginal, let localMovie {
+            if hasOriginal,
+               let localMovie {
                 file = localMovie
                 removeWhenFinished = false
             } else if let downloaded = await IMAvatarLoader.localFile(path,
@@ -330,7 +347,10 @@ final class IMAvatarView: UIView {
                                                           family: cacheFamily),
                   await IMAvatarGIFRenderer.shared.render(movie: file,
                                                           to: cached),
-                  let self, !Task.isCancelled, self.revision == stamp, next.belongsToCurrentSession,
+                  let self,
+                  !Task.isCancelled,
+                  self.revision == stamp,
+                  next.belongsToCurrentSession,
                   let image = UIImage.makeAvatar(contentsOfFile: cached.path,
                                                  maxPixelSize: pixels) else {
                 return
@@ -342,15 +362,21 @@ final class IMAvatarView: UIView {
     }
 
     private func startVisibleVideoDownload() {
-        guard !videoAttempted, videoPlayer == nil, let next = request,
-              next.belongsToCurrentSession, let path = next.videoPath, let assetID = next.assetID else {
+        guard !videoAttempted,
+              videoPlayer == nil,
+              let next = request,
+              next.belongsToCurrentSession,
+              let path = next.videoPath,
+              let assetID = next.assetID else {
             return
         }
         let cacheFamily = next.own ? IMSession.shared.ownProfilePresentation.cacheFamily(in: next.namespace) : nil
         let original = IMAvatarLocalMedia.movie(assetID,
                                                 namespace: next.namespace,
                                                 family: cacheFamily)
-        let hasOriginal = original.map { FileManager.default.fileExists(atPath: $0.path) } == true
+        let hasOriginal = original.map {
+            FileManager.default.fileExists(atPath: $0.path)
+        } == true
         let hasCachedPlayback = next.own
             && IMAvatarLoader.containsOwnFile(path,
                                               namespace: next.namespace,
@@ -363,7 +389,8 @@ final class IMAvatarView: UIView {
         let stamp = videoRevision
         videoLoading = Task(priority: .utility) { [weak self] in
             defer {
-                if let self, self.videoRevision == stamp {
+                if let self,
+                   self.videoRevision == stamp {
                     self.videoLoading = nil
                     self.downloadIndicator?.hide()
                     self.refreshSoundButton()
@@ -371,7 +398,8 @@ final class IMAvatarView: UIView {
             }
             let file: URL
             let temporary: Bool
-            if let original, hasOriginal {
+            if let original,
+               hasOriginal {
                 file = original
                 temporary = false
             } else if let downloaded = await IMAvatarLoader.localFile(path,
@@ -380,8 +408,11 @@ final class IMAvatarView: UIView {
                                                                       own: next.own,
                                                                       privatePlayback: next.own,
                                                                       progress: { [weak self] fraction in
-                                                                          guard let self, self.videoRevision == stamp, self.videoLoading != nil,
-                                                                                next.belongsToCurrentSession, self.playbackVisible else {
+                                                                          guard let self,
+                                                                                self.videoRevision == stamp,
+                                                                                self.videoLoading != nil,
+                                                                                next.belongsToCurrentSession,
+                                                                                self.playbackVisible else {
                                                                               return
                                                                           }
                                                                           self.showVideoProgress(fraction)
@@ -393,7 +424,10 @@ final class IMAvatarView: UIView {
             }
             let asset = AVURLAsset.make(url: file)
             let hasAudio = (try? await asset.loadTracks(withMediaType: .audio))?.isEmpty == false
-            guard let self, !Task.isCancelled, self.videoRevision == stamp, next.belongsToCurrentSession else {
+            guard let self,
+                  !Task.isCancelled,
+                  self.videoRevision == stamp,
+                  next.belongsToCurrentSession else {
                 if temporary {
                     try? FileManager.default.removeItem(at: file)
                 }
@@ -457,8 +491,10 @@ final class IMAvatarView: UIView {
         hasAudio: Bool
     ) {
         stopVideo()
-        let player = AVPlayer.make(url: url).byMuted(true)
-        let playerLayer = AVPlayerLayer.make(player: player).byVideoGravity(.resizeAspectFill)
+        let player = AVPlayer.make(url: url)
+            .byMuted(true)
+        let playerLayer = AVPlayerLayer.make(player: player)
+            .byVideoGravity(.resizeAspectFill)
             .byHidden(true)
         playerLayer.frame = bounds
         layer.addSublayer(playerLayer)
@@ -494,7 +530,8 @@ final class IMAvatarView: UIView {
         videoPlayer = nil
         videoLayer?.removeFromSuperlayer()
         videoLayer = nil
-        if let videoFile, removesVideoFile {
+        if let videoFile,
+           removesVideoFile {
             try? FileManager.default.removeItem(at: videoFile)
         }
         videoFile = nil
@@ -503,7 +540,8 @@ final class IMAvatarView: UIView {
     }
 
     private func loopAvatarVideo(_ notification: Notification) {
-        guard let item = notification.object as? AVPlayerItem, item === videoPlayer?.currentItem else {
+        guard let item = notification.object as? AVPlayerItem,
+              item === videoPlayer?.currentItem else {
             return
         }
         videoPlayer?.seek(to: .zero)
@@ -518,8 +556,12 @@ final class IMAvatarView: UIView {
         let frames = image?.images
         let showsPlaceholder = request?.showsPlaceholder != false
         let initial = image == nil && showsPlaceholder ? request?.contactInitial : nil
-        picture.backgroundColor = initial.flatMap { _ in request?.contactColorSeed }
-            .map { JobsAvatarInitials.backgroundColor(for: $0) } ?? .clear
+        picture.backgroundColor = initial.flatMap { _ in
+            request?.contactColorSeed
+        }
+            .map {
+                JobsAvatarInitials.backgroundColor(for: $0)
+            } ?? .clear
         if let initial {
             if contactInitialLabel == nil {
                 contactInitialLabel = IMUI.label("",
@@ -539,8 +581,7 @@ final class IMAvatarView: UIView {
             contactInitialLabel?.byHidden(true)
         }
         let placeholder = showsPlaceholder && initial == nil ? Self.fallbackImage : nil
-        picture.stopAnimation()
-            .byImage(frames?.first ?? image ?? placeholder)
+        picture.stopAnimation().byImage(frames?.first ?? image ?? placeholder)
             .byAnimationImages(frames)
             .byAnimationDuration(image?.duration ?? 0)
         if path != nil {
@@ -557,7 +598,9 @@ final class IMAvatarView: UIView {
 
     private func enableVideoAudio(_ player: AVPlayer) {
         audioSession.enable { [weak self, weak player] enabled in
-            guard let self, let player, player === self.videoPlayer else {
+            guard let self,
+                  let player,
+                  player === self.videoPlayer else {
                 return
             }
             player.byMuted(!enabled)
@@ -586,7 +629,8 @@ final class IMAvatarView: UIView {
     }
 
     private func updatePlayback(_ notification: Notification? = nil) {
-        if let request, !request.belongsToCurrentSession {
+        if let request,
+           !request.belongsToCurrentSession {
             stopVideoDownload()
             stopVideo()
             if displayedPath != nil {
@@ -616,9 +660,11 @@ final class IMAvatarView: UIView {
         }
         refreshSoundButton()
         let shouldPlay = picture.animationImages?.isEmpty == false && active
-        if shouldPlay, !picture.isAnimating {
+        if shouldPlay,
+           !picture.isAnimating {
             picture.startAnimation()
-        } else if !shouldPlay, picture.isAnimating {
+        } else if !shouldPlay,
+                  picture.isAnimating {
             picture.stopAnimation()
         }
     }

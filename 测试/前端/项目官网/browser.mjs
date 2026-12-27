@@ -85,10 +85,42 @@ async function checkContent(page) {
   await checkSlide(0);
   await copy.press("ArrowRight");
   await checkSlide(1);
-  const desktop = await page.locator(".databases .edition-heading").innerText();
-  for (const detail of ["MacOS 14+", "SwiftUI", "AppKit", "WindowsOS", "C#", ".NET 11", "WPF", "win-x64"]) {
-    assert.ok(desktop.includes(detail), "缺少桌面试用版说明 " + detail);
+  const badges = db.locator(".platform-badges li");
+  const modules = await badges.evaluateAll(items => Object.fromEntries(items.map(item =>
+    [item.dataset.platform, item.lastElementChild.textContent.split(/\s*·\s*/)])));
+  assert.equal(Object.hasOwn(modules, "Web"), false);
+  assert.equal(await db.locator(".database-list .protocol").filter({ hasText: "Web / H5" }).locator("summary").textContent(), "IndexedDB");
+  for (const [platform, names] of Object.entries({
+    iOS: ["UIKit", "CallKit", "PushKit", "WebKit", "Network"],
+    Android: ["android.media", "android.webkit"],
+    HarmonyOS: ["@kit.ArkWeb", "@kit.ScanKit"],
+    CLI: ["net/http", "database/sql"],
+    Server: ["net/http", "net/http/httputil"],
+    MacOS: ["SwiftUI", "AppKit"],
+    WindowsOS: ["System.Windows", "System.Net.Http"],
+  })) {
+    const imports = modules[platform];
+    assert.ok(names.every(name => imports.includes(name)), platform + " 缺少框架");
+    assert.equal(new Set(imports).size, imports.length);
+    assert.ok(imports.every(name => /^@?[A-Za-z][\w./]*$/.test(name) &&
+      !/^(Swift|TypeScript|Kotlin|ArkTS|Go|React|SQLite|PostgreSQL)(\/|$)/.test(name)), platform);
   }
+  // 徽标内横拖应选中文字，不能触发轮播换页。
+  const stack = db.locator('[data-platform="iOS"] > span');
+  await stack.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await stack.evaluate(node => {
+    const range = document.createRange();
+    const start = node.textContent.indexOf("CallKit");
+    range.setStart(node.firstChild, start);
+    range.setEnd(node.firstChild, start + "CallKit".length);
+    return range.getBoundingClientRect().toJSON();
+  });
+  await page.mouse.move(x + 1, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width - 1, y + height / 2, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => getSelection().toString().trim()), "CallKit");
+  await checkSlide(1);
   await copy.press("ArrowRight");
   await checkSlide(0);
   await copy.press("ArrowLeft");
@@ -120,6 +152,15 @@ async function checkContent(page) {
   }
   await copy.locator('[data-slide="0"]').click();
   await checkSlide(0);
+  for (const entry of [".story-tools", "#feature-deploy"]) {
+    await page.locator(entry + ' a[href="#deployment"]').press("Enter");
+    await page.waitForURL(url => url.hash === "#deployment");
+    assert.ok(await page.locator(".deployment-modes").evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.top >= document.querySelector(".masthead").getBoundingClientRect().bottom && rect.top < innerHeight;
+    }));
+    await page.locator('.sections a[href="#page-top"]').click();
+  }
   await page.locator('#features a[href="#databases"]').click();
   await page.waitForURL(url => url.hash === "#databases");
   await checkSlide(1);
@@ -211,6 +252,14 @@ async function checkPreferences(page) {
       const text = await page.locator("main [data-i18n]").evaluateAll(nodes =>
         Object.fromEntries(nodes.map(el => [el.dataset.i18n, el.textContent])));
       for (const key of keys) assert.equal(text[key], labels[key], language + " · " + key);
+      const modes = page.locator(".deployment-modes article");
+      assert.deepEqual(await modes.locator("h3").allInnerTexts(), [labels.debugMode, labels.onlineMode]);
+      const [local, online] = await modes.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+      assert.ok(width > 900 ? local.top === online.top && local.right < online.left : local.bottom < online.top,
+        language + " · " + width + "px 部署模式布局异常");
+      assert.match(text.debugAccess, /Cloudflare Tunnel/);
+      assert.equal(text.debugPassword, text.onlinePassword.replace("15", "4"));
+      assert.match(text.onlinePassword, /15/);
       const editions = page.locator("#editions [data-edition]");
       assert.deepEqual(await editions.locator(".edition-badge").allTextContents(), ["HOT", labels.developing, labels.planned]);
       const fits = await editions.evaluateAll(nodes => nodes.every((node, i) => {
@@ -248,7 +297,7 @@ async function checkStickyTitles(page) {
     const failures = [];
     const move = top => window.scrollTo({ top, behavior: "instant" });
     const limit = document.scrollingElement.scrollHeight - innerHeight;
-    for (const title of document.querySelectorAll("main > section:not(.hero) h2:not(#middleware-title), #features h3, #demo-title, #editions-title, #jobs-mobile-db-title, #jobsim-kits-title")) {
+    for (const title of document.querySelectorAll("main > section:not(.hero) h2:not(#middleware-title), #features h3, #demo-title, #editions-title, #jobs-mobile-db-title, #jobsim-kits-title, #jobs-email-verification-title")) {
       move(0);
       const group = title.closest("section, article, .products");
       const inset = masthead.offsetHeight + (group.matches("article") ? features.offsetHeight : 0);
@@ -289,7 +338,7 @@ async function checkNavigation(page) {
   assert.deepEqual(await nav.locator("#product-links a").evaluateAll(items => items.map(a => a.hash)),
     ["#products", "#demo", "#editions"]);
   assert.deepEqual(await nav.locator("#middleware-links a").evaluateAll(items => items.map(a => a.hash)),
-    ["#jobs-mobile-db", "#jobsim-kits"]);
+    ["#jobs-mobile-db", "#jobsim-kits", "#jobs-email-verification"]);
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 840 });
     for (const [language, labels] of Object.entries(translations)) {
@@ -354,7 +403,13 @@ async function checkProducts(page) {
     assert.ok(readFileSync(new URL("../" + file, site), "utf8").trim(), file);
   }
   assert.equal(await products.locator(".product-preview").textContent(), "试用版");
-  assert.equal(await products.locator(".product-tools a").count(), 4);
+  assert.equal(await products.locator(".product-tools a").count(), 5);
+  for (const selector of [".product-tools", "#jobs-email-verification h3"]) {
+    const link = page.locator(selector + ' a[href="https://jobskits.github.io/JobsEmailVerification/"]');
+    assert.equal(await link.getAttribute("target"), "_blank");
+    assert.equal(await link.getAttribute("rel"), "noopener");
+  }
+  assert.equal(await page.locator("#jobs-email-verification .protocol").count(), 3);
   const nav = page.locator('.sections a[href="#products"]');
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 840 });
@@ -488,8 +543,10 @@ async function checkMobileDb(page) {
 async function checkStaticCopy(browser) {
   const page = await browser.newPage({ javaScriptEnabled: false, offline: true });
   await page.goto(entry.href);
+  assert.equal(await page.locator("[data-instance-mode]:visible").count(), 0);
+  assert.equal(await page.locator(".story-tools a").innerText(), translations["zh-CN"].compareModes);
   for (const key of keys) {
-    if (!/^(score|product|seeProducts|editions|basic|standard|advanced|developing|planned|mobileDb|kitsTimeLimit|featureKitsBody|featureClientsBody|databasesIntro|databaseDesktop|architectureIntro)/.test(key)) continue;
+    if (!/^(deploymentIntro|compareModes|currentInstance|debug|online|mode|score|product|seeProducts|editions|basic|standard|advanced|developing|planned|mobileDb|kitsTimeLimit|featureKitsBody|featureClientsBody|databasesIntro|databaseDesktop|architectureIntro)/.test(key)) continue;
     for (const text of await page.locator('[data-i18n="' + key + '"]').allTextContents()) {
       assert.equal(text, translations["zh-CN"][key], key);
     }
@@ -526,7 +583,7 @@ try {
     assert.ok(await question.locator("p").first().isVisible());
   }
   assert.deepEqual(errors, []);
-  console.log(`通过 · ${keys.size} 项正文翻译键、工程自评逐项计分与高亮、七端产品线与中间件分组跳转、分组吸顶与组末退出、官网链接、无 WebGL 回退、首屏双页轮播和数据库深链、键盘换页、1 像素横拖、十语三主题与旧偏好迁移、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
+  console.log(`通过 · ${keys.size} 项正文翻译键、部署模式对照与跳转、工程自评逐项计分与高亮、七端产品线与中间件分组跳转、分组吸顶与组末退出、官网链接、无 WebGL 回退、首屏双页轮播和数据库深链、键盘换页、1 像素横拖、十语三主题与旧偏好迁移、四档视口、十张图、JobsMobileDB 直达与静态文案、五项 FAQ`);
 } finally {
   await browser.close();
 }

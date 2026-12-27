@@ -129,3 +129,90 @@ test('current logout clears only its saved entry and keeps cold start signed out
  await reopened.coordinator.restore();
  assert.equal(reopened.view,undefined);
 });
+
+test('registration transmits optional captcha but never persists the answer', async () => {
+  for (const image of ['', 'synthetic-image']) {
+    const f = fixture();
+    await f.coordinator.authenticate('register', 'alice', 'fixture-registration', '', id(), false, image, '00019');
+    assert.equal(f.calls[0].q.emailProof, undefined);
+    assert.equal(f.calls[0].q.captchaId, image || undefined);
+    assert.equal(f.calls[0].q.captchaCode, image ? '00019' : undefined);
+    assert.ok(!JSON.stringify([...f.data.state.values()]).includes('captchaCode'));
+  }
+});
+test('rejected captcha is not recorded as an unresolved registration', async () => {
+  const f = fixture();
+  f.handler = async () => { throw new ApiFailure(400, 'CAPTCHA_INVALID'); };
+  await assert.rejects(f.coordinator.authenticate('register', 'alice', 'fixture-registration', '', id(), false, 'image', '16234'));
+  assert.ok(!(await f.coordinator.pending('alice')));
+});
+
+const { ContactVerification } = require(require('node:path').join(require('node:path').dirname(process.env.JOBS_IM_HARMONY_HOST_MODELS), 'ContactVerification.js'));
+test('international phone regions preserve local edits, shared calling codes, saved values and pasted numbers', () => {
+  const { PhoneDirectory } = require(require('node:path').join(require('node:path').dirname(process.env.JOBS_IM_HARMONY_HOST_MODELS), 'PhoneDirectory.js'));
+  assert.equal(PhoneDirectory.regions.length, 245);
+  assert.equal(new Set(PhoneDirectory.regions.map(row => row.iso)).size, 245);
+  const china = PhoneDirectory.initial('');
+  assert.equal(china.iso, 'CN');
+  assert.equal(china.flag, '🇨🇳');
+  assert.equal(china.dial, '+86');
+  for (const query of ['中国', 'China', 'CN', '+86', 'Chine']) assert.ok(china.matches(query, 'Chine'));
+  assert.ok(!china.matches('US', 'Chine'));
+  for (const row of PhoneDirectory.regions) {
+    assert.match(row.callingDigits, /^[1-9][0-9]{0,2}$/);
+    const draft = PhoneDirectory.parse(row.dial + '123456789', row);
+    assert.equal(draft.region.iso, row.iso);
+    assert.equal(draft.local, '123456789');
+    assert.equal(PhoneDirectory.full(draft.region, draft.local), row.dial + '123456789');
+  }
+  const us = PhoneDirectory.parse('+1 (202) 555-0123', china);
+  assert.equal(us.region.iso, 'US');
+  assert.equal(PhoneDirectory.full(us.region, us.local), '+12025550123');
+  assert.equal(PhoneDirectory.parse('+12025550123', PhoneDirectory.initial('ca')).region.iso, 'CA');
+  const uk = PhoneDirectory.parse('0044 7700 900123', china);
+  assert.equal(PhoneDirectory.full(uk.region, uk.local), '+447700900123');
+  assert.equal(PhoneDirectory.full(china, '13800000000'), '+8613800000000');
+  assert.equal(PhoneDirectory.full(china, ''), '');
+  assert.equal(PhoneDirectory.full(china, PhoneDirectory.parse('00999000000', china).local), '');
+});
+test('SMS recovery requires live service, cooldown and equal-length hint handling', () => {
+  assert.equal(ContactVerification.smsRecovery(false, false), false);
+  assert.equal(ContactVerification.smsRecovery(true, false), false);
+  assert.equal(ContactVerification.smsRecovery(false, true), false);
+  assert.equal(ContactVerification.smsRecovery(true, true), true);
+  assert.equal(ContactVerification.seconds(60099,99),60);
+  assert.equal(ContactVerification.seconds(60099,60098),1);
+  assert.equal(ContactVerification.seconds(60099,60099),0);
+  assert.ok(ContactVerification.matches('jobs@example.com','j***@example.com'));
+  assert.ok(!ContactVerification.matches('jobs@other.com','j***@example.com'));
+  assert.ok(!ContactVerification.matches('jobs@example.com','j**@example.com'));
+  assert.ok(ContactVerification.matches('+12025550123','+1********23'));
+  assert.ok(ContactVerification.validCode('试用 x', true));
+  assert.ok(!ContactVerification.validCode('text', false));
+  assert.ok(ContactVerification.validCode('000001', false));
+});
+
+test('registration uses service minimum, NFC and common-password errors in every locale', () => {
+  const validate = ContactVerification.passwordError;
+  assert.equal(validate('a'.repeat(14), 15), 'rule');
+  assert.equal(validate('Case'.repeat(4), 15), '');
+  assert.equal(validate('PASSWORDpassword', 15), 'weak');
+  assert.equal(validate('a'.repeat(129), 4), 'rule');
+  assert.equal(validate('e\u0301'.repeat(3), 4), 'rule');
+  assert.equal(validate('📩'.repeat(4), 4), '');
+  for (const locale of Object.keys(ContactVerification.rows)) {
+    for (const key of ContactVerification.keys) assert.ok(ContactVerification.text(locale, key));
+  }
+});
+test('profile shows verified entries once and leaves saved entries unverified', () => {
+  const entries = ContactVerification.entries('email', ['test@EXAMPLE.com','new@example.com'], [{value:'test@example.com'}]);
+  assert.deepEqual(entries.map(item => item.verified), [true, false]);
+});
+
+test('matching invalid pairs also flag the confirmation field', () => {
+  const validate = ContactVerification.confirmationError;
+  assert.equal(validate('short', 'short', 15), 'rule');
+  assert.equal(validate('short', 'other', 15), 'mismatch');
+  assert.equal(validate('passwordpassword', 'passwordpassword', 15), 'weak');
+  assert.equal(validate('é'.repeat(15), 'e\u0301'.repeat(15), 15), '');
+});

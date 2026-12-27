@@ -94,7 +94,7 @@ sealed partial class Client
     {
         if (ticket.Scope != LoginScope || session != null && !OwnsTicket(ticket))
             throw new GatewayError("ACCOUNT_CONTEXT_CHANGED");
-        if (string.IsNullOrEmpty(password) || !ticket.Deletion && newPassword.Normalize().EnumerateRunes().Count() is < 15 or > 128)
+        if (ticket.Deletion ? string.IsNullOrEmpty(password) : !ValidPassword(newPassword, NewPasswordMinimum))
             throw new GatewayError("INVALID_PASSWORD");
         object Body(string code) => ticket.Deletion
             ? new { ticket.RequestId, ticket.Username, ticket.DeviceId, ticket.RestoreEpoch, password, otp = code }
@@ -141,4 +141,60 @@ sealed partial class Client
             throw new GatewayError("ACCOUNT_RESULT_UNKNOWN");
         return AcceptAccountReply(ticket, reply);
     }
+}
+
+sealed partial class Client
+{
+    public static bool CanSubmitCredentials(string username, bool hasPassword, bool registration, bool confirmed, string? imageCode)
+    {
+        if (string.IsNullOrWhiteSpace(username) || !hasPassword) return false;
+        return !registration || confirmed &&
+            (imageCode == null || imageCode.Length == 5 && imageCode.All(char.IsAsciiDigit));
+    }
+
+    public static bool CommonPassword(string value) => value.ToLowerInvariant() is
+        "passwordpassword" or "123456789012345" or "1234567890123456" or "qwertyuiopasdfgh" or "letmeinletmeinletmein";
+
+    public static bool ValidPassword(string value, int minimum)
+    {
+        if (string.IsNullOrWhiteSpace(value) || CommonPassword(value)) return false;
+        try
+        {
+            int length = value.Normalize().EnumerateRunes().Count();
+            return length >= minimum && length <= 128;
+        }
+        catch (ArgumentException) { return false; }
+    }
+
+    public static string PasswordWarning(string value, int minimum, string? expected = null)
+    {
+        if (expected != null && value != expected) return "PasswordMismatch";
+        if (ValidPassword(value, minimum)) return "";
+        return CommonPassword(value) ? "WeakPassword" : "PasswordLimit";
+    }
+
+    public static string EmailAddress(string prefix, string domain)
+    {
+        prefix = prefix.Trim();
+        domain = domain.Trim().ToLowerInvariant();
+        if (prefix.Length == 0 || !domain.Contains('.') || prefix.Contains('@') || domain.Contains('@') ||
+            prefix.Any(char.IsWhiteSpace) || domain.Any(char.IsWhiteSpace))
+            throw new GatewayError("INVALID_CONTACT_BINDING");
+        return prefix + "@" + domain;
+    }
+
+    public Uri AccountHelp(IReadOnlyDictionary<string, bool> features)
+    {
+        bool selfService = features.GetValueOrDefault("email_otp") ||
+            features.GetValueOrDefault("sms_otp") && features.GetValueOrDefault("sms_recovery");
+        return new(Origin, selfService ? "/?accountHelp=recover" : "/?accountHelp=1");
+    }
+
+    public Task<RegistrationImage> Captcha(string? previousId) =>
+        Request<RegistrationImage>("auth/captcha", new { previousId }, null);
+}
+
+sealed record RegistrationImage(string CaptchaId, string ImageBase64, DateTimeOffset ExpiresAt)
+{
+    public override string ToString() => "Registration image";
 }

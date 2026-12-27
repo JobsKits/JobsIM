@@ -112,6 +112,7 @@ const legal = ["three", "topojson-client", "world-atlas", "lucide"].map(pkg =>
 // 只提取个人中心实际展示的本地化文案，客户端改名或缺文案时让构建及时报错。
 function profileLabels(source) {
   const keys = [
+    "profileEmailLocalPart profileEmailDomain profileEmailValueInvalid reportUser save send passwordChange",
     "done members removeMember owner report reportReason groupAdminBadge groupManageAdmins groupLeaveChat groupOwnerLeaveHelp profileRegisteredAt",
     "light dark settingsTheme newChat groupChats messageTabDismissAll deleteAction conversationListDeleteHelp",
     "parkedChats unparkChat favorite removeFavorite personalTabMe myProfile mySaved settings switchAccount addAccount logout logoutConfirmCurrent cancel back",
@@ -215,13 +216,24 @@ if (pages) {
     if (!lstatSync(join(dist, name)).size) throw new Error("Empty Pages asset: " + name);
   }
   const html = load(read(join(dist, "index.html")));
+  const clients = html("#products .product-platforms a").map((_, node) => html(node).text().trim()).get();
+  const badges = html("#databases .platform-badges li");
+  const platformsWithImports = [...clients.filter(name => name !== "Web"), "Server"];
   if (html('[src^="/"], [href^="/"], .hero-entries, [data-website-contact]').length ||
-      html("#products .product-platforms a").length !== 7 || html(".desktop-badges li").length !== 2) {
+      clients.length !== 7 || badges.length !== platformsWithImports.length ||
+      badges.toArray().some(node => !/[a-z]/i.test(html(node).children("span").text())) ||
+      platformsWithImports.some(name => badges.filter(`[data-platform="${name}"]`).length !== 1)) {
     throw new Error("Invalid Pages markup or origin-dependent assets");
   }
   for (const node of html("[src], [href]").toArray()) {
     const url = node.attribs.src ?? node.attribs.href;
     if (url.startsWith("./") && !publicFiles.has(url.slice(2))) throw new Error("Unknown Pages asset: " + url);
+  }
+  const mail = "https://jobskits.github.io/JobsEmailVerification/";
+  for (const selector of [".product-tools", "#jobs-email-verification h3"]) {
+    if (html(selector + ' a[href="' + mail + '"][target="_blank"][rel="noopener"]').length !== 1) {
+      throw new Error("Missing JobsEmailVerification link at " + selector);
+    }
   }
   const home = "https://jobskits.github.io/JobsIM/";
   for (const name of ["JobsIMKits", "JobsMobileDB"]) {

@@ -18,6 +18,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 final class IMReportComposerVC: IMBaseVC,
                                 PHPickerViewControllerDelegate,
                                 UITextViewDelegate {
+
     private static let evidenceLimit = 10
     private static let columns = 3
     private let targetType: String
@@ -37,7 +38,7 @@ final class IMReportComposerVC: IMBaseVC,
     private weak var draggedTile: UIButton?
     private var dragOrigin: CGPoint = .zero
     private lazy var navigationTitle = IMUI.label("🚨 " + screenTitle,
-                                                 style: .headline)
+                                                  style: .headline)
         .byNumberOfLines(1)
         .byAccessibilityLabel(screenTitle)
     private lazy var doneEditing = UIBarButtonItem.make(title: IMStrings.text("done"))
@@ -45,8 +46,7 @@ final class IMReportComposerVC: IMBaseVC,
             self?.reason.resignFirstResponder()
         }
     private lazy var reasonContainer = UIView.jobsMake { _ in }
-    private lazy var reason = UITextView.jobsMake {
-        view in
+    private lazy var reason = UITextView.jobsMake { view in
         view.byFont(IMUI.font(.body))
             .byTextColor(IMUI.foreground)
             .byBackgroundColor(IMUI.panel)
@@ -66,9 +66,8 @@ final class IMReportComposerVC: IMBaseVC,
     private lazy var messagesButton = IMUI.button(IMStrings.text("selectReportMessages")) { [weak self] in
         self?.chooseMessages()
     }
-    private lazy var addButton = UIButton.sys()
-        .byImage("plus".sysImg(pointSize: 27,
-                               weight: .regular))
+    private lazy var addButton = UIButton.sys().byImage("plus".sysImg(pointSize: 27,
+                                                                      weight: .regular))
         .byTintColor(IMUI.secondary)
         .byBackgroundColor(IMUI.panel)
         .byConfiguration { configuration in
@@ -89,8 +88,7 @@ final class IMReportComposerVC: IMBaseVC,
         .byTintColor(JobsCor.white)
         .byAccessibilityIdentifier("report.submit")
     private lazy var stack = IMUI.stack(spacing: 16)
-    private lazy var scroll = UIScrollView.jobsMake {
-        view in
+    private lazy var scroll = UIScrollView.jobsMake { view in
         view.byKeyboardDismissMode(.interactive)
     }
     private lazy var dropIcon = UIImageView.jobsMake { icon in
@@ -104,7 +102,8 @@ final class IMReportComposerVC: IMBaseVC,
         .byTextAlignment(.center)
         .byNumberOfLines(0)
     private lazy var dropContent = IMUI.stack(spacing: 5).byAlignment(.center)
-        .byAddArrangedSubviews([dropIcon, dropLabel])
+        .byAddArrangedSubviews([dropIcon,
+                                dropLabel])
     private lazy var dropZone = UIView.jobsMake { zone in
         zone.byBackgroundColor(IMUI.reportDropFill)
             .byHidden(true)
@@ -149,11 +148,11 @@ final class IMReportComposerVC: IMBaseVC,
             make.top.leading.trailing.equalToSuperview()
             make.bottom.equalTo(view.keyboardLayoutGuide.snp.top)
         }
-        stack.byAddArrangedSubviews([
-            reasonContainer, grid, messagesButton, submit,
-        ])
-            .byAddTo(scroll) {
-                make in
+        stack.byAddArrangedSubviews([reasonContainer,
+                                     grid,
+                                     messagesButton,
+                                     submit,])
+            .byAddTo(scroll) { make in
                 make.edges.equalTo(self.scroll.contentLayoutGuide).inset(20)
                 make.width.equalTo(self.scroll.frameLayoutGuide).offset(-40)
             }
@@ -169,7 +168,8 @@ final class IMReportComposerVC: IMBaseVC,
             make.leading.equalToSuperview().inset(inset.left + padding)
             make.trailing.equalToSuperview().inset(inset.right + padding)
         }
-        for button in [messagesButton, submit] {
+        for button in [messagesButton,
+                       submit] {
             button.snp.makeConstraints {
                 $0.height.greaterThanOrEqualTo(44)
             }
@@ -207,17 +207,20 @@ final class IMReportComposerVC: IMBaseVC,
         let textSize = symbol.size(withAttributes: attributes)
         let size = CGSize(width: ceil(textSize.width),
                           height: ceil(textSize.height))
-        return UIGraphicsImageRenderer.make(size: size).image { _ in
-            symbol.draw(at: .zero,
-                        withAttributes: attributes)
-        }.withRenderingMode(.alwaysOriginal)
+        return UIGraphicsImageRenderer.make(size: size)
+            .image { _ in
+                symbol.draw(at: .zero,
+                            withAttributes: attributes)
+            }.withRenderingMode(.alwaysOriginal)
     }
 
     private func checkDraftContext() throws {
-        guard !closing, session.namespace == originalNamespace, session.demo == originalNamespace.demo,
-            try !session.store.accountIsErased(profile: originalNamespace.profile,
-                                               deployment: originalNamespace.deploymentID,
-                                               user: originalNamespace.account)
+        guard !closing,
+              session.namespace == originalNamespace,
+              session.demo == originalNamespace.demo,
+              try !session.store.accountIsErased(profile: originalNamespace.profile,
+                                                 deployment: originalNamespace.deploymentID,
+                                                 user: originalNamespace.account)
         else {
             throw IMSession.SessionError.noInstance
         }
@@ -235,18 +238,19 @@ final class IMReportComposerVC: IMBaseVC,
     private func prepareDraftFolder(_ id: String) throws -> URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory,
                                                in: .userDomainMask)[0]
-        let paths = [
-            support.appendingPathComponent("JobsIM",
-                                           isDirectory: true),
-            support.appendingPathComponent("JobsIM/ReportDrafts",
-                                           isDirectory: true), draftNamespaceRoot,
-            draftNamespaceRoot.appendingPathComponent(id,
-                                                      isDirectory: true),
-        ]
+        let paths = [support.appendingPathComponent("JobsIM",
+                                                    isDirectory: true),
+                     support.appendingPathComponent("JobsIM/ReportDrafts",
+                                                    isDirectory: true),
+                     draftNamespaceRoot,
+                     draftNamespaceRoot.appendingPathComponent(id,
+                                                               isDirectory: true),]
         for folder in paths {
             if FileManager.default.fileExists(atPath: folder.path) {
-                let values = try folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-                guard values.isDirectory == true, values.isSymbolicLink != true else {
+                let values = try folder.resourceValues(forKeys: [.isDirectoryKey,
+                                                                 .isSymbolicLinkKey])
+                guard values.isDirectory == true,
+                      values.isSymbolicLink != true else {
                     throw CocoaError(.fileWriteNoPermission)
                 }
             } else {
@@ -266,11 +270,14 @@ final class IMReportComposerVC: IMBaseVC,
         var copied: URL?
         do {
             try checkDraftContext()
-            let attributes = try url.resourceValues(forKeys: [
-                .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
-            ])
-            guard attributes.isRegularFile == true, attributes.isSymbolicLink != true,
-                let size = attributes.fileSize, size > 0, Int64(size) <= limit else {
+            let attributes = try url.resourceValues(forKeys: [.isRegularFileKey,
+                                                              .isSymbolicLinkKey,
+                                                              .fileSizeKey,])
+            guard attributes.isRegularFile == true,
+                  attributes.isSymbolicLink != true,
+                  let size = attributes.fileSize,
+                  size > 0,
+                  Int64(size) <= limit else {
                 throw CocoaError(.fileReadTooLarge)
             }
             try session.store.save([.object(["id": .string(folderID)])],
@@ -299,9 +306,14 @@ final class IMReportComposerVC: IMBaseVC,
     private func removeOwnedDraftCopy(_ url: URL) {
         let folder = url.deletingLastPathComponent()
         let reportRoot = draftNamespaceRoot.deletingLastPathComponent()
-        for parent in [reportRoot.deletingLastPathComponent(), reportRoot, draftNamespaceRoot, folder] {
-            guard let values = try? parent.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-                values.isDirectory == true, values.isSymbolicLink != true
+        for parent in [reportRoot.deletingLastPathComponent(),
+                       reportRoot,
+                       draftNamespaceRoot,
+                       folder] {
+            guard let values = try? parent.resourceValues(forKeys: [.isDirectoryKey,
+                                                                    .isSymbolicLinkKey]),
+                  values.isDirectory == true,
+                  values.isSymbolicLink != true
             else {
                 return
             }
@@ -309,8 +321,10 @@ final class IMReportComposerVC: IMBaseVC,
         guard
             folder.deletingLastPathComponent().standardizedFileURL == draftNamespaceRoot.standardizedFileURL,
             UUID(uuidString: folder.lastPathComponent) != nil,
-            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-            values.isRegularFile == true, values.isSymbolicLink != true
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey,
+                                                           .isSymbolicLinkKey]),
+            values.isRegularFile == true,
+            values.isSymbolicLink != true
         else {
             return
         }
@@ -336,7 +350,9 @@ final class IMReportComposerVC: IMBaseVC,
     }
 
     private func rebuildGrid() {
-        gridRows.forEach { $0.removeFromSuperview() }
+        gridRows.forEach {
+            $0.removeFromSuperview()
+        }
         gridRows.removeAll()
         gridSpacers.removeAll()
         mediaTiles = evidence.enumerated().map { index, item in
@@ -378,8 +394,7 @@ final class IMReportComposerVC: IMBaseVC,
         index: Int
     ) -> UIButton {
         let fallback = item.isVideo ? "video" : "photo"
-        let tile = UIButton.sys()
-            .byBackgroundColor(IMUI.panel)
+        let tile = UIButton.sys().byBackgroundColor(IMUI.panel)
             .byConfiguration { configuration in
                 configuration.byCornerStyle(.fixed)
                     .byBackground(configuration.background.byCornerRadius(0))
@@ -401,7 +416,10 @@ final class IMReportComposerVC: IMBaseVC,
                 .byContentMode(item.thumbnail == nil ? .center : .scaleAspectFill)
                 .byTintColor(IMUI.secondary)
                 .byUserInteractionEnabled(false)
-        }.byAddTo(tile) { $0.edges.equalToSuperview() }
+        }
+            .byAddTo(tile) {
+                $0.edges.equalToSuperview()
+            }
         if item.isVideo || item.isGIF {
             let badge = item.isVideo ? "play.circle.fill" : "play.rectangle.fill"
             UIImageView.jobsMake { image in
@@ -409,16 +427,20 @@ final class IMReportComposerVC: IMBaseVC,
                     .byTintColor(JobsCor.white)
                     .byBackgroundColor(JobsCor.black.withAlphaComponent(0.58))
                     .byUserInteractionEnabled(false)
-            }.byAddTo(tile) { make in
-                make.trailing.bottom.equalToSuperview().inset(6)
-                make.size.equalTo(20)
             }
+                .byAddTo(tile) { make in
+                    make.trailing.bottom.equalToSuperview().inset(6)
+                    make.size.equalTo(20)
+                }
         }
         return tile
     }
 
     private func openPreview(id: String) {
-        guard canEdit, let index = evidence.firstIndex(where: { $0.id == id }) else {
+        guard canEdit,
+              let index = evidence.firstIndex(where: {
+                  $0.id == id
+              }) else {
             return
         }
         view.byEndEditing(true)
@@ -435,7 +457,9 @@ final class IMReportComposerVC: IMBaseVC,
             make.top.equalToSuperview().inset(14)
             make.bottom.equalTo(view.safeAreaLayoutGuide.snp.bottom).inset(14)
         }
-        dropIcon.snp.makeConstraints { $0.size.equalTo(25) }
+        dropIcon.snp.makeConstraints {
+            $0.size.equalTo(25)
+        }
         dragGhost.byAddTo(view)
     }
 
@@ -450,8 +474,11 @@ final class IMReportComposerVC: IMBaseVC,
         }
         let position = gesture.location(in: view)
         switch gesture.state {
+        /// 长按证据缩略图时记录起点并创建拖动预览。
         case .began:
-            guard let item = evidence.first(where: { $0.id == id }) else {
+            guard let item = evidence.first(where: {
+                $0.id == id
+            }) else {
                 return
             }
             let bounds = tile.convert(tile.bounds,
@@ -470,6 +497,7 @@ final class IMReportComposerVC: IMBaseVC,
             view.byEndEditing(true)
             dropZone.byHidden(false)
             view.layoutIfNeeded()
+        /// 移动当前预览并更新删除区域的反馈。
         case .changed:
             guard draggedTile === tile else {
                 return
@@ -477,15 +505,21 @@ final class IMReportComposerVC: IMBaseVC,
             dragGhost.transform = CGAffineTransform(translationX: position.x - dragOrigin.x,
                                                     y: position.y - dragOrigin.y)
             dropZone.byBackgroundColor(dropZone.frame.contains(position) ? IMUI.reportActiveDropFill : IMUI.reportDropFill)
+        /// 仅在目标缩略图落入删除区域时移除证据。
         case .ended:
             let shouldDelete = draggedTile === tile && dropZone.frame.contains(position)
             resetDrag()
-            if shouldDelete, let index = evidence.firstIndex(where: { $0.id == id }) {
+            if shouldDelete,
+               let index = evidence.firstIndex(where: {
+                   $0.id == id
+               }) {
                 removeOwnedDraftCopy(evidence.remove(at: index).evidence.url)
                 refreshSelection()
             }
+        /// 拖动被取消或识别失败时恢复缩略图。
         case .cancelled, .failed:
             resetDrag()
+        /// 忽略其他长按状态。
         default:
             break
         }
@@ -503,13 +537,14 @@ final class IMReportComposerVC: IMBaseVC,
     }
 
     private func chooseMessages() {
-        guard canEdit, let conversationID else {
+        guard canEdit,
+              let conversationID else {
             return
         }
         let picker = IMReportMessageSelectionVC(conversationID: conversationID,
-                                                selectedIDs: messageIDs) {
-            [weak self] ids in
-            guard let self, self.session.namespace == self.originalNamespace else {
+                                                selectedIDs: messageIDs) { [weak self] ids in
+            guard let self,
+                  self.session.namespace == self.originalNamespace else {
                 return
             }
             self.messageIDs = ids
@@ -518,14 +553,17 @@ final class IMReportComposerVC: IMBaseVC,
         byIMPush(picker)
     }
     private func chooseMedia() {
-        guard canEdit, evidence.count < Self.evidenceLimit else {
+        guard canEdit,
+              evidence.count < Self.evidenceLimit else {
             return
         }
         view.byEndEditing(true)
-        let configuration = PHPickerConfiguration.make(filter: .any(of: [.images, .videos]))
+        let configuration = PHPickerConfiguration.make(filter: .any(of: [.images,
+                                                                         .videos]))
             .bySelectionLimit(Self.evidenceLimit - evidence.count)
             .byPreferredAssetRepresentationMode(.compatible)
-        let picker = PHPickerViewController.make(configuration: configuration).byDelegate(self)
+        let picker = PHPickerViewController.make(configuration: configuration)
+            .byDelegate(self)
         present(picker,
                 animated: true)
     }
@@ -534,13 +572,13 @@ final class IMReportComposerVC: IMBaseVC,
         didFinishPicking results: [PHPickerResult]
     ) {
         picker.dismiss(animated: true)
-        guard canEdit, !results.isEmpty else {
+        guard canEdit,
+              !results.isEmpty else {
             return
         }
         busy = true
         refreshSelection()
-        Task {
-            @MainActor [weak self] in
+        Task { @MainActor [weak self] in
             guard let self else {
                 return
             }
@@ -553,22 +591,24 @@ final class IMReportComposerVC: IMBaseVC,
                     try self.checkDraftContext()
                     let provider = result.itemProvider
                     let identifiers = provider.registeredTypeIdentifiers
-                    let identifier = identifiers.first { UTType($0) == .gif }
+                    let identifier = identifiers.first {
+                        UTType($0) == .gif
+                    }
                         ?? identifiers.first(where: {
                             UTType($0)?.conforms(to: .image) == true
                                 || UTType($0)?.conforms(to: .movie) == true
                         })
-                    guard let identifier, let type = UTType(identifier), let mime = type.preferredMIMEType
+                    guard let identifier,
+                          let type = UTType(identifier),
+                          let mime = type.preferredMIMEType
                     else {
                         throw CocoaError(.fileReadUnsupportedScheme)
                     }
                     let limit: Int64 = type.conforms(to: .movie) ? 64 * 1024 * 1024 : 20 * 1024 * 1024
                     let folderID = UUID().uuidString
                     let context = IMReportPickerContext(controller: self)
-                    let copy: URL = try await withCheckedThrowingContinuation {
-                        continuation in
-                        provider.loadFileRepresentation(forTypeIdentifier: identifier) {
-                            @Sendable [context] url, error in
+                    let copy: URL = try await withCheckedThrowingContinuation { continuation in
+                        provider.loadFileRepresentation(forTypeIdentifier: identifier) { @Sendable [context] url, error in
                             guard let url else {
                                 continuation.resume(throwing: error ?? CocoaError(.fileReadUnknown))
                                 return
@@ -610,7 +650,8 @@ final class IMReportComposerVC: IMBaseVC,
                     self.evidence.append(tile)
                 }
             } catch {
-                guard !self.closing, self.session.namespace == self.originalNamespace else {
+                guard !self.closing,
+                      self.session.namespace == self.originalNamespace else {
                     return
                 }
                 IMUI.alert(self,
@@ -619,14 +660,16 @@ final class IMReportComposerVC: IMBaseVC,
         }
     }
     private func submitReport() {
-        guard canEdit, !reason.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        guard canEdit,
+              !reason.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return
         }
         view.byEndEditing(true)
         IMUI.confirm(self,
                      title: IMStrings.text("submitReport"),
                      message: IMStrings.text("reportMaterials") + " · \(evidence.count) / \(messageIDs.count)") { [weak self] in
-            guard let self, self.canEdit else {
+            guard let self,
+                  self.canEdit else {
                 return
             }
             self.busy = true

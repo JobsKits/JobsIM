@@ -33,6 +33,7 @@ final class ChatSession: Identifiable {
     var user: IMUser
     var incoming: ((IMMessage) -> Void)?
     var pendingPasswordChange: String?
+    var registrationChannels: [String] = []
     private(set) var rooms: [IMConversation] = []
     private(set) var contacts: [IMUser] = []
     private(set) var starred = Set<String>()

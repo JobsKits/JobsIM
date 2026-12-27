@@ -614,42 +614,83 @@ Test-Case 'Report prints once and Enter opens the website and admin before the m
         ($calls[-14..-1] -join '|') -ceq $expected) 'Menu return repeated the report or browser opening, or Other did not return to the main menu.'
     $script:DeploymentResultPrinted=$false
 }
-Test-Case 'Windows mobile forwarding selects one explicit device and sends only public artifacts' {
+Test-Case 'Windows prepares one mobile build source without launching devices and keeps Quick on LAN' {
     New-FixtureState 'mobile-device-forwarding'
-    $script:Mode='local';$script:RunId='mobile-fixture'
+    $Repo=Join-Path $fixture '移动端 (Windows) 项目'
+    $Node='fixture-node.exe'
+    $Action='run';$Mode='local';$BindAddress='192.168.50.77';$HttpsPort=9443
+    $RunId='mobile-fixture'
+    $helper=Join-Path $Repo '部署/公共组件/移动端联调/mobile.mjs'
+    $calls=[Collections.Generic.List[string]]::new()
+    $failed=''
+    function Invoke-Capture([string]$Exe,[string[]]$Arguments,[int]$Seconds,[switch]$CaptureUtf8) {
+        Assert-True ($CaptureUtf8 -and $Exe -ceq $Node -and $Arguments[0] -ceq $helper -and
+            $Arguments[2] -ceq $Repo -and $Arguments[3] -ceq $State -and $Seconds -gt 0) 'Wrong Node, encoding, working tree or instance.'
+        $calls.Add(($Arguments[1],$Arguments[4] -join '|'))
+        if ($Arguments[1] -eq $failed) { return @{code=2;text=''} }
+        return @{code=0;text='部署地址.json 信任证书.crt'}
+    }
+    $run=(Get-Command Run-Instance).Definition
+    Assert-True ($run -match 'Write-FinalDeploymentResults\s+Publish-MobileDeployment\s+\$Lock.Dispose' -and
+        $run.IndexOf('Publish-MobileDeployment') -gt $run.IndexOf('Publish-HostChatReady')) 'Mobile handoff must follow health checks outside host-run.'
+    foreach ($AccessMode in @('lan','quick')) {
+        $calls.Clear()
+        $output=Publish-MobileDeployment 6>&1 | Out-String
+        Assert-True (($calls -join ',') -ceq 'prepare|https://192.168.50.77:9443,send|all' -and
+            $output.Contains('部署地址.json 信任证书.crt') -and $output.Contains('可手动运行 iOS、Android 或鸿蒙任一端')) 'A mobile build missed the verified LAN gateway, files or manual startup guidance.'
+    }
+    $calls.Clear();$failed='prepare'
+    $output=Publish-MobileDeployment 3>&1 6>&1 | Out-String
+    Assert-True ($calls.Count -eq 1 -and $output.Contains('未就绪') -and !$output.Contains('可手动运行')) 'Failed handoff reported readiness or forwarded stale data.'
+    $calls.Clear();$failed='send'
+    $output=Publish-MobileDeployment 3>&1 6>&1 | Out-String
+    Assert-True ($output.Contains('可手动运行') -and $output.Contains('直传未完成')) 'Device availability should not decide build readiness.'
+    $calls.Clear();$failed='';$Mode='server'
+    Publish-MobileDeployment
+    Assert-True (($calls -join ',') -ceq 'prepare|online') 'Online deployments attempted automatic device delivery.'
+    $calls.Clear();$Mode='local';$AccessMode='loopback'
+    Publish-MobileDeployment
+    $Action='host-run';$AccessMode='lan'
+    Publish-MobileDeployment
+    Assert-True (!$calls.Count) 'Private or host-only sessions overwrote the mobile build source.'
+    $Action='run'
+    function Select-KeyboardChoice([string[]]$Items,[string]$Header,[switch]$AllowBack) {
+        Assert-True ($AllowBack -and $Items.Count -eq 3 -and $Header.Contains('左方向键')) 'Mobile selector lost a platform or return navigation.'
+        return $platform
+    }
+    foreach ($platform in @('android','harmony')) { Send-MobileDeploymentFiles }
+    $platform='ios'
     $connection=Get-LanHandoffFile
     $ca=Join-Path $State 'TLS/ca.crt'
     foreach ($file in @($connection,$ca)) {
         [IO.Directory]::CreateDirectory((Split-Path $file -Parent)) | Out-Null
         [IO.File]::WriteAllText($file,'fixture public data')
     }
-    $pushed=[Collections.Generic.List[string]]::new()
-    $platform='android';$twoDevices=$true
-    function Select-KeyboardChoice([string[]]$Items,[string]$Header,[switch]$AllowBack) {
-        Assert-True ($AllowBack -and $Items.Count -eq 3 -and $Header.Contains('左方向键')) 'Mobile selector lost a platform or return navigation.'
-        return $platform
-    }
-    function Get-Command([string]$Name,[string]$CommandType) { return [pscustomobject]@{Source=$Name} }
-    function Invoke-Capture([string]$Exe,[string[]]$Arguments,[int]$Seconds) {
-        if ($Arguments[0] -eq 'devices') {
-            $rows="List of devices attached`nfixture-device`tdevice"
-            if ($twoDevices) { $rows+="`nsecond-fixture-device`tdevice" }
-            return @{code=0;text=$rows}
-        }
-        if ($Arguments[0] -eq 'list') { return @{code=0;text='harmony-fixture'} }
-        $pushed.Add($Exe+'|'+($Arguments -join '|'))
+    $output=Send-MobileDeploymentFiles 6>&1 | Out-String
+    Assert-True (($calls -join ',') -ceq 'send|android,send|harmony' -and $output.Contains($connection) -and $output.Contains($ca)) 'Resend lost a platform or used an unsupported Windows iOS transfer.'
+}
+Test-Case 'Windows clears only with an unchanged deployment receipt before removing it' {
+    $Repo=Join-Path $fixture '移动端 (Windows) 撤回'
+    [IO.Directory]::CreateDirectory((Join-Path $Repo '.jobsim-local/mobile')) | Out-Null
+    New-FixtureState 'mobile-undeploy'
+    $receipt=Join-Path $State 'frontend-build.json'
+    Write-PrivateJson $receipt @{mode='debug';deploymentId='fixture'}
+    Seal-Origin
+    $calls=[Collections.Generic.List[string]]::new()
+    function Find-InstalledHostChatTool { return 'fixture-node.exe' }
+    function Invoke-Capture([string]$Exe,[string[]]$Arguments,[int]$Seconds,[switch]$CaptureUtf8) {
+        $calls.Add(($Arguments -join '|'))
+        Assert-True (Test-Path -LiteralPath $receipt) 'Deployment identity was removed before mobile cleanup.'
         return @{code=0;text=''}
     }
-    Send-MobileDeploymentFiles
-    Assert-True ($pushed.Count -eq 0) 'Multiple devices received data without being selected.'
-    $twoDevices=$false
-    Send-MobileDeploymentFiles
-    $platform='harmony'
-    Send-MobileDeploymentFiles
-    Assert-True ($pushed.Count -eq 4 -and $pushed[0] -ceq "adb|-s|fixture-device|push|$connection|/sdcard/Download/JobsIM-connection.json" -and
-        $pushed[1] -ceq "adb|-s|fixture-device|push|$ca|/sdcard/Download/JobsIM-ca.crt" -and
-        $pushed[2] -ceq "hdc|-t|harmony-fixture|file|send|$connection|/storage/media/100/local/files/Docs/JobsIM-connection.json" -and
-        $pushed[3] -ceq "hdc|-t|harmony-fixture|file|send|$ca|/storage/media/100/local/files/Docs/JobsIM-ca.crt") 'Device selection or public file forwarding did not match the target tool.'
+    $original=[IO.File]::ReadAllBytes($receipt)
+    [IO.File]::WriteAllText($receipt,'changed')
+    Assert-Rejected { Undeploy-Instance }
+    Assert-True (!$calls.Count) 'An altered receipt authorized cleanup.'
+    [IO.File]::WriteAllBytes($receipt,$original)
+    Undeploy-Instance
+    $helper=Join-Path $Repo '部署/公共组件/移动端联调/mobile.mjs'
+    Assert-True (($calls -join ',') -ceq "$helper|clear|$Repo|$State" -and !(Test-Path -LiteralPath $receipt)) 'Did not clear the matching mobile receipt exactly once.'
 }
 Test-Case 'host chat allocates disjoint loopback service ports and rejects malformed layouts' {
     $script:Services=@('identity','directory','conversation','message','media','control','sync','journal','governance')
@@ -1452,6 +1493,7 @@ Test-Case 'Windows verified Quick and LAN summaries render the exact URL beneath
 }
 Test-Case 'Windows LAN chooses and logs an explicit Wi-Fi IP before offering separately confirmed Quick' {
     New-FixtureState 'lan-guidance'
+    $script:RunId='lan-guidance-fixture'
     $script:Mode='local';$script:PublicURL='https://127.0.0.1:9443';$script:BindAddress='127.0.0.1';$script:AccessMode='loopback'
     $script:CaFingerprint='FIXTURE-ONLY';$script:QrPage='';$script:TunnelProcess=$null
     [IO.Directory]::CreateDirectory((Join-Path $State 'Logs'))|Out-Null

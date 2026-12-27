@@ -760,7 +760,8 @@ const cases = [
     build_web(){ [[ "$1" == "$STATE/frontend-build.json" && "$2" == "$STATE/TLS/ca.crt" ]] && print web >> "$RUN_DIR/order"; }
     attempt_public_access(){ return 45; }
     write_connection(){ return 0; }
-    handoff_lan_files_to_iphone(){ [[ $# == 0 || "$1" == initial ]]; }
+    mobile_files(){ print -r -- "$*" >> "$RUN_DIR/order"; }
+    handoff_lan_files_to_iphone(){ [[ $# == 0 || "$1" == initial ]] && print iphone >> "$RUN_DIR/order"; }
     prepare_im_qr(){ return 0; }
     start_startup_guardian(){ return 0; }; stop_startup_guardian(){ return 0; }
     start_session_guardian(){ return 0; }
@@ -777,7 +778,16 @@ const cases = [
     grep -Fxq $'android\t重新发送移动端联调文件 · Android' "$RUN_DIR/other-menu"
     grep -Fxq $'harmony\t重新发送移动端联调文件 · 鸿蒙' "$RUN_DIR/other-menu"
     grep -Fq '← 返回上一层' "$RUN_DIR/other-menu"
-    [[ "$(cat "$RUN_DIR/order")" == $'backend\nhealth\nreceipt\nweb' ]]
+    [[ "$(cat "$RUN_DIR/order")" == $'backend\nhealth\nreceipt\nweb\nprepare https://192.168.50.77:19443\nsend all\niphone' ]]
+  `],
+  ['三端资料失败时不向配对 iPhone 单独发送，也不允许后续自动探测', String.raw`
+    DEPLOY_MODE=local; LOCAL_ACCESS=lan; PUBLIC_HOST=192.168.50.77; MOBILE_BUILD_READY=1
+    mobile_files(){ [[ "$1" == prepare ]] || touch "$STATE/other-attempt"; return 2; }
+    handoff_lan_files_to_iphone(){ touch "$STATE/iphone-attempt"; }
+    prepare_mobile_builds > "$STATE/terminal"
+    [[ "$MOBILE_BUILD_READY" == 0 && ! -e "$STATE/iphone-attempt" && ! -e "$STATE/other-attempt" ]]
+    grep -Fq '未就绪' "$STATE/terminal"
+    if grep -Fq '可手动运行' "$STATE/terminal"; then exit 83; fi
   `],
   ['iPhone 重发菜单调用实际会话分支且保持后端运行', String.raw`
     RUN_DIR="$2/诊断"; mkdir "$RUN_DIR"
@@ -940,7 +950,7 @@ SCRIPT
     write_connection > "$2/terminal.txt"
     grep -Fq "\"url\":\"$url\"" "$STATE/connection.json"
     for output in "$LOG_FILE" "$2/terminal.txt"; do
-        grep -Fq 'iPhone 真机设置' "$output"
+        grep -Fq '移动端设置（iOS、Android、鸿蒙' "$output"
         grep -Fq '「导入部署地址」' "$output"
         grep -Fq '「部署地址.json」' "$output"
         grep -Fq '「信任证书.crt」' "$output"
@@ -955,7 +965,7 @@ SCRIPT
         grep -Fq "$fixture_fingerprint" "$output"
         grep -Fq 'iOS Debug 同 Wi-Fi 证书联调码：000007' "$output"
         grep -Fq '指纹校验框输入六位码' "$output"
-        grep -Fq '重新发送 iPhone 联调文件' "$output"
+        grep -Fq '重新发送移动端联调文件' "$output"
         if grep -q $'\033' "$output"; then exit 46; fi
     done
     fixture_ca_ready=0
@@ -1199,7 +1209,7 @@ SCRIPT
     cmp -s "$2/original-connection.json" "$STATE/connection.json"
     cmp -s "$2/original-ca.crt" "$STATE/TLS/ca.crt"
   `],
-  ['iPhone Debug 私有配置可覆盖最新地址和 CA，逐字节回读后区分送达与已应用', String.raw`
+  ['iPhone Debug 私有配置可覆盖最新地址和 CA，逐字节回读，不激活 App 或等待应用回执', String.raw`
     device=11111111-1111-4111-8111-222222222222
     install=22222222-2222-4222-8222-222222222222
     descriptor=33333333-3333-4333-8333-333333333333
@@ -1248,7 +1258,7 @@ SCRIPT
                     printf '{"issuedAt":%s,"url":"%s","deploymentId":"%s","caSha256":"%s"}\n' "$issued" "$origin" "$descriptor" "$fingerprint" > "$phone/Library/JobsIM-Debug-Deployment-Applied.json"
                 fi ;;
             device:copy:from)
-                [[ "$from" == "Library/$name" || "$from" == Library/JobsIM-Debug-Deployment-Applied.json ]] || return 81
+                [[ "$from" == "Library/$name" ]] || { touch "$RUN_DIR/waited"; return 81; }
                 [[ -f "$phone/$from" ]] || return 1
                 cp "$phone/$from" "$to"
                 [[ "$scenario" != corrupt || "$from" != "Library/$name" ]] || print corrupt >> "$to" ;;
@@ -1273,12 +1283,12 @@ SCRIPT
             continue
         fi
         send_iphone_debug_configuration "$RUN_DIR" "$device" "$install" "$RUN_DIR/receipt.json" "$RUN_DIR/ca.crt" "$fingerprint"
-        [[ -f "$RUN_DIR/activated" ]]
+        [[ ! -e "$RUN_DIR/activated" && ! -e "$RUN_DIR/waited" ]]
         [[ "$(/usr/bin/plutil -extract connection.url raw -o - "$phone/Library/$name")" == "$origin" ]]
         /usr/bin/plutil -extract certificate raw -o - "$phone/Library/$name" | /usr/bin/base64 -D | cmp -s - "$RUN_DIR/ca.crt"
         grep -Fxq -- "$device"$'\t'"$install" "$RUN_DIR/iphone-debug-delivered.tsv"
-        if [[ "$scenario" == pending ]]; then grep -Fq '已交付 iPhone Debug' "$LOG_FILE"
-        else grep -Fq 'iPhone Debug 已验证并切换' "$LOG_FILE"; fi
+        grep -Fq '已交付 iPhone Debug 配置。手动打开或切回 JobsIM' "$LOG_FILE"
+        if grep -Fq '已验证并切换' "$LOG_FILE"; then exit 83; fi
     done
     grep -Fxq 'fixture retained' "$phone/Library/retained"
   `],

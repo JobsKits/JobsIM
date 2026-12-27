@@ -14,7 +14,9 @@ import JobsByUIKit  // UIKit 控件与配置封装
 
 @MainActor
 final class IMProfileQRCodeCache {
+
     struct Entry {
+
         let link: String
         let expires: Date
         let image: UIImage
@@ -53,10 +55,14 @@ final class IMProfileQRCodeCache {
             publish()
             if binding == nil {
                 let generation = generation
-                Task { await disk.clear(generation: generation) }
+                Task {
+                    await disk.clear(generation: generation)
+                }
             }
         }
-        guard active, let binding, task == nil else {
+        guard active,
+              let binding,
+              task == nil else {
             return
         }
         let generation = generation
@@ -67,40 +73,45 @@ final class IMProfileQRCodeCache {
     }
 
     func code(for kind: IMProfileQRKind) -> Entry? {
-        guard let scope, currentScope() == scope, let entry = entries[kind], entry.expires > Date() else {
+        guard let scope,
+              currentScope() == scope,
+              let entry = entries[kind],
+              entry.expires > Date() else {
             return nil
         }
         return entry
     }
 
     #if DEBUG
-    func clearForDebugReset(deployment: String) async throws {
-        if scope?.deployment == deployment {
-            generation += 1
-            task?.cancel()
-            task = nil
-            scope = nil
-            entries.removeAll()
-            unavailable = false
-            publish()
+        func clearForDebugReset(deployment: String) async throws {
+            if scope?.deployment == deployment {
+                generation += 1
+                task?.cancel()
+                task = nil
+                scope = nil
+                entries.removeAll()
+                unavailable = false
+                publish()
+            }
+            try await disk.clearForDebugReset(deployment: deployment,
+                                              generation: generation)
         }
-        try await disk.clearForDebugReset(deployment: deployment,
-                                          generation: generation)
-    }
     #endif
 
     private func currentScope() -> IMProfileQRCodeDisk.Scope? {
         #if DEBUG
-        let environment = ProcessInfo.processInfo.environment
-        if session.demo, environment["JOBS_IM_SYNC_INJECTED_TESTS"] == "1",
-           environment["JOBS_IM_PROFILE_QR_PREVIEW"] == "1" {
-            return .init(namespace: session.namespace.key,
-                         family: "",
-                         deployment: "11111111-1111-1111-1111-111111111111",
-                         preview: true)
-        }
+            let environment = ProcessInfo.processInfo.environment
+            if session.demo,
+               environment["JOBS_IM_SYNC_INJECTED_TESTS"] == "1",
+               environment["JOBS_IM_PROFILE_QR_PREVIEW"] == "1" {
+                return .init(namespace: session.namespace.key,
+                             family: "",
+                             deployment: "11111111-1111-1111-1111-111111111111",
+                             preview: true)
+            }
         #endif
-        guard let pair = session.currentCredentialPair, pair.permitsCachedHistory(at: Date()),
+        guard let pair = session.currentCredentialPair,
+              pair.permitsCachedHistory(at: Date()),
               UUID(uuidString: session.deployment) != nil else {
             return nil
         }
@@ -188,7 +199,8 @@ final class IMProfileQRCodeCache {
                 return
             }
         }
-        if !Task.isCancelled, generation == self.generation {
+        if !Task.isCancelled,
+           generation == self.generation {
             task = nil
             sessionDidChange()
         }
@@ -210,14 +222,17 @@ final class IMProfileQRCodeCache {
         if scope.preview {
             token = "demo-" + kind.rawValue + "-" + UUID().uuidString
             let requested = ProcessInfo.processInfo.environment["JOBS_IM_PROFILE_QR_PREVIEW_TTL"].flatMap(Int.init)
-            let lifetime = requested.flatMap { (10...300).contains($0) ? $0 : nil } ?? 300
+            let lifetime = requested.flatMap {
+                (10...300).contains($0) ? $0 : nil
+            } ?? 300
             expires = Date().addingTimeInterval(TimeInterval(lifetime))
         } else {
             let response = try await session.action("me/profile-code",
                                                     body: ["purpose": .string(kind.rawValue)],
                                                     synchronizationFamily: scope.family)
             token = response["code"].text
-            guard let deadline = IMSyncProtocol.date(response["expiresAt"].text), deadline > Date() else {
+            guard let deadline = IMSyncProtocol.date(response["expiresAt"].text),
+                  deadline > Date() else {
                 throw IMSession.SessionError.invalidInstance
             }
             expires = deadline
@@ -239,8 +254,10 @@ final class IMProfileQRCodeCache {
     ) {
         var next: [IMProfileQRKind: Entry] = [:]
         for kind in IMProfileQRKind.allCases {
-            guard let record = records[kind.rawValue], record.expires > Date(),
-                  let payload = IMProfileQRPayload(record.link), payload.kind == kind,
+            guard let record = records[kind.rawValue],
+                  record.expires > Date(),
+                  let payload = IMProfileQRPayload(record.link),
+                  payload.kind == kind,
                   payload.deployment == scope.deployment,
                   let image = entries[kind]?.link == record.link ? entries[kind]?.image : UIImage(data: record.png) else {
                 continue
@@ -261,9 +278,11 @@ final class IMProfileQRCodeCache {
 
 // 缓存只包含当前账户的短期链接与已渲染位图，不进入应用备份。
 actor IMProfileQRCodeDisk {
+
     struct Scope: Codable,
                   Equatable,
                   Sendable {
+
         let namespace: String
         let family: String
         let deployment: String
@@ -272,12 +291,14 @@ actor IMProfileQRCodeDisk {
 
     struct Record: Codable,
                    Sendable {
+
         let link: String
         let expires: Date
         let png: Data
     }
 
     private struct Snapshot: Codable {
+
         let scope: Scope
         let codes: [String: Record]
     }
@@ -296,8 +317,10 @@ actor IMProfileQRCodeDisk {
         scope: Scope,
         generation: Int
     ) -> [String: Record] {
-        guard accept(generation), !scope.preview,
-              let data = try? Data(contentsOf: file), data.count <= 1024 * 1024 else {
+        guard accept(generation),
+              !scope.preview,
+              let data = try? Data(contentsOf: file),
+              data.count <= 1024 * 1024 else {
             return [:]
         }
         guard let snapshot = try? PropertyListDecoder().decode(Snapshot.self,
@@ -314,7 +337,8 @@ actor IMProfileQRCodeDisk {
         scope: Scope,
         generation: Int
     ) {
-        guard accept(generation), !scope.preview else {
+        guard accept(generation),
+              !scope.preview else {
             return
         }
         if codes.isEmpty {
@@ -337,25 +361,27 @@ actor IMProfileQRCodeDisk {
     }
 
     #if DEBUG
-    func clearForDebugReset(
-        deployment: String,
-        generation: Int
-    ) throws {
-        guard accept(generation), let data = try? Data(contentsOf: file),
-            let snapshot = try? PropertyListDecoder().decode(Snapshot.self,
-                                                             from: data),
-            snapshot.scope.deployment == deployment else {
-            return
+        func clearForDebugReset(
+            deployment: String,
+            generation: Int
+        ) throws {
+            guard accept(generation),
+                  let data = try? Data(contentsOf: file),
+                  let snapshot = try? PropertyListDecoder().decode(Snapshot.self,
+                                                                   from: data),
+                  snapshot.scope.deployment == deployment else {
+                return
+            }
+            do {
+                try FileManager.default.removeItem(at: file)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
         }
-        do {
-            try FileManager.default.removeItem(at: file)
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
         }
-    }
     #endif
 
     private func accept(_ generation: Int) -> Bool {
-        guard !Task.isCancelled, generation >= self.generation else {
+        guard !Task.isCancelled,
+              generation >= self.generation else {
             return false
         }
         self.generation = generation

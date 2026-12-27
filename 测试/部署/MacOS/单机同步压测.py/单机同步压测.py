@@ -2,6 +2,7 @@
 """在独占回环夹具复现 JobsIM 单机消息、补拉和附件压测。"""
 
 import argparse
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import base64
 import hashlib
@@ -36,7 +37,206 @@ def stats(points):
             for name, p in (("p50_ms", .5), ("p95_ms", .95), ("p99_ms", .99), ("max_ms", 1))}}
 
 
-def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, log, monitor_port, environment):
+def identity(message):
+    return tuple(message.get(key) for key in
+                 ("clientMsgId", "id", "conversationId", "senderId", "creationEpoch", "creationSequence"))
+
+
+def position(value):
+    if not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]{0,18}", value):
+        raise ValueError("invalid decimal position")
+    return int(value)
+
+
+class Observer:
+    """Per-reader HTTP evidence. Keep every sighting, not just the last ID in a page."""
+
+    def __init__(self, name, snapshot):
+        self.name = name
+        self.cursor = snapshot["boundaryToken"]
+        self.cursors = {self.cursor}
+        self.position = position(snapshot["boundary"])
+        self.permission = snapshot["permissionGeneration"]
+        self.epoch = snapshot["restoreEpoch"]
+        self.rows = []
+        self.pages = []
+        self.counts = Counter({key: 0 for key in (
+            "gaps", "stalls", "invalid_pages", "oversize", "snapshot_required",
+            "redacted_positions", "unavailable", "withdrawn", "more_pages",
+        )})
+
+    def reject(self, reason):
+        self.counts[reason] += 1
+        raise ValueError(reason)
+
+    def accept(self, reply, decoded_at, size, scenario):
+        # Publish neither a partially checked page nor its cursor.
+        try:
+            return self._accept(reply, decoded_at, size, scenario)
+        except (KeyError, TypeError, ValueError) as error:
+            self.counts["invalid_pages"] += 1
+            raise RuntimeError(f"{self.name}: rejected sync page after {self.position}") from error
+
+    def _accept(self, reply, decoded_at, size, scenario):
+        if size > 1 << 20:
+            self.reject("oversize")
+        if (reply["snapshotRequired"] is not False or reply["permissionGeneration"] != self.permission
+                or reply["restoreEpoch"] != self.epoch):
+            self.reject("snapshot_required")
+        end, head = position(reply["position"]), position(reply["head"])
+        more, token = reply["hasMore"], reply["cursor"]
+        if not isinstance(more, bool) or more != (end < head) or head < end or not isinstance(token, str) or not token:
+            self.reject("gaps")
+        idle = not more and end == self.position and token == self.cursor
+        if (more and end <= self.position) or (not idle and token in self.cursors):
+            self.reject("stalls")
+        at, staged, refs, counts = self.position, [], [], Counter()
+        for item in reply["items"]:
+            if item["kind"] == "redacted":
+                first, last = position(item["from"]), position(item["to"])
+                if first != at + 1 or last < first:
+                    self.reject("gaps")
+                counts["redacted_positions"] += last - at
+                at = last
+                continue
+            if item["kind"] != "reference" or position(item["position"]) != at + 1:
+                self.reject("gaps")
+            at += 1
+            if item["ref"]["kind"] != "message":
+                continue
+            mid, projection = item["ref"]["id"], item["projection"]
+            refs.append(mid)
+            if projection["state"] != "available":
+                counts["withdrawn" if projection["state"] == "global" else "unavailable"] += 1
+                continue
+            body = projection["object"]
+            if body["id"] != mid:
+                self.reject("identity_mismatch")
+            if body.get("deleted") or body.get("contentUnavailable"):
+                counts["withdrawn" if body.get("deleted") else "unavailable"] += 1
+                continue
+            staged.append((item["originEventId"], identity(body), decoded_at))
+        if at != end:
+            self.reject("gaps")
+        counts["more_pages"] += int(more)
+        self.pages.append({"phase": scenario, "after": str(self.position), "position": str(end),
+                           "head": str(head), "has_more": more, "bytes": size})
+        self.rows.extend(staged)
+        self.counts.update(counts)
+        self.cursor, self.position = token, end
+        self.cursors.add(token)
+        return refs
+
+    def reconcile(self, sent):
+        counts = Counter()
+        first, origins = {}, set()
+        distinct = Counter()
+        pairs = set()
+        ids_by_request = defaultdict(set)
+        wrong = 0
+        for origin, key, decoded_at in self.rows:
+            client, mid = key[:2]
+            if (origin, mid) not in origins:
+                distinct[mid] += 1
+            origins.add((origin, mid))
+            ids_by_request[client].add(mid)
+            pairs.add((client, mid))
+            if client not in sent or sent[client]["key"] != key:
+                wrong += 1
+                continue
+            counts[client] += 1
+            first.setdefault(client, decoded_at)
+        required = {client for client, send in sent.items() if self.name == "live" or send["phase"] != "media"}
+        missing = sorted(sent[c]["label"] for c in required - counts.keys())
+        extra = sum(len(values - {sent[c]["key"][1]}) for c, values in ids_by_request.items() if c in sent)
+        return {
+            **self.counts, "last_position": str(self.position), "pages": self.pages,
+            "required": len(required), "missing": missing, "matching_requests": len(counts),
+            "available_projections": len(self.rows), "unique_server_ids": len(distinct),
+            "repeated_origins": len(self.rows) - len(origins),
+            "additional_projections": sum(n - 1 for n in distinct.values()),
+            "unexpected_client_server_pairs": len(pairs - {s["key"][:2] for s in sent.values()}),
+            "identity_or_order_mismatches": wrong, "additional_server_ids_for_request": extra,
+        }, counts, first
+
+
+class Evidence:
+    def __init__(self):
+        self.readers = {}
+        self.started = {}
+        self.sent = {}
+        self.status = Counter()
+        self.lock = threading.Lock()
+
+    def response(self, phase, status):
+        with self.lock:
+            self.status[f"{phase}_{status}"] += 1
+
+    def begin(self, phase, index, request):
+        client = request["clientMsgId"]
+        with self.lock:
+            if client in self.started:
+                raise RuntimeError("duplicate synthetic request ID")
+            self.started[client] = f"{phase}-{index}"
+
+    def confirm(self, phase, index, request, sender, conversation, reply, start, received):
+        key = identity(reply)
+        client, mid, group, author, epoch, seq = key
+        if (client != request["clientMsgId"] or not mid or group != conversation or author != sender
+                or position(epoch) < 1 or position(seq) < 1):
+            raise RuntimeError("synthetic send identity or creation order mismatch")
+        with self.lock:
+            if client in self.sent or self.started.get(client) != f"{phase}-{index}":
+                raise RuntimeError("unmatched synthetic client ID")
+            self.sent[client] = {"phase": phase, "label": self.started[client], "key": key,
+                                 "start": start, "received": received}
+
+    def report(self):
+        observers, occurrences, first_seen = {}, {}, {}
+        for probe in self.readers.values():
+            info, counts, first = probe.reconcile(self.sent)
+            observers[probe.name] = info
+            occurrences[probe.name] = counts
+            if probe.name == "live":
+                first_seen = first
+        ledger, phases = [], defaultdict(list)
+        early = 0
+        for client, send in sorted(self.sent.items(), key=lambda pair: pair[1]["label"]):
+            _, mid, _, _, epoch, seq = send["key"]
+            ledger.append({"sample": send["label"], "clientMsgId": client, "messageId": mid,
+                           "creationEpoch": epoch, "creationSequence": seq,
+                           "matching_projections": [counts[client] for counts in occurrences.values()]})
+            phase = send["phase"]
+            phases[phase + "_start_to_send_reply"].append(1000 * (send["received"] - send["start"]))
+            if client in first_seen:
+                decoded = first_seen[client]
+                phases[phase + "_start_to_first_decode"].append(1000 * (decoded - send["start"]))
+                if decoded >= send["received"]:
+                    phases[phase + "_reply_to_first_decode"].append(1000 * (decoded - send["received"]))
+                else:
+                    early += 1
+        duplicate_ids = len(ledger) - len({row["messageId"] for row in ledger})
+        duplicate_order = len(ledger) - len({(row["creationEpoch"], row["creationSequence"]) for row in ledger})
+        return {
+            "scope": "HTTP decode only", "device_commit": None, "visible_bubbles": None, "qualified_ack": None,
+            "requests": len(self.started), "confirmed_requests": len(ledger),
+            "unconfirmed_samples": sorted(self.started[c] for c in self.started.keys() - self.sent.keys()),
+            "duplicate_server_ids": duplicate_ids, "duplicate_creation_order": duplicate_order,
+            "decode_before_send_reply": early, "response_counts": dict(self.status),
+            "http_429": sum(n for key, n in self.status.items() if key.endswith("_429")),
+            "latency": {key: stats(values) for key, values in phases.items()},
+            "observer_order": list(occurrences), "observers": observers, "messages": ledger,
+        }
+
+
+def require_matches(report):
+    if (report["unconfirmed_samples"] or report["duplicate_server_ids"] or report["duplicate_creation_order"]
+            or any(row["missing"] or row["identity_or_order_mismatches"] or row["invalid_pages"]
+                   for row in report["observers"].values())):
+        raise RuntimeError("synthetic message reconciliation failed")
+
+
+def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, log, monitor_port, environment, evidence):
     requests = threading.local()
     lock = threading.Lock()
     measures = {}
@@ -66,7 +266,8 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
             super().__init__(f"{path} returned HTTP {status} ({code})")
             self.status = status
 
-    def request(method, path, actor=None, payload=None, content_type="application/json", want=200, tag=None):
+    def request(method, path, actor=None, payload=None, content_type="application/json", want=200,
+                tag=None, stage=None, wire=None):
         conn = getattr(requests, "connection", None)
         if conn is None:
             conn = requests.connection = connect()
@@ -75,15 +276,33 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
             headers["Authorization"] = "Bearer " + actor["token"]
         data = json.dumps(payload).encode() if isinstance(payload, dict) else payload
         start = time.monotonic()
-        conn.request(method, path, body=data, headers=headers)
-        response = conn.getresponse()
-        raw = response.read()
+        try:
+            conn.request(method, path, body=data, headers=headers)
+            response = conn.getresponse()
+            headers_at = time.monotonic()
+            evidence.response(stage or tag or "setup", response.status)
+            raw = response.read()
+        except (OSError, http.client.HTTPException):
+            evidence.response(stage or tag or "setup", "transport_failure")
+            raise
+        read_at = time.monotonic()
         if not (response.status == want):
-            error = json.loads(raw).get("error", {}).get("code", "unknown")
+            try:
+                error = json.loads(raw).get("error", {}).get("code", "unknown")
+            except (ValueError, AttributeError):
+                error = "invalid_error_response"
             raise UnexpectedHTTP(response.status, f"{method} {path.partition('?')[0]}", error)
         if tag:
-            record(tag, (time.monotonic()-start)*1000)
-        return json.loads(raw) if "application/json" in response.headers.get("Content-Type", "") else raw
+            record(tag, (read_at-start)*1000)
+        result = json.loads(raw) if "application/json" in response.headers.get("Content-Type", "") else raw
+        decoded_at = time.monotonic()
+        if stage:
+            record(stage + "_to_headers", (headers_at-start)*1000)
+            record(stage + "_read_body", (read_at-headers_at)*1000)
+            record(stage + "_decode_json", (decoded_at-read_at)*1000)
+        if wire is not None:
+            wire.update(size=len(raw), decoded_at=decoded_at)
+        return result
 
     class LiveUnavailable(RuntimeError):
         pass
@@ -103,6 +322,7 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
                 raise RuntimeError("WSS disconnected before handshake completed")
             response += piece
         status = response.split(b"\r\n")[0]
+        evidence.response("wss_upgrade", int(status.split()[1]))
         if not status.startswith(b"HTTP/1.1 101"):
             stream.close()
             if status.startswith(b"HTTP/1.1 503"):
@@ -160,12 +380,12 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
     readers = actors[W:]
     live = readers[0]
     offline = readers[1:]
-    cursors = {}
-    for reader in readers:
+    for index, reader in enumerate(readers):
         store = unique()
         request("PUT", "/api/sync/device", reader, {"requestId": unique(), "storeGeneration": store, "schemaVersion": "1"})
         snap = request("POST", "/api/sync/snapshots", reader, {"requestId": unique(), "storeGeneration": store, "schemaVersion": "1", "pageSize": 100}, want=201)
-        cursors[reader["user"]["id"]] = snap["boundaryToken"]
+        name = "live" if not index else f"reconnect-{index}"
+        evidence.readers[reader["user"]["id"]] = Observer(name, snap)
 
     def status_file():
         return state / "Logs/pg-Main.log"
@@ -202,28 +422,28 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
                 failures.append(str(err))
 
     def drain(reader, scenario):
-        user = reader["user"]["id"]
+        probe = evidence.readers[reader["user"]["id"]]
         until_converged = {}
         while True:
-            query = urllib.parse.urlencode({"cursor": cursors[user], "schemaVersion": "1", "limit": 50})
+            query = urllib.parse.urlencode({"cursor": probe.cursor, "schemaVersion": "1", "limit": 50})
             started = time.monotonic()
+            wire = {}
             for attempt in range(3):
                 try:
-                    reply = request("GET", "/api/sync/changes?"+query, reader)
+                    reply = request("GET", "/api/sync/changes?"+query, reader, stage=scenario+"_changes", wire=wire)
                     break
                 except UnexpectedHTTP as failure:
                     if failure.status not in (500, 503) or attempt == 2:
                         raise
                     record(f"{scenario}_http_{failure.status}_retry", 1)
                     time.sleep(.15 * (attempt+1))
-            record(scenario+"_sync_page", (time.monotonic()-started)*1000)
-            if reply["snapshotRequired"]:
-                raise RuntimeError("unexpected snapshot requirement")
-            for item in reply["items"]:
-                if item.get("ref", {}).get("kind") == "message":
-                    mid = item["ref"]["id"]
-                    until_converged[mid] = time.monotonic()
-            cursors[user] = reply["cursor"]
+            decoded_at = wire["decoded_at"]
+            record(scenario+"_sync_page", (decoded_at-started)*1000)
+            references = probe.accept(reply, decoded_at, wire["size"], scenario)
+            record(scenario+"_check_page", (time.monotonic()-decoded_at)*1000)
+            # Preserve the original last-reference sample independently of first complete projections.
+            for mid in references:
+                until_converged[mid] = decoded_at
             if not reply["hasMore"]:
                 return until_converged
 
@@ -233,10 +453,13 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
                "sendAdmission": admissions[actor["user"]["id"]]}
         if attachment:
             req["attachmentId"] = attachment
+        phase_name = "media" if attachment else "hot" if index < TOTAL else "offline"
+        evidence.begin(phase_name, index, req)
         start = time.monotonic()
+        wire = {}
         for attempt in range(4):
             try:
-                got = request("POST", path, actor, req)
+                got = request("POST", path, actor, req, stage=phase_name+"_send", wire=wire)
                 break
             except UnexpectedHTTP as failure:
                 if failure.status not in (500, 503) or attempt == 3:
@@ -244,12 +467,14 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
                 record(f"send_http_{failure.status}_retry", 1)
                 time.sleep(.25 * (attempt + 1))
                 try:
-                    got = request("POST", f"/api/conversations/{conversation}/message-results", actor, req)
+                    got = request("POST", f"/api/conversations/{conversation}/message-results", actor, req,
+                                  stage=phase_name+"_original_lookup", wire=wire)
                     break
                 except UnexpectedHTTP as lookup:
                     if lookup.status not in (404, 500, 503):
                         raise
-        record("message_send", (time.monotonic()-start)*1000)
+        record("message_send", (wire["decoded_at"]-start)*1000)
+        evidence.confirm(phase_name, index, req, actor["user"]["id"], conversation, got, start, wire["decoded_at"])
         with lock:
             sent[got["id"]] = start
         return got["id"]
@@ -267,6 +492,7 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
                             with lock:
                                 measures.setdefault("wss_hints", []).append(1)
                     except TimeoutError:
+                        evidence.response("wss", "poll_timeout")
                         changed = True
                     if changed:
                         new = drain(live, "live")
@@ -388,6 +614,10 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
             broker[0].wait(timeout=10)
     if failures:
         raise RuntimeError(str(failures))
+    if watcher.is_alive() or sampler.is_alive():
+        raise RuntimeError("observer did not stop before reconciliation")
+    reconciliation = evidence.report()
+    require_matches(reconciliation)
     pg_section = status_file().read_bytes()[pg_start:].decode(errors="replace")
     waits = {"conversation_sequence": [], "owner_sync_clock": [], "owner_import": [],
              "publication_checkpoint": [], "sync_stream_sequence": [], "other": []}
@@ -401,6 +631,7 @@ def measure(trust, port, sql, pg_port, state, nats, nats_binary, nats_config, lo
             bucket = next((key for text, key in switches if text in block), "other")
             waits[bucket].append(float(match[1]))
     report = {
+        "sync_evidence": reconciliation,
         "accounts": ACCOUNTS, "writers": W, "reconnect_clients": len(offline), "hot_messages": TOTAL, "offline_messages": OFFLINE,
         "attachments": len(attachments), "attachment_bytes_each": 1 << 20, "media_workers": 4, "hot_throughput_per_second": round(hot_rate, 2),
         "broker_outage_seconds": round(restart-stopped_at, 2), "sampled_backlog_max": max(v[1] for v in queue_samples),
@@ -557,7 +788,13 @@ jetstream {{ store_dir: "{store}", max_file_store: 536870912, max_memory_store: 
                                       env=env, stdout=log, stderr=log)
             services.append(server)
             wait_ready(server, app_ready)
-            return measure(trust, https_port, sql, pg_port, state, nats, args.nats_server, nats_config, log, monitor_port, env)
+            evidence = Evidence()
+            try:
+                return measure(trust, https_port, sql, pg_port, state, nats, args.nats_server, nats_config,
+                               log, monitor_port, env, evidence)
+            except Exception:
+                print(json.dumps({"partial_sync_evidence": evidence.report()}), file=sys.stderr)
+                raise
     finally:
         for service in reversed(services):
             stop_child(service)
@@ -565,11 +802,86 @@ jetstream {{ store_dir: "{store}", max_file_store: 536870912, max_memory_store: 
             pg("pg_ctl", "-D", cluster, "-m", "fast", "-w", "-t", "10", "stop", check=False)
 
 
+def self_test():
+    """Exercise the same accumulator without opening sockets or launching any service."""
+    import unittest
+
+    check = unittest.TestCase()
+    snapshot = {"boundaryToken": "private-cursor", "boundary": "0",
+                "permissionGeneration": "fixture", "restoreEpoch": "1"}
+    message = {"id": "server", "clientMsgId": "client", "senderId": "writer", "conversationId": "group",
+               "creationEpoch": "1", "creationSequence": "9007199254740993", "text": "private-text"}
+
+    def ref(at, origin, body=message):
+        return {"kind": "reference", "position": str(at), "originEventId": origin,
+                "ref": {"kind": "message", "id": body["id"]}, "projection": {"state": "available", "object": body}}
+
+    def page(end, head, items):
+        return {"cursor": f"private-cursor-{end}", "position": str(end), "head": str(head), "hasMore": end < head,
+                "snapshotRequired": False, "restoreEpoch": "1", "permissionGeneration": "fixture", "items": items}
+
+    evidence = Evidence()
+    live = evidence.readers["reader"] = Observer("live", snapshot)
+    evidence.begin("hot", 0, message)
+    evidence.confirm("hot", 0, message, "writer", "group", message, 10, 12)
+    live.accept(page(1, 5, [ref(1, "origin")]), 11, 1 << 20, "live")
+    live.accept(page(5, 5, [ref(2, "origin"), ref(3, "edit"),
+                             {"kind": "redacted", "from": "4", "to": "5"}]), 14, 2048, "live")
+    evidence.response("live_changes", 429)
+    report = evidence.report()
+    require_matches(report)
+    observation = report["observers"]["live"]
+    check.assertEqual(observation["additional_projections"], 1)
+    check.assertEqual(observation["repeated_origins"], 1)
+    check.assertEqual(observation["redacted_positions"], 2)
+    check.assertEqual(observation["unique_server_ids"], 1)
+    check.assertEqual(report["messages"][0]["matching_projections"], [3])
+    check.assertEqual(report["latency"]["hot_start_to_first_decode"]["p99_ms"], 1000)
+    check.assertEqual(report["decode_before_send_reply"], 1)
+    check.assertEqual(report["http_429"], 1)
+    check.assertNotIn("private-", json.dumps(report))
+    check.assertIsNone(report["qualified_ack"])
+
+    for bad, size in [(page(5, 6, []), 100), (page(7, 7, [ref(7, "gap")]), 100),
+                      (dict(page(6, 6, [ref(6, "loop")]), cursor="private-cursor-1"), 100),
+                      (page(6, 6, [ref(6, "large")]), (1 << 20) + 1),
+                      (dict(page(5, 5, []), snapshotRequired=True), 100)]:
+        with check.assertRaises(RuntimeError):
+            live.accept(bad, 15, size, "live")
+        check.assertEqual((live.position, live.cursor, len(live.rows)), (5, "private-cursor-5", 3))
+    check.assertEqual([live.counts[key] for key in ("stalls", "gaps", "oversize", "snapshot_required")], [2, 1, 1, 1])
+
+    reconnect = evidence.readers["other"] = Observer("reconnect-1", snapshot)
+    with check.assertRaises(RuntimeError):
+        require_matches(evidence.report())
+    check.assertEqual(evidence.report()["observers"]["reconnect-1"]["missing"], ["hot-0"])
+    reconnect.accept(page(2, 2, [ref(1, "original"), ref(2, "duplicate", dict(message, id="another"))]),
+                     16, 1200, "reconnect")
+    other = evidence.report()["observers"]["reconnect-1"]
+    check.assertEqual(other["additional_server_ids_for_request"], 1)
+    check.assertEqual(other["identity_or_order_mismatches"], 1)
+    evidence.begin("hot", 1, {"clientMsgId": "second"})
+    check.assertEqual(evidence.report()["unconfirmed_samples"], ["hot-1"])
+    evidence.confirm("hot", 1, {"clientMsgId": "second"}, "writer", "group",
+                     dict(message, clientMsgId="second"), 16, 17)
+    check.assertEqual(evidence.report()["duplicate_server_ids"], 1)
+    check.assertEqual(evidence.report()["duplicate_creation_order"], 1)
+    print(json.dumps({"self_test": "passed", "scope": "synthetic HTTP observations only"}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("pg-bin", "jobsimd", "nats-server", "openssl"):
-        parser.add_argument("--" + name, type=lambda p: Path(p).resolve(), required=True)
+    parser.add_argument("--self-test", action="store_true", help="仅验证合成同步页与对账，不启动服务")
+    tools = ("pg-bin", "jobsimd", "nats-server", "openssl")
+    for name in tools:
+        parser.add_argument("--" + name, type=lambda p: Path(p).resolve())
     args = parser.parse_args()
+    if args.self_test:
+        self_test()
+        return
+    for name in tools:
+        if not getattr(args, name.replace("-", "_")):
+            parser.error(f"missing required argument --{name}")
     os.umask(0o077)
     with tempfile.TemporaryDirectory(prefix="jobsim-single-node-benchmark-") as directory:
         print(json.dumps(run_fixture(args, Path(directory).resolve()), indent=2))

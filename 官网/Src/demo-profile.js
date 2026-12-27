@@ -1,3 +1,4 @@
+import { mailPanel } from "./demo-verification.js";
 import {
   ArrowLeftRight, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, ContactRound,
   Search, Settings, Trash2, UserRoundPlus, createElement,
@@ -57,18 +58,20 @@ function details(w, profile) {
       aria-label="${w.profileIntroductionSection}" placeholder="${w.profileSignaturePlaceholder}">${text(profile.signature || "")}</textarea>`) +
     section(w.profileDetailsSection, fact(w.profileUID, "demo-lin") + fact(w.profileBirthday, w.profileBirthdayNotSet)
       + fact(w.profileAddress, w.profileBirthdayNotSet)) +
-    section(w.profileContactSection, fact(w.profileEmail, w.profileUnbound) + fact(w.profilePhone, w.profileUnbound));
+    section(w.profileContactSection, mailPanel(profile.language, "profile", profile.identity));
 }
 
 function preferences(w, profile) {
-  const preference = id => text(document.getElementById(id).selectedOptions[0].textContent);
+  const language = document.getElementById("language-choice");
+  const current = Array.from(language.options).find(option => option.value === profile.language);
+  const theme = document.getElementById("theme-choice").selectedOptions[0];
   const toggle = key => `<label>${w[key]}<input type="checkbox" role="switch" data-personal="${key}"
     ${profile[key] ? "checked" : ""}></label>`;
   return section(w.settingsBasic,
-    fact(w.theme, w[profile.theme] || preference("theme-choice")) + fact(w.language, preference("language-choice")) +
-    fact(w.font, w.standard) + toggle("notifications") + toggle("notificationPreview")) +
+    fact(w.theme, w[profile.theme] || text(theme.textContent)) + fact(w.language, text(current.textContent)) +
+    fact(w.font, w[profile.font] || w.standard) + toggle("notifications") + toggle("notificationPreview")) +
     section(w.settingsPrivacyGroup, toggle("shareLocation") + toggle("usernameSearchAllowed") + fact(w.joinGroup, "")) +
-    section(w.settingsAccountGroup, fact(w.devices, "1") + fact(w.settingsAccountSecurity, "") + fact(w.myReports, "0")) +
+    section(w.settingsAccountGroup, fact(w.devices, "1") + `<button type="button" data-action="auth-change"><span>${w.settingsAccountSecurity}</span>${w.passwordChange}${icon(ChevronRight)}</button>` + fact(w.myReports, "0")) +
     section(w.settingsStorageGroup, fact(w.settingsDataTools, ""));
 }
 
@@ -106,7 +109,7 @@ function dismiss(root) {
 }
 
 function render(root, profile, focus) {
-  root.outerHTML = profileScreen(document.documentElement.lang, profile);
+  root.outerHTML = profileScreen(profile.language, profile);
   if (focus) document.querySelector(`.im-personal [data-profile-action="${focus}"]`)?.focus({preventScroll:true});
 }
 
@@ -172,7 +175,7 @@ async function choosePhoto(input, profile) {
   if (!file) return;
   input.value = "";
   const root = input.closest(".im-personal");
-  const w = JOBSIM_PROFILE_LABELS[document.documentElement.lang];
+  const w = JOBSIM_PROFILE_LABELS[profile.language];
   if (!input.accept.split(",").includes(file.type)) {
     dismiss(root);
     present(root, w.changeAvatar, `<p>JPEG · PNG · GIF · MP4 · MOV</p>${action("cancel", w.cancel)}`, true);
@@ -213,7 +216,7 @@ export function bindProfile(phone, getProfile) {
     if (event.key === "Escape" && event.target.closest(".personal-layer")) dismiss(root);
     if (event.key === "ArrowDown" && event.target.matches('[data-profile-action="avatar"]')) {
       event.preventDefault();
-      gallery(root, getProfile(), JOBSIM_PROFILE_LABELS[document.documentElement.lang]);
+      gallery(root, getProfile(), JOBSIM_PROFILE_LABELS[phone.lang]);
       root.querySelector(".personal-slides").focus({preventScroll:true});
     }
   });
@@ -247,7 +250,7 @@ export function bindProfile(phone, getProfile) {
       avatar.removeEventListener("pointercancel", cancel);
       const expanded = avatar.style.getPropertyValue("--pull") >= .9;
       avatar.style.removeProperty("--pull");
-      if (expanded && avatar.isConnected) gallery(avatar.closest(".im-personal"), getProfile(), JOBSIM_PROFILE_LABELS[document.documentElement.lang]);
+      if (expanded && avatar.isConnected) gallery(avatar.closest(".im-personal"), getProfile(), JOBSIM_PROFILE_LABELS[phone.lang]);
     }, {once:true});
   });
 }

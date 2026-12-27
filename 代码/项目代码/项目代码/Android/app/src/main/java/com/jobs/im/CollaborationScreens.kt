@@ -20,7 +20,7 @@ fun MentionsDialog(model: ChatModel, onDismiss: () -> Unit) {
     fun t(key: String) = Strings.text(model.language, key)
     fun update(ids: List<String>, all: Boolean) {
         runCatching { model.setDraftMentions(ids, all) }
-            .onFailure { model.error = t("cloudUnavailable") }
+            .onFailure { model.errorKey = "cloudUnavailable" }
     }
     LaunchedEffect(group.id) { model.loadMembers() }
     AlertDialog(

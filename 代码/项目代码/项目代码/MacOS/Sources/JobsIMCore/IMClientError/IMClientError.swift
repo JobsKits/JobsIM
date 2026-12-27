@@ -12,12 +12,15 @@ struct IMClientError: LocalizedError,
 
     let code: String
     let status: Int
+    let retryAfter: TimeInterval?
 
     init(
         _ code: String,
-        status: Int = 0
+        status: Int = 0,
+        retryAfter: TimeInterval? = nil
     ) {
         (self.code, self.status) = (code, status)
+        self.retryAfter = retryAfter
     }
 
     var errorDescription: String? {

@@ -58,6 +58,8 @@ func (c *client) socialCommand(cmd, args string) (bool, error) {
 		return true, c.addFriend(args)
 	case "accept-friend", "reject-friend":
 		return true, c.resolveFriendRequest(cmd == "accept-friend", args)
+	case "profile-contacts":
+		return true, c.profileContacts(args)
 	case "profile", "edit-profile":
 		return true, c.ownProfile(cmd == "edit-profile", args)
 	default:

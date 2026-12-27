@@ -13,6 +13,7 @@ import JobsIMCore  // 即时通讯基础模型与协议
 
 @MainActor
 final class IMLocationService {
+
     private let session = IMSession.shared
 
     func ownLocationEnabled() async throws -> Bool {
@@ -25,7 +26,8 @@ final class IMLocationService {
         let location = try await IMForegroundLocation().read(accuracy: kCLLocationAccuracyNearestTenMeters)
         try verifyAccount(namespace: namespace,
                           family: family)
-        guard CLLocationCoordinate2DIsValid(location.coordinate), location.horizontalAccuracy >= 0,
+        guard CLLocationCoordinate2DIsValid(location.coordinate),
+              location.horizontalAccuracy >= 0,
               abs(location.timestamp.timeIntervalSinceNow) < 120 else {
             throw LocationError.unavailable
         }
@@ -47,16 +49,25 @@ final class IMLocationService {
                 formatted = CNPostalAddressFormatter.string(from: postal,
                                                             style: .mailingAddress)
             } else {
-                formatted = [place.name, place.locality, place.administrativeArea, place.country]
-                    .compactMap { $0 }
+                formatted = [place.name,
+                             place.locality,
+                             place.administrativeArea,
+                             place.country]
+                    .compactMap {
+                        $0
+                    }
                     .joined(separator: "\n")
             }
         }
         try verifyAccount(namespace: namespace,
                           family: family)
         let address = formatted.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+            .map {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            .filter {
+                !$0.isEmpty
+            }
             .joined(separator: IMStrings.text("locationRegionSeparator"))
         guard !address.isEmpty else {
             throw LocationError.unavailable
@@ -68,8 +79,11 @@ final class IMLocationService {
         let namespace = session.namespace
         let family = session.currentCredentialPair?.familyID
         let location = try await IMForegroundLocation().read()
-        guard !Task.isCancelled, namespace == session.namespace, family == session.currentCredentialPair?.familyID,
-              CLLocationCoordinate2DIsValid(location.coordinate), location.horizontalAccuracy >= 0,
+        guard !Task.isCancelled,
+              namespace == session.namespace,
+              family == session.currentCredentialPair?.familyID,
+              CLLocationCoordinate2DIsValid(location.coordinate),
+              location.horizontalAccuracy >= 0,
               abs(location.timestamp.timeIntervalSinceNow) < 120 else {
             throw LocationError.unavailable
         }
@@ -89,15 +103,26 @@ final class IMLocationService {
     }
 
     static func sharedMapLink(in text: String) -> URL? {
-        guard let link = URLComponents(string: text), link.scheme == "https", link.host == "maps.apple.com",
-              link.user == nil, link.password == nil, link.port == nil, link.path == "/place", link.fragment == nil,
-              let query = link.queryItems, query.count == 1, let coordinates = query.first,
-              coordinates.name == "coordinate", let value = coordinates.value else {
+        guard let link = URLComponents(string: text),
+              link.scheme == "https",
+              link.host == "maps.apple.com",
+              link.user == nil,
+              link.password == nil,
+              link.port == nil,
+              link.path == "/place",
+              link.fragment == nil,
+              let query = link.queryItems,
+              query.count == 1,
+              let coordinates = query.first,
+              coordinates.name == "coordinate",
+              let value = coordinates.value else {
             return nil
         }
         let fields = value.split(separator: ",",
                                  omittingEmptySubsequences: false)
-        guard fields.count == 2, let latitude = Double(fields[0]), let longitude = Double(fields[1]),
+        guard fields.count == 2,
+              let latitude = Double(fields[0]),
+              let longitude = Double(fields[1]),
               CLLocationCoordinate2DIsValid(CLLocationCoordinate2D(latitude: latitude,
                                                                    longitude: longitude)) else {
             return nil
@@ -123,7 +148,11 @@ final class IMLocationService {
                 throw LocationError.unavailable
             }
             var region: [String] = []
-            for name in [place.locality, place.subAdministrativeArea, place.administrativeArea].compactMap({ $0 })
+            for name in [place.locality,
+                         place.subAdministrativeArea,
+                         place.administrativeArea].compactMap({
+                             $0
+                         })
             where !name.isEmpty && !region.contains(name) {
                 region.append(name)
             }
@@ -147,7 +176,8 @@ final class IMLocationService {
     }
 
     func peerLocation(conversationID: String) async throws -> String? {
-        guard UUID(uuidString: conversationID) != nil, !session.demo else {
+        guard UUID(uuidString: conversationID) != nil,
+              !session.demo else {
             return nil
         }
         let response = try await request("conversations/" + conversationID + "/location")
@@ -178,7 +208,8 @@ final class IMLocationService {
     ) throws {
         try verifyAccount(namespace: namespace,
                           family: family)
-        guard !session.demo, session.token != nil else {
+        guard !session.demo,
+              session.token != nil else {
             throw LocationError.connection
         }
     }
@@ -187,12 +218,15 @@ final class IMLocationService {
         namespace: IMNamespace,
         family: String?
     ) throws {
-        guard !Task.isCancelled, session.namespace == namespace, session.currentCredentialPair?.familyID == family else {
+        guard !Task.isCancelled,
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family else {
             throw CancellationError()
         }
     }
 
     enum LocationError: LocalizedError {
+
         case permission
         case unavailable
         case connection
@@ -216,6 +250,7 @@ final class IMLocationService {
 @MainActor
 private final class IMForegroundLocation: NSObject,
                                           @preconcurrency CLLocationManagerDelegate {
+
     private lazy var manager = CLLocationManager()
     private var completion: CheckedContinuation<CLLocation, Error>?
     private var timeout: Task<Void, Never>?

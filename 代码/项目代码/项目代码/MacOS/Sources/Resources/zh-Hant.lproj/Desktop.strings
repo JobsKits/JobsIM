@@ -8,7 +8,6 @@
 "forgotPassword" = "忘記密碼？";
 "loginHistory" = "登入記錄";
 "resetGrant" = "管理員重設憑證";
-"recoveryPasswordHelp" = "請輸入 15～128 個字元的新密碼，UTF-8 最多 512 位元組。";
 "recoveryRejected" = "復原碼或重設憑證無效或已過期，請檢查後重試。";
 "loginStorageFailure" = "無法存取登入鑰匙圈，請檢查本機權限。";
 "accountArchive" = "匯出帳號資料（JSON）";

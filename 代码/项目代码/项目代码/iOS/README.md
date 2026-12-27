@@ -11,6 +11,8 @@
 
 - [🔥 前言](#%E5%89%8D%E8%A8%80)
 - [一、运行](#native-run)
+  - [消息顺序、追平与本机待发](#message-recovery)
+  - [系统来电与前台回退](#system-calls)
 - [二、当前操作](#native-actions)
 - [三、项目配置支持](#native-project-support)
 - [四、验证边界](#native-validation)
@@ -27,11 +29,15 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：124（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：136（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+<span id="component-sites"></span>**[组件官网目录](./JobsByPods/README.md)**　1 个本地组件及 34 个共享路径组件可按名称查看环境要求、接入示例、架构图、关键流程和百分制评分。
 
 <u>[**Swift**](https://www.swift.org/)</u>／UIKit 独立工程。联系人、消息与当前账户个人中心构成三Tab，正式账户和明确进入的演示空间隔离；当前实现切片不代表基础全部需求通过。产品需求在仓库的 `需求/`，本目录记录真实运行方式。
 
 ## <span id="native-run">一、运行</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
+
+<span id="ios-duo-layout">**[iPhone Duo 折展](../../../../需求/IM需求明细表.md/IM需求明细表.md#ios-duo-layout)**</span>　侧栏不再挤高导航。各机型的文字气泡随可用空间自然排版，短句尽量单行，发送时间和回执在正文下方同行显示。折展与普通手机的验证范围见[资产盘点](../../../../.项目相关报告/资产盘点/README.md#ios-duo-layout)。
 
 消息列表和聊天页采用 Jobs 自有 [**Objective-C**](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/Introduction/Introduction.html) Demo 的布局。正式账号渲染真实会话、消息和用户资料，头像支持经服务端授权的静态图片与 GIF，减少动态效果时显示首帧。构建及交互验证见[消息 UI 与头像资产盘点](../../../../.项目相关报告/资产盘点/README.md#ios-oc-jobsim-layout)。
 
@@ -43,17 +49,19 @@
 ruby Scripts/Build.rb --test "$SIMULATOR_ID" --only=JobsIMTests/IMMobileDBProbeTests
 ```
 
-需要 [**Xcode**](https://developer.apple.com/xcode) 27.x（模拟器实测 27.3）、iOS 16+ 部署目标、Ruby／CocoaPods，以及同级 `JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo` 中的 `JobsByPods`。模板无需预装第三方库。模板位置可通过 `JOBS_SWIFT_TEMPLATE` 显式指定；运行产物不依赖开发机绝对路径。
+需要 [**Xcode**](https://developer.apple.com/xcode) 27.1 或更高版本（Duo 侧栏需要 iOS 27.1 SDK，模拟器实测 27.3）、iOS 16+ 部署目标、Ruby／CocoaPods，以及同级 `JobsBaseConfig/JobsBaseConfig@JobsSwiftBaseConfigDemo` 中的 `JobsModules`，旧模板兼容 `JobsByPods`。模板无需预装第三方库。模板位置可通过 `JOBS_SWIFT_TEMPLATE` 显式指定；运行产物不依赖开发机绝对路径。
 
 个人中心的「切换账号」直接接续通过验证的已登录账号。账号行从右往左拖到阈值弹出带该账号头像的删除确认，只移除本机切换列表条目。凭据失效时留在个人中心提示，可主动选「登录其他账号」。
 
-个人中心头像历史使用 <u>[**Swift**](https://www.swift.org/)</u> 模板中的 `JobsByPods/JobsAvatarHistory@Pods`，模板工作树需要包含该 Pod。历史头像由已连接的 JobsIM 服务验权并提供，个人中心在进入或展开时重新读取。
+个人中心头像历史使用 <u>[**Swift**](https://www.swift.org/)</u> 模板中的 `JobsModules/JobsAvatarHistory@Pods`，模板工作树需要包含该 Pod。历史头像由已连接的 JobsIM 服务验权并提供，个人中心在进入或展开时重新读取。
 
 冷启动使用 <u>[**Swift**](https://www.swift.org/)</u> 模板中的 `JobsSwiftSplash`，右上角倒计时按钮隐藏，两秒后自动结束。[包内朝阳山景](./JobsIM/Resource/Assets.xcassets/LaunchSunrise.imageset/Sunrise.jpg)取自 Unsplash 的 [Sunrise/Sunset 作品集](https://unsplash.com/collections/9032056/sunrise%2Fsunset)，[原始分发图](https://images.unsplash.com/photo-1689188961432-61a715e59b23)按 [Unsplash 许可](https://unsplash.com/license)随包提供。后台上传图经过完整校验并缓存后用于下一次冷启动。后台无配置时回到包内图。远程图按当前实例与信任隔离。
 
 iOS Debug 的「设置 → 调试 → 数据归零」通过私有 HTTPS 实例的所有者授权清理服务端数据、该实例在本机的登录后数据，随后退回登录页。[启用与确认方式](../../../../部署/README.md#app-debug-data-reset)
 
-开屏退出后，可信服务器验证成功便停在登录、注册和找回密码页。未配置或连接失败时才自动打开登录设置，返回仍显示认证页。联系人图文标题默认居中。列表搜索条移出后，放大镜显示在添加按钮旁，完整标题向左避让。列表搜索条重新可见时，放大镜消失，标题回到居中。联系人和消息的搜索进入各自二级页，使用 <u>[**Swift**](https://www.swift.org/)</u> 模板中的 `JobsByPods/JobsSwiftSearcher@Pods` 提供账户范围内的模糊匹配、高亮和会话定位。消息连接失败时可点标题下的提示重试。
+[登录和注册](./JobsIM/UI/IMAuthVC/README.md)使用实例下发的开关。普通用户注册、登录、找回和修改密码在调试实例至少 4 个字符，线上或规则未知时至少 15 个。管理员改密仍至少 15 个字符。开启注册图形码后，在「密码二次确认」下方输入验证码。点击图片可立即换题，到期自动刷新，不弹过期提示。注册完成后可选绑定邮箱或手机，也可日后到「个人中心 → 我的档案 → 联系方式」办理。[区号按钮](./JobsIM/UI/IMAuthVC/IMDialingControl.swift)默认跟随系统地区，支持按国家或地区名和区号筛选，也可直接粘贴完整国际号码。模拟短信仅保存号码，不能作为找回凭证。找回密码缺少可用的已验证联系方式时，直接在应用内打开当前实例的客服会话。
+
+开屏退出后，可信服务器验证成功便停在登录、注册和找回密码页。未配置或连接失败时才自动打开登录设置，返回仍显示认证页。联系人图文标题默认居中。列表搜索条移出后，放大镜显示在添加按钮旁，完整标题向左避让。列表搜索条重新可见时，放大镜消失，标题回到居中。联系人和消息的搜索进入各自二级页，使用 <u>[**Swift**](https://www.swift.org/)</u> 模板中的 `JobsModules/JobsSwiftSearcher@Pods` 提供账户范围内的模糊匹配、高亮和会话定位。消息连接失败时可点标题下的提示重试。
 
 好友申请的发送按钮在上传附件时显示环形上升箭头，确认发送成功后显示绿勾 Tips。接收申请和下拉头像轮播优先加载视频首帧，原件异步下载。好友申请的旧视频在没有独立首帧时走低优先级下载，照片和动图的缩略图独立加载。[资产盘点](../../../../.项目相关报告/资产盘点/README.md#ios-startup-contact-video-feedback)
 
@@ -61,11 +69,31 @@ iOS Debug 的「设置 → 调试 → 数据归零」通过私有 HTTPS 实例�
 
 视频小窗可以拖动，轻点与大画面交换，再点恢复。左上角不显示「取消」。加载超过两秒仍未出现通话控件时，底部提供「关闭」。
 
-已接通的语音可以切到其他 App，返回后继续操作。视频和未接通的邀请在进入后台时结束。强制关闭、系统终止、撤权、长时间断网、服务端超时仍会导致通话结束。当前不支持在进程关闭后唤醒来电。[后台语音与音频验证](../../../../.项目相关报告/资产盘点/README.md#ios-voice-background-20261217)
+已接通的语音可以切到其他 App，返回后继续操作。视频和普通页面内尚未接通的邀请在进入后台时结束。系统来电由下述接听流程管理。强制关闭、系统终止、撤权、长时间断网、服务端超时仍会导致通话结束。[后台语音与音频验证](../../../../.项目相关报告/资产盘点/README.md#ios-voice-background-20261217)
+
+### <span id="message-recovery">消息顺序、追平与本机待发</span>
+
+[存储层](./JobsByPods/JobsIMStorage/Core/IMLocalStore/IMLocalStore.swift)升级时每批重建 128 条排序键，保留原始正文。会话以创建代际、创建序号、消息 ID 排序。缺少创建顺序的旧消息排在前面，本机待发和冻结项排在后面。显示时间、编辑版本和同步位置均不充当创建序号。
+
+[同步驱动](./JobsIM/Services/IMAuthoritativeSync/IMAuthoritativeSync.swift)在快照校验与首个增量页同事务安装后继续补页。每次提交保存游标和是否还有余页。每 8 页或 2 秒让出 50 毫秒。连接建立只触发拉取，页面显示「正在同步消息」时先保留本地输入。权限变化时收紧投影。已提交的连续页可从本机恢复。
+
+[会话服务](./JobsIM/Services/IMSession/IMSession.swift)在一笔事务中保存文字意图、气泡和对应草稿变更。后来编辑的草稿继续保留。每个发送空间最多 1,000 笔、共 16 MiB 原单。图片、文件和语音另存[上传意图](./JobsIM/Services/IMSession/IMDurableAttachment.swift)及原件，按账号、实例和来源合计最多 32 份、64 MiB。满额时拒绝新增。视频离开页面后可在本次进程内交接，后台暂停，进程终止后的失败首帧仍走原有恢复规则。
+
+[聊天列表](./JobsIM/UI/IMChatVC/IMChatVC.swift)初次读取最近 120 行。阅读中保留锚点，向上翻页扩大窗口，回底收回。仅在前缀不变且展示条件一致时增量插行。启动参数 `--im-full-history` 恢复全量历史，`--im-full-reload` 关闭增量插行，两项独立且默认均不传。两者都不删除持久历史。预览[按权限与版本合并](./JobsIM/Services/IMMediaLoader/IMMediaLoader.swift)，至多 3 个并发，最后一个预览离屏时取消。原件下载和播放分开处理。见[验证步骤](../../../../测试/前端/iOS/README.md#message-recovery-tests)。
+
+### <span id="system-calls">系统来电与前台回退</span>
+
+[JobsCallKit](./Podfile.deps) 统一管理 [**CallKit**](https://developer.apple.com/documentation/callkit) 的上报、接听、拒接、结束、静音、音频回调和 [**PushKit**](https://developer.apple.com/documentation/pushkit) 的 VoIP 注册。真机启动时由 [AppDelegate](./JobsIM/App/AppDelegate/AppDelegate.swift) 挂接[来电协调器](./JobsIM/Services/IMSystemCalls/IMSystemCalls.swift)。前台轮询与 VoIP 来电共用一个通话 ID。模拟器沿用应用内接听。主动拨号仍从私聊进入 WebRTC。
+
+1. 当前 Personal Team 在 Debug 和 Release 下都可直接用自动签名。主应用按 `DEVELOPMENT_TEAM` 解析 `JOBS_APNS_ENABLED`，当前团队和模拟器默认关闭，跳过[推送权限文件](./Dependencies/JobsIM.entitlements)和 PushKit 令牌注册。前台来电、本地通知、聊天与音频[后台模式](./JobsIM/Resource/Info.plist)保留。其他团队默认开启。换用另一个个人团队时，在 JobsIM 的 Build Settings 将 `JOBS_APNS_ENABLED` 设为 `NO`。原团队开通推送后可改为 `YES`，使用带 Push Notifications 权限的 App ID 和描述文件。核对签名中的 [`aps-environment`](https://developer.apple.com/documentation/bundleresources/entitlements/aps-environment) 与 `JOBS_APNS_ENVIRONMENT` 一致，Debug 默认 development，Release 默认 production。
+2. [服务端](../../后端/Go/README.md#ios-voip)默认关闭远程唤醒。按[部署说明](../../../../部署/README.md#voip-configuration)区分进程权限。显式配置 `JOBS_IM_APNS_VOIP_ENVIRONMENT`（sandbox 或 production）、`JOBS_IM_APNS_VOIP_BUNDLE_ID`（不带 .voip）、`JOBS_IM_APNS_VOIP_CERT_FILE` 和 `JOBS_IM_APNS_VOIP_KEY_FILE`。证书和私钥仅部署在后端。登录后核对实例就绪、环境和包名再登记。换号、退出及令牌失效会撤销旧绑定。未启用时前台仍查邀请。
+3. 按[系统时限](https://developer.apple.com/documentation/pushkit/responding-to-voip-notifications-from-pushkit)处理来电，锁屏显示 JobsIM。接听时向原实例复查被叫、邀请状态及模式。只有匹配本次 ID 的[通话页](./JobsIM/UI/IMChatVC/IMVideoCallVC.swift)可沿用这次接听。系统激活音频后，后台语音仍须已有麦克风权限。重复、过期、对端取消或异机接听需结束本机流程。普通消息不使用本通道。
+
+[验收范围](../../../../测试/前端/iOS/README.md#system-call-tests)包括锁屏、冷启动、已强退、勿扰、并发来电、双向媒体和换号隔离。真实推送投递和锁屏接通待签名设备验证。官网只做本地交互演示。
 
 在 iOS 模拟器里，首次拨号或接听时请在 Mac 上允许「JobsIM 通话」（JobsIMCapture）使用麦克风，视频还需允许摄像头。拒绝后可在「系统设置 → 隐私与安全性」中重新授权。语音使用 Mac 麦克风，视频优先内置摄像头，排除连续互通的 iPhone。无设备、无权限或中断时停止通话，不切换到测试音画。静音和关闭画面会停止向对方发送对应内容，设备在挂断时释放。
 
-[模拟器构建脚本](./Scripts/SimulatorCapture/Build.rb)准备 Mac 助手，本机部署也会唤起已安装的助手。助手退出时可从本目录执行 `ruby Scripts/SimulatorCapture/Build.rb`。助手待命不采集，媒体只在内存中处理。详见[模拟器通话验证](../../../../.项目相关报告/资产盘点/README.md#ios-mac-capture-20261217)。
+手动构建带部署收据的模拟器版本时，[模拟器构建脚本](./Scripts/SimulatorCapture/Build.rb)准备并打开 Mac 助手。助手退出时可从本目录执行 `ruby Scripts/SimulatorCapture/Build.rb`。助手待命不采集，媒体只在内存中处理。详见[模拟器通话验证](../../../../.项目相关报告/资产盘点/README.md#ios-mac-capture-20261217)。
 
 录制的语音气泡发送后即可显示总时长。可见的旧语音会优先使用本地缓存，需要时再读取获权音频。聊天输入栏保留表情，有有效文字时使用「发送」替代加号。工具面板进入聊天时完成布局，展开或收起时，消息列表与输入栏同步调整。无提示时消息列表紧接导航栏底边。群内通过输入 `@` 选择提及对象。确认发送位置后立即显示气泡，网络失败可从气泡右下角重发同一原单。个人中心下拉到头像轮播高度后停住，向上滑动恢复资料页。[聊天交互](./JobsIM/UI/IMChatVC/README.md#chat-components)
 
@@ -84,11 +112,11 @@ ruby Scripts/Build.rb <模拟器UUID>
 
 <span id="relocate-pods">**迁移工作区后**</span>　移动或重命名分期目录、改变模板位置、增删移动本地 Pod 源文件后，在每一期的 iOS 目录分别运行 `ruby Scripts/PrepareDependencies.rb`，再打开 [JobsIM.xcworkspace](./JobsIM.xcworkspace) 构建。出现 `Unable to open base configuration reference file` 时先看路径是否仍指向旧目录。两份锁文件相同也可能残留旧引用。安装时会核对各 Pods target 的 Debug、Release 配置是否落在本工作区的 `Pods/Target Support Files/`，请勿跨期复制 Pods。[移动端构建回归](../../../../.项目相关报告/资产盘点/README.md#mobile-build-regression-assets-20261128)
 
-先取得部署终端输出的 `frontend-build.json`，再用 [**Xcode**](https://developer.apple.com/xcode) 打开 `JobsIM.xcworkspace` 并选择 JobsIM Scheme。默认 Mac 实例的收据可自动找到，其他实例可传入构建输入。局域网 Debug 包同时包含公开的 `部署地址.json` 和 `信任证书.crt`，成功连通且实例身份吻合后才建立连接。具体入口见[工程脚本](./Scripts/README.md#examples)。
+看到[部署就绪提示](../../../../需求/IM需求明细表.md/IM需求明细表.md#mobile-build-handoff)后，用 [**Xcode**](https://developer.apple.com/xcode) 打开 `JobsIM.xcworkspace`，选择 JobsIM Scheme 手动运行。部署脚本不安装或启动 App。构建默认读取本期 `../../../../.jobsim-local/mobile/` 的 `部署地址.json` 和局域网 Debug 专用的 `信任证书.crt`。正式部署只带地址和实例身份。成功连通且身份吻合后才建立连接。其他实例或旧版收据见[工程脚本](./Scripts/README.md#examples)。
 
 已配对实体 iPhone 安装支持自动联调的 Debug 后，MacOS 同网部署可通过配对开发通道交付本轮地址和公开 CA。App 进入前台及前台运行期间检查新交付。当前未配置服务器或正在使用局域网调试地址时，App 在严格核对 HTTPS 和部署身份后同步更新生效地址及实例信任。同一实例原有信任及恢复代际匹配时，局域网 IP 变化可沿用当前登录。需要时也可从「服务器连接」手动导入。 [MacOS 真机部署说明](../../../../部署/MacOS/README.md#wifi-device-debug)
 
-登录页右上角齿轮进入全局「设置」。基本设置包含主题、语言和字体；启动时缺少服务器地址或严格 HTTPS 预检失败会打开设置并显示「登录设置」。点服务器地址可编辑并回填本机验证过的历史。服务器设置支持选择公开证书文件，或通过临时 HTTPS 证书地址下载并输入完整 SHA256 指纹核对后确认。六位联调校验码适用于符合条件的 iOS Debug 局域网本地证书导入。SecTrust 按实际地址校验主机名、有效期及证书链。移除当前实例的信任会结束该凭据并重新检测连通性。注册密码按服务端现行 NFC 规则在输入时显示本地化反馈。
+登录页右上角齿轮进入全局「设置」。基本设置包含主题、语言和字体。登录后切换语言会留在设置页，当前账号和登录会话的[挂起聊天与停靠位置](./JobsIM/UI/IMRootVC/IMParkedConversations.swift)一并保留。启动时缺少服务器地址或严格 HTTPS 预检失败会打开设置并显示「登录设置」。点服务器地址可编辑并回填本机验证过的历史。服务器设置支持选择公开证书文件，或通过临时 HTTPS 证书地址下载并输入完整 SHA256 指纹核对后确认。六位联调校验码适用于符合条件的 iOS Debug 局域网本地证书导入。SecTrust 按实际地址校验主机名、有效期及证书链。移除当前实例的信任会结束该凭据并重新检测连通性。注册密码按服务端现行 NFC 规则在输入时显示本地化反馈。
 
 产品认证使用实际部署。旧演示实例作为当前连接时，升级会恢复先前保存的有效服务器地址并等待重新登录。调试构建内的自动化夹具通过测试启动参数选择，发行包排除模拟数据和演示主机配置。有关升级边界见[登录设置](./JobsIM/UI/IMAuthSettingsVC/README.md#demo)。
 
@@ -135,7 +163,7 @@ API使用统一 `/api` 契约；交互请求超时4秒，媒体120秒。当前�
 | `Scripts/GenerateProject.rb` | 首次生成；已有工程时原位维护同步目录及签名，保留 target UUID、Pod 集成、测试引用和既有共享 Scheme | 主 `JobsIM` 使用 [**Xcode**](https://developer.apple.com/xcode) 16+ 文件系统同步组；重复运行幂等，不在每次构建自动覆盖，也不执行 pod install |
 | `Podfile`／`Podfile.deps` | 逐行声明依赖。`post_install` 为 JobsMobileDB 和组件测试保留 <u>[**Swift**](https://www.swift.org/)</u> 6，排除模板组件根目录中的 `Package.swift`，并维护两份 Ruby 文件的唯一引用，核对 `PBXProject` 根 UUID 以及各 target 的 [xcconfig 路径](#relocate-pods)。`post_integrate` 将资源脚本的宿主扫描目录限定在 `JobsIM/`，每次构建合并 App 图集和 Pods 声明的图集 | Pods 工作区使用 <u>[**Swift**](https://www.swift.org/)</u> 基座 DSL 与 Block 的 `Core`，业务网络使用 `JobsNetworking/Core` 和 `Async`。安装时由 [**CocoaPods**](https://cocoapods.org/) 重建编译清单，数据库从本工程的 `JobsByPods` 加载 |
 | `Scripts/Build.rb` | 手动build，`--test`运行原生数据／UI测试，支持重复`--only=<测试标识>`定向筛选；build默认JobsIM Native，test默认无系统root的JobsIM Instance Trust，或显式UUID | `build/DerivedData`及build/test.log；test使用`build/Results`唯一显式结果路径避免[**Xcode**](https://developer.apple.com/xcode)默认轮换，失败返回真实退出码，不清理其他项目或删除历史产物 |
-| [EmbedDeployment.rb](./Scripts/EmbedDeployment.rb) | 主目标「JobsIM Deployment Input」在编译源码前通过系统 Ruby 和 OpenSSL 同步校验收据。优先使用显式收据或目录，自动查找按[新旧实例规则](./Scripts/README.md#examples)核对部署身份 | 覆盖包内 `部署地址.json`，局域网 Debug 写入 `信任证书.crt`，公网构建移除旧 CA。双目录冲突或资料无效时停止构建，日志见 Xcode 构建报告。无显式输入的隔离模拟器测试可清除这两项并跳过 |
+| [EmbedDeployment.rb](./Scripts/EmbedDeployment.rb) | 主目标「JobsIM Deployment Input」在编译源码前通过系统 Ruby 和 OpenSSL 校验收据。优先使用显式收据或目录，再按[本期移动端和旧版实例规则](./Scripts/README.md#examples)核对部署身份 | 覆盖包内 `部署地址.json`，局域网 Debug 写入 `信任证书.crt`，正式构建移除旧 CA。旧版双目录冲突或资料无效时停止构建，日志见 Xcode 构建报告。无显式输入的隔离模拟器测试可清除这两项并跳过 |
 
 复用的 JobsByPods 保持本人 <u>[**Swift**](https://www.swift.org/)</u> 基座目录结构。领域、存储与传输模块分别是 JobsIMCore、JobsIMStorage 和 JobsIMTransport。`JobsSwiftDSL`、`JobsSwiftBlock` 的 CocoaPods 和 SwiftPM 清单均移除了 AFNetworking 与 YTKNetwork 兼容入口。联系人和选人建群共用 <u>[**Swift**](https://www.swift.org/)</u> 字母索引，头像缩写与配色由 `JobsAvatarInitials` 提供。Debug 崩溃诊断的 POSIX 信号捕获使用 C。
 
@@ -205,7 +233,7 @@ xcodebuild -workspace JobsIM.xcworkspace -scheme JobsIM \
 
 正式消息同步改用[权威协议](../../后端/Go/接口契约/README.md#authoritative-sync)。`IMAuthoritativeSync`先核实时能力及实例身份，再以GRDB内已提交的登记nonce／物理`storeGeneration`注册当前服务端设备。每页校验原`referenceEnvelope`／`bodyEnvelope`字节SHA、引用和正文结构、恢复代际与版本；完整manifest／每页阶段元数据保留，阶段表不写正文。最终validate与首次当前权限changes都成功后，正文、origin／redacted元数据、连续游标、global终态及Outbox只读证明在同一GRDB事务安装。迟到账号／权限／本地guard不能越过CAS。未知续原请求及snapshot；明确过期或失效才废弃该快照意图。
 
-后台不再向消息创建路由自动重发。原队列只沿原会话路由及完整原payload调用`message-results`；仅200事实加事务内原体相等才能收口。同步碰到同clientMsgId、redacted区间、404／409或网络未知都不能确认原待发。能力消失收紧云视图，不退回旧历史轮询，也不切演示。`qualifiedACK`／`after_receipt`仍关闭；服务端已读、云草稿／偏好和正式迁移仍未交付。
+后台仅对能够证明未发出的原单重验准入并续跑。可能已提交或来自旧版本的原单只沿原会话路由及完整原 payload 调用 `message-results`；仅200事实加事务内原体相等才能收口。同步碰到同clientMsgId、redacted区间、404／409或网络未知都不能确认原待发。能力消失收紧云视图，不退回旧历史轮询，也不切演示。`qualifiedACK`／`after_receipt`仍关闭；服务端已读、云草稿／偏好和正式迁移仍未交付。
 
 消息页提供“本地历史（只读）”。只有当前已核身份、同profile／实例／本人／personal／恢复代际／设备下，曾完整安装并具有匹配正文hash的普通副本才可见；旧未核缓存、替换数据库、其他来源／代际和待核备份继续隔离。此入口禁发消息、群写和云附件获取，不把保留副本当云权限。global永久清理跨已登记旧设备及retained／收藏／未读等持有者，清媒体sidecar／通知／可见预览；forward正文及临时proof不写持久历史，展示须精确GET当前投影。
 

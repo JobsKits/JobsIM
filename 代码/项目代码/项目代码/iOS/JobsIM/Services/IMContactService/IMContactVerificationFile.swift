@@ -11,6 +11,7 @@ import Foundation
 import UniformTypeIdentifiers
 
 struct IMContactVerificationFile: Sendable {
+
     let id: String
     let folder: URL
     let url: URL
@@ -23,15 +24,19 @@ struct IMContactVerificationFile: Sendable {
         identifier: String
     ) throws -> Self {
         guard let type = UTType(identifier),
-            type.conforms(to: .image) || type.conforms(to: .movie),
-            let mime = type.preferredMIMEType
+              type.conforms(to: .image) || type.conforms(to: .movie),
+              let mime = type.preferredMIMEType
         else {
             throw CocoaError(.fileReadUnsupportedScheme)
         }
         let limit = (type.conforms(to: .movie) ? 64 : 20) * 1024 * 1024
-        let properties = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard properties.isRegularFile == true, properties.isSymbolicLink != true,
-            let size = properties.fileSize, (1...limit).contains(size)
+        let properties = try source.resourceValues(forKeys: [.isRegularFileKey,
+                                                             .isSymbolicLinkKey,
+                                                             .fileSizeKey])
+        guard properties.isRegularFile == true,
+              properties.isSymbolicLink != true,
+              let size = properties.fileSize,
+              (1...limit).contains(size)
         else {
             throw CocoaError(.fileReadTooLarge)
         }
@@ -42,7 +47,10 @@ struct IMContactVerificationFile: Sendable {
                                                 withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         let convertPhoto = type.conforms(to: .image)
-            && !["image/jpeg", "image/png", "image/gif", "image/webp"].contains(mime)
+            && !["image/jpeg",
+                 "image/png",
+                 "image/gif",
+                 "image/webp"].contains(mime)
         let basename = source.deletingPathExtension().lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
         let filename = convertPhoto ? (basename.isEmpty ? "photo" : basename) + ".jpg" : source.lastPathComponent
         let file = folder.appendingPathComponent(filename)
@@ -57,14 +65,16 @@ struct IMContactVerificationFile: Sendable {
             try FileManager.default.setAttributes([.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete],
                                                   ofItemAtPath: file.path)
             guard let stagedSize = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                (1...limit).contains(stagedSize)
+                  (1...limit).contains(stagedSize)
             else {
                 throw CocoaError(.fileReadTooLarge)
             }
             let digest = SHA256.hash(data: try Data(contentsOf: file,
                                                     options: .mappedIfSafe))
-                .map { String(format: "%02x",
-                              $0) }
+                .map {
+                    String(format: "%02x",
+                           $0)
+                }
                 .joined()
             return Self(id: id,
                         folder: folder,
@@ -90,13 +100,13 @@ struct IMContactVerificationFile: Sendable {
         ]
         guard let input = CGImageSourceCreateWithURL(source as CFURL,
                                                      nil),
-            let image = CGImageSourceCreateThumbnailAtIndex(input,
-                                                            0,
-                                                            options as CFDictionary),
-            let output = CGImageDestinationCreateWithURL(destination as CFURL,
-                                                         UTType.jpeg.identifier as CFString,
-                                                         1,
-                                                         nil)
+              let image = CGImageSourceCreateThumbnailAtIndex(input,
+                                                              0,
+                                                              options as CFDictionary),
+              let output = CGImageDestinationCreateWithURL(destination as CFURL,
+                                                           UTType.jpeg.identifier as CFString,
+                                                           1,
+                                                           nil)
         else {
             throw CocoaError(.fileReadCorruptFile)
         }

@@ -84,13 +84,21 @@ final class IMMigrationVC: IMBaseVC,
     override func viewDidLoad() {
         screenTitle = IMStrings.text("personalMigration")
         super.viewDidLoad()
-        header.byAddArrangedSubviews([
-            summary, secretHelp, password, otp, pairingCode, migrationID, notice, reloadButton,
-        ])
+        header.byAddArrangedSubviews([summary,
+                                      secretHelp,
+                                      password,
+                                      otp,
+                                      pairingCode,
+                                      migrationID,
+                                      notice,
+                                      reloadButton,])
             .byAddTo(content) { make in
                 make.top.left.right.equalToSuperview().inset(16)
             }
-        for field in [password, otp, pairingCode, migrationID] {
+        for field in [password,
+                      otp,
+                      pairingCode,
+                      migrationID] {
             field.snp.makeConstraints { make in
                 make.height.greaterThanOrEqualTo(46)
             }
@@ -200,7 +208,9 @@ final class IMMigrationVC: IMBaseVC,
     }
 
     private func run(_ action: @escaping @MainActor (IMMigrationService) async throws -> Void) {
-        guard mounted, work == nil, let service else {
+        guard mounted,
+              work == nil,
+              let service else {
             notice.byText(IMStrings.text("migrationUnavailable"))
             return
         }
@@ -232,7 +242,9 @@ final class IMMigrationVC: IMBaseVC,
                 self.originals = try service.rows()
                 self.archives = try service.archives()
             } catch {
-                if self.mounted, self.lifecycle == owner, !Task.isCancelled {
+                if self.mounted,
+                   self.lifecycle == owner,
+                   !Task.isCancelled {
                     if self.projectionRevision != projection {
                         self.clearProjectionRAM()
                     }
@@ -283,20 +295,24 @@ final class IMMigrationVC: IMBaseVC,
     }
 
     private func authorize(_ mode: String) {
-        guard work == nil, available else {
+        guard work == nil,
+              available else {
             return
         }
         let owner = lifecycle
         IMUI.confirm(self,
                      title: IMStrings.text("personalMigration"),
                      message: IMStrings.text(mode == "pair" ? "migrationPairConsent" : "migrationConsent")) { [weak self] in
-            guard let self, self.mounted, self.lifecycle == owner else {
+            guard let self,
+                  self.mounted,
+                  self.lifecycle == owner else {
                 return
             }
             do {
                 let (password, otp, code) = try self.proof()
                 let original = self.retryOriginal
-                if mode == "source", code.isEmpty {
+                if mode == "source",
+                   code.isEmpty {
                     try IMMigrationProtocol.refuse()
                 }
                 self.run { [weak self] service in
@@ -328,7 +344,8 @@ final class IMMigrationVC: IMBaseVC,
                                                      otp: otp)
                         self.notice.byText(IMStrings.text("migrationReady"))
                     } else {
-                        guard let target = self.target, target["status"].text == "ready" else {
+                        guard let target = self.target,
+                              target["status"].text == "ready" else {
                             try IMMigrationProtocol.refuse()
                         }
                         let file = self.queuedFile
@@ -351,7 +368,9 @@ final class IMMigrationVC: IMBaseVC,
     private func copyPairing() {
         do {
             try service?.requireCurrent()
-            guard let pairing, let expiry = IMSyncProtocol.date(pairing["expiresAt"].text), expiry > Date() else {
+            guard let pairing,
+                  let expiry = IMSyncProtocol.date(pairing["expiresAt"].text),
+                  expiry > Date() else {
                 try IMMigrationProtocol.refuse("MIGRATION_PAIRING_EXPIRED")
             }
             UIPasteboard.general.string = pairing["pairingProof"].text
@@ -412,8 +431,7 @@ final class IMMigrationVC: IMBaseVC,
                         } : nil
                 ))
         }
-        var sourceRows: [Row] = [
-            (
+        var sourceRows: [Row] = [(
                 IMStrings.text(fullOriginals ? "migrationMetadataOnly" : "migrationIncludeOriginal"),
                 IMStrings.text(fullOriginals ? "migrationIncludeOriginal" : "migrationMetadataOnly"),
                 !busy && retryOriginal == nil
@@ -422,7 +440,7 @@ final class IMMigrationVC: IMBaseVC,
                         self?.buildRows()
                     } : nil
             ),
-            (
+                                 (
                 IMStrings.text("migrationCreate"),
                 IMStrings.text("migrationSelected")
                     + " \(retryOriginal?["selection"].list.count ?? selected.count)/256",
@@ -430,8 +448,7 @@ final class IMMigrationVC: IMBaseVC,
                     ? { [weak self] in
                         self?.authorize("source")
                     } : nil
-            ),
-        ]
+            ),]
         for message in candidates.prefix(shown) {
             let identifier = message["id"].text
             let text = message["text"].text.isEmpty ? IMStrings.text(message["type"].text) : message["text"].text
@@ -464,22 +481,20 @@ final class IMMigrationVC: IMBaseVC,
                     }
                 ))
         }
-        var fileRows: [Row] = [
-            (
+        var fileRows: [Row] = [(
                 IMStrings.text("migrationCheck"), migrationID.text ?? "",
                 !busy
                     ? { [weak self] in
                         self?.queryTarget()
                     } : nil
             ),
-            (
+                               (
                 IMStrings.text("migrationChooseFile"), queuedName,
                 !busy
                     ? { [weak self] in
                         self?.chooseFile()
                     } : nil
-            ),
-        ]
+            ),]
         if queuedFile != nil {
             fileRows.append(
                 (
@@ -566,8 +581,16 @@ final class IMMigrationVC: IMBaseVC,
                     }
                 ))
         }
-        rows = [targetRows, sourceRows, fileRows, originalRows, archiveRows]
-        sections = ["migrationTarget", "migrationSource", "migrationCapsule", "migrationOriginals", "migrationHistory"]
+        rows = [targetRows,
+                sourceRows,
+                fileRows,
+                originalRows,
+                archiveRows]
+        sections = ["migrationTarget",
+                    "migrationSource",
+                    "migrationCapsule",
+                    "migrationOriginals",
+                    "migrationHistory"]
         if archiveID != nil {
             var contents = archiveMessages.prefix(messagesShown).map { message -> Row in
                 let text =
@@ -611,15 +634,17 @@ final class IMMigrationVC: IMBaseVC,
             UIAlertAction.make(IMStrings.text("migrationCheck")) { [weak self] in
                 self?.run { [weak self] service in
                     let value = try await service.check(row["id"].text)
-                    if value?["pairingProof"] != .null, value != nil {
+                    if value?["pairingProof"] != .null,
+                       value != nil {
                         self?.pairing = value
                     }
                     self?.notice.byText(IMStrings.text(value == nil ? "migrationUnknown" : "migrationReady"))
                 }
             })
-        if ["unsent", "unknown"].contains(row["state"].text), row["kind"].text != "target",
-            service?.mayWrite(row) == true
-        {
+        if ["unsent",
+            "unknown"].contains(row["state"].text),
+           row["kind"].text != "target",
+           service?.mayWrite(row) == true {
             sheet.addAction(
                 UIAlertAction.make(IMStrings.text("migrationRetry")) { [weak self] in
                     self?.retryOriginal = row
@@ -667,12 +692,14 @@ final class IMMigrationVC: IMBaseVC,
     }
 
     private func openMessage(_ message: IMJSON) {
-        guard message["contentUnavailable"] != .bool(true), message["deleted"] != .bool(true) else {
+        guard message["contentUnavailable"] != .bool(true),
+              message["deleted"] != .bool(true) else {
             IMUI.alert(self,
                        message: IMStrings.text("contentUnavailable"))
             return
         }
-        if message["objectMode"].text == "full", let archiveID {
+        if message["objectMode"].text == "full",
+           let archiveID {
             run { [weak self] service in
                 guard let self else {
                     return
@@ -722,7 +749,8 @@ final class IMMigrationVC: IMBaseVC,
     }
 
     private func chooseFile() {
-        guard work == nil, let service else {
+        guard work == nil,
+              let service else {
             return
         }
         fileOwner = (service.namespace, service.family)
@@ -737,8 +765,10 @@ final class IMMigrationVC: IMBaseVC,
         didPickDocumentsAt urls: [URL]
     ) {
         selectingFile = false
-        guard let owner = fileOwner, owner.0 == session.namespace,
-            owner.1 == session.currentCredentialPair?.familyID, let file = urls.first
+        guard let owner = fileOwner,
+              owner.0 == session.namespace,
+              owner.1 == session.currentCredentialPair?.familyID,
+              let file = urls.first
         else {
             queuedFile = nil
             queuedName = ""
@@ -754,9 +784,14 @@ final class IMMigrationVC: IMBaseVC,
             fileOwner = nil
         }
         do {
-            let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-            guard info.isRegularFile == true, info.isSymbolicLink != true,
-                let size = info.fileSize, size >= 36, size <= IMMigrationProtocol.limit + 4096
+            let info = try file.resourceValues(forKeys: [.isRegularFileKey,
+                                                         .isSymbolicLinkKey,
+                                                         .fileSizeKey])
+            guard info.isRegularFile == true,
+                  info.isSymbolicLink != true,
+                  let size = info.fileSize,
+                  size >= 36,
+                  size <= IMMigrationProtocol.limit + 4096
             else {
                 try IMMigrationProtocol.refuse("MIGRATION_CAPSULE_INVALID")
             }

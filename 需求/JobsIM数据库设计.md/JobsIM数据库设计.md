@@ -47,7 +47,7 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 <font id=前言>前言</font></span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：435（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：437（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 本文集中定义 JobsIM 的服务端模型、完整字段字典、关系约束、查询索引、端侧类型映射、生命周期和迁移门禁。本文维护唯一现行数据设计；沿用 [**PostgreSQL**](https://www.postgresql.org/) 18 系列与各端存储路线，具体依赖版本仍在架构锁定清单维护。当前没有可执行全量迁移、运行实例或真实数据库验收结果。
 
@@ -176,7 +176,7 @@ profiles/contacts、会话个人视图/草稿、成员显示状态、用户级�
 | `directory.addressbook_consents` / II | C；`user_id uuid、device_id uuid、policy_version text、granted_at timestamptz、revoked_at timestamptz?、sync_mode text` | INDEX `(scope_id,user_id,device_id)`；OS 联系人授权与 IM 明确同意分别检查 |
 | `directory.addressbook_syncs` / II | C；`user_id uuid、device_id uuid、consent_id uuid、requested_count int、matched_count int、status text、expires_at timestamptz、result_ciphertext bytea?` | INDEX 到期/用户；结果短期保存、数量有上限；撤回同意停止增量并删除可清理数据，不自动加好友 |
 
-本地账号输入与恢复执行[基础认证合同](../IM需求明细表.md/IM需求明细表.md#local-account-contract)：密码先 NFC，最多 128 个 Unicode 码点且最多 512 UTF-8 字节，保留空格及完整文本。生产及默认注册、密码登录、恢复和更换密码的下限为 15 个码点。仅服务端显式启用的受控本地测试和专用演示实例可将注册和密码登录下限设为 4 个码点；password_input_version冻结输入口径，弱口令表随部署打包并记录修订。本地用户名保留大小写，唯一登录键精确比较；系统保留名按忽略大小写校验。旧库迁移放宽小写约束并保留已有账号键。auth.identities 的唯一键与用户／密码注册同一 identity 事务，不因公开资料投影延迟创建第二账号。恢复批次／单码与重置资格的使用、撤销和单调代际纳入独立最小安全日志；恢复旧库先重放拒旧事实，最新凭据不可重建则recovery_required，不能重新启用旧批／旧凭证。摘要key不入journal／公开导出，不允许用无钥请求hash旁路离线猜测。
+本地账号输入与恢复执行[基础认证合同](../IM需求明细表.md/IM需求明细表.md#local-account-contract)：密码先 NFC，最多 128 个 Unicode 码点且最多 512 UTF-8 字节，保留空格及完整文本。生产及默认注册、密码登录、恢复和更换密码的下限为 15 个码点。本地调试和显式受控本地测试的这四项下限均为 4 个码点。password_input_version冻结输入口径，弱口令表随部署打包并记录修订。本地用户名保留大小写，唯一登录键精确比较；系统保留名按忽略大小写校验。旧库迁移放宽小写约束并保留已有账号键。auth.identities 的唯一键与用户／密码注册同一 identity 事务，不因公开资料投影延迟创建第二账号。恢复批次／单码与重置资格的使用、撤销和单调代际纳入独立最小安全日志；恢复旧库先重放拒旧事实，最新凭据不可重建则recovery_required，不能重新启用旧批／旧凭证。摘要key不入journal／公开导出，不允许用无钥请求hash旁路离线猜测。
 
 关系操作在directory本域按规范scope／双方userId的同一事务级关系锁排序，包含全局拉黑与各来源请求；以有界本域事务锁再读当前门禁／申请／双方关系。拒绝门禁及request_generation是独立于申请行TTL的持久事实；联系人行在拒绝时可以是无好友的控制占位，不因不存在好友就移除门禁。陌生message请求接受向conversation交接稳定原操作和代际，由其持久CAS该会话许可，未知不放行／不创建好友；取消／拉黑的最新代际优先重验；拉黑同事务持久提高相关请求generation并终结原待处理／未交付接受，解除不回退代际、不复活该交接，因此block→unblock后迟到旧接受仍被拒绝。联系人、群及媒体资格按[关系合同](../IM需求明细表.md/IM需求明细表.md#contact-relationship-contract)与[群生命周期](../IM需求明细表.md/IM需求明细表.md#group-lifecycle-contract)授权。
 
@@ -234,6 +234,8 @@ profiles/contacts、会话个人视图/草稿、成员显示状态、用户级�
 群公告以conversations中的announcement_message_id及来源代际／版本／截止引用当前公告消息，与description分开。设置／修改／清除需当前群角色、预期版本和消息确属本群的权威校验；跨message所有者用受控API核验，不建跨服务私表FK。公告只持引用，源失效／到期后清当前展示引用并保留最小操作审计，不继续用缓存显示旧正文；新公告不复活已删除消息。
 
 ### 3.3、<span id="media-notify-tables">媒体、推送和发信表</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+iOS 来电令牌按实例、账号、设备、认证家族与恢复代际绑定，按应用标识与推送环境隔离。更换令牌、登出、设备撤销、失效响应均按原绑定处理。禁止在日志、推送或明文导出中暴露令牌。推送只提示已有邀请，接听仲裁仍以服务端通话状态为准。
 
 `media.upload_requests`维护整文件上传原责任，`media.uploads`维护分块会话，两者职责不同；原结果可核对不能替代分片续传。端侧明确发送前先耐久保存原件与非秘密任务，确认媒体结果后再沿固定clientMsgId入消息Outbox，消息接受前保留原件；上传、消息接受、设备收讫和用户已读分别确认。当前执行协议见[稳定上传合同](../../测试/后端/接口/media_upload/README.md)，限定实现证据见[稳定上传回归](../../.项目相关报告/测试/后端/20261117-稳定媒体上传/README.md)，不以该专项外推五端或全部I已验收。
 
@@ -531,6 +533,8 @@ BE-020基础受控端侧迁移只利用现有身份／同步／分类API核验�
 owner只有取得该build写入已关闭／不会再提交的证据及全部包、暂存、分段、存储版本清空回报后，才将holder置cleared并完成相应清理步骤；制品已published或worker已结束本身不解除责任。当前任务查不到最终包也不代表没有prepared残留，需按稳定prefix及独立登记对账。源版本变化使旧包整体失效，后建立的不可延长截止收紧包／下载资格；每次下载仍核验当前源状态。以上只约束受控云存储和交付，用户已明确另存的外部文件沿原控制边界。
 
 ### 5.4、<span id="weak-network-storage-contract">弱网下的消息、事件与设备进度</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
+
+**历史和原单升级**　iOS 原库只重建消息及保留副本的排序键，Android Room 从 9 升至 10 保留原行并新增创建顺序字段。不得用当前设备时间推算历史序号。游标与余页标志跟随同页投影提交。iOS 旧原单缺少传输边界时按结果未知处理，新原单在交给传输层前标记可能已提交。普通附件的原件、上传请求 ID 和预留消息 ID 随原单写入，核验时检查身份、恢复代际与原请求。
 
 本节约束现有消息、事件、同步和端侧对象的持久化与恢复，配合[弱网消息需求](../IM需求明细表.md/IM需求明细表.md#weak-network-message-contract)、[端侧持久事务](../IM前端架构表.md/IM前端架构表.md#durable-sync)、[投递架构](../IM后端架构表.md/IM后端架构表.md#weak-network-delivery-architecture)和[验收矩阵](../IM功能验收表.md/IM功能验收表.md#weak-network-cases)执行。
 

@@ -8,6 +8,7 @@
 import UIKit
 
 extension UIGraphicsImageRenderer {
+
     static func make(size: CGSize) -> UIGraphicsImageRenderer {
         return UIGraphicsImageRenderer(size: size)
     }

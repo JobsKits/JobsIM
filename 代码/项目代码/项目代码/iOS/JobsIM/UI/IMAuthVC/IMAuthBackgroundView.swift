@@ -16,6 +16,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 final class IMAuthBackgroundView: UIView {
 
     enum Source {
+
         case image(named: String)
         case bundledImage(name: String, fileExtension: String, subdirectory: String?)
         case video(name: String, fileExtension: String, posterNamed: String)
@@ -95,8 +96,10 @@ final class IMAuthBackgroundView: UIView {
                                        subdirectory: "AuthMedia") else {
                 return
             }
-            let playback = AVPlayer.make(url: url).byMuted(true)
-            let surface = AVPlayerLayer.make(player: playback).byVideoGravity(.resizeAspectFill)
+            let playback = AVPlayer.make(url: url)
+                .byMuted(true)
+            let surface = AVPlayerLayer.make(player: playback)
+                .byVideoGravity(.resizeAspectFill)
             player = playback
             videoLayer = surface
             image.layer.byAddSublayer(surface)
@@ -110,7 +113,8 @@ final class IMAuthBackgroundView: UIView {
                            object: playback.currentItem,
                            queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
-                    guard let self, self.canPlay else {
+                    guard let self,
+                          self.canPlay else {
                         return
                     }
                     self.player?.seek(to: .zero)

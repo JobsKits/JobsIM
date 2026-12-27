@@ -46,12 +46,60 @@ extension IMClient {
         let phones: [String]
     }
 
+    struct ContactBindings: Decodable,
+                            Sendable {
+        struct Item: Decodable,
+                     Sendable {
+            let value: String
+        }
+
+        let email: [Item]
+        let phone: [Item]
+        let delivery: [String: Bool]
+        let simulated: Bool?
+    }
+
+    func contactBindings() async throws -> ContactBindings {
+        return try decode(await request("me/contact-bindings"))
+    }
+
+    func bindContact(
+        kind: String,
+        value: String
+    ) async throws -> String {
+        return try await issueContact(kind: kind, value: value).challengeId
+    }
+
+    func issueContact(
+        kind: String,
+        value: String
+    ) async throws -> ContactChallenge {
+        let body = ["kind": kind, "value": value]
+        let result: ContactChallenge = try decode(await request("me/contact-bindings/challenges",
+                                                                body: JSONEncoder.make().encode(body)))
+        return result
+    }
+
+    func confirmContact(
+        challenge: String,
+        code: String
+    ) async throws -> ContactBindings {
+        let body = ["challengeId": challenge, "code": code]
+        return try decode(await request("me/contact-bindings/verify",
+                                        body: JSONEncoder.make().encode(body)))
+    }
+
     func contactDetails(
         kind: String = "",
         value: String = "",
-        removing: Bool = false
+        removing: Bool = false,
+        previous: String? = nil
     ) async throws -> ContactDetails {
-        let change = ["kind": kind, "value": value, "operation": removing ? "remove" : "add"]
+        var change = ["kind": kind, "value": value, "operation": removing ? "remove" : "add"]
+        if let previous {
+            change["operation"] = "replace"
+            change["previousValue"] = previous
+        }
         let data = try await request("me/profile-contact-details",
                                      body: kind.isEmpty ? nil : try JSONEncoder.make().encode(change),
                                      method: kind.isEmpty ? "GET" : "PUT")

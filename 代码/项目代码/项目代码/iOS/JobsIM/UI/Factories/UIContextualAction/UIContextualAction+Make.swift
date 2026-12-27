@@ -10,13 +10,12 @@ import JobsByUIKit           // UIKit 控件与配置封装
 import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 extension UIContextualAction {
+
     @MainActor
     static func makeContactRemoval(_ action: @escaping (@escaping (Bool) -> Void) -> Void)
-        -> UIContextualAction
-    {
+        -> UIContextualAction {
         return UIContextualAction(style: .destructive,
-                                  title: IMStrings.text("deleteAction")) {
-            _, _, completion in
+                                  title: IMStrings.text("deleteAction")) { _, _, completion in
             action(completion)
         }
     }
@@ -48,8 +47,7 @@ extension UIContextualAction {
         action: @escaping () -> Void
     ) -> UIContextualAction {
         let item = UIContextualAction(style: destructive ? .destructive : .normal,
-                                      title: title) {
-            _, _, completion in
+                                      title: title) { _, _, completion in
             action()
             completion(true)
         }

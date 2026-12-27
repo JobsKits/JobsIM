@@ -8,6 +8,7 @@
 import UIKit
 import WebKit
 import Security
+import AVFoundation
 import SnapKit          // 自动布局约束
 import JobsIMCore       // 即时通讯基础模型与协议
 import JobsByUIKit      // UIKit 控件与配置封装
@@ -44,6 +45,7 @@ final class IMVideoCallVC: IMBaseVC,
     private let incomingID: String?
     private let peer: IMJSON
     private var accepted = false
+    private let systemAnswered: Bool
     private var avatarTask: Task<Void, Never>?
     private var isLeaving = false
     private var confirmedEnd = false
@@ -65,7 +67,9 @@ final class IMVideoCallVC: IMBaseVC,
         private let captureBridge = ""
     #endif
     private static let handler = "jobsIMCall"
-    private static let terminalStates: Set<String> = ["rejected", "ended", "expired"]
+    private static let terminalStates: Set<String> = ["rejected",
+                                                      "ended",
+                                                      "expired"]
     private let audioSession = IMCallAudioSession()
     private var heartbeat: Task<Void, Never>?
     private var lastContact = ContinuousClock.now
@@ -76,19 +80,23 @@ final class IMVideoCallVC: IMBaseVC,
         conversation: String,
         mode: Mode = .video,
         incomingID: String? = nil,
+        systemAnswered: Bool = false,
         peer: IMJSON = .null
     ) {
         let session = IMSession.shared
-        if let incomingID, UUID(uuidString: incomingID) == nil {
+        if let incomingID,
+           UUID(uuidString: incomingID) == nil {
             return nil
         }
-        guard let instance = session.baseURL, instance.scheme == "https",
+        guard let instance = session.baseURL,
+              instance.scheme == "https",
               let family = session.currentCredentialPair?.familyID else {
             return nil
         }
         self.mode = mode
         self.conversation = conversation
         self.incomingID = incomingID
+        self.systemAnswered = systemAnswered && incomingID != nil
         self.peer = peer
         self.callID = incomingID
         self.instance = instance
@@ -133,6 +141,7 @@ final class IMVideoCallVC: IMBaseVC,
                 audio: true,
                 fullscreen: true,
                 backgroundAudio: true,
+                systemAnswerID: "\(systemAnswered ? incomingID ?? "" : "")",
                 callState(status) {
                     return window.webkit.messageHandlers.jobsIMCall.postMessage({callState: status});
                 },
@@ -172,7 +181,9 @@ final class IMVideoCallVC: IMBaseVC,
         // 正常载入时不闪现第二套按钮。页面卡住仍可从底部退出。
         loadingTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled, let self, self.browser != nil else {
+            guard !Task.isCancelled,
+                  let self,
+                  self.browser != nil else {
                 return
             }
             let button = IMUI.button(IMStrings.text("close")) { [weak self] in
@@ -188,18 +199,24 @@ final class IMVideoCallVC: IMBaseVC,
                 make.width.greaterThanOrEqualTo(96)
             }
             loadingExit = button
+            if systemAnswered {
+                try? await Task.sleep(for: .seconds(13))
+                if !Task.isCancelled {
+                    leaveCall()
+                }
+            }
         }
         guard var page = URLComponents(url: instance,
-                                       resolvingAgainstBaseURL: false) else { return }
+                                       resolvingAgainstBaseURL: false) else {
+            return
+        }
         page.path = "/rtc-call/"
-        page.queryItems = [
-            URLQueryItem(name: "conversationId",
-                         value: conversation),
-            URLQueryItem(name: "mode",
-                         value: mode.rawValue),
-            URLQueryItem(name: "locale",
-                         value: IMStrings.effectiveLanguage),
-        ]
+        page.queryItems = [URLQueryItem(name: "conversationId",
+                                        value: conversation),
+                           URLQueryItem(name: "mode",
+                                        value: mode.rawValue),
+                           URLQueryItem(name: "locale",
+                                        value: IMStrings.effectiveLanguage),]
         if incomingID != nil {
             page.queryItems?.append(URLQueryItem(name: "incoming",
                                                  value: "1"))
@@ -218,20 +235,30 @@ final class IMVideoCallVC: IMBaseVC,
         guard !confirmedEnd else {
             return
         }
-        if ["ended", "unavailable", "mediaUnavailable"].contains(state) {
+        if ["ended",
+            "unavailable",
+            "mediaUnavailable"].contains(state) {
             stopHeartbeat()
             audioSession.stop()
+            if systemAnswered {
+                leaveCall()
+            }
             return
         }
-        guard mode == .audio, state == "connected", let id = callID,
-              heartbeat == nil, incomingID == nil || accepted else {
+        guard mode == .audio,
+              state == "connected",
+              let id = callID,
+              heartbeat == nil,
+              incomingID == nil || accepted else {
             return
         }
         lastContact = .now
         heartbeat = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
-                guard !Task.isCancelled, let self, self.callID == id else {
+                guard !Task.isCancelled,
+                      let self,
+                      self.callID == id else {
                     return
                 }
                 await self.maintainVoiceCall(id)
@@ -252,7 +279,8 @@ final class IMVideoCallVC: IMBaseVC,
         do {
             let result = try await session.action("calls/" + id + "/heartbeat",
                                                   synchronizationFamily: family)
-            guard !Task.isCancelled, callID == id else {
+            guard !Task.isCancelled,
+                  callID == id else {
                 return
             }
             let state = result["state"].text
@@ -269,11 +297,15 @@ final class IMVideoCallVC: IMBaseVC,
             }
             lastContact = .now
         } catch {
-            guard !Task.isCancelled, callID == id else {
+            guard !Task.isCancelled,
+                  callID == id else {
                 return
             }
             let status = (error as? IMAPIError)?.status ?? 0
-            if [401, 403, 404, 409].contains(status) {
+            if [401,
+                403,
+                404,
+                409].contains(status) {
                 finishSignaling()
             } else if lastContact.duration(to: .now) >= .seconds(40) {
                 leaveCall()
@@ -298,10 +330,13 @@ final class IMVideoCallVC: IMBaseVC,
 
     // 信令已结束，不再补发挂断。后台的网页定时器可能已经暂停。
     private func finishSignaling() {
-        guard !confirmedEnd, !isLeaving, let browser else {
+        guard !confirmedEnd,
+              !isLeaving,
+              let browser else {
             return
         }
         confirmedEnd = true
+        finishSystemCall()
         callID = nil
         stopHeartbeat()
         audioSession.stop()
@@ -315,7 +350,10 @@ final class IMVideoCallVC: IMBaseVC,
         // 前台留给网页显示结束状态的时间，原生退出不依赖网页回调。
         Task { [weak self, weak browser] in
             try? await Task.sleep(for: .milliseconds(750))
-            guard !Task.isCancelled, let self, let browser, self.browser === browser else {
+            guard !Task.isCancelled,
+                  let self,
+                  let browser,
+                  self.browser === browser else {
                 return
             }
             self.leaveCall()
@@ -323,7 +361,7 @@ final class IMVideoCallVC: IMBaseVC,
     }
 
     private func enteredBackground() {
-        if mode != .audio || heartbeat == nil {
+        if mode != .audio || (heartbeat == nil && !systemAnswered) {
             leaveCall()
         }
     }
@@ -358,7 +396,49 @@ final class IMVideoCallVC: IMBaseVC,
         loadingExit = nil
     }
 
+    func systemEnded() {
+        leaveCall()
+    }
+
+    private func finishSystemCall() {
+        if systemAnswered,
+           let incomingID,
+           let id = UUID(uuidString: incomingID) {
+            IMSystemCalls.shared.finish(id)
+        }
+    }
+
+    func systemAudioChanged(_ active: Bool) {
+        guard systemAnswered,
+              !isLeaving else {
+            return
+        }
+        browser?.setAllMediaPlaybackSuspended(!active,
+                                              completionHandler: nil)
+    }
+
+    func setSystemMute(
+        _ muted: Bool,
+        completion: @escaping (Bool) -> Void
+    ) {
+        guard systemAnswered,
+              let browser,
+              !isLeaving,
+              !confirmedEnd else {
+            completion(false)
+            return
+        }
+        Task { [weak self, weak browser] in
+            let applied = try? await browser?.callAsyncJavaScript("return window.jobsIMSetSystemMute?.(muted) === true",
+                                                                  arguments: ["muted": muted],
+                                                                  in: nil,
+                                                                  contentWorld: .page)
+            completion(self?.isLeaving == false && self?.browser === browser && applied as? Bool == true)
+        }
+    }
+
     private func endCall() {
+        finishSystemCall()
         clearLoadingExit()
         stopHeartbeat()
         audioSession.stop()
@@ -373,18 +453,19 @@ final class IMVideoCallVC: IMBaseVC,
         browser?.setAllMediaPlaybackSuspended(true,
                                               completionHandler: nil)
         browser?.setMicrophoneCaptureState(.none,
-                                            completionHandler: nil)
+                                           completionHandler: nil)
         if mode == .video {
             browser?.setCameraCaptureState(.none,
-                                            completionHandler: nil)
+                                           completionHandler: nil)
         }
         browser?.byStopLoading()
             .removeFromSuperview()
         browser = nil
         let id = callID
         callID = nil
-        guard let id, session.ownsSynchronization(namespace: namespace,
-                                                  family: family) else {
+        guard let id,
+              session.ownsSynchronization(namespace: namespace,
+                                          family: family) else {
             return
         }
         let operation = incomingID != nil && !accepted ? "reject" : "hangup"
@@ -413,11 +494,13 @@ final class IMVideoCallVC: IMBaseVC,
         _ webView: WKWebView,
         decidePolicyFor action: WKNavigationAction
     ) async -> WKNavigationActionPolicy {
-        guard action.targetFrame?.isMainFrame == true, let url = action.request.url,
+        guard action.targetFrame?.isMainFrame == true,
+              let url = action.request.url,
               isInstance(scheme: url.scheme,
                          host: url.host,
                          port: url.port),
-              ["/rtc-call", "/rtc-call/"].contains(url.path) else {
+              ["/rtc-call",
+               "/rtc-call/"].contains(url.path) else {
             return .cancel
         }
         return .allow
@@ -429,18 +512,21 @@ final class IMVideoCallVC: IMBaseVC,
     ) {
         let path = peer.firstText("avatarThumbnailURL",
                                   "avatarURL")
-        guard !path.isEmpty, webView === browser else {
+        guard !path.isEmpty,
+              webView === browser else {
             return
         }
         // 通话先展示，头像随后按本人当前会话的权限加载。
         avatarTask?.cancel()
         avatarTask = Task { [weak self, namespace] in
             guard let image = await IMAvatarLoader.image(path,
-                                                          namespace: namespace),
+                                                         namespace: namespace),
                   let data = image.jpegData(compressionQuality: 0.85),
-                  !Task.isCancelled, let self, let browser = self.browser,
+                  !Task.isCancelled,
+                  let self,
+                  let browser = self.browser,
                   session.ownsSynchronization(namespace: namespace,
-                                               family: family) else {
+                                              family: family) else {
                 return
             }
             let avatar = "data:image/jpeg;base64," + data.base64EncodedString()
@@ -462,7 +548,13 @@ final class IMVideoCallVC: IMBaseVC,
         didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: Error
     ) {
-        guard browser != nil else { return }
+        guard browser != nil else {
+            return
+        }
+        if systemAnswered {
+            leaveCall()
+            return
+        }
         let alert = UIAlertController.make(title: IMStrings.text(mode.titleKey),
                                            message: error.localizedDescription,
                                            style: .alert)
@@ -480,7 +572,8 @@ final class IMVideoCallVC: IMBaseVC,
     ) async
         -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         let space = challenge.protectionSpace
-        guard webView === browser, space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+        guard webView === browser,
+              space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               isInstance(scheme: space.protocol,
                          host: space.host,
                          port: space.port),
@@ -512,9 +605,10 @@ final class IMVideoCallVC: IMBaseVC,
                     continuation.resume(returning: false)
                 }
             }
-            guard trusted, browser === webView,
+            guard trusted,
+                  browser === webView,
                   session.ownsSynchronization(namespace: namespace,
-                                               family: family) else {
+                                              family: family) else {
                 return (.cancelAuthenticationChallenge, nil)
             }
             return (.useCredential, URLCredential(trust: trust))
@@ -540,17 +634,23 @@ final class IMVideoCallVC: IMBaseVC,
                     && isInstance(scheme: url.scheme,
                                   host: url.host,
                                   port: url.port)
-                    && ["/rtc-call", "/rtc-call/"].contains(url.path)
+                    && ["/rtc-call",
+                        "/rtc-call/"].contains(url.path)
                     && mode.allows(type) && !isLeaving && !confirmedEnd
-                    && UIApplication.shared.applicationState != .background
+                    && (UIApplication.shared.applicationState != .background
+                        || (systemAnswered && mode == .audio && IMSystemCalls.shared.audioActive
+                            && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized))
                     && session.ownsSynchronization(namespace: namespace,
                                                    family: family)
             }
-            guard isCurrentCall(), await IMCallAudioSession.authorize(type), isCurrentCall() else {
+            guard isCurrentCall(),
+                  await IMCallAudioSession.authorize(type),
+                  isCurrentCall() else {
                 return .deny
             }
             do {
-                try await audioSession.start(video: mode == .video)
+                try await audioSession.start(video: mode == .video,
+                                             systemManaged: systemAnswered)
                 return isCurrentCall() ? .grant : .deny
             } catch {
                 return .deny
@@ -562,7 +662,9 @@ final class IMVideoCallVC: IMBaseVC,
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) async -> (Any?, String?) {
-        guard let browser, message.webView === browser, message.frameInfo.isMainFrame,
+        guard let browser,
+              message.webView === browser,
+              message.frameInfo.isMainFrame,
               isInstance(message.frameInfo.securityOrigin),
               session.ownsSynchronization(namespace: namespace,
                                           family: family),
@@ -587,10 +689,12 @@ final class IMVideoCallVC: IMBaseVC,
                 do {
                     let packet = try await simulatorCapture.handle(command,
                                                                    mode: mode)
-                    guard !confirmedEnd, self.browser === browser else {
+                    guard !confirmedEnd,
+                          self.browser === browser else {
                         return finishedCaptureReply()
                     }
-                    if command == "start", mode == .audio {
+                    if command == "start",
+                       mode == .audio {
                         try await audioSession.start(video: false)
                     }
                     return (packet, nil)
@@ -629,13 +733,16 @@ final class IMVideoCallVC: IMBaseVC,
         let unavailable = IMAPIError(status: 403,
                                      code: "CALL_SCOPE_MISMATCH",
                                      message: "Invalid call request")
-        guard !isLeaving, !confirmedEnd, let browser,
+        guard !isLeaving,
+              !confirmedEnd,
+              let browser,
               let path = parameters["path"] as? String,
               let method = parameters["method"] as? String else {
             throw unavailable
         }
         #if targetEnvironment(simulator)
-            if method == "POST", path == "/calls" || path.hasSuffix("/accept"),
+            if method == "POST",
+               path == "/calls" || path.hasSuffix("/accept"),
                !simulatorCapture.ready {
                 throw unavailable
             }
@@ -646,24 +753,37 @@ final class IMVideoCallVC: IMBaseVC,
         let parts = path.split(separator: "/").map(String.init)
         let active = path == "/calls/active?audio=1" || path == "/calls/active"
         let requestedID: String?
-        if path == "/calls", incomingID == nil, method == "POST", fields["conversationId"]?.text == conversation,
-           Mode(signal: .object(fields)) == mode, let id = fields["id"]?.text,
-           UUID(uuidString: id) != nil, outgoingID == nil || outgoingID == id {
+        if path == "/calls",
+           incomingID == nil,
+           method == "POST",
+           fields["conversationId"]?.text == conversation,
+           Mode(signal: .object(fields)) == mode,
+           let id = fields["id"]?.text,
+           UUID(uuidString: id) != nil,
+           outgoingID == nil || outgoingID == id {
             // 丢包后允许原单重试，同一页面不绑定第二通呼叫。
             outgoingID = id
             requestedID = id
-        } else if active, method == "GET" {
+        } else if active,
+                  method == "GET" {
             guard incomingID != nil else {
                 return .object(["call": .null])
             }
             requestedID = nil
-        } else if path == "/calls/ice?conversationId=" + conversation, method == "GET" {
+        } else if path == "/calls/ice?conversationId=" + conversation,
+                  method == "GET" {
             requestedID = nil
-        } else if parts.count >= 2, parts[0] == "calls", parts[1] == callID,
+        } else if parts.count >= 2,
+                  parts[0] == "calls",
+                  parts[1] == callID,
                   path == "/" + parts.joined(separator: "/"),
                   (parts.count == 2 && method == "GET"
                     || parts.count == 3 && method == "POST"
-                      && ["accept", "answer", "reject", "hangup", "heartbeat"].contains(parts[2])) {
+                      && ["accept",
+                          "answer",
+                          "reject",
+                          "hangup",
+                          "heartbeat"].contains(parts[2])) {
             requestedID = parts[1]
         } else {
             throw unavailable
@@ -672,18 +792,24 @@ final class IMVideoCallVC: IMBaseVC,
                                              method: method,
                                              body: fields,
                                              synchronizationFamily: family)
-        guard !confirmedEnd, session.ownsSynchronization(namespace: namespace,
-                                                         family: family) else {
+        guard !confirmedEnd,
+              session.ownsSynchronization(namespace: namespace,
+                                          family: family) else {
             throw unavailable
         }
-        if let requestedID, !matchesCall(value,
-                                         id: requestedID) {
+        if let requestedID,
+           !matchesCall(value,
+                        id: requestedID) {
             throw unavailable
         }
         let state = value["state"].text
-        guard !isLeaving, self.browser === browser else {
+        guard !isLeaving,
+              self.browser === browser else {
             // 取消时可能尚在拨号或接听。仅补偿本次请求确实建立的通话。
-            if let requestedID, ["ringing", "accepted", "connected"].contains(state),
+            if let requestedID,
+               ["ringing",
+                "accepted",
+                "connected"].contains(state),
                path == "/calls" || path.hasSuffix("/accept") {
                 _ = try? await session.action("calls/" + requestedID + "/hangup",
                                               synchronizationFamily: family)
@@ -691,7 +817,8 @@ final class IMVideoCallVC: IMBaseVC,
             throw unavailable
         }
         if active {
-            guard let incomingID, callID == incomingID,
+            guard let incomingID,
+                  callID == incomingID,
                   matchesCall(value["call"],
                               id: incomingID) else {
                 return .object(["call": .null])
@@ -707,7 +834,8 @@ final class IMVideoCallVC: IMBaseVC,
                 finishSignaling()
             } else if path.hasSuffix("/accept") {
                 accepted = true
-            } else if path.hasSuffix("/heartbeat"), state == "connected" {
+            } else if path.hasSuffix("/heartbeat"),
+                      state == "connected" {
                 lastContact = .now
             }
         }

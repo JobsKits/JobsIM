@@ -2,6 +2,7 @@
 pod 'BRPickerViewSwift',        :path => File.join(JOBS_PODS_PATH, 'BRPickerViewSwift@Pods')
 pod 'JobsAvatarHistory',        :path => File.join(JOBS_PODS_PATH, 'JobsAvatarHistory@Pods')
 pod 'JobsAvatarInitials',       :path => File.join(JOBS_PODS_PATH, 'JobsAvatarInitials@Pods'), :testspecs => ['Stability']
+pod 'JobsCallKit',              :path => File.join(JOBS_PODS_PATH, 'JobsCallKit@Pods')
 pod 'JobsCountdownButton',      :path => File.join(JOBS_PODS_PATH, 'JobsCountdownButton@Pods')
 pod 'JobsPhotoSourceSheet',     :path => File.join(JOBS_PODS_PATH, 'JobsPhotoSourceSheet@Pods')
 pod 'JobsMediaGrid',            :path => File.join(JOBS_PODS_PATH, 'JobsMediaGrid@Pods'),      :testspecs => ['Stability']
@@ -22,6 +23,7 @@ pod 'JobsSwiftCountryCodeCtrl', :path => File.join(JOBS_PODS_PATH, 'JobsSwiftCou
 pod 'JobsSwiftDSL',             :path => File.join(JOBS_PODS_PATH, 'JobsSwiftDSL@Pods')
 pod 'JobsSwiftDebugTools',      :path => File.join(JOBS_PODS_PATH, 'JobsSwiftDebugTools@Pods')
 pod 'JobsSwiftFoundation',      :path => File.join(JOBS_PODS_PATH, 'JobsSwiftFoundation@Pods')
+pod 'JobsSwiftGraphicCaptcha',  :path => File.join(JOBS_PODS_PATH, 'JobsSwiftGraphicCaptcha@Pods')
 pod 'JobsSwiftOpen',            :path => File.join(JOBS_PODS_PATH, 'JobsSwiftOpen@Pods')
 pod 'JobsSwiftSearcher',        :path => File.join(JOBS_PODS_PATH, 'JobsSwiftSearcher@Pods')
 pod 'JobsSwiftSplash',          :path => File.join(JOBS_PODS_PATH, 'JobsSwiftSplash@Pods')

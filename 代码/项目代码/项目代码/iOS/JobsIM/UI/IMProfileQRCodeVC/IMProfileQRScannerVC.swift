@@ -23,6 +23,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 final class IMProfileQRScannerVC: UIViewController,
                                   DataScannerViewControllerDelegate,
                                   PHPickerViewControllerDelegate {
+
     private let onClose: (String?) -> Void
     private var camera: DataScannerViewController?
     private var checkingCamera = false
@@ -44,9 +45,8 @@ final class IMProfileQRScannerVC: UIViewController,
         .byCornerRadius(12)
         .byClipsToBounds(true)
         .byAccessibilityIdentifier("profile.qrScanner.title")
-    private lazy var close = UIButton.sys()
-        .byImage("xmark".sysImg(pointSize: 16,
-                                weight: .semibold))
+    private lazy var close = UIButton.sys().byImage("xmark".sysImg(pointSize: 16,
+                                                                   weight: .semibold))
         .byBackgroundColor(IMUI.panel)
         .byTintColor(IMUI.foreground)
         .byCornerRadius(22)
@@ -121,7 +121,10 @@ final class IMProfileQRScannerVC: UIViewController,
     }
 
     private func startCamera() {
-        guard !closing, !checkingCamera, !readingPhoto, presentedViewController == nil else {
+        guard !closing,
+              !checkingCamera,
+              !readingPhoto,
+              presentedViewController == nil else {
             return
         }
         guard DataScannerViewController.isSupported else {
@@ -139,10 +142,12 @@ final class IMProfileQRScannerVC: UIViewController,
                 return
             }
             self.checkingCamera = false
-            guard !self.closing, self.viewIfLoaded?.window != nil else {
+            guard !self.closing,
+                  self.viewIfLoaded?.window != nil else {
                 return
             }
-            guard allowed, DataScannerViewController.isAvailable else {
+            guard allowed,
+                  DataScannerViewController.isAvailable else {
                 self.unavailable.byHidden(false)
                 return
             }
@@ -165,7 +170,8 @@ final class IMProfileQRScannerVC: UIViewController,
             make.edges.equalToSuperview()
         }
         scanner.didMove(toParent: self)
-        if !readingPhoto, presentedViewController == nil {
+        if !readingPhoto,
+           presentedViewController == nil {
             scan(using: scanner)
         }
     }
@@ -184,14 +190,17 @@ final class IMProfileQRScannerVC: UIViewController,
     }
 
     private func openAlbum() {
-        guard !closing, !readingPhoto, presentedViewController == nil else {
+        guard !closing,
+              !readingPhoto,
+              presentedViewController == nil else {
             return
         }
         camera?.stopScanning()
         let configuration = PHPickerConfiguration.make(filter: .images)
             .bySelectionLimit(1)
             .byPreferredAssetRepresentationMode(.compatible)
-        present(PHPickerViewController.make(configuration: configuration).byDelegate(self),
+        present(PHPickerViewController.make(configuration: configuration)
+            .byDelegate(self),
                 animated: true)
     }
 
@@ -235,7 +244,9 @@ final class IMProfileQRScannerVC: UIViewController,
         request.symbologies = [.qr]
         if (try? VNImageRequestHandler(url: file,
                                        options: [:]).perform([request])) != nil,
-           let payload = request.results?.compactMap(\.payloadStringValue).first(where: { IMProfileQRPayload($0) != nil }) {
+           let payload = request.results?.compactMap(\.payloadStringValue).first(where: {
+               IMProfileQRPayload($0) != nil
+           }) {
             return payload
         }
         // Some devices cannot create a Vision inference context. Core Image can decode the same photo on the CPU.
@@ -248,11 +259,14 @@ final class IMProfileQRScannerVC: UIViewController,
         }
         return detector.features(in: image).compactMap {
             ($0 as? CIQRCodeFeature)?.messageString
-        }.first { IMProfileQRPayload($0) != nil }
+        }.first {
+            IMProfileQRPayload($0) != nil
+        }
     }
 
     private func finishReading(_ payload: String?) {
-        guard !closing, viewIfLoaded?.window != nil else {
+        guard !closing,
+              viewIfLoaded?.window != nil else {
             return
         }
         readingPhoto = false
@@ -271,8 +285,10 @@ final class IMProfileQRScannerVC: UIViewController,
         _ dataScanner: DataScannerViewController,
         didTapOn item: RecognizedItem
     ) {
-        guard !readingPhoto, presentedViewController == nil,
-              case .barcode(let barcode) = item, let payload = barcode.payloadStringValue else {
+        guard !readingPhoto,
+              presentedViewController == nil,
+              case .barcode(let barcode) = item,
+              let payload = barcode.payloadStringValue else {
             return
         }
         finish(payload)
@@ -283,11 +299,13 @@ final class IMProfileQRScannerVC: UIViewController,
         didAdd addedItems: [RecognizedItem],
         allItems: [RecognizedItem]
     ) {
-        guard !readingPhoto, presentedViewController == nil else {
+        guard !readingPhoto,
+              presentedViewController == nil else {
             return
         }
         for item in addedItems {
-            if case .barcode(let barcode) = item, let payload = barcode.payloadStringValue,
+            if case .barcode(let barcode) = item,
+               let payload = barcode.payloadStringValue,
                IMProfileQRPayload(payload) != nil {
                 finish(payload)
                 return
@@ -318,6 +336,7 @@ final class IMProfileQRScannerVC: UIViewController,
 @MainActor
 final class IMProfileQRScanFlow: NSObject,
                                  UIDocumentPickerDelegate {
+
     private weak var owner: IMBaseVC?
     private let discovery = IMProfileDiscoveryService()
     private var resolving = false
@@ -330,11 +349,10 @@ final class IMProfileQRScanFlow: NSObject,
     }
 
     func makeButton(identifier: String) -> UIButton {
-        return UIButton.sys()
-            .byFrame(CGRect(x: 0,
-                            y: 0,
-                            width: 44,
-                            height: 44))
+        return UIButton.sys().byFrame(CGRect(x: 0,
+                                             y: 0,
+                                             width: 44,
+                                             height: 44))
             .byImage(Self.scanIcon())
             .byTintColor(IMUI.green)
             .byAccessibilityIdentifier(identifier)
@@ -347,27 +365,31 @@ final class IMProfileQRScanFlow: NSObject,
     private static func scanIcon() -> UIImage {
         let size = CGSize(width: 24,
                           height: 24)
-        let icon = UIGraphicsImageRenderer.make(size: size).image { image in
-            let context = image.cgContext
-            context.setStrokeColor(JobsCor.black.cgColor)
-            context.setLineWidth(1.8)
-            context.setLineCap(.round)
-            context.addPath(UIBezierPath.make(roundedRect: CGRect(x: 3,
-                                                                  y: 3,
-                                                                  width: 18,
-                                                                  height: 18),
-                                              cornerRadius: 4).cgPath)
-            context.move(to: CGPoint(x: 7,
-                                     y: 12))
-            context.addLine(to: CGPoint(x: 17,
-                                        y: 12))
-            context.strokePath()
-        }
+        let icon = UIGraphicsImageRenderer.make(size: size)
+            .image { image in
+                let context = image.cgContext
+                context.setStrokeColor(JobsCor.black.cgColor)
+                context.setLineWidth(1.8)
+                context.setLineCap(.round)
+                context.addPath(UIBezierPath.make(roundedRect: CGRect(x: 3,
+                                                                      y: 3,
+                                                                      width: 18,
+                                                                      height: 18),
+                                                  cornerRadius: 4).cgPath)
+                context.move(to: CGPoint(x: 7,
+                                         y: 12))
+                context.addLine(to: CGPoint(x: 17,
+                                            y: 12))
+                context.strokePath()
+            }
         return icon.withRenderingMode(.alwaysTemplate)
     }
 
     private func open() {
-        guard let owner, !resolving, !isScanning, owner.presentedViewController == nil else {
+        guard let owner,
+              !resolving,
+              !isScanning,
+              owner.presentedViewController == nil else {
             return
         }
         isScanning = true
@@ -390,8 +412,10 @@ final class IMProfileQRScanFlow: NSObject,
             return
         }
         let session = owner.session
-        guard let payload = IMProfileQRPayload(value), let deployment = UUID(uuidString: session.deployment),
-              UUID(uuidString: payload.deployment) == deployment, !session.demo else {
+        guard let payload = IMProfileQRPayload(value),
+              let deployment = UUID(uuidString: session.deployment),
+              UUID(uuidString: payload.deployment) == deployment,
+              !session.demo else {
             IMUI.alert(owner,
                        title: IMStrings.text("profileQRScan"),
                        message: IMStrings.text("profileQRInvalid"))
@@ -399,10 +423,13 @@ final class IMProfileQRScanFlow: NSObject,
         }
         resolving = true
         Task { [weak self, weak owner] in
-            guard let self, let owner else {
+            guard let self,
+                  let owner else {
                 return
             }
-            defer { self.resolving = false }
+            defer {
+                self.resolving = false
+            }
             do {
                 try self.discovery.requireCurrent()
                 let person = try await session.action("me/profile-code/resolve",
@@ -427,7 +454,8 @@ final class IMProfileQRScanFlow: NSObject,
                 }
             } catch {
                 guard owner.navigationController?.topViewController === owner,
-                      owner.presentedViewController == nil, (try? self.discovery.requireCurrent()) != nil else {
+                      owner.presentedViewController == nil,
+                      (try? self.discovery.requireCurrent()) != nil else {
                     return
                 }
                 IMUI.alert(owner,
@@ -449,7 +477,8 @@ final class IMProfileQRScanFlow: NSObject,
         dialog.addAction(UIAlertAction.make(IMStrings.text("cancel"),
                                             style: .cancel) {})
         dialog.addAction(UIAlertAction.make(title) { [weak self, weak owner] in
-            guard let self, let owner else {
+            guard let self,
+                  let owner else {
                 return
             }
             self.sendingCode = code
@@ -465,8 +494,12 @@ final class IMProfileQRScanFlow: NSObject,
         _ controller: UIDocumentPickerViewController,
         didPickDocumentsAt urls: [URL]
     ) {
-        defer { sendingCode = nil }
-        guard let owner, let file = urls.first, let code = sendingCode else {
+        defer {
+            sendingCode = nil
+        }
+        guard let owner,
+              let file = urls.first,
+              let code = sendingCode else {
             return
         }
         let dialog = UIAlertController.make(title: IMStrings.text("profileQRConfirmSend"),
@@ -491,7 +524,8 @@ final class IMProfileQRScanFlow: NSObject,
         code: String
     ) {
         owner?.perform { [weak self] in
-            guard let self, let owner = self.owner else {
+            guard let self,
+                  let owner = self.owner else {
                 return
             }
             try self.discovery.requireCurrent()
@@ -518,7 +552,8 @@ final class IMProfileQRScanFlow: NSObject,
     }
 
     private func submitOffer() async {
-        guard let owner, let pending = selectedOffer else {
+        guard let owner,
+              let pending = selectedOffer else {
             return
         }
         do {

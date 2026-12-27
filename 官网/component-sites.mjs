@@ -13,7 +13,12 @@ export function gatewayLinks(html) {
 }
 
 // 本地首页使用离线资源。网关直接提供模块和统一的根路径资源。
-export function gatewayHome(html) {
+export function gatewayHome(html, mode) {
+  // 临时公网域名也可能用于本地调试，只按构建收据显示当前模式。
+  if (mode === "debug" || mode === "online") {
+    const marker = 'data-instance-mode="' + mode + '"';
+    html = html.replaceAll(marker + " hidden", marker);
+  }
   return gatewayLinks(html)
     .replaceAll('"./Logo.svg"', '"/Logo.svg"')
     .replace('<script defer src="./offline.js"></script>',

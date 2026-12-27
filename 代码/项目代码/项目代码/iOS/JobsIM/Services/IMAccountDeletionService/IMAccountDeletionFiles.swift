@@ -69,11 +69,13 @@ enum IMAccountDeletionFiles {
         let entries = try FileManager.default.contentsOfDirectory(at: directory,
                                                                   includingPropertiesForKeys: nil)
         for file in entries {
-            if let prefix, !file.lastPathComponent.hasPrefix(prefix) {
+            if let prefix,
+               !file.lastPathComponent.hasPrefix(prefix) {
                 continue
             }
             try Task.checkCancellation()
-            if includesOwnAvatar, file.lastPathComponent == "OwnAvatar" {
+            if includesOwnAvatar,
+               file.lastPathComponent == "OwnAvatar" {
                 try clearOwnAvatar(file)
                 continue
             }
@@ -110,8 +112,11 @@ enum IMAccountDeletionFiles {
         _ root: URL,
         namespaceKeys: [String]
     ) throws {
-        guard let rootKind = try kind(root) else { return }
-        guard rootKind == mode_t(S_IFDIR), try kind(root.deletingLastPathComponent()) == mode_t(S_IFDIR) else {
+        guard let rootKind = try kind(root) else {
+            return
+        }
+        guard rootKind == mode_t(S_IFDIR),
+              try kind(root.deletingLastPathComponent()) == mode_t(S_IFDIR) else {
             throw CleanupError.unsafeResource
         }
         for key in Set(namespaceKeys) {
@@ -121,8 +126,12 @@ enum IMAccountDeletionFiles {
             }
             let folder = root.appendingPathComponent(key,
                                                      isDirectory: true)
-            guard let folderKind = try kind(folder) else { continue }
-            guard folderKind == mode_t(S_IFDIR) else { throw CleanupError.unsafeResource }
+            guard let folderKind = try kind(folder) else {
+                continue
+            }
+            guard folderKind == mode_t(S_IFDIR) else {
+                throw CleanupError.unsafeResource
+            }
             for operation in try FileManager.default.contentsOfDirectory(at: folder,
                                                                          includingPropertiesForKeys: nil) {
                 guard UUID(uuidString: operation.lastPathComponent) != nil else {
@@ -154,10 +163,12 @@ enum IMAccountDeletionFiles {
                                    in: .userDomainMask)[0].appendingPathComponent("AvatarOperations")
         let receipts = manager.urls(for: .applicationSupportDirectory,
                                     in: .userDomainMask)[0].appendingPathComponent("ReceiptObjects")
-        if let mediaKind = try kind(media), mediaKind != mode_t(S_IFDIR) {
+        if let mediaKind = try kind(media),
+           mediaKind != mode_t(S_IFDIR) {
             throw CleanupError.unsafeResource
         }
-        if let receiptKind = try kind(receipts), receiptKind != mode_t(S_IFDIR) {
+        if let receiptKind = try kind(receipts),
+           receiptKind != mode_t(S_IFDIR) {
             throw CleanupError.unsafeResource
         }
         for key in Set(namespaceKeys) {
@@ -178,15 +189,16 @@ enum IMAccountDeletionFiles {
                                    in: .userDomainMask)[0]
             .appendingPathComponent("JobsIM",
                                     isDirectory: true)
-        for purpose in ["ReportDrafts", "ReportOutbox"] {
+        for purpose in ["ReportDrafts",
+                        "ReportOutbox"] {
             try clearReportFolders(reports.appendingPathComponent(purpose,
                                                                   isDirectory: true),
                                    namespaceKeys: namespaceKeys)
         }
         for file in files {
             guard file["kind"].text == "export",
-                file["name"].text.range(of: "^JobsIMDataExport-[0-9A-Fa-f-]{36}$",
-                                        options: .regularExpression) != nil else {
+                  file["name"].text.range(of: "^JobsIMDataExport-[0-9A-Fa-f-]{36}$",
+                                          options: .regularExpression) != nil else {
                 throw CleanupError.unsafeResource
             }
             try clearFlatFolder(manager.temporaryDirectory.appendingPathComponent(file["name"].text),

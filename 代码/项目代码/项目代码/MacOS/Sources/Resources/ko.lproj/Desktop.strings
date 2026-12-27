@@ -8,7 +8,6 @@
 "forgotPassword" = "비밀번호 찾기";
 "loginHistory" = "로그인 기록";
 "resetGrant" = "관리자 재설정 권한";
-"recoveryPasswordHelp" = "15~128자, UTF-8 기준 최대 512바이트로 입력하세요.";
 "recoveryRejected" = "복구 코드 또는 재설정 권한이 잘못되었거나 만료되었습니다.";
 "loginStorageFailure" = "키체인에 접근할 수 없습니다. Mac 권한을 확인하세요.";
 "accountArchive" = "계정 정보 내보내기(JSON)";

@@ -12,41 +12,68 @@ final class RemoteSessionTests: XCTestCase {
 
     func testConsentIsolationAndExpiry() throws {
         var time = 100.0
-        let first = try XCTUnwrap(RemoteSession { time })
+        let first = try XCTUnwrap(RemoteSession {
+            time
+        })
         let second = try XCTUnwrap(RemoteSession())
         XCTAssertFalse(first.requestControl())
         XCTAssertTrue(first.startViewing())
         XCTAssertNil(first.grantControl(milliseconds: 500))
         XCTAssertTrue(first.requestControl())
-        XCTAssertEqual(first.state, .requested)
+        XCTAssertEqual(first.state,
+                       .requested)
         XCTAssertTrue(first.denyControl())
-        XCTAssertEqual(first.state, .viewing)
+        XCTAssertEqual(first.state,
+                       .viewing)
         XCTAssertTrue(first.requestControl())
         let grant = try XCTUnwrap(first.grantControl(milliseconds: 500))
-        XCTAssertEqual(first.state, .control)
-        XCTAssertTrue(first.accept(revision: grant, sequence: 1))
-        XCTAssertFalse(first.accept(revision: grant, sequence: 1))
+        XCTAssertEqual(first.state,
+                       .control)
+        XCTAssertTrue(first.accept(revision: grant,
+                                   sequence: 1))
+        XCTAssertFalse(first.accept(revision: grant,
+                                    sequence: 1))
         XCTAssertTrue(second.startViewing())
-        XCTAssertFalse(second.accept(revision: grant, sequence: 2))
+        XCTAssertFalse(second.accept(revision: grant,
+                                     sequence: 2))
         XCTAssertTrue(first.revokeControl())
-        XCTAssertEqual(first.state, .viewing)
-        XCTAssertFalse(first.accept(revision: grant, sequence: 2))
+        XCTAssertEqual(first.state,
+                       .viewing)
+        XCTAssertFalse(first.accept(revision: grant,
+                                    sequence: 2))
         XCTAssertTrue(first.requestControl())
         let replacement = try XCTUnwrap(first.grantControl(milliseconds: 500))
-        XCTAssertFalse(first.accept(revision: grant, sequence: 3))
+        XCTAssertFalse(first.accept(revision: grant,
+                                    sequence: 3))
         time = 600
-        XCTAssertFalse(first.accept(revision: replacement, sequence: 1))
-        XCTAssertEqual(first.state, .viewing)
+        XCTAssertFalse(first.accept(revision: replacement,
+                                    sequence: 1))
+        XCTAssertEqual(first.state,
+                       .viewing)
         XCTAssertTrue(first.stop())
-        XCTAssertEqual(first.state, .idle)
+        XCTAssertEqual(first.state,
+                       .idle)
     }
 
     func testVisibleImageEdges() {
-        XCTAssertEqual(RemoteSession.pixel(offset: 0, extent: 320, pixels: 1920), 0)
-        XCTAssertEqual(RemoteSession.pixel(offset: 160, extent: 320, pixels: 1920), 960)
-        XCTAssertEqual(RemoteSession.pixel(offset: 320, extent: 320, pixels: 1920), 1919)
-        XCTAssertNil(RemoteSession.pixel(offset: 321, extent: 320, pixels: 1920))
-        XCTAssertNil(RemoteSession.pixel(offset: 0, extent: 0, pixels: 100))
+        XCTAssertEqual(RemoteSession.pixel(offset: 0,
+                                           extent: 320,
+                                           pixels: 1920),
+                       0)
+        XCTAssertEqual(RemoteSession.pixel(offset: 160,
+                                           extent: 320,
+                                           pixels: 1920),
+                       960)
+        XCTAssertEqual(RemoteSession.pixel(offset: 320,
+                                           extent: 320,
+                                           pixels: 1920),
+                       1919)
+        XCTAssertNil(RemoteSession.pixel(offset: 321,
+                                         extent: 320,
+                                         pixels: 1920))
+        XCTAssertNil(RemoteSession.pixel(offset: 0,
+                                         extent: 0,
+                                         pixels: 100))
     }
 
     func testReleasingSessionsReturnsCapacity() throws {

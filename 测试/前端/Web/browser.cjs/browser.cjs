@@ -71,7 +71,8 @@ async function checkSyncConnectionPresentation(browser, webURL) {
     const reload = sidebar.getByRole("button", { name: "重新加载", exact: true });
     // Starting another pull establishes that the first failure has been processed.
     await Promise.all([waitForSyncFailure(), reload.click()]);
-    assert.ok(await sidebar.getByText("已连接", { exact: true }).isVisible());
+    await sidebar.locator(".space-label").getByText("同步暂停", { exact: true }).waitFor();
+    assert.ok(await sidebar.locator(".status-dot.connected").isVisible());
     assert.equal(await sidebar.getByText("离线", { exact: true }).count(), 0);
     assert.equal(await sidebar.getByRole("button", { name: "连接服务器", exact: true }).count(), 0);
     assert.equal(await sidebar.getByText("正在校验同步数据，请稍后重试。").count(), 0);
@@ -82,8 +83,31 @@ async function checkSyncConnectionPresentation(browser, webURL) {
   }
 }
 
+async function checkPreferenceFallback(browser, webURL) {
+  const page = await browser.newPage({ colorScheme: "dark" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await installChatFixture(page, { signedIn: false });
+    await page.addInitScript(() => {
+      localStorage.setItem("jobsim.theme", JSON.stringify("glass"));
+      localStorage.setItem("jobsim.locale", JSON.stringify("invalid"));
+      Storage.prototype.setItem = () => { throw new DOMException("Disabled", "QuotaExceededError"); };
+    });
+    await page.goto(webURL);
+    await page.locator('html[lang="zh-CN"][data-theme="dark"]').waitFor({ state: "attached" });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.locator('html[data-theme="light"]').waitFor({ state: "attached" });
+    await page.getByRole("button", { name: "登录", exact: true }).waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkAdminEntry(browser, webURL) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
   try {
     const fixture = await installChatFixture(page, { signedIn: false });
     const entry = new URL("/admin/", webURL);
@@ -108,8 +132,36 @@ async function checkAdminEntry(browser, webURL) {
     await page.reload();
     await page.locator(".admin-entry-auth [role=status]").filter({ hasText: "没有管理员权限" }).waitFor();
     assert.equal(await dialog.count(), 0, "an ordinary account must see the permission notice");
+    const choices = page.locator(".admin-entry-tools select");
+    await choices.last().selectOption("system");
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "languages", { value: ["it-IT", "fr-CA"] });
+      window.dispatchEvent(new Event("languagechange"));
+    });
+    await page.locator('html[lang="fr"]').waitFor({ state: "attached" });
+    assert.equal(await choices.last().inputValue(), "system");
+    const recovery = await context.newPage();
+    try {
+      await recovery.route("**/api/bootstrap", route => route.fulfill({ json: { features: { email_otp: true } } }));
+      await recovery.goto(new URL("/?accountHelp=recover", webURL).href);
+      const draft = recovery.locator('input[autocomplete="username"]');
+      await draft.fill("draft_42");
+      await choices.last().selectOption("ja");
+      await choices.first().selectOption("light");
+      await recovery.emulateMedia({ colorScheme: "dark" });
+      await recovery.locator('html[lang="ja"][data-theme="light"]').waitFor({ state: "attached" });
+      assert.equal(await draft.inputValue(), "draft_42");
+      assert.equal(await recovery.locator("#modal-title").innerText(), await page.evaluate(async () =>
+        (await import("/Src/i18n.ts")).translate("ja", "recovery")));
+    } finally {
+      await recovery.close();
+    }
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.reload();
+    await page.locator('html[lang="ja"][data-theme="light"]').waitFor({ state: "attached" });
+    assert.equal(await choices.last().inputValue(), "ja");
   } finally {
-    await page.close();
+    await context.close();
   }
 }
 
@@ -161,16 +213,24 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
     }
     if (pathname === "/api/auth/context" && confirmed) return route.fulfill({ json: session });
     if (pathname === "/api/capabilities") {
-      return route.fulfill({ json: { features: { ...features, pins: pinsEnabled }, versions: { pins: String(pinsVersion) } } });
+      return route.fulfill({ json: { features: { ...features, groups:true, media:true, search:true, reactions:true, favorites:true, registration:true, pins: pinsEnabled, email_otp: true, sms_otp: false, registration_captcha: false }, versions: { groups:"1", media:"1", search:"1", reactions:"1", favorites:"1", registration:"1", email_otp:"1", sms_otp:"1", registration_captcha:"1", pins: String(pinsVersion) } } });
     }
     if (pathname === "/api/admin/users" && confirmed) return route.fulfill({ json: { items: [target] } });
-    if (pathname === "/api/auth/step-up" && confirmed && !requiresOTP) {
+    if (pathname === "/api/auth/step-up" && confirmed) {
       stepUp = request.postDataJSON();
+      if (requiresOTP && stepUp.otp !== "121212") return fail(403, "MFA_INVALID");
       return route.fulfill({ json: { authorizationId } });
     }
     if (pathname === `/api/admin/users/${target.id}/state` && confirmed && !requiresOTP) {
       write = request.postDataJSON();
       return route.fulfill({ json: {} });
+    }
+    if (pathname === "/api/capabilities/email_otp" && request.method() === "PUT" && confirmed) {
+      const body = request.postDataJSON();
+      assert.equal(body.stepUpId, authorizationId);
+      assert.equal(body.requestId, stepUp.requestId);
+      assert.equal(body.enabled, false);
+      return route.fulfill({json:{name:"email_otp",enabled:false,version:"2",requestId:body.requestId}});
     }
     if (pathname === "/api/capabilities/pins" && request.method() === "PUT" && confirmed && !requiresOTP) {
       const body = request.postDataJSON();
@@ -224,32 +284,33 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
       assert.equal(write.requestId, stepUp.requestId);
       assert.equal(write.stepUpId, authorizationId);
       await page.getByRole("link", { name: "功能开关", exact: true }).click();
-      const pins = page.locator("button.setting-line").filter({ hasText: /^置顶/ });
-      const submitCapability = operation.getByRole("button", { name: "提交", exact: true });
-      await pins.getByText("已开启", { exact: true }).waitFor();
-      await pins.click();
-      await operation.getByText(/当前状态.*已开启/).waitFor();
-      await operation.getByText(/提交后.*已关闭/).waitFor();
-      assert.equal(capabilityRequests.length, 0, "opening details must not change the switch");
+      const pins = page.getByRole("switch", {name:"置顶"});
+      const state = value => page.locator('[role=switch][aria-label="置顶"][aria-checked="'+value+'"]').waitFor();
+      await state(true);
+      await page.getByRole("switch", {name:"邮箱绑定"}).waitFor();
+      await page.getByRole("switch", {name:"手机短信验证码绑定"}).getByText("尚未接入").waitFor();
+      await page.getByRole("switch", {name:"邮箱绑定"}).click();
+      const success = page.getByText("邮箱绑定功能设置成功", {exact:true});
+      await success.waitFor();
+      assert.equal(await page.locator(".toast:visible").count(), 1);
+      if (out) await page.screenshot({path:path.join(out, "switches.png"), animations:"disabled"});
+      await success.waitFor({state:"hidden", timeout:4400});
       lostCapabilityReplies = 1;
-      await submitCapability.click();
-      await operation.waitFor({ state: "hidden" });
-      await pins.getByText("已关闭", { exact: true }).waitFor();
+      await pins.click();
+      await state(false);
+      assert.equal(await page.locator(".admin-operation:visible").count(), 0);
+      const tip = page.getByText("置顶功能设置成功");
+      await tip.waitFor();
+      await tip.waitFor({state:"hidden", timeout:4400});
       assert.equal(capabilityRequests.length, 2);
       assert.deepEqual(capabilityRequests[1], capabilityRequests[0]);
       assert.equal(pinsVersion, 2);
-
-      await pins.click();
-      await operation.getByText(/当前状态.*已关闭/).waitFor();
-      await operation.getByText(/提交后.*已开启/).waitFor();
       lostCapabilityReplies = 2;
-      await submitCapability.click();
-      const verify = operation.getByRole("button", { name: "核对原结果", exact: true });
-      await verify.waitFor();
-      await pins.getByText("已关闭", { exact: true }).waitFor();
-      await verify.click();
-      await operation.waitFor({ state: "hidden" });
-      await pins.getByText("已开启", { exact: true }).waitFor();
+      await pins.click();
+      await pins.getByText("核对原结果").waitFor();
+      await state(false);
+      await pins.click();
+      await state(true);
       assert.equal(capabilityRequests.length, 5);
       assert.deepEqual(capabilityRequests[3], capabilityRequests[2]);
       assert.deepEqual(capabilityRequests[4], capabilityRequests[2]);
@@ -281,6 +342,18 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
     assert.ok(attempts[3].previousRequestIds.includes(attempts[2].requestId));
     assert.equal(attempts[3].otp, "654321");
     assert.ok(confirmed, "the same click must complete administrator sign-in");
+    await page.locator('a[aria-label="功能开关"]').click();
+    const token = page.locator(".capability-switches [name=otp]");
+    const email = page.getByRole("switch", {name:"邮箱绑定"});
+    await email.click();
+    assert.equal(stepUp, undefined);
+    assert(await token.evaluate(n => document.activeElement === n));
+    await token.fill("121212");
+    await email.click();
+    await page.getByText("邮箱绑定功能设置成功",{exact:true}).waitFor();
+    assert.equal(stepUp.otp,"121212");
+    assert.equal(await token.inputValue(),"");
+    assert.equal(await page.locator(".admin-operation:visible").count(),0);
   } finally {
     await page.close();
   }
@@ -303,6 +376,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
     const webURL = process.env.JOBSIM_WEB_URL || "http://127.0.0.1:5178";
     await checkChatWorkspace(b, webURL, out);
     await checkSyncConnectionPresentation(b, webURL);
+    await checkPreferenceFallback(b, webURL);
     await checkAdminEntry(b, webURL);
     await checkAdminAuthentication(b, webURL, true);
     await checkAdminAuthentication(b, webURL, false, out);
@@ -682,7 +756,7 @@ async function checkAdminAuthentication(browser, webURL, requiresOTP, out) {
           "debug admin signs in and obtains a bound write authorization without an authenticator field",
           "workbench shortcuts, role alerts, registration chart, automatic recovery and missing readings",
           "registered-user table, mouse, touch, keyboard, username and ID search, page changes, stale and invalid responses",
-          "capability controls distinguish current and proposed values and reconcile lost responses without duplicate changes",
+          "inline switches, three-second confirmation, OTP-aware step-up and lost-response reconciliation",
           "website inquiry permission, pagination, thread isolation, reply retry and mobile layout",
           "cross-day grouping and current navigation semantics",
           "connected and disconnected sidebar actions",

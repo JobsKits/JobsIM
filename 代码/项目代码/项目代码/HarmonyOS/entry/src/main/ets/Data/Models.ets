@@ -1,6 +1,7 @@
-export interface User { id: string; username: string; displayName: string; address?: string; signature?: string; avatarURL?: string; avatarThumbnailURL?: string; profileVersion?: string; state?: string; }
+export interface User { admin?: boolean; id: string; username: string; displayName: string; address?: string; signature?: string; avatarURL?: string; avatarThumbnailURL?: string; profileVersion?: string; state?: string; }
 export interface Conversation { id: string; kind: string; title: string; memberIds: string[]; cursor: string; ownerId?: string; state?: string; readOnly?: boolean; membershipGeneration?: string; roleGeneration?: string; sendAdmission?: string; }
 export interface Message {
+  creationEpoch?: string; creationSequence?: string;
   id: string; conversationId: string; senderId: string; clientMsgId: string; type: string; text: string;
   replyToId?: string; attachmentId?: string; createdAt: string; version: string; contentVersion?: string; sequence: string;
   mentionedUserIds?: string[]; mentionAll?: boolean; mentionedMe?: boolean;
@@ -8,8 +9,8 @@ export interface Message {
   forwardOfId?: string; forwardSourceVersion?: string; sendAttempted?: boolean;
   deleted: boolean; contentUnavailable?: boolean; pinned: boolean; favorite: boolean; reactions: Reaction[]; state?: string; restoreEpoch?: string; sendAdmission?: string; freezeReason?: string;
 }
-export interface AdmissionFeatures { video_calls?: boolean; send_admission?: boolean; role_admission?: boolean; forwarding?: boolean; mentions?: boolean; announcements?: boolean; groups?: boolean; messages?: boolean; auth_refresh?: boolean; auth_retirement_chain?: boolean; authoritative_sync?: boolean; peer_read_receipts?: boolean; sync_jetstream?: boolean; sync_self_state?: boolean; cloud_drafts?: boolean; chat_export?: boolean; own_password_change?: boolean; own_account_deletion?: boolean; }
-export interface Bootstrap { deploymentId: string; name: string; protocolVersion: string; restoreEpoch: string; features?: AdmissionFeatures; }
+export interface AdmissionFeatures { email_otp?: boolean; sms_otp?: boolean; sms_recovery?: boolean; registration_captcha?: boolean; video_calls?: boolean; send_admission?: boolean; role_admission?: boolean; forwarding?: boolean; mentions?: boolean; announcements?: boolean; groups?: boolean; messages?: boolean; auth_refresh?: boolean; auth_retirement_chain?: boolean; authoritative_sync?: boolean; peer_read_receipts?: boolean; sync_jetstream?: boolean; sync_self_state?: boolean; cloud_drafts?: boolean; chat_export?: boolean; own_password_change?: boolean; own_account_deletion?: boolean; }
+export interface Bootstrap { registrationPasswordMinimum?: number; deploymentId: string; name: string; protocolVersion: string; restoreEpoch: string; features?: AdmissionFeatures; }
 export interface AuthResult { token: string; user: User; deviceId: string; restoreEpoch: string; refreshToken?: string; familyId?: string; refreshGeneration?: string; accessExpiresAt?: string; idleExpiresAt?: string; absoluteExpiresAt?: string; sourceContextId?: string; }
 export interface ConversationList { items: Conversation[]; }
 export interface MessageList { items: Message[]; cursor: string; }
@@ -52,6 +53,36 @@ export interface MemberList { items: GroupMember[]; nextCursor?: string; }
 export interface ReopenResult { current: boolean; generation: string; }
 export interface PendingOperation { requestId: string; payload: string; }
 export class Rules {
+  static theme(value: string): string {
+    return value === 'light' || value === 'dark' ? value : 'system';
+  }
+
+  static darkTheme(theme: string, hostDark: boolean): boolean {
+    return theme === 'dark' || (theme !== 'light' && hostDark);
+  }
+
+  private static orderGroup(row: Message): number {
+    if (row.state === 'pending' || row.state === 'frozen') { return 2; }
+    return typeof row.creationEpoch === 'string' && typeof row.creationSequence === 'string' &&
+      /^[1-9][0-9]*$/.test(row.creationEpoch) && /^[1-9][0-9]*$/.test(row.creationSequence) ? 1 : 0;
+  }
+
+  private static compareDigits(left: string, right: string): number {
+    return left.length - right.length || (left === right ? 0 : left < right ? -1 : 1);
+  }
+
+  static messageOrder(left: Message, right: Message): number {
+    const group = Rules.orderGroup(left);
+    const difference = group - Rules.orderGroup(right);
+    if (difference !== 0) { return difference; }
+    // Creation counters are decimal strings. Never substitute edit revisions or a display timestamp.
+    const order = group === 1 ?
+      Rules.compareDigits(left.creationEpoch ?? '', right.creationEpoch ?? '') ||
+        Rules.compareDigits(left.creationSequence ?? '', right.creationSequence ?? '') :
+      left.createdAt === right.createdAt ? 0 : left.createdAt < right.createdAt ? -1 : 1;
+    return order || (left.id === right.id ? 0 : left.id < right.id ? -1 : 1);
+  }
+
   static favoriteIDs(rows: Message[]): Set<string> {
     return new Set<string>(rows.filter((row: Message) => row.favorite && !row.deleted && !row.contentUnavailable && !row.forwardUnavailable)
       .map((row: Message) => row.id));
@@ -215,6 +246,8 @@ export interface AuthStateEntry { key: string; value: string; }
 export interface RefreshRecord { familyId: string; generation: string; requestId: string; state: string; username: string; }
 export interface RefreshPayload { refreshToken: string; requestId: string; familyId: string; refreshGeneration: string; }
 export interface InitialAuthPayload {
+  captchaId?: string;
+  captchaCode?: string;
   username: string; password: string; requestId: string; deviceName: string; otp?: string;
   previousFamilyId?: string; previousRequestId?: string; previousRequestIds?: string[];
 }
@@ -304,9 +337,13 @@ export class AuthRules {
       accessExpiresAt: values[11], idleExpiresAt: values[12], absoluteExpiresAt: values[13], requestId: values[14] };
     AuthRules.validate(pair); return pair;
   }
-  static initialBody(record: AuthRecord, password: string, otp: string): string {
+  static initialBody(record: AuthRecord, password: string, otp: string, captchaId: string = '', captchaCode: string = ''): string {
     const body: InitialAuthPayload = { username: record.username, password: password, requestId: record.requestId, deviceName: record.deviceName };
     if (record.otpRequired) { body.otp = otp; }
+    if (record.purpose === 'register' && captchaId) {
+      body.captchaId = captchaId;
+      body.captchaCode = captchaCode;
+    }
     if (record.previousFamilyId) { body.previousFamilyId = record.previousFamilyId; }
     if (record.previousRequestId) { body.previousRequestId = record.previousRequestId; }
     if (record.previousRequestIds) { body.previousRequestIds = record.previousRequestIds.slice(); }
@@ -316,7 +353,13 @@ export class AuthRules {
 export class ApiFailure extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string) { super('HTTP ' + status + ' ' + code); this.status = status; this.code = code; }
+  retryAfterMs: number;
+  constructor(status: number, code: string, retryAfter: string = '') {
+    super('HTTP ' + status + ' ' + code);
+    this.status = status; this.code = code;
+    const wait = /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+    this.retryAfterMs = Number.isFinite(wait) ? Math.max(1000, wait) : 30000;
+  }
 }
 export interface AuthPorts {
   current: () => boolean;

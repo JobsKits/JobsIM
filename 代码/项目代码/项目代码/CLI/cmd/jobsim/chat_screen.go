@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 )
 
 type chatScreen struct {
@@ -69,12 +70,32 @@ func (s *chatScreen) display(items []json.RawMessage) error {
 // advancing the local cursor; the full sync remains the only installer.
 func (c *client) chatUnchanged() (bool, error) {
 	control, present, err := syncLoadControl(c.store.db, c.epoch)
-	if err != nil || !present || control.Cursor == "" || control.Restriction != "" {
+	if err != nil || !present {
 		return false, err
+	}
+	if control.Paused != "" || control.RetryAt > time.Now().UnixMilli() {
+		return true, nil
+	}
+	if control.Cursor == "" || control.Restriction != "" || control.CatchingUp {
+		return false, nil
 	}
 	path := "/api/sync/changes?cursor=" + url.QueryEscape(control.Cursor) + "&limit=1"
 	var raw json.RawMessage
 	if err = c.call("GET", syncSchemaPath(path, control.schema()), nil, &raw); err != nil {
+		var failure *apiFailure
+		if errors.As(err, &failure) && (failure.Status == 429 || failure.Code == "SYNC_STREAM_INCOMPLETE" || failure.Code == "SYNC_EVENT_TOO_LARGE" || failure.Code == "SYNC_METADATA_TOO_LARGE") {
+			next := control
+			next.CatchingUp = true
+			if failure.Status == 429 || failure.Code == "SYNC_STREAM_INCOMPLETE" {
+				next.RetryAt = syncDelay(time.Now(), failure.RetryAfter)
+			} else {
+				next.Paused = failure.Code
+			}
+			if _, saveErr := c.store.updateSync(control, next, nil); saveErr != nil {
+				return false, saveErr
+			}
+			return false, err
+		}
 		if isAPIStatus(err, 403, 409) {
 			return false, nil
 		}

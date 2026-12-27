@@ -268,6 +268,16 @@ class NonSecretSessionState(private val context: android.content.Context) {
         return chain.toList()
     }
 
+    // A rejected optional proof must not strand a never-created account in retry-only mode.
+    fun rejectRegistration(profile: String, requestId: String) {
+        val state = read(profile)
+        val original = state.optJSONObject("initialIntent") ?: return
+        if (original.optString("purpose") == "register" && original.optString("requestId") == requestId) {
+            state.remove("initialIntent")
+            write(profile, state)
+        }
+    }
+
     fun expired(profile: String) {
         intent(profile)?.let { prepare(profile, it.copy(deliveryExpired = true)) }
     }

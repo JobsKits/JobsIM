@@ -59,6 +59,8 @@ public partial class MainWindow
 
     void ResetConnection()
     {
+        registrationRevision++;
+        ResetCaptcha();
         fromDeployment = invalidDeployment = false;
         loginCA = null;
         expectedInstance = null;

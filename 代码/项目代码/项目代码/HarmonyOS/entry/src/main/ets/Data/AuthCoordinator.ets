@@ -310,7 +310,7 @@ export class AuthCoordinator {
     };
     await append(record.requestId); return result;
   }
-  async authenticate(mode: string, username: string, password: string, otp: string, proposedId: string, explicitNew: boolean): Promise<void> {
+  async authenticate(mode: string, username: string, password: string, otp: string, proposedId: string, explicitNew: boolean, captchaId: string = '', captchaCode: string = ''): Promise<void> {
     const bootstrap = await this.verify();
     const startStamp = this.stamp();
     const scope = this.scope();
@@ -348,7 +348,7 @@ export class AuthCoordinator {
     if (!keepSource) { await this.ports.write(scope, [this.entry('active-initial', record.requestId)]); }
     try {
       if (!this.ports.current() || startStamp !== this.stamp()) { throw new Error('SESSION_SCOPE_CHANGED'); }
-      const result = await this.ports.send('/auth/' + record.purpose, AuthRules.initialBody(record, password, effectiveOtp));
+      const result = await this.ports.send('/auth/' + record.purpose, AuthRules.initialBody(record, password, effectiveOtp, captchaId, captchaCode));
       const pair = AuthRules.pair(result, this.connection, record.requestId);
       if (keepSource && this.refreshTask) { await this.refreshTask; }
       await this.locked(async () => {
@@ -359,7 +359,7 @@ export class AuthCoordinator {
       });
       this.proofs = this.proofs.filter((value: MemoryProof) => value.requestId !== record.requestId);
     } catch (error) {
-      const known = error instanceof ApiFailure && ['INVALID_CREDENTIALS', 'MFA_REQUIRED', 'MFA_INVALID', 'INVALID_USERNAME', 'INVALID_PASSWORD', 'USERNAME_TAKEN', 'RESERVED_USERNAME', 'USERNAME_RESERVED'].includes(error.code) && !old;
+      const known = error instanceof ApiFailure && ['INVALID_CREDENTIALS', 'MFA_REQUIRED', 'MFA_INVALID', 'INVALID_USERNAME', 'INVALID_PASSWORD', 'CAPTCHA_INVALID', 'CONTACT_BINDING_CODE_INVALID', 'FEATURE_DISABLED', 'CONTACT_BINDING_UNAVAILABLE', 'USERNAME_TAKEN', 'RESERVED_USERNAME', 'USERNAME_RESERVED'].includes(error.code) && !old;
       record.state = error instanceof ApiFailure && error.code === 'DELIVERY_EXPIRED' ? 'delivery_expired' : known ? 'failed' : 'unknown';
       try { await this.ports.write(scope, [this.entry('request:' + record.requestId, JSON.stringify(record))]); } catch (_storage) {}
       if (!known && !keepSource) { await this.block(startStamp); }

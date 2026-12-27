@@ -1,11 +1,14 @@
 // Created by Jobs on 2026年11月16日，星期一.
 import { authSnapshot, authSnapshotCurrent, blockAuth, clearPublicAuth, type AuthSnapshot } from "./AuthSession";
 import { ApiError, withAuthLifecycle } from "./api";
-import { normalizePasswordChangeProof, passwordChangeFailure, passwordChangeResult, type PasswordChangeIdentity, type PasswordChangeIntent, type PasswordChangeProof, type PasswordChangeResult } from "./PasswordChangeProtocol";
+import { normalizePasswordChangeProof, userPasswordMinimum, passwordChangeFailure, passwordChangeResult, type PasswordChangeIdentity, type PasswordChangeIntent, type PasswordChangeProof, type PasswordChangeResult } from "./PasswordChangeProtocol";
 import { createPasswordChangeIntent, passwordChangeIntents, updatePasswordChangeIntent, type PasswordChangeStoreContext } from "./PasswordChangeStore";
 
 export type PasswordChangeContext = PasswordChangeStoreContext & {
   identity?: PasswordChangeIdentity; signal?: AbortSignal; fetch?: typeof fetch;
+  administrator?: boolean;
+  minimum?: 4 | 15;
+  onMinimum?: (minimum: 4 | 15) => void;
   onPause?: (row: PasswordChangeIntent, result?: PasswordChangeResult) => void;
 };
 export class PasswordChangeActions {
@@ -43,10 +46,15 @@ export class PasswordChangeActions {
     if (!response.ok) throw new ApiError(response.status, /^[A-Z0-9_]{1,80}$/.test(value?.error?.code) ? value.error.code : "PASSWORD_CHANGE_RESULT_UNKNOWN", "Password-change original responsibility retained");
     return value;
   }
-  private async capability(snapshot: AuthSnapshot, epoch?: string) {
-    const value = await this.request("/bootstrap", snapshot) as { deploymentId?: string; restoreEpoch?: string; features?: Record<string, boolean> };
+  private async capability(snapshot: AuthSnapshot, epoch: string, rawProof: PasswordChangeProof) {
+    const value = await this.request("/bootstrap", snapshot) as { deploymentId?: string; restoreEpoch?: string; registrationPasswordMinimum?: number; features?: Record<string, boolean> };
     if (value?.deploymentId !== this.context.scopeId) passwordChangeFailure("PASSWORD_CHANGE_CONTEXT_CHANGED");
-    return value.features?.own_password_change === true && (!epoch || value.restoreEpoch === epoch);
+    const minimum = userPasswordMinimum(value.registrationPasswordMinimum);
+    this.context.onMinimum?.(minimum);
+    return {
+      available: value.features?.own_password_change === true && value.restoreEpoch === epoch,
+      proof: normalizePasswordChangeProof(rawProof, this.context.administrator ? 15 : minimum),
+    };
   }
   private body(row: PasswordChangeIntent, proof: PasswordChangeProof, includeOTP = false) {
     return { requestId: row.requestId, username: row.username, deviceId: row.deviceId, restoreEpoch: row.epoch, currentPassword: proof.currentPassword, newPassword: proof.newPassword, ...(includeOTP && proof.otp ? { otp: proof.otp } : {}) };
@@ -72,26 +80,25 @@ export class PasswordChangeActions {
     });
   }
   async create(rawProof: PasswordChangeProof) {
-    const proof = normalizePasswordChangeProof(rawProof);
     return this.locked(async snapshot => {
       const identity = this.context.identity;
       if (!identity || !this.originalFamily(identity, snapshot)) passwordChangeFailure("PASSWORD_CHANGE_ORIGINAL_FAMILY_REQUIRED");
-      if (!await this.capability(snapshot, identity.epoch)) passwordChangeFailure("PASSWORD_CHANGE_UNAVAILABLE");
+      const { available, proof } = await this.capability(snapshot, identity.epoch, rawProof);
+      if (!available) passwordChangeFailure("PASSWORD_CHANGE_UNAVAILABLE");
       this.check(snapshot);
       const row = await createPasswordChangeIntent(this.context, identity);
       return this.perform(row, proof, snapshot, true, false);
     });
   }
   async checkOriginal(id: string, rawProof: PasswordChangeProof, retry = false) {
-    const proof = normalizePasswordChangeProof(rawProof);
     return this.locked(async snapshot => {
       const row = (await this.rows()).find(value => value.requestId === id);
       if (!row) passwordChangeFailure("PASSWORD_CHANGE_STORE_INVALID");
-      return this.perform(row, proof, snapshot, false, retry);
+      return this.perform(row, rawProof, snapshot, false, retry);
     });
   }
-  private async perform(original: PasswordChangeIntent, proof: PasswordChangeProof, snapshot: AuthSnapshot, fresh: boolean, retry: boolean): Promise<PasswordChangeIntent> {
-    const available = await this.capability(snapshot, original.epoch);
+  private async perform(original: PasswordChangeIntent, rawProof: PasswordChangeProof, snapshot: AuthSnapshot, fresh: boolean, retry: boolean): Promise<PasswordChangeIntent> {
+    const { available, proof } = await this.capability(snapshot, original.epoch, rawProof);
     let row = original, found: PasswordChangeResult | undefined;
     try { found = passwordChangeResult(await this.request("/auth/password-change-results", snapshot, this.body(row, proof)), row); }
     catch (error) {
@@ -106,7 +113,7 @@ export class PasswordChangeActions {
       if (!available || !this.originalFamily(row, snapshot)) passwordChangeFailure("PASSWORD_CHANGE_ORIGINAL_FAMILY_REQUIRED");
       const challenge = await this.request("/auth/csrf", snapshot, undefined, row.familyId) as { csrfToken?: string };
       if (typeof challenge?.csrfToken !== "string" || !challenge.csrfToken) passwordChangeFailure();
-      if (!await this.capability(snapshot, row.epoch) || !this.originalFamily(row, snapshot)) passwordChangeFailure("PASSWORD_CHANGE_CONTEXT_CHANGED");
+      if (!(await this.capability(snapshot, row.epoch, proof)).available || !this.originalFamily(row, snapshot)) passwordChangeFailure("PASSWORD_CHANGE_CONTEXT_CHANGED");
       csrf = challenge.csrfToken; family = row.familyId;
     }
     const first = row.attempts === 0;

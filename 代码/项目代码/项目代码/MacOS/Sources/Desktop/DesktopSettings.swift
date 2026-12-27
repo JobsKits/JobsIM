@@ -57,6 +57,7 @@ struct DesktopSettings: View {
     @State private var selection: Page = .basic
     @State private var busy = false
     @State private var problem: String?
+    @State private var passwordMinimum = 15
     @State private var confirmLogout = false
 
     var body: some View {
@@ -120,7 +121,8 @@ struct DesktopSettings: View {
                 .padding(16)
                 Divider()
                 if let problem {
-                    Notice(key: problem).padding(.horizontal)
+                    Notice(key: problem,
+                           minimum: passwordMinimum).padding(.horizontal)
                 }
                 Form {
                     switch selection {
@@ -137,6 +139,7 @@ struct DesktopSettings: View {
                                        task: task)
                     case .security:
                         SecuritySettings(session: session,
+                                         minimum: passwordMinimum,
                                          task: task,
                                          signedOut: signedOut)
                     case .reports:
@@ -160,9 +163,12 @@ struct DesktopSettings: View {
         .frame(width: 736,
                height: 512)
         .interactiveDismissDisabled(busy)
-        .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
+        .preferredColorScheme(Preferences.colorScheme(for: appearance))
         .environment(\.locale,
                      language == "system" ? .autoupdatingCurrent : Locale(identifier: language))
+        .task(id: session.user.id) {
+            passwordMinimum = await session.client.instance?.passwordMinimum(admin: session.user.admin == true) ?? 15
+        }
         .onChange(of: selection) {
             problem = nil
         }

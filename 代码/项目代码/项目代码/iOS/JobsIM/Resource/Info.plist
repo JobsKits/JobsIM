@@ -44,9 +44,14 @@
 	<string>用于语音通话、视频通话和录制语音消息</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>开启位置共享后，向有权限的私聊好友显示你所在的城市或区县</string>
+	<key>JobsAPNSEnabled</key>
+	<string>$(JOBS_APNS_ENABLED)</string>
+	<key>JobsAPNSEnvironment</key>
+	<string>$(JOBS_APNS_ENVIRONMENT)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>voip</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

@@ -15,12 +15,14 @@ import JobsSwiftDSL  // 链式配置扩展
 final class IMReportMessageSelectionVC: IMBaseVC,
                                         UITableViewDataSource,
                                         UITableViewDelegate {
+
     private let conversationID: String
     private let boundNamespace = IMSession.shared.namespace
     private var selected: Set<String>
     private let completed: ([String]) -> Void
     private var messages: [IMJSON] = []
-    private lazy var table = UITableView.make().byDataSource(self)
+    private lazy var table = UITableView.make()
+        .byDataSource(self)
         .byDelegate(self)
         .byBackgroundColor(IMUI.background)
         .byRowHeight(UITableView.automaticDimension)
@@ -45,7 +47,8 @@ final class IMReportMessageSelectionVC: IMBaseVC,
         screenTitle = IMStrings.text("selectMessages")
         rightActions = [
             IMUI.button(IMStrings.text("done")) { [weak self] in
-                guard let self, self.session.namespace == self.boundNamespace else {
+                guard let self,
+                      self.session.namespace == self.boundNamespace else {
                     return
                 }
                 self.completed(
@@ -69,7 +72,8 @@ final class IMReportMessageSelectionVC: IMBaseVC,
     private func reloadMessages() {
         let original = session.namespace
         Task { [weak self] in
-            guard let self, self.session.namespace == self.boundNamespace else {
+            guard let self,
+                  self.session.namespace == self.boundNamespace else {
                 return
             }
             let items = await self.session.messageHistory(self.conversationID)

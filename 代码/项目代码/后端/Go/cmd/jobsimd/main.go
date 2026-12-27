@@ -67,7 +67,7 @@ func run() error {
 	state := flag.String("state-dir", os.Getenv("JOBS_IM_STATE_DIR"), "External private instance data directory")
 	cert := flag.String("tls-cert", os.Getenv("JOBS_IM_TLS_CERT"), "TLS certificate")
 	key := flag.String("tls-key", os.Getenv("JOBS_IM_TLS_KEY"), "TLS private key")
-	localRegistration := flag.Bool("local-test-registration", false, "Enable short test registrations on a direct loopback or private endpoint")
+	localRegistration := flag.Bool("local-test-registration", false, "Enable short user passwords on a direct loopback or private test endpoint")
 	deploymentMode := flag.String("deployment-mode", "", "Deployment profile: online (default) requires administrator TOTP, debug uses password login")
 	debugResetCode := flag.String("debug-data-reset-code-file", os.Getenv("JOBS_IM_DEBUG_DATA_RESET_CODE_FILE"), "Private owner code file for wiping an explicitly opted-in local test instance")
 	hostChatDebug := flag.Bool("host-chat-debug", false, "Seed a marked isolated loopback Debug host chat instance")
@@ -216,6 +216,11 @@ func run() error {
 			}
 		}
 		roleConfig := cfg
+		if err := jobsim.ConfigureVoIP(&roleConfig, r, os.Getenv("JOBS_IM_APNS_VOIP_ENVIRONMENT"),
+			os.Getenv("JOBS_IM_APNS_VOIP_BUNDLE_ID"), os.Getenv("JOBS_IM_APNS_VOIP_CERT_FILE"),
+			os.Getenv("JOBS_IM_APNS_VOIP_KEY_FILE")); err != nil {
+			slog.Warn("VoIP push disabled", "reason", err)
+		}
 		if r == "gateway" && *hostChatDebug {
 			roleConfig.HostChat, e = jobsim.PrepareHostChatDebug(ctx, cfg, *addr, filepath.Join(filepath.Dir(*cert), "ca.crt"))
 			if e != nil {

@@ -12,6 +12,7 @@ import JobsSwiftDSL  // 链式配置扩展
 
 @MainActor
 struct IMCollapsibleHeader {
+
     private static let insets = NSDirectionalEdgeInsets(top: 6,
                                                         leading: 16,
                                                         bottom: 6,
@@ -35,13 +36,14 @@ struct IMCollapsibleHeader {
         action: @escaping () -> Void
     ) {
         expandedTint = color
-        button = UIButton.sys()
-            .byAccessibilityLabel(title)
+        button = UIButton.sys().byAccessibilityLabel(title)
             .byAccessibilityIdentifier(identifier)
             .onTap { _ in
                 action()
             }
-        chevron = UIImageView.jobsMake { $0.byContentMode(.center) }
+        chevron = UIImageView.jobsMake {
+            $0.byContentMode(.center)
+        }
         label = IMUI.label(title,
                            style: Self.titleStyle,
                            color: color)
@@ -63,12 +65,15 @@ struct IMCollapsibleHeader {
                 make.size.equalTo(Self.iconSize)
             }
         }
-        let pieces: [UIView] = leadingIcon.map { [$0] } ?? []
+        let pieces: [UIView] = leadingIcon.map {
+            [$0]
+        } ?? []
         let visualContent = IMUI.stack(spacing: Self.spacing)
             .byAxis(.horizontal)
             .byAlignment(.center)
             .byUserInteractionEnabled(false)
-            .byAddArrangedSubviews(pieces + [label, chevron])
+            .byAddArrangedSubviews(pieces + [label,
+                                             chevron])
             .byAddTo(button) { make in
                 make.leading.equalToSuperview().inset(leadingInset)
                 make.trailing.equalToSuperview().inset(Self.insets.trailing)

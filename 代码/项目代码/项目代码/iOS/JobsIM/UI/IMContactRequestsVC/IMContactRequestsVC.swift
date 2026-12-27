@@ -17,12 +17,15 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 final class IMContactRequestsVC: IMBaseVC,
                                  UITableViewDataSource,
                                  UITableViewDelegate {
+
     enum Scope: String {
+
         case pending
         case recentlyAdded = "accepted"
     }
 
     private enum ThumbnailLane: CaseIterable {
+
         case images
         case posters
         case legacyVideos
@@ -52,7 +55,11 @@ final class IMContactRequestsVC: IMBaseVC,
                                user: user,
                                namespace: namespace,
                                scope: .pending)
-        return Set(pending.map { $0["requesterId"].text.lowercased() }.filter { !$0.isEmpty }).count
+        return Set(pending.map {
+            $0["requesterId"].text.lowercased()
+        }.filter {
+            !$0.isEmpty
+        }).count
     }
 
     private let namespace = IMSession.shared.namespace
@@ -62,12 +69,18 @@ final class IMContactRequestsVC: IMBaseVC,
     private var expandedRequests = Set<String>()
     private var hasShownFirstRequest = false
     private lazy var refresh = IMContactsRefresh(isCurrent: { [weak self] in
-        guard let self else { return false }
+        guard let self else {
+            return false
+        }
         return session.namespace == namespace && session.currentCredentialPair?.familyID == family
     },
-                                                 load: { [weak self] _ in await self?.session.contactRequestsSnapshot() ?? [] },
+                                                 load: { [weak self] _ in
+                                                     await self?.session.contactRequestsSnapshot() ?? []
+                                                 },
                                                  apply: { [weak self] rows in
-                                                     guard let self else { return }
+                                                     guard let self else {
+                                                         return
+                                                     }
                                                      updateItems(Self.incoming(rows,
                                                                                user: session.user,
                                                                                namespace: namespace,
@@ -75,7 +88,9 @@ final class IMContactRequestsVC: IMBaseVC,
                                                      table.byReloadEmptyViewAuto()
                                                      loadVisibleThumbnails()
                                                  },
-                                                 didFinish: { [weak self] in self?.table.pullDownStop() })
+                                                 didFinish: { [weak self] in
+                                                     self?.table.pullDownStop()
+                                                 })
     private var deleting = Set<String>()
     private var resolving = Set<String>()
     private var thumbnailTasks: [ThumbnailLane: Task<Void, Never>] = [:]
@@ -88,7 +103,8 @@ final class IMContactRequestsVC: IMBaseVC,
         cache.countLimit = 24
         return cache
     }()
-    private lazy var table = UITableView.make(style: .insetGrouped).byDataSource(self)
+    private lazy var table = UITableView.make(style: .insetGrouped)
+        .byDataSource(self)
         .byDelegate(self)
         .byRowHeight(UITableView.automaticDimension)
         .byBackgroundColor(IMUI.background)
@@ -123,8 +139,8 @@ final class IMContactRequestsVC: IMBaseVC,
                 .byAccessibilityIdentifier("contact-requests.recentlyAdded")]
         }
         super.viewDidLoad()
-        table.byAddTo(content) {
-            make in make.edges.equalToSuperview()
+        table.byAddTo(content) { make in
+            make.edges.equalToSuperview()
         }
         table.byEmptyButtonProvider { [weak self] in
             IMUI.emptyButton {
@@ -162,8 +178,11 @@ final class IMContactRequestsVC: IMBaseVC,
         guard items != requests else {
             return
         }
-        expandedRequests.formIntersection(requests.map { $0["id"].text })
-        if !hasShownFirstRequest, let first = requests.first {
+        expandedRequests.formIntersection(requests.map {
+            $0["id"].text
+        })
+        if !hasShownFirstRequest,
+           let first = requests.first {
             hasShownFirstRequest = true
             expandedRequests.insert(first["id"].text)
         }
@@ -198,7 +217,8 @@ final class IMContactRequestsVC: IMBaseVC,
     }
 
     override func syncProjectionChanged() {
-        if deleting.isEmpty, resolving.isEmpty {
+        if deleting.isEmpty,
+           resolving.isEmpty {
             refresh.projectionChanged()
         }
     }
@@ -216,7 +236,10 @@ final class IMContactRequestsVC: IMBaseVC,
         let state = item["state"].text == "accepted" ? "acceptedContact" : item["state"].text
         let date = IMSyncProtocol.date(item["createdAt"].text)?
             .formatted(.dateTime.year().month().day().hour().minute().locale(Locale(identifier: IMStrings.effectiveLanguage)))
-        return [date, IMStrings.text(state)].compactMap { $0 }.joined(separator: " · ")
+        return [date,
+                IMStrings.text(state)].compactMap {
+                    $0
+                }.joined(separator: " · ")
     }
 
     func tableView(
@@ -229,8 +252,10 @@ final class IMContactRequestsVC: IMBaseVC,
                                                    for: indexPath)
         let decide: ((Bool) -> Void)?
         if scope == .pending {
-            decide = { [weak self] accept in self?.confirmDecision(for: id,
-                                                                   accept: accept) }
+            decide = { [weak self] accept in
+                self?.confirmDecision(for: id,
+                                      accept: accept)
+            }
         } else {
             decide = nil
         }
@@ -242,32 +267,42 @@ final class IMContactRequestsVC: IMBaseVC,
                        message: item["verificationText"].text,
                        expanded: expandedRequests.contains(id),
                        media: media,
-                       thumbnail: { thumbnails.object(forKey: $0 as NSString) },
+                       thumbnail: {
+                           thumbnails.object(forKey: $0 as NSString)
+                       },
                        presenter: self,
-                       canPreview: { [weak self] in self?.canPreview(requestID: id,
-                                                                     family: family) ?? false },
+                       canPreview: { [weak self] in
+                           self?.canPreview(requestID: id,
+                                            family: family) ?? false
+                       },
                        load: { [weak self] item in
-            guard let self, let family, canAccess(requestID: id,
-                                                  family: family),
-                  let attachment = media.first(where: { $0.id == item.id.uuidString.lowercased() }) else {
-                throw IMSession.SessionError.noInstance
-            }
-            let file = try await attachment.download(in: session,
-                                                     namespace: namespace,
-                                                     family: family)
-            let ready = try await IMContactRequestGridMedia.resolve(item,
-                                                                    at: file,
-                                                                    deletingWhenFinished: true)
-            guard canAccess(requestID: id,
-                            family: family) else {
-                throw IMSession.SessionError.noInstance
-            }
-            return ready
-        },
+                           guard let self,
+                                 let family,
+                                 canAccess(requestID: id,
+                                           family: family),
+                                 let attachment = media.first(where: {
+                                     $0.id == item.id.uuidString.lowercased()
+                                 }) else {
+                               throw IMSession.SessionError.noInstance
+                           }
+                           let file = try await attachment.download(in: session,
+                                                                    namespace: namespace,
+                                                                    family: family)
+                           let ready = try await IMContactRequestGridMedia.resolve(item,
+                                                                                   at: file,
+                                                                                   deletingWhenFinished: true)
+                           guard canAccess(requestID: id,
+                                           family: family) else {
+                               throw IMSession.SessionError.noInstance
+                           }
+                           return ready
+                       },
                        onPreviewVisibilityChange: { [weak self] isVisible in
                            self?.previewVisibilityChanged(isVisible)
                        },
-                       toggle: { [weak self] in self?.toggleRequest(id) },
+                       toggle: { [weak self] in
+                           self?.toggleRequest(id)
+                       },
                        decide: decide)
         cell.setDecisionEnabled(!resolving.contains(id))
         return cell
@@ -282,7 +317,9 @@ final class IMContactRequestsVC: IMBaseVC,
     }
 
     private func toggleRequest(_ id: String) {
-        guard let section = items.firstIndex(where: { $0["id"].text == id }) else {
+        guard let section = items.firstIndex(where: {
+            $0["id"].text == id
+        }) else {
             return
         }
         if !expandedRequests.insert(id).inserted {
@@ -297,10 +334,15 @@ final class IMContactRequestsVC: IMBaseVC,
         for id: String,
         accept: Bool
     ) {
-        guard scope == .pending, session.namespace == namespace, session.currentCredentialPair?.familyID == family,
+        guard scope == .pending,
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
               presentedViewController == nil,
-              !resolving.contains(id), !deleting.contains(id),
-              let item = items.first(where: { $0["id"].text == id }) else {
+              !resolving.contains(id),
+              !deleting.contains(id),
+              let item = items.first(where: {
+                  $0["id"].text == id
+              }) else {
             return
         }
         let title = IMStrings.text(accept ? "accept" : "reject")
@@ -322,8 +364,12 @@ final class IMContactRequestsVC: IMBaseVC,
         _ id: String,
         accept: Bool
     ) {
-        guard session.namespace == namespace, session.currentCredentialPair?.familyID == family,
-              !deleting.contains(id), let item = items.first(where: { $0["id"].text == id }),
+        guard session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
+              !deleting.contains(id),
+              let item = items.first(where: {
+                  $0["id"].text == id
+              }),
               resolving.insert(id).inserted else {
             return
         }
@@ -339,13 +385,15 @@ final class IMContactRequestsVC: IMBaseVC,
                 self.resolving.remove(id)
                 self.updateDecisionButtons(for: id)
             }
-            guard self.session.namespace == self.namespace, self.session.currentCredentialPair?.familyID == family else {
+            guard self.session.namespace == self.namespace,
+                  self.session.currentCredentialPair?.familyID == family else {
                 return
             }
             if !self.session.demo {
                 let response = try await self.session.action("contacts/requests/" + id + "/" + decision,
                                                              synchronizationFamily: family)
-                guard self.session.namespace == self.namespace, self.session.currentCredentialPair?.familyID == family else {
+                guard self.session.namespace == self.namespace,
+                      self.session.currentCredentialPair?.familyID == family else {
                     return
                 }
                 guard response["state"].text == state else {
@@ -370,17 +418,24 @@ final class IMContactRequestsVC: IMBaseVC,
 
     private func finishPendingDecision() {
         (tabBarController as? IMRootVC)?.refreshMessageBadge()
-        guard scope == .pending, items.isEmpty, let navigation = navigationController,
+        guard scope == .pending,
+              items.isEmpty,
+              let navigation = navigationController,
               navigation.topViewController === self,
-              let contacts = navigation.viewControllers.last(where: { $0 is IMContactsVC }) else {
+              let contacts = navigation.viewControllers.last(where: {
+                  $0 is IMContactsVC
+              }) else {
             reload()
             return
         }
-        navigation.popToViewController(contacts, animated: true)
+        navigation.popToViewController(contacts,
+                                       animated: true)
     }
 
     private func updateDecisionButtons(for id: String) {
-        guard let section = items.firstIndex(where: { $0["id"].text == id }),
+        guard let section = items.firstIndex(where: {
+            $0["id"].text == id
+        }),
               let cell = table.cellForRow(at: IndexPath(row: 0,
                                                         section: section)) as? IMIncomingContactRequestCell else {
             return
@@ -392,17 +447,21 @@ final class IMContactRequestsVC: IMBaseVC,
         _ tableView: UITableView,
         trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath
     )
-        -> UISwipeActionsConfiguration?
-    {
-        guard session.namespace == namespace, items.indices.contains(indexPath.section) else {
+        -> UISwipeActionsConfiguration? {
+        guard session.namespace == namespace,
+              items.indices.contains(indexPath.section) else {
             return nil
         }
         let id = items[indexPath.section]["id"].text
-        guard UUID(uuidString: id) != nil, !deleting.contains(id), !resolving.contains(id) else {
+        guard UUID(uuidString: id) != nil,
+              !deleting.contains(id),
+              !resolving.contains(id) else {
             return nil
         }
         let action = UIContextualAction.makeContactRemoval { [weak self] completion in
-            guard let self, self.session.namespace == self.namespace, !self.resolving.contains(id),
+            guard let self,
+                  self.session.namespace == self.namespace,
+                  !self.resolving.contains(id),
                   self.deleting.insert(id).inserted else {
                 completion(false)
                 return
@@ -418,13 +477,16 @@ final class IMContactRequestsVC: IMBaseVC,
                         return
                     }
                     self.refresh.cancel()
-                    self.updateItems(self.items.filter { $0["id"].text != id })
+                    self.updateItems(self.items.filter {
+                        $0["id"].text != id
+                    })
                     completion(true)
                     self.table.byReloadEmptyViewAuto()
                     self.finishPendingDecision()
                 } catch {
                     completion(false)
-                    if self.session.namespace == self.namespace, self.view.window != nil {
+                    if self.session.namespace == self.namespace,
+                       self.view.window != nil {
                         IMUI.alert(self,
                                    message: error.localizedDescription)
                     }
@@ -438,7 +500,9 @@ final class IMContactRequestsVC: IMBaseVC,
         requestID: String,
         family: String?
     ) -> Bool {
-        guard let family, viewIfLoaded?.window != nil, navigationController?.topViewController === self else {
+        guard let family,
+              viewIfLoaded?.window != nil,
+              navigationController?.topViewController === self else {
             return false
         }
         return canAccess(requestID: requestID,
@@ -451,11 +515,15 @@ final class IMContactRequestsVC: IMBaseVC,
     ) -> Bool {
         return session.ownsSynchronization(namespace: namespace,
                                            family: family)
-            && !deleting.contains(requestID) && items.contains(where: { $0["id"].text == requestID })
+            && !deleting.contains(requestID) && items.contains(where: {
+                $0["id"].text == requestID
+            })
     }
 
     private var visibleRequestCells: [IMIncomingContactRequestCell] {
-        return table.visibleCells.compactMap { $0 as? IMIncomingContactRequestCell }
+        return table.visibleCells.compactMap {
+            $0 as? IMIncomingContactRequestCell
+        }
     }
 
     private func previewVisibilityChanged(_ isVisible: Bool) {
@@ -468,7 +536,9 @@ final class IMContactRequestsVC: IMBaseVC,
     }
 
     private func loadVisibleThumbnails() {
-        guard !mediaPreviewVisible, view.window != nil, navigationController?.topViewController === self,
+        guard !mediaPreviewVisible,
+              view.window != nil,
+              navigationController?.topViewController === self,
               let family = session.currentCredentialPair?.familyID,
               session.ownsSynchronization(namespace: namespace,
                                           family: family) else {
@@ -486,10 +556,13 @@ final class IMContactRequestsVC: IMBaseVC,
                 return false
             }
             switch lane {
+            /// 图片分组排除视频附件。
             case .images:
                 return !attachment.isVideo
+            /// 封面分组仅保留有封面的视频。
             case .posters:
                 return attachment.isVideo && !missingPosters.contains(attachment.id)
+            /// 将缺少封面的视频放入旧版视频分组。
             case .legacyVideos:
                 return attachment.isVideo && missingPosters.contains(attachment.id)
             }
@@ -507,7 +580,9 @@ final class IMContactRequestsVC: IMBaseVC,
                     self?.thumbnailTasks[lane] = nil
                 }
             }
-            while !Task.isCancelled, let self, self.thumbnailGeneration == generation,
+            while !Task.isCancelled,
+                  let self,
+                  self.thumbnailGeneration == generation,
                   self.session.ownsSynchronization(namespace: self.namespace,
                                                    family: family),
                   let attachment = self.nextThumbnail(in: lane) {
@@ -520,7 +595,8 @@ final class IMContactRequestsVC: IMBaseVC,
                     downloaded = await self.loadThumbnail(for: attachment,
                                                           family: family)
                 }
-                guard !Task.isCancelled, self.thumbnailGeneration == generation,
+                guard !Task.isCancelled,
+                      self.thumbnailGeneration == generation,
                       self.session.ownsSynchronization(namespace: self.namespace,
                                                        family: family) else {
                     return
@@ -561,7 +637,9 @@ final class IMContactRequestsVC: IMBaseVC,
 
     private func cancelThumbnailTasks() {
         thumbnailGeneration = UUID()
-        thumbnailTasks.values.forEach { $0.cancel() }
+        thumbnailTasks.values.forEach {
+            $0.cancel()
+        }
         thumbnailTasks.removeAll()
     }
 

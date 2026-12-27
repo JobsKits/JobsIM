@@ -80,6 +80,19 @@
 "invalidURL" = "認証情報を含まないHTTPSを入力";
 "invalidInstance" = "サーバーIDを確認できません";
 "error" = "操作を完了できません";
+"savedAccountSwitchErrorTitle" = "アカウントを切り替えられません";
+"groupCreationErrorTitle" = "グループの作成を確認できませんでした";
+"savedAccountRefreshUnknown" = "セッションの更新を確認できませんでした。接続が回復したら「別のアカウントでログイン」からこのアカウントに再度ログインしてください。";
+"requestCertificateFailure" = "サーバー証明書を検証できませんでした。「サーバー接続」でアドレスとインスタンス証明書を確認してください。";
+"requestUnreachable" = "サーバーに接続できません。スマートフォンの Wi-Fi と「サーバー接続」のアドレスを確認してください。";
+"requestTimeout" = "サーバーからの応答がタイムアウトしました。接続を確認してから再試行してください。";
+"requestInvalidResponse" = "サーバーの応答を読み取れません。アプリとサーバーのバージョンを確認してください。";
+"requestInterrupted" = "サーバーの応答を最後まで受信できませんでした。接続を確認してから再試行してください。";
+"groupFriendshipRequired" = "選択した連絡先に招待できなくなった人がいます。連絡先を更新して選び直してください。";
+"groupSelectionInvalid" = "招待できる連絡先を2人以上選択してください。";
+"announcementVersionChanged" = "お知らせが変更されました。保存する前に再読み込みしてください。";
+"messageRejected" = "サーバーがメッセージの受信を拒否しました";
+"messagePageLoadFailed" = "メッセージを読み込めません";
 "request" = "連絡先を追加";
 "requests" = "友だちリクエスト";
 "contactRequestRecentlyAdded" = "最近追加した連絡先";
@@ -239,15 +252,15 @@
 "exportRestricted" = "新しい書き出しとダウンロードは停止中です。既存の依頼は確認・取消できます。";
 
 "passwordChange" = "パスワードを変更";
-"passwordChangeHelp" = "パスワードは今回のメモリ内だけに保持します。成功後は全端末で再ログインが必要です。結果不明時は元の組を再入力して同じ要求を確認してください。";
+"passwordChangeHelp" = "パスワードを変更するとすべての端末からサインアウトします。";
 "currentPassword" = "現在のパスワード";
 "newPassword" = "新しいパスワード";
 "confirmPassword" = "新しいパスワードを確認";
 "passwordChangeCheck" = "元の変更結果を確認";
 "passwordChangeRetry" = "元の変更を明示的に再試行";
 "passwordChangeEmpty" = "この端末に変更記録はありません";
-"passwordChangeInvalid" = "新しいパスワードは15～128文字で確認と一致し、現在と異なる必要があります。任意のコードは6桁です。";
-"passwordChangeUnknown" = "結果は未確認です。元のパスワードの組を再入力してください。";
+"passwordChangeInvalid" = "現在とは異なる %d～128 文字のパスワードを 2 回入力してください。";
+"passwordChangeUnknown" = "結果が不明です。新しいパスワードを再入力して確認してください。";
 "passwordChangeSignedOut" = "パスワードを変更しました。再ログインしてください。";
 "passwordChangeRetired" = "元の変更要求は失効し、続行されません。";
 
@@ -288,6 +301,8 @@
 "makeAdmin" = "管理者に変更";
 "muteMember" = "1時間ミュート";
 "unmuteMember" = "個別ミュートを解除";
+"copied" = "コピーしました";
+"remove" = "取り除く";
 "copyInvite" = "招待コードをコピー";
 "revokeInvite" = "招待を取り消す";
 "groupInputInvalid" = "範囲内の有効な数値を入力してください。";
@@ -514,6 +529,13 @@
 "chatNewMessageCount" = "新着メッセージ %ld 件";
 "chatJumpToLatest" = "最新のメッセージへ移動。";
 "pullToRefresh" = "下に引いて更新";
+"optionalEmailOTP" = "メール認証（任意）";
+"contactSendCode" = "認証コードを送信";
+"contactOTP" = "6 桁のコード";
+"contactVerify" = "認証";
+"contactVerified" = "認証済み";
+"invalidConfirmation" = "有効なパスワードを再入力してください";
+"contactUsernameRequired" = "ユーザー名を入力し、パスワードの再設定を選んでください。";
 "authPasswordRequirements" = "Unicode で %d～128 文字、UTF-8 で 512 バイト以下にしてください。";
 "authPasswordTooShort" = "%d 文字以上にしてください。";
 "authPasswordTooLong" = "128 文字以下、UTF-8 で 512 バイト以下にしてください。";
@@ -541,6 +563,7 @@
 "close" = "閉じる";
 "clearChatHistory" = "この端末のチャット履歴を消去";
 "clearChatHistoryHelp" = "この端末のチャット履歴を消去します。固定したメッセージは上部から引き続き確認でき、サーバーや他の端末の履歴は保持されます。";
+"chatCatchingUp" = "メッセージを同期中…";
 "chatConnecting" = "接続中…";
 "chatOffline" = "未接続";
 "chatPeerTyping" = "入力中…";
@@ -774,3 +797,24 @@
 "chatVideoResume" = "アップロードを再開";
 "chatVideoInterrupted" = "動画のアップロードが中断されました";
 "resendFromBubble" = "再送信";
+
+"localSendNotQueued" = "未登録です。空き容量と送信待ち件数を確認し、再試行してください。";
+"cancelLocalSend" = "端末の送信を取り消す";
+"uploadAwaitingPublish" = "アップロード済み。元のメッセージを再試行すると送信されます。";
+"bindEmail" = "メール連携";
+"bindPhone" = "SMS連携";
+"bindAccount" = "アカウントの本人確認";
+"bindSuccess" = "登録完了";
+"bindOffer" = "パスワード再設定のため、メールや電話を連携しますか？";
+"bindContinue" = "続ける";
+"bindLater" = "後で";
+"bindExplanation" = "認証済みの連絡先でパスワードを再設定できます。後からプロフィールで変更できます。";
+"bindHelp" = "連携の用途";
+"captchaText" = "画像コード";
+"captchaRefresh" = "タップして更新";
+"bindSimulation" = "電話番号を保存しました。未認証です。";
+"bindSupport" = "JobsIM サポート";
+"bindTestCode" = "任意の文字";
+"dialingTitle" = "国または地域を選択";
+"dialingSearch" = "国・地域・国番号を検索";
+"dialingEmpty" = "一致する国または地域はありません";

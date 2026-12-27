@@ -47,6 +47,7 @@
           <div class="section-links" id="middleware-links" hidden>
             <a href="#jobs-mobile-db">JobsMobileDB</a>
             <a href="#jobsim-kits">JobsIMKits</a>
+            <a href="#jobs-email-verification">JobsEmailVerification</a>
           </div>
         </div>
         <a href="#deployment" data-i18n="deployment">后端部署流程一览</a>
@@ -137,7 +138,7 @@
                         <p class="database-details">
                           <span>Room 2.8.5</span>
                           <span>AndroidX sqlite-bundled 2.7.1</span>
-                          <span><span data-i18n="databaseSchema">库结构版本</span> 9</span>
+                          <span><span data-i18n="databaseSchema">库结构版本</span> 10</span>
                         </p>
                       </details>
                     </dd>
@@ -182,23 +183,54 @@
                 <div class="edition-heading">
                   <p data-i18n="databasesKits">嵌入 JobsIMKits 时，本地存储由宿主应用选择。</p>
                   <p data-i18n="databaseDesktop">原生桌面试用版可保存偏好。登录会话仅保存在内存中，未使用本地业务数据库。</p>
-                  <ul class="desktop-badges">
-                    <li>
-                      <strong><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1.5" y="2.5" width="17" height="12" rx="2"/><path d="M6 18h8M10 14v4M2 11h16"/></svg>MacOS 14+</strong>
-                      <span>SwiftUI/AppKit</span>
+                  <ul class="platform-badges">
+                    <li data-platform="iOS">
+                      <strong><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 5h4m-4 14h4"/></svg>iOS</strong>
+                      <span>UIKit&nbsp;· CallKit&nbsp;· PushKit&nbsp;· WebKit&nbsp;· Foundation&nbsp;· UserNotifications&nbsp;·
+                        AVFoundation&nbsp;· AVKit&nbsp;· AudioToolbox&nbsp;· Photos&nbsp;· PhotosUI&nbsp;· QuickLook&nbsp;·
+                        CoreLocation&nbsp;· MapKit&nbsp;· Contacts&nbsp;· Vision&nbsp;· VisionKit&nbsp;· CoreImage&nbsp;·
+                        ImageIO&nbsp;· CoreGraphics&nbsp;· QuartzCore&nbsp;· UniformTypeIdentifiers&nbsp;·
+                        LocalAuthentication&nbsp;· Security&nbsp;· CryptoKit&nbsp;· Network&nbsp;· MetricKit&nbsp;· OSLog</span>
                     </li>
-                    <li>
+                    <li data-platform="Android">
+                      <strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18a10 10 0 0 1 20 0H2Zm3-14 3 5m11-5-3 5M8 14h.01M16 14h.01"/></svg>Android</strong>
+                      <span>android.app&nbsp;· android.view&nbsp;· android.graphics&nbsp;· android.media&nbsp;· android.webkit&nbsp;· android.net&nbsp;· android.location&nbsp;· android.hardware&nbsp;· android.security.keystore</span>
+                    </li>
+                    <li data-platform="HarmonyOS">
+                      <strong><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="8"/><path d="M7 22h10"/></svg>HarmonyOS</strong>
+                      <span>@kit.ArkWeb&nbsp;· @kit.CameraKit&nbsp;· @kit.ScanKit&nbsp;· @kit.RemoteCommunicationKit&nbsp;· @kit.AssetStoreKit&nbsp;· @kit.PreviewKit&nbsp;· @kit.BasicServicesKit&nbsp;· @kit.PerformanceAnalysisKit</span>
+                    </li>
+                    <li data-platform="CLI">
+                      <strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 6 6-6 6m8 2h8"/></svg>CLI</strong>
+                      <span>flag&nbsp;· bufio&nbsp;· net/http&nbsp;· crypto/tls&nbsp;· encoding/json&nbsp;· database/sql</span>
+                    </li>
+                    <li data-platform="Server">
+                      <strong><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg><span data-i18n="databaseServer">服务端</span></strong>
+                      <span>net/http&nbsp;· net/http/httputil&nbsp;· crypto/tls&nbsp;· encoding/json&nbsp;· archive/zip</span>
+                    </li>
+                    <li data-platform="MacOS">
+                      <strong><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1.5" y="2.5" width="17" height="12" rx="2"/><path d="M6 18h8M10 14v4M2 11h16"/></svg>MacOS</strong>
+                      <span>SwiftUI&nbsp;· AppKit&nbsp;· Foundation&nbsp;· Observation&nbsp;· UserNotifications&nbsp;· CoreLocation&nbsp;· MapKit&nbsp;· LocalAuthentication&nbsp;· Security&nbsp;· CryptoKit&nbsp;· UniformTypeIdentifiers</span>
+                    </li>
+                    <li data-platform="WindowsOS">
                       <strong><svg width="14" height="14" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><path d="M0 0h7v7H0zM8 0h7v7H8zM0 8h7v7H0zM8 8h7v7H8z"/></svg>WindowsOS</strong>
-                      <span>C#/.NET 11 WPF · win-x64</span>
+                      <span>System.Windows&nbsp;· System.Windows.Controls&nbsp;· System.Windows.Media&nbsp;· System.Net.Http&nbsp;· System.Text.Json&nbsp;· System.Security.Cryptography&nbsp;· Windows.Devices.Geolocation</span>
                     </li>
                   </ul>
                 </div>
               </div>
             </section>
           </div>
-          <div class="story-switch" hidden>
-            <button type="button" data-slide="0" aria-labelledby="title" aria-pressed="true"></button>
-            <button type="button" data-slide="1" aria-labelledby="databases-title" aria-pressed="false"></button>
+          <div class="story-tools">
+            <div class="story-switch" hidden>
+              <button type="button" data-slide="0" aria-labelledby="title" aria-pressed="true"></button>
+              <button type="button" data-slide="1" aria-labelledby="databases-title" aria-pressed="false"></button>
+            </div>
+            <a href="#deployment">
+              <span data-instance-mode="debug" hidden data-i18n="debugMode">本地调试模式</span>
+              <span data-instance-mode="online" hidden data-i18n="onlineMode">线上模式</span>
+              <span data-i18n="compareModes">对比本地调试与线上模式</span>
+            </a>
           </div>
         </div>
         <nav class="hero-entries" data-i18n-aria="qrGroup" aria-label="部署入口二维码" hidden>
@@ -226,6 +258,7 @@
         <h3><span class="feature-icon" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"></path><path d="m9 12 2 2 4-4"></path></svg></span><span data-i18n="featureDeploy">自己部署</span></h3>
         <p data-i18n="featureDeployBody">在自己的环境运行服务，由部署者管理账号、访问权限与备份。</p>
         <div class="protocol-links">
+          <a class="section-link" href="#deployment" data-i18n="compareModes">对比本地调试与线上模式</a>
           <a class="section-link" href="#services" data-i18n="backendServices">后端微服务</a>
           <a class="section-link" href="#databases" data-i18n="seeDatabases">查看各端数据库与版本</a>
         </div>
@@ -331,6 +364,10 @@
               <dt><a href="https://jobskits.github.io/JobsIM/JobsMobileDB/" target="_blank" rel="noopener">JobsMobileDB</a></dt>
               <dd data-i18n="productDBBody">在本机保存消息和待发送的内容。</dd>
             </div>
+            <div>
+              <dt><a href="https://jobskits.github.io/JobsEmailVerification/" target="_blank" rel="noopener">JobsEmailVerification</a></dt>
+              <dd data-i18n="productEmailBody">验证邮箱，找回账户。</dd>
+            </div>
           </dl>
         </div>
       </div>
@@ -346,6 +383,7 @@
           <div class="demo-note"><p id="demo-guide"></p><small id="demo-local"></small></div>
           <div class="demo-bar">
             <div class="demo-view"></div>
+            <div class="demo-phone" hidden></div>
             <div class="demo-pc" hidden></div>
             <div class="demo-tools"></div>
           </div>
@@ -665,12 +703,69 @@
           </dl>
         </div>
       </section>
+      <section class="protocols" id="jobs-email-verification" aria-labelledby="jobs-email-verification-title" tabindex="-1">
+        <div class="shell protocol-layout">
+          <div class="edition-heading">
+            <h3 id="jobs-email-verification-title"><a class="term" href="https://jobskits.github.io/JobsEmailVerification/" target="_blank" rel="noopener">JobsEmailVerification</a></h3>
+            <p data-i18n="emailIntro">注册成功后可选择绑定邮箱，也可以稍后在「我的档案」中绑定。JobsIM 管理账户，邮件服务只负责验证。</p>
+            <a class="section-link" href="https://github.com/JobsKits/JobsEmailVerification#architecture" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+          <dl class="protocol-list">
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 6 9 6 9-6"/></svg></span> <span data-i18n="emailRecovery">通过邮箱找回密码</span></dt>
+              <dd data-i18n="emailRecoveryBody">输入与提示匹配的完整邮箱，验证六位数字码后重设密码。邮箱绑定已关闭或账号未绑定时，在应用内与客服一对一沟通。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><path d="M7 18a5 5 0 0 1-2-9.6A7 7 0 0 1 18.5 10a4 4 0 0 1-.5 8Z"/></svg></span> <span data-i18n="emailCloud">免费额度内运行</span></dt>
+              <dd data-i18n="emailCloudBody">Cloudflare Workers 和 D1 处理验证请求，Google Apps Script 通过 Gmail 发信。发送量受各服务额度限制。</dd>
+            </div>
+            <div class="protocol">
+              <dt><span class="protocol-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1M7 17.5h1"/></svg></span> <span data-i18n="emailSelf">部署到自己的服务器</span></dt>
+              <dd data-i18n="emailSelfBody">也可以在 Linux、Windows 或 MacOS 上用 Node.js 和 SQLite 部署。只在 JobsIM 服务端配置验证服务地址和密钥，客户端继续使用原来的接口。</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
     </section>
     <section class="deployment" id="deployment" aria-labelledby="deployment-title" tabindex="-1">
       <div class="shell">
         <div class="edition-heading">
           <h2 id="deployment-title"> <span data-i18n="deployment">后端部署流程一览</span></h2>
-          <p data-i18n="deploymentIntro">按运行 JobsIM 后端的操作系统查看流程，从启动脚本到部署结果。</p>
+          <p data-i18n="deploymentIntro">在部署脚本中选择「本地调试」或「正式上线」。两种模式默认使用独立实例，账号和消息不会自动迁移。</p>
+        </div>
+        <div class="deployment-modes">
+          <article class="local-mode" aria-labelledby="debug-mode-title">
+            <header>
+              <h3 id="debug-mode-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4m-5-14 3 3-3 3m6 0h4"/></svg>
+                <span data-i18n="debugMode">本地调试模式</span>
+                <span data-instance-mode="debug" hidden data-i18n="currentInstance">当前实例</span>
+              </h3>
+              <p data-i18n="debugUse">在同一局域网联调手机和电脑</p>
+            </header>
+            <dl>
+              <div><dt data-i18n="modeAccess">访问方式</dt><dd data-i18n="debugAccess">手机通过 HTTPS 直连局域网 IP。用 Cloudflare Tunnel 临时分享网页时，实例仍处于调试模式。</dd></div>
+              <div><dt data-i18n="modeTrust">证书信任</dt><dd data-i18n="debugTrust">直连时先核对证书指纹，再信任本次部署的 CA。</dd></div>
+              <div><dt data-i18n="modePassword">用户密码</dt><dd data-i18n="debugPassword">至少 4 个字符</dd></div>
+              <div><dt data-i18n="modeAdmin">后台管理</dt><dd data-i18n="debugAdmin">部署机的受信任入口可预填管理员账号和密码。</dd></div>
+            </dl>
+          </article>
+          <article class="online-mode" aria-labelledby="online-mode-title">
+            <header>
+              <h3 id="online-mode-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></svg>
+                <span data-i18n="onlineMode">线上模式</span>
+                <span data-instance-mode="online" hidden data-i18n="currentInstance">当前实例</span>
+              </h3>
+              <p data-i18n="onlineUse">通过固定域名为用户长期提供服务</p>
+            </header>
+            <dl>
+              <div><dt data-i18n="modeAccess">访问方式</dt><dd data-i18n="onlineAccess">配置正式域名和 HTTPS 端口，确认用户能从外网访问。</dd></div>
+              <div><dt data-i18n="modeTrust">证书信任</dt><dd data-i18n="onlineTrust">使用与域名匹配的公信证书，客户端通过系统验证。</dd></div>
+              <div><dt data-i18n="modePassword">用户密码</dt><dd data-i18n="onlinePassword">至少 15 个字符</dd></div>
+              <div><dt data-i18n="modeAdmin">后台管理</dt><dd data-i18n="onlineAdmin">首次创建管理员需验证邮箱并绑定验证器。此后用密码和动态码登录。</dd></div>
+            </dl>
+          </article>
         </div>
         <div class="deployment-controls">
           <label for="deployment-system" data-i18n="deploymentSystems">服务器操作系统</label>

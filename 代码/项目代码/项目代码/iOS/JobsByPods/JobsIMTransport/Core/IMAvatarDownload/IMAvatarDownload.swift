@@ -10,17 +10,27 @@ import Foundation
 @preconcurrency import JobsNetworking  // 网络请求封装
 
 enum IMAvatarDownload {
+
     enum Kind: Sendable {
+
         case avatar, contactVerification, chatVideo, chatVideoPoster
 
         var rules: (mediaTypes: [String], limit: Int64?, failureCode: String) {
             switch self {
+            /// 视频头像仅接受 64 MiB 以内的 MP4 文件。
             case .avatar:
                 return (["video/mp4"], 64 * 1024 * 1024, "AVATAR_DOWNLOAD_FAILED")
+            /// 联系人验证视频可用 MP4、QuickTime 或 WebM，大小上限为 64 MiB。
             case .contactVerification:
-                return (["video/mp4", "video/quicktime", "video/webm"], 64 * 1024 * 1024, "CONTACT_VIDEO_DOWNLOAD_FAILED")
+                return (["video/mp4",
+                         "video/quicktime",
+                         "video/webm"], 64 * 1024 * 1024, "CONTACT_VIDEO_DOWNLOAD_FAILED")
+            /// 聊天视频可用 MP4、QuickTime 或 WebM，此处不另设大小上限。
             case .chatVideo:
-                return (["video/mp4", "video/quicktime", "video/webm"], nil, "CHAT_VIDEO_DOWNLOAD_FAILED")
+                return (["video/mp4",
+                         "video/quicktime",
+                         "video/webm"], nil, "CHAT_VIDEO_DOWNLOAD_FAILED")
+            /// 聊天视频封面只接受 512 KiB 以内的 JPEG 图片。
             case .chatVideoPoster:
                 return (["image/jpeg"], 512 * 1024, "CHAT_VIDEO_POSTER_DOWNLOAD_FAILED")
             }
@@ -61,7 +71,9 @@ enum IMAvatarDownload {
                 try Task.checkCancellation()
                 return try await withCheckedThrowingContinuation { reply in
                     let transfer = network.download(request,
-                                                    to: { _, _ in (destination, []) })
+                                                    to: { _, _ in
+                                                        (destination, [])
+                                                    })
                         .redirect(using: Redirector(behavior: .doNotFollow))
                     cancellation.setCancel {
                         transfer.cancel()
@@ -70,7 +82,8 @@ enum IMAvatarDownload {
                         guard !cancellation.isCancelled else {
                             return
                         }
-                        if let limit, state.completedUnitCount > limit || state.totalUnitCount > limit {
+                        if let limit,
+                           state.completedUnitCount > limit || state.totalUnitCount > limit {
                             cancellation.cancel()
                             return
                         }
@@ -84,16 +97,21 @@ enum IMAvatarDownload {
                         cancellation.setCancel {}
                         if cancellation.isCancelled {
                             reply.resume(throwing: CancellationError())
-                        } else if let http = response.response, !(200..<300).contains(http.statusCode) {
+                        } else if let http = response.response,
+                                  !(200..<300).contains(http.statusCode) {
                             reply.resume(throwing: IMAPIError(status: http.statusCode,
                                                               code: failureCode,
                                                               message: "Video download failed"))
                         } else if let error = response.error {
                             reply.resume(throwing: error)
-                        } else if let file = response.fileURL, let mime = response.response?.mimeType,
+                        } else if let file = response.fileURL,
+                                  let mime = response.response?.mimeType,
                                   mediaTypes.contains(mime.lowercased()),
                                   let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                                  bytes > 0, limit.map({ Int64(bytes) <= $0 }) ?? true {
+                                  bytes > 0,
+                                  limit.map({
+                                      Int64(bytes) <= $0
+                                  }) ?? true {
                             reply.resume(returning: file)
                         } else {
                             reply.resume(throwing: URLError(.cannotDecodeContentData))

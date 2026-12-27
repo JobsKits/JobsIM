@@ -7,7 +7,9 @@ import (
 	"net/http"
 )
 
-var initialFeatures = map[string]bool{"messages": true, "groups": true, "media": true, "avatars": true, "reports": true, "search": true, "reactions": true, "favorites": true, "pins": true, "text_forward": false, "registration": true, "e2ee": false, "after_receipt": false, "rtc": false, "email_otp": false, "remote_push": false, "strong_protection": false, "safe_restore": false, "account_metadata_export": true, "chat_export": true, "independent_journal": true, "admin_writes": true}
+var initialFeatures = map[string]bool{"messages": true, "groups": true, "media": true, "avatars": true, "reports": true, "search": true, "reactions": true, "favorites": true, "pins": true, "text_forward": false, "registration": true, "e2ee": false, "after_receipt": false, "rtc": false, "email_otp": false, "sms_otp": false, "registration_captcha": false, "remote_push": false, "strong_protection": false, "safe_restore": false, "account_metadata_export": true, "chat_export": true, "independent_journal": true, "admin_writes": true}
+
+var editableCapabilities = map[string]bool{"groups": true, "media": true, "search": true, "reactions": true, "favorites": true, "pins": true, "registration": true, "email_otp": true, "sms_otp": true, "registration_captcha": true}
 
 func (a *App) features(ctx context.Context) (map[string]bool, error) {
 	items := map[string]bool{}
@@ -47,21 +49,29 @@ func (a *App) features(ctx context.Context) (map[string]bool, error) {
 		if e = rows.Scan(&name, &enabled); e != nil {
 			return nil, e
 		}
-		mutable := map[string]bool{"groups": true, "media": true, "search": true, "reactions": true, "favorites": true, "pins": true, "registration": true}
-		if mutable[name] {
+		if editableCapabilities[name] {
 			items[name] = enabled
 		}
 	}
+	// Preview numbers can be saved but cannot prove ownership during recovery.
+	items["sms_recovery"] = items["sms_otp"] && a.Config.ContactBindingDelivery.provider("phone") != nil
 	return items, rows.Err()
 }
-func (a *App) requireFeature(ctx context.Context, name string) error {
+func (a *App) featureEnabled(ctx context.Context, name string) (bool, error) {
 	var result struct {
 		Enabled bool `json:"enabled"`
 	}
 	if e := a.rpc(ctx, "control", "/internal/capability", map[string]string{"name": name}, &result); e != nil {
-		return e
+		return false, e
 	}
-	if !result.Enabled {
+	return result.Enabled, nil
+}
+func (a *App) requireFeature(ctx context.Context, name string) error {
+	enabled, err := a.featureEnabled(ctx, name)
+	if err != nil {
+		return err
+	}
+	if !enabled {
 		return fail(403, "FEATURE_DISABLED", "Feature disabled")
 	}
 	return nil
@@ -103,7 +113,7 @@ func (a *App) controlRoutes(h func(string, func(http.ResponseWriter, *http.Reque
 				return e
 			}
 			versions[name] = str(version)
-			if name == "groups" || name == "media" || name == "search" || name == "reactions" || name == "favorites" || name == "pins" || name == "registration" {
+			if editableCapabilities[name] {
 				f[name] = enabled
 			}
 		}
@@ -111,6 +121,14 @@ func (a *App) controlRoutes(h func(string, func(http.ResponseWriter, *http.Reque
 		respond(w, 200, map[string]any{"features": f, "versions": versions})
 		return nil
 	})
+	h("POST /internal/binding-switches", internal(func(w http.ResponseWriter, r *http.Request) error {
+		f, err := a.features(r.Context())
+		if err != nil {
+			return err
+		}
+		respond(w, 200, bindingSwitches{Email: f["email_otp"], SMS: f["sms_otp"]})
+		return nil
+	}))
 	h("POST /internal/capability", internal(func(w http.ResponseWriter, r *http.Request) error {
 		var q struct {
 			Name string `json:"name"`
@@ -133,9 +151,8 @@ func (a *App) controlRoutes(h func(string, func(http.ResponseWriter, *http.Reque
 		if !u.Admin {
 			return fail(403, "ADMIN_REQUIRED", "Administrator required")
 		}
-		allowed := map[string]bool{"groups": true, "media": true, "search": true, "reactions": true, "favorites": true, "pins": true, "registration": true}
 		name := r.PathValue("name")
-		if !allowed[name] {
+		if !editableCapabilities[name] {
 			return fail(400, "IMMUTABLE_CAPABILITY", "Core safety and unimplemented capabilities cannot be changed")
 		}
 		var q struct {

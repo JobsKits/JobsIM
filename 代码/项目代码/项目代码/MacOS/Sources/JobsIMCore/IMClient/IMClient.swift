@@ -9,6 +9,35 @@ import Foundation
 
 actor IMClient {
 
+    private static let commonPasswords: Set<String> = [
+        "passwordpassword", "123456789012345", "1234567890123456", "qwertyuiopasdfgh", "letmeinletmeinletmein",
+    ]
+
+    enum PasswordIssue {
+        case mismatch, length, common
+    }
+
+    static func passwordIssue(
+        _ value: String,
+        minimum: Int,
+        confirming original: String? = nil
+    ) -> PasswordIssue? {
+        let normalized = value.precomposedStringWithCanonicalMapping
+        if let original {
+            guard !value.isEmpty, !original.isEmpty else {
+                return nil
+            }
+            if normalized != original.precomposedStringWithCanonicalMapping {
+                return .mismatch
+            }
+        }
+        guard (minimum...128).contains(normalized.unicodeScalars.count),
+              normalized.utf8.count <= 512 else {
+            return .length
+        }
+        return commonPasswords.contains(normalized.lowercased()) ? .common : nil
+    }
+
     struct Session: Decodable,
                     Sendable {
 
@@ -118,6 +147,17 @@ actor IMClient {
                                              removeUsername: removeUsername)
     }
 
+    private func recoverySecret(
+        _ password: String,
+        policy: IMBootstrap
+    ) throws -> String {
+        if let issue = Self.passwordIssue(password,
+                                          minimum: policy.passwordMinimum()) {
+            throw IMClientError(issue == .common ? "WEAK_PASSWORD" : "RECOVERY_PASSWORD")
+        }
+        return password.precomposedStringWithCanonicalMapping
+    }
+
     func recoverPassword(
         username: String,
         proof: String,
@@ -133,14 +173,12 @@ actor IMClient {
         defer {
             changingLogin = false
         }
-        _ = try await bootstrap()
+        let policy = try await bootstrap()
         if let expectedScope, try loginScope() != expectedScope {
             throw IMClientError("DEPLOYMENT_CHANGED")
         }
-        let secret = password.precomposedStringWithCanonicalMapping
-        guard (15...128).contains(secret.unicodeScalars.count), secret.utf8.count <= 512 else {
-            throw IMClientError("RECOVERY_PASSWORD")
-        }
+        let secret = try recoverySecret(password,
+                                        policy: policy)
         let body = ["username": username,
                     "password": secret,
                     "requestId": requestID,
@@ -153,10 +191,94 @@ actor IMClient {
         }
     }
 
+    struct ContactOptions: Decodable,
+                           Sendable {
+        let email: [String]
+        let phone: [String]
+    }
+
+    struct ContactChallenge: Decodable,
+                            Sendable {
+        let challengeId: String
+        let simulated: Bool?
+    }
+
+    private struct ContactResult: Decodable {
+        let proof: String?
+        let status: String?
+    }
+
+    func recoveryOptions(_ username: String) async throws -> ContactOptions {
+        let body = try JSONEncoder.make().encode(["username": username])
+        return try decode(await fetch("auth/contact/options",
+                                      body: body))
+    }
+
+    func contactSend(
+        username: String,
+        registering: Bool,
+        kind: String,
+        value: String
+    ) async throws -> String {
+        let body = ["username": username, "purpose": registering ? "register" : "recover",
+                    "kind": kind, "value": value]
+        let result: ContactChallenge = try decode(await fetch("auth/contact/send",
+                                                              body: JSONEncoder.make().encode(body)))
+        guard !result.challengeId.isEmpty else {
+            throw IMClientError("INVALID_RESPONSE")
+        }
+        return result.challengeId
+    }
+
+    func contactVerify(
+        challenge: String,
+        code: String
+    ) async throws -> String {
+        let body = ["challengeId": challenge, "code": code]
+        let result: ContactResult = try decode(await fetch("auth/contact/verify",
+                                                           body: JSONEncoder.make().encode(body)))
+        guard let proof = result.proof, !proof.isEmpty else {
+            throw IMClientError("INVALID_RESPONSE")
+        }
+        return proof
+    }
+
+    func contactReset(
+        proof: String,
+        password: String,
+        expectedScope: LoginScope?
+    ) async throws {
+        let policy = try await bootstrap()
+        if let expectedScope, try loginScope() != expectedScope {
+            throw IMClientError("DEPLOYMENT_CHANGED")
+        }
+        let secret = try recoverySecret(password,
+                                        policy: policy)
+        let body = ["proof": proof, "newPassword": secret]
+        let result: ContactResult = try decode(await fetch("auth/contact/reset",
+                                                           body: JSONEncoder.make().encode(body)))
+        guard result.status == "changed" else {
+            throw IMClientError("INVALID_RESPONSE")
+        }
+    }
+
+    struct RegistrationCaptcha: Codable {
+        let captchaId: String
+        let imageBase64: String
+    }
+
+    func registrationCaptcha(previous: String) async throws -> RegistrationCaptcha {
+        let body = previous.isEmpty ? [:] : ["previousId": previous]
+        return try decode(await fetch("auth/captcha",
+                                      body: JSONEncoder.make().encode(body)))
+    }
+
     func authenticate(
         username: String,
         password: String,
         register: Bool,
+        captchaID: String = "",
+        captchaCode: String = "",
         otp: String = "",
         expectedScope: LoginScope? = nil,
         requestID: String = IMClient.nonce()
@@ -180,6 +302,10 @@ actor IMClient {
                     "password": password.precomposedStringWithCanonicalMapping,
                     "deviceName": "MacOS",
                     "requestId": requestID]
+        if register && !captchaID.isEmpty {
+            body["captchaId"] = captchaID
+            body["captchaCode"] = captchaCode
+        }
         if !otp.isEmpty {
             body["otp"] = otp
         }
@@ -411,8 +537,10 @@ actor IMClient {
         guard (200...299).contains(status) else {
             let value = try? JSONDecoder.make().decode(Failure.self,
                                                        from: result.0)
+            let retry = response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)
             throw IMClientError(value?.error.code ?? "HTTP_\(status)",
-                                status: status)
+                                status: status,
+                                retryAfter: retry.map(TimeInterval.init))
         }
         return result.0
     }

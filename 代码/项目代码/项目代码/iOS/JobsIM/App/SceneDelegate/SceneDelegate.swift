@@ -26,7 +26,8 @@ final class SceneDelegate: UIResponder,
         willConnectTo session: UISceneSession,
         options connectionOptions: UIScene.ConnectionOptions
     ) {
-        guard let scene = scene as? UIWindowScene, let app = UIApplication.shared.delegate as? AppDelegate
+        guard let scene = scene as? UIWindowScene,
+              let app = UIApplication.shared.delegate as? AppDelegate
         else {
             return
         }
@@ -97,7 +98,8 @@ final class SceneDelegate: UIResponder,
     }
 
     private func showLaunchSplash(for app: AppDelegate) {
-        guard !didShowLaunchSplash, let root = window?.rootViewController else {
+        guard !didShowLaunchSplash,
+              let root = window?.rootViewController else {
             return
         }
         didShowLaunchSplash = true
@@ -124,7 +126,9 @@ final class SceneDelegate: UIResponder,
     }
 
     private func openGroupInvitation(_ contexts: Set<UIOpenURLContext>) {
-        guard let link = contexts.map(\.url).first(where: { IMGroupInviteConfirmation.inviteID(in: $0) != nil }),
+        guard let link = contexts.map(\.url).first(where: {
+            IMGroupInviteConfirmation.inviteID(in: $0) != nil
+        }),
               let tabs = window?.rootViewController as? IMRootVC,
               let navigation = tabs.viewControllers?[IMRootVC.messagesTabIndex] as? UINavigationController,
               let messages = navigation.viewControllers.first as? IMConversationsVC

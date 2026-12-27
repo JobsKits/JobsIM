@@ -116,7 +116,20 @@ export default function AdminPanel({
           ? t("reload")
           : t("failure"),
     );
-  const capabilityState = (enabled: boolean) => t(enabled ? "on" : "off");
+  const switchForm = useRef<HTMLFormElement>(null);
+  const switchWrite = useRef<typeof pending.current>(null);
+  const switchTarget = useRef<Operation | null>(null);
+  const [tip, setTip] = useState<{ label: string }>();
+  useEffect(() => {
+    if (!tip) return;
+    const timer = window.setTimeout(() => setTip(undefined), 3000);
+    return () => clearTimeout(timer);
+  }, [tip]);
+  useEffect(() => {
+    switchTarget.current = null;
+    switchWrite.current = null;
+    setTip(undefined);
+  }, [actorId]);
   const load = async () => {
     closeDetail();
     const current = ++generation.current;
@@ -213,12 +226,20 @@ export default function AdminPanel({
           : (operation.user?.state ?? "active"),
     );
   };
-  const apply = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const apply = async (form: HTMLFormElement, op: Operation | null) => {
     if (!op || busy || !canWrite) return;
-    const form = event.currentTarget,
-      data = new FormData(form);
+    const data = new FormData(form);
     const capability = op.action === "capability.update";
+    const activeWrite = capability ? switchWrite : pending;
+    if (capability) {
+      if (requiresAdminOTP && !activeWrite.current?.authorizationId && !/^\d{6}$/.test(String(data.get("otp") ?? ""))) {
+        (form.elements.namedItem("otp") as HTMLInputElement)?.focus();
+        return;
+      }
+      setTip(undefined);
+      onNotice("");
+      switchTarget.current = op;
+    }
     const owner = authSnapshot();
     async function submit<T>(path: string, options: RequestInit): Promise<T> {
       if (!capability) return api<T>(path, options);
@@ -232,7 +253,7 @@ export default function AdminPanel({
     }
     setBusy(true);
     try {
-      let operation = pending.current;
+      let operation = activeWrite.current;
       if (!operation) {
         const payload: Record<string, unknown> =
           op.action === "capability.update"
@@ -252,7 +273,7 @@ export default function AdminPanel({
           }
         }
         operation = { requestId: crypto.randomUUID(), payload };
-        pending.current = operation;
+        activeWrite.current = operation;
         setPendingVersion((v) => v + 1);
       }
       if (!operation.authorizationId) {
@@ -293,21 +314,29 @@ export default function AdminPanel({
           versions: { ...current.versions, [result.name]: result.version },
         });
       }
-      pending.current = null;
-      setOp(null);
-      onNotice(t("saved"));
-      if (!capability) await load();
+      activeWrite.current = null;
+      if (capability) {
+        switchTarget.current = null;
+        setTip({ label: op.label });
+      } else {
+        setOp(null);
+        onNotice(t("saved"));
+        await load();
+      }
     } catch (error) {
       if (capability && !authSnapshotCurrent(owner)) return;
       if (capability && error instanceof ApiError && ["VERSION_CONFLICT", "STEP_UP_CONFLICT", "STEP_UP_REQUIRED", "STEP_UP_MISMATCH"].includes(error.code)) {
-        pending.current = null;
-        setOp(null);
+        switchWrite.current = null;
+        switchTarget.current = null;
         if (await load()) onNotice(t("capabilityReloaded"));
       } else if (capability && uncertainCapabilityRequest(error)) {
-        if (pending.current) pending.current.checkingResult = true;
+        if (switchWrite.current) switchWrite.current.checkingResult = true;
         onNotice(t("capabilityResultUnknown"));
-      } else if (!(error instanceof ApiError)) onNotice(t("unknownResult"));
-      else fail(error);
+      } else {
+        if (capability) { switchWrite.current = null; switchTarget.current = null; }
+        if (!(error instanceof ApiError)) onNotice(t("unknownResult"));
+        else fail(error);
+      }
     } finally {
       setBusy(false);
     }
@@ -332,6 +361,9 @@ export default function AdminPanel({
     favorites: "favorites",
     pins: "pin",
     registration: "register",
+    email_otp: "emailCheck",
+    sms_otp: "smsBind",
+    registration_captcha: "registrationCaptcha",
   };
   return (
     <div className={workspaceSection ? "admin-workspace-sections" : undefined}>
@@ -398,29 +430,31 @@ export default function AdminPanel({
           {!workspaceSection && <h3>
             <SlidersHorizontal size={17} /> {t("capabilities")}
           </h3>}
-          {Object.entries(names).map(([key, label]) => (
-            <button
-              className="setting-line"
-              key={key}
-              disabled={!canWrite || busy || typeof caps.features[key] !== "boolean" || !caps.versions?.[key]}
-              onClick={() =>
-                select({
-                  action: "capability.update",
-                  targetId: key,
-                  path: "/capabilities/" + key,
-                  method: "PUT",
-                  label: t(label),
-                  version: caps.versions?.[key] ?? "0",
-                  enabled: !caps.features[key],
-                })
-              }
-            >
-              <span>{t(label)}</span>
-              <span>
-                {typeof caps.features[key] === "boolean" ? capabilityState(caps.features[key]) : t("contentUnavailable")}
-              </span>
-            </button>
-          ))}
+          {<form className="capability-switches" ref={switchForm} onSubmit={event => event.preventDefault()}>
+            {requiresAdminOTP && <label>{t("otp")}
+              <input name="otp" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code"
+                disabled={busy || !canWrite} placeholder={t("otpHint")} />
+            </label>}
+            {Object.entries(names).map(([key, label]) => (
+              <button type="button" className="setting-line" key={key} role="switch"
+                aria-checked={!!caps.features[key]} aria-label={t(label)}
+                disabled={!canWrite || busy || typeof caps.features[key] !== "boolean" || !caps.versions?.[key] ||
+                  (!!switchTarget.current && switchTarget.current.targetId !== key)}
+                onClick={() => {
+                  if (!switchForm.current) return;
+                  void apply(switchForm.current, switchTarget.current ?? {
+                    action: "capability.update", targetId: key, path: "/capabilities/" + key,
+                    method: "PUT", label: t(label), version: caps.versions[key], enabled: !caps.features[key],
+                  });
+                }}>
+                <span>{t(label)}{key === "sms_otp" && <em>{t("notConnected")}</em>}
+                  {switchTarget.current?.targetId === key && switchWrite.current?.checkingResult && <small>{t("checkOriginalMessage")}</small>}
+                </span>
+                <i aria-hidden="true" />
+              </button>
+            ))}
+            {tip && <div role="status" className="toast capability-tip">{t("switchSaved").replace("{name}", tip.label)}</div>}
+          </form>}
         </section>
         <div hidden={!show("launch-image")}>
           <AdminSplashPanel t={t} actorId={actorId} canWrite={canWrite} showHeading={!workspaceSection} />
@@ -458,7 +492,7 @@ export default function AdminPanel({
         <form
           className="admin-operation"
           hidden={!show(operationSection)}
-          onSubmit={(event) => void apply(event)}
+          onSubmit={event => { event.preventDefault(); void apply(event.currentTarget, op); }}
           data-pending={pendingVersion}
         >
           <h3>{op.label}</h3>
@@ -501,12 +535,7 @@ export default function AdminPanel({
                   </>
                 )}
               </>
-            ) : (
-              <>
-                <p>{t("capabilityCurrentState")} · {capabilityState(caps.features[op.targetId] ?? !op.enabled)}</p>
-                <p>{t("capabilityAfterSubmit")} · {capabilityState(!!op.enabled)}</p>
-              </>
-            )}
+            ) : null}
           </fieldset>
           {requiresAdminOTP && <label>
             {t("otp")}
@@ -537,8 +566,6 @@ export default function AdminPanel({
               {t(
                 busy
                   ? "working"
-                  : op.action === "capability.update" && pending.current?.checkingResult
-                    ? "checkOriginalMessage"
                   : pending.current?.authorizationId
                     ? "retry"
                     : "submit",

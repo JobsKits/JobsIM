@@ -341,6 +341,8 @@ func TestPasswordChangeSQLFailureAndRejectionNeverReuseOTPOrRefresh(t *testing.T
 		t.Run(kind, func(t *testing.T) {
 			r := cliPasswordSetup(t)
 			o := r.prepare()
+			// Only administrator sessions ask for the additional one-time code.
+			r.client.auth.pair.User.Admin = true
 			r.client.reader = bufio.NewReader(&passwordChangeDelayedOTP{before: func() {
 				if kind == "late-cap" {
 					r.feature = false

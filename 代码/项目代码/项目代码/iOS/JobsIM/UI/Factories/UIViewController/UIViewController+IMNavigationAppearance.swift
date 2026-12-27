@@ -11,6 +11,7 @@ import JobsByUIKit           // UIKit 控件与配置封装
 import JobsSwiftDSL          // 链式配置扩展
 
 extension UIViewController {
+
     @MainActor
     func byIMPush(_ destination: UIViewController) {
         guard let navigation = navigationController,
@@ -83,7 +84,10 @@ extension UIViewController {
                 .byUnifiedAppearance(appearance)
         }
         let items =
-            [gk_navLeftBarButtonItem, gk_navRightBarButtonItem].compactMap { $0 }
+            [gk_navLeftBarButtonItem,
+             gk_navRightBarButtonItem].compactMap {
+                 $0
+             }
             + (gk_navLeftBarButtonItems ?? []) + (gk_navRightBarButtonItems ?? [])
         for item in items {
             item.tintColor = accent

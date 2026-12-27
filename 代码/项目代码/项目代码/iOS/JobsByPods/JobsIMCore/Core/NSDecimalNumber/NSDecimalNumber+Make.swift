@@ -8,6 +8,7 @@
 import Foundation
 
 public extension NSDecimalNumber {
+
     static func make(decimal: Decimal) -> NSDecimalNumber {
         return NSDecimalNumber(decimal: decimal)
     }

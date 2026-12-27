@@ -8,6 +8,7 @@
 import UIKit
 
 extension UIContextMenuConfiguration {
+
     static func make(
         identifier: (any NSCopying)? = nil,
         actions: @escaping UIContextMenuActionProvider

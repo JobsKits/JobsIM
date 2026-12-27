@@ -14,7 +14,7 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：14（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：15（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
 
 本目录汇总 JobsIM 部署与反部署的测试入口。
 
@@ -25,6 +25,7 @@
 | MacOS | [运行测试](./MacOS/README.md) | 受控双PG／NATS／HTTPS、真实PTY选择及配对反部署，按当前报告输入核对 |
 | 四Linux发行版 | [隔离验证](./Linux/README.md) | 八个Bash实现／desktop转交、真实私有文件／CMS与保护反例；非目标Linux原生执行 |
 | Windows | [生命周期测试](./Windows/README.md) | PowerShell解析／主机函数、真实CMS／SAN及故障反例；非Windows原生SQL／ACL／Job或桌面验收 |
+| 移动端联调 | [三端资料与设备传输](./移动端联调/mobile.test.mjs) | 在本期根运行 `node --test 测试/部署/移动端联调/mobile.test.mjs`，使用 OpenSSL 和设备替身核对同网、穿透、正式地址、设备回读与撤回。真实设备另验 |
 | 公共版本 | [官方目标及模块报告](./依赖版本/README.md) | 显式transport反例、数值比较和进程回收，真实网络查询另列 |
 | 离线二维码 | [生成及实际解码](./二维码/README.md) | HTML／SVG／PNG、凭据URL拒绝、Mac实际PNG解码；不等于真实手机扫码 |
 

@@ -80,7 +80,7 @@ export class LocalStore {
     const rows: Message[] = [];
     try { while (result.goToNextRow()) { const row = JSON.parse(result.getString(result.getColumnIndex('payload'))) as Message; if (cloud || row.state === 'pending' || row.state === 'frozen') { rows.push(row); } } }
     finally { result.close(); }
-    return rows;
+    return rows.sort(Rules.messageOrder);
   }
   async freeze(namespace: string, reason: string = 'restore_epoch_changed'): Promise<void> {
     await this.serialized(async () => {

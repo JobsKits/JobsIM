@@ -44,7 +44,32 @@ final class IMChatVC: IMBaseVC,
 
     private var conversation: IMJSON
     private var focusMessageID: String?
+    private static let historyPage = 120
+    private let usesWindow = !ProcessInfo.processInfo.arguments.contains("--im-full-history")
+    private let usesRowUpdates = !ProcessInfo.processInfo.arguments.contains("--im-full-reload")
+    private var historySize = IMChatVC.historyPage
+    private var requestedHistory: Int? {
+        return usesWindow && selectedMessageIDs == nil ? historySize : nil
+    }
+
+    private var preservingID: String? {
+        if let focusMessageID {
+            return focusMessageID
+        }
+        guard !items.isEmpty,
+              !needsInitialViewport,
+              isViewLoaded else {
+            return nil
+        }
+        if !isAtLatest || table.isTracking || table.isDecelerating {
+            return readingAnchors().first?.0
+        }
+        return nil
+    }
     private var items: [IMJSON] = []
+    #if DEBUG
+        private(set) var historyCellBindings = 0
+    #endif
     private var selectedMessageIDs: Set<String>?
     private var normalLeftItem: UIBarButtonItem?
     private var isForwardingSelection = false
@@ -66,6 +91,17 @@ final class IMChatVC: IMBaseVC,
     private var peerOnline: Bool?
     private var typingUntil: ContinuousClock.Instant?
     private var activeUploads = 0
+    private var lastDraft: IMJSON?
+    private struct AttachmentDraft {
+
+        let requestID: String
+        let mentions: [String]
+        let all: Bool
+        let draft: IMJSON?
+    }
+    private var leftConversation = false
+    private var deferredFiles: [String: () -> Void] = [:]
+    private var deferredCleanup: [String: URL] = [:]
     private var advertisedActivity = ""
     private var activitySentAt: ContinuousClock.Instant?
     private var cloudHistoryUnavailable = false {
@@ -73,6 +109,7 @@ final class IMChatVC: IMBaseVC,
             if cloudHistoryUnavailable {
                 submittedComposerIDs.removeAll()
                 localComposerShares.removeAll()
+                clearDeferredFiles()
                 privateHistoryRequest = nil
                 freshPrivateHistory = []
             }
@@ -88,9 +125,15 @@ final class IMChatVC: IMBaseVC,
     private var previewsPin = false
     private let parking = IMChatParkingGesture()
     var parkableRoom: IMJSON? {
-        guard hasCurrentConversationIdentity, !readOnly, !cloudHistoryUnavailable,
-              selectedMessageIDs == nil, recordingHold == nil, !isForwardingSelection,
-              presentedViewController == nil, ["direct", "group"].contains(conversation["kind"].text) else {
+        guard hasCurrentConversationIdentity,
+              !readOnly,
+              !cloudHistoryUnavailable,
+              selectedMessageIDs == nil,
+              recordingHold == nil,
+              !isForwardingSelection,
+              presentedViewController == nil,
+              ["direct",
+               "group"].contains(conversation["kind"].text) else {
             return nil
         }
         return conversation
@@ -109,7 +152,8 @@ final class IMChatVC: IMBaseVC,
     private var mentionAll = false
     private var featureFlags: IMJSON = .null {
         didSet {
-            if isViewLoaded, oldValue["video_calls"] != featureFlags["video_calls"]
+            if isViewLoaded,
+               oldValue["video_calls"] != featureFlags["video_calls"]
                 || oldValue["audio_calls"] != featureFlags["audio_calls"] {
                 composerPanel.prepareTools(composerTools)
             }
@@ -126,7 +170,8 @@ final class IMChatVC: IMBaseVC,
     private var preparingComposerShares = Set<String>()
     private var readOnly = false {
         didSet {
-            if oldValue != readOnly, isViewLoaded {
+            if oldValue != readOnly,
+               isViewLoaded {
                 composerPanel.prepareTools(composerTools)
             }
         }
@@ -145,7 +190,8 @@ final class IMChatVC: IMBaseVC,
     private var emojiInsertion: NSRange?
     private var replacingDraft = false {
         didSet {
-            if isViewLoaded, replacingDraft != oldValue {
+            if isViewLoaded,
+               replacingDraft != oldValue {
                 updateSendButton()
             }
         }
@@ -179,16 +225,19 @@ final class IMChatVC: IMBaseVC,
     private let boundNamespace: IMNamespace
     private let boundFamily: String?
     private lazy var videoUploads = IMChatVideoUploads(namespace: boundNamespace,
-                                                        family: boundFamily,
-                                                        conversation: conversationID,
-                                                        canSend: { [weak self] in self?.canSendFromComposer == true },
-                                                        projectionChanged: { [weak self] in
-                                                            self?.localVideoProjectionChanged()
-                                                        },
-                                                        progressChanged: { [weak self] id in
-                                                            self?.updateVideoProgress(id)
-                                                        })
-    private lazy var table = UITableView.make().byEmptyAutoDisabled(true)
+                                                       family: boundFamily,
+                                                       conversation: conversationID,
+                                                       canSend: { [weak self] in
+                                                           self?.canSendFromComposer == true
+                                                       },
+                                                       projectionChanged: { [weak self] in
+                                                           self?.localVideoProjectionChanged()
+                                                       },
+                                                       progressChanged: { [weak self] id in
+                                                           self?.updateVideoProgress(id)
+                                                       })
+    private lazy var table = UITableView.make()
+        .byEmptyAutoDisabled(true)
         .byRegisterCellOnID(CellCls: IMMessageCell.self,
                             ID: "message")
         .byDataSource(self)
@@ -219,8 +268,7 @@ final class IMChatVC: IMBaseVC,
         view.byBackgroundColor(IMUI.conversationCanvas)
     }
     private lazy var composerRow = UIView()
-    private lazy var mentionSuggestions = UIScrollView()
-        .byHidden(true)
+    private lazy var mentionSuggestions = UIScrollView().byHidden(true)
         .byAccessibilityIdentifier("chat.mentionSuggestions")
     private lazy var mentionSuggestionStack = IMUI.stack(spacing: 2)
     private lazy var composerPanelClip = UIView.jobsMake { view in
@@ -314,14 +362,17 @@ final class IMChatVC: IMBaseVC,
         .byHidden(true)
     private var pendingRead: IMJSON?
     private lazy var retryRead: UIButton = IMUI.button(IMStrings.text("retryChatRead")) { [weak self] in
-        guard let self, let original = self.pendingRead, self.hasCurrentConversationIdentity,
+        guard let self,
+              let original = self.pendingRead,
+              self.hasCurrentConversationIdentity,
               self.session.activeConversation == self.conversationID,
               self.conversation["membershipGeneration"] == original["body"]["membershipGeneration"] else {
             return
         }
         self.retryRead.isEnabled = false
         self.perform { [weak self] in
-            guard let self, self.hasCurrentConversationIdentity else {
+            guard let self,
+                  self.hasCurrentConversationIdentity else {
                 return
             }
             defer {
@@ -423,18 +474,21 @@ final class IMChatVC: IMBaseVC,
         row.byAxis(.horizontal)
             .byAlignment(.center)
             .bySpacing(4)
-            .byAddArrangedSubviews([marker, locationText])
+            .byAddArrangedSubviews([marker,
+                                    locationText])
         marker.snp.makeConstraints { make in
             make.width.equalTo(9)
             make.height.equalTo(13)
         }
-    }.byHidden(true)
+    }
+        .byHidden(true)
     private lazy var conversationTitle: UIStackView = UIStackView.jobsMake { column in
         let subtitle = UIStackView.jobsMake { row in
             row.byAxis(.horizontal)
                 .byAlignment(.center)
                 .bySpacing(7)
-                .byAddArrangedSubviews([titlePresence, titleLocation])
+                .byAddArrangedSubviews([titlePresence,
+                                        titleLocation])
         }
         let titleHold = UILongPressGestureRecognizer.byConfig { [weak self] (gesture: UILongPressGestureRecognizer) in
             guard gesture.state == .began else {
@@ -452,7 +506,8 @@ final class IMChatVC: IMBaseVC,
         gk_navTitleView = column.byAxis(.vertical)
             .byAlignment(.center)
             .bySpacing(2)
-            .byAddArrangedSubviews([titleText, subtitle])
+            .byAddArrangedSubviews([titleText,
+                                    subtitle])
             .byAccessibilityIdentifier("chat.title")
             .byUserInteractionEnabled(true)
             .jobs_addGestureRetView(titleHold)
@@ -460,11 +515,11 @@ final class IMChatVC: IMBaseVC,
             .byAccessibilityTraits(.header)
             .byAccessibilityCustomActions([settingsAction])
     }
-    private lazy var latestNotice = UIButton.sys()
-        .byHidden(true)
+    private lazy var latestNotice = UIButton.sys().byHidden(true)
         .byAccessibilityIdentifier("chat.latestNotice")
         .onTap { [weak self] _ in
-            guard let self, self.hasCurrentConversationIdentity else {
+            guard let self,
+                  self.hasCurrentConversationIdentity else {
                 return
             }
             self.scrollToLatest()
@@ -482,8 +537,7 @@ final class IMChatVC: IMBaseVC,
             self?.chooseForwardMode()
         }
     private lazy var groupSettingsItem: UIBarButtonItem = {
-        let button = UIButton.sys()
-            .byImage(UIImage(systemName: "gearshape"))
+        let button = UIButton.sys().byImage(UIImage(systemName: "gearshape"))
             .byTintColor(IMUI.foreground)
             .byAccessibilityLabel(IMStrings.text("chatSettings"))
             .byAccessibilityIdentifier("group.settings.open")
@@ -550,8 +604,9 @@ final class IMChatVC: IMBaseVC,
         }
         let draft = (try? session.store.list("drafts",
                                              namespace: boundNamespace))?.first {
-            $0["id"].text == conversationID
-        }
+                                                 $0["id"].text == conversationID
+                                             }
+        lastDraft = draft
         let draftText = draft?["text"].text ?? ""
         input.byText(draftText)
         let storedInlineTokens = draft?["inlineMentionTokens"].fields.mapValues(\.text) ?? [:]
@@ -571,7 +626,9 @@ final class IMChatVC: IMBaseVC,
         }
         setInlineMentions(restoredMentions + legacyMentions,
                           text: draftText)
-        let inlineIDs = Set(storedInlineTokens.keys).union(storedOccurrences.map { $0["userId"].text })
+        let inlineIDs = Set(storedInlineTokens.keys).union(storedOccurrences.map {
+            $0["userId"].text
+        })
         selectedMentionIDs =
             draft?["mentionedUserIds"].list.map(\.text).filter {
                 $0 != boundNamespace.account && !inlineIDs.contains($0)
@@ -588,15 +645,17 @@ final class IMChatVC: IMBaseVC,
         }
         onNotification(UIApplication.didEnterBackgroundNotification.rawValue,
                        queue: .main) { [weak self] _ in
-            self?.videoUploads.interrupt()
+            self?.videoUploads.enterBackground()
         }
         onNotification(UIApplication.didBecomeActiveNotification.rawValue,
                        queue: .main) { [weak self] _ in
+            self?.videoUploads.enterForeground()
             self?.prepareVisibleVoiceWaveforms()
         }
         onNotification(IMPresence.didPublish.rawValue,
                        queue: .main) { [weak self] _ in
-            guard let self, self.viewIfLoaded?.window != nil else {
+            guard let self,
+                  self.viewIfLoaded?.window != nil else {
                 return
             }
             self.startPresencePolling()
@@ -636,7 +695,8 @@ final class IMChatVC: IMBaseVC,
                 return kind == "self" ? id == currentUserID : id != currentUserID
             }
             // 只使用已获权的资料，不为显示标题额外读取用户档案。
-            for peer in [latest ?? .null, known] {
+            for peer in [latest ?? .null,
+                         known] {
                 let name = peer.firstText("displayName",
                                           "username")
                 if !name.isEmpty {
@@ -685,12 +745,17 @@ final class IMChatVC: IMBaseVC,
         if let peerOnline {
             titlePresence.byTextColor(IMPresence.color(peerOnline))
         }
-        let spokenTitle = [screenTitle, presence, peerLocation].compactMap { $0 }.joined(separator: ", ")
+        let spokenTitle = [screenTitle,
+                           presence,
+                           peerLocation].compactMap {
+                               $0
+                           }.joined(separator: ", ")
         conversationTitle.byAccessibilityLabel(spokenTitle)
     }
 
     private func ownProfileChanged() {
-        guard hasCurrentConversationIdentity, conversation["kind"].text == "self" else {
+        guard hasCurrentConversationIdentity,
+              conversation["kind"].text == "self" else {
             return
         }
         updateConversationTitle()
@@ -698,12 +763,21 @@ final class IMChatVC: IMBaseVC,
 
     private weak var chatTabs: IMRootVC?
 
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        IMMediaLoader.trimPreviews()
+        if isViewLoaded {
+            for case let cell as IMMessageCell in table.visibleCells {
+                cell.trimPreview()
+            }
+        }
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         chatTabs = tabBarController as? IMRootVC
         chatTabs?.suppressTabBarForChat()
         session.activeConversation = conversationID
-        session.markLocalRead(conversationID)
         syncProjectionChanged()
         updateActivityLabel()
         polling?.cancel()
@@ -726,20 +800,26 @@ final class IMChatVC: IMBaseVC,
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        for case let cell as IMMessageCell in table.visibleCells {
+            cell.displayPreview()
+        }
         // UIKit can restore the tab bar while popping several settings pages.
         chatTabs?.suppressTabBarForChat()
-        if needsInitialViewport, !items.isEmpty {
+        if needsInitialViewport,
+           !items.isEmpty {
             applyMessages(items,
                           trackNewMessages: false,
                           senderProfilesChanged: true)
         }
-        if let localSearchResult, hasCurrentConversationIdentity {
+        if let localSearchResult,
+           hasCurrentConversationIdentity {
             self.localSearchResult = nil
             applyMessages(displayedHistory(),
                           trackNewMessages: false)
             _ = scrollToPinnedMessage(localSearchResult)
         }
-        if let chatTabs, let parkableRoom {
+        if let chatTabs,
+           let parkableRoom {
             chatTabs.parkedChats.remove(parkableRoom["id"].text)
             parking.install(on: self,
                             in: chatTabs)
@@ -753,7 +833,9 @@ final class IMChatVC: IMBaseVC,
         }
     }
 
-    override var canBecomeFirstResponder: Bool { true }
+    override var canBecomeFirstResponder: Bool {
+        true
+    }
 
     override func motionEnded(
         _ motion: UIEvent.EventSubtype,
@@ -769,9 +851,12 @@ final class IMChatVC: IMBaseVC,
         if chatTabs?.parkedChats.clearOnShake() == true {
             return true
         }
-        guard UIApplication.shared.applicationState == .active, view.window != nil,
-              navigationController?.topViewController === self, presentedViewController == nil,
-              selectedMessageIDs == nil, !isForwardingSelection,
+        guard UIApplication.shared.applicationState == .active,
+              view.window != nil,
+              navigationController?.topViewController === self,
+              presentedViewController == nil,
+              selectedMessageIDs == nil,
+              !isForwardingSelection,
               let latest = items.last(where: canRecall) else {
             return false
         }
@@ -797,9 +882,14 @@ final class IMChatVC: IMBaseVC,
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        for case let cell as IMMessageCell in table.visibleCells {
+            cell.endPreview()
+        }
         parking.uninstall()
         if isMovingFromParent || navigationController?.isBeingDismissed == true {
-            videoUploads.interrupt()
+            videoUploads.leaveConversation()
+            leftConversation = true
+            clearDeferredFiles()
         }
         stopRecallMenuUpdates()
         chatTabs?.restoreTabBarAfterChat()
@@ -873,7 +963,8 @@ final class IMChatVC: IMBaseVC,
             make.top.leading.trailing.equalToSuperview()
             make.height.equalTo(Self.composerPanelHeight)
         }
-        let stack = IMUI.stack(spacing: 0).byAddArrangedSubviews([mentionSuggestions, composerRow])
+        let stack = IMUI.stack(spacing: 0).byAddArrangedSubviews([mentionSuggestions,
+                                                                  composerRow])
         stack.byAddTo(compose) { make in
             make.edges.equalToSuperview()
         }
@@ -895,13 +986,17 @@ final class IMChatVC: IMBaseVC,
         let trailingActions = UIStackView.jobsMake { stack in
             stack.byAxis(.horizontal)
                 .byAlignment(.center)
-                .byAddArrangedSubviews([emojiButton, attachmentButton, sendButton])
-        }.byAddTo(composerRow) { make in
-            make.trailing.equalToSuperview().inset(5)
-            make.centerY.equalToSuperview()
-            make.top.greaterThanOrEqualToSuperview().inset(8)
+                .byAddArrangedSubviews([emojiButton,
+                                        attachmentButton,
+                                        sendButton])
         }
-        for icon in [emojiButton, attachmentButton] {
+            .byAddTo(composerRow) { make in
+                make.trailing.equalToSuperview().inset(5)
+                make.centerY.equalToSuperview()
+                make.top.greaterThanOrEqualToSuperview().inset(8)
+            }
+        for icon in [emojiButton,
+                     attachmentButton] {
             icon.snp.makeConstraints { make in
                 make.width.equalTo(44).priority(999)
                 make.height.equalTo(44)
@@ -942,7 +1037,8 @@ final class IMChatVC: IMBaseVC,
         _ enabled: Bool,
         bringKeyboard: Bool = false
     ) {
-        guard canEditComposerDraft, !enabled || canSendFromComposer else {
+        guard canEditComposerDraft,
+              !enabled || canSendFromComposer else {
             return
         }
         setComposerPanel(nil)
@@ -981,7 +1077,9 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func toggleComposerPanel(_ kind: IMChatComposerPanels.Kind) {
-        guard canEditComposerDraft, recordingHold == nil, kind != .tools || canSendFromComposer else {
+        guard canEditComposerDraft,
+              recordingHold == nil,
+              kind != .tools || canSendFromComposer else {
             return
         }
         if activeComposerPanel == kind {
@@ -1041,11 +1139,15 @@ final class IMChatVC: IMBaseVC,
             }
         }
         let resetToolPage = { [weak self] (finished: Bool) in
-            if let self, finished, self.activeComposerPanel == nil {
+            if let self,
+               finished,
+               self.activeComposerPanel == nil {
                 self.composerPanel.resetToolPage()
             }
         }
-        if animated, view.window != nil, !UIAccessibility.isReduceMotionEnabled {
+        if animated,
+           view.window != nil,
+           !UIAccessibility.isReduceMotionEnabled {
             UIView.jobsAnimateWithOptions(0.21,
                                           options: [.beginFromCurrentState, .allowUserInteraction],
                                           animations: update,
@@ -1057,13 +1159,16 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func insertEmoji(_ emoji: String) {
-        guard canEditComposerDraft, activeComposerPanel == .emoji else {
+        guard canEditComposerDraft,
+              activeComposerPanel == .emoji else {
             return
         }
         let text = input.text ?? ""
         let end = (text as NSString).length
-        let range = emojiInsertion.flatMap { Range($0,
-                                                   in: text) } ?? text.endIndex..<text.endIndex
+        let range = emojiInsertion.flatMap {
+            Range($0,
+                  in: text)
+        } ?? text.endIndex..<text.endIndex
         let replaced = text.replacingCharacters(in: range,
                                                 with: emoji)
         let nextOffset = min(emojiInsertion?.location ?? end,
@@ -1091,19 +1196,23 @@ final class IMChatVC: IMBaseVC,
         }
         assembleComposer()
         let header = IMUI.stack(spacing: 2)
-            .byAddArrangedSubviews([voiceBar, statusNote, retryConnection, retryRead, note, pinBar, groupInvitationNotices])
+            .byAddArrangedSubviews([voiceBar,
+                                    statusNote,
+                                    retryConnection,
+                                    retryRead,
+                                    note,
+                                    pinBar,
+                                    groupInvitationNotices])
             .byAddTo(content) { make in
                 make.top.equalToSuperview()
                 make.leading.trailing.equalToSuperview().inset(10)
             }
-        table.byAddTo(content) {
-            [unowned self] make in
+        table.byAddTo(content) { [unowned self] make in
             make.top.equalTo(header.snp.bottom)
             make.leading.trailing.equalToSuperview()
             make.bottom.equalTo(compose.snp.top)
         }
-        latestNotice.byAddTo(content) {
-            [unowned self] make in
+        latestNotice.byAddTo(content) { [unowned self] make in
             make.bottom.equalTo(compose.snp.top).offset(-8)
             make.trailing.equalToSuperview().inset(14)
             make.leading.greaterThanOrEqualToSuperview().inset(14)
@@ -1118,7 +1227,8 @@ final class IMChatVC: IMBaseVC,
         IMUI.stack(spacing: 12)
             .byAxis(.horizontal)
             .byAlignment(.center)
-            .byAddArrangedSubviews([recordingWaveform, recordingTime])
+            .byAddArrangedSubviews([recordingWaveform,
+                                    recordingTime])
             .byAddTo(recordingHUD) { make in
                 make.edges.equalToSuperview().inset(12)
             }
@@ -1165,22 +1275,24 @@ final class IMChatVC: IMBaseVC,
         }
         let text = input.text ?? ""
         if text.isEmpty && composerMentionIDs.isEmpty && !mentionAll {
+            lastDraft = nil
             try? session.store.remove(conversationID,
                                       collection: "drafts",
                                       namespace: boundNamespace)
             return
         }
-        try? session.store.save([
-                .object([
-                    "id": .string(conversationID), "text": .string(text),
-                    "mentionedUserIds": .array(composerMentionIDs.map(IMJSON.string)),
-                    "inlineMentions": .array(inlineMentions.map { mention in
-                        .object(["userId": .string(mention.userID), "token": .string(mention.token),
-                                 "location": .number(Decimal(mention.location))])
-                    }),
-                    "mentionAll": .bool(mentionAll),
-                ])
-            ],
+        let draft: IMJSON = .object([
+            "id": .string(conversationID), "text": .string(text),
+            "revision": .string(UUID().uuidString),
+            "mentionedUserIds": .array(composerMentionIDs.map(IMJSON.string)),
+            "inlineMentions": .array(inlineMentions.map { mention in
+                .object(["userId": .string(mention.userID), "token": .string(mention.token),
+                         "location": .number(Decimal(mention.location))])
+            }),
+            "mentionAll": .bool(mentionAll)
+        ])
+        lastDraft = draft
+        try? session.store.save([draft],
                                 collection: "drafts",
                                 namespace: boundNamespace)
     }
@@ -1190,8 +1302,11 @@ final class IMChatVC: IMBaseVC,
         if let replyID {
             if replyReference["messageId"].text == replyID {
                 reference = replyReference
-            } else if let source = items.first(where: { $0["id"].text == replyID }),
-                      source["deleted"] != .bool(true), source["contentUnavailable"] != .bool(true),
+            } else if let source = items.first(where: {
+                $0["id"].text == replyID
+            }),
+                      source["deleted"] != .bool(true),
+                      source["contentUnavailable"] != .bool(true),
                       (try? IMSyncProtocol.counter(source["contentVersion"])) != nil {
                 reference = .object(["messageId": .string(replyID), "sourceVersion": source["contentVersion"]])
             } else {
@@ -1205,7 +1320,8 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func showCloudDrafts() {
-        guard hasCurrentConversationIdentity, session.personalStatesEnabled else {
+        guard hasCurrentConversationIdentity,
+              session.personalStatesEnabled else {
             return
         }
         do {
@@ -1213,7 +1329,8 @@ final class IMChatVC: IMBaseVC,
             let family = session.currentCredentialPair?.familyID
             let controller = IMCloudDraftsVC(conversation: conversationID,
                                              editor: original) { [weak self] text, reply in
-                guard let self, self.session.namespace == self.boundNamespace,
+                guard let self,
+                      self.session.namespace == self.boundNamespace,
                       self.session.currentCredentialPair?.familyID == family else {
                     throw IMSession.SessionError.noInstance
                 }
@@ -1236,12 +1353,14 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func updateConversationPreference(_ change: [String: IMJSON]) {
-        guard hasCurrentConversationIdentity, session.personalStatesEnabled else {
+        guard hasCurrentConversationIdentity,
+              session.personalStatesEnabled else {
             return
         }
         let service = IMPersonalStateService()
         perform { [weak self] in
-            guard let self, self.hasCurrentConversationIdentity else {
+            guard let self,
+                  self.hasCurrentConversationIdentity else {
                 return
             }
             let observed = try await service.read("view",
@@ -1254,36 +1373,43 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func refresh(synchronize: Bool = true) async {
-        guard hasCurrentConversationIdentity, !Task.isCancelled else {
+        guard hasCurrentConversationIdentity,
+              !Task.isCancelled else {
             return
         }
-        if !session.demo, IMSyncCoordinator.shared.connectionStatus != .connected {
+        if !session.demo,
+           IMSyncCoordinator.shared.connectionStatus != .connected {
             await refreshPrivateHistoryIfNeeded()
             syncProjectionChanged()
             return
         }
         let cachedMetadata = (try? session.store.list("conversations",
                                                       namespace: boundNamespace))?.first {
-            $0["id"].text == conversationID
-        }
+                                                          $0["id"].text == conversationID
+                                                      }
         let now = ContinuousClock.now
         let needsAdmissionCheck = cachedMetadata.map {
             $0["readOnly"] != .bool(true) && $0["sendAdmission"].text.isEmpty
         } == true && now >= (nextAdmissionCheck ?? now)
-        if !session.demo, cachedMetadata == nil || focusMessageID != nil || cloudHistoryUnavailable || needsAdmissionCheck {
+        if !session.demo,
+           cachedMetadata == nil || focusMessageID != nil || cloudHistoryUnavailable || needsAdmissionCheck {
             nextAdmissionCheck = now.advanced(by: .seconds(12))
             do {
                 _ = try await IMMessageListService().conversation(conversationID)
-                guard hasCurrentConversationIdentity, !Task.isCancelled else {
+                guard hasCurrentConversationIdentity,
+                      !Task.isCancelled else {
                     return
                 }
                 cloudHistoryUnavailable = false
                 syncProjectionChanged()
             } catch {
-                guard hasCurrentConversationIdentity, !Task.isCancelled else {
+                guard hasCurrentConversationIdentity,
+                      !Task.isCancelled else {
                     return
                 }
-                if let denied = error as? IMAPIError, [403, 404].contains(denied.status) {
+                if let denied = error as? IMAPIError,
+                   [403,
+                    404].contains(denied.status) {
                     try? session.store.remove(conversationID,
                                               collection: "conversations",
                                               namespace: boundNamespace)
@@ -1294,40 +1420,50 @@ final class IMChatVC: IMBaseVC,
                 }
             }
         }
-        guard hasCurrentConversationIdentity, !Task.isCancelled else {
+        guard hasCurrentConversationIdentity,
+              !Task.isCancelled else {
             return
         }
-        await session.flushPending()
         _ = await session.messageHistory(conversationID,
-                                         synchronize: synchronize)
-        guard hasCurrentConversationIdentity, !Task.isCancelled else {
+                                         synchronize: synchronize,
+                                         refreshOnly: true,
+                                         limit: requestedHistory,
+                                         preservingID: preservingID)
+        guard hasCurrentConversationIdentity,
+              !Task.isCancelled else {
             return
         }
         let profiles: [IMJSON]
         if session.demo {
             let peerID = conversation["peer"]["id"].text
             let visibleIDs: Set<String> = conversation["kind"].text == "direct"
-                ? [peerID.isEmpty ? conversationID : peerID] : Set(displayedHistory().map { $0["senderId"].text })
+                ? [peerID.isEmpty ? conversationID : peerID] : Set(displayedHistory().map {
+                    $0["senderId"].text
+                })
             let contacts = (try? session.store.list("contacts",
                                                     namespace: boundNamespace)) ?? []
-            profiles = contacts.filter { visibleIDs.contains($0["id"].text) }
+            profiles = contacts.filter {
+                visibleIDs.contains($0["id"].text)
+            }
         } else {
             profiles = await session.list("conversations/" + conversationID + "/members")
         }
-        guard hasCurrentConversationIdentity, !Task.isCancelled else {
+        guard hasCurrentConversationIdentity,
+              !Task.isCancelled else {
             return
         }
         await refreshPrivateHistoryIfNeeded()
-        guard hasCurrentConversationIdentity, !Task.isCancelled else {
+        guard hasCurrentConversationIdentity,
+              !Task.isCancelled else {
             return
         }
         let updated = displayedHistory()
-        if let id = previewMessageID, !previewsPin {
+        if let id = previewMessageID,
+           !previewsPin {
             let value = updated.first(where: {
                 $0["id"].text == id
             })
-            if value == nil || value?["deleted"] == .bool(true) || value?["contentUnavailable"] == .bool(true)
-            {
+            if value == nil || value?["deleted"] == .bool(true) || value?["contentUnavailable"] == .bool(true) {
                 previewURL = nil
                 previewMessageID = nil
                 if presentedViewController is QLPreviewController {
@@ -1341,15 +1477,16 @@ final class IMChatVC: IMBaseVC,
                                                    namespace: boundNamespace))?.first(
             where: {
                 $0["id"].text == conversationID
-            })
-        {
-            stillVisible = ![403, 404].contains(status)
+            }) {
+            stillVisible = ![403,
+                             404].contains(status)
             readOnly = metadata["readOnly"] == .bool(true)
         }
         let visibleProfiles = stillVisible ? profiles : []
         let senderProfilesChanged = visibleProfiles != memberProfiles
         memberProfiles = visibleProfiles
-        if senderProfilesChanged, mentionRoster != nil {
+        if senderProfilesChanged,
+           mentionRoster != nil {
             resetMentionSuggestions()
         }
         if !stillVisible {
@@ -1359,11 +1496,13 @@ final class IMChatVC: IMBaseVC,
         applyMessages(updated,
                       trackNewMessages: stillVisible,
                       senderProfilesChanged: senderProfilesChanged)
-        readOnly = readOnly || [403, 404].contains(status)
+        readOnly = readOnly || [403,
+                                404].contains(status)
         updateSendButton()
         updateMentionSuggestions()
         if !session.demo {
-            cloudHistoryUnavailable = [403, 404].contains(status)
+            cloudHistoryUnavailable = [403,
+                                       404].contains(status)
         }
         updateActivityLabel()
         updateComposerNote()
@@ -1382,18 +1521,25 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func refreshGroupInvitationNotices() async {
-        guard !session.demo, conversation["kind"].text == "group", hasCurrentConversationIdentity else {
+        guard !session.demo,
+              conversation["kind"].text == "group",
+              hasCurrentConversationIdentity else {
             return
         }
         let pending = try? await IMGroupInviteConfirmation.notices(in: conversationID)
-        guard hasCurrentConversationIdentity, !Task.isCancelled else {
+        guard hasCurrentConversationIdentity,
+              !Task.isCancelled else {
             return
         }
         let contacts = (try? session.store.list("contacts",
                                                 namespace: boundNamespace)) ?? []
-        let titles = Dictionary(contacts.map { ($0["id"].text, $0.firstText("displayName",
-                                                                            "username")) },
-                                uniquingKeysWith: { first, _ in first })
+        let titles = Dictionary(contacts.map {
+            ($0["id"].text, $0.firstText("displayName",
+                                         "username"))
+        },
+                                uniquingKeysWith: { first, _ in
+                                    first
+                                })
         let lines = (pending ?? []).prefix(4).map { item in
             let name = titles[item["recipientId"].text]
             return String(format: IMStrings.text("groupInvitationPendingLine"),
@@ -1404,7 +1550,8 @@ final class IMChatVC: IMBaseVC,
     }
 
     override func syncProjectionChanged() {
-        guard hasCurrentConversationIdentity, session.demo || session.currentCredentialPair != nil else {
+        guard hasCurrentConversationIdentity,
+              session.demo || session.currentCredentialPair != nil else {
             privateHistoryRequest = nil
             freshPrivateHistory = []
             recalledText.removeAll()
@@ -1424,21 +1571,24 @@ final class IMChatVC: IMBaseVC,
             return
         }
         let updated = displayedHistory()
-        let metadata = (try? session.store.list("conversations",
-                                                namespace: boundNamespace))?.first {
-            $0["id"].text == conversationID
-        }
+        let metadata = try? session.store.record(conversationID,
+                                                 collection: "conversations",
+                                                 namespace: boundNamespace)
         let trackNewMessages = metadata != nil
-        if let metadata, conversation["membershipGeneration"].text.isEmpty,
+        if let metadata,
+           conversation["membershipGeneration"].text.isEmpty,
            !metadata["membershipGeneration"].text.isEmpty {
             conversation = conversation.setting("membershipGeneration",
                                                 metadata["membershipGeneration"])
         }
-        if let metadata, conversation["kind"].text == "group", metadata != conversation {
+        if let metadata,
+           conversation["kind"].text == "group",
+           metadata != conversation {
             conversation = metadata
             updateConversationTitle()
         }
         readOnly = cloudHistoryUnavailable || (metadata ?? conversation)["readOnly"] == .bool(true)
+        videoUploads.resumeAfterSync()
         let senderProfilesChanged = metadata == nil && !memberProfiles.isEmpty
         if metadata == nil {
             recalledText.removeAll()
@@ -1450,12 +1600,12 @@ final class IMChatVC: IMBaseVC,
             pinnedMessages = []
             updatePinBar()
         }
-        if let id = previewMessageID, !previewsPin {
+        if let id = previewMessageID,
+           !previewsPin {
             let value = updated.first {
                 $0["id"].text == id
             }
-            if value == nil || value?["deleted"] == .bool(true) || value?["contentUnavailable"] == .bool(true)
-            {
+            if value == nil || value?["deleted"] == .bool(true) || value?["contentUnavailable"] == .bool(true) {
                 previewURL = nil
                 previewMessageID = nil
                 if presentedViewController is QLPreviewController {
@@ -1465,8 +1615,10 @@ final class IMChatVC: IMBaseVC,
         }
         if let navigation = presentedViewController as? UINavigationController,
            let card = navigation.viewControllers.first as? IMContactCardDetailVC,
-           !updated.contains(where: { $0["id"].text == card.messageID
-               && $0["deleted"] != .bool(true) && $0["contentUnavailable"] != .bool(true) }) {
+           !updated.contains(where: {
+               $0["id"].text == card.messageID
+               && $0["deleted"] != .bool(true) && $0["contentUnavailable"] != .bool(true)
+           }) {
             card.invalidate()
         }
         updateSendButton()
@@ -1477,24 +1629,32 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func refreshPrivateHistoryIfNeeded() async {
-        guard !session.demo, conversation["kind"].text == "self",
-              !session.permitsCachedHistory(in: boundNamespace), !cloudHistoryUnavailable else {
+        guard !session.demo,
+              conversation["kind"].text == "self",
+              !session.permitsCachedHistory(in: boundNamespace),
+              !cloudHistoryUnavailable else {
             return
         }
         let request = UUID()
         privateHistoryRequest = request
         do {
             let messages = try await IMMessageListService(session: session).privateSelfHistory(conversation: conversationID)
-            guard privateHistoryRequest == request, hasCurrentConversationIdentity, !Task.isCancelled else {
+            guard privateHistoryRequest == request,
+                  hasCurrentConversationIdentity,
+                  !Task.isCancelled else {
                 return
             }
             freshPrivateHistory = messages
         } catch {
-            guard privateHistoryRequest == request, hasCurrentConversationIdentity, !Task.isCancelled else {
+            guard privateHistoryRequest == request,
+                  hasCurrentConversationIdentity,
+                  !Task.isCancelled else {
                 return
             }
             freshPrivateHistory = []
-            if let error = error as? IMAPIError, [403, 404].contains(error.status) {
+            if let error = error as? IMAPIError,
+               [403,
+                404].contains(error.status) {
                 cloudHistoryUnavailable = true
                 readOnly = true
             }
@@ -1502,21 +1662,38 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func displayedHistory() -> [IMJSON] {
-        guard hasCurrentConversationIdentity, !cloudHistoryUnavailable else {
+        guard hasCurrentConversationIdentity,
+              !cloudHistoryUnavailable else {
             return []
         }
         let history: [IMJSON]
-        if conversation["kind"].text == "self", !session.permitsCachedHistory(in: boundNamespace) {
+        if conversation["kind"].text == "self",
+           !session.permitsCachedHistory(in: boundNamespace) {
             history = freshPrivateHistory
         } else {
-            history = session.cachedMessages(conversationID)
+            let anchor = preservingID
+            let tail = anchor == nil && !items.isEmpty && needsInitialViewport == false
+            history = session.cachedMessages(conversationID,
+                                             groupMembership: nil,
+                                             limit: requestedHistory,
+                                             preservingID: anchor ?? (tail ? items.first?["id"].text : nil),
+                                             extendingTail: tail,
+                                             anchorRow: focusMessageID == nil ? table.indexPathsForVisibleRows?.min()?.row ?? 16 : 16)
         }
         let submitted = session.currentComposerMessages(conversationID,
-                                                       submitted: submittedComposerIDs)
-        let persisted = Set(submitted.map { $0["clientMsgId"].text })
-        let unsubmitted = localComposerShares.filter { !persisted.contains($0.key) }.map(\.value)
+                                                        submitted: submittedComposerIDs)
+        let persisted = Set(submitted.map {
+            $0["clientMsgId"].text
+        })
+        let unsubmitted = localComposerShares.filter {
+            !persisted.contains($0.key)
+        }.map(\.value)
+        let outgoing = requestedHistory != nil && session.permitsCachedHistory(in: boundNamespace)
+            ? submitted.filter {
+                !$0["status"].text.isEmpty
+            } : submitted
         return Self.mergeComposerMessages(history,
-                                          outgoing: submitted + unsubmitted)
+                                          outgoing: outgoing + unsubmitted)
     }
 
     static func mergeComposerMessages(
@@ -1524,13 +1701,18 @@ final class IMChatVC: IMBaseVC,
         outgoing: [IMJSON]
     ) -> [IMJSON] {
         var received = Set(history.map(composerMessageKey))
-        let appended = outgoing.sorted { $0["createdAt"].text < $1["createdAt"].text }
-            .filter { received.insert(composerMessageKey($0)).inserted }
+        let appended = outgoing.sorted {
+            return ($0["createdAt"].text, $0["id"].text) < ($1["createdAt"].text, $1["id"].text)
+        }
+            .filter {
+                received.insert(composerMessageKey($0)).inserted
+            }
         return history + appended
     }
 
     private static func composerMessageKey(_ item: IMJSON) -> String {
-        return item["senderId"].text + ":" + item.firstText("clientMsgId", "id")
+        return item["senderId"].text + ":" + item.firstText("clientMsgId",
+                                                            "id")
     }
 
     private func exposeComposerMessage(_ clientID: String) {
@@ -1556,6 +1738,7 @@ final class IMChatVC: IMBaseVC,
         let id = item["clientMsgId"].text
         return canSendFromComposer && !cloudHistoryUnavailable && !id.isEmpty
             && item["status"].text == "queued" && item["type"].text != "forward"
+            && (item["originFamilyId"].text.isEmpty || item["originFamilyId"].text == boundFamily)
             && item["senderId"].text == boundNamespace.account
             && item["deleted"] != .bool(true) && item["contentUnavailable"] != .bool(true)
             && !preparingComposerShares.contains(id) && !session.isSendingOriginal(id)
@@ -1566,12 +1749,17 @@ final class IMChatVC: IMBaseVC,
             return
         }
         let id = item["clientMsgId"].text
+        if let retry = deferredFiles[id] {
+            retry()
+            return
+        }
         if localComposerShares[id] != nil {
             submitLocalComposerShare(id)
             return
         }
         perform { [weak self] in
-            guard let self, self.canRetrySend(item) else {
+            guard let self,
+                  self.canRetrySend(item) else {
                 return
             }
             do {
@@ -1593,7 +1781,9 @@ final class IMChatVC: IMBaseVC,
             return
         }
         if let failure = error as? IMAPIError,
-           ["NOT_A_MEMBER", "HISTORY_NOT_ALLOWED", "MEMBERSHIP_CHANGED"].contains(failure.code) {
+           ["NOT_A_MEMBER",
+            "HISTORY_NOT_ALLOWED",
+            "MEMBERSHIP_CHANGED"].contains(failure.code) {
             cloudHistoryUnavailable = true
             syncProjectionChanged()
         } else {
@@ -1601,7 +1791,7 @@ final class IMChatVC: IMBaseVC,
             // 并发同步可能已完成原单核验。已确认的消息不再报失败，也不回填草稿。
             if submittedComposerIDs.contains(clientID),
                try session.store.originalOutbox(clientID: clientID,
-                                                 namespace: boundNamespace) == nil {
+                                                namespace: boundNamespace) == nil {
                 return
             }
         }
@@ -1609,10 +1799,13 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func sendText() {
-        guard hasCurrentConversationIdentity, !voiceInput, !submittingText else {
+        guard hasCurrentConversationIdentity,
+              !voiceInput,
+              !submittingText else {
             return
         }
-        guard !readOnly, !replacingDraft else {
+        guard !readOnly,
+              !replacingDraft else {
             IMUI.alert(self,
                        message: IMStrings.text("readOnly"))
             return
@@ -1627,17 +1820,22 @@ final class IMChatVC: IMBaseVC,
         typingUntil = nil
         let reply = replyID
         let mentioned = composerMentionIDs
+        let submittedDraft = lastDraft
         let all = mentionAll
         let clientID = UUID().uuidString
         submittingText = true
         updateSendButton()
         perform { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             defer {
                 self.submittingText = false
                 self.updateSendButton()
             }
-            guard self.hasCurrentConversationIdentity else { return }
+            guard self.hasCurrentConversationIdentity else {
+                return
+            }
             do {
                 let admission = try await self.session.resolveSendAdmission(self.conversationID)
                 guard self.hasCurrentConversationIdentity else {
@@ -1650,13 +1848,18 @@ final class IMChatVC: IMBaseVC,
                                             clientID: clientID,
                                             mentionedUserIDs: mentioned,
                                             mentionAll: all,
+                                            consumingDraft: submittedDraft,
                                             didEnqueue: {
                                                 guard self.hasCurrentConversationIdentity else {
                                                     return
                                                 }
                                                 IMUI.playWhoosh()
                                                 self.exposeComposerMessage(clientID)
-                                                guard self.input.text == text else {
+                                                guard self.lastDraft == submittedDraft,
+                                                      self.input.text == text,
+                                                      self.replyID == reply,
+                                                      self.composerMentionIDs == mentioned,
+                                                      self.mentionAll == all else {
                                                     return
                                                 }
                                                 self.input.byText("")
@@ -1668,7 +1871,8 @@ final class IMChatVC: IMBaseVC,
                                                 }
                                                 self.setInlineMentions([],
                                                                        text: "")
-                                                self.saveDraft()
+                                                self.lastDraft = nil
+                                                self.updateSendButton()
                                                 self.refreshMentionSelection()
                                             })
             } catch {
@@ -1681,9 +1885,11 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func scrollToLatest() {
+        historySize = Self.historyPage
         latestNoticeIDs.removeAll()
         updateLatestNotice()
-        guard !items.isEmpty, table.window != nil else {
+        guard !items.isEmpty,
+              table.window != nil else {
             return
         }
         table.byLayoutIfNeeded()
@@ -1705,24 +1911,34 @@ final class IMChatVC: IMBaseVC,
         conversation: String
     ) -> Set<String> {
         func creation(_ row: IMJSON) -> (UInt64, UInt64)? {
-            guard let epoch = UInt64(row["creationEpoch"].text), let sequence = UInt64(row["creationSequence"].text),
-                epoch > 0, sequence > 0
+            guard let epoch = UInt64(row["creationEpoch"].text),
+                  let sequence = UInt64(row["creationSequence"].text),
+                  epoch > 0,
+                  sequence > 0
             else {
                 return nil
             }
             return (epoch, sequence)
         }
-        guard let last = previous.compactMap(creation).max(by: { $0 < $1 }) else {
+        guard let last = previous.compactMap(creation).max(by: {
+            $0 < $1
+        }) else {
             return []
         }
-        let known = Set(previous.map { $0["id"].text })
+        let known = Set(previous.map {
+            $0["id"].text
+        })
         return Set(current.compactMap { row in
             let id = row["id"].text
-            guard !id.isEmpty, !known.contains(id), row["conversationId"].text == conversation,
-                row["senderId"].text != currentUser,
-                row["deleted"] != .bool(true), row["contentUnavailable"] != .bool(true),
-                row["forwardUnavailable"] != .bool(true),
-                let order = creation(row), order > last
+            guard !id.isEmpty,
+                  !known.contains(id),
+                  row["conversationId"].text == conversation,
+                  row["senderId"].text != currentUser,
+                  row["deleted"] != .bool(true),
+                  row["contentUnavailable"] != .bool(true),
+                  row["forwardUnavailable"] != .bool(true),
+                  let order = creation(row),
+                  order > last
             else {
                 return nil
             }
@@ -1738,10 +1954,53 @@ final class IMChatVC: IMBaseVC,
         guard previous.count == next.count else {
             return false
         }
-        return zip(previous, next).allSatisfy { old, new in
-            old == new || old.setting("favorite",
-                                      .null) == new.setting("favorite",
-                                                           .null)
+        return zip(previous,
+                   next).allSatisfy { old, new in
+                       old == new || old.setting("favorite",
+                                                 .null) == new.setting("favorite",
+                                                                       .null)
+                   }
+    }
+
+    static func appendRange(
+        _ old: [IMJSON],
+        updated: [IMJSON]
+    ) -> Range<Int>? {
+        guard !old.isEmpty,
+              updated.count > old.count,
+              updated.starts(with: old) else {
+            return nil
+        }
+        return old.count..<updated.count
+    }
+
+    private func finishHistoryScroll() {
+        guard usesWindow,
+              !applyingMessages,
+              hasCurrentConversationIdentity,
+              !table.isTracking,
+              !table.isDecelerating,
+              selectedMessageIDs == nil else {
+            return
+        }
+        if isAtLatest {
+            historySize = Self.historyPage
+        } else if table.contentOffset.y + table.adjustedContentInset.top < 120 {
+            historySize = max(historySize,
+                              items.count) + Self.historyPage
+            applyMessages(displayedHistory(),
+                          trackNewMessages: true)
+            Task { [weak self] in
+                guard let self,
+                      self.hasCurrentConversationIdentity else {
+                    return
+                }
+                await IMForwardService(session: self.session).refreshCached(self.conversationID,
+                                                                            reusesVerifiedViews: true,
+                                                                            limit: self.historySize,
+                                                                            preservingID: self.preservingID)
+                self.refreshComposerMessages()
+            }
         }
     }
 
@@ -1754,26 +2013,35 @@ final class IMChatVC: IMBaseVC,
                                               namespace: boundNamespace)
         let history = videoUploads.rows(merging: received)
         let afterCutoff = cutoff.map { marker in
-            history.filter { IMChatHistoryCutoff.includes($0,
-                                                           after: marker) }
+            history.filter {
+                IMChatHistoryCutoff.includes($0,
+                                             after: marker)
+            }
         } ?? history
         let updated = IMChatHistoryCutoff.removeDeleted(afterCutoff,
                                                         conversation: conversationID,
                                                         namespace: boundNamespace).map { item in
-            if canRetrySend(item) {
-                return item.setting("localSendRetry", .bool(true))
-            }
-            return item["localSendRetry"] == .bool(true) ? item.setting("localSendRetry", .null) : item
-        }
+                                                            if canRetrySend(item) {
+                                                                return item.setting("localSendRetry",
+                                                                                    .bool(true))
+                                                            }
+                                                            return item["localSendRetry"] == .bool(true) ? item.setting("localSendRetry",
+                                                                                                                        .null) : item
+                                                        }
         if let activeID = pendingVoiceID ?? voicePlayback.state?.id,
-           !updated.contains(where: { $0["id"].text == activeID && IMMessageCell.isPlayableVoice($0) }) {
+           !updated.contains(where: {
+               $0["id"].text == activeID && IMMessageCell.isPlayableVoice($0)
+           }) {
             stopVoice()
         }
         if !trackNewMessages {
             latestNoticeIDs.removeAll()
         }
         let timeZone = TimeZone.current
-        if focusMessageID == nil, !senderProfilesChanged, timeZone == timelineTimeZone,
+        if focusMessageID == nil,
+           !senderProfilesChanged,
+           timeZone == timelineTimeZone,
+           !needsInitialViewport || table.window == nil,
            Self.sameMessagePresentation(items,
                                         updated) {
             items = updated
@@ -1795,28 +2063,44 @@ final class IMChatVC: IMBaseVC,
                 $0["deleted"] != .bool(true)
                     && $0["contentUnavailable"] != .bool(true)
                     && $0["forwardUnavailable"] != .bool(true)
-            }.map { $0["id"].text })
+            }.map {
+                $0["id"].text
+            })
             latestNoticeIDs.formIntersection(visible)
             latestNoticeIDs.formUnion(Self.newMessageIDs(previous: items,
                                                          current: updated,
                                                          currentUser: session.user["id"].text,
                                                          conversation: conversationID))
         }
+        let appended = usesRowUpdates && !senderProfilesChanged && timeZone == timelineTimeZone
+            && focusMessageID == nil && selectedMessageIDs == nil && table.window != nil
+            && table.numberOfRows(inSection: 0) == items.count
+            ? Self.appendRange(items,
+                               updated: updated) : nil
         items = updated
         if let selectedMessageIDs {
             self.selectedMessageIDs = selectedMessageIDs.intersection(
-                Set(updated.filter(canSelectForForwarding).map { $0["id"].text }))
+                Set(updated.filter(canSelectForForwarding).map {
+                    $0["id"].text
+                }))
             updateMessageSelectionControls()
         }
         if rowsChanged {
-            let currentIDs = Set(updated.map { $0["id"].text })
-            listenedFractions = listenedFractions.filter { currentIDs.contains($0.key) }
+            let currentIDs = Set(updated.map {
+                $0["id"].text
+            })
+            listenedFractions = listenedFractions.filter {
+                currentIDs.contains($0.key)
+            }
             confirmedPeerReadIDs.formIntersection(currentIDs)
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = timeZone
-            var observedDays = Set<Date>()
-            dayMarkers = [:]
-            for (index, item) in updated.enumerated() {
+            if appended == nil {
+                dayMarkers.removeAll(keepingCapacity: true)
+            }
+            var observedDays = Set(dayMarkers.values)
+            for index in appended ?? updated.indices {
+                let item = updated[index]
                 guard let date = IMSyncProtocol.date(item["createdAt"].text) else {
                     continue
                 }
@@ -1827,12 +2111,26 @@ final class IMChatVC: IMBaseVC,
             }
             timelineTimeZone = timeZone
         }
-        table.reloadData()
+        if let appended {
+            let rows = appended.map { row in
+                return IndexPath(row: row,
+                                 section: 0)
+            }
+            UIView.performWithoutAnimation {
+                table.insertRows(at: rows,
+                                 with: .none)
+            }
+        } else {
+            table.reloadData()
+        }
         guard table.window != nil else {
             return
         }
         needsInitialViewport = false
-        if let focus = focusMessageID, let row = items.firstIndex(where: { $0["id"].text == focus }) {
+        if let focus = focusMessageID,
+           let row = items.firstIndex(where: {
+               $0["id"].text == focus
+           }) {
             table.byLayoutIfNeeded()
                 .byScrollToRow(IndexPath(row: row,
                                          section: 0),
@@ -1857,36 +2155,50 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func restoreReadingAnchor(_ anchors: [(String, CGFloat)]) {
-        let positions = Dictionary(items.enumerated().map { ($0.element["id"].text, $0.offset) },
-                                   uniquingKeysWith: { first, _ in first })
+        let positions = Dictionary(items.enumerated().map {
+            ($0.element["id"].text, $0.offset)
+        },
+                                   uniquingKeysWith: { first, _ in
+                                       first
+                                   })
         for (id, displacement) in anchors {
-            guard !id.isEmpty, let row = positions[id] else {
+            guard !id.isEmpty,
+                  let row = positions[id] else {
                 continue
             }
-            table.byLayoutIfNeeded()
-            let top = -table.adjustedContentInset.top
-            let bottom = max(top,
-                             table.contentSize.height + table.adjustedContentInset.bottom - table.bounds.height)
-            let y = table.rectForRow(at: IndexPath(row: row,
-                                                   section: 0)).minY - displacement
-            table.byContentOffsetBy(CGPoint(x: table.contentOffset.x,
-                                            y: min(max(y,
-                                                       top),
-                                                   bottom)))
+            let path = IndexPath(row: row,
+                                 section: 0)
+            // 前插后 UIKit 先以估计行高定位，可见气泡实际测量后再校正偏移。
+            for _ in 0..<3 {
+                table.byLayoutIfNeeded()
+                let top = -table.adjustedContentInset.top
+                let bottom = max(top,
+                                 table.contentSize.height + table.adjustedContentInset.bottom - table.bounds.height)
+                let desired = table.rectForRow(at: path).minY - displacement
+                let target = min(max(desired,
+                                     top),
+                                 bottom)
+                if abs(target - table.contentOffset.y) < 0.5 {
+                    break
+                }
+                table.byContentOffsetBy(CGPoint(x: table.contentOffset.x,
+                                                y: target))
+            }
             break
         }
     }
 
     private func updateLatestNotice() {
         let count = latestNoticeIDs.count
-        guard count > 0, hasCurrentConversationIdentity, selectedMessageIDs == nil else {
+        guard count > 0,
+              hasCurrentConversationIdentity,
+              selectedMessageIDs == nil else {
             latestNotice.byHidden(true)
             return
         }
         let title = String(format: IMStrings.text("chatNewMessageCount"),
                            count)
-        latestNotice.byConfiguration(UIButton.Configuration.filled()
-            .byBaseForegroundColor(JobsCor.white)
+        latestNotice.byConfiguration(UIButton.Configuration.filled().byBaseForegroundColor(JobsCor.white)
             .byBaseBackgroundColor(IMUI.greenFill)
             .byCornerStyle(.capsule)
             .byTitle(title)
@@ -1911,10 +2223,11 @@ final class IMChatVC: IMBaseVC,
         _ tableView: UITableView,
         willDisplay cell: UITableViewCell,
         forRowAt indexPath: IndexPath
-    )
-    {
+    ) {
+        (cell as? IMMessageCell)?.displayPreview()
         observeVisibleRows()
-        if items.indices.contains(indexPath.row), IMMessageCell.isPlayableVoice(items[indexPath.row]) {
+        if items.indices.contains(indexPath.row),
+           IMMessageCell.isPlayableVoice(items[indexPath.row]) {
             prepareVisibleVoiceWaveforms()
         }
     }
@@ -1924,6 +2237,7 @@ final class IMChatVC: IMBaseVC,
         didEndDisplaying cell: UITableViewCell,
         forRowAt indexPath: IndexPath
     ) {
+        (cell as? IMMessageCell)?.endPreview()
         guard let id = (cell as? IMMessageCell)?.voiceID else {
             return
         }
@@ -1941,6 +2255,7 @@ final class IMChatVC: IMBaseVC,
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        finishHistoryScroll()
         observeVisibleRows()
     }
 
@@ -1949,6 +2264,7 @@ final class IMChatVC: IMBaseVC,
         willDecelerate decelerate: Bool
     ) {
         if !decelerate {
+            finishHistoryScroll()
             observeVisibleRows()
         }
     }
@@ -1964,30 +2280,32 @@ final class IMChatVC: IMBaseVC,
             } catch {
                 return
             }
-            guard let self, !Task.isCancelled,
-                self.view.window != nil, UIApplication.shared.applicationState == .active,
-                self.presentedViewController == nil,
-                self.navigationController?.topViewController === self,
-                self.hasCurrentConversationIdentity,
-                self.session.activeConversation == self.conversationID
+            guard let self,
+                  !Task.isCancelled,
+                  self.view.window != nil,
+                  UIApplication.shared.applicationState == .active,
+                  self.presentedViewController == nil,
+                  self.navigationController?.topViewController === self,
+                  self.hasCurrentConversationIdentity,
+                  self.session.activeConversation == self.conversationID
             else {
                 return
             }
-            let visible = (self.table.indexPathsForVisibleRows ?? []).compactMap {
-                index -> String? in
+            let visible = (self.table.indexPathsForVisibleRows ?? []).compactMap { index -> String? in
                 guard self.items.indices.contains(index.row),
-                    let cell = self.table.cellForRow(at: index),
-                    Self.isActuallyVisible(cell,
-                                           table: self.table,
-                                           controller: self)
+                      let cell = self.table.cellForRow(at: index),
+                      Self.isActuallyVisible(cell,
+                                             table: self.table,
+                                             controller: self)
                 else {
                     return nil
                 }
                 let message = self.items[index.row]
                 guard message["senderId"] != self.session.user["id"],
-                    message["deleted"] != .bool(true), message["contentUnavailable"] != .bool(true),
-                    message["forwardUnavailable"] != .bool(true),
-                    (try? IMSyncProtocol.id(message["id"])) != nil
+                      message["deleted"] != .bool(true),
+                      message["contentUnavailable"] != .bool(true),
+                      message["forwardUnavailable"] != .bool(true),
+                      (try? IMSyncProtocol.id(message["id"])) != nil
                 else {
                     return nil
                 }
@@ -1998,7 +2316,8 @@ final class IMChatVC: IMBaseVC,
             await self.session.observeVisibleMessages(visible,
                                                       conversation: self.conversationID,
                                                       membershipGeneration: originalMembership)
-            guard self.hasCurrentConversationIdentity, self.session.personalStatesEnabled,
+            guard self.hasCurrentConversationIdentity,
+                  self.session.personalStatesEnabled,
                   self.session.activeConversation == self.conversationID else {
                 return
             }
@@ -2020,16 +2339,21 @@ final class IMChatVC: IMBaseVC,
         table: UITableView,
         controller: UIViewController
     ) -> Bool {
-        guard controller.presentedViewController == nil, !cell.isHidden, cell.alpha >= 0.99,
-            let window = table.window, cell.window === window, window.isKeyWindow,
-            controller.viewIfLoaded?.window === window
+        guard controller.presentedViewController == nil,
+              !cell.isHidden,
+              cell.alpha >= 0.99,
+              let window = table.window,
+              cell.window === window,
+              window.isKeyWindow,
+              controller.viewIfLoaded?.window === window
         else {
             return false
         }
         let source = (cell as? IMMessageCell)?.observableMessageView ?? cell
         let visible = source.convert(source.bounds,
                                      to: table).intersection(table.bounds)
-        guard !visible.isEmpty, !visible.isNull else {
+        guard !visible.isEmpty,
+              !visible.isNull else {
             return false
         }
         let point = table.convert(CGPoint(x: visible.midX,
@@ -2046,13 +2370,18 @@ final class IMChatVC: IMBaseVC,
         if item["senderId"] == session.user["id"] {
             return session.displayedUser
         }
-        return memberProfiles.first { $0["id"] == item["senderId"] } ?? .object(["id": item["senderId"]])
+        return memberProfiles.first {
+            $0["id"] == item["senderId"]
+        } ?? .object(["id": item["senderId"]])
     }
 
     func tableView(
         _ tableView: UITableView,
         cellForRowAt indexPath: IndexPath
     ) -> UITableViewCell {
+        #if DEBUG
+            historyCellBindings += 1
+        #endif
         let cell =
             tableView.dequeueReusableCell(withIdentifier: "message",
                                           for: indexPath) as! IMMessageCell
@@ -2088,29 +2417,39 @@ final class IMChatVC: IMBaseVC,
         }
         if item["deleted"] == .bool(true) {
             let reedit: (() -> Void)? = own && !readOnly && recalledText[id] != nil
-                ? { [weak self] in self?.beginEditingRecalledMessage(id) }
+                ? { [weak self] in
+                    self?.beginEditingRecalledMessage(id)
+                }
                 : nil
             cell.showRecallNotice(own: own,
                                   reedit: reedit)
         }
         cell.onPlayVideo = { [weak self] in
-            guard let self, self.hasCurrentConversationIdentity, self.presentedViewController == nil,
-                  let current = self.items.first(where: { $0["id"].text == id }),
+            guard let self,
+                  self.hasCurrentConversationIdentity,
+                  self.presentedViewController == nil,
+                  let current = self.items.first(where: {
+                      $0["id"].text == id
+                  }),
                   IMMessageCell.inlineMediaKind(current) == .video else {
                 return
             }
             self.view.byEndEditing(true)
             self.openAttachment(current)
         }
-        cell.onContactCard = { [weak self] in self?.openContactCard(id) }
-        cell.onSelectMessage = { [weak self] in self?.toggleMessageSelection(id) }
+        cell.onContactCard = { [weak self] in
+            self?.openContactCard(id)
+        }
+        cell.onSelectMessage = { [weak self] in
+            self?.toggleMessageSelection(id)
+        }
         cell.showMessageSelection(active: selectedMessageIDs != nil,
                                   selected: selectedMessageIDs?.contains(id) == true,
                                   enabled: canSelectForForwarding(item),
                                   animated: false)
         let voice = IMMessageCell.isPlayableVoice(item)
         if localUpload || voice || IMContactCard.message(item,
-                                          sender: sender) != nil {
+                                                         sender: sender) != nil {
             cell.configureBubbleMenu(id,
                                      makeMenu: { [weak self] in
                                          return self?.messageMenu(id)
@@ -2135,15 +2474,17 @@ final class IMChatVC: IMBaseVC,
                 cell.loadVoiceWaveform(from: file,
                                        for: id)
             }
-            cell.onVoice = { [weak self] in self?.toggleVoice(item) }
+            cell.onVoice = { [weak self] in
+                self?.toggleVoice(item)
+            }
             cell.configureVoiceSeek { [weak self] fraction in
                 self?.toggleVoice(item,
                                   seekTo: fraction)
             }
         }
-        cell.onAvatar = {
-            [weak self] user in
-            guard let self, self.hasCurrentConversationIdentity else {
+        cell.onAvatar = { [weak self] user in
+            guard let self,
+                  self.hasCurrentConversationIdentity else {
                 return
             }
             self.byIMPush(IMUserProfileVC(user: user,
@@ -2156,13 +2497,16 @@ final class IMChatVC: IMBaseVC,
         _ tableView: UITableView,
         didSelectRowAt indexPath: IndexPath
     ) {
-        guard items.indices.contains(indexPath.row) else { return }
+        guard items.indices.contains(indexPath.row) else {
+            return
+        }
         let item = items[indexPath.row]
         if selectedMessageIDs != nil {
             toggleMessageSelection(item["id"].text)
             return
         }
-        if ["queued", "frozen"].contains(item["status"].text) {
+        if ["queued",
+            "frozen"].contains(item["status"].text) {
             messageActions(item,
                            source: tableView.cellForRow(at: indexPath))
             return
@@ -2176,11 +2520,13 @@ final class IMChatVC: IMBaseVC,
             openContactCard(item["id"].text)
             return
         }
-        if IMMessageCell.isOpenableForwardBundle(item), presentedViewController == nil {
+        if IMMessageCell.isOpenableForwardBundle(item),
+           presentedViewController == nil {
             view.byEndEditing(true)
             stopVoice()
             let screen = IMForwardHistoryVC(message: item)
-            let navigation = UINavigationController.make(screen).byModalPresentationStyle(.pageSheet)
+            let navigation = UINavigationController.make(screen)
+                .byModalPresentationStyle(.pageSheet)
             navigation.sheetPresentationController?.prefersGrabberVisible = true
             present(navigation,
                     animated: true)
@@ -2188,12 +2534,12 @@ final class IMChatVC: IMBaseVC,
         }
         if (!item["attachmentId"].text.isEmpty || !item["attachmentURL"].text.isEmpty)
             && item["deleted"] != .bool(true)
-            && item["contentUnavailable"] != .bool(true)
-        {
+            && item["contentUnavailable"] != .bool(true) {
             openAttachment(item)
             return
         }
-        if item["type"].text == "text", canShowMessageMenu(item) {
+        if item["type"].text == "text",
+           canShowMessageMenu(item) {
             if let map = IMLocationService.sharedMapLink(in: item["text"].text) {
                 UIApplication.shared.open(map)
                 return
@@ -2209,8 +2555,11 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func openContactCard(_ id: String) {
-        guard hasCurrentConversationIdentity, presentedViewController == nil,
-              let item = items.first(where: { $0["id"].text == id }),
+        guard hasCurrentConversationIdentity,
+              presentedViewController == nil,
+              let item = items.first(where: {
+                  $0["id"].text == id
+              }),
               item["status"].text.isEmpty || session.demo && item["status"].text == "demo",
               let card = IMContactCard.message(item,
                                                sender: messageSender(item)) else {
@@ -2219,14 +2568,16 @@ final class IMChatVC: IMBaseVC,
         view.byEndEditing(true)
         let detail = IMContactCardDetailVC(message: item,
                                            card: card)
-        let navigation = UINavigationController.make(detail).byModalPresentationStyle(.pageSheet)
+        let navigation = UINavigationController.make(detail)
+            .byModalPresentationStyle(.pageSheet)
         navigation.sheetPresentationController?.prefersGrabberVisible = true
         present(navigation,
                 animated: true)
     }
 
     private func showUsernames(_ names: [String]) {
-        if names.count == 1, let name = names.first {
+        if names.count == 1,
+           let name = names.first {
             openUsername(name)
             return
         }
@@ -2257,14 +2608,14 @@ final class IMChatVC: IMBaseVC,
         contextMenuConfigurationForRowAt indexPath: IndexPath,
         point: CGPoint
     ) -> UIContextMenuConfiguration? {
-        guard selectedMessageIDs == nil, items.indices.contains(indexPath.row) else {
+        guard selectedMessageIDs == nil,
+              items.indices.contains(indexPath.row) else {
             return nil
         }
         let item = items[indexPath.row]
         if let cell = tableView.cellForRow(at: indexPath) as? IMMessageCell,
-            cell.excludesMessageMenu(at: point,
-                                     in: tableView)
-        {
+           cell.excludesMessageMenu(at: point,
+                                    in: tableView) {
             return nil
         }
         guard canShowMessageMenu(item) else {
@@ -2306,7 +2657,9 @@ final class IMChatVC: IMBaseVC,
         }
         stopRecallMenuUpdates()
         guard let id = configuration.identifier as? String,
-              let original = items.first(where: { $0["id"].text == id }),
+              let original = items.first(where: {
+                  $0["id"].text == id
+              }),
               let initialSeconds = recallRemainingSeconds(original) else {
             return
         }
@@ -2320,18 +2673,26 @@ final class IMChatVC: IMBaseVC,
                 } catch {
                     return
                 }
-                guard let self, let configuration, let interaction, interaction.view?.window != nil,
+                guard let self,
+                      let configuration,
+                      let interaction,
+                      interaction.view?.window != nil,
                       self.activeRecallMenu === configuration else {
                     return
                 }
-                guard let current = self.items.first(where: { $0["id"].text == id }),
+                guard let current = self.items.first(where: {
+                    $0["id"].text == id
+                }),
                       self.canShowMessageMenu(current) else {
                     interaction.dismissMenu()
                     return
                 }
                 let seconds = self.recallRemainingSeconds(current)
-                if seconds != lastSeconds, let menu = self.messageMenu(id) {
-                    interaction.updateVisibleMenu { _ in menu }
+                if seconds != lastSeconds,
+                   let menu = self.messageMenu(id) {
+                    interaction.updateVisibleMenu { _ in
+                        menu
+                    }
                     lastSeconds = seconds
                 }
                 if seconds == nil {
@@ -2351,7 +2712,10 @@ final class IMChatVC: IMBaseVC,
         return hasCurrentConversationIdentity && item["deleted"] != .bool(true)
             && item["localVideoUpload"] != .bool(true)
             && item["contentUnavailable"] != .bool(true) && item["forwardUnavailable"] != .bool(true)
-            && !["frozen", "queued", "rejected", "acceptedPendingSync"].contains(item["status"].text)
+            && !["frozen",
+                 "queued",
+                 "rejected",
+                 "acceptedPendingSync"].contains(item["status"].text)
     }
 
     private func hasAcceptedReceipt(_ item: IMJSON) -> Bool {
@@ -2372,16 +2736,20 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func refreshPeerReceipts() async {
-        guard !session.demo, featureFlags["peer_read_receipts"] == .bool(true),
-              conversation["kind"].text == "direct", !readOnly,
-              hasCurrentConversationIdentity, view.window != nil,
+        guard !session.demo,
+              featureFlags["peer_read_receipts"] == .bool(true),
+              conversation["kind"].text == "direct",
+              !readOnly,
+              hasCurrentConversationIdentity,
+              view.window != nil,
               UIApplication.shared.applicationState == .active,
               navigationController?.topViewController === self else {
             applyPeerReadIDs([])
             return
         }
         let displayedIDs = (table.indexPathsForVisibleRows ?? []).compactMap { path -> String? in
-            guard items.indices.contains(path.row), hasAcceptedReceipt(items[path.row]) else {
+            guard items.indices.contains(path.row),
+                  hasAcceptedReceipt(items[path.row]) else {
                 return nil
             }
             return try? IMSyncProtocol.id(items[path.row]["id"])
@@ -2393,12 +2761,16 @@ final class IMChatVC: IMBaseVC,
         }
         let result = try? await session.action("conversations/" + conversationID + "/read-receipts",
                                                body: ["messageIds": .array(ids.sorted().map(IMJSON.string))])
-        guard hasCurrentConversationIdentity, !Task.isCancelled, view.window != nil,
+        guard hasCurrentConversationIdentity,
+              !Task.isCancelled,
+              view.window != nil,
               UIApplication.shared.applicationState == .active,
               navigationController?.topViewController === self else {
             return
         }
-        let returned = result?["readMessageIds"].list.map { $0.text } ?? []
+        let returned = result?["readMessageIds"].list.map {
+            $0.text
+        } ?? []
         let confirmed = Set(returned)
         applyPeerReadIDs(confirmed.isSubset(of: ids) ? confirmed : [])
     }
@@ -2415,7 +2787,9 @@ final class IMChatVC: IMBaseVC,
 
     private func messageMenu(_ id: String) -> UIMenu? {
         guard selectedMessageIDs == nil,
-              let item = items.first(where: { $0["id"].text == id }) else {
+              let item = items.first(where: {
+                  $0["id"].text == id
+              }) else {
             return nil
         }
         if item["localVideoUpload"] == .bool(true) {
@@ -2434,7 +2808,8 @@ final class IMChatVC: IMBaseVC,
         }
         let voice = IMMessageCell.isPlayableVoice(item)
         var keys = readOnly ? [] : ["reply"]
-        if canPin(item), !pinWriting {
+        if canPin(item),
+           !pinWriting {
             keys.append(canUnpin(item) ? "unpinMessage" : "pin")
         }
         keys.append("delete")
@@ -2442,10 +2817,12 @@ final class IMChatVC: IMBaseVC,
             keys.append("deleteForSelf")
         }
         if !voice {
-            keys += ["favorite", "report"]
+            keys += ["favorite",
+                     "report"]
         }
         if canSelectForForwarding(item) {
-            keys += ["selectMessages", "forward"]
+            keys += ["selectMessages",
+                     "forward"]
         }
         guard !keys.isEmpty else {
             return nil
@@ -2458,18 +2835,23 @@ final class IMChatVC: IMBaseVC,
             if key == "delete" && !canRecall(item) {
                 attributes = .disabled
             } else {
-                attributes = ["delete", "deleteForSelf"].contains(key) ? .destructive : []
+                attributes = ["delete",
+                              "deleteForSelf"].contains(key) ? .destructive : []
             }
             return UIAction.make(title: actionTitle(key,
                                                     item: item),
                                  image: key == "report" ? Self.reportMenuIcon : symbols[key]?.sysImg(),
                                  attributes: attributes) { [weak self] _ in
                 Task { @MainActor in
-                    guard let self, let current = self.items.first(where: { $0["id"] == item["id"] }),
+                    guard let self,
+                          let current = self.items.first(where: {
+                              $0["id"] == item["id"]
+                          }),
                           self.canShowMessageMenu(current) else {
                         return
                     }
-                    if key == "reply", self.readOnly {
+                    if key == "reply",
+                       self.readOnly {
                         return
                     }
                     self.messageAction(key,
@@ -2485,11 +2867,15 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func recallRemainingSeconds(_ item: IMJSON) -> Int? {
-        guard hasCurrentConversationIdentity, item["senderId"] == session.user["id"],
-            item["forwardUnavailable"] != .bool(true),
-            item["deleted"] != .bool(true), item["contentUnavailable"] != .bool(true),
-            item["status"].text.isEmpty || session.demo && item["status"].text == "demo",
-            !readOnly, !replacingDraft, recordingHold == nil else {
+        guard hasCurrentConversationIdentity,
+              item["senderId"] == session.user["id"],
+              item["forwardUnavailable"] != .bool(true),
+              item["deleted"] != .bool(true),
+              item["contentUnavailable"] != .bool(true),
+              item["status"].text.isEmpty || session.demo && item["status"].text == "demo",
+              !readOnly,
+              !replacingDraft,
+              recordingHold == nil else {
             return nil
         }
         return IMMessageRecallWindow.remainingSeconds(for: item)
@@ -2498,7 +2884,8 @@ final class IMChatVC: IMBaseVC,
     private static let reportMenuIcon = IMReportComposerVC.makePoliceIcon(pointSize: 20)
 
     static func editableRecallText(_ item: IMJSON) -> String? {
-        guard item["type"].text == "text", item["contactCard"] != .bool(true) else {
+        guard item["type"].text == "text",
+              item["contactCard"] != .bool(true) else {
             return nil
         }
         let text = item["text"].text
@@ -2524,7 +2911,8 @@ final class IMChatVC: IMBaseVC,
         if key == "deleteForSelf" {
             return IMStrings.text("deleteAction")
         }
-        if key == "favorite", item["favorite"] == .bool(true) {
+        if key == "favorite",
+           item["favorite"] == .bool(true) {
             return IMStrings.text("removeFavorite")
         }
         return IMStrings.text(key)
@@ -2538,14 +2926,32 @@ final class IMChatVC: IMBaseVC,
                                            message: nil,
                                            style: .actionSheet)
         var keys =
-            ["queued", "frozen"].contains(item["status"].text)
+            ["queued",
+             "frozen"].contains(item["status"].text)
             ? ["reconcileOriginal"]
             : item["contentUnavailable"] == .bool(true)
                 ? ["report"]
-                : ["reply", "favorite", "react", "report"]
-                    + (canSelectForForwarding(item) ? ["selectMessages", "forward"] : [])
-        if item["status"].text == "queued", item["type"].text != "forward" {
+                : ["reply",
+                   "favorite",
+                   "react",
+                   "report"]
+                    + (canSelectForForwarding(item) ? ["selectMessages",
+                                                       "forward"] : [])
+        if item["status"].text == "queued",
+           item["type"].text != "forward",
+           item["originFamilyId"].text.isEmpty || item["originFamilyId"].text == boundFamily {
             keys.append("retryOriginalMessage")
+            if ["unsent",
+                "uploadUnknown",
+                "uploaded",
+                "notQueued"].contains(item["dispatchState"].text) {
+                keys.append("cancelLocalSend")
+            }
+            if item["dispatchState"].text == "notQueued" {
+                keys.removeAll {
+                    $0 == "reconcileOriginal"
+                }
+            }
         }
         if canPin(item) {
             keys.append("pin")
@@ -2553,29 +2959,34 @@ final class IMChatVC: IMBaseVC,
         if canShowMessageMenu(item) {
             keys.append("delete")
         }
-        if canShowMessageMenu(item), !readOnly {
+        if canShowMessageMenu(item),
+           !readOnly {
             keys.append("deleteForSelf")
         }
-        if item["status"].text == "frozen", item["type"].text == "forward",
-            item["freezeReason"].text == "forward_unknown"
-        {
+        if item["status"].text == "frozen",
+           item["type"].text == "forward",
+           item["freezeReason"].text == "forward_unknown" {
             keys.append("retryOriginalForward")
         }
         let metadata = (try? session.store.list("conversations",
                                                 namespace: boundNamespace))?.first {
-            $0["id"].text == conversationID
-        }
-        if featureFlags["announcements"] == .bool(true), featureFlags["role_admission"] == .bool(true),
-            metadata?["ownerId"] == session.user["id"],
-            metadata?["kind"].text == "group", !readOnly, item["status"].text.isEmpty,
-            item["deleted"] != .bool(true), item["contentUnavailable"] != .bool(true)
-        {
+                                                    $0["id"].text == conversationID
+                                                }
+        if featureFlags["announcements"] == .bool(true),
+           featureFlags["role_admission"] == .bool(true),
+           metadata?["ownerId"] == session.user["id"],
+           metadata?["kind"].text == "group",
+           !readOnly,
+           item["status"].text.isEmpty,
+           item["deleted"] != .bool(true),
+           item["contentUnavailable"] != .bool(true) {
             keys.append("publishAnnouncement")
         }
         for key in keys {
             let action = UIAlertAction.make(actionTitle(key,
                                                         item: item),
-                                            style: ["delete", "deleteForSelf"].contains(key) ? .destructive : .default) { [weak self] in
+                                            style: ["delete",
+                                                    "deleteForSelf"].contains(key) ? .destructive : .default) { [weak self] in
                 self?.messageAction(key,
                                     item: item)
             }
@@ -2599,11 +3010,36 @@ final class IMChatVC: IMBaseVC,
             return
         }
         let path = "messages/" + item["id"].text
-        if key == "retryOriginalMessage" {
+        if key == "cancelLocalSend" {
+            let id = item["clientMsgId"].text
+            guard hasCurrentConversationIdentity,
+                  !preparingComposerShares.contains(id) else {
+                return
+            }
+            do {
+                if let original = try session.store.originalOutbox(clientID: id,
+                                                                   namespace: boundNamespace,
+                                                                   pendingOnly: true) {
+                    guard original["originFamilyId"].text == boundFamily else {
+                        return
+                    }
+                    try session.store.cancelUnsent(original,
+                                                   namespace: boundNamespace)
+                }
+                submittedComposerIDs.remove(id)
+                localComposerShares.removeValue(forKey: id)
+                clearDeferredFile(id)
+                refreshComposerMessages()
+            } catch {
+                IMUI.alert(self,
+                           message: IMStrings.text("sendAdmissionPaused"))
+            }
+        } else if key == "retryOriginalMessage" {
             retrySend(item)
         } else if key == "reconcileOriginal" {
             perform { [weak self] in
-                guard let self, self.session.namespace == self.boundNamespace else {
+                guard let self,
+                      self.session.namespace == self.boundNamespace else {
                     return
                 }
                 try await self.session.reconcileOriginalMessage(item["clientMsgId"].text)
@@ -2614,7 +3050,8 @@ final class IMChatVC: IMBaseVC,
                          title: IMStrings.text("retryOriginalForward"),
                          message: IMStrings.text("forwardUnknown")) { [weak self] in
                 self?.perform {
-                    guard let self, self.session.namespace == self.boundNamespace else {
+                    guard let self,
+                          self.session.namespace == self.boundNamespace else {
                         return
                     }
                     try await IMForwardService().retryOriginal(item["clientMsgId"].text)
@@ -2647,10 +3084,10 @@ final class IMChatVC: IMBaseVC,
         } else if key == "react" {
             IMUI.prompt(self,
                         title: IMStrings.text(key),
-                        value: "👍") {
-                [weak self] text in
+                        value: "👍") { [weak self] text in
                 self?.perform {
-                    guard let self, self.session.namespace == self.boundNamespace else {
+                    guard let self,
+                          self.session.namespace == self.boundNamespace else {
                         return
                     }
                     _ = try await self.session.action(path + "/reactions",
@@ -2666,7 +3103,8 @@ final class IMChatVC: IMBaseVC,
                            source: view)
         } else {
             perform { [weak self] in
-                guard let self, self.session.namespace == self.boundNamespace else {
+                guard let self,
+                      self.session.namespace == self.boundNamespace else {
                     return
                 }
                 let removing = key == "favorite" && item["favorite"] == .bool(true)
@@ -2676,9 +3114,11 @@ final class IMChatVC: IMBaseVC,
                     return
                 }
                 if key == "favorite" {
-                    if let row = self.items.firstIndex(where: { $0["id"] == item["id"] }) {
+                    if let row = self.items.firstIndex(where: {
+                        $0["id"] == item["id"]
+                    }) {
                         self.items[row] = self.items[row].setting("favorite",
-                                                                .bool(!removing))
+                                                                  .bool(!removing))
                     }
                     if !self.session.demo {
                         await self.session.synchronizeAuthoritatively()
@@ -2691,7 +3131,8 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func confirmDeleteForSelf(_ item: IMJSON) {
-        guard canShowMessageMenu(item), !readOnly else {
+        guard canShowMessageMenu(item),
+              !readOnly else {
             return
         }
         let title = IMStrings.text("deleteAction")
@@ -2702,8 +3143,12 @@ final class IMChatVC: IMBaseVC,
                                            style: .cancel) {})
         alert.addAction(UIAlertAction.make(title,
                                            style: .destructive) { [weak self] in
-            guard let self, self.canShowMessageMenu(item), !self.readOnly,
-                  self.items.contains(where: { $0["id"] == item["id"] }) else {
+            guard let self,
+                  self.canShowMessageMenu(item),
+                  !self.readOnly,
+                  self.items.contains(where: {
+                      $0["id"] == item["id"]
+                  }) else {
                 return
             }
             do {
@@ -2726,7 +3171,9 @@ final class IMChatVC: IMBaseVC,
         _ message: IMJSON,
         fromShake: Bool
     ) {
-        guard canRecall(message) else { return }
+        guard canRecall(message) else {
+            return
+        }
         let prompts = [
             "audio": "recallConfirmVoice", "image": "recallConfirmImage",
             "video": "recallConfirmVideo", "file": "recallConfirmFile",
@@ -2735,25 +3182,39 @@ final class IMChatVC: IMBaseVC,
         let id = message["id"]
         let dialog = IMChatRecallConfirmationVC(prompt: IMStrings.text(key),
                                                 remainingSeconds: { [weak self] in
-                                                    guard let self, let current = self.items.first(where: { $0["id"] == id }) else {
+                                                    guard let self,
+                                                          let current = self.items.first(where: {
+                                                              $0["id"] == id
+                                                          }) else {
                                                         return nil
                                                     }
                                                     return self.recallRemainingSeconds(current)
                                                 }) { [weak self] in
             self?.perform { [weak self] in
-                guard let self, self.hasCurrentConversationIdentity, !self.readOnly else { return }
-                guard let current = self.items.first(where: { $0["id"] == id }),
-                      current["deleted"] != .bool(true), current["contentUnavailable"] != .bool(true) else {
+                guard let self,
+                      self.hasCurrentConversationIdentity,
+                      !self.readOnly else {
+                    return
+                }
+                guard let current = self.items.first(where: {
+                    $0["id"] == id
+                }),
+                      current["deleted"] != .bool(true),
+                      current["contentUnavailable"] != .bool(true) else {
                     return
                 }
                 guard IMMessageRecallWindow.remainingSeconds(for: current) != nil else {
                     throw IMMessageRecallWindow.expiredError()
                 }
-                guard self.canRecall(current) else { return }
+                guard self.canRecall(current) else {
+                    return
+                }
                 let originalText = Self.editableRecallText(message)
                 try await self.session.recallMessage(message,
                                                      conversationID: self.conversationID)
-                guard self.hasCurrentConversationIdentity else { return }
+                guard self.hasCurrentConversationIdentity else {
+                    return
+                }
                 if let originalText {
                     self.recalledText[id.text] = originalText
                     self.table.reloadData()
@@ -2820,9 +3281,14 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func toggleMessageSelection(_ id: String) {
-        guard !isForwardingSelection, var selectedMessageIDs,
-              let message = items.first(where: { $0["id"].text == id }),
-              canSelectForForwarding(message) else { return }
+        guard !isForwardingSelection,
+              var selectedMessageIDs,
+              let message = items.first(where: {
+                  $0["id"].text == id
+              }),
+              canSelectForForwarding(message) else {
+            return
+        }
         if !selectedMessageIDs.insert(id).inserted {
             selectedMessageIDs.remove(id)
         }
@@ -2830,10 +3296,14 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func chooseForwardMode() {
-        guard let selectedMessageIDs, !selectedMessageIDs.isEmpty, !isForwardingSelection else {
+        guard let selectedMessageIDs,
+              !selectedMessageIDs.isEmpty,
+              !isForwardingSelection else {
             return
         }
-        let messages = items.filter { selectedMessageIDs.contains($0["id"].text) && canSelectForForwarding($0) }
+        let messages = items.filter {
+            selectedMessageIDs.contains($0["id"].text) && canSelectForForwarding($0)
+        }
         guard !messages.isEmpty else {
             return
         }
@@ -2850,7 +3320,9 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func showForward(_ displayed: IMJSON) {
-        guard canSelectForForwarding(displayed) else { return }
+        guard canSelectForForwarding(displayed) else {
+            return
+        }
         chooseForwardRecipient([displayed],
                                merged: false)
     }
@@ -2859,7 +3331,10 @@ final class IMChatVC: IMBaseVC,
         _ messages: [IMJSON],
         merged: Bool
     ) {
-        guard hasCurrentConversationIdentity, !isForwardingSelection else { return }
+        guard hasCurrentConversationIdentity,
+              !isForwardingSelection else {
+            return
+        }
         let selection = selectedMessageIDs
         view.byEndEditing(true)
         isForwardingSelection = true
@@ -2867,7 +3342,9 @@ final class IMChatVC: IMBaseVC,
             updateMessageSelectionControls()
         }
         perform { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             defer {
                 self.isForwardingSelection = false
                 if self.selectedMessageIDs != nil {
@@ -2876,10 +3353,13 @@ final class IMChatVC: IMBaseVC,
             }
             let contacts = await self.session.contactsSnapshot()
             let conversations = self.session.cachedConversationSnapshot()
-            guard self.hasCurrentConversationIdentity, self.view.window != nil,
+            guard self.hasCurrentConversationIdentity,
+                  self.view.window != nil,
                   self.navigationController?.topViewController === self,
                   self.selectedMessageIDs == selection,
-                  self.presentedViewController == nil else { return }
+                  self.presentedViewController == nil else {
+                return
+            }
             let own = self.session.displayedUser
             let ownID = own["id"].text
             let people = (ownID.isEmpty ? [] : [own]) + contacts.filter {
@@ -2901,7 +3381,8 @@ final class IMChatVC: IMBaseVC,
                                   to: recipient,
                                   merged: merged)
             }
-            let navigation = UINavigationController.make(screen).byModalPresentationStyle(.pageSheet)
+            let navigation = UINavigationController.make(screen)
+                .byModalPresentationStyle(.pageSheet)
             navigation.sheetPresentationController?.prefersGrabberVisible = true
             self.present(navigation,
                          animated: true)
@@ -2913,13 +3394,18 @@ final class IMChatVC: IMBaseVC,
         to recipient: IMForwardRecipientVC.Recipient,
         merged: Bool
     ) {
-        guard hasCurrentConversationIdentity, !isForwardingSelection else { return }
+        guard hasCurrentConversationIdentity,
+              !isForwardingSelection else {
+            return
+        }
         isForwardingSelection = true
         if selectedMessageIDs != nil {
             updateMessageSelectionControls()
         }
         perform { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                return
+            }
             defer {
                 self.isForwardingSelection = false
                 if self.selectedMessageIDs != nil {
@@ -2928,7 +3414,9 @@ final class IMChatVC: IMBaseVC,
             }
             let target = recipient.isContact
                 ? try await self.session.directConversation(user: recipient.value) : recipient.value
-            guard self.hasCurrentConversationIdentity else { return }
+            guard self.hasCurrentConversationIdentity else {
+                return
+            }
             let targetID = target["id"].text
             let service = IMForwardService()
             if merged {
@@ -2938,7 +3426,9 @@ final class IMChatVC: IMBaseVC,
                 let prepared = try await self.prepareIndividualForwards(messages,
                                                                         service: service)
                 for source in prepared {
-                    guard self.hasCurrentConversationIdentity else { return }
+                    guard self.hasCurrentConversationIdentity else {
+                        return
+                    }
                     if self.session.demo {
                         try await self.session.send(source["text"].text,
                                                     conversation: targetID)
@@ -2964,32 +3454,47 @@ final class IMChatVC: IMBaseVC,
         _ messages: [IMJSON],
         service: IMForwardService
     ) async throws -> [IMJSON] {
-        if session.demo { return messages }
+        if session.demo {
+            return messages
+        }
         var prepared: [IMJSON] = []
         for message in messages {
-            guard hasCurrentConversationIdentity else { throw IMSession.SessionError.noInstance }
+            guard hasCurrentConversationIdentity else {
+                throw IMSession.SessionError.noInstance
+            }
             prepared.append(try await service.prepare(message))
         }
         return prepared
     }
 
     private func beginEditingRecalledMessage(_ id: String) {
-        guard hasCurrentConversationIdentity, !readOnly, !replacingDraft, selectedMessageIDs == nil,
-              let original = recalledText[id], items.contains(where: {
+        guard hasCurrentConversationIdentity,
+              !readOnly,
+              !replacingDraft,
+              selectedMessageIDs == nil,
+              let original = recalledText[id],
+              items.contains(where: {
                   $0["id"].text == id && $0["senderId"] == session.user["id"] && $0["deleted"] == .bool(true)
               }) else {
             return
         }
         let currentDraft = input.text ?? ""
         let choose: (IMDraftReplacementPolicy) -> Void = { [weak self] policy in
-            guard let self, self.hasCurrentConversationIdentity, !self.readOnly,
-                  self.recalledText[id] == original, (self.input.text ?? "") == currentDraft else {
+            guard let self,
+                  self.hasCurrentConversationIdentity,
+                  !self.readOnly,
+                  self.recalledText[id] == original,
+                  (self.input.text ?? "") == currentDraft else {
                 return
             }
             self.replacingDraft = true
             self.perform {
-                defer { self.replacingDraft = false }
-                guard self.hasCurrentConversationIdentity, !self.readOnly, self.recalledText[id] == original,
+                defer {
+                    self.replacingDraft = false
+                }
+                guard self.hasCurrentConversationIdentity,
+                      !self.readOnly,
+                      self.recalledText[id] == original,
                       (self.input.text ?? "") == currentDraft else {
                     return
                 }
@@ -3043,7 +3548,9 @@ final class IMChatVC: IMBaseVC,
         menu.addAction(UIAlertAction.make(IMStrings.text("chatSettings")) { [weak self] in
             self?.showChatSettings()
         })
-        if featureFlags["peer_read_receipts"] == .bool(true), conversation["kind"].text == "direct", !readOnly {
+        if featureFlags["peer_read_receipts"] == .bool(true),
+           conversation["kind"].text == "direct",
+           !readOnly {
             menu.addAction(UIAlertAction.make(IMStrings.text("readSharing")) { [weak self] in
                 self?.showReadSharing()
             })
@@ -3057,17 +3564,17 @@ final class IMChatVC: IMBaseVC,
             let view = session.personalValue("conversation_view",
                                              conversation: conversationID) ?? .null
             let archived = view["archived"] == .bool(true)
-            let muted = IMSyncProtocol.date(view["mutedUntil"].text).map { $0 > Date() } ?? false
+            let muted = IMSyncProtocol.date(view["mutedUntil"].text).map {
+                $0 > Date()
+            } ?? false
             let hidden = view["hidden"] == .bool(true)
             let manualUnread = view["manualUnread"] == .bool(true)
             let pinned = view["pinnedRank"] != .null
-            let changes: [(String, [String: IMJSON])] = [
-                (manualUnread ? "clearManualUnread" : "markManualUnread", ["manualUnread": .bool(!manualUnread)]),
-                (pinned ? "unpinChat" : "pinChat", ["pinnedRank": pinned ? .null : .number(0)]),
-                (archived ? "unarchiveChat" : "archiveChat", ["archived": .bool(!archived)]),
-                (muted ? "unmuteChat" : "muteChat", ["mutedUntil": muted ? .null : .string(Date().addingTimeInterval(86400).ISO8601Format())]),
-                (hidden ? "showChat" : "hideChat", ["hidden": .bool(!hidden)]),
-            ]
+            let changes: [(String, [String: IMJSON])] = [(manualUnread ? "clearManualUnread" : "markManualUnread", ["manualUnread": .bool(!manualUnread)]),
+                                                         (pinned ? "unpinChat" : "pinChat", ["pinnedRank": pinned ? .null : .number(0)]),
+                                                         (archived ? "unarchiveChat" : "archiveChat", ["archived": .bool(!archived)]),
+                                                         (muted ? "unmuteChat" : "muteChat", ["mutedUntil": muted ? .null : .string(Date().addingTimeInterval(86400).ISO8601Format())]),
+                                                         (hidden ? "showChat" : "hideChat", ["hidden": .bool(!hidden)]),]
             for (title, change) in changes {
                 menu.addAction(UIAlertAction.make(IMStrings.text(title)) { [weak self] in
                     self?.updateConversationPreference(change)
@@ -3089,13 +3596,15 @@ final class IMChatVC: IMBaseVC,
 
     private func showReadSharing() {
         perform { [weak self] in
-            guard let self, self.hasCurrentConversationIdentity else {
+            guard let self,
+                  self.hasCurrentConversationIdentity else {
                 return
             }
             let path = "conversations/" + self.conversationID + "/read-sharing"
             let value = try await self.session.action(path,
                                                       method: "GET")
-            guard self.hasCurrentConversationIdentity, self.view.window != nil,
+            guard self.hasCurrentConversationIdentity,
+                  self.view.window != nil,
                   self.navigationController?.topViewController === self,
                   case let .bool(enabled) = value["enabled"] else {
                 return
@@ -3107,7 +3616,8 @@ final class IMChatVC: IMBaseVC,
                                                style: .cancel) {})
             alert.addAction(UIAlertAction.make(IMStrings.text(enabled ? "readSharingOff" : "readSharingOn")) { [weak self] in
                 self?.perform {
-                    guard let self, self.hasCurrentConversationIdentity else {
+                    guard let self,
+                          self.hasCurrentConversationIdentity else {
                         return
                     }
                     _ = try await self.session.action(path,
@@ -3123,9 +3633,9 @@ final class IMChatVC: IMBaseVC,
     private func confirmClearHistory() {
         IMUI.confirm(self,
                      title: IMStrings.text("clearChatHistory"),
-                     message: IMStrings.text("clearChatHistoryHelp")) {
-            [weak self] in
-            guard let self, self.hasCurrentConversationIdentity else {
+                     message: IMStrings.text("clearChatHistoryHelp")) { [weak self] in
+            guard let self,
+                  self.hasCurrentConversationIdentity else {
                 return
             }
             do {
@@ -3162,8 +3672,8 @@ final class IMChatVC: IMBaseVC,
         }
         let current = (try? session.store.list("conversations",
                                                namespace: boundNamespace))?.first {
-            $0["id"].text == conversationID
-        }
+                                                   $0["id"].text == conversationID
+                                               }
         let owner = current?["ownerId"].text ?? conversation["ownerId"].text
         return !owner.isEmpty && owner == session.user["id"].text
     }
@@ -3175,31 +3685,44 @@ final class IMChatVC: IMBaseVC,
             if session.demo {
                 values = try session.store.list("messages:" + conversationID,
                                                 namespace: boundNamespace)
-                    .filter { $0["pinnedSelf"] == .bool(true) || $0["pinnedShared"] == .bool(true) || $0["pinned"] == .bool(true) }
-                    .filter { $0["deleted"] != .bool(true) }
-                    .sorted { $0.firstText("demoPinnedAt",
-                                           "createdAt") > $1.firstText("demoPinnedAt",
-                                                                       "createdAt") }
+                    .filter {
+                        $0["pinnedSelf"] == .bool(true) || $0["pinnedShared"] == .bool(true) || $0["pinned"] == .bool(true)
+                    }
+                    .filter {
+                        $0["deleted"] != .bool(true)
+                    }
+                    .sorted {
+                        $0.firstText("demoPinnedAt",
+                                     "createdAt") > $1.firstText("demoPinnedAt",
+                                                                 "createdAt")
+                    }
             } else {
                 let response = try await session.action("conversations/" + conversationID + "/pins",
                                                         method: "GET")
                 guard case .array(let rows) = response["items"],
-                    rows.allSatisfy({ $0["conversationId"].text == conversationID && !$0["id"].text.isEmpty })
+                      rows.allSatisfy({
+                          $0["conversationId"].text == conversationID && !$0["id"].text.isEmpty
+                      })
                 else {
                     throw IMSession.SessionError.invalidInstance
                 }
                 values = rows
             }
-            guard hasCurrentConversationIdentity, !Task.isCancelled, generation == pinChangeGeneration else {
+            guard hasCurrentConversationIdentity,
+                  !Task.isCancelled,
+                  generation == pinChangeGeneration else {
                 return
             }
             hasPinSnapshot = true
             pinnedMessages = values
         } catch {
-            guard hasCurrentConversationIdentity, !Task.isCancelled, generation == pinChangeGeneration else {
+            guard hasCurrentConversationIdentity,
+                  !Task.isCancelled,
+                  generation == pinChangeGeneration else {
                 return
             }
-            if let failure = error as? IMAPIError, failure.status == 0 {
+            if let failure = error as? IMAPIError,
+               failure.status == 0 {
                 pinnedMessages = pinnedMessages.map { item in
                     IMForwardService.isForward(item)
                         ? item.setting("contentUnavailable",
@@ -3223,12 +3746,15 @@ final class IMChatVC: IMBaseVC,
                 || canSharePins && (message["pinnedShared"] == .bool(true) || message["pinned"] == .bool(true))
         }
         pinBar.display(visiblePins,
-                       unpinIDs: Set(available.map { $0["id"].text }))
-        if previewsPin, let id = previewMessageID,
-            !pinnedMessages.contains(where: {
-                $0["id"].text == id && $0["deleted"] != .bool(true) && $0["contentUnavailable"] != .bool(true)
+                       unpinIDs: Set(available.map {
+                           $0["id"].text
+                       }))
+        if previewsPin,
+           let id = previewMessageID,
+           !pinnedMessages.contains(where: {
+               $0["id"].text == id && $0["deleted"] != .bool(true) && $0["contentUnavailable"] != .bool(true)
                     && $0["forwardUnavailable"] != .bool(true)
-            }) {
+           }) {
             previewsPin = false
             previewMessageID = nil
             previewURL = nil
@@ -3239,7 +3765,9 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func canUnpin(_ message: IMJSON) -> Bool {
-        let pin = pinnedMessages.first { $0["id"] == message["id"] } ?? (hasPinSnapshot ? .null : message)
+        let pin = pinnedMessages.first {
+            $0["id"] == message["id"]
+        } ?? (hasPinSnapshot ? .null : message)
         return pin["pinnedSelf"] == .bool(true)
             || canSharePins && (pin["pinnedShared"] == .bool(true) || pin["pinned"] == .bool(true))
     }
@@ -3249,10 +3777,13 @@ final class IMChatVC: IMBaseVC,
         unpinOnly: Bool,
         source: UIView
     ) {
-        guard canPin(message), !pinWriting else {
+        guard canPin(message),
+              !pinWriting else {
             return
         }
-        let pin = pinnedMessages.first { $0["id"] == message["id"] } ?? (hasPinSnapshot ? .null : message)
+        let pin = pinnedMessages.first {
+            $0["id"] == message["id"]
+        } ?? (hasPinSnapshot ? .null : message)
         let personal = pin["pinnedSelf"] == .bool(true)
         let shared = pin["pinnedShared"] == .bool(true) || pin["pinned"] == .bool(true)
         if conversation["kind"] == .string("self") {
@@ -3292,7 +3823,8 @@ final class IMChatVC: IMBaseVC,
         scope: String,
         remove: Bool
     ) {
-        guard !pinWriting, canPin(message) else {
+        guard !pinWriting,
+              canPin(message) else {
             return
         }
         pinWriting = true
@@ -3313,7 +3845,9 @@ final class IMChatVC: IMBaseVC,
                 let collection = "messages:" + self.conversationID
                 guard var latest = try self.session.store.list(collection,
                                                                namespace: self.boundNamespace)
-                    .first(where: { $0["id"].text == id && $0["deleted"] != .bool(true) })
+                    .first(where: {
+                        $0["id"].text == id && $0["deleted"] != .bool(true)
+                    })
                 else {
                     throw IMSession.SessionError.invalidInstance
                 }
@@ -3325,7 +3859,8 @@ final class IMChatVC: IMBaseVC,
                 }
                 if !remove {
                     latest = latest.setting("demoPinnedAt",
-                                            .string(ISO8601DateFormatter.make().string(from: Date())))
+                                            .string(ISO8601DateFormatter.make()
+                                                .string(from: Date())))
                 }
                 try self.session.store.save([latest],
                                             collection: collection,
@@ -3341,7 +3876,8 @@ final class IMChatVC: IMBaseVC,
 
     private func locatePin(_ message: IMJSON) {
         guard hasCurrentConversationIdentity,
-            message["contentUnavailable"] != .bool(true), message["forwardUnavailable"] != .bool(true)
+              message["contentUnavailable"] != .bool(true),
+              message["forwardUnavailable"] != .bool(true)
         else {
             return
         }
@@ -3351,15 +3887,20 @@ final class IMChatVC: IMBaseVC,
         }
         let cutoff = IMChatHistoryCutoff.load(conversationID,
                                               namespace: boundNamespace)
-        if !session.demo, cutoff.map({ IMChatHistoryCutoff.includes(message,
-                                                                    after: $0) }) != false {
+        if !session.demo,
+           cutoff.map({
+               IMChatHistoryCutoff.includes(message,
+                                            after: $0)
+           }) != false {
             perform { [weak self] in
-                guard let self, self.hasCurrentConversationIdentity else {
+                guard let self,
+                      self.hasCurrentConversationIdentity else {
                     return
                 }
                 let source = try await IMMessageListService().locate(message)
                 guard self.hasCurrentConversationIdentity,
-                    source.message["deleted"] != .bool(true), source.message["contentUnavailable"] != .bool(true)
+                      source.message["deleted"] != .bool(true),
+                      source.message["contentUnavailable"] != .bool(true)
                 else {
                     return
                 }
@@ -3375,7 +3916,19 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func scrollToPinnedMessage(_ message: IMJSON) -> Bool {
-        guard let row = items.firstIndex(where: { $0["id"] == message["id"] }) else {
+        if usesWindow,
+           !items.contains(where: {
+               $0["id"] == message["id"]
+           }),
+           !message["id"].text.isEmpty {
+            focusMessageID = message["id"].text
+            applyMessages(displayedHistory(),
+                          trackNewMessages: false)
+            focusMessageID = nil
+        }
+        guard let row = items.firstIndex(where: {
+            $0["id"] == message["id"]
+        }) else {
             return false
         }
         let path = IndexPath(row: row,
@@ -3430,8 +3983,11 @@ final class IMChatVC: IMBaseVC,
         let text = textView.text ?? ""
         let document = text as NSString
         pendingInlineEdit = nil
-        if text == inlineMentionText, range.location >= 0, range.location <= document.length,
-            range.length >= 0, range.length <= document.length - range.location {
+        if text == inlineMentionText,
+           range.location >= 0,
+           range.location <= document.length,
+           range.length >= 0,
+           range.length <= document.length - range.location {
             pendingInlineEdit = (document.replacingCharacters(in: range,
                                                               with: string),
                                  IMChatMentionDraft.afterEdit(inlineMentions,
@@ -3445,14 +4001,17 @@ final class IMChatVC: IMBaseVC,
         _ occurrences: [IMChatMentionDraft.Occurrence],
         text: String
     ) {
-        inlineMentions = occurrences.filter { $0.userID != boundNamespace.account && $0.isValid(in: text) }
+        inlineMentions = occurrences.filter {
+            $0.userID != boundNamespace.account && $0.isValid(in: text)
+        }
         inlineMentionText = text
         pendingInlineEdit = nil
     }
 
     private func synchronizeInlineMentions(with text: String) {
         let existing = inlineMentions
-        if let pendingInlineEdit, pendingInlineEdit.text == text {
+        if let pendingInlineEdit,
+           pendingInlineEdit.text == text {
             setInlineMentions(pendingInlineEdit.occurrences,
                               text: text)
         } else if text != inlineMentionText {
@@ -3462,8 +4021,12 @@ final class IMChatVC: IMBaseVC,
             pendingInlineEdit = nil
         }
         if inlineMentions != existing {
-            if existing.contains(where: { $0.userID == Self.mentionEveryoneID }) {
-                mentionAll = inlineMentions.contains { $0.userID == Self.mentionEveryoneID }
+            if existing.contains(where: {
+                $0.userID == Self.mentionEveryoneID
+            }) {
+                mentionAll = inlineMentions.contains {
+                    $0.userID == Self.mentionEveryoneID
+                }
             }
             refreshMentionSelection()
         }
@@ -3471,7 +4034,8 @@ final class IMChatVC: IMBaseVC,
 
     private func startLocationPolling() {
         locationPolling?.cancel()
-        guard !session.demo, conversation["kind"].text == "direct" else {
+        guard !session.demo,
+              conversation["kind"].text == "direct" else {
             return
         }
         locationPolling = Task { [weak self] in
@@ -3489,13 +4053,16 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func refreshPeerLocation() async {
-        guard hasCurrentConversationIdentity, view.window != nil else {
+        guard hasCurrentConversationIdentity,
+              view.window != nil else {
             peerLocation = nil
             updateConversationTitle()
             return
         }
         let value = try? await IMLocationService().peerLocation(conversationID: conversationID)
-        guard !Task.isCancelled, hasCurrentConversationIdentity, view.window != nil else {
+        guard !Task.isCancelled,
+              hasCurrentConversationIdentity,
+              view.window != nil else {
             return
         }
         peerLocation = value
@@ -3513,7 +4080,8 @@ final class IMChatVC: IMBaseVC,
 
     private func startPresencePolling() {
         presencePolling?.cancel()
-        guard !session.demo, conversation["kind"].text == "direct" else {
+        guard !session.demo,
+              conversation["kind"].text == "direct" else {
             return
         }
         presencePolling = Task { [weak self] in
@@ -3532,11 +4100,15 @@ final class IMChatVC: IMBaseVC,
 
     private func refreshPresence() async {
         let id = directPeer["id"].text.lowercased()
-        guard !id.isEmpty, hasCurrentConversationIdentity, view.window != nil else {
+        guard !id.isEmpty,
+              hasCurrentConversationIdentity,
+              view.window != nil else {
             return
         }
         let result = try? await IMPresence.shared.statuses(for: [id])
-        guard !Task.isCancelled, hasCurrentConversationIdentity, view.window != nil,
+        guard !Task.isCancelled,
+              hasCurrentConversationIdentity,
+              view.window != nil,
               id == directPeer["id"].text.lowercased() else {
             return
         }
@@ -3548,7 +4120,8 @@ final class IMChatVC: IMBaseVC,
     // 直接查询当前实例能力，不等待消息同步、历史分页或成员列表。
     private func startCapabilityPolling() {
         capabilitiesPolling?.cancel()
-        guard !session.demo, let family = session.currentCredentialPair?.familyID else {
+        guard !session.demo,
+              let family = session.currentCredentialPair?.familyID else {
             return
         }
         capabilitiesPolling = Task { [weak self, session] in
@@ -3556,7 +4129,8 @@ final class IMChatVC: IMBaseVC,
                 let response = try? await session.action("capabilities",
                                                          method: "GET",
                                                          synchronizationFamily: family)
-                guard !Task.isCancelled, self?.hasCurrentConversationIdentity == true,
+                guard !Task.isCancelled,
+                      self?.hasCurrentConversationIdentity == true,
                       session.currentCredentialPair?.familyID == family else {
                     return
                 }
@@ -3574,7 +4148,8 @@ final class IMChatVC: IMBaseVC,
 
     private func startActivityPolling() {
         activityPolling?.cancel()
-        guard !session.demo, conversation["kind"] != .string("self") else {
+        guard !session.demo,
+              conversation["kind"] != .string("self") else {
             return
         }
         activityPolling = Task { [weak self] in
@@ -3592,7 +4167,8 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func refreshActivity() async {
-        guard hasCurrentConversationIdentity, !Task.isCancelled else {
+        guard hasCurrentConversationIdentity,
+              !Task.isCancelled else {
             return
         }
         guard IMSyncCoordinator.shared.connectionStatus == .connected else {
@@ -3601,16 +4177,21 @@ final class IMChatVC: IMBaseVC,
             return
         }
         let now = ContinuousClock.now
-        let typing = input.isFirstResponder && typingUntil.map { $0 > now } == true
+        let typing = input.isFirstResponder && typingUntil.map {
+            $0 > now
+        } == true
         let current = activeUploads > 0 ? "uploading" : typing ? "typing" : ""
         let path = "conversations/" + conversationID + "/activity"
-        let renew = !current.isEmpty && activitySentAt.map { $0.duration(to: now) >= .seconds(3) } == true
+        let renew = !current.isEmpty && activitySentAt.map {
+            $0.duration(to: now) >= .seconds(3)
+        } == true
         if !readOnly && (current != advertisedActivity || renew) {
             do {
                 _ = try await session.action(path,
                                              method: "PUT",
                                              body: ["kind": .string(current)])
-                guard hasCurrentConversationIdentity, !Task.isCancelled else {
+                guard hasCurrentConversationIdentity,
+                      !Task.isCancelled else {
                     return
                 }
                 advertisedActivity = current
@@ -3622,12 +4203,14 @@ final class IMChatVC: IMBaseVC,
         do {
             let value = try await session.action(path,
                                                  method: "GET")
-            guard hasCurrentConversationIdentity, !Task.isCancelled else {
+            guard hasCurrentConversationIdentity,
+                  !Task.isCancelled else {
                 return
             }
             chatActivity = value["kind"].text
         } catch {
-            guard hasCurrentConversationIdentity, !Task.isCancelled else {
+            guard hasCurrentConversationIdentity,
+                  !Task.isCancelled else {
                 return
             }
             chatActivity = ""
@@ -3692,13 +4275,13 @@ final class IMChatVC: IMBaseVC,
               let settings = navigationController?.topViewController as? IMChatSettingsVC else {
             return
         }
-        let picker = IMSavedEditingDraftsVC(conversationID: conversationID) {
-            [weak self] item in
+        let picker = IMSavedEditingDraftsVC(conversationID: conversationID) { [weak self] item in
             guard let self else {
                 return
             }
             let restore = { [weak self] in
-                guard let self, self.session.namespace == self.boundNamespace else {
+                guard let self,
+                      self.session.namespace == self.boundNamespace else {
                     return
                 }
                 do {
@@ -3733,14 +4316,15 @@ final class IMChatVC: IMBaseVC,
         }
         view.byEndEditing(true)
         let settings = IMGroupVC(conversation: conversation) { [weak self] members in
-            guard let self, self.hasCurrentConversationIdentity,
+            guard let self,
+                  self.hasCurrentConversationIdentity,
                   let presenter = self.navigationController?.topViewController else {
                 return
             }
             let search = IMGroupChatSearchVC(conversationID: self.conversationID,
-                                             members: members + self.memberProfiles) {
-                [weak self] message in
-                guard let self, self.hasCurrentConversationIdentity else {
+                                             members: members + self.memberProfiles) { [weak self] message in
+                guard let self,
+                      self.hasCurrentConversationIdentity else {
                     return
                 }
                 self.localSearchResult = message
@@ -3753,10 +4337,16 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func activeMentionQuery() -> (range: Range<String.Index>, keyword: String)? {
-        guard conversation["kind"].text == "group", featureFlags["mentions"] == .bool(true),
-            hasCurrentConversationIdentity, !readOnly, !replacingDraft, !voiceInput,
-            input.isFirstResponder, input.markedTextRange == nil,
-            let selection = input.selectedTextRange, selection.isEmpty
+        guard conversation["kind"].text == "group",
+              featureFlags["mentions"] == .bool(true),
+              hasCurrentConversationIdentity,
+              !readOnly,
+              !replacingDraft,
+              !voiceInput,
+              input.isFirstResponder,
+              input.markedTextRange == nil,
+              let selection = input.selectedTextRange,
+              selection.isEmpty
         else {
             return nil
         }
@@ -3765,8 +4355,10 @@ final class IMChatVC: IMBaseVC,
         let text = input.text ?? ""
         guard let query = IMChatMentionDraft.query(in: text,
                                                    caret: caret),
-            !inlineMentions.contains(where: { $0.range == NSRange(query.range,
-                                                                  in: text) })
+              !inlineMentions.contains(where: {
+                  $0.range == NSRange(query.range,
+                                      in: text)
+              })
         else {
             return nil
         }
@@ -3797,7 +4389,8 @@ final class IMChatVC: IMBaseVC,
         let allTitle = IMStrings.text("mentionAll")
         let mayMentionEveryone = !mentionAll && conversation["ownerId"].text == boundNamespace.account
             && featureFlags["role_admission"] == .bool(true)
-            && (query.keyword.isEmpty || IMUI.match(query.keyword, in: allTitle) != nil
+            && (query.keyword.isEmpty || IMUI.match(query.keyword,
+                                                    in: allTitle) != nil
                 || "all".hasPrefix(query.keyword.lowercased()))
         let everyone: IMJSON = .object([
             "id": .string(Self.mentionEveryoneID), "displayName": .string(allTitle), "username": .string("all")
@@ -3813,7 +4406,8 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func loadMentionRoster() {
-        guard mentionRoster == nil, mentionRosterTask == nil else {
+        guard mentionRoster == nil,
+              mentionRosterTask == nil else {
             return
         }
         mentionRosterTask = Task { [weak self] in
@@ -3835,11 +4429,14 @@ final class IMChatVC: IMBaseVC,
             } catch {
                 people = []
             }
-            guard !Task.isCancelled, self.hasCurrentConversationIdentity else {
+            guard !Task.isCancelled,
+                  self.hasCurrentConversationIdentity else {
                 return
             }
             var seen = Set<String>()
-            self.mentionRoster = people.filter { seen.insert($0["id"].text).inserted }
+            self.mentionRoster = people.filter {
+                seen.insert($0["id"].text).inserted
+            }
             self.mentionRosterTask = nil
             self.updateMentionSuggestions()
         }
@@ -3881,7 +4478,8 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func insertMention(_ person: IMJSON) {
-        guard let query = activeMentionQuery(), visibleMentionSuggestions.contains(person) else {
+        guard let query = activeMentionQuery(),
+              visibleMentionSuggestions.contains(person) else {
             return
         }
         let id = person["id"].text
@@ -3898,12 +4496,16 @@ final class IMChatVC: IMBaseVC,
         let shifted = IMChatMentionDraft.afterEdit(inlineMentions,
                                                    replacing: range,
                                                    with: replacement)
-        selectedMentionIDs.removeAll { $0 == id }
+        selectedMentionIDs.removeAll {
+            $0 == id
+        }
         setInlineMentions(shifted + [.init(userID: id,
                                            token: token,
                                            location: range.location)],
                           text: replaced)
-        mentionAll = inlineMentions.contains { $0.userID == Self.mentionEveryoneID }
+        mentionAll = inlineMentions.contains {
+            $0.userID == Self.mentionEveryoneID
+        }
         input.byText(replaced)
         if let position = input.position(from: input.beginningOfDocument,
                                          offset: caret) {
@@ -3921,14 +4523,18 @@ final class IMChatVC: IMBaseVC,
     private func updateComposerNote() {
         let message: String
         if let replyID {
-            let quoted = items.first { $0["id"].text == replyID }?["text"].text ?? ""
+            let quoted = items.first {
+                $0["id"].text == replyID
+            }?["text"].text ?? ""
             message = quoted.isEmpty ? IMStrings.text("reply") : IMStrings.text("reply") + " · " + quoted
         } else if mentionAll {
             message = IMStrings.text("mentionAll")
         } else {
             message = selectedMentionIDs.map { id in
-                memberProfiles.first { $0["id"].text == id }?.firstText("displayName",
-                                                                        "username")
+                memberProfiles.first {
+                    $0["id"].text == id
+                }?.firstText("displayName",
+                             "username")
                     ?? IMStrings.text("member")
             }.joined(separator: ", ")
         }
@@ -3938,7 +4544,8 @@ final class IMChatVC: IMBaseVC,
 
     private func publishAnnouncement(_ source: IMJSON) {
         perform { [weak self] in
-            guard let self, self.session.namespace == self.boundNamespace else {
+            guard let self,
+                  self.session.namespace == self.boundNamespace else {
                 return
             }
             let service = IMAnnouncementService()
@@ -3951,7 +4558,8 @@ final class IMChatVC: IMBaseVC,
                          message: IMStrings.text("announcementReference") + "\n"
                              + String(source["text"].text.prefix(200))) { [weak self] in
                 self?.perform { [weak self] in
-                    guard let self, self.session.namespace == self.boundNamespace else {
+                    guard let self,
+                          self.session.namespace == self.boundNamespace else {
                         return
                     }
                     _ = try await service.publish(source,
@@ -3963,18 +4571,16 @@ final class IMChatVC: IMBaseVC,
     }
 
     private var composerTools: [IMChatComposerPanels.Tool] {
-        let tools = [
-            ("photos", "composerPhotos", "photo"),
-            ("camera", "composerCamera", "camera"),
-            ("call", "composerVideoCall", "video"),
-            ("audioCall", "composerAudioCall", "phone"),
-            ("location", "composerLocation", "mappin.and.ellipse"),
-            ("transfer", "composerTransfer", "arrow.left.arrow.right"),
-            ("saved", "saved", "bookmark"),
-            ("card", "composerContactCard", "person.crop.rectangle"),
-            ("file", "file", "doc"),
-            ("video", "composerLibraryVideo", "film"),
-        ]
+        let tools = [("photos", "composerPhotos", "photo"),
+                     ("camera", "composerCamera", "camera"),
+                     ("call", "composerVideoCall", "video"),
+                     ("audioCall", "composerAudioCall", "phone"),
+                     ("location", "composerLocation", "mappin.and.ellipse"),
+                     ("transfer", "composerTransfer", "arrow.left.arrow.right"),
+                     ("saved", "saved", "bookmark"),
+                     ("card", "composerContactCard", "person.crop.rectangle"),
+                     ("file", "file", "doc"),
+                     ("video", "composerLibraryVideo", "film"),]
         return tools.filter { tool in
             return (tool.0 != "call" || videoCallAvailable)
                 && (tool.0 != "audioCall" || audioCallAvailable)
@@ -3986,7 +4592,9 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func openComposerTool(_ id: String) {
-        guard hasCurrentConversationIdentity, !readOnly, !replacingDraft else {
+        guard hasCurrentConversationIdentity,
+              !readOnly,
+              !replacingDraft else {
             return
         }
         if id == "transfer" {
@@ -4012,9 +4620,11 @@ final class IMChatVC: IMBaseVC,
             }
         /// Import a photo or a video through the system photo picker.
         case "photos", "video":
-            let config = PHPickerConfiguration.make(filter: id == "video" ? .videos : .any(of: [.images, .videos]))
+            let config = PHPickerConfiguration.make(filter: id == "video" ? .videos : .any(of: [.images,
+                                                                                                .videos]))
                 .byPreferredAssetRepresentationMode(.current)
-            let photo = PHPickerViewController.make(configuration: config).byDelegate(self)
+            let photo = PHPickerViewController.make(configuration: config)
+                .byDelegate(self)
             present(photo,
                     animated: true)
         /// Capture a photo with the shared camera permission and picker flow.
@@ -4046,7 +4656,9 @@ final class IMChatVC: IMBaseVC,
             return
         }
         MediaPickerService.pickFromCamera(from: self) { [weak self] image in
-            guard let self, self.hasCurrentConversationIdentity, let bytes = image.jpegData(compressionQuality: 0.88) else {
+            guard let self,
+                  self.hasCurrentConversationIdentity,
+                  let bytes = image.jpegData(compressionQuality: 0.88) else {
                 return
             }
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
@@ -4070,7 +4682,8 @@ final class IMChatVC: IMBaseVC,
         composerLocationTask = Task { [weak self] in
             do {
                 let location = try await IMLocationService().oneTimeMapLink()
-                guard !Task.isCancelled, let self else {
+                guard !Task.isCancelled,
+                      let self else {
                     return
                 }
                 self.composerLocationTask = nil
@@ -4080,7 +4693,8 @@ final class IMChatVC: IMBaseVC,
                 self.confirmComposerShare(location.absoluteString,
                                           title: IMStrings.text("composerLocation"))
             } catch {
-                guard !Task.isCancelled, let self else {
+                guard !Task.isCancelled,
+                      let self else {
                     return
                 }
                 self.composerLocationTask = nil
@@ -4121,7 +4735,8 @@ final class IMChatVC: IMBaseVC,
 
     private func sendContactCard() {
         let card = IMContactCard.own(session.displayedUser)
-        guard !card.text.isEmpty, card.sender["id"] == session.user["id"] else {
+        guard !card.text.isEmpty,
+              card.sender["id"] == session.user["id"] else {
             return
         }
         sendComposerShare(card.text,
@@ -4139,7 +4754,8 @@ final class IMChatVC: IMBaseVC,
         var fields: [String: IMJSON] = [
             "id": .string(id), "clientMsgId": .string(id), "senderId": session.user["id"],
             "conversationId": .string(conversationID), "type": .string("text"), "text": .string(text),
-            "createdAt": .string(ISO8601DateFormatter.make().string(from: Date())),
+            "createdAt": .string(ISO8601DateFormatter.make()
+                .string(from: Date())),
             "status": .string("queued"), "localComposerShare": .bool(true)
         ]
         if let contactCardDetails {
@@ -4151,7 +4767,8 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func submitLocalComposerShare(_ id: String) {
-        guard canSendFromComposer, let share = localComposerShares[id],
+        guard canSendFromComposer,
+              let share = localComposerShares[id],
               preparingComposerShares.insert(id).inserted else {
             return
         }
@@ -4172,14 +4789,24 @@ final class IMChatVC: IMBaseVC,
                                                    session: self.session,
                                                    contactCardDetails: card,
                                                    clientID: id,
-                                                   canSend: { self.canSendFromComposer },
-                                                   didEnqueue: { self.exposeComposerMessage(id) })
+                                                   canSend: {
+                                                       self.canSendFromComposer
+                                                   },
+                                                   didEnqueue: {
+                                                       self.exposeComposerMessage(id)
+                                                   })
             } catch {
                 if self.submittedComposerIDs.contains(id) {
                     return
                 }
                 if let failure = error as? IMAPIError,
-                   [0, 408, 429, 500, 502, 503, 504].contains(failure.status),
+                   [0,
+                    408,
+                    429,
+                    500,
+                    502,
+                    503,
+                    504].contains(failure.status),
                    failure.transportFailure != .certificate {
                     return
                 }
@@ -4217,7 +4844,8 @@ final class IMChatVC: IMBaseVC,
     private func pickComposerFavorite() {
         let page = IMListVC(kind: .saved,
                             pickSaved: { [weak self] source in
-                                guard let self, self.hasCurrentConversationIdentity,
+                                guard let self,
+                                      self.hasCurrentConversationIdentity,
                                       let picker = self.navigationController?.topViewController as? IMListVC else {
                                     return
                                 }
@@ -4226,7 +4854,9 @@ final class IMChatVC: IMBaseVC,
                                              title: IMStrings.text("forward"),
                                              message: source["text"].text) { [weak self] in
                                     self?.perform { [weak self] in
-                                        guard let self, self.hasCurrentConversationIdentity, !self.readOnly else {
+                                        guard let self,
+                                              self.hasCurrentConversationIdentity,
+                                              !self.readOnly else {
                                             return
                                         }
                                         if self.session.demo {
@@ -4271,13 +4901,10 @@ final class IMChatVC: IMBaseVC,
             return
         }
         let name = provider.suggestedName
-        Task {
-            @MainActor [weak self] in
+        Task { @MainActor [weak self] in
             do {
-                let selected: IMChatPhotoSelection = try await withCheckedThrowingContinuation {
-                    continuation in
-                    provider.loadFileRepresentation(forTypeIdentifier: type.identifier) {
-                        url, error in
+                let selected: IMChatPhotoSelection = try await withCheckedThrowingContinuation { continuation in
+                    provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, error in
                         guard let url else {
                             continuation.resume(throwing: error ?? CocoaError(.fileReadUnknown))
                             return
@@ -4293,14 +4920,15 @@ final class IMChatVC: IMBaseVC,
                         }
                     }
                 }
-                guard let self, self.hasCurrentConversationIdentity else {
+                guard let self,
+                      self.hasCurrentConversationIdentity else {
                     try? FileManager.default.removeItem(at: selected.directory)
                     return
                 }
                 if selected.messageType == "video" {
                     try await self.videoUploads.start(selected,
-                                                       mentions: self.selectedMentionIDs,
-                                                       mentionAll: self.mentionAll)
+                                                      mentions: self.selectedMentionIDs,
+                                                      mentionAll: self.mentionAll)
                     self.scrollToLatest()
                 } else {
                     self.sendFile(selected.file,
@@ -4308,7 +4936,8 @@ final class IMChatVC: IMBaseVC,
                                   cleanupSource: selected.directory)
                 }
             } catch {
-                guard let self, self.hasCurrentConversationIdentity else {
+                guard let self,
+                      self.hasCurrentConversationIdentity else {
                     return
                 }
                 IMUI.alert(self,
@@ -4326,13 +4955,29 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func updateVideoProgress(_ id: String) {
-        guard hasCurrentConversationIdentity, let row = items.firstIndex(where: { $0["id"].text == id }),
+        guard hasCurrentConversationIdentity,
+              let row = items.firstIndex(where: {
+                  $0["id"].text == id
+              }),
               items[row]["localVideoUpload"] == .bool(true) else {
             return
         }
         let cell = table.cellForRow(at: IndexPath(row: row,
-                                                 section: 0)) as? IMMessageCell
+                                                  section: 0)) as? IMMessageCell
         cell?.showVideoUpload(videoUploads.state(id))
+    }
+
+    private func clearDeferredFile(_ id: String) {
+        deferredFiles.removeValue(forKey: id)
+        if let source = deferredCleanup.removeValue(forKey: id) {
+            try? FileManager.default.removeItem(at: source)
+        }
+    }
+
+    private func clearDeferredFiles() {
+        for id in Array(deferredFiles.keys) {
+            clearDeferredFile(id)
+        }
     }
 
     private func sendFile(
@@ -4340,97 +4985,149 @@ final class IMChatVC: IMBaseVC,
         type: String,
         deleteSource: Bool = false,
         cleanupSource: URL? = nil,
-        voiceDuration: TimeInterval? = nil
+        voiceDuration: TimeInterval? = nil,
+        clientID: String = UUID().uuidString.lowercased(),
+        deferred: AttachmentDraft? = nil
     ) {
+        guard !leftConversation,
+              preparingComposerShares.insert(clientID).inserted else {
+            return
+        }
+        let intent = deferred ?? AttachmentDraft(requestID: UUID().uuidString.lowercased(),
+                                                 mentions: selectedMentionIDs,
+                                                 all: mentionAll,
+                                                 draft: lastDraft)
+        let mentioned = intent.mentions
+        let all = intent.all
+        let originalDraft = intent.draft
+        let cleanup = cleanupSource ?? (deleteSource ? url : nil)
         perform { [weak self] in
-            defer {
-                if let cleanup = cleanupSource ?? (deleteSource ? url : nil) {
+            guard let self,
+                  self.hasCurrentConversationIdentity else {
+                if let cleanup {
                     try? FileManager.default.removeItem(at: cleanup)
                 }
-            }
-            guard let self, self.hasCurrentConversationIdentity else {
                 return
             }
-            let mentioned = self.selectedMentionIDs
-            let all = self.mentionAll
+            var enqueued = false
+            defer {
+                self.preparingComposerShares.remove(clientID)
+                if !enqueued,
+                   !self.leftConversation,
+                   self.hasCurrentConversationIdentity,
+                   !self.cloudHistoryUnavailable {
+                    // 原件尚未进入持久队列。保留本页可重试的输入，绝不把它显示成已提交。
+                    self.deferredCleanup[clientID] = cleanup
+                    self.deferredFiles[clientID] = { [weak self] in
+                        self?.sendFile(url,
+                                       type: type,
+                                       cleanupSource: cleanup,
+                                       voiceDuration: voiceDuration,
+                                       clientID: clientID,
+                                       deferred: intent)
+                    }
+                    self.localComposerShares[clientID] = .object([
+                        "id": .string(clientID), "clientMsgId": .string(clientID),
+                        "senderId": .string(self.boundNamespace.account), "conversationId": .string(self.conversationID),
+                        "type": .string(type), "text": .string(url.lastPathComponent), "status": .string("queued"),
+                        "dispatchState": .string("notQueued"), "createdAt": .string(ISO8601DateFormatter.make()
+                            .string(from: Date()))
+                    ])
+                } else if let cleanup {
+                    try? FileManager.default.removeItem(at: cleanup)
+                }
+                self.refreshComposerMessages()
+            }
             let access = url.startAccessingSecurityScopedResource()
             defer {
                 if access {
                     url.stopAccessingSecurityScopedResource()
                 }
             }
-            let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
-            let limit = type == "image" ? 20 * 1024 * 1024 : 64 * 1024 * 1024
-            guard values.isRegularFile == true, let size = values.fileSize, size > 0, size <= limit else {
+            let values = try url.resourceValues(forKeys: [.fileSizeKey,
+                                                          .isRegularFileKey])
+            let limit = (type == "image" ? 20 : type == "audio" ? 8 : 64) * 1024 * 1024
+            guard values.isRegularFile == true,
+                  let size = values.fileSize,
+                  size > 0,
+                  size <= limit else {
                 throw IMAPIError(status: 413,
                                  code: "MEDIA_LIMIT",
-                                 message: "Image ≤ 20 MiB · File ≤ 64 MiB")
-            }
-            guard !self.readOnly else {
-                throw IMAPIError(status: 403,
-                                 code: "CONVERSATION_READ_ONLY",
-                                 message: IMStrings.text("readOnly"))
+                                 message: "Image ≤ 20 MiB · Audio ≤ 8 MiB · File ≤ 64 MiB")
             }
             let admission = try await self.session.resolveSendAdmission(self.conversationID)
-            guard self.hasCurrentConversationIdentity else {
+            guard self.canSendFromComposer else {
                 return
             }
-            let mime =
-                UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
-                ?? "application/octet-stream"
-            let attachment: IMJSON
+            let name = url.lastPathComponent.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespacesAndNewlines)
+            let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            let original: IMDurableAttachment?
+            var attachment: String?
             if self.session.demo {
+                original = nil
                 let id = UUID().uuidString
-                attachment = .object(["id": .string(id), "name": .string(url.lastPathComponent)])
                 let destination = self.mediaPath(id: id,
-                                                 filename: url.lastPathComponent)
+                                                 filename: name)
                 try FileManager.default.copyItem(at: url,
                                                  to: destination)
+                attachment = id
             } else {
-                try await self.session.requireSendAdmissionProtocol(requireRole: all,
-                                                                    synchronizationFamily: self.boundFamily)
-                guard self.hasCurrentConversationIdentity else {
-                    return
+                guard let family = self.boundFamily else {
+                    throw IMSession.SessionError.noInstance
                 }
-                self.activeUploads += 1
-                defer {
-                    self.activeUploads -= 1
-                }
-                attachment = try await self.session.authorized(synchronizationFamily: self.boundFamily) { api, token in
-                    return try await api.upload(url,
-                                                mimeType: mime,
-                                                token: token)
-                }
+                original = try await IMDurableAttachment.prepare(url,
+                                                                 type: type,
+                                                                 mime: mime,
+                                                                 namespace: self.boundNamespace,
+                                                                 family: family,
+                                                                 requestID: intent.requestID)
             }
-            guard self.hasCurrentConversationIdentity else {
+            guard self.canSendFromComposer else {
                 return
             }
-            if let voiceDuration, voiceDuration.isFinite, voiceDuration > 0 {
-                self.recordedVoiceDurations[attachment["id"].text] = voiceDuration
+            self.activeUploads += 1
+            defer {
+                self.activeUploads -= 1
             }
-            try await self.session.send(url.lastPathComponent,
+            try await self.session.send(name,
                                         conversation: self.conversationID,
                                         type: type,
-                                        attachment: attachment["id"].text,
+                                        attachment: attachment,
                                         admission: admission,
+                                        clientID: clientID,
                                         mentionedUserIDs: mentioned,
                                         mentionAll: all,
+                                        originalFile: original,
                                         didEnqueue: { [weak self] in
-                                            guard let self, self.hasCurrentConversationIdentity else {
+                                            enqueued = true
+                                            guard let self,
+                                                  self.hasCurrentConversationIdentity else {
                                                 return
                                             }
-                                            if type == "audio" {
-                                                self.syncProjectionChanged()
-                                                self.scrollToLatest()
-                                            }
-                                            guard self.selectedMentionIDs == mentioned,
-                                                self.mentionAll == all else {
+                                            self.preparingComposerShares.remove(clientID)
+                                            self.clearDeferredFile(clientID)
+                                            self.exposeComposerMessage(clientID)
+                                            guard self.lastDraft == originalDraft,
+                                                  self.selectedMentionIDs == mentioned,
+                                                  self.mentionAll == all else {
                                                 return
                                             }
                                             self.selectedMentionIDs = []
                                             self.mentionAll = false
                                             self.saveDraft()
                                         })
+            guard self.hasCurrentConversationIdentity else {
+                return
+            }
+            if let voiceDuration,
+               voiceDuration.isFinite,
+               voiceDuration > 0,
+               let id = attachment ?? self.items.first(where: {
+                   $0["clientMsgId"].text == clientID
+               })?["attachmentId"].text,
+               !id.isEmpty {
+                self.recordedVoiceDurations[id] = voiceDuration
+            }
             await self.refresh()
             if type == "audio" {
                 self.scrollToLatest()
@@ -4493,18 +5190,21 @@ final class IMChatVC: IMBaseVC,
     }
 
     private func prepareVisibleVoiceWaveforms() {
-        guard voiceWaveformPreparation == nil, canPrepareVoiceWaveforms else {
+        guard voiceWaveformPreparation == nil,
+              canPrepareVoiceWaveforms else {
             return
         }
         voiceWaveformPreparation = Task { [weak self] in
-            while !Task.isCancelled, let item = self?.nextVisibleVoiceWaveform {
+            while !Task.isCancelled,
+                  let item = self?.nextVisibleVoiceWaveform {
                 await self?.prepareVoiceWaveform(item)
             }
             guard let self else {
                 return
             }
             self.voiceWaveformPreparation = nil
-            if Task.isCancelled, self.nextVisibleVoiceWaveform != nil {
+            if Task.isCancelled,
+               self.nextVisibleVoiceWaveform != nil {
                 self.prepareVisibleVoiceWaveforms()
             }
         }
@@ -4522,7 +5222,9 @@ final class IMChatVC: IMBaseVC,
             return nil
         }
         let visibleRows = table.indexPathsForVisibleRows ?? []
-        return visibleRows.compactMap { items.indices.contains($0.row) ? items[$0.row] : nil }
+        return visibleRows.compactMap {
+            items.indices.contains($0.row) ? items[$0.row] : nil
+        }
             .first { item in
                 let id = item["id"].text
                 return IMMessageCell.isPlayableVoice(item) && !IMForwardService.isForward(item)
@@ -4568,7 +5270,9 @@ final class IMChatVC: IMBaseVC,
                                                   state.elapsed / max(state.duration,
                                                                       0.001)))
         }
-        let item = items.first { $0["id"].text == state?.id }
+        let item = items.first {
+            $0["id"].text == state?.id
+        }
         let sender = item?["senderId"] == session.user["id"] ? session.user : memberProfiles.first {
             $0["id"] == item?["senderId"]
         }
@@ -4593,7 +5297,9 @@ final class IMChatVC: IMBaseVC,
         _ item: IMJSON,
         seekTo fraction: Double? = nil
     ) {
-        guard hasCurrentConversationIdentity, recordingHold == nil, IMMessageCell.isPlayableVoice(item) else {
+        guard hasCurrentConversationIdentity,
+              recordingHold == nil,
+              IMMessageCell.isPlayableVoice(item) else {
             return
         }
         let messageID = item["id"].text
@@ -4605,7 +5311,8 @@ final class IMChatVC: IMBaseVC,
             }
             return
         }
-        if pendingVoiceID == messageID, fraction == nil {
+        if pendingVoiceID == messageID,
+           fraction == nil {
             stopVoice()
             return
         }
@@ -4634,15 +5341,20 @@ final class IMChatVC: IMBaseVC,
                     file = try await IMMediaCache.file(item,
                                                        namespace: self.boundNamespace)
                 }
-                guard !Task.isCancelled, self.voiceRequest == request, self.hasCurrentConversationIdentity,
-                      self.view.window != nil, UIApplication.shared.applicationState == .active,
+                guard !Task.isCancelled,
+                      self.voiceRequest == request,
+                      self.hasCurrentConversationIdentity,
+                      self.view.window != nil,
+                      UIApplication.shared.applicationState == .active,
                       self.items.contains(where: {
                           $0["id"].text == messageID && $0["attachmentId"] == item["attachmentId"]
                           && IMMessageCell.isPlayableVoice($0)
                       }) else {
                     return
                 }
-                if let row = self.items.firstIndex(where: { $0["id"].text == messageID }) {
+                if let row = self.items.firstIndex(where: {
+                    $0["id"].text == messageID
+                }) {
                     let path = IndexPath(row: row,
                                          section: 0)
                     (self.table.cellForRow(at: path) as? IMMessageCell)?.loadVoiceWaveform(from: file,
@@ -4652,8 +5364,10 @@ final class IMChatVC: IMBaseVC,
                                                   id: messageID,
                                                   from: fraction ?? 0)
             } catch {
-                if !(error is CancellationError), !Task.isCancelled,
-                   self.voiceRequest == request, self.hasCurrentConversationIdentity {
+                if !(error is CancellationError),
+                   !Task.isCancelled,
+                   self.voiceRequest == request,
+                   self.hasCurrentConversationIdentity {
                     IMUI.alert(self,
                                message: error.localizedDescription)
                 }
@@ -4664,28 +5378,34 @@ final class IMChatVC: IMBaseVC,
     private func handleRecordPress(_ gesture: UILongPressGestureRecognizer) {
         let point = gesture.location(in: voiceHold)
         switch gesture.state {
+        /// 按下录音按钮时记录起点并开始录音。
         case .began:
             beginRecordingHold(at: point)
+        /// 拖动时检查手指是否进入取消区域。
         case .changed:
             if let cancelled = recording.move(to: point,
                                               in: voiceHold.bounds) {
                 completeRecording(cancelled)
             }
+        /// 松手时根据最终位置决定发送或丢弃录音。
         case .ended:
             if let finished = recording.release(at: point,
                                                 in: voiceHold.bounds) {
                 completeRecording(finished)
             }
+        /// 手势取消或识别失败时丢弃录音。
         case .cancelled, .failed:
             finishRecording(send: false)
+        /// 其他手势状态不改变录音流程。
         default:
             break
         }
     }
 
     private func beginRecordingHold(at point: CGPoint) {
-        guard canStartVoiceSample, let hold = recording.begin(at: point,
-                                                              in: voiceHold.bounds) else {
+        guard canStartVoiceSample,
+              let hold = recording.begin(at: point,
+                                         in: voiceHold.bounds) else {
             return
         }
         setComposerPanel(nil)
@@ -4705,7 +5425,8 @@ final class IMChatVC: IMBaseVC,
                     }
                 }
             }
-            guard let self, self.recordingHold == hold else {
+            guard let self,
+                  self.recordingHold == hold else {
                 return
             }
             guard self.canStartVoiceSample else {
@@ -4761,7 +5482,8 @@ final class IMChatVC: IMBaseVC,
                     return
                 }
                 self.finishRecording(send: false)
-                if !(error is CancellationError), self.canStartVoiceSample {
+                if !(error is CancellationError),
+                   self.canStartVoiceSample {
                     IMUI.alert(self,
                                message: error.localizedDescription)
                 }
@@ -4781,10 +5503,12 @@ final class IMChatVC: IMBaseVC,
         time: TimeInterval?,
         amplitude: CGFloat
     ) {
-        guard recordingHold == hold, recording.started else {
+        guard recordingHold == hold,
+              recording.started else {
             return
         }
-        guard let time, canStartVoiceSample else {
+        guard let time,
+              canStartVoiceSample else {
             finishRecording(send: false)
             return
         }
@@ -4826,8 +5550,12 @@ final class IMChatVC: IMBaseVC,
             guard let url = finished.file else {
                 return
             }
-            if let self, maySend, duration >= 0.12, self.hasCurrentConversationIdentity,
-               !self.readOnly, !self.replacingDraft {
+            if let self,
+               maySend,
+               duration >= 0.12,
+               self.hasCurrentConversationIdentity,
+               !self.readOnly,
+               !self.replacingDraft {
                 self.sendFile(url,
                               type: "audio",
                               deleteSource: true,
@@ -4846,8 +5574,7 @@ final class IMChatVC: IMBaseVC,
         _ controller: QLPreviewController,
         previewItemAt index: Int
     )
-        -> QLPreviewItem
-    {
+        -> QLPreviewItem {
         previewURL! as NSURL
     }
 }

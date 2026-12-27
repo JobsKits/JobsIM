@@ -144,7 +144,8 @@ final class DesktopAccounts {
         }
         entry.session.user = IMUser(id: profile.id,
                                     username: profile.username,
-                                    displayName: profile.displayName)
+                                    displayName: profile.displayName,
+                                    admin: entry.session.user.admin)
     }
 
     private func isInvalid(_ error: Error) -> Bool {

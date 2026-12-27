@@ -46,6 +46,20 @@ func erase(value []byte) {
 	}
 }
 
+// 仅已核验实例明确声明的调试下限对普通用户生效。
+type passwordPolicy int64
+
+func (p passwordPolicy) minimum(admin bool) int {
+	if p == 4 && !admin {
+		return 4
+	}
+	return 15
+}
+
+func newPasswordPrompt(minimum int) string {
+	return fmt.Sprintf(tr("新密码（%d～128 个字符）：", "New password (%d–128 characters): "), minimum)
+}
+
 func (c *client) recoverAccount() error {
 	return c.recoverWithCredential("/api/auth/recover", "code", tr("恢复码：", "Recovery code: "))
 }
@@ -70,9 +84,8 @@ func (c *client) recoverWithCredential(path, field, prompt string) error {
 	if len(proof) == 0 {
 		return errors.New(tr("没有输入找回凭据，已取消", "No recovery credential entered, canceled"))
 	}
-	if chinese() {
-		notice("重置密码需要 15 至 128 个字符，留空取消。")
-	}
+	minimum := c.passwordPolicy.minimum(false)
+	notice(fmt.Sprintf(tr("重置密码需要 %d 至 128 个字符，留空取消。", "Use %d–128 characters. Leave blank to cancel."), minimum))
 	password, err := secretInput(c.reader, tr("新密码：", "New password: "))
 	if err != nil {
 		return err
@@ -80,6 +93,9 @@ func (c *client) recoverWithCredential(path, field, prompt string) error {
 	defer erase(password)
 	if len(password) == 0 {
 		return errors.New(tr("没有输入新密码，已取消", "No new password entered, canceled"))
+	}
+	if !validContactPassword(password, password, minimum) {
+		return errors.New(tr("密码长度不符或过于常见", "Password does not meet the requirements"))
 	}
 	// Recovery never sends a session token or a credential intended for the other endpoint.
 	body := map[string]string{"username": username, field: string(proof), "password": string(password), "requestId": id()}

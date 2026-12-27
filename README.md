@@ -24,7 +24,9 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：249（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：284（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+<span id="component-sites"></span>[iOS 组件官网目录](./代码/项目代码/项目代码/iOS/JobsByPods/README.md)列出 34 个 Swift 共享组件和本地数据库包的接入方式。只读文档与三维标志不改变聊天、通话或离线消息演示流程。[iOS 依赖清单](./代码/项目代码/项目代码/iOS/Podfile.deps)区分模板共享源码与本期自有组件。修改本地组件时以清单指向的源码为准。
 
 <img src="./代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
@@ -34,11 +36,14 @@ JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务�
 
 ## 一、<span id="product-capabilities">聊天、管理与集成</span> <a href="#前言" style="font-size:17px; color:green;"><b>🔼</b></a> <a href="#🔚" style="font-size:17px; color:green;"><b>🔽</b></a>
 
-- 联系人、私聊、群聊及文本、照片、语音、视频和文件消息。
+- **注册与身份绑定**　管理员可独立启用[注册图形验证码、邮箱绑定和手机短信验证码绑定](./部署/README.md#contact-verification)。[iOS 注册卡片](./代码/项目代码/项目代码/iOS/JobsIM/UI/IMAuthVC/README.md)可点图换题，过期自动刷新。普通用户注册、登录、找回和修改密码共用[实例密码下限](./官网/README.md#deployment-modes)。本地调试至少 4 个字符，线上至少 15 个字符。注册成功后可继续绑定，也可稍后在「个人中心 → 我的档案 → 联系方式」操作。已验证且可投递的邮箱或手机号可用于找回密码。短信尚未接入，模拟操作只保存未验证号码。没有可用绑定时，移动端直接进入应用内客服。详见[交互规则](./需求/IM需求明细表.md/IM需求明细表.md#verified-contact)与[接口契约](./代码/项目代码/后端/Go/接口契约/README.md#contact-recovery)。
+
+- 联系人、私聊、群聊及文本、照片、语音、视频和文件消息。iOS 端在 [iPhone Duo 外屏和内屏](./需求/IM需求明细表.md/IM需求明细表.md#ios-duo-layout)按可用宽度排版。短消息尽量一行显示，手动换行保留。
 - [**WebRTC**](https://www.w3.org/TR/webrtc/) 一对一通话。iOS 和 Web 的单聊可选语音或视频，[CLI](./代码/项目代码/项目代码/CLI/README.md#cli-calls) 在本机浏览器检测设备后拨打或接听。Android 和 HarmonyOS 支持视频。[验证范围](./.项目相关报告/资产盘点/README.md#direct-calls-20261217)
-- 弱网或断线时保留待发队列，重连后按游标同步。
+- iOS [系统来电](./代码/项目代码/项目代码/iOS/README.md#system-calls)通过 JobsCallKit 接入 CallKit 和 PushKit。当前个人团队签名可直接调试，前台来电检测和本地通知保留。后台唤醒需支持 APNs 的签名和服务端配置。签名真机的锁屏接听及双向媒体待验。
+- 重连后按已提交的游标连续补页。iOS、Android、HarmonyOS、Web 和 CLI 按消息创建代际与会话序号显示历史。iOS 支持[待发恢复和按窗口读取历史](./代码/项目代码/项目代码/iOS/README.md#message-recovery)。[回归记录](./.项目相关报告/测试/回归/20261225-消息可靠性/README.md)区分本地验证、真机采样和待验场景。
 - 移动端从「联系人」或「消息」进入聊天，按住左缘向右拖至屏幕约八成，可将对话[收进悬浮按钮](./需求/IM需求明细表.md/IM需求明细表.md#park-chat)。悬浮按钮可拖到两侧吸附。单项点按直达，多项显示右上角红标和带头像的列表。左滑移除一项，摇动清空并振动，会话和消息保留。iOS 点「全部已读」同步清除三处本机提示。删除群聊会话会从联系人群聊中一并隐藏，有新消息时恢复。群成员头像右上角用红字标出群主和管理员，设置管理员后入口显示头像。
-- [官网首页](./官网/index.html)可横拖切换跨端介绍和[数据库与版本](./官网/index.html#databases)。从「产品线」进入七端概览、[三期互动](./官网/index.html#demo)或[版本与功能](./官网/index.html#editions)。[中间件](./官网/index.html#middleware)介绍 JobsMobileDB 和 JobsIMKits。悬停多端插画可看到纸飞机在设备间穿行。互动体验无需注册。移动端和原生 PC 端各自预填虚拟账号与密码，分别点「登录」即可体验。手机登录设置中点「外观」直接切换明暗，也可模拟注册和找回密码，并从手机个人中心查看档案、收藏、设置及切换账号。可在移动端、PC 端和 Web 端手动收发消息与附件，体验断网重连。标准版可切换 Web 通话设备和收藏分页。进阶版仅预览私密消息到期。操作均为[本页模拟](./官网/README.md#demo)。
+- [官网首页](./官网/index.html)可横拖切换跨端介绍和[数据库与版本](./官网/index.html#databases)。从「产品线」进入七端概览、[三期互动](./官网/index.html#demo)或[版本与功能](./官网/index.html#editions)。[中间件](./官网/index.html#middleware)介绍 JobsMobileDB、JobsIMKits 和[邮箱验证中间件](./官网/index.html#jobs-email-verification)。悬停多端插画可看到纸飞机在设备间穿行。互动体验无需注册。手机可切换直板、折叠和展开，保留会话与草稿。移动端和原生 PC 端各自预填虚拟账号与密码，分别点「登录」即可体验。手机登录设置中点「外观」直接切换明暗，也可模拟注册和找回密码，并从手机个人中心查看档案、收藏、设置及切换账号。可在移动端、PC 端和 Web 端手动收发消息与附件，体验断网重连。标准版可切换 Web 通话设备和收藏分页。进阶版仅预览私密消息到期。操作均为[本页模拟](./官网/README.md#demo)。
 - [官网产品线](./官网/README.md#products)按移动端、原生桌面端、浏览器和命令行介绍七种客户端。选择平台可查看对应的使用说明。[GitHub Pages 官网](https://jobskits.github.io/JobsIM/)由[独立工作流](./.github/workflows/jobsim-pages.yml)在每次推送 `main` 后构建发布，详见[发布与验证](./官网/README.md#github-pages)。
 - [官网工程自评](./官网/index.html#engineering-score)为 **75/100**。抽查 20 个检查点，15 项已有验证记录。详见[分项与待验范围](./官网/README.md#engineering-score)。
 - [MacOS](./代码/项目代码/项目代码/MacOS/README.md) 和 [WindowsOS](./代码/项目代码/项目代码/WindowsOS/README.md) 原生桌面客户端可独立连接服务器，试用账号登录、联系人、私聊和群聊。[调试版](./.项目相关报告/资产盘点/README.md#desktop-debug-deployment)自动填入当前部署地址并配置公开 CA。打开登录页可看到[纸飞机绕行落位](./.项目相关报告/资产盘点/原生桌面/JobsIM-Flight.mp4)。调试连接默认收起，可找回密码、选择记住密码或从历史选择账号。登录后在左上角打开[切换账号](./.项目相关报告/资产盘点/原生桌面/iOS功能对照.md#account-switch)，点「添加其他账户」可同时登录同一服务上的多个账号。各自的聊天和草稿独立，重启应用后需重新登录。用「设置」管理个人资料、隐私、设备、账号安全和数据。[与 iOS 的对照](./.项目相关报告/资产盘点/原生桌面/iOS功能对照.md#desktop-status) · [各端试用范围](./.项目相关报告/资产盘点/README.md#native-desktop)
@@ -49,8 +54,8 @@ JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务�
 - [JobsIMKits](./代码/项目依赖/JobsIMKits/README.md) 可把私聊或聊天室嵌入其他软件。宿主负责账号权限，JobsIM 独立提供通讯服务。Web 单聊可由宿主[按业务授权语音通话](./代码/项目依赖/JobsIMKits/README.md#host-voice)，双端显示剩余时间、临近结束时提示并自动挂断。重拨沿用同一次授权的截止时间。[验证范围](./.项目相关报告/资产盘点/README.md#host-voice)
 - 受信宿主可[代注册老师账号](./代码/项目代码/后端/Go/接口契约/README.md#host-teacher)。老师凭首次交付的初始密码登录 JobsIM 网页，设置新密码后才能进入会话或通过宿主验密。[Flutter 聊天面板](./代码/项目依赖/JobsIMKits/代码/项目代码/Flutter/JobsIMHostChat/README.md)沿用宿主主题，区分加载中和暂无消息，收发双方使用不同气泡。消息区居中展示空态，输入框支持一至三行。
 
-- [项目官网](./官网/README.md)在 `/website/` 展示 [**Three.js**](https://threejs.org/) 地球。鼠标移入时纸飞机绕行一圈后停回原位，也可拖动地球或点击放飞。[三个官网一起部署](./官网/README.md#self-hosted-sites)，JobsMobileDB 板块直接展示[架构图](#jobs-mobile-db-architecture)。还可查看[五端接入示例](./代码/项目依赖/JobsMobileDB/代码/接入示例/README.md)和 [JobsIMKits 的使用时限](./官网/README.md#jobsim-kits)。官网和客户端沿用同一枚[蓝色气泡纸飞机图标](./代码/项目代码/项目代码/Web/Public/Logo.svg)。[验证范围](./.项目相关报告/资产盘点/README.md#website-2)
-- 官网页头可切换主题和语言，首屏的部署入口二维码可悬停放大。访客点击右下角蓝底白色耳麦打开「联系我们」，可发起文字或文件咨询，管理员在后台「官网咨询」查看和回复。
+- [项目官网](./官网/README.md)在「[数据库与版本](./官网/index.html#databases)」按平台逐行展示实际导入的[系统框架与模块](./官网/README.md#databases)，在 `/website/` 展示 [**Three.js**](https://threejs.org/) 地球。鼠标移入时纸飞机绕行一圈后停回原位，也可拖动地球或点击放飞。[三个官网一起部署](./官网/README.md#self-hosted-sites)，JobsMobileDB 板块直接展示[架构图](#jobs-mobile-db-architecture)。还可查看[五端接入示例](./代码/项目依赖/JobsMobileDB/代码/接入示例/README.md)和 [JobsIMKits 的使用时限](./官网/README.md#jobsim-kits)。官网和客户端沿用同一枚[蓝色气泡纸飞机图标](./代码/项目代码/项目代码/Web/Public/Logo.svg)。[验证范围](./.项目相关报告/资产盘点/README.md#website-2)
+- 官网页头可切换十种语言和三种主题。[互动体验](./官网/index.html#demo)中的手机可单独切换语言和明暗，登录后仍保留选择。首屏的部署入口二维码可悬停放大。访客点击右下角蓝底白色耳麦打开「联系我们」，可发起文字或文件咨询，管理员在后台「官网咨询」查看和回复。
 
 [JobsMobileDB](./代码/项目依赖/JobsMobileDB/README.md) 已接入 JobsBaseConfig 的 12 个子仓和独立的 [**Objective-C**](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ProgrammingWithObjectiveC/Introduction/Introduction.html) 新工程 `JobsOCBaseConfigDemo@ByPods`，其中 11 个工程完成首页实测。[逐仓记录](./TODO/01-跨端移动数据库/03-JobsBaseConfig演示与验证/README.md#subrepo-checks)列明鸿蒙编译边界。查看[各端接入示例](./代码/项目依赖/JobsMobileDB/代码/接入示例/README.md)、[Apple 本地组件演示](./代码/项目依赖/JobsMobileDB/代码/接入示例/Apple/CocoaPods/README.md)或[三处同步检查](./代码/项目依赖/JobsMobileDB/代码/项目代码/Tools/README.md)。JobsIM 的 [**iOS**](https://developer.apple.com/ios/) 客户端通过 [**CocoaPods**](https://cocoapods.org/) 加载 [JobsByPods 本地组件](./代码/项目代码/项目代码/iOS/JobsByPods/JobsMobileDB@Pods/README.md)。各端用隔离样例核对新包，真实会话继续使用原有存储。
 
@@ -71,7 +76,9 @@ JobsIM 是给个人与团队自托管的即时通讯软件。用自己的服务�
 
 **基础版和标准版分别部署。**　[分期部署与目录搬迁](./部署/README.md#edition-state)说明六系统如何选择实例、保留原数据和检查本期 Web 依赖。两期使用默认端口时分开运行。
 
-服务可部署于 MacOS、Windows 和四个 Linux 发行版。MacOS 双击入口默认启用[终端配色](./部署/MacOS/README.md#terminal-colors)，区分阶段、成功、警告与错误，日志保留纯文本。[各系统入口](./部署/README.md#systems)列出成对的部署与反部署流程图。脚本包与包内脚本同名，例如 `【RockyLinux】部署.sh` 和 `【RockyLinux】反部署.sh`。调试可只开放局域网，也可在证明 HTTPS 回源后开启临时穿透。正式模式使用正式域名和证书。[完整部署说明](./部署/README.md) · [MacOS 现有双库升级](./部署/MacOS/【MacOS】部署.command/README.md#postgresql-upgrade)
+服务可部署于 MacOS、Windows 和四个 Linux 发行版。[官网部署模式对照](./官网/index.html#deployment)列出本地调试和线上模式的访问方式、证书、用户密码及管理员登录要求。自托管首页按本次构建标出当前模式。MacOS 双击入口默认启用[终端配色](./部署/MacOS/README.md#terminal-colors)，区分阶段、成功、警告与错误，日志保留纯文本。[各系统入口](./部署/README.md#systems)列出成对的部署与反部署流程图。脚本包与包内脚本同名，例如 `【RockyLinux】部署.sh` 和 `【RockyLinux】反部署.sh`。调试可只开放局域网，也可在证明 HTTPS 回源后开启临时穿透。正式模式使用正式域名和证书。[完整部署说明](./部署/README.md) · [MacOS 现有双库升级](./部署/MacOS/【MacOS】部署.command/README.md#postgresql-upgrade)
+
+**移动端手动启动**　看到「移动端构建资料已就绪」后，在本期工程手动运行 iOS、Android 或鸿蒙任一端。三端共用[本轮部署地址和公开证书](./部署/README.md#mobile-build-handoff)，无需先连接手机。正式上线只提供正式地址与实例身份。
 
 部署完成后按回车，在运行菜单选择[命令行用户端（CLI）](./代码/项目代码/项目代码/CLI/README.md#use)，在独立终端输入 `help` 即可打开中文 [**fzf**](https://formulae.brew.sh/formula/fzf) 菜单。选择「注册」，输入用户名后直接设置密码。仅本次登录时，账号仍保存在服务器，关闭终端后需重新登录。[调试实例归零](./部署/README.md#database-reset)会同步清理本机该实例的 [CLI 登录记录和消息库](./代码/项目代码/项目代码/CLI/README.md#cli-local-state)，包括未发送的消息。已有账号可选择登录或找回密码。登录后提示符显示当前用户名，按 ↑、↓ 可找回命令和菜单选择。输入 `chat` 选择已有会话或好友，确认后才新建单聊。聊天自动收信，成功发送时不输出回执，失败后输入 `/error` 查看详情。可添加好友、处理申请、查看和修改资料，进入[单聊或群聊](./代码/项目代码/项目代码/CLI/README.md#terminal-chat)。[**Windows**](https://www.microsoft.com/windows/) 会打开新的[**命令提示符（CMD）**](https://learn.microsoft.com/zh-cn/windows-server/administration/windows-commands/cmd)。原窗口保留访问地址、二维码和服务菜单。关掉客户端后服务继续运行，停止本轮服务仍在原窗口操作。
 
@@ -90,10 +97,15 @@ flowchart TD
     B --> H{"实例与 HTTPS 探测"}
     H -->|失败| F["显示日志入口"]
     H -->|通过| C{"需要临时穿透？"}
-    C -->|否| O["输出访问地址和二维码，回车进入运行菜单"]
+    C -->|否| O["输出访问地址和二维码"]
     C -->|是| W["验证公开 HTTPS，失败可等待、重试或回退局域网"]
     W --> O
-    O -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
+    O --> Z{"三端构建资料核验通过？"}
+    Z -->|是| Y["提示手动运行 iOS、Android 或鸿蒙"]
+    Z -->|否| N["提示资料未就绪，保留手动导入途径"]
+    Y --> K["回车进入运行菜单"]
+    N --> K
+    K -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
 ```
 
 [平台快捷入口和配置](./部署/MacOS/README.md#deployment-flow)
@@ -115,10 +127,15 @@ flowchart TD
     B --> H{"实例与 HTTPS 探测"}
     H -->|失败| F["显示日志入口"]
     H -->|通过| C{"需要临时穿透？"}
-    C -->|否| O["输出访问地址和二维码，回车进入运行菜单"]
+    C -->|否| O["输出访问地址和二维码"]
     C -->|是| W["验证公开 HTTPS，失败可等待、重试或回退局域网"]
     W --> O
-    O -->|CLI| L["新开 CMD 进入中文菜单，原窗口保留部署结果"]
+    O --> Z{"三端构建资料核验通过？"}
+    Z -->|是| Y["提示手动运行 iOS、Android 或鸿蒙"]
+    Z -->|否| N["提示资料未就绪，保留手动导入途径"]
+    Y --> K["回车进入运行菜单"]
+    N --> K
+    K -->|CLI| L["新开 CMD 进入中文菜单，原窗口保留部署结果"]
 ```
 
 [平台快捷入口和配置](./部署/Windows/README.md#deployment-flow)
@@ -140,10 +157,15 @@ flowchart TD
     B --> H{"实例与 HTTPS 探测"}
     H -->|失败| F["显示日志入口"]
     H -->|通过| C{"需要临时穿透？"}
-    C -->|否| O["输出访问地址和二维码，回车进入运行菜单"]
+    C -->|否| O["输出访问地址和二维码"]
     C -->|是| W["验证公开 HTTPS，失败可等待、重试或回退局域网"]
     W --> O
-    O -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
+    O --> Z{"三端构建资料核验通过？"}
+    Z -->|是| Y["提示手动运行 iOS、Android 或鸿蒙"]
+    Z -->|否| N["提示资料未就绪，保留手动导入途径"]
+    Y --> K["回车进入运行菜单"]
+    N --> K
+    K -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
 ```
 
 [平台快捷入口和配置](./部署/Ubuntu/README.md#deployment-flow)
@@ -165,10 +187,15 @@ flowchart TD
     B --> H{"实例与 HTTPS 探测"}
     H -->|失败| F["显示日志入口"]
     H -->|通过| C{"需要临时穿透？"}
-    C -->|否| O["输出访问地址和二维码，回车进入运行菜单"]
+    C -->|否| O["输出访问地址和二维码"]
     C -->|是| W["验证公开 HTTPS，失败可等待、重试或回退局域网"]
     W --> O
-    O -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
+    O --> Z{"三端构建资料核验通过？"}
+    Z -->|是| Y["提示手动运行 iOS、Android 或鸿蒙"]
+    Z -->|否| N["提示资料未就绪，保留手动导入途径"]
+    Y --> K["回车进入运行菜单"]
+    N --> K
+    K -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
 ```
 
 [平台快捷入口和配置](./部署/Debian/README.md#deployment-flow)
@@ -190,10 +217,15 @@ flowchart TD
     B --> H{"实例与 HTTPS 探测"}
     H -->|失败| F["显示日志入口"]
     H -->|通过| C{"需要临时穿透？"}
-    C -->|否| O["输出访问地址和二维码，回车进入运行菜单"]
+    C -->|否| O["输出访问地址和二维码"]
     C -->|是| W["验证公开 HTTPS，失败可等待、重试或回退局域网"]
     W --> O
-    O -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
+    O --> Z{"三端构建资料核验通过？"}
+    Z -->|是| Y["提示手动运行 iOS、Android 或鸿蒙"]
+    Z -->|否| N["提示资料未就绪，保留手动导入途径"]
+    Y --> K["回车进入运行菜单"]
+    N --> K
+    K -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
 ```
 
 [平台快捷入口和配置](./部署/RockyLinux/README.md#deployment-flow)
@@ -215,10 +247,15 @@ flowchart TD
     B --> H{"实例与 HTTPS 探测"}
     H -->|失败| F["显示日志入口"]
     H -->|通过| C{"需要临时穿透？"}
-    C -->|否| O["输出访问地址和二维码，回车进入运行菜单"]
+    C -->|否| O["输出访问地址和二维码"]
     C -->|是| W["验证公开 HTTPS，失败可等待、重试或回退局域网"]
     W --> O
-    O -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
+    O --> Z{"三端构建资料核验通过？"}
+    Z -->|是| Y["提示手动运行 iOS、Android 或鸿蒙"]
+    Z -->|否| N["提示资料未就绪，保留手动导入途径"]
+    Y --> K["回车进入运行菜单"]
+    N --> K
+    K -->|CLI| L["另开终端进入中文菜单，原窗口保留部署结果"]
 ```
 
 [平台快捷入口和配置](./部署/AlibabaCloudLinux/README.md#deployment-flow)
@@ -251,7 +288,8 @@ flowchart TD
     M --> J
     J --> Q[(独立journal PostgreSQL)]
     M --> F[(受控媒体／导出文件卷)]
-    X["外部支付／推送／地图等"] -.->|后续标段，未接入| G
+    I -.->|可选，限 iOS 来电| APNS["Apple 推送服务"]
+    X["外部支付／普通消息推送／地图等"] -.->|后续标段，未接入| G
 ```
 
 **消息发送与断线恢复**
@@ -344,7 +382,7 @@ flowchart TD
 
 [**MacOS**](https://www.apple.com/macos/) 部署会核对工具版本，复用本机已达标的 [**NATS**](https://nats.io/) 等工具。缺失或落后时先检查已有安装包，见[工具缓存与复用](./部署/MacOS/README.md#tool-cache)。
 
-<span id="local-directories">**本机目录**</span>　`.hvigor/` 保存鸿蒙构建日志和报告。`.impeccable/` 记录界面设计选择，保留配色依据。`.jobsim-local/` 供[部署和反部署](./部署/MacOS/README.md)识别当前实例和历史引用，勿当作缓存清理。目录存在不代表服务仍在运行。
+<span id="local-directories">**本机目录**</span>　`.hvigor/` 保存鸿蒙构建日志和报告。`.impeccable/` 记录界面设计选择，保留配色依据。`.jobsim-local/` 供[部署和反部署](./部署/MacOS/README.md)识别当前实例和历史引用，`mobile/` 存放本期移动端构建资料。请保留实例引用。目录存在不代表服务仍在运行。
 
 | 单元 | 版本和主要依赖 | 声明 |
 | --- | --- | --- |

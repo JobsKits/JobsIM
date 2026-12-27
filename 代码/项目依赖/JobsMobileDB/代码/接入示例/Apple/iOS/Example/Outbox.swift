@@ -10,6 +10,7 @@ import JobsMobileDBKit  // 异步数据库连接
 
 @MainActor
 enum Outbox {
+
     // 这份样例仅保留最近一条消息。操作回执分别按写入和确认的 ID 去重。
     private static let configuration: [String: Any] = [
         "scope": "example",
@@ -63,7 +64,9 @@ enum Outbox {
         guard let row = rows.first else {
             return nil
         }
-        guard row.count == 2, ["pending", "sent"].contains(row[1]) else {
+        guard row.count == 2,
+              ["pending",
+               "sent"].contains(row[1]) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         return (row[0], row[1] == "pending")

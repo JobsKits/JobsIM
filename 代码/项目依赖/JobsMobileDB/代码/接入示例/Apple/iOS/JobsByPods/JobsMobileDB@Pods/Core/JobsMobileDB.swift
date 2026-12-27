@@ -1,3 +1,4 @@
+//
 //  JobsMobileDB.swift
 //  JobsMobileDB
 //
@@ -9,7 +10,9 @@ import Foundation
 /// Keep JSON integers in their decimal-string wrappers across Foundation.
 @MainActor
 public final class JobsMobileDB {
+
     public struct Failure: Error {
+
         public let code: String
     }
 

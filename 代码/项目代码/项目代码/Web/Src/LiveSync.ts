@@ -1,5 +1,5 @@
 type SyncSocket = Pick<WebSocket, "protocol" | "onopen" | "onmessage" | "onerror" | "onclose" | "close">;
-export type SyncPullResult = { blocked?: boolean; retryAfterMs?: number };
+export type SyncPullResult = { blocked?: boolean; retryAfterMs?: number; hasMore?: boolean };
 
 const protocol = "jobsim-sync-v1";
 const fallbackInterval = 3_000;
@@ -28,9 +28,10 @@ type Options = {
   isCurrent: () => boolean;
   pull: (signal: AbortSignal) => Promise<SyncPullResult>;
   connect?: () => SyncSocket;
+  onReconnect?: () => void;
 };
 
-export function createLiveSync({ isCurrent, pull, connect }: Options) {
+export function createLiveSync({ isCurrent, pull, connect, onReconnect }: Options) {
   let active = false;
   let disposed = false;
   let blocked = false;
@@ -39,6 +40,7 @@ export function createLiveSync({ isCurrent, pull, connect }: Options) {
   let socket: SyncSocket | undefined;
   let socketOpenedAt: number | undefined;
   let polls: ReturnType<typeof setTimeout> | undefined;
+  let continuation: ReturnType<typeof setTimeout> | undefined;
   let reconnect: ReturnType<typeof setTimeout> | undefined;
   let upgrade: ReturnType<typeof setTimeout> | undefined;
   let lossCheck: Promise<void> | undefined;
@@ -63,6 +65,8 @@ export function createLiveSync({ isCurrent, pull, connect }: Options) {
 
   function pause() {
     active = false;
+    clearTimeout(continuation);
+    continuation = undefined;
     clearTimeout(polls);
     clearTimeout(reconnect);
     reconnect = undefined;
@@ -98,6 +102,13 @@ export function createLiveSync({ isCurrent, pull, connect }: Options) {
         retryAt = Date.now() + Math.max(fallbackInterval, result.retryAfterMs);
         clearPending();
         schedulePoll(fallbackInterval);
+      } else if (result.hasMore) {
+        // Give rendering and account changes a turn before reacquiring the stream lock.
+        clearPending();
+        continuation = setTimeout(() => {
+          continuation = undefined;
+          void request();
+        }, 50);
       }
     } catch {
       // A failed pull leaves the next bounded polling attempt available.
@@ -109,7 +120,7 @@ export function createLiveSync({ isCurrent, pull, connect }: Options) {
   }
 
   function request(): Promise<void> {
-    if (!enabled() || Date.now() < retryAt) return Promise.resolve();
+    if (!enabled() || continuation !== undefined || Date.now() < retryAt) return Promise.resolve();
     if (!pending) {
       let settle = () => {};
       const promise = new Promise<void>(resolve => { settle = resolve; });
@@ -171,6 +182,7 @@ export function createLiveSync({ isCurrent, pull, connect }: Options) {
       }
       clearTimeout(upgrade);
       socketOpenedAt = Date.now();
+      onReconnect?.();
       void request();
       schedulePoll(liveRecheckInterval);
     };
@@ -186,12 +198,14 @@ export function createLiveSync({ isCurrent, pull, connect }: Options) {
     resume() {
       if (active || disposed || blocked || !isCurrent()) return;
       active = true;
+      onReconnect?.();
       void request();
       open();
       schedulePoll(fallbackInterval);
     },
     online() {
       if (!enabled()) return;
+      onReconnect?.();
       void request();
       if (reconnect === undefined) open();
     },

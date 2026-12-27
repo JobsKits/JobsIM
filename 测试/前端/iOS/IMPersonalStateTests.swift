@@ -35,25 +35,19 @@ final class IMPersonalStateTests: XCTestCase {
                 scene.traitOverrides.remove(UITraitUserInterfaceStyle.self)
             }
             originalPreference.select()
-            UserDefaults.standard.set(
-                originalSetting,
-                forKey: "theme"
-            )
+            UserDefaults.standard.set(originalSetting,
+                                      forKey: "theme")
         }
 
         let label = UILabel.jobsMake {
             $0.byTextColor(JobsCor.label)
         }
         IMThemePreference.light.select()
-        XCTAssertEqual(
-            label.textColor,
-            UIColor.black
-        )
+        XCTAssertEqual(label.textColor,
+                       UIColor.black)
         var events: [String] = []
-        let observer = NSObject.onNotification(
-            IMSettingsVC.themePreferenceDidChange.rawValue,
-            on: .main
-        ) { note in
+        let observer = NSObject.onNotification(IMSettingsVC.themePreferenceDidChange.rawValue,
+                                               on: .main) { note in
             if let mode = note.userInfo?["theme"] as? String {
                 events.append(mode)
             }
@@ -63,60 +57,49 @@ final class IMPersonalStateTests: XCTestCase {
         }
         IMThemePreference.dark.select()
         IMThemePreference.dark.select()
-        XCTAssertEqual(
-            label.textColor,
-            UIColor.white
-        )
-        XCTAssertEqual(
-            window.overrideUserInterfaceStyle,
-            .dark
-        )
+        XCTAssertEqual(label.textColor,
+                       UIColor.white)
+        XCTAssertEqual(window.overrideUserInterfaceStyle,
+                       .dark)
         IMThemePreference.system.select()
-        XCTAssertEqual(
-            window.overrideUserInterfaceStyle,
-            .unspecified
-        )
-        XCTAssertEqual(
-            events,
-            ["dark", "system"]
-        )
+        XCTAssertEqual(window.overrideUserInterfaceStyle,
+                       .unspecified)
+        XCTAssertEqual(events,
+                       ["dark",
+                        "system"])
         let systemIsDark = scene.traitCollection.userInterfaceStyle == .dark
-        XCTAssertEqual(
-            label.textColor,
-            systemIsDark ? UIColor.white : UIColor.black
-        )
+        XCTAssertEqual(label.textColor,
+                       systemIsDark ? UIColor.white : UIColor.black)
 
         let systemChanged = expectation(description: "Scene appearance reached the bound shared control")
-        let systemObserver = NSObject.onNotification(
-            IMSettingsVC.themePreferenceDidChange.rawValue,
-            on: .main
-        ) { _ in
+        let systemObserver = NSObject.onNotification(IMSettingsVC.themePreferenceDidChange.rawValue,
+                                                     on: .main) { _ in
             systemChanged.fulfill()
         }
         defer {
             systemObserver.cancel()
         }
         scene.traitOverrides.userInterfaceStyle = systemIsDark ? .light : .dark
-        await fulfillment(
-            of: [systemChanged],
-            timeout: 5
-        )
-        XCTAssertEqual(
-            label.textColor,
-            systemIsDark ? UIColor.black : UIColor.white
-        )
-        XCTAssertEqual(
-            events,
-            ["dark", "system", "system"]
-        )
+        await fulfillment(of: [systemChanged],
+                          timeout: 5)
+        XCTAssertEqual(label.textColor,
+                       systemIsDark ? UIColor.black : UIColor.white)
+        XCTAssertEqual(events,
+                       ["dark",
+                        "system",
+                        "system"])
     }
 
     private let conversation = "11111111-1111-4111-8111-111111111111"
     private let message = "22222222-2222-4222-8222-222222222222"
     private var namespace: IMNamespace {
-        return IMNamespace(profile: "owned-self-" + conversation, account: "55555555-5555-4555-8555-555555555555",
-                           demo: false, restoreEpoch: "2", deploymentID: "66666666-6666-4666-8666-666666666666",
-                           sourceContextID: "personal", deviceID: "77777777-7777-4777-8777-777777777777")
+        return IMNamespace(profile: "owned-self-" + conversation,
+                           account: "55555555-5555-4555-8555-555555555555",
+                           demo: false,
+                           restoreEpoch: "2",
+                           deploymentID: "66666666-6666-4666-8666-666666666666",
+                           sourceContextID: "personal",
+                           deviceID: "77777777-7777-4777-8777-777777777777")
     }
 
     private func original(_ kind: String = "draft") -> IMJSON {
@@ -143,74 +126,165 @@ final class IMPersonalStateTests: XCTestCase {
 
     func testExactDraftValidatesPrincipalEpochOriginalStringsAndSeparateAdmission() throws {
         let value = draft()
-        try IMPersonalStateService.validateCurrent(value, kind: "draft", conversation: conversation, namespace: namespace)
-        for wrong in [value.setting("userId", .string(message)), value.setting("version", .number(1)),
-                      value.setting("draftAdmission", .string("dr1.not-a-draft-admission")), value.setting("revisionEpoch", .string("1"))] {
-            XCTAssertThrowsError(try IMPersonalStateService.validateCurrent(wrong, kind: "draft", conversation: conversation, namespace: namespace))
+        try IMPersonalStateService.validateCurrent(value,
+                                                   kind: "draft",
+                                                   conversation: conversation,
+                                                   namespace: namespace)
+        for wrong in [value.setting("userId",
+                                    .string(message)),
+                      value.setting("version",
+                                    .number(1)),
+                      value.setting("draftAdmission",
+                                    .string("dr1.not-a-draft-admission")),
+                      value.setting("revisionEpoch",
+                                    .string("1"))] {
+            XCTAssertThrowsError(try IMPersonalStateService.validateCurrent(wrong,
+                                                                            kind: "draft",
+                                                                            conversation: conversation,
+                                                                            namespace: namespace))
         }
-        XCTAssertEqual(value["version"].text, "9007199254740993")
+        XCTAssertEqual(value["version"].text,
+                       "9007199254740993")
     }
 
     func testDraftReadonlyQueryPreservesFullBodyAndMethodWithoutNewProof() {
         let pending = original()
         let query = IMPersonalStateService.resultQuery(pending)
-        XCTAssertEqual(query, ["method": pending["method"], "body": pending["body"]])
-        XCTAssertEqual(pending["body"]["draftAdmission"], .string("da1.original"))
+        XCTAssertEqual(query,
+                       ["method": pending["method"], "body": pending["body"]])
+        XCTAssertEqual(pending["body"]["draftAdmission"],
+                       .string("da1.original"))
         XCTAssertNil(query["requestId"])
-        XCTAssertEqual(IMPersonalStateService.resultQuery(pending.setting("method", .string("DELETE")))["method"], .string("DELETE"))
+        XCTAssertEqual(IMPersonalStateService.resultQuery(pending.setting("method",
+                                                                          .string("DELETE")))["method"],
+                       .string("DELETE"))
     }
 
     func testPreparedAndRetiredAreDistinctFromAppliedAndDoNotCarryOldText() throws {
-        for status in ["prepared", "applied", "retired"] {
-            try IMPersonalStateService.validateResult(result(status), original: original(), namespace: namespace)
+        for status in ["prepared",
+                       "applied",
+                       "retired"] {
+            try IMPersonalStateService.validateResult(result(status),
+                                                      original: original(),
+                                                      namespace: namespace)
         }
-        XCTAssertThrowsError(try IMPersonalStateService.validateResult(result("unknown"), original: original(), namespace: namespace))
-        let leaked = result().setting("result", result()["result"].setting("ownedText", .string("old server body")))
-        XCTAssertThrowsError(try IMPersonalStateService.validateResult(leaked, original: original(), namespace: namespace))
+        XCTAssertThrowsError(try IMPersonalStateService.validateResult(result("unknown"),
+                                                                       original: original(),
+                                                                       namespace: namespace))
+        let leaked = result().setting("result",
+                                      result()["result"].setting("ownedText",
+                                                                 .string("old server body")))
+        XCTAssertThrowsError(try IMPersonalStateService.validateResult(leaked,
+                                                                       original: original(),
+                                                                       namespace: namespace))
     }
 
     func testReadServerOperationUUIDDoesNotNeedToEqualClientNonceAndIDsStayExact() throws {
         let body: IMJSON = .object(["revisionEpoch": .string("2"), "membershipGeneration": .string("4"),
                                     "observedMessageIds": .array([.string(message)]), "requestId": .string("client-nonce-32hex")])
-        let pending = original("read").setting("body", body)
-        let value = result().setting("result", .object(["revisionEpoch": .string("2"), "version": .string("1"),
+        let pending = original("read").setting("body",
+                                               body)
+        let value = result().setting("result",
+                                     .object(["revisionEpoch": .string("2"), "version": .string("1"),
             "membershipGeneration": .string("4"), "readPoint": .object(["epoch": .string("2"), "sequence": .string("0")]),
             "observedMessageIds": .array([.string(message)]), "countStatus": .string("not_computed")]))
-        try IMPersonalStateService.validateResult(value, original: pending, namespace: namespace)
-        XCTAssertNotEqual(value["operationId"], body["requestId"])
-        XCTAssertThrowsError(try IMPersonalStateService.validateResult(value.setting("result", value["result"].setting("observedMessageIds", .array([]))), original: pending, namespace: namespace))
+        try IMPersonalStateService.validateResult(value,
+                                                  original: pending,
+                                                  namespace: namespace)
+        XCTAssertNotEqual(value["operationId"],
+                          body["requestId"])
+        XCTAssertThrowsError(try IMPersonalStateService.validateResult(value.setting("result",
+                                                                                     value["result"].setting("observedMessageIds",
+                                                                                                             .array([]))),
+                                                                       original: pending,
+                                                                       namespace: namespace))
         let currentRead: IMJSON = .object(["membershipGeneration": .string("4"), "writable": .bool(true),
                                            "countStatus": .string("exact_current_source")])
-        try IMPersonalStateService.requireObservedMembership(currentRead, original: "4")
-        XCTAssertThrowsError(try IMPersonalStateService.requireObservedMembership(currentRead, original: "3"))
+        try IMPersonalStateService.requireObservedMembership(currentRead,
+                                                             original: "4")
+        XCTAssertThrowsError(try IMPersonalStateService.requireObservedMembership(currentRead,
+                                                                                  original: "3"))
     }
 
     func testEditorAdoptionRejectsLateLocalTextReplyAndMentionChanges() throws {
-        let original = IMPersonalEditorSnapshot(text: "unsent input", reply: .null, mentionIDs: [], mentionAll: false)
+        let original = IMPersonalEditorSnapshot(text: "unsent input",
+                                                reply: .null,
+                                                mentionIDs: [],
+                                                mentionAll: false)
         try original.requireUnchanged(original)
-        for current in [IMPersonalEditorSnapshot(text: "new input", reply: .null, mentionIDs: [], mentionAll: false),
-                        IMPersonalEditorSnapshot(text: original.text, reply: .object(["messageId": .string(message)]), mentionIDs: [], mentionAll: false),
-                        IMPersonalEditorSnapshot(text: original.text, reply: .null, mentionIDs: [message], mentionAll: false)] {
+        for current in [IMPersonalEditorSnapshot(text: "new input",
+                                                 reply: .null,
+                                                 mentionIDs: [],
+                                                 mentionAll: false),
+                        IMPersonalEditorSnapshot(text: original.text,
+                                                 reply: .object(["messageId": .string(message)]),
+                                                 mentionIDs: [],
+                                                 mentionAll: false),
+                        IMPersonalEditorSnapshot(text: original.text,
+                                                 reply: .null,
+                                                 mentionIDs: [message],
+                                                 mentionAll: false)] {
             XCTAssertThrowsError(try original.requireUnchanged(current))
         }
     }
 
     func testRecoveryListsHideByDefaultKeepManualUnreadAndSortOriginalPinRank() {
-        func row(_ id: String, _ view: [String: IMJSON], count: String = "0") -> IMJSON {
+        func row(
+            _ id: String,
+            _ view: [String: IMJSON],
+            count: String = "0"
+        ) -> IMJSON {
             return .object(["id": .string(id), "kind": .string("group"), "unreadCount": .string(count), "personalView": .object(view)])
         }
-        let values = [row("ordinary", [:]), row("archived", ["archived": .bool(true)]), row("hidden", ["hidden": .bool(true)]),
-                      row("hidden-archive", ["archived": .bool(true), "hidden": .bool(true)]),
-                      row("manual", ["manualUnread": .bool(true), "pinnedRank": .number(2)])]
-        XCTAssertEqual(IMPersonalStateService.displayedConversations(values, filter: 0).map { $0["id"].text }, ["manual", "ordinary"])
-        XCTAssertEqual(IMPersonalStateService.displayedConversations(values, filter: 1).map { $0["id"].text }, ["manual"])
-        XCTAssertEqual(IMPersonalStateService.displayedConversations(values, filter: 3).map { $0["id"].text }, ["archived"])
-        XCTAssertEqual(IMPersonalStateService.displayedConversations(values, filter: 4).map { $0["id"].text }, ["hidden", "hidden-archive"])
-        XCTAssertEqual(values[1]["personalView"]["archived"], .bool(true))
-        let retired = original().setting("state", .string("retired"))
-        XCTAssertEqual(IMPersonalStateService.recoverableDraftConversations(drafts: [], operations: [retired], family: "owned-family", epoch: "2"), Set([conversation]))
-        XCTAssertTrue(IMPersonalStateService.recoverableDraftConversations(drafts: [], operations: [retired], family: "different-family", epoch: "2").isEmpty)
-        XCTAssertTrue(IMPersonalStateService.recoverableDraftConversations(drafts: [], operations: [retired], family: "owned-family", epoch: "3").isEmpty)
+        let values = [row("ordinary",
+                          [:]),
+                      row("archived",
+                          ["archived": .bool(true)]),
+                      row("hidden",
+                          ["hidden": .bool(true)]),
+                      row("hidden-archive",
+                          ["archived": .bool(true), "hidden": .bool(true)]),
+                      row("manual",
+                          ["manualUnread": .bool(true), "pinnedRank": .number(2)])]
+        XCTAssertEqual(IMPersonalStateService.displayedConversations(values,
+                                                                     filter: 0).map {
+                                                                         $0["id"].text
+                                                                     },
+                       ["manual",
+                        "ordinary"])
+        XCTAssertEqual(IMPersonalStateService.displayedConversations(values,
+                                                                     filter: 1).map {
+                                                                         $0["id"].text
+                                                                     },
+                       ["manual"])
+        XCTAssertEqual(IMPersonalStateService.displayedConversations(values,
+                                                                     filter: 3).map {
+                                                                         $0["id"].text
+                                                                     },
+                       ["archived"])
+        XCTAssertEqual(IMPersonalStateService.displayedConversations(values,
+                                                                     filter: 4).map {
+                                                                         $0["id"].text
+                                                                     },
+                       ["hidden",
+                        "hidden-archive"])
+        XCTAssertEqual(values[1]["personalView"]["archived"],
+                       .bool(true))
+        let retired = original().setting("state",
+                                         .string("retired"))
+        XCTAssertEqual(IMPersonalStateService.recoverableDraftConversations(drafts: [],
+                                                                            operations: [retired],
+                                                                            family: "owned-family",
+                                                                            epoch: "2"),
+                       Set([conversation]))
+        XCTAssertTrue(IMPersonalStateService.recoverableDraftConversations(drafts: [],
+                                                                           operations: [retired],
+                                                                           family: "different-family",
+                                                                           epoch: "2").isEmpty)
+        XCTAssertTrue(IMPersonalStateService.recoverableDraftConversations(drafts: [],
+                                                                           operations: [retired],
+                                                                           family: "owned-family",
+                                                                           epoch: "3").isEmpty)
     }
 
     func testPendingIncomingCountUsesOnlyUnprocessedPeerMessages() {
@@ -218,7 +292,11 @@ final class IMPersonalStateTests: XCTestCase {
         let generation = IMJSON.string("4")
         let room: IMJSON = .object(["id": .string(conversation), "membershipGeneration": generation,
                                     "unreadCount": .string("99"), "personalView": .object(["manualUnread": .bool(true)])])
-        func row(_ id: String, _ sequence: String, sender: String = "peer") -> IMJSON {
+        func row(
+            _ id: String,
+            _ sequence: String,
+            sender: String = "peer"
+        ) -> IMJSON {
             return .object(["id": .string(id), "senderId": .string(sender), "status": .string("accepted"),
                             "creationEpoch": .string("2"), "creationSequence": .string(sequence)])
         }
@@ -226,21 +304,55 @@ final class IMPersonalStateTests: XCTestCase {
                                     "readPoint": .object(["epoch": .string("2"), "sequence": .string("9007199254740993")])])
         let observed: IMJSON = .object(["messageId": .string("observed"), "membershipGeneration": generation,
                                         "currentlyApplicable": .bool(true), "eligibleAtObservation": .bool(true)])
-        let input = [row("old", "9007199254740993"), row("observed", "9007199254740994"),
-                     row("pending", "9007199254740995"), row("self", "9007199254740996", sender: account),
-                     row("deleted", "9007199254740997").setting("deleted", .bool(true)),
-                     row("draft", "9007199254740998", sender: ""),
-                     row("queued", "9007199254740999").setting("status", .string("queued"))]
-        XCTAssertEqual(IMConversationListState.countPendingIncoming(input, unread: [], conversation: room,
-                                                                   account: account, authoritative: true, read: read,
-                                                                   observations: [observed], cutoff: nil, explicitRead: .null), 1)
-        XCTAssertEqual(IMConversationListState.countPendingIncoming(input, unread: [], conversation: room,
-                                                                   account: account, authoritative: false, read: .null,
-                                                                   observations: [], cutoff: nil, explicitRead: .null), 0)
+        let input = [row("old",
+                         "9007199254740993"),
+                     row("observed",
+                         "9007199254740994"),
+                     row("pending",
+                         "9007199254740995"),
+                     row("self",
+                         "9007199254740996",
+                         sender: account),
+                     row("deleted",
+                         "9007199254740997").setting("deleted",
+                                                     .bool(true)),
+                     row("draft",
+                         "9007199254740998",
+                         sender: ""),
+                     row("queued",
+                         "9007199254740999").setting("status",
+                                                     .string("queued"))]
+        XCTAssertEqual(IMConversationListState.countPendingIncoming(input,
+                                                                    unread: [],
+                                                                    conversation: room,
+                                                                    account: account,
+                                                                    authoritative: true,
+                                                                    read: read,
+                                                                    observations: [observed],
+                                                                    cutoff: nil,
+                                                                    explicitRead: .null),
+                       1)
+        XCTAssertEqual(IMConversationListState.countPendingIncoming(input,
+                                                                    unread: [],
+                                                                    conversation: room,
+                                                                    account: account,
+                                                                    authoritative: false,
+                                                                    read: .null,
+                                                                    observations: [],
+                                                                    cutoff: nil,
+                                                                    explicitRead: .null),
+                       0)
         let marker: IMJSON = .object(["creationEpoch": .string("2"), "creationSequence": .string("9007199254740995")])
-        XCTAssertEqual(IMConversationListState.countPendingIncoming(input, unread: [input[2]], conversation: room,
-                                                                   account: account, authoritative: false, read: .null,
-                                                                   observations: [], cutoff: nil, explicitRead: marker), 0)
+        XCTAssertEqual(IMConversationListState.countPendingIncoming(input,
+                                                                    unread: [input[2]],
+                                                                    conversation: room,
+                                                                    account: account,
+                                                                    authoritative: false,
+                                                                    read: .null,
+                                                                    observations: [],
+                                                                    cutoff: nil,
+                                                                    explicitRead: marker),
+                       0)
     }
 
     func testFinalIncomingDecisionReturnsToContactsAndClearsOnlyThatBadge() async throws {
@@ -258,34 +370,44 @@ final class IMPersonalStateTests: XCTestCase {
         }
         defer {
             for request in requests {
-                try? session.store.remove(request["id"].text, collection: "contact-requests", namespace: ns)
+                try? session.store.remove(request["id"].text,
+                                          collection: "contact-requests",
+                                          namespace: ns)
             }
             session.user = previous.1
             session.demo = previous.0
         }
-        try session.store.save(requests, collection: "contact-requests", namespace: ns)
+        try session.store.save(requests,
+                               collection: "contact-requests",
+                               namespace: ns)
         let root = IMRootVC()
         root.loadViewIfNeeded()
         let navigation = try XCTUnwrap(root.viewControllers?.first as? UINavigationController)
         let contacts = try XCTUnwrap(navigation.topViewController as? IMContactsVC)
         let pending = IMContactRequestsVC()
-        navigation.pushViewController(pending, animated: false)
+        navigation.pushViewController(pending,
+                                      animated: false)
         pending.loadViewIfNeeded()
         pending.viewWillAppear(false)
         let table = UITableView()
         for _ in 0..<100 where pending.numberOfSections(in: table) != 2 {
             try await Task.sleep(for: .milliseconds(20))
         }
-        XCTAssertEqual(pending.numberOfSections(in: table), 2)
+        XCTAssertEqual(pending.numberOfSections(in: table),
+                       2)
         let badge = try XCTUnwrap(root.tabBar.items?.first)
-        XCTAssertEqual(badge.badgeValue, "2")
-        pending.resolveRequest(requests[0]["id"].text, accept: false)
+        XCTAssertEqual(badge.badgeValue,
+                       "2")
+        pending.resolveRequest(requests[0]["id"].text,
+                               accept: false)
         for _ in 0..<100 where badge.badgeValue != "1" {
             try await Task.sleep(for: .milliseconds(20))
         }
-        XCTAssertEqual(badge.badgeValue, "1")
+        XCTAssertEqual(badge.badgeValue,
+                       "1")
         XCTAssertTrue(navigation.topViewController === pending)
-        pending.resolveRequest(requests[1]["id"].text, accept: true)
+        pending.resolveRequest(requests[1]["id"].text,
+                               accept: true)
         for _ in 0..<100 where navigation.topViewController !== contacts {
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -302,17 +424,34 @@ final class IMPersonalStateTests: XCTestCase {
                                       "readPoint": .object(["epoch": .string("0"), "sequence": .string("0")]),
                                       "countStatus": .string("exact_current_source"), "countSourceWatermark": .string("901"),
                                       "unreadCount": .string("8")])
-        XCTAssertEqual(IMConversationListState.verifiedTabRead(direct, for: thread, in: namespace), direct)
-        for (key, wrong) in [("scopeId", IMJSON.string("other")), ("userId", .string("other")),
-                             ("sourceContextId", .string("other")), ("conversationId", .string(message)),
-                             ("revisionEpoch", .string("3")), ("membershipGeneration", .string("3")),
-                             ("writable", .bool(false)), ("countStatus", .string("not_computed")),
-                             ("countSourceWatermark", .number(9)), ("unreadCount", .string("~8"))] {
-            XCTAssertNil(IMConversationListState.verifiedTabRead(direct.setting(key, wrong), for: thread, in: namespace), key)
+        XCTAssertEqual(IMConversationListState.verifiedTabRead(direct,
+                                                               for: thread,
+                                                               in: namespace),
+                       direct)
+        for (key, wrong) in [("scopeId", IMJSON.string("other")),
+                             ("userId", .string("other")),
+                             ("sourceContextId", .string("other")),
+                             ("conversationId", .string(message)),
+                             ("revisionEpoch", .string("3")),
+                             ("membershipGeneration", .string("3")),
+                             ("writable", .bool(false)),
+                             ("countStatus", .string("not_computed")),
+                             ("countSourceWatermark", .number(9)),
+                             ("unreadCount", .string("~8"))] {
+            XCTAssertNil(IMConversationListState.verifiedTabRead(direct.setting(key,
+                                                                                wrong),
+                                                                 for: thread,
+                                                                 in: namespace),
+                         key)
         }
-        XCTAssertNil(IMConversationListState.verifiedTabRead(nil, for: thread, in: namespace))
-        XCTAssertNil(IMConversationListState.verifiedTabRead(direct, for: thread, in: namespace,
-                                                           cachedRead: direct.setting("version", .string("8"))))
+        XCTAssertNil(IMConversationListState.verifiedTabRead(nil,
+                                                             for: thread,
+                                                             in: namespace))
+        XCTAssertNil(IMConversationListState.verifiedTabRead(direct,
+                                                             for: thread,
+                                                             in: namespace,
+                                                             cachedRead: direct.setting("version",
+                                                                                        .string("8"))))
     }
 
     func testTabDismissedExactCountSuppressesLateHistoryAndSurvivesEqualTotalWithNewDelivery() {
@@ -323,29 +462,84 @@ final class IMPersonalStateTests: XCTestCase {
         let marker = IMJSON.object(["count": .string("8"), "generation": .string("4"), "cursor": .string("2:100")])
         let downloaded = ["cached": row("80")]
         let dismissed: Set<String> = ["cached"]
-        let before = Room(generation: "4", epoch: "2", incoming: downloaded, exactCount: 8)
-        XCTAssertEqual(before.visible(since: .null, dismissedIDs: []), 8)
-        XCTAssertEqual(before.visible(since: marker, dismissedIDs: dismissed), 0)
-        let late = downloaded.merging(["late": row("95")]) { old, _ in old }
-        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: late, exactCount: nil)
-            .visible(since: marker, dismissedIDs: dismissed), 0)
-        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: late, exactCount: 11)
-            .visible(since: marker, dismissedIDs: dismissed), 3)
-        let new = late.merging(["new": row("101")]) { old, _ in old }
-        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: new, exactCount: 8)
-            .visible(since: marker, dismissedIDs: dismissed), 1)
-        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: new, exactCount: 0)
-            .visible(since: marker, dismissedIDs: dismissed), 0)
-        XCTAssertEqual(Room(generation: "5", epoch: "2", incoming: [:], exactCount: 2)
-            .visible(since: marker, dismissedIDs: dismissed), 2)
-        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: [:], exactCount: nil).count, 0)
+        let before = Room(generation: "4",
+                          epoch: "2",
+                          incoming: downloaded,
+                          exactCount: 8)
+        XCTAssertEqual(before.visible(since: .null,
+                                      dismissedIDs: []),
+                       8)
+        XCTAssertEqual(before.visible(since: marker,
+                                      dismissedIDs: dismissed),
+                       0)
+        let late = downloaded.merging(["late": row("95")]) { old, _ in
+            old
+        }
+        XCTAssertEqual(Room(generation: "4",
+                            epoch: "2",
+                            incoming: late,
+                            exactCount: nil)
+            .visible(since: marker,
+                     dismissedIDs: dismissed),
+                       0)
+        XCTAssertEqual(Room(generation: "4",
+                            epoch: "2",
+                            incoming: late,
+                            exactCount: 11)
+            .visible(since: marker,
+                     dismissedIDs: dismissed),
+                       3)
+        let new = late.merging(["new": row("101")]) { old, _ in
+            old
+        }
+        XCTAssertEqual(Room(generation: "4",
+                            epoch: "2",
+                            incoming: new,
+                            exactCount: 8)
+            .visible(since: marker,
+                     dismissedIDs: dismissed),
+                       1)
+        XCTAssertEqual(Room(generation: "4",
+                            epoch: "2",
+                            incoming: new,
+                            exactCount: 0)
+            .visible(since: marker,
+                     dismissedIDs: dismissed),
+                       0)
+        XCTAssertEqual(Room(generation: "5",
+                            epoch: "2",
+                            incoming: [:],
+                            exactCount: 2)
+            .visible(since: marker,
+                     dismissedIDs: dismissed),
+                       2)
+        XCTAssertEqual(Room(generation: "4",
+                            epoch: "2",
+                            incoming: [:],
+                            exactCount: nil).count,
+                       0)
         let notice = IMJSON.object(["id": .string("dismissed"), "rooms": .object(["room": marker])])
-        let readElsewhere = Room(generation: "4", epoch: "2", incoming: [:], exactCount: 0)
-        let reconciled = IMConversationListState.reconciledNotice(notice, rooms: ["room": readElsewhere])
-        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: [:], exactCount: 2)
-            .visible(since: reconciled["rooms"]["room"], dismissedIDs: dismissed), 2)
-        XCTAssertEqual(Room(generation: "4", epoch: "2", incoming: [:], exactCount: 3, readThrough: 100)
-            .visible(since: marker, dismissedIDs: dismissed), 3)
+        let readElsewhere = Room(generation: "4",
+                                 epoch: "2",
+                                 incoming: [:],
+                                 exactCount: 0)
+        let reconciled = IMConversationListState.reconciledNotice(notice,
+                                                                  rooms: ["room": readElsewhere])
+        XCTAssertEqual(Room(generation: "4",
+                            epoch: "2",
+                            incoming: [:],
+                            exactCount: 2)
+            .visible(since: reconciled["rooms"]["room"],
+                     dismissedIDs: dismissed),
+                       2)
+        XCTAssertEqual(Room(generation: "4",
+                            epoch: "2",
+                            incoming: [:],
+                            exactCount: 3,
+                            readThrough: 100)
+            .visible(since: marker,
+                     dismissedIDs: dismissed),
+                       3)
     }
 
     func testDismissDisplayedTabDuringOfflineUsesOriginalSnapshotAndDoesNotAbsorbLaterTail() throws {
@@ -356,29 +550,52 @@ final class IMPersonalStateTests: XCTestCase {
         session.user = .object(["id": .string(UUID().uuidString)])
         let ns = session.namespace
         defer {
-            try? session.store.remove("dismissed", collection: "message-tab-notices", namespace: ns)
+            try? session.store.remove("dismissed",
+                                      collection: "message-tab-notices",
+                                      namespace: ns)
             session.user = previous.1
             session.demo = previous.0
         }
-        let shown = Room(generation: "4", epoch: ns.restoreEpoch, incoming: [:], exactCount: 5,
-                         readVersion: "7", sourceWatermark: "900")
-        try IMConversationListState.dismissTabRooms(["room": shown], in: ns)
+        let shown = Room(generation: "4",
+                         epoch: ns.restoreEpoch,
+                         incoming: [:],
+                         exactCount: 5,
+                         readVersion: "7",
+                         sourceWatermark: "900")
+        try IMConversationListState.dismissTabRooms(["room": shown],
+                                                    in: ns)
         let notice = IMConversationListState.tabNotice(in: ns)
         let marker = notice["rooms"]["room"]
-        XCTAssertEqual(shown.visible(since: marker, dismissedIDs: []), 0)
-        XCTAssertEqual(marker["cursor"], .null)
-        var later = Room(generation: "4", epoch: ns.restoreEpoch, incoming: [:], exactCount: 6,
-                         historyCursor: ns.restoreEpoch + ":30", readVersion: "7", sourceWatermark: "901")
-        let newer = IMConversationListState.reconciledNotice(notice, rooms: ["room": later])
-        XCTAssertEqual(newer["rooms"]["room"]["cursor"], .null)
-        XCTAssertEqual(later.visible(since: newer["rooms"]["room"], dismissedIDs: []), 1)
+        XCTAssertEqual(shown.visible(since: marker,
+                                     dismissedIDs: []),
+                       0)
+        XCTAssertEqual(marker["cursor"],
+                       .null)
+        var later = Room(generation: "4",
+                         epoch: ns.restoreEpoch,
+                         incoming: [:],
+                         exactCount: 6,
+                         historyCursor: ns.restoreEpoch + ":30",
+                         readVersion: "7",
+                         sourceWatermark: "901")
+        let newer = IMConversationListState.reconciledNotice(notice,
+                                                             rooms: ["room": later])
+        XCTAssertEqual(newer["rooms"]["room"]["cursor"],
+                       .null)
+        XCTAssertEqual(later.visible(since: newer["rooms"]["room"],
+                                     dismissedIDs: []),
+                       1)
         later.sourceWatermark = "900"
-        let inconsistent = IMConversationListState.reconciledNotice(notice, rooms: ["room": later])
-        XCTAssertEqual(inconsistent["rooms"]["room"]["cursor"], .null)
+        let inconsistent = IMConversationListState.reconciledNotice(notice,
+                                                                    rooms: ["room": later])
+        XCTAssertEqual(inconsistent["rooms"]["room"]["cursor"],
+                       .null)
         var matching = shown
         matching.historyCursor = ns.restoreEpoch + ":25"
-        let originalSource = IMConversationListState.reconciledNotice(notice, rooms: ["room": matching])
-        XCTAssertEqual(originalSource["rooms"]["room"]["cursor"], .string(ns.restoreEpoch + ":25"))
+        let originalSource = IMConversationListState.reconciledNotice(notice,
+                                                                      rooms: ["room": matching])
+        XCTAssertEqual(originalSource["rooms"]["room"]["cursor"],
+                       .string(ns.restoreEpoch + ":25"))
     }
 
     func testTabDismissalSurvivesRefreshAndPreservesConversationUnread() throws {
@@ -389,41 +606,63 @@ final class IMPersonalStateTests: XCTestCase {
         let ns = session.namespace
         let room = UUID().uuidString
         let incoming: IMJSON = .object(["id": .string("first"), "senderId": .string("peer")])
-        let next = incoming.setting("id", .string("next"))
+        let next = incoming.setting("id",
+                                    .string("next"))
         let thread: IMJSON = .object(["id": .string(room), "kind": .string("direct"), "unreadCount": .number(1)])
         defer {
-            for entry in [("conversations", room), ("message-tab-notices", "dismissed"),
-                          ("messages:" + room, "first"), ("messages:" + room, "next"), ("unread:" + room, "next"),
+            for entry in [("conversations", room),
+                          ("message-tab-notices", "dismissed"),
+                          ("messages:" + room, "first"),
+                          ("messages:" + room, "next"),
+                          ("unread:" + room, "next"),
                           ("unread:" + room, "first")] {
-                try? session.store.remove(entry.1, collection: entry.0, namespace: ns)
+                try? session.store.remove(entry.1,
+                                          collection: entry.0,
+                                          namespace: ns)
             }
             session.user = previous.1
             session.demo = previous.0
         }
-        try session.store.save([thread], collection: "conversations", namespace: ns)
-        for collection in ["messages:" + room, "unread:" + room] {
-            try session.store.save([incoming], collection: collection, namespace: ns)
+        try session.store.save([thread],
+                               collection: "conversations",
+                               namespace: ns)
+        for collection in ["messages:" + room,
+                           "unread:" + room] {
+            try session.store.save([incoming],
+                                   collection: collection,
+                                   namespace: ns)
         }
 
         let root = IMRootVC()
         root.loadViewIfNeeded()
         root.refreshMessageBadge()
         let tab = try XCTUnwrap(root.tabBar.items?[IMRootVC.messagesTabIndex])
-        XCTAssertEqual(tab.badgeValue, "1")
+        XCTAssertEqual(tab.badgeValue,
+                       "1")
         try IMConversationListState.dismissTabRooms(IMConversationListState.tabRooms(in: ns),
-                                                   in: ns)
+                                                    in: ns)
         root.refreshMessageBadge()
         XCTAssertNil(tab.badgeValue)
-        XCTAssertEqual(try session.store.list("unread:" + room, namespace: ns), [incoming])
-        XCTAssertEqual(try session.store.list("conversations", namespace: ns), [thread])
+        XCTAssertEqual(try session.store.list("unread:" + room,
+                                              namespace: ns),
+                       [incoming])
+        XCTAssertEqual(try session.store.list("conversations",
+                                              namespace: ns),
+                       [thread])
 
         // The new arrival must reappear even when another message became read and the total stayed at one.
-        try session.store.remove("first", collection: "unread:" + room, namespace: ns)
-        for collection in ["messages:" + room, "unread:" + room] {
-            try session.store.save([next], collection: collection, namespace: ns)
+        try session.store.remove("first",
+                                 collection: "unread:" + room,
+                                 namespace: ns)
+        for collection in ["messages:" + room,
+                           "unread:" + room] {
+            try session.store.save([next],
+                                   collection: collection,
+                                   namespace: ns)
         }
         root.refreshMessageBadge()
-        XCTAssertEqual(tab.badgeValue, "1")
+        XCTAssertEqual(tab.badgeValue,
+                       "1")
         session.user = .object(["id": .string(UUID().uuidString)])
         XCTAssertTrue(IMConversationListState.tabNotice(in: session.namespace) == .null)
     }
@@ -434,7 +673,8 @@ final class IMPersonalStateTests: XCTestCase {
             "body": .object(["requestId": .string("original"),
                              "membershipGeneration": .string("2"),
                              "revisionEpoch": .string("7"),
-                             "observedMessageIds": .array([.string("a"), .string("b")])])
+                             "observedMessageIds": .array([.string("a"),
+                                                           .string("b")])])
         ])
         func allowed(
             _ visible: Set<String>,
@@ -442,21 +682,26 @@ final class IMPersonalStateTests: XCTestCase {
             epoch: String = "7"
         ) -> Bool {
             return IMPersonalStateService.mayRetryObservation(original,
-                                                               visible: visible,
-                                                               membership: .string(generation),
-                                                               epoch: epoch)
+                                                              visible: visible,
+                                                              membership: .string(generation),
+                                                              epoch: epoch)
         }
-        XCTAssertTrue(allowed(["a", "b", "c"]))
-        XCTAssertFalse(allowed(["b", "c"]))
-        XCTAssertFalse(allowed(["a", "b"],
+        XCTAssertTrue(allowed(["a",
+                               "b",
+                               "c"]))
+        XCTAssertFalse(allowed(["b",
+                                "c"]))
+        XCTAssertFalse(allowed(["a",
+                                "b"],
                                generation: "3"))
-        XCTAssertFalse(allowed(["a", "b"],
+        XCTAssertFalse(allowed(["a",
+                                "b"],
                                epoch: "8"))
     }
 
     func testRosterOnlyMarksOwnerAndAdministratorsAndRemovesOldRoles() throws {
         let cell = IMGroupRosterCell(style: .default,
-                                      reuseIdentifier: nil)
+                                     reuseIdentifier: nil)
         func view(
             in root: UIView,
             named id: String
@@ -473,11 +718,9 @@ final class IMPersonalStateTests: XCTestCase {
             return nil
         }
         func render(_ role: String) {
-            let people: [IMJSON] = [
-                .object(["id": .string("a"), "username": .string("A"), "role": .string("owner")]),
-                .object(["id": .string("b"), "username": .string("B"), "role": .string(role)]),
-                .object(["id": .string("c"), "username": .string("C"), "role": .string("member")])
-            ]
+            let people: [IMJSON] = [.object(["id": .string("a"), "username": .string("A"), "role": .string("owner")]),
+                                    .object(["id": .string("b"), "username": .string("B"), "role": .string(role)]),
+                                    .object(["id": .string("c"), "username": .string("C"), "role": .string("member")])]
             cell.configure(members: people,
                            ownerID: "a",
                            open: { _ in },
@@ -490,24 +733,35 @@ final class IMPersonalStateTests: XCTestCase {
             cell.layoutIfNeeded()
         }
         render("admin")
-        for (id, key) in [("a", "owner"), ("b", "groupAdminBadge")] {
+        for (id, key) in [("a", "owner"),
+                          ("b", "groupAdminBadge")] {
             let tile = try XCTUnwrap(view(in: cell,
                                           named: "group.member." + id))
             let badge = try XCTUnwrap(view(in: tile,
                                            named: "group.member." + id + ".role") as? UILabel)
-            XCTAssertEqual(badge.text?.trimmingCharacters(in: .whitespaces), IMStrings.text(key))
-            XCTAssertEqual(badge.textColor, IMUI.destructiveText)
-            XCTAssertEqual(badge.frame.maxX, tile.bounds.maxX, accuracy: 1)
-            XCTAssertLessThanOrEqual(badge.frame.minY, 0)
+            XCTAssertEqual(badge.text?.trimmingCharacters(in: .whitespaces),
+                           IMStrings.text(key))
+            XCTAssertEqual(badge.textColor,
+                           IMUI.destructiveText)
+            XCTAssertEqual(badge.frame.maxX,
+                           tile.bounds.maxX,
+                           accuracy: 1)
+            XCTAssertLessThanOrEqual(badge.frame.minY,
+                                     0)
         }
         XCTAssertNil(view(in: cell,
                           named: "group.member.c.role"))
-        for action in ["add", "remove"] {
+        for action in ["add",
+                       "remove"] {
             let tile = try XCTUnwrap(view(in: cell,
                                           named: "group.roster." + action))
-            let disc = try XCTUnwrap(tile.subviews.first { $0.layer.cornerRadius == 25 })
-            XCTAssertEqual(disc.bounds.width, 50)
-            XCTAssertEqual(disc.bounds.height, 50)
+            let disc = try XCTUnwrap(tile.subviews.first {
+                $0.layer.cornerRadius == 25
+            })
+            XCTAssertEqual(disc.bounds.width,
+                           50)
+            XCTAssertEqual(disc.bounds.height,
+                           50)
         }
         render("member")
         XCTAssertNil(view(in: cell,
@@ -515,24 +769,36 @@ final class IMPersonalStateTests: XCTestCase {
     }
 
     func testReversingParkingDragDoesNotCrossLeftEdge() {
-        let progress = [0, 250, 80, -12].map {
-            IMChatParkingGesture.progress(translation: CGFloat($0),
-                                          width: 400)
-        }
-        XCTAssertEqual(progress, [0, 0.625, 0.2, 0])
+        let progress = [0,
+                        250,
+                        80,
+                        -12].map {
+                            IMChatParkingGesture.progress(translation: CGFloat($0),
+                                                          width: 400)
+                        }
+        XCTAssertEqual(progress,
+                       [0,
+                        0.625,
+                        0.2,
+                        0])
         XCTAssertEqual(IMChatParkingGesture.destination(fraction: progress[3],
-                                                        cancelled: false), .chat)
+                                                        cancelled: false),
+                       .chat)
     }
 
     func testParkingThresholdAndCancellation() {
         XCTAssertEqual(IMChatParkingGesture.destination(fraction: 0.24,
-                                                        cancelled: false), .chat)
+                                                        cancelled: false),
+                       .chat)
         XCTAssertEqual(IMChatParkingGesture.destination(fraction: 0.25,
-                                                        cancelled: false), .list)
+                                                        cancelled: false),
+                       .list)
         XCTAssertEqual(IMChatParkingGesture.destination(fraction: 0.80,
-                                                        cancelled: false), .parked)
+                                                        cancelled: false),
+                       .parked)
         XCTAssertEqual(IMChatParkingGesture.destination(fraction: 0.95,
-                                                        cancelled: true), .chat)
+                                                        cancelled: true),
+                       .chat)
     }
 
     func testParkedButtonDeduplicatesAndClearsOnlyEntries() {
@@ -544,18 +810,29 @@ final class IMPersonalStateTests: XCTestCase {
         parking.park(first)
         parking.park(second)
         parking.park(first)
-        let button = root.view.subviews.first { $0.accessibilityIdentifier == "chat.parked" }
-        XCTAssertEqual(button?.accessibilityValue, "2")
-        let badge = button?.subviews.compactMap { $0 as? IMUnreadCountBadge }.first
-        XCTAssertEqual(badge?.text, "2")
-        XCTAssertEqual(badge?.isHidden, false)
-        XCTAssertEqual(badge?.textColor, UIColor.white)
+        let button = root.view.subviews.first {
+            $0.accessibilityIdentifier == "chat.parked"
+        }
+        XCTAssertEqual(button?.accessibilityValue,
+                       "2")
+        let badge = button?.subviews.compactMap {
+            $0 as? IMUnreadCountBadge
+        }.first
+        XCTAssertEqual(badge?.text,
+                       "2")
+        XCTAssertEqual(badge?.isHidden,
+                       false)
+        XCTAssertEqual(badge?.textColor,
+                       UIColor.white)
         XCTAssertTrue((badge?.frame.minY ?? 1) <= 0)
         XCTAssertTrue((badge?.frame.midX ?? 0) > (button?.bounds.midX ?? 0))
-        XCTAssertEqual(badge?.frame.width, badge?.frame.height)
+        XCTAssertEqual(badge?.frame.width,
+                       badge?.frame.height)
         parking.remove("room-A")
-        XCTAssertEqual(button?.accessibilityValue, "1")
-        XCTAssertEqual(badge?.isHidden, true)
+        XCTAssertEqual(button?.accessibilityValue,
+                       "1")
+        XCTAssertEqual(badge?.isHidden,
+                       true)
         root.motionEnded(.motionShake,
                          with: nil)
         XCTAssertNil(button?.superview)
@@ -586,13 +863,19 @@ final class IMPersonalStateTests: XCTestCase {
         let id = UUID().uuidString
         let row: IMJSON = .object(["id": .string(id), "kind": .string("direct"), "title": .string("Peer")])
         defer {
-            try? session.store.remove(id, collection: "conversations", namespace: namespace)
+            try? session.store.remove(id,
+                                      collection: "conversations",
+                                      namespace: namespace)
             session.user = previous.1
             session.demo = previous.0
         }
-        try session.store.save([row], collection: "conversations", namespace: namespace)
+        try session.store.save([row],
+                               collection: "conversations",
+                               namespace: namespace)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let previousWindow = scene.windows.first { $0.isKeyWindow }
+        let previousWindow = scene.windows.first {
+            $0.isKeyWindow
+        }
         let controller = IMConversationsVC()
         let window = UIWindow.make(scene: scene)
             .byRootViewController(controller)
@@ -604,16 +887,20 @@ final class IMPersonalStateTests: XCTestCase {
         }
         window.layoutIfNeeded()
         controller.viewWillAppear(false)
-        defer { controller.viewDidDisappear(false) }
+        defer {
+            controller.viewDidDisappear(false)
+        }
         for _ in 0..<100 where !controller.hasEditableConversations {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertTrue(controller.hasEditableConversations)
-        controller.setBatchEditing(true, animated: false)
+        controller.setBatchEditing(true,
+                                   animated: false)
         XCTAssertTrue(controller.isBatchEditing)
         XCTAssertTrue(controller.canBecomeFirstResponder)
 
-        controller.motionEnded(.motionShake, with: nil)
+        controller.motionEnded(.motionShake,
+                               with: nil)
 
         XCTAssertFalse(controller.isBatchEditing)
         XCTAssertFalse(controller.hasBatchSelection)
@@ -625,7 +912,9 @@ final class IMPersonalStateTests: XCTestCase {
         let tabs = [(0, "Contacts", IMRootVC.contactsSymbol),
                     (IMRootVC.messagesTabIndex, "Messages", IMRootVC.messagesSymbol)]
         for (tag, title, symbol) in tabs {
-            let item = UITabBarItem.make(title, symbol: symbol, tag: tag)
+            let item = UITabBarItem.make(title,
+                                         symbol: symbol,
+                                         tag: tag)
             item.selectedImage = UIImage.make(symbol: symbol)
             let nativeSelection = try XCTUnwrap(item.selectedImage)
             item.badgeValue = "12"
@@ -633,20 +922,30 @@ final class IMPersonalStateTests: XCTestCase {
                            accent: .systemGreen)
             try await Task.sleep(for: .milliseconds(90))
             let rendered = try XCTUnwrap(item.selectedImage)
-            XCTAssertNotEqual(rendered, nativeSelection, title)
+            XCTAssertNotEqual(rendered,
+                              nativeSelection,
+                              title)
             let provider = try XCTUnwrap(rendered.cgImage?.dataProvider?.data)
-            XCTAssertTrue((provider as Data).contains { $0 != 0 }, title)
+            XCTAssertTrue((provider as Data).contains {
+                $0 != 0
+            },
+                          title)
             for _ in 0..<18 where item.selectedImage != nativeSelection {
                 try await Task.sleep(for: .milliseconds(60))
             }
-            XCTAssertEqual(item.selectedImage, nativeSelection, title)
-            XCTAssertEqual(item.badgeValue, "12")
+            XCTAssertEqual(item.selectedImage,
+                           nativeSelection,
+                           title)
+            XCTAssertEqual(item.badgeValue,
+                           "12")
         }
     }
 
     func testCoveredOrModalMessageCellIsNotAnObservation() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let previous = scene.windows.first { $0.isKeyWindow }
+        let previous = scene.windows.first {
+            $0.isKeyWindow
+        }
         let controller = UIViewController.jobsMake { _ in }
         let window = UIWindow.make(scene: scene)
             .byRootViewController(controller)
@@ -657,29 +956,47 @@ final class IMPersonalStateTests: XCTestCase {
             previous?.byMakeKeyAndVisible()
         }
         let table = UITableView.make()
-            .byFrame(CGRect(x: 0, y: 100, width: 300, height: 300))
+            .byFrame(CGRect(x: 0,
+                            y: 100,
+                            width: 300,
+                            height: 300))
             .byAddTo(controller.view)
-        let cell = UITableViewCell.make(style: .default, reuseIdentifier: nil)
-            .byFrame(CGRect(x: 0, y: 0, width: 300, height: 80))
+        let cell = UITableViewCell.make(style: .default,
+                                        reuseIdentifier: nil)
+            .byFrame(CGRect(x: 0,
+                            y: 0,
+                            width: 300,
+                            height: 80))
             .byAddTo(table)
         controller.view.byLayoutIfNeeded()
-        XCTAssertTrue(IMChatVC.isActuallyVisible(cell, table: table, controller: controller))
+        XCTAssertTrue(IMChatVC.isActuallyVisible(cell,
+                                                 table: table,
+                                                 controller: controller))
         let overlay = UIView.jobsMake { view in
-            view.byFrame(CGRect(x: 0, y: 100, width: 300, height: 300))
+            view.byFrame(CGRect(x: 0,
+                                y: 100,
+                                width: 300,
+                                height: 300))
                 .byAddTo(controller.view)
         }
-        XCTAssertFalse(IMChatVC.isActuallyVisible(cell, table: table, controller: controller))
+        XCTAssertFalse(IMChatVC.isActuallyVisible(cell,
+                                                  table: table,
+                                                  controller: controller))
         overlay.byRemoveFromSuperview()
         let modal = UIViewController.jobsMake { _ in }
-        controller.present(modal, animated: false)
+        controller.present(modal,
+                           animated: false)
         try await Task.sleep(for: .milliseconds(100))
-        XCTAssertFalse(IMChatVC.isActuallyVisible(cell, table: table, controller: controller))
+        XCTAssertFalse(IMChatVC.isActuallyVisible(cell,
+                                                  table: table,
+                                                  controller: controller))
         controller.dismiss(animated: false)
     }
 
     func testCurrentGuardCanFinishOriginalPendingAfterReopenWithoutRebindingBody() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("self-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder,
+                                                withIntermediateDirectories: true)
         defer {
             try? FileManager.default.removeItem(at: folder)
         }
@@ -687,40 +1004,83 @@ final class IMPersonalStateTests: XCTestCase {
         let pending = original()
         var first: IMLocalStore? = try IMLocalStore(path: file)
         let initial = try first!.syncState(namespace: namespace)
-        try first!.save([pending], collection: "self-state-operations", namespace: namespace)
-        try first!.syncRestrict(namespace: namespace, reason: "TEST_NEW_GUARD")
-        XCTAssertThrowsError(try first!.completeSelfStateOperation(namespace: namespace, expectedGuard: initial, original: pending, result: result()))
+        try first!.save([pending],
+                        collection: "self-state-operations",
+                        namespace: namespace)
+        try first!.syncRestrict(namespace: namespace,
+                                reason: "TEST_NEW_GUARD")
+        XCTAssertThrowsError(try first!.completeSelfStateOperation(namespace: namespace,
+                                                                   expectedGuard: initial,
+                                                                   original: pending,
+                                                                   result: result()))
         first = nil
         let reopened = try IMLocalStore(path: file)
         let current = try XCTUnwrap(reopened.syncStateIfPresent(namespace: namespace))
-        XCTAssertEqual(try reopened.list("self-state-operations", namespace: namespace).first, pending)
-        try reopened.completeSelfStateOperation(namespace: namespace, expectedGuard: current, original: pending, result: result())
-        let done = try XCTUnwrap(reopened.list("self-state-operations", namespace: namespace).first)
-        XCTAssertEqual(done["body"], pending["body"])
-        XCTAssertEqual(done["state"], .string("applied"))
+        XCTAssertEqual(try reopened.list("self-state-operations",
+                                         namespace: namespace).first,
+                       pending)
+        try reopened.completeSelfStateOperation(namespace: namespace,
+                                                expectedGuard: current,
+                                                original: pending,
+                                                result: result())
+        let done = try XCTUnwrap(reopened.list("self-state-operations",
+                                               namespace: namespace).first)
+        XCTAssertEqual(done["body"],
+                       pending["body"])
+        XCTAssertEqual(done["state"],
+                       .string("applied"))
     }
 
     func testRejectedArchiveIsOriginalBodyCASAndRetiredNeverBecomesCurrentCloudText() throws {
         let store = try IMLocalStore(path: ":memory:")
         let guardState = try store.syncState(namespace: namespace)
         let pending = original()
-        try store.save([pending], collection: "self-state-operations", namespace: namespace)
-        try store.transitionSelfStateOperation(namespace: namespace, expectedGuard: guardState, original: pending, state: "rejected", reason: "DRAFT_VERSION_CONFLICT")
-        XCTAssertThrowsError(try store.transitionSelfStateOperation(namespace: namespace, expectedGuard: guardState, original: pending, state: "archived", reason: ""))
-        let rejected = try XCTUnwrap(store.list("self-state-operations", namespace: namespace).first)
-        try store.transitionSelfStateOperation(namespace: namespace, expectedGuard: guardState, original: rejected, state: "archived", reason: "DRAFT_VERSION_CONFLICT")
-        XCTAssertEqual(try store.list("self-state-operations", namespace: namespace).first?["body"], pending["body"])
-        let next = pending.setting("id", .string("next-original-request"))
-        try store.save([next], collection: "self-state-operations", namespace: namespace)
-        try store.completeSelfStateOperation(namespace: namespace, expectedGuard: guardState, original: next, result: result("retired"))
-        XCTAssertTrue(try store.list("self:draft", namespace: namespace).isEmpty)
-        XCTAssertEqual(try store.list("self-state-operations", namespace: namespace).first { $0["id"] == next["id"] }?["state"], .string("retired"))
+        try store.save([pending],
+                       collection: "self-state-operations",
+                       namespace: namespace)
+        try store.transitionSelfStateOperation(namespace: namespace,
+                                               expectedGuard: guardState,
+                                               original: pending,
+                                               state: "rejected",
+                                               reason: "DRAFT_VERSION_CONFLICT")
+        XCTAssertThrowsError(try store.transitionSelfStateOperation(namespace: namespace,
+                                                                    expectedGuard: guardState,
+                                                                    original: pending,
+                                                                    state: "archived",
+                                                                    reason: ""))
+        let rejected = try XCTUnwrap(store.list("self-state-operations",
+                                                namespace: namespace).first)
+        try store.transitionSelfStateOperation(namespace: namespace,
+                                               expectedGuard: guardState,
+                                               original: rejected,
+                                               state: "archived",
+                                               reason: "DRAFT_VERSION_CONFLICT")
+        XCTAssertEqual(try store.list("self-state-operations",
+                                      namespace: namespace).first?["body"],
+                       pending["body"])
+        let next = pending.setting("id",
+                                   .string("next-original-request"))
+        try store.save([next],
+                       collection: "self-state-operations",
+                       namespace: namespace)
+        try store.completeSelfStateOperation(namespace: namespace,
+                                             expectedGuard: guardState,
+                                             original: next,
+                                             result: result("retired"))
+        XCTAssertTrue(try store.list("self:draft",
+                                     namespace: namespace).isEmpty)
+        XCTAssertEqual(try store.list("self-state-operations",
+                                      namespace: namespace).first {
+                                          $0["id"] == next["id"]
+                                      }?["state"],
+                       .string("retired"))
     }
 
     func testPublicNativeFixtureSurvivesMissingPreferencesAndRejectsExtraSecretKeys() throws {
         let identifier = "s2-" + UUID().uuidString.lowercased()
         let file = try XCTUnwrap(AppDelegate.nativeUITestFixtureURL(identifier))
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
         defer {
             try? FileManager.default.removeItem(at: file)
         }
@@ -734,17 +1094,25 @@ final class IMPersonalStateTests: XCTestCase {
         var record: [String: Any] = ["schemaVersion": 1, "identifier": identifier, "profile": profile,
                                     "conversation": conversation, "snapshot": snapshot, "previous": [String: Any]()]
         XCTAssertNil(UserDefaults.standard.dictionary(forKey: "ui-fixture:" + identifier))
-        try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
-            .write(to: file, options: .atomic)
+        try PropertyListSerialization.data(fromPropertyList: record,
+                                           format: .binary,
+                                           options: 0)
+            .write(to: file,
+                   options: .atomic)
         let restored = try XCTUnwrap(AppDelegate.nativeUITestFixture(identifier))
         let restoredSnapshot = try XCTUnwrap(restored["snapshot"] as? [String: Any])
-        XCTAssertEqual(restoredSnapshot["instanceCA:" + address] as? Data, bytes)
-        XCTAssertEqual(restored["conversation"] as? String, conversation)
+        XCTAssertEqual(restoredSnapshot["instanceCA:" + address] as? Data,
+                       bytes)
+        XCTAssertEqual(restored["conversation"] as? String,
+                       conversation)
         XCTAssertNil(AppDelegate.nativeUITestFixtureURL("s2-../" + identifier))
         snapshot["refreshToken"] = "forbidden-fixture-field"
         record["snapshot"] = snapshot
-        try PropertyListSerialization.data(fromPropertyList: record, format: .binary, options: 0)
-            .write(to: file, options: .atomic)
+        try PropertyListSerialization.data(fromPropertyList: record,
+                                           format: .binary,
+                                           options: 0)
+            .write(to: file,
+                   options: .atomic)
         XCTAssertNil(AppDelegate.nativeUITestFixture(identifier))
     }
 }

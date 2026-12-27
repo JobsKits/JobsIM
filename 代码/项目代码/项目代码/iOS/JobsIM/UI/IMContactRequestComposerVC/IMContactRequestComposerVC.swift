@@ -23,6 +23,7 @@ final class IMContactRequestComposerVC: IMBaseVC,
                                         UINavigationControllerDelegate,
                                         UITextViewDelegate,
                                         UIGestureRecognizerDelegate {
+
     private static let mediaLimit = JobsMediaGridView.maximumItems
     private let target: IMJSON
     private let profileCode: String
@@ -61,8 +62,7 @@ final class IMContactRequestComposerVC: IMBaseVC,
                                             style: .headline,
                                             color: .white)
         .byUserInteractionEnabled(false)
-    private lazy var uploadIndicator = IMAvatarUploadIndicator()
-        .byTintColor(.white)
+    private lazy var uploadIndicator = IMAvatarUploadIndicator().byTintColor(.white)
     private lazy var send = IMUI.button("",
                                         primary: true) { [weak self] in
         self?.sendRequest()
@@ -120,7 +120,8 @@ final class IMContactRequestComposerVC: IMBaseVC,
         _ gestureRecognizer: UIGestureRecognizer,
         shouldReceive touch: UITouch
     ) -> Bool {
-        guard editor.isFirstResponder, let touched = touch.view else {
+        guard editor.isFirstResponder,
+              let touched = touch.view else {
             return false
         }
         return touched !== editor && !touched.isDescendant(of: editor)
@@ -131,7 +132,11 @@ final class IMContactRequestComposerVC: IMBaseVC,
             make.top.leading.trailing.equalToSuperview()
             make.bottom.equalTo(view.keyboardLayoutGuide.snp.top)
         }
-        form.byAddArrangedSubviews([targetLabel, editorContainer, grid, pendingSummary, send])
+        form.byAddArrangedSubviews([targetLabel,
+                                    editorContainer,
+                                    grid,
+                                    pendingSummary,
+                                    send])
             .byAddTo(scroll) { [unowned self] make in
                 make.edges.equalTo(scroll.contentLayoutGuide).inset(20)
                 make.width.equalTo(scroll.frameLayoutGuide).offset(-40)
@@ -148,13 +153,16 @@ final class IMContactRequestComposerVC: IMBaseVC,
             make.leading.equalToSuperview().inset(inset.left + padding)
             make.trailing.equalToSuperview().inset(inset.right + padding)
         }
-        send.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
+        send.snp.makeConstraints {
+            $0.height.greaterThanOrEqualTo(44)
+        }
         sendTitle.isAccessibilityElement = false
         uploadIndicator.isAccessibilityElement = false
         IMUI.stack(spacing: 7).byAxis(.horizontal)
             .byAlignment(.center)
             .byUserInteractionEnabled(false)
-            .byAddArrangedSubviews([sendTitle, uploadIndicator])
+            .byAddArrangedSubviews([sendTitle,
+                                    uploadIndicator])
             .byAddTo(send) { make in
                 make.center.equalToSuperview()
                 make.top.greaterThanOrEqualToSuperview().inset(8)
@@ -187,8 +195,14 @@ final class IMContactRequestComposerVC: IMBaseVC,
         editor.byEditable(canEdit)
         updatePlaceholder()
         rebuildGrid()
-        var names = pending?["verificationAttachments"].list.map { $0["name"].text }.filter { !$0.isEmpty } ?? []
-        if names.isEmpty, let legacy = pending?["verificationAttachmentName"].text, !legacy.isEmpty {
+        var names = pending?["verificationAttachments"].list.map {
+            $0["name"].text
+        }.filter {
+            !$0.isEmpty
+        } ?? []
+        if names.isEmpty,
+           let legacy = pending?["verificationAttachmentName"].text,
+           !legacy.isEmpty {
             names = [legacy]
         }
         if pending != nil {
@@ -205,15 +219,17 @@ final class IMContactRequestComposerVC: IMBaseVC,
 
     private func makeMediaGrid() -> JobsMediaGridView {
         let loader: JobsMediaPreviewViewController.Loader = { [weak self] item in
-            guard let self, canEdit,
-                  let draft = media.first(where: { UUID(uuidString: $0.file.id) == item.id }) else {
+            guard let self,
+                  canEdit,
+                  let draft = media.first(where: {
+                      UUID(uuidString: $0.file.id) == item.id
+                  }) else {
                 throw IMSession.SessionError.noInstance
             }
             return try await IMContactRequestGridMedia.resolve(item,
                                                                at: draft.file.url)
         }
-        return JobsMediaGridView()
-            .byPresenter(self)
+        return JobsMediaGridView().byPresenter(self)
             .byAccessibilityPrefix("contact.request.media.entry")
             .byAccessibilityIdentifier("contact.request.media.grid")
             .byAddTileAccessibilityIdentifier("contact.request.media.add")
@@ -221,7 +237,8 @@ final class IMContactRequestComposerVC: IMBaseVC,
                                accessibilityIdentifier: "contact.request.media.drop")
             .byPreviewWhileEditing(true)
             .byCanPreview { [weak self] in
-                guard let self, canEdit else {
+                guard let self,
+                      canEdit else {
                     return false
                 }
                 view.byEndEditing(true)
@@ -256,9 +273,13 @@ final class IMContactRequestComposerVC: IMBaseVC,
             return
         }
         let drafts = Dictionary(uniqueKeysWithValues: (media + importing).compactMap { item in
-            UUID(uuidString: item.file.id).map { ($0, item) }
+            UUID(uuidString: item.file.id).map {
+                ($0, item)
+            }
         })
-        let ordered = items.compactMap { drafts[$0.id] }
+        let ordered = items.compactMap {
+            drafts[$0.id]
+        }
         guard ordered.count == items.count else {
             return
         }
@@ -271,7 +292,8 @@ final class IMContactRequestComposerVC: IMBaseVC,
     }
 
     private func chooseMedia() {
-        guard canEdit, media.count < Self.mediaLimit else {
+        guard canEdit,
+              media.count < Self.mediaLimit else {
             return
         }
         view.byEndEditing(true)
@@ -281,12 +303,17 @@ final class IMContactRequestComposerVC: IMBaseVC,
                                      cancelTitle: IMStrings.text("cancel"),
                                      cameraSubtitle: IMStrings.text("contactVerificationCaptureKinds"),
                                      accessibilityIdentifierPrefix: "contact.request.media",
-                                     onAlbum: { [weak self] in self?.openPhotoLibrary() },
-                                     onCamera: { [weak self] in self?.openCamera() })
+                                     onAlbum: { [weak self] in
+                                         self?.openPhotoLibrary()
+                                     },
+                                     onCamera: { [weak self] in
+                                         self?.openCamera()
+                                     })
     }
 
     private func openCamera() {
-        guard canEdit, media.count < Self.mediaLimit else {
+        guard canEdit,
+              media.count < Self.mediaLimit else {
             return
         }
         guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
@@ -296,12 +323,15 @@ final class IMContactRequestComposerVC: IMBaseVC,
         }
         PermissionCenter.ensure(.camera,
                                 from: self) { [weak self] in
-            guard let self, self.canEdit, self.viewIfLoaded?.window != nil,
+            guard let self,
+                  self.canEdit,
+                  self.viewIfLoaded?.window != nil,
                   self.presentedViewController == nil else {
                 return
             }
             let supported = UIImagePickerController.availableMediaTypes(for: .camera) ?? []
-            let types = [UTType.image.identifier, UTType.movie.identifier].filter(supported.contains)
+            let types = [UTType.image.identifier,
+                         UTType.movie.identifier].filter(supported.contains)
             guard !types.isEmpty else {
                 IMUI.alert(self,
                            message: IMStrings.text("avatarCameraUnavailable"))
@@ -319,14 +349,17 @@ final class IMContactRequestComposerVC: IMBaseVC,
     }
 
     private func openPhotoLibrary() {
-        guard canEdit, media.count < Self.mediaLimit else {
+        guard canEdit,
+              media.count < Self.mediaLimit else {
             return
         }
-        let configuration = PHPickerConfiguration.make(filter: .any(of: [.images, .videos]))
+        let configuration = PHPickerConfiguration.make(filter: .any(of: [.images,
+                                                                         .videos]))
             .bySelectionLimit(Self.mediaLimit - media.count)
             .bySelection(.ordered)
             .byPreferredAssetRepresentationMode(.compatible)
-        present(PHPickerViewController.make(configuration: configuration).byDelegate(self),
+        present(PHPickerViewController.make(configuration: configuration)
+            .byDelegate(self),
                 animated: true)
     }
 
@@ -335,7 +368,8 @@ final class IMContactRequestComposerVC: IMBaseVC,
         didFinishPicking results: [PHPickerResult]
     ) {
         picker.dismiss(animated: true)
-        guard canEdit, !results.isEmpty else {
+        guard canEdit,
+              !results.isEmpty else {
             return
         }
         let providers = results.prefix(Self.mediaLimit - media.count).map(\.itemProvider)
@@ -349,7 +383,9 @@ final class IMContactRequestComposerVC: IMBaseVC,
                 }
             }
             guard let self else {
-                staged.forEach { $0.remove() }
+                staged.forEach {
+                    $0.remove()
+                }
                 return
             }
             await self.accept(staged,
@@ -365,7 +401,8 @@ final class IMContactRequestComposerVC: IMBaseVC,
         _ picker: UIImagePickerController,
         didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
     ) {
-        guard canEdit, media.count < Self.mediaLimit else {
+        guard canEdit,
+              media.count < Self.mediaLimit else {
             picker.dismiss(animated: true)
             return
         }
@@ -396,7 +433,9 @@ final class IMContactRequestComposerVC: IMBaseVC,
                 file?.remove()
                 return
             }
-            await self.accept(file.map { [$0] } ?? [],
+            await self.accept(file.map {
+                [$0]
+            } ?? [],
                               failed: file == nil)
         }
     }
@@ -410,8 +449,10 @@ final class IMContactRequestComposerVC: IMBaseVC,
         return await withCheckedContinuation { continuation in
             // The Photos provider owns the source URL only until this callback returns.
             provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, _ in
-                let staged = url.flatMap { try? IMContactVerificationFile.stage(from: $0,
-                                                                                identifier: identifier) }
+                let staged = url.flatMap {
+                    try? IMContactVerificationFile.stage(from: $0,
+                                                         identifier: identifier)
+                }
                 continuation.resume(returning: staged)
             }
         }
@@ -433,7 +474,9 @@ final class IMContactRequestComposerVC: IMBaseVC,
     ) async {
         var selected: [IMContactRequestMediaItem] = []
         for file in files {
-            guard !closed, session.namespace == namespace, media.count + selected.count < Self.mediaLimit else {
+            guard !closed,
+                  session.namespace == namespace,
+                  media.count + selected.count < Self.mediaLimit else {
                 file.remove()
                 continue
             }
@@ -446,7 +489,9 @@ final class IMContactRequestComposerVC: IMBaseVC,
         }
         busy = false
         guard canEdit else {
-            selected.forEach { $0.file.remove() }
+            selected.forEach {
+                $0.file.remove()
+            }
             if closed || session.namespace != namespace {
                 clearStagedMedia()
             } else {
@@ -466,12 +511,17 @@ final class IMContactRequestComposerVC: IMBaseVC,
     }
 
     private func clearStagedMedia() {
-        media.forEach { $0.file.remove() }
+        media.forEach {
+            $0.file.remove()
+        }
         media.removeAll()
     }
 
     private func sendRequest() {
-        guard !busy, !closed, !hasSent, session.namespace == namespace else {
+        guard !busy,
+              !closed,
+              !hasSent,
+              session.namespace == namespace else {
             return
         }
         let text = editor.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -503,14 +553,16 @@ final class IMContactRequestComposerVC: IMBaseVC,
                                                       profileCode: self.profileCode) { [weak self] uploading in
                     self?.updateUploadIndicator(uploading)
                 }
-                guard !self.closed, self.session.namespace == original,
+                guard !self.closed,
+                      self.session.namespace == original,
                       self.session.currentCredentialPair?.familyID == family else {
                     return
                 }
                 self.hasSent = true
                 self.returnAfterSending(family: family)
             } catch {
-                guard !self.closed, self.session.namespace == original,
+                guard !self.closed,
+                      self.session.namespace == original,
                       self.session.currentCredentialPair?.familyID == family else {
                     return
                 }
@@ -531,7 +583,9 @@ final class IMContactRequestComposerVC: IMBaseVC,
     }
 
     private func returnAfterSending(family: String?) {
-        guard !closed, session.namespace == namespace, session.currentCredentialPair?.familyID == family,
+        guard !closed,
+              session.namespace == namespace,
+              session.currentCredentialPair?.familyID == family,
               let navigation = navigationController,
               let window = viewIfLoaded?.window else {
             return
@@ -551,7 +605,9 @@ final class IMContactRequestComposerVC: IMBaseVC,
         let scope = namespace
         let showConfirmation = { [weak window] in
             let current = IMSession.shared
-            guard let window, current.namespace == scope, current.currentCredentialPair?.familyID == family else {
+            guard let window,
+                  current.namespace == scope,
+                  current.currentCredentialPair?.familyID == family else {
                 return
             }
             IMUI.showSuccessToast(IMStrings.text("contactVerificationSent"),

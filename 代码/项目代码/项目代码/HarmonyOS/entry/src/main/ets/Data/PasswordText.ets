@@ -4,7 +4,7 @@ export class PasswordText {
   static rows: Record<string, string[]> = {
   "zh-Hans": [
     "修改本人密码",
-    "新密码须15～128字符且不重复当前密码。完成后所有设备须重新登录。密码与验证码只留内存；未确认时请重输原密码对核对原请求。",
+    "新密码须{n}～128字符且不重复当前密码。完成后所有设备须重新登录。密码与验证码只留内存；未确认时请重输原密码对核对原请求。",
     "当前密码",
     "新密码",
     "确认新密码",
@@ -28,7 +28,7 @@ export class PasswordText {
   ],
   "zh-Hant": [
     "修改本人密碼",
-    "新密碼須15～128字元且不重複目前密碼。完成後所有裝置須重新登入。密碼與驗證碼只留記憶體；未確認時請重輸原密碼對核對原請求。",
+    "新密碼須{n}～128字元且不重複目前密碼。完成後所有裝置須重新登入。密碼與驗證碼只留記憶體；未確認時請重輸原密碼對核對原請求。",
     "目前密碼",
     "新密碼",
     "確認新密碼",
@@ -52,7 +52,7 @@ export class PasswordText {
   ],
   "en": [
     "Change my password",
-    "Use 15–128 characters and a different password. All devices must sign in again after completion. Passwords and codes stay in memory; re-enter the original pair to check an uncertain request.",
+    "Use {n}–128 characters and a different password. All devices must sign in again after completion. Passwords and codes stay in memory; re-enter the original pair to check an uncertain request.",
     "Current password",
     "New password",
     "Confirm new password",
@@ -76,7 +76,7 @@ export class PasswordText {
   ],
   "ja": [
     "自分のパスワードを変更",
-    "新しいパスワードは15～128文字で現在と異なるものにします。完了後は全端末で再ログインが必要です。パスワードとコードはメモリ内のみです。不明な結果は元の組を再入力して確認してください。",
+    "新しいパスワードは{n}～128文字で現在と異なるものにします。完了後は全端末で再ログインが必要です。パスワードとコードはメモリ内のみです。不明な結果は元の組を再入力して確認してください。",
     "現在のパスワード",
     "新しいパスワード",
     "新しいパスワードを確認",
@@ -100,7 +100,7 @@ export class PasswordText {
   ],
   "fr": [
     "Changer mon mot de passe",
-    "Choisissez 15 à 128 caractères différents du mot de passe actuel. Tous les appareils devront se reconnecter. Mots de passe et codes restent en mémoire. Ressaisissez la paire originale pour vérifier une demande incertaine.",
+    "Choisissez {n} à 128 caractères différents du mot de passe actuel. Tous les appareils devront se reconnecter. Mots de passe et codes restent en mémoire. Ressaisissez la paire originale pour vérifier une demande incertaine.",
     "Mot de passe actuel",
     "Nouveau mot de passe",
     "Confirmer le nouveau mot de passe",
@@ -124,7 +124,7 @@ export class PasswordText {
   ],
   "es": [
     "Cambiar mi contraseña",
-    "Usa entre 15 y 128 caracteres y una contraseña diferente. Todos los dispositivos deberán iniciar sesión de nuevo. Las contraseñas y códigos solo quedan en memoria. Reintroduce la pareja original para consultar una solicitud incierta.",
+    "Usa entre {n} y 128 caracteres y una contraseña diferente. Todos los dispositivos deberán iniciar sesión de nuevo. Las contraseñas y códigos solo quedan en memoria. Reintroduce la pareja original para consultar una solicitud incierta.",
     "Contraseña actual",
     "Nueva contraseña",
     "Confirmar nueva contraseña",
@@ -148,7 +148,7 @@ export class PasswordText {
   ],
   "de": [
     "Mein Passwort ändern",
-    "Wähle 15–128 Zeichen und ein anderes Passwort. Danach müssen sich alle Geräte erneut anmelden. Passwörter und Codes bleiben nur im Speicher. Gib das ursprüngliche Paar zur Prüfung eines unklaren Auftrags erneut ein.",
+    "Wähle {n}–128 Zeichen und ein anderes Passwort. Danach müssen sich alle Geräte erneut anmelden. Passwörter und Codes bleiben nur im Speicher. Gib das ursprüngliche Paar zur Prüfung eines unklaren Auftrags erneut ein.",
     "Aktuelles Passwort",
     "Neues Passwort",
     "Neues Passwort bestätigen",
@@ -172,7 +172,7 @@ export class PasswordText {
   ],
   "ru": [
     "Изменить мой пароль",
-    "Новый пароль: 15–128 символов, отличается от текущего. Затем на всех устройствах потребуется вход заново. Пароли и коды только в памяти. Для проверки неизвестного результата введите исходную пару снова.",
+    "Новый пароль: {n}–128 символов, отличается от текущего. Затем на всех устройствах потребуется вход заново. Пароли и коды только в памяти. Для проверки неизвестного результата введите исходную пару снова.",
     "Текущий пароль",
     "Новый пароль",
     "Подтвердить новый пароль",
@@ -196,7 +196,7 @@ export class PasswordText {
   ],
   "ko": [
     "내 비밀번호 변경",
-    "새 비밀번호는 현재와 다른 15~128자입니다. 완료 후 모든 기기에서 다시 로그인해야 합니다. 비밀번호와 코드는 메모리에만 둡니다. 결과가 불명확하면 원래 두 비밀번호로 확인하세요.",
+    "새 비밀번호는 현재와 다른 {n}~128자입니다. 완료 후 모든 기기에서 다시 로그인해야 합니다. 비밀번호와 코드는 메모리에만 둡니다. 결과가 불명확하면 원래 두 비밀번호로 확인하세요.",
     "현재 비밀번호",
     "새 비밀번호",
     "새 비밀번호 확인",
@@ -220,7 +220,7 @@ export class PasswordText {
   ],
   "bo": [
     "རང་གི་གསང་ཚིག་བརྗེ།",
-    "གསང་ཚིག་གསར་པ་ཡིག་འབྲུ་15ནས128བར་དང་སྔར་ལས་མི་འདྲ་དགོས། ཚར་རྗེས་འཕྲུལ་ཆས་ཚང་མ་ནས་བསྐྱར་འཇུག་དགོས། གསང་ཚིག་དང་ཨང་ནང་དྲན་ཁོ་ནར་ཉར། ངེས་མེད་ན་ཐོག་མའི་གསང་ཚིག་ཟུང་བསྐྱར་འཇུག་བྱས་ནས་ཞིབ་བཤེར།",
+    "གསང་ཚིག་གསར་པ་ཡིག་འབྲུ་{n}ནས128བར་དང་སྔར་ལས་མི་འདྲ་དགོས། ཚར་རྗེས་འཕྲུལ་ཆས་ཚང་མ་ནས་བསྐྱར་འཇུག་དགོས། གསང་ཚིག་དང་ཨང་ནང་དྲན་ཁོ་ནར་ཉར། ངེས་མེད་ན་ཐོག་མའི་གསང་ཚིག་ཟུང་བསྐྱར་འཇུག་བྱས་ནས་ཞིབ་བཤེར།",
     "ད་ལྟའི་གསང་ཚིག",
     "གསང་ཚིག་གསར་པ།",
     "གསར་པ་ངེས་གཏན།",
@@ -243,5 +243,8 @@ export class PasswordText {
     "རྒྱབ་སྐྱོར་ཡོད་པའི་ཞབས་ཞུར་སྦྲེལ་ནས་ནང་འཇུག་བྱོས།"
   ]
 };
-  static text(language: string, key: string): string { const index = PasswordText.keys.indexOf(key); return (PasswordText.rows[language] ?? PasswordText.rows["en"])[index] ?? key; }
+  static text(language: string, key: string, minimum: number = 15): string {
+    const index = PasswordText.keys.indexOf(key);
+    return ((PasswordText.rows[language] ?? PasswordText.rows["en"])[index] ?? key).replace('{n}', String(minimum));
+  }
 }

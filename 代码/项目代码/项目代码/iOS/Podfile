@@ -11,7 +11,7 @@ platform :ios, '16.0'
 install! 'cocoapods', :disable_input_output_paths => true, :warn_for_unused_master_specs_repo => false
 use_frameworks! :linkage => :static
 JOBS_TEMPLATE_ROOT = JobsIMSwiftTemplate.resolve(__dir__)
-JOBS_PODS_PATH = Pathname.new(File.join(JOBS_TEMPLATE_ROOT, 'JobsByPods')).relative_path_from(Pathname.new(__dir__)).to_s
+JOBS_PODS_PATH = JobsIMSwiftTemplate.modules_path(JOBS_TEMPLATE_ROOT).relative_path_from(Pathname.new(__dir__)).to_s
 GRDB_SOURCE = JSON.parse(File.read(File.join(__dir__, 'Dependencies', 'GRDB.source.json')))
 
 # 保留固定 CDN，只复用模板对官方 trunk 下载重试的适配。
@@ -43,7 +43,7 @@ target 'JobsIM' do
   end
 end
 post_install do |installer|
-  template_pods = Pathname.new(File.join(JOBS_TEMPLATE_ROOT, 'JobsByPods'))
+  template_pods = JobsIMSwiftTemplate.modules_path(JOBS_TEMPLATE_ROOT)
   installer.pods_project.targets.each do |target|
     # SwiftPM manifests beside shared Swift sources belong to package resolution only.
     target.source_build_phase.files.select do |entry|

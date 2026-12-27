@@ -13,6 +13,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMContactIndexView: UIControl {
+
     private static let keyHeight: CGFloat = 14
 
     private let keys: [String]
@@ -76,9 +77,10 @@ final class IMContactIndexView: UIControl {
                 .byDistribution(.fillEqually)
                 .byUserInteractionEnabled(false)
                 .byAddArrangedSubviews(self.labels)
-        }.byAddTo(self) { make in
-            make.edges.equalToSuperview()
         }
+            .byAddTo(self) { make in
+                make.edges.equalToSuperview()
+            }
         bubble.byAddTo(self) { make in
             make.trailing.equalTo(self.snp.leading).offset(-4)
             make.width.equalTo(IMContactIndexBubble.side + IMContactIndexBubble.arrowWidth)
@@ -94,7 +96,8 @@ final class IMContactIndexView: UIControl {
 
     func updateAvailable(_ sections: IndexSet) {
         available = sections.intersection(IndexSet(integersIn: keys.indices))
-        if let selectedIndex, !available.contains(selectedIndex) {
+        if let selectedIndex,
+           !available.contains(selectedIndex) {
             updateSelection(nil)
             return
         }
@@ -110,7 +113,9 @@ final class IMContactIndexView: UIControl {
             return
         }
         selectedIndex = index
-        byAccessibilityValue(index.map { keys[$0] })
+        byAccessibilityValue(index.map {
+            keys[$0]
+        })
         updateLabels()
     }
 
@@ -179,7 +184,8 @@ final class IMContactIndexView: UIControl {
     }
 
     private func track(_ touch: UITouch) {
-        guard bounds.height > 0, !keys.isEmpty else {
+        guard bounds.height > 0,
+              !keys.isEmpty else {
             return
         }
         let height = bounds.height / CGFloat(keys.count)
@@ -237,6 +243,7 @@ final class IMContactIndexView: UIControl {
 
 @MainActor
 private final class IMContactIndexBubble: UIView {
+
     static let side: CGFloat = 62
     static let arrowWidth: CGFloat = 10
 

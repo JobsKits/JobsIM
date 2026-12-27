@@ -9,6 +9,7 @@ import AVFoundation
 
 final class IMChatRecordingRecorder: AVAudioRecorder,
                                      @unchecked Sendable {
+
     private let lock = NSRecursiveLock()
     private let meterQueue = DispatchQueue(label: "JobsIM.ChatRecordingMeter",
                                            qos: .utility)
@@ -27,7 +28,9 @@ final class IMChatRecordingRecorder: AVAudioRecorder,
 
     override func record() -> Bool {
         lock.lock()
-        defer { lock.unlock() }
+        defer {
+            lock.unlock()
+        }
         guard super.record() else {
             return false
         }
@@ -47,13 +50,17 @@ final class IMChatRecordingRecorder: AVAudioRecorder,
 
     override var currentTime: TimeInterval {
         lock.lock()
-        defer { lock.unlock() }
+        defer {
+            lock.unlock()
+        }
         return super.currentTime
     }
 
     override func stop() {
         lock.lock()
-        defer { lock.unlock() }
+        defer {
+            lock.unlock()
+        }
         ticker?.cancel()
         ticker = nil
         super.stop()

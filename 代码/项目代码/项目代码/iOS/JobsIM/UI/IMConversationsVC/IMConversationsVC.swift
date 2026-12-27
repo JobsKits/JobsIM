@@ -14,6 +14,7 @@ import JobsSwiftBaseDefines  // 基础常量与系统工具
 
 @MainActor
 final class IMConversationsVC: IMListVC {
+
     private var invitationPolling: Task<Void, Never>?
     private lazy var connectionNote = IMUI.label("",
                                                  style: .caption1,
@@ -21,16 +22,18 @@ final class IMConversationsVC: IMListVC {
         .byNumberOfLines(1)
         .byAccessibilityIdentifier("messages.connectionStatus")
         .byHidden(true)
-    private lazy var connectionRetry = UIButton.sys()
-        .byTitle(IMStrings.text("messagesConnectionRetry"))
+    private lazy var connectionRetry = UIButton.sys().byTitle(IMStrings.text("messagesConnectionRetry"))
         .byTitleFont(IMUI.font(.caption1))
         .byContentInsets(.zero)
         .byTitleColor(IMUI.green)
         .byAccessibilityIdentifier("messages.retryConnection")
         .byHidden(true)
-        .onTap { _ in IMSyncCoordinator.shared.retryConnection() }
+        .onTap { _ in
+            IMSyncCoordinator.shared.retryConnection()
+        }
     private lazy var connectionSubtitle = IMUI.stack(spacing: 0)
-        .byAddArrangedSubviews([connectionNote.byTextAlignment(.center), connectionRetry])
+        .byAddArrangedSubviews([connectionNote.byTextAlignment(.center),
+                                connectionRetry])
         .byHidden(true)
     private lazy var messagesNavigationTitle = IMRootVC.makeNavigationTitle(screenTitle,
                                                                             symbol: IMRootVC.messagesSymbol)
@@ -45,7 +48,9 @@ final class IMConversationsVC: IMListVC {
         .byHidden(true)
     private lazy var editItem: UIBarButtonItem = {
         let item = UIBarButtonItem.make(image: UIImage.make(symbol: "checklist"))
-            .onTap { [weak self] _ in self?.setBatchEditing(true) }
+            .onTap { [weak self] _ in
+                self?.setBatchEditing(true)
+            }
         item.accessibilityLabel = IMStrings.text("edit")
         item.accessibilityIdentifier = "messages.batchEdit"
         return item
@@ -63,8 +68,12 @@ final class IMConversationsVC: IMListVC {
         self?.confirmBatchConversationDeletion()
     }
 
-    override var messageListSubtitle: UIView? { connectionSubtitle }
-    override var messageListAction: UIButton? { invitationInboxButton }
+    override var messageListSubtitle: UIView? {
+        connectionSubtitle
+    }
+    override var messageListAction: UIButton? {
+        invitationInboxButton
+    }
 
     init() {
         super.init(kind: .conversations)
@@ -144,8 +153,8 @@ final class IMConversationsVC: IMListVC {
     }
 
     func renderConnectionStatus(_ status: IMSyncCoordinator.ConnectionStatus) {
-        connectionNote.byText(IMStrings.text("chatConnecting"))
-            .byHidden(status != .connecting)
+        connectionNote.byText(IMStrings.text(status.titleKey ?? "chatConnecting"))
+            .byHidden(status != .connecting && status != .catchingUp)
         connectionRetry.byHidden(status != .failed)
         connectionSubtitle.byHidden(status == .connected)
     }
@@ -156,7 +165,9 @@ final class IMConversationsVC: IMListVC {
         invitationPolling?.cancel()
         invitationPolling = Task { [weak self] in
             while !Task.isCancelled {
-                if UIApplication.shared.applicationState == .active, let self, !self.session.demo {
+                if UIApplication.shared.applicationState == .active,
+                   let self,
+                   !self.session.demo {
                     let items = try? await IMGroupInviteConfirmation.inbox()
                     if !Task.isCancelled {
                         self.invitationInboxButton.byHidden(items?.isEmpty != false)
@@ -178,7 +189,8 @@ final class IMConversationsVC: IMListVC {
     }
 
     func showInvitations(link: URL? = nil) {
-        guard !session.demo, session.currentCredentialPair != nil else {
+        guard !session.demo,
+              session.currentCredentialPair != nil else {
             return
         }
         byIMPush(IMGroupInvitationInboxVC(link: link).byHidesBottomBarWhenPushed(true))

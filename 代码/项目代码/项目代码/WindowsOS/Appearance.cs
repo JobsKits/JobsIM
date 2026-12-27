@@ -51,22 +51,7 @@ public partial class MainWindow
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int length);
 
-    static int LocaleColumn()
-    {
-        var culture = CultureInfo.CurrentUICulture;
-        return culture.TwoLetterISOLanguageName switch
-        {
-            "zh" => culture.Name is "zh-HK" or "zh-MO" or "zh-TW" or "zh-Hant" ? 2 : 1,
-            "bo" => 3,
-            "ja" => 5,
-            "fr" => 6,
-            "es" => 7,
-            "de" => 8,
-            "ru" => 9,
-            "ko" => 10,
-            _ => 4
-        };
-    }
+    static int LocaleColumn() => Words.LocaleColumn(CultureInfo.CurrentUICulture);
 
     string T(string name) => Resources[name] as string ?? name;
     void ApplyAppearance(int mode)
@@ -76,6 +61,14 @@ public partial class MainWindow
         foreach (var row in Words.All) Resources[row[0]] = row[column];
         foreach (var row in SettingsWords.All) Resources["Prefs_" + row[0]] = row[column];
         foreach (var row in AccountWords.All) Resources[row[0]] = row[column];
+        var systemLabel = "◎ " + T("System");
+        if (Languages.Items[0] as string != systemLabel)
+        {
+            int selected = Languages.SelectedIndex;
+            Languages.ItemsSource = new[] { systemLabel }.Concat(languageNames.Skip(1)).ToArray();
+            Languages.SelectedIndex = selected;
+        }
+        RefreshPasswordFeedback();
         Themes.ItemsSource = new[] { T("System"), T("Light"), T("Dark"), T("Glass") };
         Themes.SelectedIndex = mode;
         var follow = (int?)Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1);

@@ -17,13 +17,12 @@ import JobsAvatarHistory  // 头像历史组件
 final class IMPersonalCenterVC: IMBaseVC,
                                 UITableViewDataSource,
                                 UITableViewDelegate {
+
     static let avatarPointSize: CGFloat = 192
-    private let rows: [(key: String, title: String, icon: String)] = [
-        ("profile", "myProfile", "person.text.rectangle"),
-        ("saved", "mySaved", "bookmark"),
-        ("settings", "settings", "gearshape"),
-        ("switchAccount", "switchAccount", "arrow.left.arrow.right"),
-    ]
+    private let rows: [(key: String, title: String, icon: String)] = [("profile", "myProfile", "person.text.rectangle"),
+                                                                      ("saved", "mySaved", "bookmark"),
+                                                                      ("settings", "settings", "gearshape"),
+                                                                      ("switchAccount", "switchAccount", "arrow.left.arrow.right"),]
     private let avatarService = IMAvatarService()
     private var avatarHistory: [IMJSON] = []
     private var checkedCurrentAvatar: (localID: String?, serverID: String?)?
@@ -50,7 +49,8 @@ final class IMPersonalCenterVC: IMBaseVC,
         row.byAxis(.horizontal)
             .byAlignment(.center)
             .bySpacing(7)
-            .byAddArrangedSubviews([username, avatarUpload])
+            .byAddArrangedSubviews([username,
+                                    avatarUpload])
     }
     private lazy var table = UITableView.make(style: .insetGrouped)
         .byDelegate(self)
@@ -78,7 +78,8 @@ final class IMPersonalCenterVC: IMBaseVC,
         screenTitle = ""
         super.viewDidLoad()
         IMUI.stack(spacing: 6).byAlignment(.center)
-            .byAddArrangedSubviews([displayName, usernameRow])
+            .byAddArrangedSubviews([displayName,
+                                    usernameRow])
             .byAddTo(identityHeader) { make in
                 make.top.greaterThanOrEqualToSuperview().offset(4)
                 make.bottom.lessThanOrEqualToSuperview().inset(8)
@@ -93,7 +94,8 @@ final class IMPersonalCenterVC: IMBaseVC,
             make.edges.equalToSuperview()
         }
         avatarHeader.configureAvatar = { [weak self] view, id in
-            guard let self, let avatar = view as? IMAvatarView else {
+            guard let self,
+                  let avatar = view as? IMAvatarView else {
                 return
             }
             self.collapsedAvatarView = avatar
@@ -103,7 +105,8 @@ final class IMPersonalCenterVC: IMBaseVC,
                         ownHistory: true)
         }
         avatarHeader.configureHistoryAvatar = { [weak self] view, id in
-            guard let self, let avatar = view as? IMAvatarView else {
+            guard let self,
+                  let avatar = view as? IMAvatarView else {
                 return
             }
             avatar.byBackgroundColor(IMUI.background)
@@ -117,8 +120,12 @@ final class IMPersonalCenterVC: IMBaseVC,
         avatarHeader.onHistoryVisibilityChanged = { view, visible in
             (view as? IMAvatarView)?.setPlaybackVisible(visible)
         }
-        avatarHeader.onEdit = { [weak self] in self?.chooseAvatar() }
-        avatarHeader.onRequestDelete = { [weak self] id in self?.confirmAvatarDeletion(id) }
+        avatarHeader.onEdit = { [weak self] in
+            self?.chooseAvatar()
+        }
+        avatarHeader.onRequestDelete = { [weak self] id in
+            self?.confirmAvatarDeletion(id)
+        }
         avatarHeader.onSuccessfulExpansion = { [weak self] in
             self?.collapsedAvatarView?.setPlaybackVisible(false)
             IMUI.playWhoosh()
@@ -171,7 +178,8 @@ final class IMPersonalCenterVC: IMBaseVC,
 
     private var currentAvatarID: String? {
         let path = session.displayedUser["avatarURL"].text
-        guard path.hasPrefix("/api/avatars/"), let id = path.split(separator: "/").last else {
+        guard path.hasPrefix("/api/avatars/"),
+              let id = path.split(separator: "/").last else {
             return nil
         }
         return String(id)
@@ -181,7 +189,9 @@ final class IMPersonalCenterVC: IMBaseVC,
         guard let id else {
             return .null
         }
-        if let item = avatarHistory.first(where: { $0["id"].text == id }) {
+        if let item = avatarHistory.first(where: {
+            $0["id"].text == id
+        }) {
             return item
         }
         return id == currentAvatarID ? session.displayedUser : .null
@@ -215,7 +225,8 @@ final class IMPersonalCenterVC: IMBaseVC,
     private var visibleCurrentAvatarID: String? {
         let localID = currentAvatarID
         if session.ownProfilePresentation.currentSelection == nil,
-           let checkedCurrentAvatar, checkedCurrentAvatar.localID == localID {
+           let checkedCurrentAvatar,
+           checkedCurrentAvatar.localID == localID {
             return checkedCurrentAvatar.serverID
         }
         return localID
@@ -223,16 +234,24 @@ final class IMPersonalCenterVC: IMBaseVC,
 
     private func updateAvatarHeader() {
         let currentID = visibleCurrentAvatarID
-        let historyIDs = avatarHistory.map { $0["id"].text }.filter { $0 != currentID }
+        let historyIDs = avatarHistory.map {
+            $0["id"].text
+        }.filter {
+            $0 != currentID
+        }
         let family = session.ownProfilePresentation.cacheFamily(in: session.namespace)
-        let videoIDs = Set((historyIDs + (currentID.map { [$0] } ?? [])).filter { id in
+        let videoIDs = Set((historyIDs + (currentID.map {
+            [$0]
+        } ?? [])).filter { id in
             if avatarProfile(for: id)["contentType"].text == "video/mp4" {
                 return true
             }
             let file = IMAvatarLocalMedia.movie(id,
                                                 namespace: session.namespace,
                                                 family: family)
-            return file.map { FileManager.default.fileExists(atPath: $0.path) } == true
+            return file.map {
+                FileManager.default.fileExists(atPath: $0.path)
+            } == true
         })
         avatarHeader.setContent(currentID: currentID,
                                 historyIDs: historyIDs,
@@ -240,7 +259,9 @@ final class IMPersonalCenterVC: IMBaseVC,
     }
 
     private func reloadAvatarHistory() {
-        guard !session.demo, session.token != nil, avatarMutation == nil else {
+        guard !session.demo,
+              session.token != nil,
+              avatarMutation == nil else {
             return
         }
         avatarHistoryTask?.cancel()
@@ -249,15 +270,21 @@ final class IMPersonalCenterVC: IMBaseVC,
         let localID = currentAvatarID
         let service = avatarService
         avatarHistoryTask = Task { [weak self] in
-            guard let records = try? await service.history(), !Task.isCancelled,
-                  let self, self.session.namespace == namespace, self.session.currentCredentialPair?.familyID == family else {
+            guard let records = try? await service.history(),
+                  !Task.isCancelled,
+                  let self,
+                  self.session.namespace == namespace,
+                  self.session.currentCredentialPair?.familyID == family else {
                 return
             }
             self.avatarHistory = records
-            let serverID = records.first { $0["current"] == .bool(true) }?["id"].text
+            let serverID = records.first {
+                $0["current"] == .bool(true)
+            }?["id"].text
             self.checkedCurrentAvatar = (localID, serverID)
             self.updateAvatarHeader()
-            if serverID != localID, self.currentAvatarID == localID,
+            if serverID != localID,
+               self.currentAvatarID == localID,
                self.session.ownProfilePresentation.currentSelection == nil {
                 _ = try? await service.refreshAvatarProfile(namespace: namespace,
                                                             family: family)
@@ -266,7 +293,8 @@ final class IMPersonalCenterVC: IMBaseVC,
     }
 
     private func confirmAvatarDeletion(_ id: String) {
-        guard !session.demo, avatarMutation == nil else {
+        guard !session.demo,
+              avatarMutation == nil else {
             return
         }
         let namespace = session.namespace
@@ -279,7 +307,9 @@ final class IMPersonalCenterVC: IMBaseVC,
                                            style: .cancel) {})
         alert.addAction(UIAlertAction.make(title,
                                            style: .destructive) { [weak self] in
-            guard let self, self.avatarMutation == nil, self.session.namespace == namespace,
+            guard let self,
+                  self.avatarMutation == nil,
+                  self.session.namespace == namespace,
                   self.session.currentCredentialPair?.familyID == family else {
                 return
             }
@@ -294,8 +324,13 @@ final class IMPersonalCenterVC: IMBaseVC,
     }
 
     private func selectAvatar(_ id: String) {
-        guard !session.demo, session.token != nil, avatarMutation == nil, id != visibleCurrentAvatarID,
-              let avatar = avatarHistory.first(where: { $0["id"].text == id }) else {
+        guard !session.demo,
+              session.token != nil,
+              avatarMutation == nil,
+              id != visibleCurrentAvatarID,
+              let avatar = avatarHistory.first(where: {
+                  $0["id"].text == id
+              }) else {
             return
         }
         mutateAvatar(id,
@@ -332,7 +367,9 @@ final class IMPersonalCenterVC: IMBaseVC,
                 return
             }
             if selection == nil {
-                self.avatarHistory.removeAll { $0["id"].text == id }
+                self.avatarHistory.removeAll {
+                    $0["id"].text == id
+                }
             }
             self.checkedCurrentAvatar = nil
             self.refreshProfileIdentity()
@@ -393,7 +430,9 @@ final class IMPersonalCenterVC: IMBaseVC,
                                                    reuseIdentifier: nil))
             .byText(IMStrings.text(row.title))
             .byImage(UIImage.make(symbol: row.icon))
-            .byImageView { $0.byTintColor(IMUI.green) }
+            .byImageView {
+                $0.byTintColor(IMUI.green)
+            }
             .byIMThemeAccessoryType(.disclosureIndicator)
             .byAccessibilityIdentifier("personal." + row.key)
     }
@@ -406,14 +445,18 @@ final class IMPersonalCenterVC: IMBaseVC,
                               animated: true)
         let controller: UIViewController
         switch rows[indexPath.row].key {
+        /// 打开当前账号的个人资料。
         case "profile":
             controller = IMUserProfileVC(user:
             session.user)
+        /// 进入收藏列表。
         case "saved":
             controller = IMListVC(kind:
             .saved)
+        /// 进入设置页面。
         case "settings":
             controller = IMSettingsVC()
+        /// 其余入口直接调出账号选择器。
         default:
             chooseAccount()
             return
@@ -431,14 +474,18 @@ final class IMPersonalCenterVC: IMBaseVC,
         avatarService.presentChooser(from: self,
                                      transfer: transfer,
                                      videoUpload: { [weak self] state in
-                                         guard let self, avatarTransfer === transfer else {
+                                         guard let self,
+                                               avatarTransfer === transfer else {
                                              return
                                          }
                                          switch state {
+                                         /// 头像上传准备阶段先显示不定进度。
                                          case .preparing:
                                              avatarUpload.show(nil)
+                                         /// 头像上传期间按已传比例更新进度。
                                          case let .uploading(fraction):
                                              avatarUpload.show(fraction)
+                                         /// 头像传输结束后清除进度和任务引用。
                                          case .finished:
                                              avatarUpload.hide()
                                              avatarTransfer = nil
@@ -449,7 +496,11 @@ final class IMPersonalCenterVC: IMBaseVC,
     }
 
     private func confirmCancelUpload() {
-        guard let transfer = avatarTransfer, !avatarUpload.isHidden, presentedViewController == nil else { return }
+        guard let transfer = avatarTransfer,
+              !avatarUpload.isHidden,
+              presentedViewController == nil else {
+            return
+        }
         let alert = UIAlertController.make(title: IMStrings.text("avatarCancelQuestion"),
                                            message: nil,
                                            style: .alert)
@@ -457,12 +508,16 @@ final class IMPersonalCenterVC: IMBaseVC,
                                            style: .cancel) {})
         alert.addAction(UIAlertAction.make(IMStrings.text("avatarCancelUpload"),
                                            style: .destructive) { [weak self] in
-            guard let self, self.avatarTransfer === transfer else { return }
+            guard let self,
+                  self.avatarTransfer === transfer else {
+                return
+            }
             transfer.cancel()
             self.avatarTransfer = nil
             self.avatarUpload.hide()
         })
-        present(alert, animated: true)
+        present(alert,
+                animated: true)
     }
 
     private func confirmLogout(from source: UIViewController? = nil) {
@@ -476,17 +531,23 @@ final class IMPersonalCenterVC: IMBaseVC,
                                            style: .cancel) {})
         alert.addAction(UIAlertAction.make(IMStrings.text("logout"),
                                            style: .destructive) { [weak self, weak presenter] in
-            guard let self, self.session.namespace == namespace,
-                  self.session.currentCredentialPair?.familyID == family, !self.session.authentication.loggingOut else {
+            guard let self,
+                  self.session.namespace == namespace,
+                  self.session.currentCredentialPair?.familyID == family,
+                  !self.session.authentication.loggingOut else {
                 return
             }
             self.perform { [weak self, weak presenter] in
-                guard let self, self.session.namespace == namespace else {
+                guard let self,
+                      self.session.namespace == namespace else {
                     return
                 }
                 let wasDemo = self.session.demo
                 await self.session.logout()
-                if !wasDemo, self.session.namespace == namespace, self.session.token != nil, let presenter {
+                if !wasDemo,
+                   self.session.namespace == namespace,
+                   self.session.token != nil,
+                   let presenter {
                     IMUI.presentFailure(IMAPIError(status: 0,
                                                    code: "LOCAL_LOGOUT_NOT_SAVED",
                                                    message: IMStrings.text("connectionNeeded")),
@@ -504,20 +565,22 @@ final class IMPersonalCenterVC: IMBaseVC,
         let sheet = IMAccountSwitchSheetVC(accounts: accounts,
                                            currentUserID: session.user["id"].text,
                                            confirmCurrentLogout: { [weak self] presenter in
-            self?.confirmLogout(from: presenter)
-        }) {
-            [weak self] accountID in
-            guard let self, self.session.namespace == namespace else {
+                                               self?.confirmLogout(from: presenter)
+                                           }) { [weak self] accountID in
+            guard let self,
+                  self.session.namespace == namespace else {
                 return
             }
             if let accountID {
                 self.perform(failureTitle: IMStrings.text("savedAccountSwitchErrorTitle",
                                                           fallback: "Could not switch accounts")) { [weak self] in
-                    guard let self, self.session.namespace == namespace else {
+                    guard let self,
+                          self.session.namespace == namespace else {
                         return
                     }
                     let window = self.viewIfLoaded?.window
-                    guard try await self.session.activateSavedAccount(id: accountID), let window else {
+                    guard try await self.session.activateSavedAccount(id: accountID),
+                          let window else {
                         return
                     }
                     IMUI.showSuccessToast(IMStrings.text("accountSwitchSuccess"),
@@ -537,11 +600,14 @@ final class IMPersonalCenterVC: IMBaseVC,
             session.beginAccountSwitch()
             return
         }
-        guard session.token != nil, !session.authentication.loggingOut, !session.profileMutationInProgress else {
+        guard session.token != nil,
+              !session.authentication.loggingOut,
+              !session.profileMutationInProgress else {
             return
         }
         let auth = IMAuthVC()
-        let navigation = UINavigationController.make(auth).byModalPresentationStyle(.fullScreen)
+        let navigation = UINavigationController.make(auth)
+            .byModalPresentationStyle(.fullScreen)
         auth.onReturnToApp = { [weak navigation] in
             navigation?.dismiss(animated: true)
         }

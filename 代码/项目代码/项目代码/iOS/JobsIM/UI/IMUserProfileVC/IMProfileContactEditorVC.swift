@@ -11,15 +11,42 @@ import JobsByUIKit               // UIKit 控件与配置封装
 import JobsSwiftDSL              // 链式配置扩展
 import JobsIMTransport           // 即时通讯请求与实例信任
 import JobsSwiftBaseDefines      // 基础常量与系统工具
-import JobsSwiftCountryCodeCtrl  // 国家和电话区号选择
 
 @MainActor
 final class IMProfileContactEditorVC: UIViewController,
                                       UITextFieldDelegate {
+
+    var editingValue: String?
+    var deliveryAvailable = false
+    var smsSimulation = false
+    var verified: [String] = []
+    var replaceValue: (@MainActor (String, String) async throws -> Void)?
+    var sendVerification: (@MainActor (String) async throws -> (id: String, simulated: Bool))?
+    var verifyCode: (@MainActor (String, String) async throws -> Void)?
+    private var challengeID: String?
+    private lazy var send = IMUI.button(IMStrings.text("contactSendCode")) { [weak self] in
+        self?.requestCode()
+    }.byAccessibilityIdentifier("profile.contact.send")
+    private lazy var verificationCode = makeField("contactOTP",
+                                                  type: .numberPad,
+                                                  identifier: "profile.contact.code")
+        .byTextContentType(.oneTimeCode)
+    private lazy var verify = IMUI.button(IMStrings.text("contactVerify"),
+                                          primary: true) { [weak self] in
+        self?.confirmCode()
+    }.byAccessibilityIdentifier("profile.contact.verify")
+    private lazy var verifyRow = IMUI.stack(spacing: 8)
+        .byAxis(.horizontal)
+        .byAddArrangedSubviews([verificationCode,
+                                send])
+        .byHidden(true)
+
     private let kind: IMProfileContactKind
     private let saveValue: @MainActor (String) async throws -> Void
     private let removeValue: (@MainActor (String) async throws -> [String])?
-    private var country = JobsSwiftCountryCodeCtrl.selectedCountry
+    private lazy var dialing = IMDialingControl(identifier: "profile.contact.country") { [weak self] in
+        self?.resetVerification()
+    }
     private var existingValues: [String]
     private var submission: Task<Void, Never>?
 
@@ -29,22 +56,7 @@ final class IMProfileContactEditorVC: UIViewController,
     private lazy var emailDomain = makeField("profileEmailDomain",
                                              type: .emailAddress,
                                              identifier: "profile.contact.emailSuffix")
-    private lazy var countryButton = UIButton.sys()
-        .byTitleFont(IMUI.font(.footnote))
-        .byTintColor(IMUI.green)
-        .byTitleColor(IMUI.green)
-        .byBackgroundColor(IMUI.selection)
-        .byCornerRadius(12)
-        .byContentInsets(NSDirectionalEdgeInsets(top: 0,
-                                                 leading: 8,
-                                                 bottom: 0,
-                                                 trailing: 8))
-        .byContentHorizontalAlignment(.leading)
-        .byTitleAdjustsFontSizeToFitWidth(true)
-        .byTitleMinimumScaleFactor(0.80)
-        .byAccessibilityIdentifier("profile.contact.country")
-        .byAccessibilityLabel(IMStrings.text("profileCountryCode"))
-        .onTap { [weak self] _ in self?.pickCountry() }
+    private lazy var countryButton = dialing.button
     private lazy var cancel = IMUI.button(IMStrings.text("cancel")) { [weak self] in
         self?.dismiss(animated: true)
     }
@@ -78,7 +90,8 @@ final class IMProfileContactEditorVC: UIViewController,
         super.init(nibName: nil,
                    bundle: nil)
         byModalPresentationStyle(.pageSheet)
-        sheetPresentationController?.detents = [.medium(), .large()]
+        sheetPresentationController?.detents = [.medium(),
+                                                .large()]
     }
 
     required init?(coder: NSCoder) {
@@ -89,6 +102,19 @@ final class IMProfileContactEditorVC: UIViewController,
         super.viewDidLoad()
         view.byBackgroundColor(IMUI.panel)
         configureForm()
+        if let editingValue {
+            edit(editingValue)
+        }
+        for field in [mainField,
+                      emailDomain] {
+            field.byAddAction(for: .editingChanged) { [weak self] _ in
+                if let self, self.kind == .phone {
+                    self.dialing.acceptInternationalNumber(in: self.mainField)
+                }
+                self?.resetVerification()
+            }
+        }
+        resetVerification()
         renderStoredValues()
     }
 
@@ -96,7 +122,8 @@ final class IMProfileContactEditorVC: UIViewController,
         let actions = IMUI.stack(spacing: 10)
             .byAxis(.horizontal)
             .byDistribution(.fillEqually)
-            .byAddArrangedSubviews([cancel, save])
+            .byAddArrangedSubviews([cancel,
+                                    save])
             .byAddTo(view) { [unowned self] make in
                 make.height.greaterThanOrEqualTo(44)
                 make.leading.trailing.equalTo(self.view.safeAreaLayoutGuide).inset(20)
@@ -114,7 +141,12 @@ final class IMProfileContactEditorVC: UIViewController,
                                style: .headline)
             .byAccessibilityIdentifier("profile.contact.title")
         IMUI.stack(spacing: 16)
-            .byAddArrangedSubviews([title, makeFields(), feedback, storedRows])
+            .byAddArrangedSubviews([title,
+                                    makeFields(),
+                                    verifyRow,
+                                    verify,
+                                    feedback,
+                                    storedRows])
             .byAddTo(scroll) { make in
                 make.top.equalTo(scroll.contentLayoutGuide.snp.top).offset(24)
                 make.bottom.equalTo(scroll.contentLayoutGuide.snp.bottom)
@@ -138,12 +170,15 @@ final class IMProfileContactEditorVC: UIViewController,
                                                 for: .horizontal)
             separator.setContentCompressionResistancePriority(.required,
                                                               for: .horizontal)
-            fields.byAddArrangedSubviews([mainField, separator, emailDomain])
+            fields.byAddArrangedSubviews([mainField,
+                                          separator,
+                                          emailDomain])
             emailDomain.snp.makeConstraints { make in
                 make.width.equalTo(mainField).multipliedBy(1.5).priority(.high)
             }
         } else {
-            fields.byAddArrangedSubviews([countryButton, mainField])
+            fields.byAddArrangedSubviews([countryButton,
+                                          mainField])
             countryButton.setContentHuggingPriority(.required,
                                                     for: .horizontal)
             countryButton.setContentCompressionResistancePriority(.defaultHigh,
@@ -153,33 +188,141 @@ final class IMProfileContactEditorVC: UIViewController,
                 make.width.lessThanOrEqualTo(fields).multipliedBy(0.34).priority(999)
                 make.height.equalTo(mainField)
             }
-            updateCountry()
         }
         return fields
     }
 
+    private func edit(_ value: String) {
+        editingValue = value
+        if kind == .email,
+           let separator = value.firstIndex(of: "@") {
+            mainField.byText(String(value[..<separator]))
+            emailDomain.byText(String(value[value.index(after: separator)...]))
+        } else {
+            mainField.byText(value)
+            if kind == .phone {
+                dialing.acceptInternationalNumber(in: mainField)
+            }
+        }
+        resetVerification()
+    }
+
+    func enableSMSSimulation() {
+        guard kind == .phone, !deliveryAvailable else {
+            return
+        }
+        smsSimulation = true
+        deliveryAvailable = true
+        if isViewLoaded {
+            resetVerification()
+        }
+    }
+
+    private func resetVerification() {
+        challengeID = nil
+        verificationCode.byHidden(true)
+        verify.byHidden(true)
+        verificationCode.byText("")
+        feedback.byHidden(true)
+        let savedValue = editingValue.flatMap {
+            return kind == .phone ? dialing.region.internationalNumber($0) : $0
+        }
+        let saved = editingValue == nil || savedValue == destination
+        let confirmed = verified.contains { value in
+            return kind == .phone ? dialing.region.internationalNumber(value) == destination : value == destination
+        }
+        verifyRow.byHidden(!deliveryAvailable || !saved || confirmed)
+    }
+
+    private func requestCode() {
+        guard !send.imCoolingDown, let destination,
+              let sendVerification else {
+            showError(invalidValueMessage)
+            return
+        }
+        runSubmission { editor in
+            let challenge = try await sendVerification(destination)
+            guard editor.destination == destination else {
+                return
+            }
+            editor.challengeID = challenge.id
+            editor.smsSimulation = challenge.simulated
+            editor.verificationCode.byText("")
+                .byKeyboardType(challenge.simulated ? .default : .numberPad)
+                .byPlaceholder(IMStrings.text(challenge.simulated ? "bindTestCode" : "contactOTP"))
+            editor.send.imStartCooldown { [weak editor] in
+                editor?.send.byEnabled(editor?.submission == nil)
+            }
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.24) {
+                editor.verificationCode.byHidden(false)
+                editor.verify.byHidden(false)
+                editor.view.layoutIfNeeded()
+            }
+            editor.verificationCode.isEnabled = true
+            editor.verificationCode.becomeFirstResponder()
+        }
+    }
+
+    private func confirmCode() {
+        guard let challengeID,
+              let verifyCode,
+              let code = verificationCode.text,
+              smsSimulation ? !code.isEmpty && code.utf8.count <= 128 : code.range(of: "^[0-9]{6}$",
+                         options: .regularExpression) != nil else {
+            showError(IMStrings.text("contactOTP"))
+            return
+        }
+        runSubmission { editor in
+            try await verifyCode(challengeID,
+                                 code)
+            if editor.smsSimulation {
+                editor.resetVerification()
+                editor.feedback.byText(IMStrings.text("bindSimulation"))
+                    .byHidden(false)
+            } else {
+                editor.dismiss(animated: true)
+            }
+        }
+    }
+
     private func renderStoredValues() {
-        storedRows.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        storedRows.arrangedSubviews.forEach {
+            $0.removeFromSuperview()
+        }
         guard removeValue != nil else {
             return
         }
         let deleteTitle = IMStrings.text("deleteAction")
         for value in existingValues {
-            let detail = IMUI.label(value,
+            let edit = UIButton.sys().byImage("pencil".sysImg())
+                .byTintColor(IMUI.green)
+                .byAccessibilityLabel(IMStrings.text("edit") + " " + value)
+                .byAccessibilityIdentifier("profile.contact.edit")
+                .onTap { [weak self] _ in
+                    self?.edit(value)
+                    self?.mainField.becomeFirstResponder()
+                }
+            edit.snp.makeConstraints { make in
+                make.size.equalTo(44)
+            }
+            let detail = IMUI.label(verified.contains(value) ? value + "  ✓ " + IMStrings.text("contactVerified") : value,
                                     style: .subheadline)
-            let delete = UIButton.sys()
-                .byImage("trash".sysImg())
+            let delete = UIButton.sys().byImage("trash".sysImg())
                 .byTintColor(JobsCor.systemRed)
                 .byAccessibilityLabel(deleteTitle + " " + value)
                 .byAccessibilityIdentifier("profile.contact.remove")
-                .onTap { [weak self] _ in self?.confirmRemoval(value) }
+                .onTap { [weak self] _ in
+                    self?.confirmRemoval(value)
+                }
             delete.snp.makeConstraints { make in
                 make.size.equalTo(44)
             }
             let row = IMUI.stack(spacing: 8)
                 .byAxis(.horizontal)
                 .byAlignment(.center)
-                .byAddArrangedSubviews([detail, delete])
+                .byAddArrangedSubviews([detail,
+                                        edit,
+                                        delete])
             storedRows.byAddArrangedSubview(row)
         }
     }
@@ -198,19 +341,25 @@ final class IMProfileContactEditorVC: UIViewController,
     ) -> UITextField {
         let field = IMUI.field(IMStrings.text(title))
             .byKeyboardType(type)
+            .byAutocorrectionType(.no)
+            .byAutocapitalizationType(.none)
             .byReturnKeyType(.done)
             .byDelegate(self)
             .byAccessibilityIdentifier(identifier)
             .byBorderWidth(1)
             .byBorderColor(IMUI.profileFieldBorder.resolvedColor(with: traitCollection))
-            .byLeftView(UIView.jobsMake { $0.byFrame(CGRect(x: 0,
-                                                            y: 0,
-                                                            width: 10,
-                                                            height: 1)) })
-            .byRightView(UIView.jobsMake { $0.byFrame(CGRect(x: 0,
-                                                             y: 0,
-                                                             width: 10,
-                                                             height: 1)) })
+            .byLeftView(UIView.jobsMake {
+                $0.byFrame(CGRect(x: 0,
+                                  y: 0,
+                                  width: 10,
+                                  height: 1))
+            })
+            .byRightView(UIView.jobsMake {
+                $0.byFrame(CGRect(x: 0,
+                                  y: 0,
+                                  width: 10,
+                                  height: 1))
+            })
         field.setContentCompressionResistancePriority(.defaultLow,
                                                       for: .horizontal)
         field.snp.makeConstraints { make in
@@ -222,7 +371,8 @@ final class IMProfileContactEditorVC: UIViewController,
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        guard isViewLoaded, traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) else {
+        guard isViewLoaded,
+              traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) else {
             return
         }
         let border = IMUI.profileFieldBorder.resolvedColor(with: traitCollection)
@@ -238,50 +388,18 @@ final class IMProfileContactEditorVC: UIViewController,
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        if textField === verificationCode {
+            confirmCode()
+            return false
+        }
         submitForm()
         return false
-    }
-
-    private func updateCountry() {
-        let countryLabel = country.map { selected in
-            let code = selected.code.hasPrefix("+") ? selected.code : "+" + selected.code
-            return selected.flag + " " + code
-        }
-        countryButton.byTitle(countryLabel ?? IMStrings.text("profileCountryCode"),
-                              for: .normal)
-        countryButton.accessibilityValue = countryLabel
-    }
-
-    private func pickCountry() {
-        view.byEndEditing(true)
-        let picker = JobsSwiftCountryCodeCtrl()
-            .byOverrideUserInterfaceStyle(traitCollection.userInterfaceStyle)
-        picker.appearance = .init(background: IMUI.background,
-                                  row: IMUI.panel,
-                                  title: IMUI.foreground,
-                                  detail: IMUI.secondary,
-                                  separator: IMUI.separator,
-                                  index: IMUI.green,
-                                  selection: IMUI.selection)
-        picker.countrySelectionHandler = { [weak self] selected in
-            self?.country = selected
-            self?.updateCountry()
-        }
-        present(picker,
-                animated: true)
     }
 
     private var destination: String? {
         let value = (mainField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if kind == .phone {
-            let entered = country.map { selected in
-                let code = selected.code.hasPrefix("+") ? selected.code : "+" + selected.code
-                return value.hasPrefix("+") ? value : code + " " + value
-            } ?? value
-            let digits = entered.filter { $0.isASCII && $0.isNumber }
-            let phone = entered.range(of: #"^\+?[0-9][0-9 .()\-]*$"#,
-                                      options: .regularExpression)
-            return !value.isEmpty && (5...15).contains(digits.count) && phone != nil ? entered : nil
+            return dialing.region.internationalNumber(value)
         }
         let domain = (emailDomain.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let address = value + "@" + domain
@@ -299,13 +417,23 @@ final class IMProfileContactEditorVC: UIViewController,
             return
         }
         runSubmission { editor in
-            try await editor.saveValue(destination)
+            if let previous = editor.editingValue,
+               let replace = editor.replaceValue {
+                if destination != previous {
+                    try await replace(previous,
+                                      destination)
+                }
+            } else {
+                try await editor.saveValue(destination)
+            }
             editor.dismiss(animated: true)
         }
     }
 
     private func confirmRemoval(_ value: String) {
-        guard submission == nil, let removeValue, presentedViewController == nil else {
+        guard submission == nil,
+              let removeValue,
+              presentedViewController == nil else {
             return
         }
         view.byEndEditing(true)
@@ -319,6 +447,15 @@ final class IMProfileContactEditorVC: UIViewController,
                                            style: .destructive) { [weak self] in
             self?.runSubmission { editor in
                 editor.existingValues = try await removeValue(value)
+                editor.verified.removeAll {
+                    $0 == value
+                }
+                if editor.editingValue == value {
+                    editor.editingValue = nil
+                    editor.mainField.byText("")
+                    editor.emailDomain.byText("")
+                }
+                editor.resetVerification()
                 editor.renderStoredValues()
             }
         })
@@ -335,6 +472,14 @@ final class IMProfileContactEditorVC: UIViewController,
         save.byEnabled(false)
         cancel.byEnabled(false)
         storedRows.byUserInteractionEnabled(false)
+        for control in [mainField,
+                        emailDomain,
+                        verificationCode,
+                        countryButton,
+                        verify,
+                        send] as [UIControl] {
+            control.isEnabled = false
+        }
         isModalInPresentation = true
         submission = Task { [weak self] in
             guard let self else {
@@ -345,12 +490,25 @@ final class IMProfileContactEditorVC: UIViewController,
                 self.save.byEnabled(true)
                 self.cancel.byEnabled(true)
                 self.storedRows.byUserInteractionEnabled(true)
+                for control in [self.mainField,
+                                self.emailDomain,
+                                self.verificationCode,
+                                self.countryButton,
+                                self.verify,
+                                self.send] as [UIControl] {
+                    control.isEnabled = control !== self.send || !self.send.imCoolingDown
+                }
                 self.isModalInPresentation = false
             }
             do {
                 try await action(self)
             } catch is CancellationError {
                 return
+            } catch let error as IMAPIError where error.status == 429 {
+                self.send.imStartCooldown(retryAfter: error.retryAfter) { [weak self] in
+                    self?.send.byEnabled(true)
+                }
+                self.showError(error.localizedDescription)
             } catch let error as IMAPIError where error.code == "PROFILE_CONTACT_DETAILS_LIMIT" {
                 self.showError(IMStrings.text("profileContactLimit"))
             } catch let error as IMAPIError where error.code == "INVALID_PROFILE_CONTACT_DETAIL" {

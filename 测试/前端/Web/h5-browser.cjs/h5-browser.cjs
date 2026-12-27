@@ -299,10 +299,19 @@ async function check(name,fn){try{await fn();results.push({name,status:'passed'}
    await returnToApp.tap();
    await profile.waitFor();
    assert.equal(await page.getByText('用户名、密码或验证信息不正确。',{exact:true}).count(),0);
+   await page.route("**/api/website-contact",route=>route.fulfill({json:{}}));
+   await page.route("**/api/website-contact/history",route=>route.fulfill({json:{items:[]}}));
    for(const name of ['注册','找回密码']){
     await openAddition();
+    const address=page.url();
     await login.getByRole('button',{name,exact:true}).tap();
-    const dialog=page.getByRole('dialog',{name,exact:true});
+    const dialog=page.getByRole('dialog',{name:name==='找回密码'?'联系 JobsIM 客服':name,exact:true});
+    await dialog.waitFor();
+    if(name==='找回密码'){
+      await dialog.getByRole("log").waitFor();
+      assert.equal(context.pages().length,1);
+      assert.equal(page.url(),address);
+    }
     assert.equal(await dialog.getByRole('button',{name:'返回应用',exact:true}).count(),0);
     await dialog.getByRole('button',{name:'登录',exact:true}).tap();
     await returnToApp.tap();
@@ -310,7 +319,7 @@ async function check(name,fn){try{await fn();results.push({name,status:'passed'}
    }
    await openAddition();
    await login.getByRole('button',{name:'找回密码',exact:true}).tap();
-   await page.getByRole('dialog',{name:'找回密码',exact:true}).getByRole('button',{name:'关闭',exact:true}).tap();
+   await page.getByRole('dialog',{name:'联系 JobsIM 客服',exact:true}).getByRole('button',{name:'关闭',exact:true}).tap();
    await returnToApp.tap();
    await profile.waitFor();
    await profile.getByRole('button',{name:'关闭',exact:true}).tap();

@@ -50,10 +50,15 @@ export function demoScene(stage) {
   }
 
   function device({ x, y, w, h }, mobile) {
-    const r = mobile ? 34 : 13;
+    const screen = mobile && phone.dataset.screen;
+    const r = mobile ? screen==="unfolded" ? 24 : 32 : 13;
     plate(x, y, w+18, h+18, r+8, -13, 0x7f91aa, 6);
     plate(x, y, w+14, h+14, r+6, -6, 0x080c16, 3);
     if (mobile) {
+      if (screen==="folded") plate(x-w/2-9,y,6,h-16,3,-8,0x64768a,5);
+      if (screen==="unfolded") {
+        for (const edge of [-1,1]) plate(x,y+edge*(h/2+6),7,9,2,-3,0x5c6878,2);
+      }
       for (const [side, dy, height] of [[-1,104,22],[-1,57,35],[-1,12,35],[1,27,56]]) {
         plate(x + side*(w/2+11), y+dy, 2.2, height, 1, -7, 0xa7b7c8);
       }
