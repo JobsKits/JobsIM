@@ -98,10 +98,13 @@ jobs:
             cd Build/Pages
             for entry in index.html JobsIMKits/index.html JobsMobileDB/index.html; do
               test -s "$entry"
-              if [[ "$1" != main ]]; then
-                sed "s|href=\"https://jobskits.github.io/JobsIM/|href=\"https://jobskits.github.io/JobsIM/$1/|g" "$entry" > "$entry.new"
-                mv "$entry.new" "$entry"
-              fi
+              prefix='https://jobskits.github.io/JobsIM/'
+              if [[ "$1" != main ]]; then prefix="$prefix$1/"; fi
+              # 旧版制品仍可能引用已关闭的邮箱验证站。
+              sed -e "s|href=\"https://jobskits.github.io/JobsIM/|href=\"$prefix|g" \
+                  -e 's|href="https://jobskits.github.io/JobsEmailVerification/|href="https://jobs-email-verification-site.pages.dev/|g' \
+                  "$entry" > "$entry.new"
+              mv "$entry.new" "$entry"
             done
           )
           build_edition main
