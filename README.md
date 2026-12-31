@@ -24,7 +24,11 @@
 
 ## 🔥 <span id="前言">前言</span>
 
-> 当前总行数：246（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：248（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+[官网](https://jobskits.github.io/JobsIM/) · [基础版](https://jobskits.github.io/JobsIM/basic/) · [标准版](https://jobskits.github.io/JobsIM/standard/) · [发布记录](https://github.com/JobsKits/JobsIM/actions/workflows/jobsim-pages.yml)
+
+推送 `main` 会发布主站。基础版和标准版各自在分发检查通过后自动更新，两个版本的官网和组件站随主站一起发布。
 
 <img src="./代码/项目代码/项目代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 

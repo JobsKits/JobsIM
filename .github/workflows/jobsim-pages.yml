@@ -3,6 +3,10 @@ name: JobsIM website
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [JobsIM distribution CI]
+    types: [completed]
+    branches: [基础版, 标准版]
   workflow_dispatch:
 
 permissions: {}
@@ -12,32 +16,103 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    if: github.ref == 'refs/heads/main'
+  editions:
+    if: >-
+      github.ref == 'refs/heads/main' && !github.event.deleted &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      basic: ${{ steps.revisions.outputs.basic }}
+      standard: ${{ steps.revisions.outputs.standard }}
+    steps:
+      - name: 仅选用两期最近通过分发 CI 的推送，避免并发发布带入未验版本
+        id: revisions
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          select_revision() {
+            local sha
+            sha=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/CI.yml/runs" \
+              -f branch="$2" -f event=push -f status=success -F per_page=1 \
+              --jq '.workflow_runs[0] | select(.head_repository.full_name == .repository.full_name) | .head_sha')
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::未找到 $2 的成功推送"; exit 1; }
+            echo "$2 $sha"
+            echo "$1=$sha" >> "$GITHUB_OUTPUT"
+          }
+          select_revision basic 基础版
+          select_revision standard 标准版
+
+  build:
+    needs: editions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: main
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: basic
+          ref: ${{ needs.editions.outputs.basic }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: standard
+          ref: ${{ needs.editions.outputs.standard }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Build and check all three public sites
+      - name: 分版构建主站与两个组件站，保留现有根路径
+        shell: bash
         run: |
-          web=代码/项目代码/项目代码/Web
-          # 仅在一次性检出中解开开发机缓存链接，避免 npm 清理链接目标。
-          if [ -L "$web/node_modules" ]; then unlink "$web/node_modules"; fi
-          npm --prefix "$web" ci --ignore-scripts --no-audit --no-fund
-          npm --prefix 官网 ci --ignore-scripts --no-audit --no-fund
-          npm --prefix 代码/项目依赖/JobsMobileDB/官网 ci --ignore-scripts --no-audit --no-fund
-          npm --prefix 官网 run build:pages
+          set -euo pipefail
+          build_edition() (
+            cd "$1"
+            if [[ -f .官网/package.json ]]; then
+              home=.官网
+              web=项目代码/大前端代码/PC／Web端代码/Web
+              db=项目代码/项目依赖/JobsMobileDB/.官网
+            else
+              home=官网
+              web=代码/项目代码/项目代码/Web
+              db=代码/项目依赖/JobsMobileDB/官网
+            fi
+            for source in "$web" "$home" "$db"; do
+              if [[ -L "$source/node_modules" ]]; then unlink "$source/node_modules"; fi
+              npm --prefix "$source" ci --ignore-scripts --no-audit --no-fund
+            done
+            npm --prefix "$home" run build:pages
+            cd Build/Pages
+            for entry in index.html JobsIMKits/index.html JobsMobileDB/index.html; do
+              test -s "$entry"
+              if [[ "$1" != main ]]; then
+                sed "s|href=\"https://jobskits.github.io/JobsIM/|href=\"https://jobskits.github.io/JobsIM/$1/|g" "$entry" > "$entry.new"
+                mv "$entry.new" "$entry"
+              fi
+            done
+          )
+          build_edition main
+          for edition in basic standard; do
+            build_edition "$edition"
+            test ! -e "main/Build/Pages/$edition"
+            mv "$edition/Build/Pages" "main/Build/Pages/$edition"
+          done
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: Build/Pages
+          path: main/Build/Pages
 
   deploy:
     needs: build
