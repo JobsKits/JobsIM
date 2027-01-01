@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { build, publishedReports, root, sources } from './package.mjs'
-import { artifact } from '../../代码/项目依赖/JobsMobileDB/官网/Src/measurement.mjs'
-import { sample } from '../../代码/项目依赖/JobsMobileDB/官网/Tests/fixtures.mjs'
+import { artifact } from '../../项目代码/项目依赖/JobsMobileDB/.官网/Src/measurement.mjs'
+import { sample } from '../../项目代码/项目依赖/JobsMobileDB/.官网/Tests/fixtures.mjs'
 
 function scratch(t) {
   const dir = mkdtempSync(join(tmpdir(),'jobsim-contract-'))

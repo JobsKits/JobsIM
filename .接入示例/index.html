@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobsIM@1 · 接入指南</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--ink:#172438;--soft:#f5f7fa;--edge:#dce3ea;--hint:#56657a;--accent:#006e60;--tint:#e1f5ee;--nav:320px}
+@media(prefers-color-scheme:dark){:root{--paper:#101820;--soft:#161f2a;--edge:#2b3b4e;--ink:#e3ecf3;--hint:#adbdce;--accent:#62dfc6;--tint:#163d38}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;overflow-wrap:anywhere}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}aside{position:fixed;background:var(--soft);inset:0 auto 0 0;width:var(--nav);display:flex;flex-direction:column;border-right:1px solid var(--edge);padding:26px 18px 0;z-index:3}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;margin:0 5px}.mark{background:var(--accent);color:var(--paper);font:bold 17px/32px monospace;width:32px;text-align:center;border-radius:9px;flex-shrink:0}.tabs{display:flex;justify-content:space-around;font-size:13px;border-block:1px solid var(--edge);margin:20px 0 15px;padding:10px 0}.tabs a{color:var(--hint)}.tabs b{color:var(--accent)}
+input,button{font:inherit;background:var(--paper);border:1px solid var(--edge);border-radius:8px;padding:6px 10px;color:var(--ink)}input{width:100%;font-size:14px}button{cursor:pointer;font-size:13px}button:hover,button:focus-visible,input:focus-visible{border-color:var(--accent)}nav{overflow-y:auto;margin:6px -6px 0;padding:0 6px 34px;scrollbar-width:thin}nav a{display:block;font-size:14px;line-height:1.5;padding:9px 10px;border-radius:7px;color:var(--ink)}nav a:hover,nav a.active{background:var(--tint);color:var(--accent);text-decoration:none}nav small{display:block;font:12px/1.6 ui-monospace,monospace;margin-top:3px;color:var(--hint)}nav h3,#count{font-size:12px;color:var(--hint);margin:16px 8px 6px}nav b,.verb{color:var(--accent);font:bold 12px/1.6 ui-monospace,monospace}.verb{padding:4px 9px;background:var(--tint);border-radius:6px}.POST,.PUT,.PATCH{color:light-dark(#2656ae,#92baff)}.DELETE{color:light-dark(#b83d36,#ffa69e)}
+main{margin-left:var(--nav)}article{max-width:1010px;margin:auto;padding:44px clamp(26px,5vw,76px) 110px}h1,h2,h3,h4{line-height:1.4;letter-spacing:-.02em}h1{font-size:clamp(26px,3vw,36px);margin:14px 0}h2{border-top:1px solid var(--edge);padding-top:26px;margin-top:40px;font-size:22px}h3{font-size:17px;margin-top:25px}h4{margin:22px 0 8px}li{margin:.4em 0}blockquote{border-left:3px solid var(--accent);margin:18px 0;padding:1px 18px;color:var(--hint);background:var(--soft)}hr{border:0;border-top:1px solid var(--edge)}img{max-width:100%}code{font: .92em/1.6 ui-monospace,"SF Mono",monospace;background:var(--soft);padding:2px 4px;border-radius:4px}pre{position:relative;overflow:auto;background:#111e2d;color:#e6f3f9;margin:0;padding:18px;line-height:1.65;font-size:14px}pre code{background:transparent;padding:0}details{border:1px solid var(--edge);border-radius:10px;margin:16px 0;overflow:hidden}summary{font-weight:600;padding:12px 16px;cursor:pointer;background:var(--soft)}details>p{padding-inline:16px}.copy{float:right;margin:6px 9px;position:relative;z-index:1}.tbl{overflow:auto}table{border-collapse:collapse;min-width:100%;font-size:14px;text-align:left;margin:5px 0 14px}th{background:var(--soft);color:var(--hint)}th,td{padding:10px 12px;border:1px solid var(--edge);vertical-align:top}th{white-space:nowrap}td:first-child{min-width:105px}td:last-child{min-width:150px}section{border-top:1px solid var(--edge);margin:36px 0;padding-top:30px}section h2{margin:8px 0 18px;padding:0;border:none;font-size:23px}section h2 code{background:none;padding:0;font-weight:600}section a.hash{font-size:15px;color:var(--hint);padding:6px}.muted,footer{color:var(--hint);font-size:13px}.actions{display:flex;justify-content:space-between;gap:10px;align-items:center}#menu{display:none}[hidden]{display:none!important}.kicker{color:var(--accent);font-weight:600;font-size:13px}
+@media(max-width:800px){html{scroll-padding-top:72px}aside{position:sticky;top:0;width:100%;max-height:84vh;border:0;border-bottom:1px solid var(--edge);padding:12px 16px}aside:not(.open)>:not(.brand){display:none!important}#menu{display:block;margin-left:auto}main{margin:0}article{padding:24px 16px 70px}table{font-size:13px}th,td{padding:8px}section h2{font-size:19px}.brand{font-size:15px}}
+@media print{aside,button{display:none!important}main{margin:0}article{padding:0}pre{white-space:pre-wrap;color:black;background:white}}
+</style></head><body>
+<aside><div class="brand"><span class="mark">J</span>JobsIM@1<button id="menu" aria-expanded="false" aria-controls="catalog">目录与搜索</button></div>
+<div class="tabs"><b>接入指南</b><a href="api.html">接口参考</a><a href="README.md">Markdown</a></div>
+<input type="search" id="q" aria-label="搜索接入指南" placeholder="搜索接入端或章节"><div role="status" id="count"></div>
+<nav id="catalog" aria-label="目录"><a href="#guide-1">🔥 前言</a><a href="#guide-2">一、Go 服务端</a><a href="#guide-3">二、Web 浏览器</a><a href="#guide-4">三、CLI 极简对话窗口</a><a href="#guide-5">四、iOS</a><a href="#guide-6">五、Android</a><a href="#guide-7">六、HarmonyOS</a><a href="#guide-8">七、MacOS</a><a href="#guide-9">八、WindowsOS</a><a href="#guide-10">九、Flutter 第三方宿主</a><a href="#guide-11">十、管理端与受信宿主</a></nav></aside>
+<main><article><div class="actions"><span class="kicker">JobsIM@1　/　接入指南</span><button id="fold">展开全部代码</button></div><h1>JobsIM 基础版 · 接入指南</h1>
+<hr>
+<h2 id="guide-1">🔥 <span id="前言">前言</span></h2>
+<p>本页和<a href="./README.md">Markdown 源文</a>提供相同的接入步骤。<a href="./api.html">接口参考</a>可按路径、方法和字段搜索，含示意请求、响应与错误说明。打开文档不会请求业务服务。</p>
+<p>本期聊天和账号功能走基础版网关。远控与中继仅保留依赖源码。</p>
+<p>先部署本期网关，再选一个客户端登录。移动端、桌面端、Web 与极简对话 CLI 共七端，共用<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E6%9C%8D%E5%8A%A1%E7%AB%AF%E4%BB%A3%E7%A0%81/Go/%E6%8E%A5%E5%8F%A3%E5%A5%91%E7%BA%A6/README.md">同一份服务契约</a>。另外列出 Flutter 宿主和业务系统的调用方式。</p>
+<p>除非另有说明，每组命令均从<a href="../README.md">本工程根目录</a>单独执行。请将 <code>example.invalid</code> 域名替换为实际的受信任服务地址。只使用联调环境和测试账号。</p>
+<h2 id="guide-2">一、<span id="server">Go 服务端</span></h2>
+<p>按<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E6%9C%8D%E5%8A%A1%E7%AB%AF%E4%BB%A3%E7%A0%81/Go/README.md#run">服务构建说明</a>准备 <a href="https://go.dev/"><strong>Go</strong></a> 工具链和两个独立的 <a href="https://www.postgresql.org/"><strong>PostgreSQL</strong></a> 集群，分别配置业务与日志连接。按<a href="../%E9%83%A8%E7%BD%B2/README.md">本系统部署入口</a>创建隔离实例，记录 HTTPS 网关、部署标识与前端构建收据。业务端统一连接网关，内部角色的 RPC 仅供服务间使用。</p>
+<p>先看健康检查的 <code>status</code> 是否为 <code>ok</code>。再确认启动信息里的 <code>protocolVersion</code> 为字符串 <code>1</code>、<code>deploymentId</code> 与本轮部署一致。任一不符先检查实例和 CA，停止输入凭据。</p>
+<details><summary>Go 服务端 示例</summary><pre><code class="language-sh">origin=https://im.example.invalid
+curl --fail --silent --show-error &quot;$origin/api/health&quot;
+curl --fail --silent --show-error &quot;$origin/api/bootstrap&quot;
+</code></pre>
+</details><h2 id="guide-3">二、<span id="web">Web 浏览器</span></h2>
+<p>在<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E5%A4%A7%E5%89%8D%E7%AB%AF%E4%BB%A3%E7%A0%81/PC%EF%BC%8FWeb%E7%AB%AF%E4%BB%A3%E7%A0%81/Web/README.md">浏览器工程</a>使用锁文件安装依赖。源码构建前令 <code>JOBS_IM_FRONTEND_BUILD_RECEIPT</code> 指向本次部署生成的 <code>frontend-build.json</code>，由网关托管构建产物。打开部署终端显示的登录页，在同源页面控制台核对下方结果。登录后打开联系人，发送一条测试消息，再用另一端确认送达。</p>
+<details><summary>Web 浏览器 示例</summary><pre><code class="language-sh">cd 项目代码/大前端代码/PC／Web端代码/Web
+npm ci
+npm run build
+</code></pre>
+</details><details><summary>核对同源实例 示例</summary><pre><code class="language-javascript">const response = await fetch(&#39;/api/bootstrap&#39;, { cache: &#39;no-store&#39; })
+if (!response.ok) throw new Error(String(response.status))
+const { deploymentId, protocolVersion, name } = await response.json()
+if (protocolVersion !== &#39;1&#39;) throw new Error(&#39;协议版本不符&#39;)
+console.log(name, deploymentId)
+</code></pre>
+</details><h2 id="guide-4">三、<span id="cli">CLI 极简对话窗口</span></h2>
+<p>使用<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E5%A4%A7%E5%89%8D%E7%AB%AF%E4%BB%A3%E7%A0%81/CLI%E7%AB%AF%E4%BB%A3%E7%A0%81/README.md">命令行工程</a>按本期收据构建或从部署菜单打开命令行用户端。将生成的 <code>jobsim</code> 放入命令搜索路径。若用私有 CA，在动作名之前增加 <code>--ca</code> 和受控公开证书路径。</p>
+<p>确认启动信息，进入 <code>jobsim&gt;</code> 后输入 <code>login</code>，等提示再提供凭据。执行 <code>conversations</code> 查看会话，输入 <code>help</code> 选择聊天对象并回复刚才的消息。</p>
+<details><summary>CLI 极简对话窗口 示例</summary><pre><code class="language-sh">jobsim --server https://im.example.invalid bootstrap
+jobsim --server https://im.example.invalid interactive
+</code></pre>
+</details><h2 id="guide-5">四、<span id="ios">iOS</span></h2>
+<p>在 <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E5%A4%A7%E5%89%8D%E7%AB%AF%E4%BB%A3%E7%A0%81/%E7%A7%BB%E5%8A%A8%E7%AB%AF%E4%BB%A3%E7%A0%81/iOS/README.md">iOS 工程</a>核对本地 Pods 与当前工作区，按本期收据准备调试连接资料。用 <a href="https://developer.apple.com/xcode/"><strong>Xcode</strong></a> 打开工作区，选择 JobsIM 与目标设备。真机先完成签名并信任本期公开 CA。登录后从「消息」进入会话，再回到列表确认最新一条消息。</p>
+<details><summary>iOS 示例</summary><pre><code class="language-sh">open 项目代码/大前端代码/移动端代码/iOS/JobsIM.xcworkspace
+</code></pre>
+</details><h2 id="guide-6">五、<span id="android">Android</span></h2>
+<p>部署终端提示移动端资料就绪后，用 <a href="https://developer.android.com/studio"><strong>Android Studio</strong></a> 打开 <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E5%A4%A7%E5%89%8D%E7%AB%AF%E4%BB%A3%E7%A0%81/%E7%A7%BB%E5%8A%A8%E7%AB%AF%E4%BB%A3%E7%A0%81/Android/README.md">Android 工程</a>，按项目设置同步依赖。选择 app 与目标设备运行。核对调试地址和部署实例，再查看同账号历史。模拟器中的回环地址指向模拟器自身。</p>
+<details><summary>Android 示例</summary><pre><code class="language-sh">cd 项目代码/大前端代码/移动端代码/Android
+./gradlew :app:assembleDebug :app:testDebugUnitTest
+</code></pre>
+</details><h2 id="guide-7">六、<span id="harmony">HarmonyOS</span></h2>
+<p>按<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E5%A4%A7%E5%89%8D%E7%AB%AF%E4%BB%A3%E7%A0%81/%E7%A7%BB%E5%8A%A8%E7%AB%AF%E4%BB%A3%E7%A0%81/HarmonyOS/README.md">鸿蒙构建说明</a>准备本期收据和 DevEco Studio。中文路径受工具链限制时使用工程提供的临时英文路径构建入口。选择 entry，签名后安装。在「连接服务器」中导入本期 <code>connection.json</code> 或填写网关，验证后登录。下方测试只核对连接资料解析，设备上还要核对收发。</p>
+<details><summary>HarmonyOS 示例</summary><pre><code class="language-sh">node --test .测试/前端/HarmonyOS/Unit/Deployment.test.cjs
+</code></pre>
+</details><h2 id="guide-8">七、<span id="mac">MacOS</span></h2>
+<p>使用<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E5%A4%A7%E5%89%8D%E7%AB%AF%E4%BB%A3%E7%A0%81/PC%EF%BC%8FWeb%E7%AB%AF%E4%BB%A3%E7%A0%81/MacOS/README.md">桌面工程</a>的调试版或正式版。本地源码用 Xcode 打开工程并运行 JobsIM。调试版展开「调试连接」核对地址和公开证书，正式版在「登录设置」填写 HTTPS 地址。登录后发出消息并切换会话，确认回复归在原会话。</p>
+<details><summary>MacOS 示例</summary><pre><code class="language-sh">open 项目代码/大前端代码/PC／Web端代码/MacOS/JobsIM.xcodeproj
+</code></pre>
+</details><h2 id="guide-9">八、<span id="windows">WindowsOS</span></h2>
+<p>在 Windows x64 上按<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E5%A4%A7%E5%89%8D%E7%AB%AF%E4%BB%A3%E7%A0%81/PC%EF%BC%8FWeb%E7%AB%AF%E4%BB%A3%E7%A0%81/WindowsOS/Build.ps1/README.md">构建说明</a>准备 .NET SDK 和本期发布包。先在本机 PowerShell 验证服务，再运行 <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E5%A4%A7%E5%89%8D%E7%AB%AF%E4%BB%A3%E7%A0%81/PC%EF%BC%8FWeb%E7%AB%AF%E4%BB%A3%E7%A0%81/WindowsOS/README.md">Windows 客户端</a>。在「连接设置」中填写地址或导入 <code>connection.json</code>，点击「验证并保存」。登录并打开同一会话，确认消息内容和顺序。</p>
+<details><summary>WindowsOS 示例</summary><pre><code class="language-powershell">$service = Invoke-RestMethod &quot;https://im.example.invalid/api/bootstrap&quot;
+if ($service.protocolVersion -ne &quot;1&quot;) { throw &quot;协议不匹配&quot; }
+$service | Select-Object name, deploymentId
+</code></pre>
+</details><h2 id="guide-10">九、<span id="flutter">Flutter 第三方宿主</span></h2>
+<p>本期单独交付七种客户端。第三方 <a href="https://flutter.dev/"><strong>Flutter</strong></a> 移动或桌面工程可通过 <code>dart:io</code> 匿名验证服务，Android 宿主需网络权限。把网关根地址和预期部署标识传给下列函数，成功返回实例名。聊天组件的接入另见 <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E9%A1%B9%E7%9B%AE%E4%BE%9D%E8%B5%96/JobsIMKits/.%E6%8E%A5%E5%85%A5%E7%A4%BA%E4%BE%8B/README.md">JobsIMKits</a>。</p>
+<details><summary>Flutter 第三方宿主 示例</summary><pre><code class="language-dart">import &#39;dart:convert&#39;;
+import &#39;dart:io&#39;;
+
+Future&lt;String&gt; checkServer(Uri origin, String expectedID) async {
+  if (origin.scheme != &#39;https&#39; || expectedID.isEmpty) {
+    throw ArgumentError(&#39;请提供可信入口和部署标识&#39;);
+  }
+  final client = HttpClient();
+  try {
+    final request = await client.getUrl(origin.resolve(&#39;/api/bootstrap&#39;));
+    request.followRedirects = false;
+    final response = await request.close();
+    if (response.statusCode != 200) throw HttpException(&#39;无法读取启动信息&#39;);
+    final result = jsonDecode(await utf8.decoder.bind(response).join());
+    if (result[&#39;protocolVersion&#39;] != &#39;1&#39; || result[&#39;deploymentId&#39;] != expectedID) {
+      throw StateError(&#39;目标实例不符&#39;);
+    }
+    return result[&#39;name&#39;] as String;
+  } finally {
+    client.close(force: true);
+  }
+}
+</code></pre>
+</details><h2 id="guide-11">十、<span id="admin">管理端与受信宿主</span></h2>
+<p>管理员从本期部署菜单打开管理入口，使用本实例管理员和二次验证进入总控工作台。先核对服务角色及在线用户统计。业务系统只在自己的服务端保存监控凭据，调用宿主监控接口，将脱敏结果展示给获授权的操作员。凭据缺失时应显示未配置，不继续请求。</p>
+<details><summary>管理端与受信宿主 示例</summary><pre><code class="language-javascript">const endpoint = new URL(&#39;/api/host/monitor&#39;, process.env.IM_ORIGIN)
+const token = process.env.IM_MONITOR_TOKEN
+if (endpoint.protocol !== &#39;https:&#39; || !token) throw new Error(&#39;请配置监控入口与授权&#39;)
+const result = await fetch(endpoint, {
+  headers: { Authorization: &#39;Bearer &#39; + token },
+  redirect: &#39;error&#39;
+})
+if (!result.ok) throw new Error(String(result.status))
+const summary = await result.json()
+</code></pre>
+</details></article></main>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],links=all("nav a"),menu=$("#menu"),q=$("#q"),side=$("aside"),fold=$("#fold");
+function toggle(on){side.classList.toggle("open",on);menu.setAttribute("aria-expanded",on);if(on)q.focus()}
+menu.onclick=()=>toggle(!side.classList.contains("open"));
+const target=a=>document.getElementById(decodeURIComponent(a.hash.slice(1)));
+const searchIndex=links.map(a=>[a,(a.textContent+" "+(target(a)?.tagName==="SECTION"?target(a).textContent:"")).toLowerCase()]);
+function filter(){const parts=q.value.trim().toLowerCase().split(/s+/);let n=0;for(const [a,t] of searchIndex){a.hidden=!parts.every(s=>t.includes(s));if(!a.hidden)n++}for(const group of all("nav div"))group.hidden=!group.querySelector("a:not([hidden])");$("#count").textContent=n?n+" / "+links.length+" 项":"未找到匹配项，试试其他关键词"}
+q.oninput=filter;filter();q.onkeydown=e=>{if(e.key==="Enter")$("nav a:not([hidden])")?.click()};
+document.addEventListener("keydown",e=>{if(e.key==="/"&&e.target!==q){e.preventDefault();toggle(true);q.select()}if(e.key==="Escape"){q.value="";filter();toggle(false);q.blur()}});
+function activate(a){for(const l of links)l.classList.toggle("active",l===a)}
+for(const a of links)a.onclick=()=>{toggle(false);activate(a)};
+const targets=new Map(links.map(a=>[target(a),a]));const ob=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)activate(targets.get(entry.target))},{rootMargin:"0px 0px -72% 0px"});for(const el of targets.keys())if(el)ob.observe(el);
+for(const table of all("table")){let wrap=document.createElement("div");wrap.className="tbl";table.before(wrap);wrap.append(table)}
+for(const pre of all("pre")){const btn=document.createElement("button");btn.textContent="复制";btn.className="copy";const det=pre.closest("details");if(det)det.before(btn);else pre.before(btn);btn.onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText(pre.textContent);ok=true}catch{const box=document.createElement("textarea");box.value=pre.textContent;document.body.appendChild(box);box.select();ok=document.execCommand("copy");box.remove()}btn.textContent=ok?"已复制":"请手动复制";setTimeout(()=>btn.textContent="复制",1600)}}
+fold.hidden=!$("details");fold.onclick=()=>{const open=!!$("details:not([open])");for(const det of all("details"))det.open=open;fold.textContent=open?"收起全部代码":"展开全部代码"};
+</script></body></html>

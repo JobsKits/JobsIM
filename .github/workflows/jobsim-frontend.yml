@@ -4,21 +4,21 @@ on:
   push:
     branches: [main]
     paths:
-      - '代码/项目代码/项目代码/**'
-      - '官网/**'
-      - '代码/项目依赖/JobsIMKits/**'
-      - '代码/项目依赖/JobsMobileDB/**'
-      - '测试/前端/**'
-      - '测试/CLI/**'
+      - '项目代码/大前端代码/**'
+      - '.官网/**'
+      - '项目代码/项目依赖/JobsIMKits/**'
+      - '项目代码/项目依赖/JobsMobileDB/**'
+      - '.测试/前端/**'
+      - '.测试/CLI/**'
       - '.github/workflows/jobsim-frontend.yml'
   pull_request:
     paths:
-      - '代码/项目代码/项目代码/**'
-      - '官网/**'
-      - '代码/项目依赖/JobsIMKits/**'
-      - '代码/项目依赖/JobsMobileDB/**'
-      - '测试/前端/**'
-      - '测试/CLI/**'
+      - '项目代码/大前端代码/**'
+      - '.官网/**'
+      - '项目代码/项目依赖/JobsIMKits/**'
+      - '项目代码/项目依赖/JobsMobileDB/**'
+      - '.测试/前端/**'
+      - '.测试/CLI/**'
       - '.github/workflows/jobsim-frontend.yml'
   workflow_dispatch:
 
@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: '代码/项目代码/项目代码/Web'
+        working-directory: '项目代码/大前端代码/PC／Web端代码/Web'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,7 +41,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: '代码/项目代码/项目代码/Web/package-lock.json'
+          cache-dependency-path: '项目代码/大前端代码/PC／Web端代码/Web/package-lock.json'
       - name: Install locked Web dependencies
         run: |
           if [ -L node_modules ]; then unlink node_modules; fi
@@ -54,18 +54,18 @@ jobs:
           test -s Dist/index.html
           test -s Dist/website/index.html
           test -s Dist/website/style.css
-          cmp Dist/JobsIMHostChat.js ../../../项目依赖/JobsIMKits/代码/项目代码/Web/JobsIMHostChat.js
-          node ../../../项目依赖/JobsMobileDB/代码/项目代码/Tools/Sync.mjs --local
+          cmp Dist/JobsIMHostChat.js ../../../项目依赖/JobsIMKits/项目代码/Web/JobsIMHostChat.js
+          node ../../../项目依赖/JobsMobileDB/项目代码/Tools/Sync.mjs --local
           npm run build:mobile-db
           test -s Build/MobileDB/MobileDBProbe.js
-          cmp Build/MobileDB/JobsMobileDB/Mobile.wasm ../../../项目依赖/JobsMobileDB/代码/项目代码/Packages/Web/Assets/Mobile.wasm
-          cd ../../../项目依赖/JobsMobileDB/代码/接入示例/Web
+          cmp Build/MobileDB/JobsMobileDB/Mobile.wasm ../../../项目依赖/JobsMobileDB/项目代码/Packages/Web/Assets/Mobile.wasm
+          cd ../../../项目依赖/JobsMobileDB/.测试/接入验证/Web
           npm ci
           npm run build
           test -s Dist/JobsMobileDB/Worker.mjs
           export CHROME_BIN="$(command -v google-chrome)"
           node --test Tests/Browser.test.mjs
-          JOBSIM_PLAYWRIGHT_MODULE="$PWD/node_modules/playwright-core" node --test "$GITHUB_WORKSPACE/测试/前端/Web/mobile-db.cjs"
+          JOBSIM_PLAYWRIGHT_MODULE="$PWD/node_modules/playwright-core" node --test "$GITHUB_WORKSPACE/.测试/前端/Web/mobile-db.cjs"
 
   cli:
     name: CLI build and SQLite tests
@@ -78,7 +78,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.4'
-          cache-dependency-path: '代码/项目代码/项目代码/CLI/go.sum'
+          cache-dependency-path: '项目代码/大前端代码/CLI端代码/go.sum'
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
@@ -87,9 +87,9 @@ jobs:
           JOBSIM_CLI_TEST_TIMEOUT: 5m
         run: |
           export JOBSIM_CLI_REPORT_DIR="$RUNNER_TEMP/jobsim-cli"
-          node '测试/CLI/运行测试.mjs/运行测试.mjs'
+          node '.测试/CLI/运行测试.mjs/运行测试.mjs'
       - name: Compile CLI
-        working-directory: '代码/项目代码/项目代码/CLI'
+        working-directory: '项目代码/大前端代码/CLI端代码'
         run: go build -trimpath -o "$RUNNER_TEMP/jobsim" ./cmd/jobsim
 
   android:
@@ -98,7 +98,7 @@ jobs:
     timeout-minutes: 30
     defaults:
       run:
-        working-directory: '代码/项目代码/项目代码/Android'
+        working-directory: '项目代码/大前端代码/移动端代码/Android'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -115,7 +115,7 @@ jobs:
           JOBS_IM_ALLOW_UNCONFIGURED_BUILD: '1'
         run: bash ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
       - name: Build standalone JobsMobileDB example
-        working-directory: 代码/项目依赖/JobsMobileDB/代码/接入示例/Android
+        working-directory: 项目代码/项目依赖/JobsMobileDB/.测试/接入验证/Android
         run: bash ./gradlew --no-daemon :app:assembleDebug
 
   flutter:
@@ -124,7 +124,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: '代码/项目依赖/JobsIMKits/代码/项目代码/Flutter/JobsIMHostChat'
+        working-directory: '项目代码/项目依赖/JobsIMKits/项目代码/Flutter/JobsIMHostChat'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -138,7 +138,7 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos
       - name: Test standalone JobsMobileDB example
-        working-directory: 代码/项目依赖/JobsMobileDB/代码/接入示例/Flutter
+        working-directory: 项目代码/项目依赖/JobsMobileDB/.测试/接入验证/Flutter
         run: |
           flutter pub get --enforce-lockfile
           flutter analyze --no-fatal-infos
@@ -159,16 +159,16 @@ jobs:
       - name: Prepare locked HarmonyOS toolchain
         run: |
           export JOBS_IM_HARMONY_CACHE="$RUNNER_TEMP/jobsim-harmony-tools"
-          zsh '代码/项目代码/项目代码/HarmonyOS/工具链/【MacOS】准备工具链.command/【MacOS】准备工具链.command' prepare
+          zsh '项目代码/大前端代码/移动端代码/HarmonyOS/工具链/【MacOS】准备工具链.command/【MacOS】准备工具链.command' prepare
       - name: Build HAP
         env:
           JOBS_IM_ALLOW_UNCONFIGURED_BUILD: '1'
         run: |
           export JOBS_IM_HARMONY_CACHE="$RUNNER_TEMP/jobsim-harmony-tools"
           export JOBS_IM_HARMONY_REPORT_DIR="$RUNNER_TEMP/jobsim-harmony-result"
-          zsh '测试/前端/HarmonyOS/运行测试.command/运行测试.command' build
+          zsh '.测试/前端/HarmonyOS/运行测试.command/运行测试.command' build
       - name: Build standalone JobsMobileDB HAP with the prepared tools
-        working-directory: 代码/项目依赖/JobsMobileDB/代码/接入示例/HarmonyOS
+        working-directory: 项目代码/项目依赖/JobsMobileDB/.测试/接入验证/HarmonyOS
         run: |
           cache="$RUNNER_TEMP/jobsim-harmony-tools"
           clt="$cache/ArkTS-6.1.1.280/command-line-tools"
@@ -198,12 +198,12 @@ jobs:
           printf '%s\n' "$xcode_version"
           [[ "$xcode_version" == 'Xcode 27.'* ]]
           git ls-files -z --error-unmatch -- \
-            '代码/项目代码/项目代码/iOS/JobsIM/*.swift' \
-            '代码/项目代码/项目代码/iOS/JobsByPods/*.swift' \
-            '测试/前端/iOS/*.swift' > "$RUNNER_TEMP/jobsim-swift-files"
+            '项目代码/大前端代码/移动端代码/iOS/JobsIM/*.swift' \
+            '项目代码/大前端代码/移动端代码/iOS/JobsByPods/*.swift' \
+            '.测试/前端/iOS/*.swift' > "$RUNNER_TEMP/jobsim-swift-files"
           xargs -0 xcrun swiftc -frontend -parse < "$RUNNER_TEMP/jobsim-swift-files"
-          plutil -lint '代码/项目代码/项目代码/iOS/JobsIM.xcodeproj/project.pbxproj' '代码/项目代码/项目代码/iOS/JobsIM/Resource/Info.plist'
-          for script in '代码/项目代码/项目代码/iOS/Scripts/'*.rb; do
+          plutil -lint '项目代码/大前端代码/移动端代码/iOS/JobsIM.xcodeproj/project.pbxproj' '项目代码/大前端代码/移动端代码/iOS/JobsIM/Resource/Info.plist'
+          for script in '项目代码/大前端代码/移动端代码/iOS/Scripts/'*.rb; do
             ruby -c "$script"
           done
       - name: Set up Ruby for the example
@@ -211,7 +211,7 @@ jobs:
         with:
           ruby-version: '3.3'
       - name: Install the locked JobsMobileDB pod
-        working-directory: 代码/项目依赖/JobsMobileDB/代码/接入示例/Apple/iOS
+        working-directory: 项目代码/项目依赖/JobsMobileDB/.测试/接入验证/Apple/iOS
         env:
           JSON_GEM_VERSION: '3.3.1'
         run: |
@@ -223,7 +223,7 @@ jobs:
           '
           pod install --deployment --no-repo-update
       - name: Build standalone JobsMobileDB app and UI tests
-        working-directory: 代码/项目依赖/JobsMobileDB/代码/接入示例/Apple/iOS
+        working-directory: 项目代码/项目依赖/JobsMobileDB/.测试/接入验证/Apple/iOS
         run: |
           xcodebuild -workspace JobsMobileDBExample.xcworkspace -scheme JobsMobileDBExample \
             -configuration Debug -destination 'generic/platform=iOS Simulator' \

@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 35
     defaults:
       run:
-        working-directory: '代码/项目代码/项目代码/iOS'
+        working-directory: '项目代码/大前端代码/移动端代码/iOS'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -39,7 +39,7 @@ jobs:
             echo 'Set JOBSIM_IOS_TEST_FIXTURES to the directory of public iOS integration test certificates.' >&2
             exit 1
           fi
-          fixtures='../../../../测试/前端/iOS/Fixtures'
+          fixtures='../../../../../.测试/前端/iOS/Fixtures'
           mkdir -p "$fixtures"
           for name in IntegrationCA.pem IntegrationServer.pem; do
             openssl x509 -in "$JOBSIM_IOS_TEST_FIXTURES/$name" -out "$fixtures/$name"

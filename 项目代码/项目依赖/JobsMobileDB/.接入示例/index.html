@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobsMobileDB · 接入指南</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--ink:#172438;--soft:#f5f7fa;--edge:#dce3ea;--hint:#56657a;--accent:#006e60;--tint:#e1f5ee;--nav:320px}
+@media(prefers-color-scheme:dark){:root{--paper:#101820;--soft:#161f2a;--edge:#2b3b4e;--ink:#e3ecf3;--hint:#adbdce;--accent:#62dfc6;--tint:#163d38}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;overflow-wrap:anywhere}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}aside{position:fixed;background:var(--soft);inset:0 auto 0 0;width:var(--nav);display:flex;flex-direction:column;border-right:1px solid var(--edge);padding:26px 18px 0;z-index:3}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;margin:0 5px}.mark{background:var(--accent);color:var(--paper);font:bold 17px/32px monospace;width:32px;text-align:center;border-radius:9px;flex-shrink:0}.tabs{display:flex;justify-content:space-around;font-size:13px;border-block:1px solid var(--edge);margin:20px 0 15px;padding:10px 0}.tabs a{color:var(--hint)}.tabs b{color:var(--accent)}
+input,button{font:inherit;background:var(--paper);border:1px solid var(--edge);border-radius:8px;padding:6px 10px;color:var(--ink)}input{width:100%;font-size:14px}button{cursor:pointer;font-size:13px}button:hover,button:focus-visible,input:focus-visible{border-color:var(--accent)}nav{overflow-y:auto;margin:6px -6px 0;padding:0 6px 34px;scrollbar-width:thin}nav a{display:block;font-size:14px;line-height:1.5;padding:9px 10px;border-radius:7px;color:var(--ink)}nav a:hover,nav a.active{background:var(--tint);color:var(--accent);text-decoration:none}nav small{display:block;font:12px/1.6 ui-monospace,monospace;margin-top:3px;color:var(--hint)}nav h3,#count{font-size:12px;color:var(--hint);margin:16px 8px 6px}nav b,.verb{color:var(--accent);font:bold 12px/1.6 ui-monospace,monospace}.verb{padding:4px 9px;background:var(--tint);border-radius:6px}.POST,.PUT,.PATCH{color:light-dark(#2656ae,#92baff)}.DELETE{color:light-dark(#b83d36,#ffa69e)}
+main{margin-left:var(--nav)}article{max-width:1010px;margin:auto;padding:44px clamp(26px,5vw,76px) 110px}h1,h2,h3,h4{line-height:1.4;letter-spacing:-.02em}h1{font-size:clamp(26px,3vw,36px);margin:14px 0}h2{border-top:1px solid var(--edge);padding-top:26px;margin-top:40px;font-size:22px}h3{font-size:17px;margin-top:25px}h4{margin:22px 0 8px}li{margin:.4em 0}blockquote{border-left:3px solid var(--accent);margin:18px 0;padding:1px 18px;color:var(--hint);background:var(--soft)}hr{border:0;border-top:1px solid var(--edge)}img{max-width:100%}code{font: .92em/1.6 ui-monospace,"SF Mono",monospace;background:var(--soft);padding:2px 4px;border-radius:4px}pre{position:relative;overflow:auto;background:#111e2d;color:#e6f3f9;margin:0;padding:18px;line-height:1.65;font-size:14px}pre code{background:transparent;padding:0}details{border:1px solid var(--edge);border-radius:10px;margin:16px 0;overflow:hidden}summary{font-weight:600;padding:12px 16px;cursor:pointer;background:var(--soft)}details>p{padding-inline:16px}.copy{float:right;margin:6px 9px;position:relative;z-index:1}.tbl{overflow:auto}table{border-collapse:collapse;min-width:100%;font-size:14px;text-align:left;margin:5px 0 14px}th{background:var(--soft);color:var(--hint)}th,td{padding:10px 12px;border:1px solid var(--edge);vertical-align:top}th{white-space:nowrap}td:first-child{min-width:105px}td:last-child{min-width:150px}section{border-top:1px solid var(--edge);margin:36px 0;padding-top:30px}section h2{margin:8px 0 18px;padding:0;border:none;font-size:23px}section h2 code{background:none;padding:0;font-weight:600}section a.hash{font-size:15px;color:var(--hint);padding:6px}.muted,footer{color:var(--hint);font-size:13px}.actions{display:flex;justify-content:space-between;gap:10px;align-items:center}#menu{display:none}[hidden]{display:none!important}.kicker{color:var(--accent);font-weight:600;font-size:13px}
+@media(max-width:800px){html{scroll-padding-top:72px}aside{position:sticky;top:0;width:100%;max-height:84vh;border:0;border-bottom:1px solid var(--edge);padding:12px 16px}aside:not(.open)>:not(.brand){display:none!important}#menu{display:block;margin-left:auto}main{margin:0}article{padding:24px 16px 70px}table{font-size:13px}th,td{padding:8px}section h2{font-size:19px}.brand{font-size:15px}}
+@media print{aside,button{display:none!important}main{margin:0}article{padding:0}pre{white-space:pre-wrap;color:black;background:white}}
+</style></head><body>
+<aside><div class="brand"><span class="mark">J</span>JobsMobileDB<button id="menu" aria-expanded="false" aria-controls="catalog">目录与搜索</button></div>
+<div class="tabs"><b>接入指南</b><a href="api.html">接口参考</a><a href="README.md">Markdown</a></div>
+<input type="search" id="q" aria-label="搜索接入指南" placeholder="搜索接入端或章节"><div role="status" id="count"></div>
+<nav id="catalog" aria-label="目录"><a href="#guide-1">🔥 前言</a><a href="#guide-2">一、Web 浏览器</a><a href="#guide-3">二、iOS · Swift</a><a href="#guide-4">三、iOS · Objective-C 与 CocoaPods</a><a href="#guide-5">四、MacOS · Objective-C</a><a href="#guide-6">五、Android · Java / Kotlin</a><a href="#guide-7">六、Flutter · Dart</a><a href="#guide-8">七、HarmonyOS · ArkTS</a><a href="#guide-9">八、React Native · Expo</a><a href="#guide-10">九、原生端 · C ABI</a><a href="#guide-11">十、原生端 · C++</a></nav></aside>
+<main><article><div class="actions"><span class="kicker">JobsMobileDB　/　接入指南</span><button id="fold">展开全部代码</button></div><h1>JobsMobileDB · 接入指南</h1>
+<hr>
+<h2 id="guide-1">🔥 <span id="前言">前言</span></h2>
+<p>本地数据库无需聊天服务。首次接入请使用独立的应用私有测试目录，避免写入真实资料。需要自定义表结构时选原生接口或 Web 包。移动端演示包采用内置的离线消息模型。以下构建命令从组件根执行，具体安装与环境见<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/Packages/README.md">各端依赖</a>。</p>
+<p><a href="./README.md">Markdown 源文</a> · <a href="./api.html">接口参考</a> · <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/README.md">项目代码</a> · <a href="../.%E6%B5%8B%E8%AF%95/README.md">测试说明</a></p>
+<h2 id="guide-2">一、<span id="web">Web 浏览器</span></h2>
+<p>用 npm 安装<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/Packages/Web/package.json">本地包</a>，沿用 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Web/vite.config.mjs">Vite 插件配置</a>以便发布 Worker 和 WASM。以下逻辑先迁移建表，再通过有幂等标识的事务写入。可在宿主中调用 note(&quot;write&quot;, &quot;你好&quot;)，再用 note(&quot;replay&quot;) 验证总数不增长。</p>
+<details><summary>Web 浏览器接入示例</summary><pre><code class="language-javascript">import { openDatabase } from &#39;@jobs/mobile-db&#39;
+
+const schema = {
+  path: &#39;first-note.db&#39;,
+  scope: &#39;FirstNote&#39;,
+  migrations: [[&#39;CREATE TABLE note(id TEXT PRIMARY KEY, body TEXT NOT NULL)&#39;]],
+  statements: {
+    add: { sql: &#39;INSERT INTO note VALUES(?,?)&#39;, args: &#39;tt&#39;, cols: &#39;&#39; },
+    latest: { sql: &#39;SELECT id,body FROM note ORDER BY rowid DESC LIMIT 1&#39;, args: &#39;&#39;, cols: &#39;tt&#39; },
+    count: { sql: &#39;SELECT count(*) FROM note&#39;, args: &#39;&#39;, cols: &#39;i&#39; }
+  }
+}
+
+// Each click uses a new connection. Replaying keeps both the operation ID and body.
+export async function note(action, text) {
+  const db = await openDatabase(schema)
+  try {
+    let replay = false
+    if (action !== &#39;read&#39;) {
+      const [id, body] = action === &#39;write&#39;
+        ? [crypto.randomUUID(), text]
+        : (await db.read(&#39;latest&#39;)).rows[0]
+      const steps = [{ stmt: &#39;add&#39;, values: [id, body], changes: 1 }]
+      const receipt = await db.write(id, steps)
+      replay = receipt.replay
+      if (action === &#39;replay&#39; &amp;&amp; !replay) throw new Error(&#39;receipt&#39;)
+    }
+    const [[, body] = []] = (await db.read(&#39;latest&#39;)).rows
+    const [[count]] = (await db.read(&#39;count&#39;)).rows
+    return { body, count: count.i, replay, engine: db.engine, version: db.version }
+  } finally {
+    await db.close()
+  }
+}
+</code></pre>
+</details><p>在<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Web/README.md">隔离宿主</a>目录执行 npm ci 和 npm run dev。刷新页面检查文字仍可读取。</p>
+<h2 id="guide-3">二、<span id="ios">iOS · Swift</span></h2>
+<p>用 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Apple/iOS/Podfile.deps">Podfile.deps</a> 引入本地 JobsMobileDB，打开工作空间并导入 JobsMobileDBKit。下列方法放入<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Apple/iOS/Example/Outbox.swift">消息队列</a>，沿用该文件的私有文件路径与建表配置。</p>
+<details><summary>iOS · Swift接入示例</summary><pre><code class="language-swift">static func write(
+    _ statement: String,
+    token: String
+) async throws {
+    let connection = try await JobsMobileDB.open(file: file(),
+                                                 configuration: configuration)
+    let request: [String: Any] = [
+        &quot;op&quot;: &quot;write&quot;, &quot;id&quot;: statement + token,
+        &quot;steps&quot;: [[&quot;stmt&quot;: statement, &quot;values&quot;: [token], &quot;changes&quot;: 1]]
+    ]
+    do {
+        _ = try await connection.call(request)
+        if statement == &quot;ack&quot; {
+            let duplicate = try await connection.call(request)
+            guard duplicate[&quot;replay&quot;] as? Bool == true else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+        }
+    } catch {
+        await connection.close()
+        throw error
+    }
+    await connection.close()
+}
+</code></pre>
+</details><p>按 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Apple/iOS/README.md">iOS 测试说明</a>运行宿主，确认重开文件后 Objective-C 能读回同一编号，重复确认返回 replay。</p>
+<h2 id="guide-4">三、<span id="pods">iOS · Objective-C 与 CocoaPods</span></h2>
+<p>按<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Apple/CocoaPods/Podfile.deps">组件依赖</a>引入演示包，在串行工作队列执行。示例先写入，再重开数据库确认，最后核对 1001 条中没有待发记录。</p>
+<details><summary>iOS · Objective-C 与 CocoaPods接入示例</summary><pre><code class="language-objective-c">#import &lt;JobsMobileDB/JobsMobileDB.h&gt;
+
+// 在串行工作队列调用。交给演示账号 A 的明文目录由宿主创建。
+BOOL JobsVerifyOfflineReceipt(NSURL *directory) {
+    if (!directory.isFileURL || directory.path.length == 0) {
+        return NO;
+    }
+    NSDictionary *result = nil;
+    for (NSString *action in @[@&quot;seed&quot;, @&quot;send&quot;, @&quot;reopen&quot;, @&quot;ack&quot;, @&quot;reopen&quot;]) {
+        result = JMDBDemoExecute(@{
+            @&quot;dir&quot;: directory.path,
+            @&quot;account&quot;: @&quot;A&quot;,
+            @&quot;action&quot;: action,
+            @&quot;page&quot;: @0
+        });
+        if (![result[@&quot;ok&quot;] boolValue] || ![result[@&quot;verified&quot;] boolValue]) {
+            return NO;
+        }
+    }
+    return [result[@&quot;count&quot;] isEqual:@1001]
+        &amp;&amp; [result[@&quot;sent&quot;] isEqual:@1]
+        &amp;&amp; [result[@&quot;pending&quot;] isEqual:@0];
+}
+</code></pre>
+</details><h2 id="guide-5">四、<span id="macos">MacOS · Objective-C</span></h2>
+<p>用 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Apple/MacOS/CMakeLists.txt">CMake 入口</a> 链接 jmdb_apple，导入 JMDBConnection.h。先用 save 写入，再用 load 重开读取。</p>
+<details><summary>MacOS · Objective-C接入示例</summary><pre><code class="language-objective-c">static void perform(NSURL *file, NSDictionary *request, JMDBReply completion) {
+    NSDictionary *configuration = @{
+        @&quot;scope&quot;: @&quot;example&quot;,
+        @&quot;migrations&quot;: @[@[@&quot;CREATE TABLE note(body TEXT NOT NULL)&quot;]],
+        @&quot;statements&quot;: @{
+            @&quot;save&quot;: @{@&quot;sql&quot;: @&quot;INSERT INTO note VALUES(?)&quot;, @&quot;args&quot;: @&quot;t&quot;, @&quot;cols&quot;: @&quot;&quot;},
+            @&quot;load&quot;: @{@&quot;sql&quot;: @&quot;SELECT body FROM note&quot;, @&quot;args&quot;: @&quot;&quot;, @&quot;cols&quot;: @&quot;t&quot;}
+        }
+    };
+    [JMDBConnection openURL:file configuration:configuration completion:^(JMDBConnection *db, NSDictionary *info) {
+        if (!db) {
+            completion(info);
+            return;
+        }
+        [db submit:request completion:^(NSDictionary *reply) {
+            [db closeWithCompletion:^{
+                completion(reply);
+            }];
+        }];
+    }];
+</code></pre>
+</details><p>执行 cmake -S .测试/接入验证/Apple/MacOS -B Build/OfflineNote、cmake --build Build/OfflineNote、ctest --test-dir Build/OfflineNote，核对 OfflineNote 通过。</p>
+<h2 id="guide-6">五、<span id="android">Android · Java / Kotlin</span></h2>
+<p>按<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Android/settings.gradle">模块映射</a>接入 jobsmobiledb，应用依赖该模块。Java 和 Kotlin 均可使用 Demo.execute，在串行后台任务中调用，完成后把结果切回主线程。</p>
+<details><summary>Android · Java / Kotlin接入示例</summary><pre><code class="language-java">import com.jobs.mobiledb.Demo;
+
+File dir = getNoBackupFilesDir();
+for (String action : new String[]{&quot;seed&quot;, &quot;send&quot;, &quot;reopen&quot;, &quot;ack&quot;, &quot;reopen&quot;}) {
+    JSONObject result = Demo.execute(dir, &quot;A&quot;, action, 0);
+    if (!result.getBoolean(&quot;ok&quot;)) throw new IllegalStateException(action);
+}
+</code></pre>
+</details><p>打开 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Android/README.md">Android 验证工程</a>，检查重开后待发数为 1、确认后降至 0。</p>
+<h2 id="guide-7">六、<span id="flutter">Flutter · Dart</span></h2>
+<p>在 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Flutter/pubspec.yaml">pubspec.yaml</a> 中引用 jobs_mobile_db，本地执行 flutter pub get。以下操作放入异步方法，按顺序等待每次返回。</p>
+<details><summary>Flutter · Dart接入示例</summary><pre><code class="language-dart">import &#39;package:jobs_mobile_db/jobs_mobile_db.dart&#39;;
+
+Future&lt;void&gt; verify() async {
+  const db = JobsMobileDB();
+  for (final step in [SampleAction.seed, SampleAction.send,
+      SampleAction.reopen, SampleAction.ack, SampleAction.reopen]) {
+    final reply = await db.run(step);
+    if (reply[&#39;ok&#39;] != true) throw StateError(step.name);
+  }
+}
+</code></pre>
+</details><p>从<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Flutter/README.md">测试应用</a>执行 flutter run，确认已发数为 1，重复确认不增行。</p>
+<h2 id="guide-8">七、<span id="harmony">HarmonyOS · ArkTS</span></h2>
+<p>按<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/HarmonyOS/entry/oh-package.json5">本地模块声明</a>引入 jobs_mobile_db。宿主传入应用私有 filesDir，在异步事件中等待执行结果。</p>
+<details><summary>HarmonyOS · ArkTS接入示例</summary><pre><code class="language-typescript">import { Demo, DemoResponse } from &#39;jobs_mobile_db&#39;;
+
+async function verify(directory: string): Promise&lt;DemoResponse&gt; {
+  await Demo.execute(directory, &#39;A&#39;, &#39;seed&#39;);
+  await Demo.execute(directory, &#39;A&#39;, &#39;send&#39;);
+  return await Demo.execute(directory, &#39;A&#39;, &#39;reopen&#39;);
+}
+</code></pre>
+</details><p>执行 node .测试/接入验证/HarmonyOS/prepare.mjs，在 DevEco Studio 打开输出路径，按<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/HarmonyOS/entry/src/main/ets/pages/Index.ets">页面入口</a>核对待发、确认和重开。</p>
+<h2 id="guide-9">八、<span id="rn">React Native · Expo</span></h2>
+<p>按<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/ReactNative/link.mjs">本地链接脚本</a>接入 Expo 原生包。安装依赖并重新编译 iOS 或 Android 原生客户端，Expo Go 不含此模块。</p>
+<details><summary>React Native · Expo接入示例</summary><pre><code class="language-tsx">import { requireNativeModule } from &#39;expo&#39;
+
+const database = requireNativeModule&lt;{ run(input: string): Promise&lt;string&gt; }&gt;(&#39;JobsMobileDBDemo&#39;)
+const steps = [&#39;seed&#39;, &#39;send&#39;, &#39;reopen&#39;, &#39;ack&#39;, &#39;reopen&#39;] as const
+async function verify() {
+  for (const action of steps) {
+    const raw = await database.run(JSON.stringify({ action, account: &#39;A&#39;, page: 0 }))
+    if (!JSON.parse(raw).ok) throw Error(action)
+  }
+}
+</code></pre>
+</details><p>在<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/ReactNative/README.md">测试宿主</a>执行 npm install、npm run check，再按系统执行 npm run ios 或 npm run android，核对 1001 条记录。</p>
+<h2 id="guide-10">九、<span id="c">原生端 · C ABI</span></h2>
+<p>链接<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/CMakeLists.txt">原生核心</a>，按<a href="./api.html">接口参考</a>的 open 请求创建句柄。每次调用传 JSON 字节和长度，按返回长度复制数据后释放一次。下面的调用函数由宿主传入请求与解析回调。</p>
+<details><summary>原生端 · C ABI接入示例</summary><pre><code class="language-c">#include &quot;jmdb.h&quot;
+#include &lt;string.h&gt;
+
+int submit(const char *json, void (*consume)(const char *, size_t)) {
+    jmdb_result reply = jmdb_call(JMDB_ABI, json, strlen(json));
+    if (!reply.data) return 0;
+    consume(reply.data, reply.size);
+    jmdb_free(reply);
+    return 1;
+}
+</code></pre>
+</details><p>核对 ok 后再取 handle，执行写入、读取和 close。内存分配失败时按原写入标识查询回执。</p>
+<h2 id="guide-11">十、<span id="cpp">原生端 · C++</span></h2>
+<p>用 CMake 3.21+ 引入<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Cpp/README.md">独立验证工程</a>。沿用 Demo.cpp 的离线消息封装，核对账号隔离、事务回滚与重复确认。</p>
+<details><summary>原生端 · C++接入示例</summary><pre><code class="language-shell">out=&quot;$(mktemp -d)&quot;
+cmake -S .测试/接入验证/Cpp -B &quot;$out/host&quot; -DCMAKE_BUILD_TYPE=MinSizeRel
+cmake --build &quot;$out/host&quot; --parallel 3
+ctest --test-dir &quot;$out/host&quot; --output-on-failure
+</code></pre>
+</details></article></main>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],links=all("nav a"),menu=$("#menu"),q=$("#q"),side=$("aside"),fold=$("#fold");
+function toggle(on){side.classList.toggle("open",on);menu.setAttribute("aria-expanded",on);if(on)q.focus()}
+menu.onclick=()=>toggle(!side.classList.contains("open"));
+const target=a=>document.getElementById(decodeURIComponent(a.hash.slice(1)));
+const searchIndex=links.map(a=>[a,(a.textContent+" "+(target(a)?.tagName==="SECTION"?target(a).textContent:"")).toLowerCase()]);
+function filter(){const parts=q.value.trim().toLowerCase().split(/s+/);let n=0;for(const [a,t] of searchIndex){a.hidden=!parts.every(s=>t.includes(s));if(!a.hidden)n++}for(const group of all("nav div"))group.hidden=!group.querySelector("a:not([hidden])");$("#count").textContent=n?n+" / "+links.length+" 项":"未找到匹配项，试试其他关键词"}
+q.oninput=filter;filter();q.onkeydown=e=>{if(e.key==="Enter")$("nav a:not([hidden])")?.click()};
+document.addEventListener("keydown",e=>{if(e.key==="/"&&e.target!==q){e.preventDefault();toggle(true);q.select()}if(e.key==="Escape"){q.value="";filter();toggle(false);q.blur()}});
+function activate(a){for(const l of links)l.classList.toggle("active",l===a)}
+for(const a of links)a.onclick=()=>{toggle(false);activate(a)};
+const targets=new Map(links.map(a=>[target(a),a]));const ob=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)activate(targets.get(entry.target))},{rootMargin:"0px 0px -72% 0px"});for(const el of targets.keys())if(el)ob.observe(el);
+for(const table of all("table")){let wrap=document.createElement("div");wrap.className="tbl";table.before(wrap);wrap.append(table)}
+for(const pre of all("pre")){const btn=document.createElement("button");btn.textContent="复制";btn.className="copy";const det=pre.closest("details");if(det)det.before(btn);else pre.before(btn);btn.onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText(pre.textContent);ok=true}catch{const box=document.createElement("textarea");box.value=pre.textContent;document.body.appendChild(box);box.select();ok=document.execCommand("copy");box.remove()}btn.textContent=ok?"已复制":"请手动复制";setTimeout(()=>btn.textContent="复制",1600)}}
+fold.hidden=!$("details");fold.onclick=()=>{const open=!!$("details:not([open])");for(const det of all("details"))det.open=open;fold.textContent=open?"收起全部代码":"展开全部代码"};
+</script></body></html>

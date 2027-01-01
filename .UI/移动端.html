@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-phase="basic" data-start="phone">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data: blob:; font-src data:; media-src blob:; frame-src 'self' file:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>JobsIM · 基础版 · 移动端</title>
+  <link rel="icon" href="./Logo.svg">
+  <link rel="stylesheet" href="./preview.css">
+  <script defer src="./preview.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="title">
+    <img src="./Logo.svg" alt="" width="34" height="34">
+    <h1>JobsIM</h1>
+    <span id="edition"></span>
+  </div>
+  <nav id="views"></nav>
+  <label id="view-menu" hidden><span></span><select></select></label>
+  <div id="preferences">
+    <label><span></span><select id="theme-choice"></select></label>
+    <label><span></span><select id="language-choice"></select></label>
+    <button id="restart" type="button"></button>
+  </div>
+</header>
+<main>
+  <section id="demo" class="im-demo">
+    <div id="controls">
+      <div id="switches"></div>
+      <span id="explanation"></span>
+      <div id="actions"></div>
+    </div>
+    <div class="demo-live" hidden="">
+          <div class="demo-note"><p id="demo-guide"></p><small id="demo-local"></small></div>
+          <div class="demo-bar">
+            <div class="demo-view"></div>
+            <div class="demo-phone" hidden=""></div>
+            <div class="demo-pc" hidden=""></div>
+            <div class="demo-web" hidden=""></div>
+            <div class="demo-tools"></div>
+          </div>
+          <div class="demo-stage">
+            <canvas aria-hidden="true"></canvas>
+            <button type="button" class="demo-plane" data-action="fly" hidden=""></button>
+            <div class="demo-device" data-end="phone"></div>
+            <div class="demo-device" data-end="desk"></div>
+          </div>
+          <div class="demo-status" role="status" aria-live="polite"></div>
+        </div>
+  </section>
+  <div id="panels" hidden></div>
+</main>
+<footer>
+  <span class="sample"></span>
+  <span id="scope"></span>
+</footer>
+<noscript>请允许浏览器运行本地脚本，保留整个 UI 目录后打开 index.html。</noscript>
+
+</body>
+</html>

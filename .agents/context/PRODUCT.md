@@ -20,7 +20,7 @@ adaptive
 
 ## Capabilities and Constraints
 
-单一现行需求见[IM 需求明细表](../../需求/IM需求明细表.md/IM需求明细表.md)。一对一前台通话已前置到 I。多人通话、地图与公开 SDK 分属 II 各专项，支付和 E2EE 属于 III。各端原生UI，不采用Flutter/React Native或WebView壳替代。所有正式写请求正常调用API，断网保留真实上下文、稳定待发身份和缓存。按[官网与部署要求](../../需求/IM需求明细表.md/IM需求明细表.md#project-web-and-deployment)停用产品内演示服务、账号和入口。每次前端变更按[项目规约](../../AGENTS.md#website-demo)同步官网三期本地交互。具备简繁中、藏、英、日、法、西、德、俄、韩十语言及白天/黑夜/系统三主题。不能以构建或模拟器结果代替全量验收。
+单一现行需求见[IM 需求明细表](../../.需求/IM需求明细表.md/IM需求明细表.md)。一对一前台通话已前置到 I。多人通话、地图与公开 SDK 分属 II 各专项，I、II 的单聊和群聊新消息强制 E2EE，保留 TLS，拒绝明文降级，支付和加密协议切换属于 III。各端原生UI，不采用Flutter/React Native或WebView壳替代。所有正式写请求正常调用API，断网保留真实上下文、稳定待发身份和缓存。按[官网与部署要求](../../.需求/IM需求明细表.md/IM需求明细表.md#project-web-and-deployment)停用产品内演示服务、账号和入口。每次前端变更按[项目规约](../../AGENTS.md#website-demo)同步官网三期本地交互。具备简繁中、藏、英、日、法、西、德、俄、韩十语言及白天/黑夜/系统三主题。不能以构建或模拟器结果代替全量验收。
 
 ## Brand Commitments
 
