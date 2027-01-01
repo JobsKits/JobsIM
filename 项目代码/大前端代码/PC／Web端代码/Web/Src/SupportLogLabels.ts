@@ -1,0 +1,112 @@
+// Created by Jobs on 2026年12月28日，星期一.
+
+const keys = "title|logSearch|view|range|run|reset|refresh|results|more|readOnly|last15|last60|last1440|custom|from|to|at|service|level|status|code|duration|traceId|warn|error|empty|limited|oldest|failed|unconfigured|denied|retry|loading|busy|advice|authHint|rateHint|serverHint|clientHint|available|search|placeholder|allServices|anyStatus|quick|all|http401|http403|http429|http503|invalidStatus|invalidCode|invalid|idle".split("|");
+const rows = {
+  "zh-CN": [
+    "内部日志平台|日志查询|日志数据视图|时间范围|查询|清空|刷新|查询结果|加载更多|只读",
+    "近 15 分钟|近 1 小时|近 24 小时|自定义|开始时间|结束时间",
+    "时间|服务|级别|状态码|诊断码|耗时|排查码|警告|错误",
+    "没有匹配的日志，请调整条件或时间范围。",
+    "部分时段可能缺少日志。|最早可查时间|暂时无法读取日志，请重试。|暂无日志数据视图，请联系运维配置。|当前账号没有日志查询权限。|重试|加载中…|查询过于频繁，请稍后重试。",
+    "排查建议|确认登录是否过期，并核对操作权限。|请降低请求频率，稍后重试。|检查同一服务是否连续报错，向运维提供排查码和时间。|核对客户端版本、请求参数和目标资源。|覆盖服务",
+    "排查码或诊断码|粘贴排查码，或输入诊断码、状态码|全部服务|不限|快捷查询|全部|未登录|无权限|请求过多|服务不可用",
+    "请输入 400 到 599 之间的三位状态码。|请检查排查码或诊断码。|请选择近 24 小时内的时间，结束时间需晚于开始时间。|点选快捷查询，或直接点「查询」查看所选范围内的日志。",
+  ],
+  "zh-TW": [
+    "內部日誌平台|日誌查詢|日誌資料檢視|時間範圍|查詢|清空|重新整理|查詢結果|載入更多|唯讀",
+    "近 15 分鐘|近 1 小時|近 24 小時|自訂|開始時間|結束時間",
+    "時間|服務|層級|狀態碼|診斷碼|耗時|排查碼|警告|錯誤",
+    "沒有符合的日誌，請調整條件或時間範圍。",
+    "部分時段可能缺少日誌。|最早可查時間|暫時無法讀取日誌，請重試。|尚無日誌資料檢視，請聯絡維運人員設定。|目前帳號沒有日誌查詢權限。|重試|載入中…|查詢過於頻繁，請稍後重試。",
+    "排查建議|確認登入是否過期並核對權限。|降低請求頻率，稍後重試。|檢查同一服務是否持續報錯，向維運提供排查碼和時間。|核對用戶端版本、請求參數及目標資源。|涵蓋服務",
+    "排查碼或診斷碼|貼上排查碼，或輸入診斷碼、狀態碼|全部服務|不限|快速查詢|全部|未登入|無權限|請求過多|服務無法使用",
+    "請輸入 400 到 599 之間的三位狀態碼。|請檢查排查碼或診斷碼。|請選擇近 24 小時內的時間，結束時間須晚於開始時間。|點選快速查詢，或直接按「查詢」檢視所選範圍的日誌。",
+  ],
+  en: [
+    "Internal logs|Log search|Log data view|Time range|Search|Clear|Refresh|Results|Load more|Read only",
+    "Last 15 minutes|Last hour|Last 24 hours|Custom|From|To",
+    "Time|Service|Level|Status|Diagnostic code|Duration|Trace ID|Warning|Error",
+    "No matching logs. Try a different query or time range.",
+    "Some logs may be missing.|Available since|Unable to read logs. Try again.|No log data views. Contact operations to configure one.|This account cannot search logs.|Retry|Loading…|Too many searches. Try again later.",
+    "Next step|Check session expiry and permissions.|Reduce the request rate and try again later.|Check for repeated service failures. Give operations the trace ID and timestamp.|Verify the client version, request parameters and target resource.|Included services",
+    "Trace ID or diagnostic code|Paste a trace ID or enter a diagnostic code or HTTP status|All services|Any|Quick search|All|Not signed in|Forbidden|Too many requests|Service unavailable",
+    "Enter a three-digit status from 400 to 599.|Check the trace ID or diagnostic code.|Choose a start and a later end within the last 24 hours.|Use a quick search or select Search to see all logs in this range.",
+  ],
+  ja: [
+    "内部ログ管理|ログ検索|ログデータビュー|期間|検索|クリア|更新|検索結果|さらに読み込む|読み取り専用",
+    "直近 15 分|直近 1 時間|直近 24 時間|カスタム|開始|終了",
+    "時刻|サービス|レベル|ステータス|診断コード|所要時間|トレース ID|警告|エラー",
+    "一致するログがありません。条件や期間を変更してください。",
+    "一部のログが欠けている可能性があります。|検索可能な開始時刻|ログを読み込めません。もう一度お試しください。|ログデータビューは未設定です。運用担当者に連絡してください。|ログを検索する権限がありません。|再試行|読み込み中…|検索回数が多すぎます。しばらくしてからお試しください。",
+    "対処方法|ログイン期限と権限を確認してください。|リクエスト頻度を下げて再試行してください。|同じサービスでのエラーの連続発生を確認し、トレース ID と時刻を運用担当者に伝えてください。|クライアントのバージョン、パラメーター、対象リソースを確認してください。|対象サービス",
+    "トレース ID または診断コード|トレース ID、診断コード、ステータスコードを入力|すべてのサービス|指定なし|クイック検索|すべて|未認証|権限なし|リクエスト過多|サービス停止中",
+    "400～599 の 3 桁のステータスを入力してください。|トレース ID または診断コードを確認してください。|直近 24 時間内で、開始より後に終了を設定してください。|クイック検索を選ぶか、「検索」で期間内のログを表示します。",
+  ],
+  fr: [
+    "Journaux internes|Recherche de journaux|Vue de données|Période|Rechercher|Effacer|Actualiser|Résultats|Afficher plus|Lecture seule",
+    "15 dernières minutes|Dernière heure|Dernières 24 heures|Personnalisée|Début|Fin",
+    "Heure|Service|Niveau|Statut|Code de diagnostic|Durée|ID de trace|Avertissement|Erreur",
+    "Aucun résultat. Modifiez la recherche ou la période.",
+    "Certains journaux sont peut-être manquants.|Disponible depuis|Lecture impossible. Réessayez.|Aucune vue configurée. Contactez l’équipe d’exploitation.|Ce compte ne peut pas consulter les journaux.|Réessayer|Chargement…|Trop de recherches. Réessayez plus tard.",
+    "Marche à suivre|Vérifiez la validité de la session et les droits.|Réduisez la fréquence des requêtes et réessayez plus tard.|Repérez les pannes répétées du service. Envoyez l’ID de trace et l’heure à l’équipe d’exploitation.|Vérifiez la version du client, les paramètres et la ressource cible.|Services inclus",
+    "ID de trace ou code de diagnostic|Collez un ID de trace ou saisissez un code de diagnostic ou un statut HTTP|Tous les services|Tous|Recherche rapide|Tous|Non connecté|Accès refusé|Trop de requêtes|Service indisponible",
+    "Saisissez un statut à trois chiffres de 400 à 599.|Vérifiez l’ID de trace ou le code de diagnostic.|Choisissez un début puis une fin dans les dernières 24 heures.|Lancez une recherche rapide ou cliquez sur Rechercher pour voir les journaux de cette période.",
+  ],
+  es: [
+    "Registros internos|Búsqueda de registros|Vista de datos|Intervalo|Buscar|Limpiar|Actualizar|Resultados|Cargar más|Solo lectura",
+    "Últimos 15 minutos|Última hora|Últimas 24 horas|Personalizado|Desde|Hasta",
+    "Hora|Servicio|Nivel|Estado|Código de diagnóstico|Duración|ID de traza|Aviso|Error",
+    "Sin resultados. Cambia los criterios o el intervalo.",
+    "Pueden faltar registros.|Disponible desde|No se pueden leer los registros. Inténtalo otra vez.|No hay vistas. Pide al equipo de operaciones que configure una.|Esta cuenta no puede consultar registros.|Reintentar|Cargando…|Demasiadas búsquedas. Inténtalo más tarde.",
+    "Siguiente paso|Comprueba la sesión y los permisos.|Reduce la frecuencia de las solicitudes y vuelve a intentarlo.|Comprueba si el fallo se repite. Envía el ID de traza y la hora a operaciones.|Comprueba la versión del cliente, los parámetros y el recurso de destino.|Servicios incluidos",
+    "ID de rastreo o código de diagnóstico|Pega un ID o introduce un código de diagnóstico o estado HTTP|Todos los servicios|Cualquiera|Búsqueda rápida|Todos|Sin sesión|Acceso denegado|Demasiadas solicitudes|Servicio no disponible",
+    "Introduce un estado de tres cifras de 400 a 599.|Revisa el ID de rastreo o el código de diagnóstico.|Selecciona un inicio y un fin posterior dentro de las últimas 24 horas.|Usa la búsqueda rápida o pulsa Buscar para ver los registros del intervalo.",
+  ],
+  de: [
+    "Interne Protokolle|Protokollsuche|Protokolldatenansicht|Zeitraum|Suchen|Leeren|Aktualisieren|Ergebnisse|Mehr laden|Nur lesen",
+    "Letzte 15 Minuten|Letzte Stunde|Letzte 24 Stunden|Benutzerdefiniert|Von|Bis",
+    "Zeit|Dienst|Stufe|Status|Diagnosecode|Dauer|Trace-ID|Warnung|Fehler",
+    "Keine Treffer. Suchbegriffe oder Zeitraum ändern.",
+    "Einige Einträge könnten fehlen.|Verfügbar seit|Protokolle können nicht gelesen werden. Bitte erneut versuchen.|Keine Datenansichten. Betriebsteam um Einrichtung bitten.|Dieses Konto darf keine Protokolle durchsuchen.|Erneut versuchen|Wird geladen…|Zu viele Suchanfragen. Später erneut versuchen.",
+    "Nächster Schritt|Sitzungsablauf und Berechtigungen prüfen.|Anfragehäufigkeit senken und später erneut versuchen.|Auf wiederholte Ausfälle des Dienstes prüfen. Trace-ID und Zeitpunkt an das Betriebsteam senden.|Clientversion, Anfrageparameter und Zielressource prüfen.|Enthaltene Dienste",
+    "Trace-ID oder Diagnosecode|Trace-ID einfügen oder Diagnosecode bzw. HTTP-Status eingeben|Alle Dienste|Beliebig|Schnellsuche|Alle|Nicht angemeldet|Zugriff verweigert|Zu viele Anfragen|Dienst nicht verfügbar",
+    "Dreistelligen Status von 400 bis 599 eingeben.|Trace-ID oder Diagnosecode prüfen.|Start und späteres Ende innerhalb der letzten 24 Stunden wählen.|Schnellsuche verwenden oder auf Suchen klicken, um alle Protokolle im Zeitraum zu sehen.",
+  ],
+  ru: [
+    "Внутренние журналы|Поиск по журналам|Представление данных|Период|Найти|Очистить|Обновить|Результаты|Загрузить ещё|Только чтение",
+    "Последние 15 минут|Последний час|Последние 24 часа|Свой интервал|Начало|Конец",
+    "Время|Сервис|Уровень|Статус|Код диагностики|Длительность|ID трассировки|Предупреждение|Ошибка",
+    "Записей нет. Измените условия или период.",
+    "Некоторые записи могут отсутствовать.|Доступно с|Не удалось прочитать журнал. Повторите попытку.|Нет представлений. Обратитесь в отдел эксплуатации для настройки.|У этой учётной записи нет доступа к журналам.|Повторить|Загрузка…|Слишком много запросов. Повторите позже.",
+    "Рекомендации|Проверьте срок действия сеанса и права доступа.|Снизьте частоту запросов и повторите позже.|Проверьте, повторяются ли сбои сервиса. Передайте ID трассировки и время в отдел эксплуатации.|Проверьте версию клиента, параметры запроса и целевой ресурс.|Включённые сервисы",
+    "ID трассировки или код диагностики|Вставьте ID или введите код диагностики или статус HTTP|Все сервисы|Любой|Быстрый поиск|Все|Не выполнен вход|Нет доступа|Слишком много запросов|Сервис недоступен",
+    "Введите трёхзначный статус от 400 до 599.|Проверьте ID трассировки или код диагностики.|Выберите время за последние 24 часа. Конец должен быть позже начала.|Выберите быстрый поиск или нажмите «Найти», чтобы увидеть записи за этот период.",
+  ],
+  ko: [
+    "내부 로그|로그 검색|로그 데이터 보기|시간 범위|검색|지우기|새로고침|검색 결과|더 보기|읽기 전용",
+    "최근 15분|최근 1시간|최근 24시간|직접 설정|시작|종료",
+    "시간|서비스|수준|상태|진단 코드|소요 시간|추적 ID|경고|오류",
+    "일치하는 로그가 없습니다. 조건이나 시간 범위를 변경하세요.",
+    "일부 로그가 누락되었을 수 있습니다.|조회 가능 시작 시간|로그를 읽지 못했습니다. 다시 시도하세요.|설정된 보기가 없습니다. 운영팀에 문의하세요.|이 계정에는 로그 검색 권한이 없습니다.|다시 시도|로딩 중…|검색 횟수가 너무 많습니다. 나중에 다시 시도하세요.",
+    "조치 방법|세션 만료와 권한을 확인하세요.|요청 빈도를 낮추고 나중에 다시 시도하세요.|서비스 오류가 반복되는지 확인하고 운영팀에 추적 ID와 시간을 전달하세요.|클라이언트 버전, 요청 매개변수와 대상 리소스를 확인하세요.|포함된 서비스",
+    "추적 ID 또는 진단 코드|추적 ID를 붙여넣거나 진단 코드 또는 HTTP 상태를 입력하세요|모든 서비스|전체|빠른 검색|전체|인증 필요|권한 없음|요청 초과|서비스 이용 불가",
+    "400~599 사이의 세 자리 상태 코드를 입력하세요.|추적 ID 또는 진단 코드를 확인하세요.|최근 24시간 내에서 종료 시간을 시작 시간보다 늦게 설정하세요.|빠른 검색을 사용하거나 검색을 눌러 해당 기간의 로그를 확인하세요.",
+  ],
+  bo: [
+    "ནང་ཁུལ་གྱི་ཐོ་དེབ།|ཐོ་དེབ་འཚོལ་ཞིབ།|ཐོ་དེབ་གཞི་གྲངས་མཐོང་རིས།|དུས་ཚོད་ཀྱི་ཁྱབ་ཁོངས།|འཚོལ།|གཙང་སེལ།|གསར་སྒྱུར།|འཚོལ་འབྲས།|དེ་ལས་མང་བ།|ཀློག་ཁོ་ན།",
+    "སྐར་མ་ 15 ནང་།|ཆུ་ཚོད་ 1 ནང་།|ཆུ་ཚོད་ 24 ནང་།|རང་བཟོ།|འགོ་འཛུགས།|མཇུག་སྒྲིལ།",
+    "དུས་ཚོད།|ཞབས་ཞུ།|རིམ་པ།|གནས་སྟངས།|བརྟག་དཔྱད་ཨང་རྟགས།|འགོར་ཡུན།|རྗེས་འདེད་ ID|ཐ་ཚིག|ནོར་འཁྲུལ།",
+    "མཐུན་པའི་ཐོ་མེད། ཆ་རྐྱེན་ནམ་དུས་ཚོད་བསྒྱུར།",
+    "ཐོ་ཁ་ཤས་ཆད་སྲིད།|འཚོལ་ཐུབ་པའི་འགོ་དུས།|ཐོ་དེབ་ཀློག་མི་ཐུབ། ཡང་བསྐྱར་ཚོད་ལྟ་གནང་།|མཐོང་རིས་མེད། དོ་དམ་པ་ལ་སྒྲིག་འཇུག་རེ་སྐུལ་ཞུས།|རྩིས་ཐོ་འདིར་ཐོ་དེབ་འཚོལ་དབང་མེད།|བསྐྱར་ཚོད།|འཇུག་བཞིན་པ།|འཚོལ་ཐེངས་མང་དྲགས། རྗེས་སུ་བསྐྱར་ཚོད་གནང་།",
+    "གྲོས་འགོ།|འབྲེལ་མཐུད་དུས་ཡུན་དང་དབང་ཆ་ཞིབ་བཤེར་གནང་།|རེ་ཞུ་ཉུང་དུ་བཏང་ནས་བསྐྱར་ཚོད་གནང་།|ཞབས་ཞུའི་ནོར་འཁྲུལ་བསྟུད་མར་ཡོད་མེད་ལ་བལྟས་ནས་ ID དང་དུས་ཚོད་དོ་དམ་པར་སྐྱེལ།|མཉེན་ཆས་ཀྱི་པར་གཞི་དང་རེ་ཞུའི་ཆ་རྐྱེན་ཞིབ་བཤེར་གནང་།|འདུས་པའི་ཞབས་ཞུ།",
+    "རྗེས་འདེད་ ID ཡང་ན་བརྟག་དཔྱད་ཨང་།|རྗེས་འདེད་ ID སྦྱོར་བའམ་བརྟག་དཔྱད་ཨང་དང་གནས་སྟངས་ཨང་འཇུག|ཞབས་ཞུ་ཚང་མ།|ཚད་མེད།|མགྱོགས་མྱུར་འཚོལ་ཞིབ།|ཚང་མ།|ནང་འཛུལ་མ་བྱས།|དབང་ཆ་མེད།|རེ་ཞུ་མང་དྲགས།|ཞབས་ཞུ་སྤྱོད་མི་ཐུབ།",
+    "400 ནས་ 599 བར་གྱི་ཨང་གྲངས་གསུམ་འཇུག་རོགས།|རྗེས་འདེད་ ID ཡང་ན་བརྟག་དཔྱད་ཨང་ཞིབ་བཤེར་གནང་།|ཆུ་ཚོད་ 24 ནང་གི་དུས་ཚོད་འདེམས། མཇུག་དུས་འགོ་དུས་ཀྱི་རྗེས་སུ་དགོས།|མགྱོགས་མྱུར་འཚོལ་ཞིབ་འདེམས་པའམ་འཚོལ་ཞིབ་ལ་མནན་ནས་ཐོ་དེབ་ལ་གཟིགས།",
+  ],
+};
+
+export const supportLogLabels: Record<string, Record<string, string>> = Object.fromEntries(
+  Object.entries(rows).map(([locale, row]) => {
+    const values = row.join("|").split("|");
+    return [locale, Object.fromEntries(keys.map((key, index) => [key, values[index]]))];
+  }),
+);

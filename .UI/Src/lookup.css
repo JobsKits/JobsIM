@@ -1,0 +1,30 @@
+/* 搜索和收藏使用 Web 原组件。预览只显示列表与来源消息，不挂载消息发送入口。 */
+#lookup-root .app { min-height: 0; }
+#lookup-root .sidebar { width: clamp(296px, 32vw, 430px); }
+#lookup-root .sidebar-heading { align-items: center; padding: 20px 22px 16px; gap: 12px; }
+#lookup-root h1 { font-size: 21px; letter-spacing: -.03em; }
+#lookup-root .lookup-heading { margin: 12px 8px 0; }
+#lookup-root .lookup-membership { gap: 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
+#lookup-root .sidebar .lookup-membership { padding-inline: 22px; margin: 6px 0; }
+#lookup-root .sidebar .search-results { margin: 8px 0 0; max-height: none; padding: 0 10px 16px; }
+#lookup-root .saved-row svg:first-child { color: var(--accent); }
+#lookup-root .icon-button { min-height: 40px; }
+#lookup-root .lookup-open { min-height: 40px; }
+#lookup-root .thread-header { min-height: 75px; height: 75px; }
+#lookup-root .avatar { width: 34px; height: 34px; border-radius: 11px; }
+#lookup-root .message[aria-current="true"] .bubble { outline: 2px solid var(--accent); outline-offset: 2px; }
+#lookup-root .message[aria-current="true"] .message-meta { color: var(--accent); font-weight: 650; }
+#lookup-root .message-meta { font-size: 12px; margin-top: 8px; }
+#lookup-root .thread-body { padding-block: 0 28px; }
+#lookup-root .modal { border: 0; color: var(--text); max-width: calc(100vw - 28px); }
+#lookup-root .modal::backdrop { background: #16281e66; }
+#lookup-root .modal form { display: flex; gap: 8px; align-items: stretch; }
+#lookup-root .modal form input { min-width: 0; }
+#lookup-root .modal .primary { margin: 0; width: auto; }
+#lookup-root .modal .lookup-membership label { flex-direction: row; margin: 0; }
+#lookup-root .modal .search-results { max-height: min(360px, 42dvh); }
+@media (max-width: 700px), (max-width: 1000px) and (hover: none) and (pointer: coarse) {
+  #lookup-root .sidebar { width: 100%; }
+  #lookup-root .modal { padding: 18px; }
+  #lookup-root .modal .primary { padding-inline: 12px; }
+}

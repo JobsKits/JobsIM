@@ -1,0 +1,11 @@
+.e2ee-panel { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+.e2ee-panel :is(h3, p) { margin: 0; }
+.e2ee-panel h3 { margin-top: 8px; font-size: 1rem; }
+.e2ee-panel p { color: var(--muted); line-height: 1.55; }
+.e2ee-panel > .secondary { justify-self: start; }
+.e2ee-key { display: grid; gap: 6px; padding: 12px; border-radius: 10px; background: var(--canvas); }
+.e2ee-key code { font-size: .88rem; color: var(--text); user-select: all; }
+.e2ee-key > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.e2ee-download { display: flex; gap: 8px; align-items: center; color: inherit; overflow-wrap: anywhere; text-align: start; }
+.e2ee-download svg { flex: none; }
+.e2ee-legacy { display: block; font-size: .82rem; color: var(--muted); }

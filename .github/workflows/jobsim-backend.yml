@@ -4,13 +4,13 @@ on:
   push:
     branches: [main]
     paths:
-      - '代码/项目代码/后端/**'
-      - '测试/后端/**'
+      - '项目代码/服务端代码/**'
+      - '.测试/后端/**'
       - '.github/workflows/jobsim-backend.yml'
   pull_request:
     paths:
-      - '代码/项目代码/后端/**'
-      - '测试/后端/**'
+      - '项目代码/服务端代码/**'
+      - '.测试/后端/**'
       - '.github/workflows/jobsim-backend.yml'
   workflow_dispatch:
 
@@ -54,9 +54,9 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.4'
-          cache-dependency-path: '代码/项目代码/后端/Go/go.sum'
+          cache-dependency-path: '项目代码/服务端代码/Go/go.sum'
       - name: Vet server and operations tools
-        working-directory: '代码/项目代码/后端/Go'
+        working-directory: '项目代码/服务端代码/Go'
         run: go vet ./...
       - name: Run backend regression and fresh database migrations
         env:
@@ -78,9 +78,9 @@ jobs:
               encoding="utf-8",
           )
           PY
-          python3 '测试/后端/运行测试.py' --backend-only --go "$(command -v go)"
+          python3 '.测试/后端/运行测试.py' --backend-only --go "$(command -v go)"
       - name: Compile backend binaries
-        working-directory: '代码/项目代码/后端/Go'
+        working-directory: '项目代码/服务端代码/Go'
         run: |
           mkdir -p "$RUNNER_TEMP/jobsim-backend"
           go build -trimpath -o "$RUNNER_TEMP/jobsim-backend/" ./cmd/jobsimd ./cmd/jobsimops

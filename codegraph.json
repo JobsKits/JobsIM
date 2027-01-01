@@ -43,10 +43,9 @@
     "**/*.cms",
     "**/*.mobileprovision",
     "**/Vendor/",
-    "代码/项目代码/项目代码/iOS/JobsIM/Resource/DemoHost/demo-host.json"
+    "项目代码/大前端代码/移动端代码/iOS/JobsIM/Resource/DemoHost/demo-host.json"
   ],
   "deprioritize": [
-    "测试/",
-    "工具/"
+    ".测试/"
   ]
 }

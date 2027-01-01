@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { distFiles } from './files.mjs'
-import { checkIndex, checkArtifact } from '../../代码/项目依赖/JobsMobileDB/官网/Src/measurement.mjs'
+import { checkIndex, checkArtifact } from '../../项目代码/项目依赖/JobsMobileDB/.官网/Src/measurement.mjs'
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-export const web = join(root, '代码/项目代码/项目代码/Web')
-export const backend = join(root, '代码/项目代码/后端/Go')
+export const web = join(root, '项目代码/大前端代码/PC／Web端代码/Web')
+export const backend = join(root, '项目代码/服务端代码/Go')
 const manifest = JSON.parse(readFileSync(new URL('assets.json', import.meta.url)))
 const sha = file => createHash('sha256').update(readFileSync(file)).digest('hex')
 const location = file => join(root, file)
@@ -94,7 +94,7 @@ function publicWeb(stage) {
   const reports = publishedReports(join(dist, results)).map(file => results + '/' + file)
   const expected = [...distFiles, ...assets, ...help, ...reports]
   assert.deepEqual(entries, [...expected].sort(), 'Unexpected or missing public files')
-  assert.equal(sha(join(dist,'JobsIMHostChat.js')), sha(location('代码/项目依赖/JobsIMKits/代码/项目代码/Web/JobsIMHostChat.js')))
+  assert.equal(sha(join(dist,'JobsIMHostChat.js')), sha(location('项目代码/项目依赖/JobsIMKits/项目代码/Web/JobsIMHostChat.js')))
   const html = readFileSync(join(dist, 'index.html'), 'utf8')
   for (const ext of ['.css', '.js']) assert.ok(assets.some(n => n.endsWith(ext) && html.includes(n)))
   sources(dist, expected, join(stage, 'Web'))

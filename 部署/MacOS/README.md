@@ -1,6 +1,6 @@
 # <span id="前言">JobsIM MacOS 原生部署与反部署</span>
 
-<img src="../../%E4%BB%A3%E7%A0%81/%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
+<img src="../../项目代码/大前端代码/PC／Web端代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -23,7 +23,9 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：132（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：133（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+**单独复制**　把整个 `MacOS/` 放在同一期 JobsIM 工程的 `部署/` 下即可。部署、反部署、归零仅需本平台入口及项目源码和依赖。脚本移到工程外时，请将 `JOBS_DEPLOY_ROOT` 设为本期 JobsIM 工程根目录的绝对路径。
 
 ## 一、<span id="entry">当前交付与入口</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -35,7 +37,7 @@
 - [双击反部署（快捷入口）](./【MacOS】双击反部署（快捷入口）.command)先选择仅停止保留或进入清理。确认撤回范围后，按回车进入归零菜单或输入字符跳过。
 - [数据库数据归零](./【MacOS】数据库数据归零.command)用于本机受管调试实例，使用 [**fzf**](https://formulae.brew.sh/formula/fzf) 方向键选模式与目录，默认先备份到系统桌面。[操作与数据范围](../README.md#database-reset)
 - [部署源码](./【MacOS】部署.command/【MacOS】部署.command)与[反部署源码](./【MacOS】反部署.command/【MacOS】反部署.command)各自内嵌生命周期，不依赖外置状态函数库；动作包括 `check / plan / status / run / sync-iphone / undeploy / backup / stop`。
-- [测试与实际记录](../../测试/部署/MacOS/README.md)、[后端契约](../../代码/项目代码/后端/Go/接口契约/README.md)。
+- [测试与实际记录](../../.测试/部署/MacOS/README.md)、[后端契约](../../项目代码/服务端代码/Go/接口契约/README.md)。
 
 **请先退出本实例的 CLI**，归零会一并删除当前用户默认目录中本实例所有账号的 CLI [**SQLite**](https://sqlite.org/) 数据（含未发送消息）。业务库备份不含这些数据，选择保留或取消归零时不会删除。
 
@@ -64,7 +66,7 @@ JobsIM 在标记后的专用实例内生成并配对 `customer`、`customer2` �
 
 部署从同一个 Web 源码目录读取 Node 版本要求、构建页面与核验聊天组件。当前 Web 布局优先，目录不存在时兼容旧布局。[Web 源码路径](../README.md#web-entries)
 
-正式上线独立运行正常 JobsIM HTTPS 实例，通过 `JOBS_IM_HOST_CHAT_CONFIG` 配置真实专用账号，学术服务平台按正式域名和服务端凭据连接。 [服务契约](../../代码/项目代码/后端/Go/接口契约/README.md#host-chat-implementation)
+正式上线独立运行正常 JobsIM HTTPS 实例，通过 `JOBS_IM_HOST_CHAT_CONFIG` 配置真实专用账号，学术服务平台按正式域名和服务端凭据连接。 [服务契约](../../项目代码/服务端代码/Go/接口契约/README.md#host-chat-implementation)
 
 磁盘门禁使用 GB，工具版本和采用路径使用紧凑的蓝色边框表格。已有本机受管调试实例可用回车保留数据，从归零方式菜单选「返回」或按 ← 可重新选择。[终端预检](../README.md#terminal-preflight) · [数据库归零](../README.md#database-reset)
 
@@ -108,13 +110,13 @@ flowchart TD
 
 ## 二、<span id="environment">环境与外置资源</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-基础工具包括nc、[**Go**](https://go.dev/)（兼容下限取本轮构建所需模块的 `go.mod` 声明）、[**PostgreSQL**](https://www.postgresql.org/) 配套 bin、[**Node.js**](https://nodejs.org/)／npm、支持CMS AES256-GCM的[**OpenSSL**](https://openssl.org/)、curl与lsof。正常部署查询官方元数据，核对Go、[**fzf**](https://github.com/junegunn/fzf)、Node、[**NATS**](https://nats.io/)及数据库稳定目标，明确选择临时穿透后另核[**cloudflared**](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)；版本和所需功能都通过才复用。选择器缺失可按[引导锁](../deploy-tools.lock.tsv)校验准备，最终采用仍重新查目标。业务依赖先用外置清单副本报告更新。交互终端列出后端可更新版本后，直接回车尝试更新，输入任意字符后回车跳过。回车先验证外置候选。更新阶段在交互终端原地显示目标模块 ZIP 的缓存数量、当前写入的字节数及已用时间。Go 尚未写入 ZIP 时显示正在等待下载或校验。候选版本核对和后端模块测试通过后，永久写入源码 `go.mod` 和 `go.sum`，使用更新后的源码锁构建。检查超时、更新或回归失败、输入结束以及非交互或 `--yes` 模式继续按源码锁构建。二维码模块只报告更新。没有可验证原生数据库包时要求合格候选，不自动跨主版本迁移既有集群。
+基础工具包括nc、[**Go**](https://go.dev/)（兼容下限取本轮构建所需模块的 `go.mod` 声明）、[**PostgreSQL**](https://www.postgresql.org/) 配套 bin、[**Node.js**](https://nodejs.org/)／npm、支持CMS AES256-GCM的[**OpenSSL**](https://openssl.org/)、curl与lsof。正常部署查询官方元数据，核对Go、[**fzf**](https://github.com/junegunn/fzf)、Node、[**NATS**](https://nats.io/)及数据库稳定目标，明确选择临时穿透后另核[**cloudflared**](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)；版本和所需功能都通过才复用。选择器缺失可按[引导锁](./【MacOS】部署.command/【MacOS】部署.command)校验准备，最终采用仍重新查目标。业务依赖先用外置清单副本报告更新。交互终端列出后端可更新版本后，直接回车尝试更新，输入任意字符后回车跳过。回车先验证外置候选。更新阶段在交互终端原地显示目标模块 ZIP 的缓存数量、当前写入的字节数及已用时间。Go 尚未写入 ZIP 时显示正在等待下载或校验。候选版本核对和后端模块测试通过后，永久写入源码 `go.mod` 和 `go.sum`，使用更新后的源码锁构建。检查超时、更新或回归失败、输入结束以及非交互或 `--yes` 模式继续按源码锁构建。二维码模块只报告更新。没有可验证原生数据库包时要求合格候选，不自动跨主版本迁移既有集群。
 
 <span id="tool-cache">**工具缓存与复用**</span>。正常部署会查询官方稳定版本，先检查显式路径、系统工具和用户工具目录。已有版本达标、功能可用时直接运行。核验行中的「实际」与「官方目标」相同且位置指向已有程序时，无需再次下载。
 
-- [**NATS**](https://nats.io/)、[**Node.js**](https://nodejs.org) 与配套的 [**npm**](https://www.npmjs.com/)、[**fzf**](https://formulae.brew.sh/formula/fzf) 及按需启用的 [**cloudflared**](https://github.com/cloudflare/cloudflared) 共用[缓存逻辑](../公共组件/依赖版本/tool-cache-macos.sh)。首次准备时按工具、版本和架构保存到 `~/Library/Developer/JobsServices/IMServer/Toolchains/Tools/`。新会话从这里核对安装收据、程序摘要、版本和运行能力。归零或反部署保留共享工具。
+- [**NATS**](https://nats.io/)、[**Node.js**](https://nodejs.org) 与配套的 [**npm**](https://www.npmjs.com/)、[**fzf**](https://formulae.brew.sh/formula/fzf) 及按需启用的 [**cloudflared**](https://github.com/cloudflare/cloudflared) 共用[缓存逻辑](./【MacOS】部署.command/【MacOS】部署.command)。首次准备时按工具、版本和架构保存到 `~/Library/Developer/JobsServices/IMServer/Toolchains/Tools/`。新会话从这里核对安装收据、程序摘要、版本和运行能力。归零或反部署保留共享工具。
 - 缺少可用程序或版本落后时，先按官方 SHA-256 核对已有安装包。旧会话留有匹配包时直接使用，保留原文件。没有合格包才下载。安装损坏时用缓存包另建健康副本，同版本并发请求共用安装结果。日志与临时进度文件仍按部署会话隔离。
-- [**Go**](https://go.dev/) 继续使用[专用缓存](../公共组件/依赖版本/go-cache-macos.sh)，官方归档通过 SHA-256、版本、原生架构与编译器检查后，安装到 `~/Library/Developer/JobsServices/IMServer/Toolchains/Go/`。 若只存在原工具目录，沿用 `~/Library/Application Support/JobsIM/Toolchains/`。
+- [**Go**](https://go.dev/) 继续使用[专用缓存](./【MacOS】部署.command/【MacOS】部署.command)，官方归档通过 SHA-256、版本、原生架构与编译器检查后，安装到 `~/Library/Developer/JobsServices/IMServer/Toolchains/Go/`。 若只存在原工具目录，沿用 `~/Library/Application Support/JobsIM/Toolchains/`。
 - 需要固定本机路径时可指定 `JOBS_IM_GO`、`JOBS_IM_NODE`、`JOBS_IM_NATS_BIN`、`JOBS_IM_PG_BIN`、`JOBS_IM_OPENSSL`、`JOBS_IM_FZF_BIN`、`JOBS_IM_CLOUDFLARED_BIN`。显式指定的 NATS 或 Node.js 版本不达标时，按提示更新指定路径或取消指定。前端依赖仍需提前准备，部署入口不自动执行 `npm install`。
 
 新实例使用 PostgreSQL 19.x，支持 `~/Library/Developer/JobsServices/IMServer/Toolchains/PostgreSQL/19/bin/`、Postgres.app 或 Homebrew `postgresql@19`，亦可用 `JOBS_IM_PG_BIN` 指定。现有双 PostgreSQL 18 集群继续使用配套的 18.x 工具。存量实例的两库迁移独立于部署和归零，归零保留数据库结构与物理集群。[Postgres.app 下载](https://postgresapp.com/downloads.html) · [Homebrew PostgreSQL 19](https://formulae.brew.sh/formula/postgresql@19)
@@ -154,9 +156,9 @@ MacOS 实例原点收据 `.Deployment/origin` 核对当前用户、实例路径�
 
 健康检查通过后输出用户 URL、deploymentId、信任信息及本轮公开连接描述 `connection.json` 的实际路径。该文件提供地址和公开实例信息，口令和令牌仍由原有凭据储存管理。
 
-终端日志只显示一份「━━━━━━━━━━ 部署结果 ━━━━━━━━━━」。同一位置集中列出设备、系统、网络与时区、模式与穿透、网页、构建、证书和连接资料。项目官网、后端管理、用户端依次显示一次标题和完整 HTTPS 网址。随后列出 [JobsIMKits 和 JobsMobileDB](../../官网/README.md#self-hosted-sites) 两条同源网址。脚本会检查五个页面和四个脚本，检查通过后公布地址。支持彩色的终端用单行粗体红字突出标题。调试模式的彩色交互终端在三个已校验的网址下分别显示黑白二维码。默认局域网或穿透回退时使用同网 HTTPS 地址，穿透成功时使用临时公网 HTTPS 地址。按实际行列选择整方格或紧凑码。较矮而够宽时仍输出整方格，窗口放大后可在终端滚动记录中查看完整码。可扫码的运行同时提供一个本地网页二维码路径。部署机的交互调试会话在后台卡片内醒目显示已复核的「管理员账户」和「管理员密码」，包含成功穿透及回退。正式上线和重定向输出隐藏两项。部署日志与二维码文件只保留公开入口。正式首次创建显示终端验证器二维码及手动绑定密钥，按回车通过默认浏览器打开项目官网和后台，再进入运行菜单。「其他」支持按左方向键返回，包含保留资料的停止操作、穿透诊断、iPhone／Android／鸿蒙资料补送。运行菜单直接提供「打开网页二维码」。
+终端日志只显示一份「━━━━━━━━━━ 部署结果 ━━━━━━━━━━」。同一位置集中列出设备、系统、网络与时区、模式与穿透、网页、构建、证书和连接资料。项目官网、后端管理、用户端依次显示一次标题和完整 HTTPS 网址。随后列出 [JobsIMKits 和 JobsMobileDB](../../.官网/README.md#self-hosted-sites) 两条同源网址。脚本会检查五个页面和四个脚本，检查通过后公布地址。支持彩色的终端用单行粗体红字突出标题。调试模式的彩色交互终端在三个已校验的网址下分别显示黑白二维码。默认局域网或穿透回退时使用同网 HTTPS 地址，穿透成功时使用临时公网 HTTPS 地址。按实际行列选择整方格或紧凑码。较矮而够宽时仍输出整方格，窗口放大后可在终端滚动记录中查看完整码。可扫码的运行同时提供一个本地网页二维码路径。部署机的交互调试会话在后台卡片内醒目显示已复核的「管理员账户」和「管理员密码」，包含成功穿透及回退。正式上线和重定向输出隐藏两项。部署日志与二维码文件只保留公开入口。正式首次创建显示终端验证器二维码及手动绑定密钥，按回车通过默认浏览器打开项目官网和后台，再进入运行菜单。「其他」支持按左方向键返回，包含保留资料的停止操作、穿透诊断、iPhone／Android／鸿蒙资料补送。运行菜单直接提供「打开网页二维码」。
 
-在运行菜单用 ↑／↓ 选择<span id="cli-window">「CLI 命令行用户端」</span>，按回车打开独立的[**终端**](https://support.apple.com/zh-cn/guide/terminal/welcome/mac)窗口。首次打开时在新窗口编译，本轮再次打开会复用已编译的客户端。客户端沿用本轮已验证的地址和适用的公开 CA。核对实例后，在 `jobsim>` 输入 `help`，通过[中文菜单](../../代码/项目代码/项目代码/CLI/README.md#cli-help)选择登录、注册或忘记密码。输入 `help` 可再次打开 [**fzf**](https://formulae.brew.sh/formula/fzf) 菜单，用 ↑／↓ 选择，回车确认，← 或 Esc 返回。若选择器不可用，按编号操作。登录后可管理好友、修改个人资料，或输入 `conversations` [查看会话](../../代码/项目代码/项目代码/CLI/README.md#terminal-chat)。用 `quit` 退出客户端，原窗口的部署结果和运行菜单仍可查看，服务继续运行。若系统无法自动开窗，请按提示在另一个终端窗口运行本轮的一次性启动文件。若创建文件失败，请检查本轮目录的权限和可用空间。
+在运行菜单用 ↑／↓ 选择<span id="cli-window">「CLI 命令行用户端」</span>，按回车打开独立的[**终端**](https://support.apple.com/zh-cn/guide/terminal/welcome/mac)窗口。首次打开时在新窗口编译，本轮再次打开会复用已编译的客户端。客户端沿用本轮已验证的地址和适用的公开 CA。核对实例后，在 `jobsim>` 输入 `help`，通过[中文菜单](../../项目代码/大前端代码/CLI端代码/README.md#cli-help)选择登录、注册或忘记密码。输入 `help` 可再次打开 [**fzf**](https://formulae.brew.sh/formula/fzf) 菜单，用 ↑／↓ 选择，回车确认，← 或 Esc 返回。若选择器不可用，按编号操作。登录后可管理好友、修改个人资料，或输入 `conversations` [查看会话](../../项目代码/大前端代码/CLI端代码/README.md#terminal-chat)。用 `quit` 退出客户端，原窗口的部署结果和运行菜单仍可查看，服务继续运行。若系统无法自动开窗，请按提示在另一个终端窗口运行本轮的一次性启动文件。若创建文件失败，请检查本轮目录的权限和可用空间。
 
 「本地调试」使用当前 Wi-Fi 的私有 IPv4，手机及模拟器复制终端打印的实际 HTTPS 地址与端口，或用菜单打开用户网页。回环用于内部服务。iOS、Android 和鸿蒙均见[同一 Wi-Fi 真机调试](#wifi-device-debug)。
 
@@ -180,7 +182,7 @@ MacOS 实例原点收据 `.Deployment/origin` 核对当前用户、实例路径�
 
 ### 3.2、<span id="connection-lifecycle">二维码、信任与退出</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-Wi-Fi 真机调试、有效的临时穿透和配置了真实地址的服务器模式使用[离线二维码编码器](../公共组件/地址二维码/README.md)。部署后可从运行菜单选「打开网页二维码」用默认浏览器查看三张图片，或复制终端中唯一的本轮 `AccessQR/index.html` 路径手动打开。页面与对应 SVG／PNG 文件可离线读取，扫码地址仍须服务在线。切换或回退入口时，新地址写入独立页面，旧页和会话结束后保留失效说明。无图形会话或图片／浏览器失败时可复制完整 HTTPS 网址。仅本机回环显示本机网址。正式管理员私有验证器二维码沿用独立的终端显示与手动密钥。
+Wi-Fi 真机调试、有效的临时穿透和配置了真实地址的服务器模式使用[离线二维码编码器](./【MacOS】部署.command/【MacOS】部署.command)。部署后可从运行菜单选「打开网页二维码」用默认浏览器查看三张图片，或复制终端中唯一的本轮 `AccessQR/index.html` 路径手动打开。页面与对应 SVG／PNG 文件可离线读取，扫码地址仍须服务在线。切换或回退入口时，新地址写入独立页面，旧页和会话结束后保留失效说明。无图形会话或图片／浏览器失败时可复制完整 HTTPS 网址。仅本机回环显示本机网址。正式管理员私有验证器二维码沿用独立的终端显示与手动密钥。
 
 部署／反部署选择与运行中的网页菜单均使用终端备用屏全屏绘制；调整窗口尺寸时只重绘菜单，退出选择后归还原终端屏幕。Esc只收起网页菜单，回车重开；Ctrl+C由菜单明确传回中断标记，再沿原控制器收尾本轮资源，不能把选择器的普通取消误当停止。既有工具先以只读过滤校验全屏和按键动作能力，不升级机器上的fzf。菜单缩放、选择和中断的限定证据见[专项报告](../../.项目相关报告/测试/部署/MacOS/20261118-终端菜单缩放/README.md)。
 

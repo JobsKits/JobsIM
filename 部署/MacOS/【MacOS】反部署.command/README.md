@@ -1,6 +1,6 @@
 # <span id="前言">【MacOS】反部署.command</span>
 
-<img src="../../../%E4%BB%A3%E7%A0%81/%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
+<img src="../../../项目代码/大前端代码/PC／Web端代码/Web/Public/Logo.svg" width="72" height="72" alt="JobsIM">
 
 <!-- jobs-toc:start -->
 <!-- jobs-toc:source {"v":2,"token":"[toc]"} -->
@@ -64,7 +64,7 @@ flowchart TD
 
 选择器使用备用屏全屏重绘，退出归还原屏；窗口缩放及已有运行会话的生效边界见[平台菜单说明](../README.md)，清理选择、默认取消与最终确认保持原合同。
 
-无参数双击快捷入口默认使用彩色提示。部署时主站和[两个组件官网](../../../官网/README.md#self-hosted-sites)共同发布，终端在原有三个入口后列出子站直达地址。
+无参数双击快捷入口默认使用彩色提示。部署时主站和[两个组件官网](../../../.官网/README.md#self-hosted-sites)共同发布，终端在原有三个入口后列出子站直达地址。
 
 可扫码的运行生成本轮本地网页二维码。在运行菜单选择「打开网页二维码」后，默认浏览器打开包含官网、后台与用户端图片的页面。终端保留单行标题、完整 HTTPS 网址和一处扫码页路径。调试穿透通过公网 HTTPS 校验后，彩色交互终端在各网址下选择整方格或紧凑码。较矮而够宽的终端仍可在滚动记录中查看整方格码。无法绘制时提示原因，可使用浏览器扫码页。交互调试在后台卡片内显示已核对的账号和密码，包含成功穿透。地址变化或会话结束后原页面标为失效。回环地址仅供本机使用。
 [工具缓存](../README.md#tool-cache)跨部署会话保留。入口核验版本和可用性，复用已安装的 [**NATS**](https://nats.io/) 等工具，不随实例数据一起清理。
@@ -75,7 +75,7 @@ flowchart TD
 
 显式选择 `run` 时沿用平台 TLS 私有暂存与严格验真；`stop / backup` 不生成或替换 TLS。旧材料不合格或残缺时保留并停止，不自动重置 CA。
 
-本机默认调试实例通过 Git 忽略的 `.jobsim-local/instance.ref` 识别。按[分期目录搬迁](../../README.md#edition-state)核对旧根、用户和原部署身份。只读不写收据，确认操作并持锁后才接续，显式路径与克隆工作树不借用本机引用接管。见[搬迁测试](../../../测试/部署/MacOS/工作树搬迁.py/README.md)。
+本机默认调试实例通过 Git 忽略的 `.jobsim-local/instance.ref` 识别。按[分期目录搬迁](../../README.md#edition-state)核对旧根、用户和原部署身份。只读不写收据，确认操作并持锁后才接续，显式路径与克隆工作树不借用本机引用接管。见[搬迁测试](../../../.测试/部署/MacOS/工作树搬迁.py/README.md)。
 
 清理默认保留独立journal、Application/instance.json、Secrets、TLS、外置备份/恢复钥及原点审计，结果为partial；链接、未知归属、备份失败或确认后变化均保留并停止。已有反部署断点不能用run重新初始化。
 

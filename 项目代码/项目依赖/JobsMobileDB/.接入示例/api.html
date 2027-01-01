@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobsMobileDB · 接口参考</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--ink:#172438;--soft:#f5f7fa;--edge:#dce3ea;--hint:#56657a;--accent:#006e60;--tint:#e1f5ee;--nav:320px}
+@media(prefers-color-scheme:dark){:root{--paper:#101820;--soft:#161f2a;--edge:#2b3b4e;--ink:#e3ecf3;--hint:#adbdce;--accent:#62dfc6;--tint:#163d38}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;overflow-wrap:anywhere}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}aside{position:fixed;background:var(--soft);inset:0 auto 0 0;width:var(--nav);display:flex;flex-direction:column;border-right:1px solid var(--edge);padding:26px 18px 0;z-index:3}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;margin:0 5px}.mark{background:var(--accent);color:var(--paper);font:bold 17px/32px monospace;width:32px;text-align:center;border-radius:9px;flex-shrink:0}.tabs{display:flex;justify-content:space-around;font-size:13px;border-block:1px solid var(--edge);margin:20px 0 15px;padding:10px 0}.tabs a{color:var(--hint)}.tabs b{color:var(--accent)}
+input,button{font:inherit;background:var(--paper);border:1px solid var(--edge);border-radius:8px;padding:6px 10px;color:var(--ink)}input{width:100%;font-size:14px}button{cursor:pointer;font-size:13px}button:hover,button:focus-visible,input:focus-visible{border-color:var(--accent)}nav{overflow-y:auto;margin:6px -6px 0;padding:0 6px 34px;scrollbar-width:thin}nav a{display:block;font-size:14px;line-height:1.5;padding:9px 10px;border-radius:7px;color:var(--ink)}nav a:hover,nav a.active{background:var(--tint);color:var(--accent);text-decoration:none}nav small{display:block;font:12px/1.6 ui-monospace,monospace;margin-top:3px;color:var(--hint)}nav h3,#count{font-size:12px;color:var(--hint);margin:16px 8px 6px}nav b,.verb{color:var(--accent);font:bold 12px/1.6 ui-monospace,monospace}.verb{padding:4px 9px;background:var(--tint);border-radius:6px}.POST,.PUT,.PATCH{color:light-dark(#2656ae,#92baff)}.DELETE{color:light-dark(#b83d36,#ffa69e)}
+main{margin-left:var(--nav)}article{max-width:1010px;margin:auto;padding:44px clamp(26px,5vw,76px) 110px}h1,h2,h3,h4{line-height:1.4;letter-spacing:-.02em}h1{font-size:clamp(26px,3vw,36px);margin:14px 0}h2{border-top:1px solid var(--edge);padding-top:26px;margin-top:40px;font-size:22px}h3{font-size:17px;margin-top:25px}h4{margin:22px 0 8px}li{margin:.4em 0}blockquote{border-left:3px solid var(--accent);margin:18px 0;padding:1px 18px;color:var(--hint);background:var(--soft)}hr{border:0;border-top:1px solid var(--edge)}img{max-width:100%}code{font: .92em/1.6 ui-monospace,"SF Mono",monospace;background:var(--soft);padding:2px 4px;border-radius:4px}pre{position:relative;overflow:auto;background:#111e2d;color:#e6f3f9;margin:0;padding:18px;line-height:1.65;font-size:14px}pre code{background:transparent;padding:0}details{border:1px solid var(--edge);border-radius:10px;margin:16px 0;overflow:hidden}summary{font-weight:600;padding:12px 16px;cursor:pointer;background:var(--soft)}details>p{padding-inline:16px}.copy{float:right;margin:6px 9px;position:relative;z-index:1}.tbl{overflow:auto}table{border-collapse:collapse;min-width:100%;font-size:14px;text-align:left;margin:5px 0 14px}th{background:var(--soft);color:var(--hint)}th,td{padding:10px 12px;border:1px solid var(--edge);vertical-align:top}th{white-space:nowrap}td:first-child{min-width:105px}td:last-child{min-width:150px}section{border-top:1px solid var(--edge);margin:36px 0;padding-top:30px}section h2{margin:8px 0 18px;padding:0;border:none;font-size:23px}section h2 code{background:none;padding:0;font-weight:600}section a.hash{font-size:15px;color:var(--hint);padding:6px}.muted,footer{color:var(--hint);font-size:13px}.actions{display:flex;justify-content:space-between;gap:10px;align-items:center}#menu{display:none}[hidden]{display:none!important}.kicker{color:var(--accent);font-weight:600;font-size:13px}
+@media(max-width:800px){html{scroll-padding-top:72px}aside{position:sticky;top:0;width:100%;max-height:84vh;border:0;border-bottom:1px solid var(--edge);padding:12px 16px}aside:not(.open)>:not(.brand){display:none!important}#menu{display:block;margin-left:auto}main{margin:0}article{padding:24px 16px 70px}table{font-size:13px}th,td{padding:8px}section h2{font-size:19px}.brand{font-size:15px}}
+@media print{aside,button{display:none!important}main{margin:0}article{padding:0}pre{white-space:pre-wrap;color:black;background:white}}
+</style></head><body>
+<aside><div class="brand"><span class="mark">J</span>JobsMobileDB<button id="menu" aria-expanded="false" aria-controls="catalog">目录与搜索</button></div>
+<div class="tabs"><a href="index.html">接入指南</a><b>接口参考</b><a href="README.md">Markdown</a></div>
+<input type="search" id="q" aria-label="搜索接口参考" placeholder="搜索接口、路径、方法或字段"><div role="status" id="count"></div>
+<nav id="catalog" aria-label="目录"><div><h3>原生接口</h3><a href="#ref-7c3bfa5280f8"><b class="C ABI">C ABI</b>　阻塞调用，按返回长度解析 UTF-8 JSON<small>jmdb_call</small></a><a href="#ref-58d7d55bee7e"><b class="C ABI">C ABI</b>　解析完成后一次性释放整个返回结构体<small>jmdb_free</small></a></div><div><h3>数据库操作</h3><a href="#ref-985c6a1ed82c"><b class="JSON">JSON</b>　打开数据库、校验作用域并应用迁移<small>jmdb_call · open</small></a><a href="#ref-72bc8ce79f5f"><b class="JSON">JSON</b>　查看连接的存储和版本能力<small>jmdb_call · capabilities</small></a><a href="#ref-841cba11b445"><b class="JSON">JSON</b>　原子执行一组写入，重复提交按 id 核对摘要<small>jmdb_call · write</small></a><a href="#ref-4348e6c729f2"><b class="JSON">JSON</b>　按已注册语句读取一页数据<small>jmdb_call · read</small></a><a href="#ref-09102da280f6"><b class="JSON">JSON</b>　查询不确定的写入是否已落盘<small>jmdb_call · resolve</small></a><a href="#ref-42c769a1e89e"><b class="JSON">JSON</b>　备份到独立路径并核对回执<small>jmdb_call · backup</small></a><a href="#ref-91d807e31948"><b class="JSON">JSON</b>　被动检查点及存储统计<small>jmdb_call · checkpoint</small></a><a href="#ref-8003fc03ba92"><b class="JSON">JSON</b>　请求取消带标识的在途任务<small>jmdb_call · cancel</small></a><a href="#ref-7c316270c532"><b class="JSON">JSON</b>　关闭句柄并等待在途操作结束<small>jmdb_call · close</small></a></div></nav></aside>
+<main><article><div class="actions"><span class="kicker">JobsMobileDB　/　接口参考</span><button id="fold">展开全部代码</button></div><h1>接口参考</h1><p>11 个接口 · 2 个分组</p><p>本页展示本地调用或宿主协议。请从<a href="./index.html">接入指南</a>确认运行环境和依赖。</p><blockquote>所有演示数据均为虚构，供核对字段和格式。页面离线可读，不发起业务请求。按 <kbd>/</kbd> 搜索，按 <kbd>Enter</kbd> 打开首项。</blockquote><section id="ref-7c3bfa5280f8"><span class="verb C ABI">C ABI</span>　<span class="muted">原生接口</span><h2><code>jmdb_call</code> <a class="hash" href="#ref-7c3bfa5280f8" aria-label="本节链接">#</a></h2><strong>阻塞调用，按返回长度解析 UTF-8 JSON</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>abi</code></td><td><code>uint32_t</code></td><td>必填</td><td>协议版本，当前为 1</td></tr><tr><td><code>json</code></td><td><code>const char *</code></td><td>必填</td><td>UTF-8 请求，下面各操作给出解码后结构</td></tr><tr><td><code>size</code></td><td><code>size_t</code></td><td>必填</td><td>UTF-8 字节长度，不含终止符</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>data</code></td><td><code>char *</code></td><td>底层分配的缓冲区</td></tr><tr><td><code>size</code></td><td><code>size_t</code></td><td>UTF-8 字节长度，不含终止符</td></tr></tbody></table></div><h4>失败与排查</h4><p>分配失败 data=NULL。返回的 data 没有 NUL 终止符。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;abi&quot;: 1,
+  &quot;json&quot;: &quot;{\&quot;op\&quot;:\&quot;close\&quot;,\&quot;handle\&quot;:\&quot;h1\&quot;}&quot;,
+  &quot;size&quot;: 28
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;data&quot;: &quot;{\&quot;ok\&quot;:true}&quot;,
+  &quot;size&quot;: 11
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Include/jmdb.h">项目代码/Include/jmdb.h:25</a></footer></section><section id="ref-58d7d55bee7e"><span class="verb C ABI">C ABI</span>　<span class="muted">原生接口</span><h2><code>jmdb_free</code> <a class="hash" href="#ref-58d7d55bee7e" aria-label="本节链接">#</a></h2><strong>解析完成后一次性释放整个返回结构体</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>result</code></td><td><code>jmdb_result</code></td><td>必填</td><td>jmdb_call 的完整返回结构体</td></tr><tr><td><code>result.data</code></td><td><code>char *</code></td><td>必填</td><td>底层分配的缓冲区</td></tr><tr><td><code>result.size</code></td><td><code>size_t</code></td><td>必填</td><td>UTF-8 字节长度，不含终止符</td></tr></tbody></table></div><h4>传出参数</h4><p class="muted">无独立字段，见下方示例或协议说明。</p><h4>失败与排查</h4><p>无返回值，不可重复释放。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;result&quot;: {
+    &quot;data&quot;: &quot;&lt;本次返回的指针&gt;&quot;,
+    &quot;size&quot;: 11
+  }
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{}</code></pre></details><footer>实现位置　<a href="../项目代码/Include/jmdb.h">项目代码/Include/jmdb.h:28</a></footer></section><section id="ref-985c6a1ed82c"><span class="verb JSON">JSON</span>　<span class="muted">数据库操作</span><h2><code>jmdb_call · open</code> <a class="hash" href="#ref-985c6a1ed82c" aria-label="本节链接">#</a></h2><strong>打开数据库、校验作用域并应用迁移</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>op</code></td><td><code>string</code></td><td>必填</td><td>操作名</td></tr><tr><td><code>path</code></td><td><code>string</code></td><td>必填</td><td>数据库文件路径，备份时为目标文件</td></tr><tr><td><code>scope</code></td><td><code>string</code></td><td>必填</td><td>宿主业务及账号作用域</td></tr><tr><td><code>migrations</code></td><td><code>string[][]</code></td><td>必填</td><td>按版本顺序排列的迁移 SQL</td></tr><tr><td><code>statements</code></td><td><code>object</code></td><td>必填</td><td>语句名到 SQL 与参数签名的映射</td></tr><tr><td><code>statements.add</code></td><td><code>object</code></td><td>必填</td><td>插入示例</td></tr><tr><td><code>statements.add.sql</code></td><td><code>string</code></td><td>必填</td><td>预注册的 SQL</td></tr><tr><td><code>statements.add.args</code></td><td><code>string</code></td><td>必填</td><td>输入签名，t 表示文本</td></tr><tr><td><code>statements.add.cols</code></td><td><code>string</code></td><td>必填</td><td>结果列类型签名</td></tr><tr><td><code>statements.list</code></td><td><code>object</code></td><td>必填</td><td>查询示例</td></tr><tr><td><code>statements.list.sql</code></td><td><code>string</code></td><td>必填</td><td>预注册的 SQL</td></tr><tr><td><code>statements.list.args</code></td><td><code>string</code></td><td>必填</td><td>输入签名，t 表示文本</td></tr><tr><td><code>statements.list.cols</code></td><td><code>string</code></td><td>必填</td><td>结果列类型签名</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>ok</code></td><td><code>boolean</code></td><td>本次调用是否成功</td></tr><tr><td><code>abi</code></td><td><code>integer</code></td><td>协议版本，当前为 1</td></tr><tr><td><code>version</code></td><td><code>string</code></td><td>组件版本</td></tr><tr><td><code>engine</code></td><td><code>string</code></td><td>SQLite 版本</td></tr><tr><td><code>source</code></td><td><code>string</code></td><td>SQLite 源码标识</td></tr><tr><td><code>schema</code></td><td><code>integer</code></td><td>当前迁移版本</td></tr><tr><td><code>format</code></td><td><code>integer</code></td><td>数据格式版本</td></tr><tr><td><code>journal</code></td><td><code>string</code></td><td>原生端 wal，浏览器端 delete</td></tr><tr><td><code>synchronous</code></td><td><code>string</code></td><td>同步策略</td></tr><tr><td><code>encrypted</code></td><td><code>boolean</code></td><td>是否加密</td></tr><tr><td><code>foreignKeys</code></td><td><code>boolean</code></td><td>外键开关</td></tr><tr><td><code>handle</code></td><td><code>string</code></td><td>open 返回的连接句柄</td></tr></tbody></table></div><h4>失败与排查</h4><p>失败时 ok=false，检查 error、phase、sqlite。stale 表示句柄失效，queue_full 表示队列已满，unknown 需按写入标识核对。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;op&quot;: &quot;open&quot;,
+  &quot;path&quot;: &quot;demo.db&quot;,
+  &quot;scope&quot;: &quot;demo&quot;,
+  &quot;migrations&quot;: [
+    [
+      &quot;CREATE TABLE notes(body TEXT)&quot;
+    ]
+  ],
+  &quot;statements&quot;: {
+    &quot;add&quot;: {
+      &quot;sql&quot;: &quot;INSERT INTO notes VALUES(?)&quot;,
+      &quot;args&quot;: &quot;t&quot;,
+      &quot;cols&quot;: &quot;&quot;
+    },
+    &quot;list&quot;: {
+      &quot;sql&quot;: &quot;SELECT body FROM notes&quot;,
+      &quot;args&quot;: &quot;&quot;,
+      &quot;cols&quot;: &quot;t&quot;
+    }
+  }
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;ok&quot;: true,
+  &quot;abi&quot;: 1,
+  &quot;version&quot;: &quot;0.1.0-dev&quot;,
+  &quot;engine&quot;: &quot;3.50.0&quot;,
+  &quot;source&quot;: &quot;demo&quot;,
+  &quot;schema&quot;: 1,
+  &quot;format&quot;: 1,
+  &quot;journal&quot;: &quot;wal&quot;,
+  &quot;synchronous&quot;: &quot;FULL&quot;,
+  &quot;encrypted&quot;: false,
+  &quot;foreignKeys&quot;: true,
+  &quot;handle&quot;: &quot;h1&quot;
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Core/Dispatcher.cpp">项目代码/Core/Dispatcher.cpp:412</a></footer></section><section id="ref-72bc8ce79f5f"><span class="verb JSON">JSON</span>　<span class="muted">数据库操作</span><h2><code>jmdb_call · capabilities</code> <a class="hash" href="#ref-72bc8ce79f5f" aria-label="本节链接">#</a></h2><strong>查看连接的存储和版本能力</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>op</code></td><td><code>string</code></td><td>必填</td><td>操作名</td></tr><tr><td><code>handle</code></td><td><code>string</code></td><td>必填</td><td>open 返回的连接句柄</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>ok</code></td><td><code>boolean</code></td><td>本次调用是否成功</td></tr><tr><td><code>abi</code></td><td><code>integer</code></td><td>协议版本，当前为 1</td></tr><tr><td><code>version</code></td><td><code>string</code></td><td>组件版本</td></tr><tr><td><code>engine</code></td><td><code>string</code></td><td>SQLite 版本</td></tr><tr><td><code>source</code></td><td><code>string</code></td><td>SQLite 源码标识</td></tr><tr><td><code>schema</code></td><td><code>integer</code></td><td>当前迁移版本</td></tr><tr><td><code>format</code></td><td><code>integer</code></td><td>数据格式版本</td></tr><tr><td><code>journal</code></td><td><code>string</code></td><td>原生端 wal，浏览器端 delete</td></tr><tr><td><code>synchronous</code></td><td><code>string</code></td><td>同步策略</td></tr><tr><td><code>encrypted</code></td><td><code>boolean</code></td><td>是否加密</td></tr><tr><td><code>foreignKeys</code></td><td><code>boolean</code></td><td>外键开关</td></tr></tbody></table></div><h4>失败与排查</h4><p>失败时 ok=false，检查 error、phase、sqlite。stale 表示句柄失效，queue_full 表示队列已满，unknown 需按写入标识核对。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;op&quot;: &quot;capabilities&quot;,
+  &quot;handle&quot;: &quot;h1&quot;
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;ok&quot;: true,
+  &quot;abi&quot;: 1,
+  &quot;version&quot;: &quot;0.1.0-dev&quot;,
+  &quot;engine&quot;: &quot;3.50.0&quot;,
+  &quot;source&quot;: &quot;demo&quot;,
+  &quot;schema&quot;: 1,
+  &quot;format&quot;: 1,
+  &quot;journal&quot;: &quot;wal&quot;,
+  &quot;synchronous&quot;: &quot;FULL&quot;,
+  &quot;encrypted&quot;: false,
+  &quot;foreignKeys&quot;: true
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Core/Dispatcher.cpp">项目代码/Core/Dispatcher.cpp:249</a></footer></section><section id="ref-841cba11b445"><span class="verb JSON">JSON</span>　<span class="muted">数据库操作</span><h2><code>jmdb_call · write</code> <a class="hash" href="#ref-841cba11b445" aria-label="本节链接">#</a></h2><strong>原子执行一组写入，重复提交按 id 核对摘要</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>op</code></td><td><code>string</code></td><td>必填</td><td>操作名</td></tr><tr><td><code>handle</code></td><td><code>string</code></td><td>必填</td><td>open 返回的连接句柄</td></tr><tr><td><code>id</code></td><td><code>string</code></td><td>必填</td><td>幂等写入标识，重试须沿用相同内容</td></tr><tr><td><code>steps</code></td><td><code>object[]</code></td><td>必填</td><td>事务步骤</td></tr><tr><td><code>steps[].stmt</code></td><td><code>string</code></td><td>必填</td><td>注册的语句名称</td></tr><tr><td><code>steps[].values</code></td><td><code>string[]</code></td><td>必填</td><td>按签名顺序绑定参数</td></tr><tr><td><code>steps[].changes</code></td><td><code>integer</code></td><td>可选</td><td>预期影响行数，不符则回滚</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>ok</code></td><td><code>boolean</code></td><td>本次调用是否成功</td></tr><tr><td><code>state</code></td><td><code>string</code></td><td>提交状态</td></tr><tr><td><code>replay</code></td><td><code>boolean</code></td><td>是否复用既有回执</td></tr><tr><td><code>hash</code></td><td><code>string</code></td><td>已提交操作摘要</td></tr></tbody></table></div><h4>失败与排查</h4><p>失败时 ok=false，检查 error、phase、sqlite。stale 表示句柄失效，queue_full 表示队列已满，unknown 需按写入标识核对。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;op&quot;: &quot;write&quot;,
+  &quot;handle&quot;: &quot;h1&quot;,
+  &quot;id&quot;: &quot;msg-1&quot;,
+  &quot;steps&quot;: [
+    {
+      &quot;stmt&quot;: &quot;add&quot;,
+      &quot;values&quot;: [
+        &quot;你好&quot;
+      ],
+      &quot;changes&quot;: 1
+    }
+  ]
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;ok&quot;: true,
+  &quot;state&quot;: &quot;committed&quot;,
+  &quot;replay&quot;: false,
+  &quot;hash&quot;: &quot;demo-hash&quot;
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Core/Database.cpp">项目代码/Core/Database.cpp:882</a></footer></section><section id="ref-4348e6c729f2"><span class="verb JSON">JSON</span>　<span class="muted">数据库操作</span><h2><code>jmdb_call · read</code> <a class="hash" href="#ref-4348e6c729f2" aria-label="本节链接">#</a></h2><strong>按已注册语句读取一页数据</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>op</code></td><td><code>string</code></td><td>必填</td><td>操作名</td></tr><tr><td><code>handle</code></td><td><code>string</code></td><td>必填</td><td>open 返回的连接句柄</td></tr><tr><td><code>stmt</code></td><td><code>string</code></td><td>必填</td><td>注册的语句名称</td></tr><tr><td><code>values</code></td><td><code>object[]</code></td><td>必填</td><td>按签名顺序绑定参数</td></tr><tr><td><code>limit</code></td><td><code>integer</code></td><td>可选</td><td>返回行上限，默认 50，最多 500</td></tr><tr><td><code>maxBytes</code></td><td><code>integer</code></td><td>可选</td><td>结果字节预算，最大 1048576</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>ok</code></td><td><code>boolean</code></td><td>本次调用是否成功</td></tr><tr><td><code>rows</code></td><td><code>string[][]</code></td><td>结果行，按声明的列顺序排列</td></tr><tr><td><code>more</code></td><td><code>boolean</code></td><td>是否有更多结果</td></tr></tbody></table></div><h4>失败与排查</h4><p>失败时 ok=false，检查 error、phase、sqlite。stale 表示句柄失效，queue_full 表示队列已满，unknown 需按写入标识核对。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;op&quot;: &quot;read&quot;,
+  &quot;handle&quot;: &quot;h1&quot;,
+  &quot;stmt&quot;: &quot;list&quot;,
+  &quot;values&quot;: [],
+  &quot;limit&quot;: 50,
+  &quot;maxBytes&quot;: 65536
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;ok&quot;: true,
+  &quot;rows&quot;: [
+    [
+      &quot;你好&quot;
+    ]
+  ],
+  &quot;more&quot;: false
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Core/Database.cpp">项目代码/Core/Database.cpp:877</a></footer></section><section id="ref-09102da280f6"><span class="verb JSON">JSON</span>　<span class="muted">数据库操作</span><h2><code>jmdb_call · resolve</code> <a class="hash" href="#ref-09102da280f6" aria-label="本节链接">#</a></h2><strong>查询不确定的写入是否已落盘</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>op</code></td><td><code>string</code></td><td>必填</td><td>操作名</td></tr><tr><td><code>handle</code></td><td><code>string</code></td><td>必填</td><td>open 返回的连接句柄</td></tr><tr><td><code>id</code></td><td><code>string</code></td><td>必填</td><td>幂等写入标识，重试须沿用相同内容</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>ok</code></td><td><code>boolean</code></td><td>本次调用是否成功</td></tr><tr><td><code>found</code></td><td><code>boolean</code></td><td>是否查到该写操作</td></tr><tr><td><code>hash</code></td><td><code>string</code></td><td>已提交操作摘要</td></tr></tbody></table></div><h4>失败与排查</h4><p>失败时 ok=false，检查 error、phase、sqlite。stale 表示句柄失效，queue_full 表示队列已满，unknown 需按写入标识核对。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;op&quot;: &quot;resolve&quot;,
+  &quot;handle&quot;: &quot;h1&quot;,
+  &quot;id&quot;: &quot;msg-1&quot;
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;ok&quot;: true,
+  &quot;found&quot;: true,
+  &quot;hash&quot;: &quot;demo-hash&quot;
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Core/Database.cpp">项目代码/Core/Database.cpp:884</a></footer></section><section id="ref-42c769a1e89e"><span class="verb JSON">JSON</span>　<span class="muted">数据库操作</span><h2><code>jmdb_call · backup</code> <a class="hash" href="#ref-42c769a1e89e" aria-label="本节链接">#</a></h2><strong>备份到独立路径并核对回执</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>op</code></td><td><code>string</code></td><td>必填</td><td>操作名</td></tr><tr><td><code>handle</code></td><td><code>string</code></td><td>必填</td><td>open 返回的连接句柄</td></tr><tr><td><code>path</code></td><td><code>string</code></td><td>必填</td><td>数据库文件路径，备份时为目标文件</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>ok</code></td><td><code>boolean</code></td><td>本次调用是否成功</td></tr><tr><td><code>verified</code></td><td><code>boolean</code></td><td>快照核验成功</td></tr></tbody></table></div><h4>失败与排查</h4><p>失败时 ok=false，检查 error、phase、sqlite。stale 表示句柄失效，queue_full 表示队列已满，unknown 需按写入标识核对。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;op&quot;: &quot;backup&quot;,
+  &quot;handle&quot;: &quot;h1&quot;,
+  &quot;path&quot;: &quot;copy.db&quot;
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;ok&quot;: true,
+  &quot;verified&quot;: true
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Core/Database.cpp">项目代码/Core/Database.cpp:575</a></footer></section><section id="ref-91d807e31948"><span class="verb JSON">JSON</span>　<span class="muted">数据库操作</span><h2><code>jmdb_call · checkpoint</code> <a class="hash" href="#ref-91d807e31948" aria-label="本节链接">#</a></h2><strong>被动检查点及存储统计</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>op</code></td><td><code>string</code></td><td>必填</td><td>操作名</td></tr><tr><td><code>handle</code></td><td><code>string</code></td><td>必填</td><td>open 返回的连接句柄</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>ok</code></td><td><code>boolean</code></td><td>本次调用是否成功</td></tr><tr><td><code>pages</code></td><td><code>integer</code></td><td>日志页数</td></tr><tr><td><code>flushed</code></td><td><code>integer</code></td><td>已写回页数</td></tr><tr><td><code>receipts</code></td><td><code>integer</code></td><td>回执行数</td></tr><tr><td><code>databasePages</code></td><td><code>integer</code></td><td>数据库页数</td></tr></tbody></table></div><h4>失败与排查</h4><p>失败时 ok=false，检查 error、phase、sqlite。stale 表示句柄失效，queue_full 表示队列已满，unknown 需按写入标识核对。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;op&quot;: &quot;checkpoint&quot;,
+  &quot;handle&quot;: &quot;h1&quot;
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;ok&quot;: true,
+  &quot;pages&quot;: 10,
+  &quot;flushed&quot;: 10,
+  &quot;receipts&quot;: 1,
+  &quot;databasePages&quot;: 5
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Core/Database.cpp">项目代码/Core/Database.cpp:681</a></footer></section><section id="ref-8003fc03ba92"><span class="verb JSON">JSON</span>　<span class="muted">数据库操作</span><h2><code>jmdb_call · cancel</code> <a class="hash" href="#ref-8003fc03ba92" aria-label="本节链接">#</a></h2><strong>请求取消带标识的在途任务</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>op</code></td><td><code>string</code></td><td>必填</td><td>操作名</td></tr><tr><td><code>handle</code></td><td><code>string</code></td><td>必填</td><td>open 返回的连接句柄</td></tr><tr><td><code>request</code></td><td><code>string</code></td><td>必填</td><td>目标任务的请求标识</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>ok</code></td><td><code>boolean</code></td><td>本次调用是否成功</td></tr><tr><td><code>requested</code></td><td><code>boolean</code></td><td>是否找到并请求取消</td></tr></tbody></table></div><h4>失败与排查</h4><p>失败时 ok=false，检查 error、phase、sqlite。stale 表示句柄失效，queue_full 表示队列已满，unknown 需按写入标识核对。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;op&quot;: &quot;cancel&quot;,
+  &quot;handle&quot;: &quot;h1&quot;,
+  &quot;request&quot;: &quot;read-001&quot;
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;ok&quot;: true,
+  &quot;requested&quot;: true
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Core/Dispatcher.cpp">项目代码/Core/Dispatcher.cpp:251</a></footer></section><section id="ref-7c316270c532"><span class="verb JSON">JSON</span>　<span class="muted">数据库操作</span><h2><code>jmdb_call · close</code> <a class="hash" href="#ref-7c316270c532" aria-label="本节链接">#</a></h2><strong>关闭句柄并等待在途操作结束</strong><p>访问条件　本机进程调用。由宿主分配应用私有可写目录和账号作用域。</p><h4>传入参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>约束</th><th>位置与含义</th></tr></thead><tbody><tr><td><code>op</code></td><td><code>string</code></td><td>必填</td><td>操作名</td></tr><tr><td><code>handle</code></td><td><code>string</code></td><td>必填</td><td>open 返回的连接句柄</td></tr></tbody></table></div><h4>传出参数</h4><div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody><tr><td><code>ok</code></td><td><code>boolean</code></td><td>本次调用是否成功</td></tr></tbody></table></div><h4>失败与排查</h4><p>失败时 ok=false，检查 error、phase、sqlite。stale 表示句柄失效，queue_full 表示队列已满，unknown 需按写入标识核对。</p><h4>模拟数据</h4><details><summary>请求与调用</summary><pre><code>{
+  &quot;op&quot;: &quot;close&quot;,
+  &quot;handle&quot;: &quot;h1&quot;
+}</code></pre></details><details><summary>响应与返回</summary><pre><code>{
+  &quot;ok&quot;: true
+}</code></pre></details><footer>实现位置　<a href="../项目代码/Core/Dispatcher.cpp">项目代码/Core/Dispatcher.cpp:419</a></footer></section></article></main>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],links=all("nav a"),menu=$("#menu"),q=$("#q"),side=$("aside"),fold=$("#fold");
+function toggle(on){side.classList.toggle("open",on);menu.setAttribute("aria-expanded",on);if(on)q.focus()}
+menu.onclick=()=>toggle(!side.classList.contains("open"));
+const target=a=>document.getElementById(decodeURIComponent(a.hash.slice(1)));
+const searchIndex=links.map(a=>[a,(a.textContent+" "+(target(a)?.tagName==="SECTION"?target(a).textContent:"")).toLowerCase()]);
+function filter(){const parts=q.value.trim().toLowerCase().split(/s+/);let n=0;for(const [a,t] of searchIndex){a.hidden=!parts.every(s=>t.includes(s));if(!a.hidden)n++}for(const group of all("nav div"))group.hidden=!group.querySelector("a:not([hidden])");$("#count").textContent=n?n+" / "+links.length+" 项":"未找到匹配项，试试其他关键词"}
+q.oninput=filter;filter();q.onkeydown=e=>{if(e.key==="Enter")$("nav a:not([hidden])")?.click()};
+document.addEventListener("keydown",e=>{if(e.key==="/"&&e.target!==q){e.preventDefault();toggle(true);q.select()}if(e.key==="Escape"){q.value="";filter();toggle(false);q.blur()}});
+function activate(a){for(const l of links)l.classList.toggle("active",l===a)}
+for(const a of links)a.onclick=()=>{toggle(false);activate(a)};
+const targets=new Map(links.map(a=>[target(a),a]));const ob=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)activate(targets.get(entry.target))},{rootMargin:"0px 0px -72% 0px"});for(const el of targets.keys())if(el)ob.observe(el);
+for(const table of all("table")){let wrap=document.createElement("div");wrap.className="tbl";table.before(wrap);wrap.append(table)}
+for(const pre of all("pre")){const btn=document.createElement("button");btn.textContent="复制";btn.className="copy";const det=pre.closest("details");if(det)det.before(btn);else pre.before(btn);btn.onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText(pre.textContent);ok=true}catch{const box=document.createElement("textarea");box.value=pre.textContent;document.body.appendChild(box);box.select();ok=document.execCommand("copy");box.remove()}btn.textContent=ok?"已复制":"请手动复制";setTimeout(()=>btn.textContent="复制",1600)}}
+fold.hidden=!$("details");fold.onclick=()=>{const open=!!$("details:not([open])");for(const det of all("details"))det.open=open;fold.textContent=open?"收起全部代码":"展开全部代码"};
+</script></body></html>

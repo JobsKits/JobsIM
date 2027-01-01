@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobsIMKits · 接入指南</title>
+<style>
+:root{color-scheme:light dark;--paper:#fff;--ink:#172438;--soft:#f5f7fa;--edge:#dce3ea;--hint:#56657a;--accent:#006e60;--tint:#e1f5ee;--nav:320px}
+@media(prefers-color-scheme:dark){:root{--paper:#101820;--soft:#161f2a;--edge:#2b3b4e;--ink:#e3ecf3;--hint:#adbdce;--accent:#62dfc6;--tint:#163d38}}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;overflow-wrap:anywhere}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}aside{position:fixed;background:var(--soft);inset:0 auto 0 0;width:var(--nav);display:flex;flex-direction:column;border-right:1px solid var(--edge);padding:26px 18px 0;z-index:3}
+.brand{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700;margin:0 5px}.mark{background:var(--accent);color:var(--paper);font:bold 17px/32px monospace;width:32px;text-align:center;border-radius:9px;flex-shrink:0}.tabs{display:flex;justify-content:space-around;font-size:13px;border-block:1px solid var(--edge);margin:20px 0 15px;padding:10px 0}.tabs a{color:var(--hint)}.tabs b{color:var(--accent)}
+input,button{font:inherit;background:var(--paper);border:1px solid var(--edge);border-radius:8px;padding:6px 10px;color:var(--ink)}input{width:100%;font-size:14px}button{cursor:pointer;font-size:13px}button:hover,button:focus-visible,input:focus-visible{border-color:var(--accent)}nav{overflow-y:auto;margin:6px -6px 0;padding:0 6px 34px;scrollbar-width:thin}nav a{display:block;font-size:14px;line-height:1.5;padding:9px 10px;border-radius:7px;color:var(--ink)}nav a:hover,nav a.active{background:var(--tint);color:var(--accent);text-decoration:none}nav small{display:block;font:12px/1.6 ui-monospace,monospace;margin-top:3px;color:var(--hint)}nav h3,#count{font-size:12px;color:var(--hint);margin:16px 8px 6px}nav b,.verb{color:var(--accent);font:bold 12px/1.6 ui-monospace,monospace}.verb{padding:4px 9px;background:var(--tint);border-radius:6px}.POST,.PUT,.PATCH{color:light-dark(#2656ae,#92baff)}.DELETE{color:light-dark(#b83d36,#ffa69e)}
+main{margin-left:var(--nav)}article{max-width:1010px;margin:auto;padding:44px clamp(26px,5vw,76px) 110px}h1,h2,h3,h4{line-height:1.4;letter-spacing:-.02em}h1{font-size:clamp(26px,3vw,36px);margin:14px 0}h2{border-top:1px solid var(--edge);padding-top:26px;margin-top:40px;font-size:22px}h3{font-size:17px;margin-top:25px}h4{margin:22px 0 8px}li{margin:.4em 0}blockquote{border-left:3px solid var(--accent);margin:18px 0;padding:1px 18px;color:var(--hint);background:var(--soft)}hr{border:0;border-top:1px solid var(--edge)}img{max-width:100%}code{font: .92em/1.6 ui-monospace,"SF Mono",monospace;background:var(--soft);padding:2px 4px;border-radius:4px}pre{position:relative;overflow:auto;background:#111e2d;color:#e6f3f9;margin:0;padding:18px;line-height:1.65;font-size:14px}pre code{background:transparent;padding:0}details{border:1px solid var(--edge);border-radius:10px;margin:16px 0;overflow:hidden}summary{font-weight:600;padding:12px 16px;cursor:pointer;background:var(--soft)}details>p{padding-inline:16px}.copy{float:right;margin:6px 9px;position:relative;z-index:1}.tbl{overflow:auto}table{border-collapse:collapse;min-width:100%;font-size:14px;text-align:left;margin:5px 0 14px}th{background:var(--soft);color:var(--hint)}th,td{padding:10px 12px;border:1px solid var(--edge);vertical-align:top}th{white-space:nowrap}td:first-child{min-width:105px}td:last-child{min-width:150px}section{border-top:1px solid var(--edge);margin:36px 0;padding-top:30px}section h2{margin:8px 0 18px;padding:0;border:none;font-size:23px}section h2 code{background:none;padding:0;font-weight:600}section a.hash{font-size:15px;color:var(--hint);padding:6px}.muted,footer{color:var(--hint);font-size:13px}.actions{display:flex;justify-content:space-between;gap:10px;align-items:center}#menu{display:none}[hidden]{display:none!important}.kicker{color:var(--accent);font-weight:600;font-size:13px}
+@media(max-width:800px){html{scroll-padding-top:72px}aside{position:sticky;top:0;width:100%;max-height:84vh;border:0;border-bottom:1px solid var(--edge);padding:12px 16px}aside:not(.open)>:not(.brand){display:none!important}#menu{display:block;margin-left:auto}main{margin:0}article{padding:24px 16px 70px}table{font-size:13px}th,td{padding:8px}section h2{font-size:19px}.brand{font-size:15px}}
+@media print{aside,button{display:none!important}main{margin:0}article{padding:0}pre{white-space:pre-wrap;color:black;background:white}}
+</style></head><body>
+<aside><div class="brand"><span class="mark">J</span>JobsIMKits<button id="menu" aria-expanded="false" aria-controls="catalog">目录与搜索</button></div>
+<div class="tabs"><b>接入指南</b><a href="api.html">接口参考</a><a href="README.md">Markdown</a></div>
+<input type="search" id="q" aria-label="搜索接入指南" placeholder="搜索接入端或章节"><div role="status" id="count"></div>
+<nav id="catalog" aria-label="目录"><a href="#guide-1">🔥 前言</a><a href="#guide-2">一、Web 浏览器</a><a href="#guide-3">二、Android · Java</a><a href="#guide-4">三、Android · Kotlin</a><a href="#guide-5">四、iOS · Swift</a><a href="#guide-6">五、iOS · Objective-C</a><a href="#guide-7">六、Flutter</a><a href="#guide-8">七、React Native</a><a href="#guide-9">八、HarmonyOS · ArkTS</a><a href="#guide-10">九、HarmonyOS · 仓颉</a></nav></aside>
+<main><article><div class="actions"><span class="kicker">JobsIMKits　/　接入指南</span><button id="fold">展开全部代码</button></div><h1>JobsIMKits · 接入指南</h1>
+<hr>
+<h2 id="guide-1">🔥 <span id="前言">前言</span></h2>
+<p>在宿主登录后，由业务服务核验成员资格，再把已授权的目标和传输适配器交给相应组件。单聊与群聊使用不同入口，每次切换账号先卸载旧面板。以下验证宿主使用本地合成消息。把示例中的目标、传输和容器替换成宿主对象，分别发一条消息，再切换会话核对历史互不串用。</p>
+<p><a href="./README.md">Markdown 源文</a> · <a href="./api.html">接口参考</a> · <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/README.md">项目代码</a> · <a href="../.%E6%B5%8B%E8%AF%95/README.md">测试说明</a></p>
+<h2 id="guide-2">一、<span id="web">Web 浏览器</span></h2>
+<p>将 <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/Web/DirectChat.js">Web 模块</a> 所在目录整体放入同源站点。宿主实现两个异步目标解析器，返回会话标识、标题、类型和消息收发方法。传输须支持取消，重试复用客户端标识。图片和单聊语音见<a href="../README.md#host-voice">宿主约定</a>。</p>
+<details><summary>Web 浏览器接入示例</summary><pre><code class="language-javascript">import { mount } from &quot;./Web/DirectChat.js&quot;;
+import { mountPanel as mountRoom } from &quot;./Web/ChatRoom.js&quot;;
+
+const direct = mount(directRoot, {
+  label: &quot;发起单聊&quot;,
+  resolveTarget: resolveDirectConversation,
+});
+const room = mountRoom(roomRoot, {
+  resolveTarget: resolveGroupConversation,
+});
+
+function disposeChats() {
+  direct.dispose();
+  room.dispose();
+}
+</code></pre>
+</details><p>打开<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Web/index.html">本地演练</a>，核对浮钮、内嵌面板及关闭后的资源回收。</p>
+<h2 id="guide-3">二、<span id="android-java">Android · Java</span></h2>
+<p>按<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/Android/Java/README.md">模块说明</a>将 Java 库加入 Gradle，应用依赖该模块。让 direct 实现 ChatTarget.Transport，按会话查询历史并回传发送回执。这里的 activity 是当前页面。</p>
+<details><summary>Android · Java接入示例</summary><pre><code class="language-java">import com.jobs.im.kits.java.ChatTarget;
+import com.jobs.im.kits.java.JobsIMDirectChatView;
+
+var panel = new JobsIMDirectChatView(activity);
+panel.bind(new ChatTarget(ChatTarget.Kind.DIRECT, &quot;direct&quot;, &quot;me&quot;, &quot;顾问&quot;, direct));
+activity.setContentView(panel);
+</code></pre>
+</details><p>用 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Android/Java/JavaChat.java">Java 宿主</a> 检查重新打开历史及重发去重。</p>
+<h2 id="guide-4">三、<span id="android-kotlin">Android · Kotlin</span></h2>
+<p>按<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/Android/Kotlin/README.md">模块说明</a>加入 Kotlin 库。group 是宿主实现的群会话传输，Activity 提供视图上下文。</p>
+<details><summary>Android · Kotlin接入示例</summary><pre><code class="language-kotlin">import com.jobs.im.kits.kotlin.ChatTarget
+import com.jobs.im.kits.kotlin.JobsIMChatRoomView
+
+val panel = JobsIMChatRoomView(this)
+panel.bind(ChatTarget(ChatTarget.Kind.GROUP, &quot;group&quot;, &quot;me&quot;, &quot;项目组&quot;, group))
+setContentView(panel)
+</code></pre>
+</details><p>在<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Android/Kotlin/KotlinChat.kt">双语言宿主</a>目录上一级的上一级执行 <code>gradle :app:assembleDebug</code>，安装后切换群聊和单聊。</p>
+<h2 id="guide-5">四、<span id="ios-swift">iOS · Swift</span></h2>
+<p>在宿主 Podfile 中用本地路径引入 <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/iOS/Swift/README.md">JobsIMKitsSwift</a>，安装后打开工作空间。给面板传入实现消息传输协议的 transport。</p>
+<details><summary>iOS · Swift接入示例</summary><pre><code class="language-swift">import JobsIMKitsSwift
+
+let room = JobsIMSwiftConversation(id: &quot;group&quot;,
+                                    title: &quot;项目组&quot;,
+                                    kind: .group,
+                                    currentUserID: &quot;me&quot;)
+if let panel = JobsIMSwiftChatPanel.room(room, transport: transport) {
+    present(panel, animated: true)
+}
+</code></pre>
+</details><p>用 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/iOS/Swift/SmokeHost/main.swift">Swift 验证宿主</a> 和同目录的场景配置核对类型不匹配时拒绝挂载。</p>
+<h2 id="guide-6">五、<span id="ios-objc">iOS · Objective-C</span></h2>
+<p>通过本地 Pod 接入 <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/iOS/ObjectiveC/README.md">JobsIMKitsObjC</a>，最低 iOS 16。当前控制器持有 transport，准备群聊对象后在主线程展示。</p>
+<details><summary>iOS · Objective-C接入示例</summary><pre><code class="language-objective-c">#import &lt;JobsIMKitsObjC/JobsIMKitsObjC.h&gt;
+
+JobsIMObjCConversation *group = [[JobsIMObjCConversation alloc]
+    initWithIdentifier:@&quot;group&quot; title:@&quot;项目组&quot;
+    kind:JobsIMObjCConversationKindGroup currentUserID:@&quot;me&quot;];
+JobsIMObjCChatPanel *panel =
+    [JobsIMObjCChatPanel chatRoomWithConversation:group transport:transport text:nil];
+if (panel) {
+    [self presentViewController:panel animated:YES completion:nil];
+}
+</code></pre>
+</details><p>参考 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/iOS/ObjectiveC/SmokeHost/main.m">Objective-C 验证宿主</a>，检查切换会话时丢弃迟到的回调。</p>
+<h2 id="guide-7">六、<span id="flutter">Flutter</span></h2>
+<p>用本地路径依赖 <code>项目代码/Flutter/JobsIMHostChat</code>，执行 <code>flutter pub get</code>。宿主按<a href="../README.md#flutter">传输约定</a>构造 JobsIMChatTarget，群聊用 room 构造器。</p>
+<details><summary>Flutter接入示例</summary><pre><code class="language-dart">import &#39;package:jobsim_host_chat/jobsim_direct_chat.dart&#39;;
+import &#39;package:jobsim_host_chat/jobsim_chat_room.dart&#39;;
+
+final directPanel = JobsIMDirectChatPanel(target: direct);
+final roomPanel = JobsIMChatRoom(target: room);
+</code></pre>
+</details><p>将控件放入具有明确高度的容器，在 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/Flutter/lib/main.dart">Flutter 验证宿主</a>中执行 <code>flutter test</code>，检查切换会话后的消息列表。</p>
+<h2 id="guide-8">七、<span id="rn">React Native</span></h2>
+<p>在宿主通过本地 path 安装 <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/RN/README.md">@jobs/im-kits</a>，提供 React 18+ 与 React Native 0.73+。该端仅处理文本，传入稳定的 ChatTarget，按会话切换组件。</p>
+<details><summary>React Native接入示例</summary><pre><code class="language-tsx">import { JobsIMChatRoomView, type ChatTarget } from &#39;@jobs/im-kits&#39;
+
+export function Room({ target }: { target: ChatTarget }) {
+  return &lt;JobsIMChatRoomView key={target.conversationId} target={target} /&gt;
+}
+</code></pre>
+</details><p>在 <a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/RN/App.tsx">Expo 验证宿主</a>执行 <code>npm install</code>、<code>npm run check</code> 和 <code>npm start</code>，用两个会话核对切换行为。</p>
+<h2 id="guide-9">八、<span id="arkts">HarmonyOS · ArkTS</span></h2>
+<p>按 <a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/HarmonyOS/ArkTS/README.md">ArkTS 模块说明</a>引入 jobsim_kits。把以下组件放入页面，分别注入已授权的 direct 和 room。</p>
+<details><summary>HarmonyOS · ArkTS接入示例</summary><pre><code class="language-typescript">import { ChatTarget, JobsIMChatRoom, JobsIMDirectChat } from &#39;jobsim_kits&#39;;
+
+@ComponentV2
+export struct PortableChat {
+  @Param @Require direct: ChatTarget;
+  @Param @Require room: ChatTarget;
+  @Local private view: string = &#39;&#39;;
+
+  build() {
+    Column() {
+      if (this.view === &#39;direct&#39;) {
+        JobsIMDirectChat({ target: this.direct, onClose: () =&gt; { this.view = &#39;&#39;; } })
+      } else if (this.view === &#39;room&#39;) {
+        JobsIMChatRoom({ target: this.room, onClose: () =&gt; { this.view = &#39;&#39;; } })
+      } else {
+        Button(&#39;打开单聊&#39;).onClick(() =&gt; { this.view = &#39;direct&#39;; })
+        Button(&#39;打开聊天室&#39;).onClick(() =&gt; { this.view = &#39;room&#39;; })
+      }
+    }
+    .width(&#39;100%&#39;)
+    .height(&#39;100%&#39;)
+  }
+}
+</code></pre>
+</details><p>在<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/HarmonyOS/ArkTS/PortableChat.ets">验证组件</a>中检查返回菜单、重新进入和历史加载。</p>
+<h2 id="guide-10">九、<span id="cangjie">HarmonyOS · 仓颉</span></h2>
+<p>按<a href="../%E9%A1%B9%E7%9B%AE%E4%BB%A3%E7%A0%81/HarmonyOS/Cangjie/README.md">仓颉模块说明</a>接入 jobsimkitschats 和 ArkUI 适配，宿主提供目标、生成幂等消息标识的闭包和退出动作。</p>
+<details><summary>HarmonyOS · 仓颉接入示例</summary><pre><code class="language-cangjie">// Keep the package declaration used by the host application&#39;s entry module.
+package ohos_app_cangjie_entry
+
+import jobsimkitschats.*
+import jobsimkitschats.arkui.*
+import kit.ArkUI.*
+import ohos.arkui.state_macro_manage.*
+
+class ChatMount {
+    let id: String
+    let target: ChatTarget
+
+    init(id: String, target: ChatTarget) {
+        this.id = id
+        this.target = target
+    }
+}
+
+@Component
+public class PortableChat {
+    let direct: ChatTarget
+    let room: ChatTarget
+    let makeClientId: () -&gt; String
+    @State var visible: Array&lt;ChatMount&gt; = []
+
+    func build() {
+        Column() {
+            if (this.visible.isEmpty()) {
+                Button(&quot;打开单聊&quot;).onClick({ _ =&gt; this.visible = [ChatMount(&quot;direct&quot;, this.direct)] })
+                Button(&quot;打开聊天室&quot;).onClick({ _ =&gt; this.visible = [ChatMount(&quot;room&quot;, this.room)] })
+            } else {
+                ForEach(this.visible, itemGeneratorFunc: { item: ChatMount, _: Int64 =&gt;
+                    if (item.target.kind.isGroup()) {
+                        JobsIMChatRoom(config: ChatConfig(item.target, this.makeClientId, { =&gt; this.visible = [] }))
+                    } else {
+                        JobsIMDirectChat(config: ChatConfig(item.target, this.makeClientId, { =&gt; this.visible = [] }))
+                    }
+                }, keyGeneratorFunc: { item: ChatMount, _: Int64 =&gt; item.id })
+            }
+        }
+        .width(100.percent)
+        .height(100.percent)
+    }
+}
+</code></pre>
+</details><p>将<a href="../.%E6%B5%8B%E8%AF%95/%E6%8E%A5%E5%85%A5%E9%AA%8C%E8%AF%81/HarmonyOS/Cangjie/portable_chat.cj">验证组件</a>包名改为宿主入口包，构建并核对两类面板能返回菜单。</p>
+</article></main>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)],links=all("nav a"),menu=$("#menu"),q=$("#q"),side=$("aside"),fold=$("#fold");
+function toggle(on){side.classList.toggle("open",on);menu.setAttribute("aria-expanded",on);if(on)q.focus()}
+menu.onclick=()=>toggle(!side.classList.contains("open"));
+const target=a=>document.getElementById(decodeURIComponent(a.hash.slice(1)));
+const searchIndex=links.map(a=>[a,(a.textContent+" "+(target(a)?.tagName==="SECTION"?target(a).textContent:"")).toLowerCase()]);
+function filter(){const parts=q.value.trim().toLowerCase().split(/s+/);let n=0;for(const [a,t] of searchIndex){a.hidden=!parts.every(s=>t.includes(s));if(!a.hidden)n++}for(const group of all("nav div"))group.hidden=!group.querySelector("a:not([hidden])");$("#count").textContent=n?n+" / "+links.length+" 项":"未找到匹配项，试试其他关键词"}
+q.oninput=filter;filter();q.onkeydown=e=>{if(e.key==="Enter")$("nav a:not([hidden])")?.click()};
+document.addEventListener("keydown",e=>{if(e.key==="/"&&e.target!==q){e.preventDefault();toggle(true);q.select()}if(e.key==="Escape"){q.value="";filter();toggle(false);q.blur()}});
+function activate(a){for(const l of links)l.classList.toggle("active",l===a)}
+for(const a of links)a.onclick=()=>{toggle(false);activate(a)};
+const targets=new Map(links.map(a=>[target(a),a]));const ob=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)activate(targets.get(entry.target))},{rootMargin:"0px 0px -72% 0px"});for(const el of targets.keys())if(el)ob.observe(el);
+for(const table of all("table")){let wrap=document.createElement("div");wrap.className="tbl";table.before(wrap);wrap.append(table)}
+for(const pre of all("pre")){const btn=document.createElement("button");btn.textContent="复制";btn.className="copy";const det=pre.closest("details");if(det)det.before(btn);else pre.before(btn);btn.onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText(pre.textContent);ok=true}catch{const box=document.createElement("textarea");box.value=pre.textContent;document.body.appendChild(box);box.select();ok=document.execCommand("copy");box.remove()}btn.textContent=ok?"已复制":"请手动复制";setTimeout(()=>btn.textContent="复制",1600)}}
+fold.hidden=!$("details");fold.onclick=()=>{const open=!!$("details:not([open])");for(const det of all("details"))det.open=open;fold.textContent=open?"收起全部代码":"展开全部代码"};
+</script></body></html>

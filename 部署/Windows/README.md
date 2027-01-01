@@ -25,7 +25,9 @@
 
 ## <span id="jobs-toc-heading-1" data-jobs-toc="v2">🔥 前言</span><!-- jobs-toc:heading-end -->
 
-> 当前总行数：113（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+> 当前总行数：114（有效行，不计空行、以 # 开头的行和代码围栏行，代码正文计入）
+
+**单独复制**　把整个 `Windows/` 放在同一期 JobsIM 工程的 `部署/` 下即可。部署、反部署、归零仅需本平台入口及项目源码和依赖。脚本移到工程外时，请将 `JOBS_DEPLOY_ROOT` 设为本期 JobsIM 工程根目录的绝对路径。
 
 ## 一、<span id="entries">成对入口与操作</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
@@ -40,7 +42,7 @@ Wi-Fi 地址、证书交付、临时公网确认和部署前归零可按提示�
 | [数据库数据归零](./【Windows】数据库数据归零.cmd) | 默认先备份到系统桌面，再清空本地受管 [**PostgreSQL**](https://www.postgresql.org/) 的业务数据。[操作与数据范围](../README.md#database-reset) |
 | [部署实现](./【Windows】部署.ps1/【Windows】部署.ps1) | 自包含工具准备、模式、数据库、TLS、构建、进程与原点 |
 | [反部署实现](./【Windows】反部署.ps1/【Windows】反部署.ps1) | 自包含同一生命周期内核，默认反部署菜单；不借停止备份冒充逆操作 |
-| [隔离测试](../../测试/部署/Windows/README.md) | 宿主执行与 Windows 原生未验边界 |
+| [隔离测试](../../.测试/部署/Windows/README.md) | 宿主执行与 Windows 原生未验边界 |
 
 **请先退出本实例的 CLI**，归零会一并删除当前用户默认目录中本实例所有账号的 CLI [**SQLite**](https://sqlite.org/) 数据（含未发送消息）。业务库备份不含这些数据，选择保留或取消归零时不会删除。
 
@@ -71,15 +73,15 @@ $debugState = Join-Path $env:LOCALAPPDATA 'JobsIM\AcademicDebug\local'
 & $jobsIm stop -State $debugState -Yes -NoBackup
 ```
 
-严格 HTTPS 健康通过且网关提供的聊天组件与当前源码一致后，脚本在实例根发布私有 `host-chat-ready.json`，提供 `url`、`caFile`、`bearer`、`deploymentId`。宿主须核对 `host-process.json` 归属、本轮启动身份及严格 HTTPS，才使用收据。收据与密钥由本用户的文件 ACL 保护。宿主关闭时只回收本轮受管进程，正常停止撤回本轮就绪文件并保留调试数据与 CA。强制退出后重新接入时必须重新核验进程及健康。 [学术服务平台需求](../../../../学术服务平台/需求/项目需求与开发评审/项目需求与开发评审.md#jobsim-business-bridge)
+严格 HTTPS 健康通过且网关提供的聊天组件与当前源码一致后，脚本在实例根发布私有 `host-chat-ready.json`，提供 `url`、`caFile`、`bearer`、`deploymentId`。宿主须核对 `host-process.json` 归属、本轮启动身份及严格 HTTPS，才使用收据。收据与密钥由本用户的文件 ACL 保护。宿主关闭时只回收本轮受管进程，正常停止撤回本轮就绪文件并保留调试数据与 CA。强制退出后重新接入时必须重新核验进程及健康。 [学术服务平台需求](../../../../学术服务平台/.需求/项目需求与开发评审/项目需求与开发评审.md#jobsim-business-bridge)
 
 入口使用同一个 Web 源码目录读取 Node 版本要求、构建页面及核验网关组件。[Web 源码路径](../README.md#web-entries)
 
-进入部署菜单和可选归零前，脚本读取 TypeScript、Vite 和 JobsMobileDB 包的必要文件。`node_modules/@jobs/mobile-db` 可以是目录联接或符号链接，最终目标必须是[本期 JobsMobileDB 的 Web 包](../../代码/项目依赖/JobsMobileDB/代码/项目代码/Packages/Web/)。搬迁后若仍指向旧路径或另一期，在[本期 Web 目录](../../代码/项目代码/项目代码/Web/)按锁文件运行 `npm ci`，重新核对链接后再部署。
+进入部署菜单和可选归零前，脚本读取 TypeScript、Vite 和 JobsMobileDB 包的必要文件。`node_modules/@jobs/mobile-db` 可以是目录联接或符号链接，最终目标必须是[本期 JobsMobileDB 的 Web 包](../../项目代码/项目依赖/JobsMobileDB/项目代码/Packages/Web/)。搬迁后若仍指向旧路径或另一期，在[本期 Web 目录](../../项目代码/大前端代码/PC／Web端代码/Web/)按锁文件运行 `npm ci`，重新核对链接后再部署。
 
 磁盘门禁使用 GB，工具版本和采用路径使用紧凑的蓝色边框表格。已有本机受管调试实例可用回车保留数据，从归零方式菜单选「返回」或按 ← 可重新选择。[终端预检](../README.md#terminal-preflight) · [数据库归零](../README.md#database-reset)
 
-<span id="component-sites">**组件官网**</span>　部署结果提供本实例的 `/website/JobsIMKits/` 和 `/website/JobsMobileDB/` 直达链接。两个子站与主站一起构建，沿用原来三个二维码和浏览器打开顺序。若缺少 [**Three.js**](https://threejs.org/) 依赖，请在 [Web 源码目录](../../代码/项目代码/项目代码/Web/) 按锁文件执行 `npm ci`。构建也可复用 `代码/项目依赖/JobsMobileDB/官网` 内版本一致的依赖。
+<span id="component-sites">**组件官网**</span>　部署结果提供本实例的 `/website/JobsIMKits/` 和 `/website/JobsMobileDB/` 直达链接。两个子站与主站一起构建，沿用原来三个二维码和浏览器打开顺序。若缺少 [**Three.js**](https://threejs.org/) 依赖，请在 [Web 源码目录](../../项目代码/大前端代码/PC／Web端代码/Web/) 按锁文件执行 `npm ci`。构建也可复用 `项目代码/项目依赖/JobsMobileDB/.官网` 内版本一致的依赖。
 
 ### 1.2、<span id="deployment-flow">部署流程图</span>
 
@@ -127,7 +129,7 @@ Windows 入口要求已安装的同架构工具。新实例需要 PostgreSQL 19.
 
 高级路线可明确选择已有外部 PG。仅该路线要求维护者在当前进程注入八域 `JOBS_IM_<ROLE>_DATABASE_URL`，role 为 identity、directory、conversation、message、media、control、sync、journal；业务与 journal 必须是不同物理集群。连接串不写命令行／源码／共享记录，不自动建库、提权、DROP 或接管外部服务。
 
-部署模式确定后，公共[依赖版本组件](../公共组件/依赖版本/README.md)核对 Go、fzf、Node LTS、NATS 及可选 cloudflared 的官方当前稳定目标。只有实际版本达标、原生 PE 架构相符的健康候选才复用；否则按官方 SHA 下载到当前用户 `JobsIM/ManagedTools/<项目摘要>/` 的版本目录，不覆盖显式或系统程序。Go／fzf 引导使用[锁清单](../deploy-tools.lock.tsv)，选定模式后仍重新查当前稳定元数据。网络类故障退避重试，坏来源／摘要／架构立即停止；已有依赖不重装，旧版本及无收据缓存不盲删。
+部署模式确定后，内嵌[依赖版本组件](./【Windows】部署.ps1/【Windows】部署.ps1)核对 Go、fzf、Node LTS、NATS 及可选 cloudflared 的官方当前稳定目标。只有实际版本达标、原生 PE 架构相符的健康候选才复用；否则按官方 SHA 下载到当前用户 `JobsIM/ManagedTools/<项目摘要>/` 的版本目录，不覆盖显式或系统程序。Go／fzf 引导使用[锁清单](./【Windows】部署.ps1/【Windows】部署.ps1)，选定模式后仍重新查当前稳定元数据。网络类故障退避重试，坏来源／摘要／架构立即停止；已有依赖不重装，旧版本及无收据缓存不盲删。
 
 OpenSSL 必须支持 CMS AES256-GCM，还需系统 tar／curl 与 PG 的 pg_dump／pg_restore／initdb／postgres／pg_ctl／psql。工程 npm 依赖按源码锁预先准备，构建在选定 Node 的 npm CLI 上执行。发现后端业务库更新时，**回车下载、回归并更新源码 `go.mod` 和 `go.sum`，任意输入后回车跳过**。终端显示 Go 下载与测试输出。更新失败且锁文件核对一致时沿用现有版本，源码留有未结束的锁更新记录时暂停部署。
 
@@ -139,7 +141,7 @@ Go／Web 可运行产物写入实例 `Bin/`／`WebDist/`。下载按 Content-Len
 
 健康检查通过后，两项调试配置都自动生成本轮局域网连接描述并提供 `connection.json` 与公开 `ca.crt` 的局域网下载。终端显示实际 URL、文件路径和 CA SHA256 指纹。浏览器信任项目 CA 后可用 HTTPS 下载，也可从部署机按终端路径把两份公开文件传到手机。在 JobsIM 选择「导入部署地址」导入地址，在「实例专用证书信任」导入 CA 并核对指纹，再主动验证并连接。地址变化时取新一轮文件。
 
-[移动端构建资料](../../需求/IM需求明细表.md/IM需求明细表.md#mobile-build-handoff)由本期的[交付脚本](../公共组件/移动端联调/mobile.mjs)统一写入 `.jobsim-local/mobile/`。局域网和临时公网调试都用同网 HTTPS 网关，三端共用 `部署地址.json` 和 `信任证书.crt`。正式上线只交付正式地址和实例身份。宿主调试不更新移动工程。
+[移动端构建资料](../../.需求/IM需求明细表.md/IM需求明细表.md#mobile-build-handoff)由本期的[交付脚本](./【Windows】部署.ps1/【Windows】部署.ps1)统一写入 `.jobsim-local/mobile/`。局域网和临时公网调试都用同网 HTTPS 网关，三端共用 `部署地址.json` 和 `信任证书.crt`。正式上线只交付正式地址和实例身份。宿主调试不更新移动工程。
 
 看到「移动端构建资料已就绪」后，可在对应开发环境中手动运行 iOS、Android 或鸿蒙。无需先连接设备。部署和补送只准备资料，不安装、启动或切换移动应用。未就绪时先核对本期目录、收据和证书。显式指定构建资料时仍可用 `JOBS_IM_FRONTEND_BUILD_RECEIPT` 和 `JOBS_IM_FRONTEND_PUBLIC_CA_FILE`。
 
@@ -171,14 +173,14 @@ NATS 秘密仅在实例 `Secrets/`，只通过配置路径启动；JetStream 位
 
 ## 四、<span id="access">访问、扫码与生命周期</span> <a href="#前言">🔼</a> <a href="#🔚">🔽</a>
 
-服务与页面检查通过后，终端只显示一份「部署结果」。其中包括设备、系统、内网与公网出口 IP、查询到的地域、电脑时区时间、部署模式、Tunnel 状态、构建归档、连接资料和入口二维码。公网出口及地域查询最多等待 6 秒，无法取得时会显示查询未成功或暂无可用信息。项目官网、后端管理和用户端各显示一个醒目的单行标题和一份可复制的完整 HTTPS 地址。默认局域网调试、穿透回退及 Cloudflare Quick Tunnel 成功后，支持颜色且尺寸足够的交互控制台在三个当前校验通过的 HTTPS 网址下显示黑白二维码。回退恢复局域网地址，运行菜单重试穿透成功时刷新三个入口。终端空间不足、无颜色或重定向时，继续使用完整网址和离线扫码页。离线扫码页按用途显示三张图像，可从运行菜单选择「打开网页二维码」，也可手动打开部署结果所列文件。部署机交互终端在调试实例的后端管理二维码下显示已核对的管理员账户和密码。终端无二维码时紧跟后台网址。适用于本机、局域网、穿透成功和穿透失败回退。连续展示同一入口时只打印一份。正式部署及重定向输出不显示两项，部署日志和 PowerShell Transcript 均不保存账密。换地址时另发新页，旧页及退出后的当前页均标记失效并撤下本轮图像。[二维码组件](../公共组件/地址二维码/README.md)
+服务与页面检查通过后，终端只显示一份「部署结果」。其中包括设备、系统、内网与公网出口 IP、查询到的地域、电脑时区时间、部署模式、Tunnel 状态、构建归档、连接资料和入口二维码。公网出口及地域查询最多等待 6 秒，无法取得时会显示查询未成功或暂无可用信息。项目官网、后端管理和用户端各显示一个醒目的单行标题和一份可复制的完整 HTTPS 地址。默认局域网调试、穿透回退及 Cloudflare Quick Tunnel 成功后，支持颜色且尺寸足够的交互控制台在三个当前校验通过的 HTTPS 网址下显示黑白二维码。回退恢复局域网地址，运行菜单重试穿透成功时刷新三个入口。终端空间不足、无颜色或重定向时，继续使用完整网址和离线扫码页。离线扫码页按用途显示三张图像，可从运行菜单选择「打开网页二维码」，也可手动打开部署结果所列文件。部署机交互终端在调试实例的后端管理二维码下显示已核对的管理员账户和密码。终端无二维码时紧跟后台网址。适用于本机、局域网、穿透成功和穿透失败回退。连续展示同一入口时只打印一份。正式部署及重定向输出不显示两项，部署日志和 PowerShell Transcript 均不保存账密。换地址时另发新页，旧页及退出后的当前页均标记失效并撤下本轮图像。[二维码组件](./【Windows】部署.ps1/【Windows】部署.ps1)
 
 打印完成后按回车，默认浏览器依次打开项目官网和后端管理，再进入运行菜单。当前 Windows 帐户的 HTTPS 信任检查失败时，脚本输出证书说明并照常打开页面。首次使用局域网 HTTPS 时，核对终端显示的 `TLS/ca.crt` 和完整 SHA256，再运行 `certmgr.msc`，在当前用户的「受信任的根证书颁发机构」导入并从菜单重新打开。撤销时在同一存储按原指纹移除。[Windows 当前用户证书存储](https://learn.microsoft.com/en-us/windows-server/identity/ad-cs/inspect-certificates-manage-certificate-stores)
 
 - 各调试访问方式均可从本轮部署机的交互终端查看已核对的管理员账号和密码。经过 HTTPS 信任检查的后台地址用短时单次凭证预填，登录直接使用账号和密码。
 - 正式生产环境首次在部署机浏览器创建管理员。终端显示验证器绑定二维码和手动绑定密钥。用验证器扫码或输入密钥，回到后台设置页填写账号、密码、确认密码、可选助记词及当前动态码。配置邮件发送后可验证找回邮箱，完成后自动登录。
 - 运行菜单用上下方向键选择项目官网、后端管理、浏览器 Web 用户端、CLI 终端／命令行用户端、「打开网页二维码」或「其他」。回车执行，Esc 收起菜单，收起后按回车或 O 再打开。「其他」提供停止本轮服务并保留资料、查看穿透诊断、重新发送移动端联调文件。在子菜单按左方向键返回。
-- 选择<span id="cli-window">「CLI 终端 / 命令行用户端」</span>并按回车后，系统会打开独立的[**命令提示符（CMD）**](https://learn.microsoft.com/zh-cn/windows-server/administration/windows-commands/cmd)窗口。编译进度和客户端交互只在新窗口显示。客户端使用本轮已验证的地址和适用的公开 CA 连接。核对实例后，在 `jobsim>` 输入 `help`，通过[中文菜单](../../代码/项目代码/项目代码/CLI/README.md#cli-help)选择登录、注册或忘记密码。输入 `help` 可再次打开 [**fzf**](https://formulae.brew.sh/formula/fzf) 菜单，用 ↑／↓ 选择，回车确认，← 或 Esc 返回。若选择器不可用，按编号操作。登录后可管理好友、修改个人资料，或输入 `conversations` [查看会话](../../代码/项目代码/项目代码/CLI/README.md#terminal-chat)。输入 `quit` 退出客户端，按任意键关闭窗口，服务继续运行。若未能开窗，请检查桌面会话、`cmd.exe`、[**Go**](https://go.dev/) 和磁盘空间后从原菜单重试。原窗口保留部署结果，不接收登录输入。
+- 选择<span id="cli-window">「CLI 终端 / 命令行用户端」</span>并按回车后，系统会打开独立的[**命令提示符（CMD）**](https://learn.microsoft.com/zh-cn/windows-server/administration/windows-commands/cmd)窗口。编译进度和客户端交互只在新窗口显示。客户端使用本轮已验证的地址和适用的公开 CA 连接。核对实例后，在 `jobsim>` 输入 `help`，通过[中文菜单](../../项目代码/大前端代码/CLI端代码/README.md#cli-help)选择登录、注册或忘记密码。输入 `help` 可再次打开 [**fzf**](https://formulae.brew.sh/formula/fzf) 菜单，用 ↑／↓ 选择，回车确认，← 或 Esc 返回。若选择器不可用，按编号操作。登录后可管理好友、修改个人资料，或输入 `conversations` [查看会话](../../项目代码/大前端代码/CLI端代码/README.md#terminal-chat)。输入 `quit` 退出客户端，按任意键关闭窗口，服务继续运行。若未能开窗，请检查桌面会话、`cmd.exe`、[**Go**](https://go.dev/) 和磁盘空间后从原菜单重试。原窗口保留部署结果，不接收登录输入。
 - 同网调试就绪后，脚本分别尝试向唯一在线的授权 Android 和鸿蒙设备交付资料。Windows 上的 iOS 设备可手动传输。用「其他 → 重新发送移动端联调文件」选择 iOS、Android 或鸿蒙。工具或设备不满足条件时，可按上方路径手动传输。设备直传结果与移动工程是否就绪分别报告。
 
 本地实例的 CA 供对应回环或 Wi-Fi 连接档案验证主机名、SAN、有效期和部署身份，原生端使用实例专用信任。Quick 公网描述使用 `tlsTrust=system`，由系统信任的边缘证书保护，实例 CA 指纹另标为 `originCaSha256`，不能拿回环 CA 当作公网证书。正式域名按系统认可的公有 CA 验证。新公网描述的端侧导入尚未验证，五端验收另记。

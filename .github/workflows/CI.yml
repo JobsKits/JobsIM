@@ -45,16 +45,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: '代码/项目代码/项目代码/Web/package-lock.json'
+          cache-dependency-path: |
+            项目代码/大前端代码/PC／Web端代码/Web/package-lock.json
+            .官网/package-lock.json
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.4'
-          cache-dependency-path: '代码/项目代码/后端/Go/go.sum'
+          cache-dependency-path: '项目代码/服务端代码/Go/go.sum'
       - name: Validate tooling and package rules
         run: |
           node -v
@@ -62,7 +65,7 @@ jobs:
           python3 --version
           node --test .github/Distribution/package.test.mjs .github/Distribution/release.test.mjs
       - name: Verify locked Go modules and run vet
-        working-directory: '代码/项目代码/后端/Go'
+        working-directory: '项目代码/服务端代码/Go'
         run: |
           go mod download
           go mod verify
@@ -74,7 +77,7 @@ jobs:
           JOURNAL_PORT: ${{ job.services.journal.ports['5432'] }}
         run: node .github/Distribution/verify.mjs backend
       - name: Build the unconfigured Web client with no source maps
-        working-directory: '代码/项目代码/项目代码/Web'
+        working-directory: '项目代码/大前端代码/PC／Web端代码/Web'
         env:
           JOBS_IM_ALLOW_UNCONFIGURED_BUILD: '1'
         run: |
@@ -82,6 +85,23 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build -- --sourcemap false
           git diff --exit-code -- package.json package-lock.json
+      - name: Verify offline UI and client parity
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          npm --prefix .官网 ci --ignore-scripts --no-audit --no-fund
+          node --test .测试/前端/离线预览/parity.test.mjs
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" in
+            push:branch) base="$PUSH_BEFORE" ;;
+            pull_request:*) base="${PR_BASE:-HEAD^1}" ;;
+            *) base="" ;;
+          esac
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            node .UI/build.mjs --check
+          else
+            node .测试/前端/离线预览/parity.mjs --base "$base" --evidence .测试/前端/离线预览/README.md
+          fi
       - name: Build and inspect both binaries for five targets
         run: node .github/Distribution/package.mjs JobsIM "$RUNNER_TEMP/packages-JobsIM"
       - name: Unpack and run both Linux x86_64 commands in help mode
@@ -114,7 +134,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: 代码/项目依赖/JobsMobileDB/代码/接入示例/Web/package-lock.json
+          cache-dependency-path: 项目代码/项目依赖/JobsMobileDB/.测试/接入验证/Web/package-lock.json
       - name: Check Node, browser and native toolchain
         run: |
           node -v
@@ -123,7 +143,7 @@ jobs:
           c++ --version
       - name: Install locked browser test driver
         if: matrix.product == 'JobsIMKits'
-        working-directory: 代码/项目依赖/JobsMobileDB/代码/接入示例/Web
+        working-directory: 项目代码/项目依赖/JobsMobileDB/.测试/接入验证/Web
         run: npm ci --no-audit --no-fund
       - name: Test the dependency in this checkout
         run: |

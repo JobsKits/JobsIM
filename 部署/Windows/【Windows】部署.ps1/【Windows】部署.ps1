@@ -51,6 +51,13 @@ $DebugAdminCredentialsOrigin = ''
 $DeferDeploymentResults = $false
 $ProductionAdminSetup = $null
 $Repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../..'))
+if ($env:JOBS_DEPLOY_ROOT) {
+    if (![IO.Path]::IsPathFullyQualified($env:JOBS_DEPLOY_ROOT) -or
+        ![IO.File]::Exists((Join-Path $env:JOBS_DEPLOY_ROOT '项目代码/服务端代码/Go/go.mod'))) {
+        throw 'JOBS_DEPLOY_ROOT 需指向本期 JobsIM 工程的绝对路径。'
+    }
+    $Repo = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($env:JOBS_DEPLOY_ROOT))
+}
 $RepoId = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Repo))).Substring(0,16).ToLowerInvariant()
 $DefaultLocalState = [IO.Path]::GetFullPath((Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) "JobsIM/Instances/$RepoId/local"))
 if (!$State) { $State = $DefaultLocalState }
@@ -67,7 +74,7 @@ $NatsConfig = Join-Path $State 'Secrets/nats.conf'
 $NatsStore = Join-Path $State 'Application/JetStream'
 $NatsTokenFile = if ($env:JOBS_IM_NATS_TOKEN_FILE) { [IO.Path]::GetFullPath($env:JOBS_IM_NATS_TOKEN_FILE) } else { Join-Path $State 'Secrets/nats.token' }
 $NatsUrl = if ($env:JOBS_IM_NATS_URL) { $env:JOBS_IM_NATS_URL } else { "nats://127.0.0.1:$NatsPort" }
-$roleSource=Get-Content -LiteralPath (Join-Path $Repo '代码/项目代码/后端/Go/cmd/jobsimd/main.go') -Raw
+$roleSource=Get-Content -LiteralPath (Join-Path $Repo '项目代码/服务端代码/Go/cmd/jobsimd/main.go') -Raw
 $roleMatch=[regex]::Match($roleSource,'(?m)^\s*roles := \[\]string\{([^}]+)\}')
 if (!$roleMatch.Success) { throw '无法读取当前Go角色顺序；不猜测端口。' }
 $Services=@([regex]::Matches($roleMatch.Groups[1].Value,'"([a-z_]+)"')|ForEach-Object{$_.Groups[1].Value})
@@ -524,7 +531,7 @@ function Find-Tools {
     Find-OperationalTools
     $script:Curl=Tool 'curl.exe' ''
     Assert-DiskBudget $State -Report
-    $source=Join-Path $Repo '部署/公共组件/依赖版本'
+    $source=Join-Path $JobsIMAssets '依赖版本'
     $script:Resolver=Join-Path $State 'Tools/dependency-versions.exe'
     Invoke-Tool $Go @('-C',$source,'build','-mod=readonly','-o',$Resolver,'.') @{GOTOOLCHAIN='local';GOWORK='off'}
     $toolRows=[Collections.Generic.List[object]]::new()
@@ -542,7 +549,7 @@ function Find-Tools {
     $pg=Invoke-Capture $PgDump @('--version') 8
     if($pg.code -ne 0 -or $pg.text -notmatch "^pg_dump \(PostgreSQL\) ($pgMajor\.\d+)(?:\s|$)"){throw "此实例需要 PostgreSQL $pgMajor.x 客户端。"}
     $pgVersion=$Matches[1]
-    $latest=Invoke-Capture $Resolver @('--tool','postgres','--os','windows','--arch',$script:ToolArch,'--locked-manifest',(Join-Path $Repo '部署/deploy-tools.lock.tsv')) 40
+    $latest=Invoke-Capture $Resolver @('--tool','postgres','--os','windows','--arch',$script:ToolArch,'--locked-manifest',(Join-Path $JobsIMAssets 'deploy-tools.lock.tsv')) 40
     if($latest.code -ne 0){throw '无法核对 PostgreSQL 官方稳定版本。'}
     $record=Convert-AssetRow $latest.text 'postgres'
     Write-Host "PostgreSQL 官方最新 $($record.version)｜本实例要求 $pgMajor.x｜所用客户端 $pgVersion"
@@ -1031,7 +1038,7 @@ function Backup-Instance([switch]$ForUndeploy) {
 }
 function Run-Instance {
     $script:DeferDeploymentResults = $Action -ne 'host-run'
-    Assert-BackendModuleUpdateComplete (Join-Path $Repo '代码/项目代码/后端/Go')
+    Assert-BackendModuleUpdateComplete (Join-Path $Repo '项目代码/服务端代码/Go')
     Initialize-OwnedConsole
     if([JobsIMOwnedConsole]::GetConsoleCP() -eq 0){throw 'run需要真实Windows控制台以便精确优雅回收本实例进程组。'}
     Stop-Backend;Require-Stopped;Stop-Nats
@@ -1048,7 +1055,7 @@ function Run-Instance {
     Prepare-TLS
     $certificate = Resolve-BackendCertificate
     Set-DeploymentPhase '编译 Go 后端'
-    Invoke-Tool $Go @('build','-buildvcs=false','-trimpath','-o',"$State/Bin/JobsIMd.exe",'./cmd/jobsimd') $environment '' (Join-Path $Repo '代码/项目代码/后端/Go')
+    Invoke-Tool $Go @('build','-buildvcs=false','-trimpath','-o',"$State/Bin/JobsIMd.exe",'./cmd/jobsimd') $environment '' (Join-Path $Repo '项目代码/服务端代码/Go')
     Set-DeploymentPhase '启动服务并验证 HTTPS'
     if ($Mode -eq 'local' -and $AccessMode -eq 'lan' -and $BindAddress -notin @(Get-WifiPrivateIPv4)) { throw 'Wi-Fi 地址已变更，请重新选择局域网真机调试。' }
     Start-Nats
@@ -1125,7 +1132,7 @@ function Publish-HostChatReady([string]$DeploymentId) {
     if (Test-Path -LiteralPath $copy) { throw '本轮组件核验暂存已存在，保留原件。' }
     try {
         Invoke-Tool $Curl @('--disable','--proto','=https','--fail','--silent','--show-error','--noproxy','*','--cacert',$publicCA,'--max-time','5','--max-filesize','1048576','--output',$copy,"$PublicURL/JobsIMHostChat.js")
-        $source = Join-Path $Repo '代码/项目依赖/JobsIMKits/代码/项目代码/Web/JobsIMHostChat.js'
+        $source = Join-Path $Repo '项目代码/项目依赖/JobsIMKits/项目代码/Web/JobsIMHostChat.js'
         Assert-PlainPath $source
         if ((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash) {
             throw 'JobsIM 网关提供的宿主组件与当前源码不一致。'
@@ -1326,9 +1333,9 @@ function Select-KeyboardChoice([string[]]$Items,[string]$Header,[switch]$Keyboar
     $start=[Diagnostics.ProcessStartInfo]::new();$start.FileName=$fzf;$start.UseShellExecute=$false;$start.RedirectStandardInput=$true;$start.RedirectStandardOutput=$true
     $start.StandardInputEncoding=[Text.UTF8Encoding]::new($false);$start.StandardOutputEncoding=[Text.UTF8Encoding]::new($false)
     foreach($name in @('FZF_DEFAULT_OPTS','FZF_DEFAULT_OPTS_FILE','FZF_DEFAULT_COMMAND')){[void]$start.Environment.Remove($name)}
-    foreach($argument in @('--no-multi','--layout=reverse','--height=60%','--border','--delimiter=|','--with-nth=2','--bind=up:up,down:down,esc:abort,ctrl-c:abort',('--header='+$Header))){$start.ArgumentList.Add($argument)}
+    foreach($argument in @('--no-multi','--layout=reverse','--no-height','--border','--delimiter=|','--with-nth=2','--bind=up:up,down:down,esc:abort,ctrl-c:abort',('--header='+$Header))){$start.ArgumentList.Add($argument)}
     if ($KeyboardOnly) {
-        foreach ($argument in @('--no-height','--no-sort','--disabled','--bind=up:up,down:down,esc:abort,ctrl-c:abort')) {
+        foreach ($argument in @('--no-sort','--disabled','--bind=up:up,down:down,esc:abort,ctrl-c:abort')) {
             $start.ArgumentList.Add($argument)
         }
     }
@@ -1561,7 +1568,7 @@ function Assert-BackendModuleUpdateComplete([string]$Module) {
 }
 # Check an isolated copy before giving the operator a choice to update the repository.
 function Update-BackendModuleLocks {
-    $module=Join-Path $Repo '代码/项目代码/后端/Go'
+    $module=Join-Path $Repo '项目代码/服务端代码/Go'
     Assert-BackendModuleUpdateComplete $module
     $review=Join-Path $State "Tools/module-review-$RunId"
     Protect-Directory $review
@@ -1642,7 +1649,7 @@ function Convert-AssetRow([string]$Line,[string]$ToolName) {
 }
 # Bootstrap only Go/fzf from the maintained official lock; selected-mode checks always query fresh stable metadata.
 function Get-BootstrapAsset([string]$ToolName) {
-    $rows=@(Import-Csv -LiteralPath (Join-Path $Repo '部署/deploy-tools.lock.tsv') -Delimiter "`t"|Where-Object{$_.tool -ceq $ToolName -and $_.os -ceq 'windows' -and $_.arch -ceq $script:ToolArch})
+    $rows=@(Import-Csv -LiteralPath (Join-Path $JobsIMAssets 'deploy-tools.lock.tsv') -Delimiter "`t"|Where-Object{$_.tool -ceq $ToolName -and $_.os -ceq 'windows' -and $_.arch -ceq $script:ToolArch})
     if($rows.Count -ne 1){throw '本机架构无唯一引导成品；请显式提供健康的原生Go/fzf。'}
     $row=$rows[0];return Convert-AssetRow (@($row.tool,$row.os,$row.arch,$row.version,$row.filename,$row.sha256,$row.url,$row.kind)-join "`t") $ToolName
 }
@@ -1863,12 +1870,12 @@ function Install-VerifiedTool($Asset,[switch]$SingleAttempt) {
     return Join-Path $cache $relative
 }
 function Resolve-WebSource {
-    $web = Join-Path $Repo '代码/项目代码/项目代码/Web'
+    $web = Join-Path $Repo '项目代码/大前端代码/PC／Web端代码/Web'
     Assert-PlainPath $web
     try {
         $null = Get-Item -LiteralPath $web -Force -ErrorAction Stop
     } catch [Management.Automation.ItemNotFoundException] {
-        $web = Join-Path $Repo '代码/项目代码/前端/Web'
+        $web = Join-Path $Repo '项目代码/前端/Web'
     }
     $package = Join-Path $web 'package.json'
     Assert-PlainPath $package
@@ -1891,7 +1898,7 @@ function Test-DeploymentSourceFile([string]$Path) {
     }
 }
 function Assert-WebBuildDependencies([string]$Web) {
-    $db = Join-Path $Repo '代码/项目依赖/JobsMobileDB/代码/项目代码/Packages/Web'
+    $db = Join-Path $Repo '项目代码/项目依赖/JobsMobileDB/项目代码/Packages/Web'
     $link = Join-Path $Web 'node_modules/@jobs/mobile-db'
     Assert-PlainPath $db
     # npm 的目录联接和符号链接都合法，但最终目标必须是本期的包。
@@ -1921,28 +1928,26 @@ function Assert-WebBuildDependencies([string]$Web) {
 # 核对源码后才允许进入数据库归零或服务生命周期。
 function Assert-DeploymentSources {
     $web = Resolve-WebSource
-    $website = Join-Path $Repo '官网'
+    $website = Join-Path $Repo '.官网'
     $sources = @(
         (Join-Path $web 'package-lock.json')
         (Join-Path $web 'vite.config.ts')
-        (Join-Path $Repo '代码/项目代码/后端/Go/go.mod')
-        (Join-Path $Repo '代码/项目代码/后端/Go/cmd/jobsimd/main.go')
-        (Join-Path $Repo '代码/项目依赖/JobsIMKits/代码/项目代码/Web/JobsIMHostChat.js')
+        (Join-Path $Repo '项目代码/服务端代码/Go/go.mod')
+        (Join-Path $Repo '项目代码/服务端代码/Go/cmd/jobsimd/main.go')
+        (Join-Path $Repo '项目代码/项目依赖/JobsIMKits/项目代码/Web/JobsIMHostChat.js')
         foreach ($leaf in @('index.html','style.css','space.css','website.js','translations.js','diagram-viewport.js','page-jump.css',
             'page-jump.js','Stars.svg','Layers.svg','Globe.svg','earth.js','component-sites.mjs')) {
             Join-Path $website $leaf
         }
         foreach ($leaf in @('index.html','kit.svg','postcard.svg','site.css','site.js','languages.js','report-help.js')) {
-            Join-Path $Repo "代码/项目依赖/JobsIMKits/官网/$leaf"
+            Join-Path $Repo "项目代码/项目依赖/JobsIMKits/.官网/$leaf"
         }
-        foreach ($leaf in @('官网/Src/page.html.in','官网/public/site.css','官网/public/report-help.js','官网/public/Results/latest.json',
-            '官网/Src/main.mjs','官网/Src/layers.mjs','官网/Src/languages.mjs','官网/Src/measurement.mjs',
-            '代码/项目代码/Tests/Example.cpp','代码/项目代码/Tests/Support.hpp','代码/项目代码/Include/jmdb.h')) {
-            Join-Path $Repo "代码/项目依赖/JobsMobileDB/$leaf"
+        foreach ($leaf in @('.官网/Src/page.html.in','.官网/public/site.css','.官网/public/report-help.js','.官网/public/Results/latest.json',
+            '.官网/Src/main.mjs','.官网/Src/layers.mjs','.官网/Src/languages.mjs','.官网/Src/measurement.mjs',
+            '项目代码/Tests/Example.cpp','项目代码/Tests/Support.hpp','项目代码/Include/jmdb.h')) {
+            Join-Path $Repo "项目代码/项目依赖/JobsMobileDB/$leaf"
         }
-        foreach ($platform in @('MacOS','Windows','Ubuntu','Debian','RockyLinux','AlibabaCloudLinux')) {
-            Join-Path $Repo "部署/$platform/README.md"
-        }
+        Join-Path $website 'offline.js'
     )
     foreach ($source in $sources) {
         Assert-PlainPath $source
@@ -1955,7 +1960,7 @@ function Assert-DeploymentSources {
         throw "缺少可用的 Web Mermaid 依赖。请在 $web 按 package-lock.json 运行 npm ci，再重新部署。"
     }
     # 允许复用数据库官网缓存，精确版本由 Vite 按 Web 清单核对。
-    foreach ($base in @($web,(Join-Path $Repo '代码/项目依赖/JobsMobileDB/官网'))) {
+    foreach ($base in @($web,(Join-Path $Repo '项目代码/项目依赖/JobsMobileDB/.官网'))) {
         $manifest=Join-Path $base 'node_modules/three/package.json'
         $license=Join-Path $base 'node_modules/three/LICENSE'
         if ((Test-DeploymentSourceFile $manifest) -and (Test-DeploymentSourceFile $license)) {
@@ -1970,7 +1975,7 @@ function Assert-DeploymentSources {
 function Get-RequiredToolVersion([string]$ToolName) {
     switch($ToolName){
         'go' {
-            $module=Get-Content -LiteralPath (Join-Path $Repo '代码/项目代码/后端/Go/go.mod') -Raw
+            $module=Get-Content -LiteralPath (Join-Path $Repo '项目代码/服务端代码/Go/go.mod') -Raw
             if($module -notmatch '(?m)^go[ \t]+(\d+\.\d+(?:\.\d+)?)[ \t]*\r?$'){throw '后端 go.mod 缺少有效的 Go 最低版本。'}
             $minimum=$Matches[1]
             if($minimum.Split('.').Count -eq 2){$minimum+='.0'}
@@ -2060,7 +2065,7 @@ function Write-ToolVersionTable([Collections.Generic.List[object]]$Rows) {
 # Fresh stable metadata is queried after mode selection; only classified network errors retry.
 function Resolve-LatestTool([string]$ToolName,[string]$Candidate,[switch]$SingleAttempt,[Collections.Generic.List[object]]$VersionRows) {
     $delay=1
-    $resolverArgs=@('--tool',$ToolName,'--os','windows','--arch',$script:ToolArch,'--locked-manifest',(Join-Path $Repo '部署/deploy-tools.lock.tsv'))
+    $resolverArgs=@('--tool',$ToolName,'--os','windows','--arch',$script:ToolArch,'--locked-manifest',(Join-Path $JobsIMAssets 'deploy-tools.lock.tsv'))
     if($ToolName -eq 'go'){$resolverArgs+=@('--minimum-go',(Get-RequiredToolVersion 'go').ToString())}
     while($true){
         $reply=Invoke-Capture $script:Resolver $resolverArgs 40
@@ -2487,7 +2492,7 @@ function Write-AccessQRPath {
 }
 function Initialize-QrEncoder {
     if ($script:QrBinary -and (Test-Path -LiteralPath $script:QrBinary -PathType Leaf)) { return }
-    $source = Join-Path $Repo '部署/公共组件/地址二维码'
+    $source = Join-Path $JobsIMAssets '地址二维码'
     $binary = Join-Path $State 'Tools/access-qr.exe'
     Invoke-Tool $Go @('-C',$source,'build','-mod=readonly','-o',$binary,'.') @{GOTOOLCHAIN='local';GOWORK='off'}
     $script:QrBinary = $binary
@@ -2881,7 +2886,7 @@ function Open-InstanceCLI {
         if ([IO.Path]::GetExtension($Go) -ine '.exe') { throw 'CLI 需要原生 Go 工具。' }
         $environment=@{
             JOBS_IM_CLI_GO=[IO.Path]::GetFullPath($Go)
-            JOBS_IM_CLI_SOURCE=Join-Path $Repo '代码/项目代码/项目代码/CLI'
+            JOBS_IM_CLI_SOURCE=Join-Path $Repo '项目代码/大前端代码/CLI端代码'
             JOBS_IM_CLI_SERVER=$script:PublicURL
             GOTOOLCHAIN='local'
             GOWORK='off'
@@ -2902,7 +2907,7 @@ function Open-InstanceCLI {
     }
 }
 function Invoke-MobileDeploymentTool([ValidateSet('prepare','send','clear')][string]$Operation,[string]$Target) {
-    $helper=Join-Path $Repo '部署/公共组件/移动端联调/mobile.mjs'
+    $helper=Join-Path $JobsIMAssets '移动端联调/mobile.mjs'
     Assert-PlainPath $helper
     $arguments=@($helper,$Operation,$Repo,$State)
     if ($Operation -eq 'clear') {
@@ -3704,7 +3709,2658 @@ function Start-ConsoleProcess([string]$Executable,[string[]]$Arguments,[string]$
     if ($Action -eq 'host-run') { Assert-NoHostStop }
     return [JobsIMOwnedConsole]::Start($Executable,$Arguments,$Directory,$Environment)
 }
-. (Join-Path $Repo '部署/公共组件/数据库数据归零/reset.ps1')
+# Windows 部署／反部署和独立入口共用的归零菜单与事务。
+
+function Assert-ResetInstance {
+    Assert-Owner
+    $owner = Join-Path $State 'owner.json'
+    $instance = Join-Path $State 'Application/instance.json'
+    Assert-PlainPath $owner
+    Assert-PlainPath $instance
+    if (!(Test-Path -LiteralPath $owner -PathType Leaf) -or
+        !(Test-Path -LiteralPath $instance -PathType Leaf) -or
+        (Test-Path -LiteralPath (Join-Path $State 'Application/restore.pending')) -or
+        (Test-Path -LiteralPath (Join-Path $State 'undo.json'))) {
+        throw '没有可归零的完整受管调试实例，或原实例正在恢复／反部署。'
+    }
+    $origin = Read-Origin
+    if ($origin.mode -cne 'local' -or $origin.undoStarted) {
+        throw '本入口仅归零本机受管调试实例。'
+    }
+    $profile = Read-ManagedPgProfile
+    if (!$profile -or !$profile.initialized) { throw '托管 PostgreSQL 不完整，未执行归零。' }
+    $deployment = (Get-Content -LiteralPath $instance -Raw | ConvertFrom-Json).deploymentId
+    if ($deployment -cnotmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') {
+        throw '部署标识无效，未执行归零。'
+    }
+    return [pscustomobject]@{ origin = $origin; profile = $profile; deployment = $deployment }
+}
+
+# 接收精确确认词，错误输入留在原确认步骤。
+function Confirm-DatabaseResetWithoutBackup {
+    Clear-JobsConfigPendingInput
+    $warningIcon = '⚠️  '
+    $pointerIcon = '  👉  '
+    $confirmation = '进行二次确认。← 回到上一页配置。'
+    while ($true) {
+        if (Test-JobsEnterChoiceColor) {
+            Write-Host $warningIcon -NoNewline
+            Write-Host '高危操作' -ForegroundColor Yellow -NoNewline
+            Write-Host $pointerIcon -NoNewline
+            Write-Host '输入大写' -ForegroundColor White -NoNewline
+            Write-Host 'YES' -ForegroundColor Red -NoNewline
+            Write-Host $confirmation -ForegroundColor White
+        } else {
+            Write-Host "${warningIcon}高危操作${pointerIcon}输入大写YES$confirmation"
+        }
+        $reply = Read-JobsConfigChoice '' -AllowBack -HideBackHint
+        if ($reply.Back) { return 'back' }
+        $answer = $reply.Answer
+        if ($null -eq $answer) {
+            if ($Action -ne 'reset-database') { throw '确认输入已结束，取消当前部署／反部署操作。' }
+            return $null
+        }
+        if ($answer -ceq 'YES') { return [pscustomobject]@{ backupRoot = '' } }
+        Write-Host '确认未通过，未执行归零。'
+    }
+}
+# 选择归零方式和备份目录。直接归零走独立的精确确认。
+function Read-DatabaseResetChoice([switch]$AllowBack) {
+    if ([Console]::IsInputRedirected) { throw '数据库归零须在交互终端执行。' }
+    try {
+        $script:FzfExecutable = Find-InstalledFzf
+        $version = Invoke-Capture $script:FzfExecutable @('--version') 8
+        if ($version.code -ne 0 -or !$version.text) { throw 'fzf 版本检查失败。' }
+    } catch {
+        throw '数据库归零需要可用的 fzf。请用 winget install --id junegunn.fzf -e 安装，或设置 JOBS_IM_FZF_BIN。'
+    }
+    Write-Host "实例：$State"
+    Write-Host '清除账号、会话、消息及其他业务表数据，调试服务将停止。'
+    Write-Host '同时清除当前用户默认目录中本实例的 CLI 本地 SQLite，包括登录记录和未发送的数据。请先退出 CLI。'
+    Write-Host 'PostgreSQL 备份不包含 CLI 本地数据，归零后无法从该备份恢复。'
+    Write-Host '保留数据库结构、部署标识、配置、恢复日志、应用文件、既有备份和恢复密钥。旧 JetStream 将隔离保存。'
+    $chooseDirectory = $false
+    while ($true) {
+        if (!$chooseDirectory) {
+            $choice = Select-KeyboardChoice @('back|返回','backup|备份后归零（默认）','clear|不备份直接归零') `
+                '归零方式 · ↑/↓ 选择，回车确认，← 返回，Esc/Ctrl+C 取消' -KeyboardOnly -AllowBack -InitialPosition 2
+            if ($choice -eq 'back') {
+                if ($AllowBack) { return 'back' }
+                return $null
+            }
+            if ($choice -eq 'cancel') { return $null }
+            if ($choice -eq 'clear') {
+                $confirmation = Confirm-DatabaseResetWithoutBackup
+                if ($confirmation -eq 'back') { continue }
+                return $confirmation
+            }
+            if ($choice -ne 'backup') { throw 'fzf 选择未完成，未执行归零。' }
+            $chooseDirectory = $true
+        }
+
+        $desktop = [Environment]::GetFolderPath([Environment+SpecialFolder]::DesktopDirectory, [Environment+SpecialFolderOption]::DoNotVerify)
+        Write-Host "系统桌面：$desktop"
+        $choice = Select-KeyboardChoice @('desktop|使用系统桌面（默认）','custom|指定其他目录','back|← 返回','cancel|取消') `
+            '备份目录 · ↑/↓ 选择，回车确认，← 返回上一层，Esc/Ctrl+C 取消' -KeyboardOnly -AllowBack
+        if ($choice -eq 'cancel') { return $null }
+        if ($choice -eq 'back') { $chooseDirectory = $false; continue }
+        if ($choice -eq 'desktop') {
+            $candidate = $desktop
+        } elseif ($choice -eq 'custom') {
+            $reply = Read-JobsConfigChoice '请输入或拖入绝对目录，空行返回备份目录菜单：' -AllowBack
+            if ($reply.Back) { continue }
+            $candidate = $reply.Answer
+            if ($null -eq $candidate) {
+                if ($Action -ne 'reset-database') { throw '目录输入已结束，取消当前部署／反部署操作。' }
+                return $null
+            }
+            if (!$candidate) { continue }
+        } else {
+            throw 'fzf 选择未完成，未执行归零。'
+        }
+        if ($candidate -match '^\s*(["''])(.*)\1\s*$') { $candidate = $Matches[2] }
+        try {
+            if (![IO.Path]::IsPathFullyQualified($candidate)) { throw '路径必须完整。' }
+            $folder = Get-Item -LiteralPath $candidate -Force
+            if (!$folder.PSIsContainer -or $folder.PSProvider.Name -ne 'FileSystem') { throw '请选择文件目录。' }
+            Assert-PlainPath $folder.FullName
+            $candidateRoot = Join-Path $folder.FullName ('JobsIM-数据库归零-' + [Guid]::NewGuid().ToString('N'))
+            $separator = [IO.Path]::DirectorySeparatorChar
+            foreach ($protectedRoot in @($State, $Repo, $Recovery)) {
+                if ($candidateRoot.StartsWith($protectedRoot.TrimEnd('\','/') + $separator, [StringComparison]::OrdinalIgnoreCase)) {
+                    throw '目录与源码、实例或恢复密钥重合。'
+                }
+            }
+            return [pscustomobject]@{ backupRoot = $candidateRoot }
+        } catch {
+            Write-Host '请选择既有、可写且位于源码、实例和解密密钥之外的绝对目录。'
+        }
+    }
+}
+
+function Invoke-BusinessDatabaseReset([string]$Role, [string]$Deployment, [int]$Apply) {
+    $businessPath = Join-Path $State 'Postgres/business'
+    $adminPath = Join-Path $State 'Postgres/business.admin.password'
+    Assert-PlainPath $adminPath
+    $environment = @{
+        PGHOST = '127.0.0.1'
+        PGPORT = [string]$script:PgProfile.businessPort
+        PGUSER = 'jobsim_admin'
+        PGPASSWORD = [IO.File]::ReadAllText($adminPath)
+        PGDATABASE = "jobsim_$Role"
+        PGCONNECT_TIMEOUT = '5'
+    }
+    try {
+        $sql = Join-Path $JobsIMAssets '数据库数据归零/reset.sql'
+        Invoke-Tool (Join-Path $script:PgBin 'psql.exe') @(
+            '--no-psqlrc', '--quiet', '--no-password', '--set', 'ON_ERROR_STOP=1',
+            '--set', "reset_role=$Role", '--set', "reset_deployment=$Deployment",
+            '--set', "reset_data_dir=$businessPath", '--set', 'reset_windows=1',
+            '--set', "reset_apply=$Apply", '--file', $sql
+        ) $environment
+    } finally {
+        $environment.Clear()
+    }
+}
+# 只在当前用户有 CLI 目录时复用已安装的原生 Go，由 CLI 核对归属和占用。
+function Invoke-LocalCliReset([ValidateSet('check','apply')][string]$Phase, [string]$Deployment) {
+    if (![IO.Path]::IsPathFullyQualified($env:APPDATA)) { throw '无法确认当前用户的 APPDATA 目录。' }
+    $cliRoot = Join-Path $env:APPDATA 'JobsIM/CLI'
+    Assert-PlainPath $cliRoot
+    if (!(Test-Path -LiteralPath $cliRoot)) {
+        Write-Host '本机没有默认 CLI 数据目录。'
+        return
+    }
+    if (!(Test-Path -LiteralPath $cliRoot -PathType Container)) { throw 'CLI 数据目录类型异常。' }
+    $script:ToolArch = switch ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()) {
+        'X64' { 'amd64' }
+        'Arm64' { 'arm64' }
+        default { throw '未支持本机原生架构。' }
+    }
+    $goPath = Find-InstalledHostChatTool 'go' $env:JOBS_IM_GO
+    $module = Join-Path $Repo '项目代码/大前端代码/CLI端代码'
+    $environment = @{
+        GOWORK = 'off'
+        GOTOOLCHAIN = 'local'
+        GOPROXY = 'off'
+        GONOPROXY = 'none'
+        GOENV = 'off'
+        GOFLAGS = ''
+        GOOS = 'windows'
+        GOARCH = $script:ToolArch
+    }
+    try {
+        $result = Invoke-Tool $goPath @(
+            '-C', $module, 'run', '-buildvcs=false', '-mod=readonly', './cmd/jobsim-reset',
+            '--phase', $Phase, '--state', $State, '--deployment', $Deployment
+        ) $environment -CaptureUtf8
+        if ($result) { Write-Host $result.Trim() }
+    } catch {
+        throw ('请关闭本实例的 CLI，检查本地数据归属和 Go 离线依赖后重试。' + $_.Exception.Message)
+    }
+}
+# 记录实际归零步骤的起止与耗时，保留原操作的返回值和失败。
+function Invoke-DatabaseResetStage([string]$Name, [scriptblock]$Operation) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    Write-Host "归零进度｜$Name｜开始"
+    try {
+        & $Operation
+    } catch {
+        Write-Host "归零进度｜$Name｜失败，用时 $(Format-DeploymentElapsed $clock.Elapsed)"
+        throw
+    }
+    Write-Host "归零进度｜$Name｜完成，用时 $(Format-DeploymentElapsed $clock.Elapsed)"
+}
+# 在确认后按实际归零步骤推进，保留已提交的清理断点。
+function Reset-BusinessDatabases([switch]$AllowBack) {
+    if ($Yes -or $NoBackup) { throw '归零请在操作菜单内确认，不能使用 -Yes 或 -NoBackup。' }
+    $reviewed = Assert-ResetInstance
+    $choice = Read-DatabaseResetChoice -AllowBack:$AllowBack
+    if ($choice -eq 'back') { return 'back' }
+    if (!$choice) { Write-Host '已取消，未执行归零。'; return }
+
+    Invoke-DatabaseResetStage '停止调试服务并锁定实例' {
+        Request-HostStop
+        Stop-Backend
+        Require-Stopped
+        Stop-Nats
+        Wait-RunFinalization
+        Stop-ManagedPg
+        Enter-Transaction
+    }
+    $instance = Invoke-DatabaseResetStage '复核实例标识与归属' {
+        $verified = Assert-ResetInstance
+        if ($verified.deployment -cne $reviewed.deployment) { throw '实例标识在确认期间变化，未归零。' }
+        if ($Action -ne 'reset-database' -and
+            (!$verified.origin.sealed -or (Get-SnapshotHash (Get-ResourceSnapshot)) -cne $verified.origin.snapshotHash)) {
+            throw '部署原点未封存或资源已变化，未执行归零。'
+        }
+        $verified
+    }
+    $script:Origin = $instance.origin
+    $script:PgBin = $instance.profile.bin
+    Initialize-OwnedConsole
+
+    $rolesToClear = @($Roles | Where-Object { $_ -ne 'journal' })
+    $pending = Join-Path $State 'Application/database-reset.pending'
+    $isResume = Test-Path -LiteralPath $pending
+    Assert-PlainPath $pending
+    if ($isResume) {
+        if ([IO.File]::ReadAllText($pending) -cne $instance.deployment) { throw '归零断点归属不明，请核对原实例。' }
+        Write-Host '继续上次尚未全部完成的数据库归零。'
+    }
+    Invoke-DatabaseResetStage '预检本机 CLI SQLite' { Invoke-LocalCliReset check $instance.deployment }
+    try {
+        Invoke-DatabaseResetStage '启动 PostgreSQL 以核验业务库' { Start-ManagedPg }
+        for ($index = 0; $index -lt $rolesToClear.Count; $index++) {
+            $role = $rolesToClear[$index]
+            Invoke-DatabaseResetStage "核验业务库 $($index + 1)/$($rolesToClear.Count) $role" {
+                Invoke-BusinessDatabaseReset $role $instance.deployment 0
+            }
+        }
+        if ($choice.backupRoot) {
+            Invoke-DatabaseResetStage '创建并验证归零备份' {
+                $script:Backups = $choice.backupRoot
+                Assert-StatePath
+                Find-OperationalTools
+                # The verified backup snapshots managed PG while it is stopped.
+                Stop-ManagedPg
+                try { Backup-Instance } catch { throw ('备份失败，本轮未执行归零。' + $_.Exception.Message) }
+            }
+            Invoke-DatabaseResetStage '重新启动 PostgreSQL 以清理业务库' { Start-ManagedPg }
+        }
+        if (!$isResume) {
+            $marker = [IO.File]::Open($pending, [IO.FileMode]::CreateNew)
+            try {
+                $marker.Write([Text.Encoding]::UTF8.GetBytes($instance.deployment))
+                $marker.Flush($true)
+            } finally {
+                $marker.Dispose()
+            }
+        }
+        for ($index = 0; $index -lt $rolesToClear.Count; $index++) {
+            $role = $rolesToClear[$index]
+            Invoke-DatabaseResetStage "清理业务库 $($index + 1)/$($rolesToClear.Count) $role" {
+                try { Invoke-BusinessDatabaseReset $role $instance.deployment 1 }
+                catch { throw "域 $role 归零未完成。此前成功的域已提交，正常启动已暂停；可重新运行本入口。" }
+            }
+        }
+        Invoke-DatabaseResetStage '隔离旧 JetStream' {
+            try {
+                Assert-PlainPath $NatsStore
+                if ((Test-Path -LiteralPath $NatsStore) -and
+                    (Get-ChildItem -LiteralPath $NatsStore -Force | Select-Object -First 1)) {
+                    $retiredStore = Join-Path $State ('Application/RetiredJetStream-' + [Guid]::NewGuid().ToString('N'))
+                    [IO.Directory]::Move($NatsStore, $retiredStore)
+                    Write-Host "旧 JetStream 已隔离保留：$retiredStore"
+                }
+                if (Test-Path -LiteralPath $NatsConfig -PathType Leaf) { Protect-Directory $NatsStore }
+            } catch {
+                throw '业务域已清理，但旧 JetStream 未隔离。正常启动已暂停，可重新运行本入口。'
+            }
+        }
+        Invoke-DatabaseResetStage '清理本机 CLI SQLite' {
+            try { Invoke-LocalCliReset apply $instance.deployment }
+            catch { throw ('业务域已清理，但 CLI 本地数据归零未完成。已保留断点，请重新运行「数据库数据归零」。' + $_.Exception.Message) }
+        }
+    } finally {
+        Invoke-DatabaseResetStage '停止归零用 PostgreSQL' { Stop-ManagedPg }
+    }
+    Invoke-DatabaseResetStage '完成归零登记' {
+        [IO.File]::Delete($pending)
+        Seal-Origin
+    }
+    $script:ResetCompleted = $true
+    if ($Action -eq 'reset-database') {
+        Write-Host '业务数据库归零完成。重新使用本机部署入口启动调试服务。'
+    } else {
+        Write-Host '业务数据库归零完成，继续当前流程。'
+    }
+}
+
+
+# 控制台逐键读取，保留整行文本和已有回车语义。
+# 等上一页的重复按键和回车排空，再进入新的配置页。
+function Clear-JobsConfigPendingInput {
+    if ([Console]::IsInputRedirected) { return }
+    $maximum = [System.Diagnostics.Stopwatch]::StartNew()
+    $idle = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($idle.ElapsedMilliseconds -lt 180 -and $maximum.ElapsedMilliseconds -lt 1500) {
+        if ([Console]::KeyAvailable) {
+            $null = [Console]::ReadKey($true)
+            $idle.Restart()
+        } else {
+            Start-Sleep -Milliseconds 10
+        }
+    }
+    if ($idle.ElapsedMilliseconds -lt 180) { throw [OperationCanceledException]::new('切换配置页时终端仍持续收到按键，本轮配置已取消。') }
+}
+
+function Read-JobsConfigChoice([string]$Prompt, [switch]$AllowBack, [switch]$PromptOnOwnLine, [switch]$HideBackHint) {
+    if (!$AllowBack -or [Console]::IsInputRedirected) {
+        Write-JobsEnterChoiceText -NoNewline:(!$PromptOnOwnLine) $Prompt
+        return @{ Back = $false; Answer = [Console]::ReadLine() }
+    }
+    if (!$HideBackHint) { $Prompt += '（← 回到上一页配置）' }
+    if ($Prompt) { Write-JobsEnterChoiceText -NoNewline:(!$PromptOnOwnLine) $Prompt }
+    $answer = [Text.StringBuilder]::new()
+    while ($true) {
+        $key = [Console]::ReadKey($true)
+        switch ($key.Key) {
+            LeftArrow {
+                Clear-JobsConfigPendingInput
+                Write-Host ''
+                return @{ Back = $true; Answer = $null }
+            }
+            Enter { Write-Host ''; return @{ Back = $false; Answer = $answer.ToString() } }
+            Backspace {
+                if ($answer.Length -gt 0) {
+                    $answer.Length--
+                    [Console]::Write("`b `b")
+                }
+            }
+            Escape { Write-Host ''; return @{ Back = $false; Answer = $null } }
+            default {
+                if (![char]::IsControl($key.KeyChar)) {
+                    [void]$answer.Append($key.KeyChar)
+                    [Console]::Write($key.KeyChar)
+                }
+            }
+        }
+    }
+}
+
+# 按部署方向解释完整输入行，并恢复调用方的备份位置及锁所有权。
+function Invoke-OptionalDatabaseReset([string]$Flow, [switch]$AllowBack) {
+    $script:ResetCompleted = $false
+    if ($Yes -or [Console]::IsInputRedirected) {
+        Write-Host '数据库归零：无人值守或输入已重定向，未询问，保留现有数据。'
+        return
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $State 'Application/instance.json') -PathType Leaf)) {
+        Write-Host '数据库归零：没有现有实例，无需归零。'
+        return
+    }
+    if ($Mode -eq 'server' -or
+        !(Test-Path -LiteralPath (Join-Path $State 'origin.json') -PathType Leaf) -or
+        !(Test-Path -LiteralPath (Join-Path $State 'Postgres/journal.connection-profile.json') -PathType Leaf) -or
+        (Read-Origin).mode -cne 'local') {
+        Write-Host '数据库归零：当前实例不符合受管调试归零条件，未询问，保留现有数据。'
+        return
+    }
+    $prompt = if ($Flow -eq 'deploy') {
+        '是否保留PostgreSQL里的生产数据？（回车 = 保留；任意字符 + 回车 = 归零）'
+    } else {
+        '是否保留PostgreSQL里的生产数据？（回车 = 进入归零菜单；任意字符 + 回车 = 保留）'
+    }
+    while ($true) {
+        if ($AllowBack) { Clear-JobsConfigPendingInput }
+        $inputChoice = Read-JobsConfigChoice $prompt -AllowBack:$AllowBack -PromptOnOwnLine -HideBackHint
+        if ($inputChoice.Back) { return 'back' }
+        $answer = $inputChoice.Answer
+        if ($null -eq $answer) { throw '输入已结束，取消当前部署／反部署操作。' }
+        if (($Flow -eq 'deploy' -and $answer -ceq '') -or ($Flow -eq 'undeploy' -and $answer -cne '')) {
+            $selection = if ($Flow -eq 'deploy') { '收到空行' } else { '收到非空输入' }
+            Write-Host "数据库归零：${selection}，保留现有数据。"
+            return
+        }
+        Write-Host '数据库归零：已进入归零方式选择。'
+        $originalBackups = $Backups
+        try {
+            $resetResult = Reset-BusinessDatabases -AllowBack:$AllowBack
+            if ($resetResult -notcontains 'back') { return }
+        } finally {
+            $script:Backups = $originalBackups
+            if (!$script:ResetCompleted -and $script:Lock) {
+                $script:Lock.Dispose()
+                $script:Lock = $null
+            }
+        }
+    }
+}
+
+# 每轮运行只展开本入口的内嵌资源，检查和计划不写入临时文件。
+$JobsIMAssets = $null
+function Write-EmbeddedAssets([string]$Directory) {
+    foreach ($group in @('依赖版本','地址二维码','移动端联调','数据库数据归零')) {
+        [void][IO.Directory]::CreateDirectory((Join-Path $Directory $group))
+    }
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    $text = @'
+tool	os	arch	version	filename	sha256	url	kind
+cloudflared	darwin	amd64	2026.10.7	cloudflared-darwin-amd64.tgz	02f3edfd87684dd5b705607688e4eb4b323f6e777b81e7b3a85af556aa356848	https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-darwin-amd64.tgz	tar.gz
+cloudflared	darwin	arm64	2026.10.7	cloudflared-darwin-arm64.tgz	3586ccf397e98e5f437e60e7c307ca6ac463e110580503af8bb8e6f9ebf831bd	https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-darwin-arm64.tgz	tar.gz
+cloudflared	linux	amd64	2026.10.7	cloudflared-linux-amd64	1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872	https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-amd64	binary
+cloudflared	linux	arm64	2026.10.7	cloudflared-linux-arm64	3df43aedc9ff291d1735b5cb576cb97e0b157488796db2e32b28aecabb445775	https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-arm64	binary
+cloudflared	windows	amd64	2026.10.7	cloudflared-windows-amd64.exe	2493dbc168923bb3e59e5e7716f71deced92992eea9acd6e9d74f84ac7751343	https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-windows-amd64.exe	binary
+fzf	darwin	amd64	0.74.5	fzf-0.74.5-darwin_amd64.tar.gz	aca6cab692e6c069e724a43070a448e18586c7c0fdd1139f6d487ec1680599ed	https://github.com/junegunn/fzf/releases/download/v0.74.5/fzf-0.74.5-darwin_amd64.tar.gz	tar.gz
+fzf	darwin	arm64	0.74.5	fzf-0.74.5-darwin_arm64.tar.gz	ada808c7401b9949ce8842274ac16a6b6193fd32dcada396884a6a9a89e5985a	https://github.com/junegunn/fzf/releases/download/v0.74.5/fzf-0.74.5-darwin_arm64.tar.gz	tar.gz
+fzf	freebsd	amd64	0.74.5	fzf-0.74.5-freebsd_amd64.tar.gz	a1740d86e8e061d99d13925ba85432948d23d9cf9d0a9d0f7ab547931a2d6fdb	https://github.com/junegunn/fzf/releases/download/v0.74.5/fzf-0.74.5-freebsd_amd64.tar.gz	tar.gz
+fzf	linux	amd64	0.74.5	fzf-0.74.5-linux_amd64.tar.gz	d47d7f882972c7d674dbbba998ffa4116e68379616ffac7695d0671e9a722c5f	https://github.com/junegunn/fzf/releases/download/v0.74.5/fzf-0.74.5-linux_amd64.tar.gz	tar.gz
+fzf	linux	arm64	0.74.5	fzf-0.74.5-linux_arm64.tar.gz	cf058001da21724a469b714a29cf4aab9cbe860d218a0d6c1b5b661efad7784c	https://github.com/junegunn/fzf/releases/download/v0.74.5/fzf-0.74.5-linux_arm64.tar.gz	tar.gz
+fzf	windows	amd64	0.74.5	fzf-0.74.5-windows_amd64.zip	01f854ec8b9b47c99a7d78023638f7d2056cfb0af56b72dabd112032eed3993e	https://github.com/junegunn/fzf/releases/download/v0.74.5/fzf-0.74.5-windows_amd64.zip	zip
+fzf	windows	arm64	0.74.5	fzf-0.74.5-windows_arm64.zip	45d8f69b7660ac0c59118c9ccaccdea305d56fdd74a3599aa357cbb374ebd61e	https://github.com/junegunn/fzf/releases/download/v0.74.5/fzf-0.74.5-windows_arm64.zip	zip
+go	darwin	amd64	1.27.3	go1.27.3.darwin-amd64.tar.gz	b6f8e931e4ab497fcde6da8ae4499a58f9d258e55c8a80824a516eae5950a750	https://go.dev/dl/go1.27.3.darwin-amd64.tar.gz	tar.gz
+go	darwin	arm64	1.27.3	go1.27.3.darwin-arm64.tar.gz	dd3908cf20959d798c1e06ebe5b72213f0505ce01373b40ce3110975a6cd99c2	https://go.dev/dl/go1.27.3.darwin-arm64.tar.gz	tar.gz
+go	freebsd	amd64	1.27.3	go1.27.3.freebsd-amd64.tar.gz	c15c88d07d6b2d2db5df7b65d9b9c73d631ac4e787da04e2bef2a5b6952c2cbb	https://go.dev/dl/go1.27.3.freebsd-amd64.tar.gz	tar.gz
+go	freebsd	arm64	1.27.3	go1.27.3.freebsd-arm64.tar.gz	cca2dd0aa1cf6df18df55762ee9fe6ee31c77ebcfc51e8c635d333e14aa9e2c1	https://go.dev/dl/go1.27.3.freebsd-arm64.tar.gz	tar.gz
+go	linux	amd64	1.27.3	go1.27.3.linux-amd64.tar.gz	65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40	https://go.dev/dl/go1.27.3.linux-amd64.tar.gz	tar.gz
+go	linux	arm64	1.27.3	go1.27.3.linux-arm64.tar.gz	a06e99309dbcbdca1a8ccd2282c3ee146e55930886e26b4f1193269587165f49	https://go.dev/dl/go1.27.3.linux-arm64.tar.gz	tar.gz
+go	windows	amd64	1.27.3	go1.27.3.windows-amd64.zip	f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff	https://go.dev/dl/go1.27.3.windows-amd64.zip	zip
+go	windows	arm64	1.27.3	go1.27.3.windows-arm64.zip	c507872ff21f8a7cd3c1c217b059c6f7271a4a9d8e692810ef9dd3e1f601197c	https://go.dev/dl/go1.27.3.windows-arm64.zip	zip
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory 'deploy-tools.lock.tsv'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+module jobs.local/deployversions
+
+go 1.24.0
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '依赖版本/go.mod'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+// Jobs · JobsIM 的构建与存储工具元数据；不安装或升级数据库。
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+const nodeMetadataURL = "https://nodejs.org/dist/index.json"
+const postgresMetadataURL = "https://www.postgresql.org/versions.json"
+
+type nodeRelease struct {
+	Version string          `json:"version"`
+	LTS     json.RawMessage `json:"lts"`
+	Files   []string        `json:"files"`
+}
+
+func (v versionResolver) resolveNode(ctx context.Context, platform, arch string) (releaseRecord, error) {
+	var releases []nodeRelease
+	if err := v.readJSON(ctx, nodeMetadataURL, &releases); err != nil {
+		return releaseRecord{}, err
+	}
+	var latest *nodeRelease
+	var version string
+	for i := range releases {
+		r := &releases[i]
+		candidate := strings.TrimPrefix(r.Version, "v")
+		var lts string
+		if !strings.HasPrefix(r.Version, "v") || json.Unmarshal(r.LTS, &lts) != nil || lts == "" {
+			continue
+		}
+		if _, err := parseVersion(candidate); err != nil || strings.Count(candidate, ".") != 2 {
+			continue
+		}
+		if latest == nil {
+			latest, version = r, candidate
+			continue
+		}
+		if order, _ := compareVersion(candidate, version); order > 0 {
+			latest, version = r, candidate
+		}
+	}
+	if latest == nil {
+		return releaseRecord{}, errors.New("官方目录没有有效 Node.js LTS 正式发布")
+	}
+	targetArch := arch
+	if arch == "amd64" {
+		targetArch = "x64"
+	}
+	targetOS := platform
+	kinds := []string{"tar.gz"}
+	switch platform {
+	case "darwin":
+		kinds = []string{"tar.xz", "tar.gz"}
+	case "windows":
+		targetOS = "win"
+		kinds = []string{"zip"}
+	}
+	fileType := targetOS + "-" + targetArch
+	if platform == "darwin" {
+		fileType = "osx-" + targetArch + "-tar"
+	}
+	if platform == "windows" {
+		fileType += "-zip"
+	}
+	found := false
+	for _, item := range latest.Files {
+		if item == fileType {
+			found = true
+		}
+	}
+	if !found {
+		return unsupported("node", platform, arch, version), nil
+	}
+	url := "https://nodejs.org/dist/v" + version + "/"
+	sums, err := v.readMetadata(ctx, url+"SHASUMS256.txt")
+	if err != nil {
+		return releaseRecord{}, err
+	}
+	stem := "node-v" + version + "-" + targetOS + "-" + targetArch
+	lines := strings.Split(string(sums), "\n")
+	for _, kind := range kinds {
+		filename := stem + "." + kind
+		digest, err := nodeArchiveDigest(lines, filename, kind == "tar.xz")
+		if err != nil {
+			return releaseRecord{}, err
+		}
+		if digest != "" {
+			return releaseRecord{"node", platform, arch, version, filename, digest, url + filename, kind}, nil
+		}
+	}
+	return releaseRecord{}, errors.New("Node.js 官方摘要清单缺少目标归档")
+}
+
+// 仅官方清单完全没有首选归档时回退，坏记录须显式失败。
+func nodeArchiveDigest(lines []string, filename string, rejectMalformed bool) (string, error) {
+	digest := ""
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == filename {
+			if digest != "" || !shaPattern.MatchString(fields[0]) {
+				return "", errors.New("Node.js 归档摘要无效或重复")
+			}
+			digest = strings.ToLower(fields[0])
+			continue
+		}
+		if rejectMalformed {
+			for _, field := range fields {
+				if strings.Trim(field, "*()") == filename {
+					return "", errors.New("Node.js 归档摘要格式无效")
+				}
+			}
+		}
+	}
+	return digest, nil
+}
+
+type postgresRelease struct {
+	Major       string `json:"major"`
+	LatestMinor string `json:"latestMinor"`
+	Supported   bool   `json:"supported"`
+	Current     bool   `json:"current"`
+}
+
+func (v versionResolver) resolvePostgres(ctx context.Context, platform, arch string) (releaseRecord, error) {
+	var releases []postgresRelease
+	if err := v.readJSON(ctx, postgresMetadataURL, &releases); err != nil {
+		return releaseRecord{}, err
+	}
+	version := ""
+	for _, r := range releases {
+		if !r.Supported || !r.Current {
+			continue
+		}
+		candidate := r.Major + "." + r.LatestMinor
+		if _, err := parseVersion(candidate); err != nil || strings.Count(candidate, ".") != 1 {
+			return releaseRecord{}, fmt.Errorf("PostgreSQL 官方当前版本无效")
+		}
+		if version != "" {
+			return releaseRecord{}, errors.New("PostgreSQL 官方目录含多个当前版本")
+		}
+		version = candidate
+	}
+	if version == "" {
+		return releaseRecord{}, errors.New("PostgreSQL 官方目录没有当前受支持版本")
+	}
+	// 官方版本目录不提供通用二进制资产；原生入口检查包源与兼容主版本，禁止拿源码包冒充原生SDK。
+	return unsupported("postgres", platform, arch, version), nil
+}
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '依赖版本/jobsim_tools.go'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+// Jobs · 只读解析官方稳定版本与资产摘要；安装和生命周期留在各平台入口。
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/x509"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	goMetadataURL = "https://go.dev/dl/?mode=json"
+	metadataLimit = 8 * 1024 * 1024
+	queryTimeout  = 15 * time.Second
+)
+
+var (
+	versionPattern    = regexp.MustCompile(`^(?:go|v)?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*))?$`)
+	shaPattern        = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+	manifestHeader    = []string{"tool", "os", "arch", "version", "filename", "sha256", "url", "kind"}
+	errSourceRedirect = errors.New("官方元数据接口重定向，拒绝切换来源")
+)
+
+type retryableMetadataError struct{ err error }
+
+func (e retryableMetadataError) Error() string { return e.err.Error() }
+func (e retryableMetadataError) Unwrap() error { return e.err }
+
+type releaseRecord struct {
+	Tool, OS, Arch, Version, Filename, SHA256, URL, Kind string
+}
+
+func (r releaseRecord) fields() []string {
+	return []string{r.Tool, r.OS, r.Arch, r.Version, r.Filename, r.SHA256, r.URL, r.Kind}
+}
+
+func unsupported(tool, platform, arch, version string) releaseRecord {
+	return releaseRecord{tool, platform, arch, version, "-", "-", "-", "unsupported"}
+}
+
+func parseVersion(value string) ([3]uint64, error) {
+	var result [3]uint64
+	match := versionPattern.FindStringSubmatch(value)
+	if match == nil {
+		return result, errors.New("版本须为正式数字版本，例如 1.27.4、v0.75.0；不接受预发布或附加文字")
+	}
+	for i := range result {
+		if match[i+1] == "" {
+			continue
+		}
+		n, err := strconv.ParseUint(match[i+1], 10, 32)
+		if err != nil {
+			return result, errors.New("版本数字超出范围")
+		}
+		result[i] = n
+	}
+	return result, nil
+}
+
+func compareVersion(left, right string) (int, error) {
+	a, err := parseVersion(left)
+	if err != nil {
+		return 0, err
+	}
+	b, err := parseVersion(right)
+	if err != nil {
+		return 0, err
+	}
+	for i := range a {
+		if a[i] < b[i] {
+			return -1, nil
+		}
+		if a[i] > b[i] {
+			return 1, nil
+		}
+	}
+	return 0, nil
+}
+
+func officialClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	transport.TLSHandshakeTimeout = 5 * time.Second
+	transport.ResponseHeaderTimeout = 8 * time.Second
+	return &http.Client{
+		Timeout:   queryTimeout,
+		Transport: transport,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return errSourceRedirect
+		},
+	}
+}
+
+type versionResolver struct{ client *http.Client }
+
+func (v versionResolver) readJSON(ctx context.Context, endpoint string, target any) error {
+	raw, err := v.readMetadata(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+	return decodeMetadataJSON(raw, target)
+}
+
+func (v versionResolver) readMetadata(ctx context.Context, endpoint string) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent", "JobsDeployVersionResolver/1")
+	request.Header.Set("Accept", "application/json")
+	if strings.HasPrefix(endpoint, "https://api.github.com/") {
+		request.Header.Set("Accept", "application/vnd.github+json")
+		request.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	}
+	response, err := v.client.Do(request)
+	if err != nil {
+		var unknown x509.UnknownAuthorityError
+		var invalid x509.CertificateInvalidError
+		var hostname x509.HostnameError
+		if errors.Is(err, errSourceRedirect) || errors.As(err, &unknown) || errors.As(err, &invalid) || errors.As(err, &hostname) {
+			return nil, fmt.Errorf("官方元数据来源或证书校验失败: %w", err)
+		}
+		return nil, retryableMetadataError{fmt.Errorf("查询官方版本元数据暂时失败: %w", err)}
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		err := fmt.Errorf("官方版本元数据返回 HTTP %d", response.StatusCode)
+		if response.StatusCode == 429 || response.StatusCode >= 500 && response.StatusCode <= 599 || response.StatusCode == 403 && strings.HasPrefix(endpoint, "https://api.github.com/") && response.Header.Get("X-RateLimit-Remaining") == "0" {
+			return nil, retryableMetadataError{err}
+		}
+		return nil, err
+	}
+	raw, err := io.ReadAll(io.LimitReader(response.Body, metadataLimit+1))
+	if err != nil {
+		return nil, retryableMetadataError{fmt.Errorf("读取官方元数据暂时失败: %w", err)}
+	}
+	if len(raw) > metadataLimit {
+		return nil, errors.New("官方版本元数据超出大小限制")
+	}
+	return raw, nil
+}
+
+func decodeMetadataJSON(raw []byte, target any) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if err := decoder.Decode(target); err != nil {
+		return errors.New("官方版本元数据不是有效 JSON")
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return errors.New("官方版本元数据含额外内容")
+	}
+	return nil
+}
+
+type goRelease struct {
+	Version string `json:"version"`
+	Stable  bool   `json:"stable"`
+	Files   []struct {
+		Filename string `json:"filename"`
+		OS       string `json:"os"`
+		Arch     string `json:"arch"`
+		Version  string `json:"version"`
+		SHA256   string `json:"sha256"`
+		Kind     string `json:"kind"`
+	} `json:"files"`
+}
+
+func (v versionResolver) resolveGo(ctx context.Context, platform, arch, minimum string) (releaseRecord, error) {
+	var releases []goRelease
+	if err := v.readJSON(ctx, goMetadataURL, &releases); err != nil {
+		return releaseRecord{}, err
+	}
+	var latest *goRelease
+	for i := range releases {
+		candidate := &releases[i]
+		if !candidate.Stable {
+			continue
+		}
+		if !strings.HasPrefix(candidate.Version, "go") {
+			return releaseRecord{}, errors.New("Go 正式版本缺少 go 前缀")
+		}
+		if _, err := parseVersion(candidate.Version); err != nil {
+			return releaseRecord{}, fmt.Errorf("Go 正式版本标记无效: %w", err)
+		}
+		if latest == nil {
+			latest = candidate
+			continue
+		}
+		order, _ := compareVersion(candidate.Version, latest.Version)
+		if order > 0 {
+			latest = candidate
+		} else if order == 0 {
+			return releaseRecord{}, errors.New("Go 官方元数据含重复正式版本")
+		}
+	}
+	if latest == nil {
+		return releaseRecord{}, errors.New("Go 官方元数据没有正式稳定版")
+	}
+	version := strings.TrimPrefix(latest.Version, "go")
+	if minimum != "" {
+		order, err := compareVersion(version, minimum)
+		if err != nil {
+			return releaseRecord{}, err
+		}
+		if order < 0 {
+			return releaseRecord{}, fmt.Errorf("最新 Go %s 低于项目要求 %s", version, minimum)
+		}
+	}
+	result := unsupported("go", platform, arch, version)
+	extension, kind := ".tar.gz", "tar.gz"
+	if platform == "windows" {
+		extension, kind = ".zip", "zip"
+	}
+	expected := "go" + version + "." + platform + "-" + arch + extension
+	found := false
+	for _, file := range latest.Files {
+		if file.OS != platform || file.Arch != arch || file.Kind != "archive" {
+			continue
+		}
+		if found || file.Filename != expected || file.Version != latest.Version || !shaPattern.MatchString(file.SHA256) {
+			return releaseRecord{}, errors.New("Go 目标归档名称、版本或 SHA256 不符合官方合同")
+		}
+		found = true
+		result = releaseRecord{"go", platform, arch, version, expected, strings.ToLower(file.SHA256), "https://go.dev/dl/" + expected, kind}
+	}
+	return result, nil
+}
+
+type githubRelease struct {
+	Tag        string `json:"tag_name"`
+	Draft      bool   `json:"draft"`
+	Prerelease bool   `json:"prerelease"`
+	Assets     []struct {
+		Name   string `json:"name"`
+		URL    string `json:"browser_download_url"`
+		Digest string `json:"digest"`
+	} `json:"assets"`
+}
+
+func githubTarget(tool, platform, arch, version string) (repo, tag, name, kind string) {
+	if tool == "nats-server" {
+		extension, kind := ".tar.gz", "tar.gz"
+		if platform == "windows" {
+			extension, kind = ".zip", "zip"
+		}
+		return "nats-io/nats-server", "v" + version, "nats-server-v" + version + "-" + platform + "-" + arch + extension, kind
+	}
+	if tool == "fzf" {
+		extension := ".tar.gz"
+		kind = "tar.gz"
+		if platform == "windows" {
+			extension, kind = ".zip", "zip"
+		}
+		return "junegunn/fzf", "v" + version, "fzf-" + version + "-" + platform + "_" + arch + extension, kind
+	}
+	name, kind = "cloudflared-"+platform+"-"+arch, "binary"
+	if platform == "darwin" {
+		name, kind = name+".tgz", "tar.gz"
+	} else if platform == "windows" {
+		name += ".exe"
+	}
+	return "cloudflare/cloudflared", version, name, kind
+}
+
+func (v versionResolver) resolveGitHub(ctx context.Context, tool, platform, arch, lockPath string) (releaseRecord, error) {
+	repo, _, _, _ := githubTarget(tool, platform, arch, "0.0.0")
+	var release githubRelease
+	if err := v.readJSON(ctx, "https://api.github.com/repos/"+repo+"/releases/latest", &release); err != nil {
+		return releaseRecord{}, err
+	}
+	if release.Draft || release.Prerelease {
+		return releaseRecord{}, errors.New("GitHub latest 不是正式稳定发布")
+	}
+	version := release.Tag
+	if tool == "fzf" || tool == "nats-server" {
+		if !strings.HasPrefix(version, "v") {
+			return releaseRecord{}, errors.New("fzf 正式版本标记须以 v 开头")
+		}
+		version = strings.TrimPrefix(version, "v")
+	}
+	if _, err := parseVersion(version); err != nil || strings.HasPrefix(version, "go") || strings.HasPrefix(version, "v") || strings.Count(version, ".") != 2 {
+		return releaseRecord{}, errors.New("GitHub 正式版本标记不是三段数字版本")
+	}
+	_, tag, name, kind := githubTarget(tool, platform, arch, version)
+	expectedURL := "https://github.com/" + repo + "/releases/download/" + tag + "/" + name
+	result := unsupported(tool, platform, arch, version)
+	found := false
+	for _, asset := range release.Assets {
+		if asset.Name != name {
+			continue
+		}
+		if found || asset.URL != expectedURL {
+			return releaseRecord{}, errors.New("GitHub 目标资产重复或下载地址不符合官方合同")
+		}
+		found = true
+		result = releaseRecord{tool, platform, arch, version, name, "", expectedURL, kind}
+		if asset.Digest == "" {
+			digest, err := lockedDigest(lockPath, result)
+			if err != nil {
+				return releaseRecord{}, err
+			}
+			result.SHA256 = digest
+		} else {
+			if !strings.HasPrefix(asset.Digest, "sha256:") || !shaPattern.MatchString(strings.TrimPrefix(asset.Digest, "sha256:")) {
+				return releaseRecord{}, errors.New("GitHub 目标资产没有有效 SHA256 digest")
+			}
+			result.SHA256 = strings.ToLower(strings.TrimPrefix(asset.Digest, "sha256:"))
+		}
+	}
+	return result, nil
+}
+
+// 旧锁只能补同一最新发布、平台及资产的缺失摘要，不能回退版本。
+func lockedDigest(path string, expected releaseRecord) (string, error) {
+	if path == "" {
+		return "", errors.New("最新官方资产缺少 digest，且未提供可精确匹配的受控锁清单")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return "", fmt.Errorf("读取受控锁清单失败: %w", err)
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, 1024*1024+1))
+	if err != nil || len(raw) > 1024*1024 {
+		return "", errors.New("受控锁清单不可读或超出大小限制")
+	}
+	reader := csv.NewReader(bytes.NewReader(raw))
+	reader.Comma = '\t'
+	reader.FieldsPerRecord = 8
+	header, err := reader.Read()
+	if err != nil || strings.Join(header, "\t") != strings.Join(manifestHeader, "\t") {
+		return "", errors.New("受控锁清单表头无效")
+	}
+	digest := ""
+	for {
+		fields, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return "", errors.New("受控锁清单 TSV 格式无效")
+		}
+		if fields[0] != expected.Tool || fields[1] != expected.OS || fields[2] != expected.Arch || fields[3] != expected.Version || fields[4] != expected.Filename || fields[6] != expected.URL || fields[7] != expected.Kind {
+			continue
+		}
+		if digest != "" || !shaPattern.MatchString(fields[5]) {
+			return "", errors.New("受控锁清单摘要无效或目标条目重复")
+		}
+		digest = strings.ToLower(fields[5])
+	}
+	if digest == "" {
+		return "", errors.New("最新官方资产缺少 digest，受控锁清单没有同版本、平台、文件及URL的摘要")
+	}
+	return digest, nil
+}
+
+func run(args []string, out, errOut io.Writer, client *http.Client) int {
+	flags := flag.NewFlagSet("deploy-versions", flag.ContinueOnError)
+	flags.SetOutput(errOut)
+	tool := flags.String("tool", "", "go、fzf、cloudflared、node、nats-server 或 postgres")
+	platform := flags.String("os", "", "darwin、linux、windows 或 freebsd")
+	arch := flags.String("arch", "", "amd64 或 arm64")
+	minimum := flags.String("minimum-go", "", "项目最低 Go 正式版本")
+	lockPath := flags.String("locked-manifest", "", "仅补同版本资产缺失摘要的受控 TSV")
+	installed := flags.String("compare", "", "比较已安装正式版本")
+	latest := flags.String("at-least", "", "比较要求的正式版本")
+	moduleReport := flags.Bool("module-report", false, "只读检查临时模块副本的可用更新")
+	upgradeReport := flags.Bool("upgrade-module-report", false, "按报告更新、回归并持久发布源码锁")
+	publishUpdate := flags.Bool("publish-module-update", false, "发布已回归的候选模块锁")
+	updateReport := flags.String("update-report", "", "本轮模块更新 TSV")
+	candidateModfile := flags.String("candidate-modfile", "", "模块外已验证的候选 modfile")
+	goBin := flags.String("go-bin", "", "调用方已验证的Go SDK绝对路径")
+	moduleDir := flags.String("module-dir", "", "源码Go模块目录")
+	modfile := flags.String("modfile", "", "模块外运行目录中的临时.mod副本")
+	reportSeconds := flags.Int("timeout-seconds", 30, "只读模块检查时限，1—300秒")
+	failure := func(err error) int {
+		fmt.Fprintln(errOut, err)
+		var retry retryableMetadataError
+		if errors.As(err, &retry) {
+			return 75
+		}
+		return 2
+	}
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if flags.NArg() != 0 {
+		return failure(errors.New("不接受位置参数"))
+	}
+	if *upgradeReport || *publishUpdate {
+		if *upgradeReport == *publishUpdate || *moduleReport || *tool != "" || *platform != "" || *arch != "" || *minimum != "" || *lockPath != "" || *installed != "" || *latest != "" ||
+			*goBin == "" || *moduleDir == "" || *modfile == "" || (*updateReport != "") != *upgradeReport || (*candidateModfile != "") != *publishUpdate {
+			return failure(errors.New("模块更新参数不完整或互相冲突"))
+		}
+		var err error
+		if *upgradeReport {
+			err = upgradeModuleReport(*goBin, *moduleDir, *modfile, *updateReport, out, errOut)
+		} else {
+			err = publishModuleUpdate(*goBin, *moduleDir, *modfile, *candidateModfile)
+		}
+		if err != nil {
+			return failure(err)
+		}
+		fmt.Fprintln(out, "后端依赖已写入源码 go.mod 与 go.sum。")
+		return 0
+	}
+	if *updateReport != "" || *candidateModfile != "" {
+		return failure(errors.New("候选参数须与模块更新模式一起使用"))
+	}
+	if *moduleReport {
+		if *goBin == "" || *moduleDir == "" || *modfile == "" || *tool != "" || *platform != "" || *arch != "" || *minimum != "" || *lockPath != "" || *installed != "" || *latest != "" {
+			return failure(errors.New("module-report仅接受go-bin、module-dir、modfile及timeout-seconds"))
+		}
+		return runModuleReport(*goBin, *moduleDir, *modfile, *reportSeconds, out, errOut)
+	}
+	reportFlags := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "go-bin" || f.Name == "module-dir" || f.Name == "modfile" || f.Name == "timeout-seconds" {
+			reportFlags = true
+		}
+	})
+	if reportFlags {
+		return failure(errors.New("报告参数须与module-report模式一起使用"))
+	}
+	if *installed != "" || *latest != "" {
+		if *installed == "" || *latest == "" || *tool != "" || *platform != "" || *arch != "" || *minimum != "" || *lockPath != "" {
+			return failure(errors.New("比较模式仅接受 --compare 与 --at-least"))
+		}
+		order, err := compareVersion(*installed, *latest)
+		if err != nil {
+			return failure(err)
+		}
+		if order >= 0 {
+			fmt.Fprintln(out, "1")
+		} else {
+			fmt.Fprintln(out, "0")
+			return 1
+		}
+		return 0
+	}
+	if *tool != "go" && *tool != "fzf" && *tool != "cloudflared" && *tool != "node" && *tool != "nats-server" && *tool != "postgres" {
+		return failure(errors.New("请选择受支持的 tool"))
+	}
+	if *platform != "darwin" && *platform != "linux" && *platform != "windows" && *platform != "freebsd" {
+		return failure(errors.New("请选择受支持的 os"))
+	}
+	if *arch != "amd64" && *arch != "arm64" {
+		return failure(errors.New("请选择受支持的 arch"))
+	}
+	if *minimum != "" {
+		if *tool != "go" {
+			return failure(errors.New("minimum-go 仅适用于 Go 查询"))
+		}
+		if _, err := parseVersion(*minimum); err != nil {
+			return failure(err)
+		}
+	}
+	if client == nil {
+		client = officialClient()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), queryTimeout)
+	defer cancel()
+	resolver := versionResolver{client: client}
+	var record releaseRecord
+	var err error
+	if *tool == "go" {
+		record, err = resolver.resolveGo(ctx, *platform, *arch, *minimum)
+	} else if *tool == "node" {
+		record, err = resolver.resolveNode(ctx, *platform, *arch)
+	} else if *tool == "postgres" {
+		record, err = resolver.resolvePostgres(ctx, *platform, *arch)
+	} else {
+		record, err = resolver.resolveGitHub(ctx, *tool, *platform, *arch, *lockPath)
+	}
+	if err != nil {
+		return failure(err)
+	}
+	fmt.Fprintln(out, strings.Join(record.fields(), "\t"))
+	return 0
+}
+
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, nil)) }
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '依赖版本/main.go'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	reportOutputLimit  = 4 * 1024 * 1024
+	defaultModuleProxy = "https://proxy.golang.org,direct"
+)
+
+var reportField = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~+/-]*$`)
+var errModuleReportTimeout = errors.New("依赖检查未完成：达到本次时限，已停止本次Go及其子进程")
+
+type sourceSnapshot struct {
+	path   string
+	info   os.FileInfo
+	hash   [32]byte
+	exists bool
+}
+
+func snapshotFile(path string, required bool) (sourceSnapshot, error) {
+	result := sourceSnapshot{path: path}
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) && !required {
+		return result, nil
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return result, errors.New("模块清单必须是可读普通文件，不能是符号链接")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return result, errors.New("无法读取模块清单")
+	}
+	result.info, result.hash, result.exists = info, sha256.Sum256(raw), true
+	return result, nil
+}
+func unchanged(before sourceSnapshot) bool {
+	after, err := snapshotFile(before.path, before.exists)
+	return err == nil && before.exists == after.exists && before.hash == after.hash && (!before.exists || os.SameFile(before.info, after.info))
+}
+func withinDirectory(root, path string) bool {
+	relative, err := filepath.Rel(root, path)
+	return err == nil && (relative == "." || relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && !filepath.IsAbs(relative))
+}
+func validateReportPaths(goBin, moduleDir, modfile string) (string, string, string, []sourceSnapshot, error) {
+	if !filepath.IsAbs(goBin) {
+		return "", "", "", nil, errors.New("go-bin须为已验证SDK的绝对可执行路径")
+	}
+	sdk, err := filepath.EvalSymlinks(goBin)
+	if err != nil {
+		return "", "", "", nil, errors.New("Go SDK路径不可用")
+	}
+	info, err := os.Stat(sdk)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", "", "", nil, errors.New("Go SDK必须为普通可执行文件")
+	}
+	module, err := filepath.Abs(moduleDir)
+	if err != nil {
+		return "", "", "", nil, errors.New("模块路径无效")
+	}
+	module, err = filepath.EvalSymlinks(module)
+	if err != nil {
+		return "", "", "", nil, errors.New("模块目录不存在")
+	}
+	info, err = os.Stat(module)
+	if err != nil || !info.IsDir() {
+		return "", "", "", nil, errors.New("模块目录不存在")
+	}
+	sourceMod, err := snapshotFile(filepath.Join(module, "go.mod"), true)
+	if err != nil {
+		return "", "", "", nil, err
+	}
+	sourceSum, err := snapshotFile(filepath.Join(module, "go.sum"), false)
+	if err != nil {
+		return "", "", "", nil, err
+	}
+	temporary, err := filepath.Abs(modfile)
+	if err != nil || filepath.Ext(temporary) != ".mod" || filepath.Base(temporary) == "go.mod" {
+		return "", "", "", nil, errors.New("modfile须为模块外运行目录中的临时.mod副本")
+	}
+	tempMod, err := snapshotFile(temporary, true)
+	if err != nil {
+		return "", "", "", nil, err
+	}
+	canonical, err := filepath.EvalSymlinks(temporary)
+	if err != nil || withinDirectory(module, canonical) {
+		return "", "", "", nil, errors.New("临时modfile不能位于源码模块内")
+	}
+	sumPath := strings.TrimSuffix(temporary, ".mod") + ".sum"
+	tempSum, err := snapshotFile(sumPath, sourceSum.exists)
+	if err != nil {
+		return "", "", "", nil, err
+	}
+	if tempSum.exists {
+		sumCanonical, err := filepath.EvalSymlinks(sumPath)
+		if err != nil || withinDirectory(module, sumCanonical) {
+			return "", "", "", nil, errors.New("临时sum不能指向源码模块")
+		}
+	}
+	if tempMod.hash != sourceMod.hash || sourceSum.exists != tempSum.exists || sourceSum.hash != tempSum.hash {
+		return "", "", "", nil, errors.New("临时modfile及sum须为当前源码清单的完整副本")
+	}
+	for _, temp := range []sourceSnapshot{tempMod, tempSum} {
+		for _, source := range []sourceSnapshot{sourceMod, sourceSum} {
+			if temp.exists && source.exists && os.SameFile(temp.info, source.info) {
+				return "", "", "", nil, errors.New("临时模块副本不能与源码清单共用文件或硬链接")
+			}
+		}
+	}
+	return sdk, module, temporary, []sourceSnapshot{sourceMod, sourceSum}, nil
+}
+
+type limitedReportBuffer struct {
+	bytes.Buffer
+	overflow bool
+}
+
+func (b *limitedReportBuffer) Write(value []byte) (int, error) {
+	if b.Len()+len(value) > reportOutputLimit {
+		b.overflow = true
+		return 0, errors.New("module report output limit")
+	}
+	return b.Buffer.Write(value)
+}
+func reportEnvironment() []string {
+	result := []string{}
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if !strings.EqualFold(key, "GOWORK") && !strings.EqualFold(key, "GOTOOLCHAIN") {
+			result = append(result, entry)
+		}
+	}
+	return append(result, "GOWORK=off", "GOTOOLCHAIN=local")
+}
+func captureModuleCommand(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	cmd.WaitDelay = time.Second
+	var output, stderr limitedReportBuffer
+	cmd.Stdout = &output
+	cmd.Stderr = &stderr
+	scope, err := newProcessScope(cmd)
+	if err != nil {
+		return nil, err
+	}
+	defer scope.close()
+	if err = cmd.Start(); err != nil {
+		return nil, errors.New("依赖检查未完成：无法启动已验证Go SDK")
+	}
+	if err = scope.attach(cmd); err != nil {
+		_ = scope.kill(cmd)
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil, err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err = <-done:
+		if cleanupErr := scope.kill(cmd); cleanupErr != nil {
+			return nil, cleanupErr
+		}
+		if err != nil || output.overflow || stderr.overflow {
+			return nil, errors.New("依赖检查未完成：Go查询失败或输出超限；未修改已确认版本")
+		}
+	case <-ctx.Done():
+		if err = scope.kill(cmd); err != nil {
+			_ = cmd.Process.Kill()
+			return nil, err
+		}
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			return nil, errors.New("依赖检查超时；子进程回收仍未完成")
+		}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return nil, errors.New("依赖检查已中止：已停止本次Go及其子进程")
+		}
+		return nil, errModuleReportTimeout
+	}
+	return output.Bytes(), nil
+}
+
+func executeModuleReport(ctx context.Context, sdk, module, modfile string, stderr io.Writer) ([]byte, error) {
+	env := reportEnvironment()
+	query := func(queryContext context.Context, direct bool) ([]byte, error) {
+		cmd := exec.Command(sdk, "list", "-m", "-u", "-json", "-mod=readonly", "-modfile="+modfile, "all")
+		cmd.Dir, cmd.Env = module, env
+		if direct {
+			// Go uses the last value for duplicate environment keys.
+			cmd.Env = append(cmd.Env, "GOPROXY=direct")
+		}
+		return captureModuleCommand(queryContext, cmd)
+	}
+	deadline, _ := ctx.Deadline()
+	budget := time.Until(deadline)
+	// Keep short checks and explicit module-source policies on their original route.
+	if budget < 4*time.Second {
+		return query(ctx, false)
+	}
+	probe := exec.Command(sdk, "env", "GOPROXY")
+	probe.Dir, probe.Env = module, env
+	probeContext, stopProbe := context.WithTimeout(ctx, time.Second)
+	proxy, err := captureModuleCommand(probeContext, probe)
+	stopProbe()
+	if err != nil || strings.TrimSpace(string(proxy)) != defaultModuleProxy {
+		return query(ctx, false)
+	}
+
+	proxyContext, stopProxy := context.WithTimeout(ctx, min(8*time.Second, budget/3))
+	output, err := query(proxyContext, false)
+	stopProxy()
+	if !errors.Is(err, errModuleReportTimeout) || ctx.Err() != nil {
+		return output, err
+	}
+	fmt.Fprintln(stderr, "默认 Go 模块代理响应超时，使用剩余时间直接查询上游。")
+	return query(ctx, true)
+}
+func formatModuleReport(raw []byte) (string, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	rows := map[string]string{}
+	count := 0
+	for {
+		var item struct {
+			Path, Version string
+			Main          bool
+			Update        *struct{ Path, Version string }
+			Error         *struct{ Err string }
+		}
+		err := decoder.Decode(&item)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return "", errors.New("依赖检查未完成：Go报告不是有效JSON")
+		}
+		count++
+		if item.Error != nil {
+			return "", errors.New("依赖检查未完成：部分模块查询失败")
+		}
+		if item.Main || item.Update == nil {
+			continue
+		}
+		if !reportField.MatchString(item.Path) || !reportField.MatchString(item.Version) || !reportField.MatchString(item.Update.Version) || item.Update.Path != "" && item.Update.Path != item.Path {
+			return "", errors.New("依赖检查未完成：模块报告字段无效")
+		}
+		if _, exists := rows[item.Path]; exists {
+			return "", errors.New("依赖检查未完成：模块报告含重复记录")
+		}
+		rows[item.Path] = item.Path + "\t" + item.Version + "\t" + item.Update.Version + "\n"
+	}
+	if count == 0 {
+		return "", errors.New("依赖检查未完成：Go未返回模块报告")
+	}
+	paths := make([]string, 0, len(rows))
+	for path := range rows {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	var result strings.Builder
+	for _, path := range paths {
+		result.WriteString(rows[path])
+	}
+	return result.String(), nil
+}
+func runModuleReport(goBin, moduleDir, modfile string, seconds int, out, stderr io.Writer) int {
+	fail := func(message string, code int) int { fmt.Fprintln(stderr, message); return code }
+	if seconds < 1 || seconds > 300 {
+		return fail("报告时限须为1—300秒", 2)
+	}
+	sdk, module, temporary, snapshots, err := validateReportPaths(goBin, moduleDir, modfile)
+	if err != nil {
+		return fail(err.Error(), 2)
+	}
+	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(signalContext, time.Duration(seconds)*time.Second)
+	defer cancel()
+	raw, queryErr := executeModuleReport(ctx, sdk, module, temporary, stderr)
+	for _, before := range snapshots {
+		if !unchanged(before) {
+			return fail("依赖检查未完成：源码mod/sum已变化，请核对；未自动恢复或提交", 2)
+		}
+	}
+	if queryErr != nil {
+		return fail(queryErr.Error(), 3)
+	}
+	report, err := formatModuleReport(raw)
+	if err != nil {
+		return fail(err.Error(), 3)
+	}
+	fmt.Fprint(out, report)
+	return 0
+}
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '依赖版本/module_report.go'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var updateVersion = regexp.MustCompile(`^v[0-9][A-Za-z0-9.+-]*$`)
+
+func moduleUpdateEnvironment() []string {
+	var env []string
+	for _, entry := range reportEnvironment() {
+		name, _, _ := strings.Cut(entry, "=")
+		if !strings.EqualFold(name, "GOFLAGS") && !strings.EqualFold(name, "GOROOT") && !strings.EqualFold(name, "GOTELEMETRY") {
+			env = append(env, entry)
+		}
+	}
+	return append(env, "GOFLAGS=-buildvcs=false", "GOTELEMETRY=off")
+}
+
+func moduleUpdateTargets(path string) ([]string, map[string]string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil || len(raw) == 0 || len(raw) > reportOutputLimit {
+		return nil, nil, errors.New("无法读取非空的业务依赖更新报告")
+	}
+	var args []string
+	wanted := make(map[string]string)
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		row := strings.Split(strings.TrimSuffix(line, "\r"), "\t")
+		if len(row) != 3 || !reportField.MatchString(row[0]) || !updateVersion.MatchString(row[1]) || !updateVersion.MatchString(row[2]) || wanted[row[0]] != "" {
+			return nil, nil, errors.New("业务依赖更新报告行无效")
+		}
+		wanted[row[0]] = row[2]
+		args = append(args, row[0]+"@"+row[2])
+	}
+	return args, wanted, nil
+}
+
+func moduleZipProgress(cache string, wanted map[string]string) (int, int64) {
+	var ready int
+	var transferred int64
+	for module, version := range wanted {
+		escaped := strings.Builder{}
+		for _, ch := range module + "/@v/" + version {
+			if ch >= 'A' && ch <= 'Z' {
+				escaped.WriteByte('!')
+				ch += 'a' - 'A'
+			}
+			escaped.WriteRune(ch)
+		}
+		path := filepath.Join(cache, "cache", "download", filepath.FromSlash(escaped.String())+".zip")
+		if _, err := os.Stat(path + "hash"); err == nil {
+			if file, err := os.Stat(path); err == nil && file.Size() > 0 {
+				ready++
+				continue
+			}
+		}
+		parts, _ := filepath.Glob(path + "*.tmp")
+		for _, partial := range parts {
+			if file, err := os.Stat(partial); err == nil && file.Mode().IsRegular() {
+				transferred += file.Size()
+			}
+		}
+	}
+	return ready, transferred
+}
+
+func runModuleDownload(cmd *exec.Cmd, wanted map[string]string, progress io.Writer) error {
+	probe := exec.Command(cmd.Path, "env", "GOMODCACHE")
+	probe.Dir, probe.Env = cmd.Dir, cmd.Env
+	cache, err := probe.Output()
+	cacheDir := strings.TrimSpace(string(cache))
+	if err != nil || !filepath.IsAbs(cacheDir) {
+		return cmd.Run()
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	start := time.Now()
+	ticker := time.NewTicker(4 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case err := <-done:
+			return err
+		case <-ticker.C:
+			ready, bytes := moduleZipProgress(cacheDir, wanted)
+			fmt.Fprintf(progress, "后端依赖｜归档已缓存 %d/%d，下载中 %d 字节，已用 %d 秒\n",
+				ready, len(wanted), bytes, int(time.Since(start).Seconds()))
+		}
+	}
+}
+
+func upgradeModuleReport(goBin, moduleDir, baseline, report string, out, errOut io.Writer) error {
+	sdk, source, baseline, _, err := validateReportPaths(goBin, moduleDir, baseline)
+	if err != nil {
+		return err
+	}
+	pins, wanted, err := moduleUpdateTargets(report)
+	if err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp(filepath.Dir(baseline), "module-update-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	candidate := filepath.Join(dir, "candidate.mod")
+	for _, ext := range []string{".mod", ".sum"} {
+		from := strings.TrimSuffix(baseline, ".mod") + ext
+		raw, err := os.ReadFile(from)
+		if os.IsNotExist(err) && ext == ".sum" {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(strings.TrimSuffix(candidate, ".mod")+ext, raw, 0600); err != nil {
+			return err
+		}
+	}
+	run := func(output io.Writer, args ...string) error {
+		cmd := exec.Command(sdk, args...)
+		cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = source, moduleUpdateEnvironment(), output, errOut
+		return cmd.Run()
+	}
+	fmt.Fprintln(out, "按报告更新后端 Go 模块，显示归档下载和校验进度。")
+	download := exec.Command(sdk, append([]string{"get", "-modfile=" + candidate}, pins...)...)
+	download.Dir, download.Env = source, moduleUpdateEnvironment()
+	download.Stdout, download.Stderr = errOut, errOut
+	if err := runModuleDownload(download, wanted, out); err != nil {
+		return err
+	}
+	var selected limitedReportBuffer
+	if err := run(&selected, "list", "-m", "-mod=readonly", "-modfile="+candidate, "-f", "{{.Path}} {{.Version}}{{if .Replace}} replaced{{end}}", "all"); err != nil {
+		return err
+	}
+	for _, line := range strings.Split(selected.String(), "\n") {
+		row := strings.Fields(line)
+		if len(row) == 2 && wanted[row[0]] == row[1] {
+			delete(wanted, row[0])
+		}
+	}
+	if len(wanted) != 0 {
+		return errors.New("候选未解析到报告指定版本")
+	}
+	if err := run(out, "test", "-count=1", "-mod=readonly", "-modfile="+candidate, "./..."); err != nil {
+		return err
+	}
+	return publishModuleUpdate(sdk, source, baseline, candidate)
+}
+
+// Commit the pair under a single writer guard. Each rename is atomic. If the
+// process is interrupted mid-commit, the retained guard carries the originals.
+func publishModuleUpdate(goBin, moduleDir, baseline, candidate string) error {
+	_, module, baseline, source, err := validateReportPaths(goBin, moduleDir, baseline)
+	if err != nil {
+		return err
+	}
+	candidate, err = filepath.Abs(candidate)
+	if err != nil || filepath.Ext(candidate) != ".mod" || candidate == baseline {
+		return errors.New("候选模块清单路径无效")
+	}
+	guard := filepath.Join(module, ".jobsim-module-update")
+	if err := os.Mkdir(guard, 0700); err != nil {
+		return fmt.Errorf("无法取得源码锁更新的独占目录 %s: %w", guard, err)
+	}
+	keepGuard := false
+	defer func() {
+		if !keepGuard {
+			_ = os.RemoveAll(guard)
+		}
+	}()
+	compiled := []string{candidate, strings.TrimSuffix(candidate, ".mod") + ".sum"}
+	updated := make([]sourceSnapshot, len(source))
+	for i, file := range source {
+		next, err := snapshotFile(compiled[i], file.exists)
+		if err != nil {
+			return err
+		}
+		if !next.exists {
+			continue
+		}
+		canonical, err := filepath.EvalSymlinks(compiled[i])
+		if err != nil || withinDirectory(module, canonical) || file.exists && os.SameFile(next.info, file.info) {
+			return errors.New("候选必须是模块外的普通独立文件")
+		}
+		if !unchanged(file) || !unchanged(next) {
+			return errors.New("准备期间模块锁发生变化")
+		}
+		mode := os.FileMode(0644)
+		if file.exists {
+			mode = file.info.Mode().Perm()
+			data, err := os.ReadFile(file.path)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(guard, filepath.Base(file.path)+".old"), data, mode); err != nil {
+				return err
+			}
+		}
+		data, err := os.ReadFile(compiled[i])
+		if err != nil {
+			return err
+		}
+		newPath := filepath.Join(guard, filepath.Base(file.path)+".new")
+		if err := os.WriteFile(newPath, data, mode); err != nil {
+			return err
+		}
+		newFile, err := snapshotFile(newPath, true)
+		if err != nil || newFile.hash != next.hash {
+			return errors.New("候选模块锁发生变化")
+		}
+		updated[i] = newFile
+	}
+	for _, file := range source {
+		if !unchanged(file) {
+			return errors.New("源码依赖锁已被其他操作修改，保留现有文件")
+		}
+	}
+	var committed []int
+	for i, file := range source {
+		if !updated[i].exists {
+			continue
+		}
+		err := errors.New("源码依赖锁在发布期间发生变化")
+		if unchanged(file) {
+			err = os.Rename(updated[i].path, file.path)
+		}
+		if err == nil {
+			committed = append(committed, i)
+			continue
+		}
+		for j := len(committed) - 1; j >= 0; j-- {
+			prior := committed[j]
+			previous := source[prior]
+			replaced := updated[prior]
+			replaced.path = previous.path
+			if !unchanged(replaced) {
+				keepGuard = true
+				continue
+			}
+			var restoreErr error
+			if previous.exists {
+				restoreErr = os.Rename(filepath.Join(guard, filepath.Base(previous.path)+".old"), previous.path)
+			} else {
+				restoreErr = os.Remove(previous.path)
+			}
+			keepGuard = keepGuard || restoreErr != nil
+		}
+		if keepGuard {
+			return fmt.Errorf("发布未完成，恢复材料保留于 %s: %w", guard, err)
+		}
+		return err
+	}
+	return nil
+}
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '依赖版本/module_update.go'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+//go:build !windows
+
+package main
+
+import (
+	"os/exec"
+	"syscall"
+)
+
+type processScope struct{}
+
+func newProcessScope(cmd *exec.Cmd) (*processScope, error) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return &processScope{}, nil
+}
+func (*processScope) attach(_ *exec.Cmd) error { return nil }
+func (*processScope) kill(cmd *exec.Cmd) error {
+	if cmd.Process == nil {
+		return nil
+	}
+	err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	if err == syscall.ESRCH {
+		return nil
+	}
+	return err
+}
+func (*processScope) close() {}
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '依赖版本/process_unix.go'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+//go:build windows
+
+package main
+
+import (
+	"errors"
+	"os/exec"
+	"syscall"
+	"unsafe"
+)
+
+var (
+	kernel32       = syscall.NewLazyDLL("kernel32.dll")
+	createJob      = kernel32.NewProc("CreateJobObjectW")
+	setJobInfo     = kernel32.NewProc("SetInformationJobObject")
+	assignJob      = kernel32.NewProc("AssignProcessToJobObject")
+	terminateJob   = kernel32.NewProc("TerminateJobObject")
+	threadSnapshot = kernel32.NewProc("CreateToolhelp32Snapshot")
+	threadFirst    = kernel32.NewProc("Thread32First")
+	threadNext     = kernel32.NewProc("Thread32Next")
+	openThread     = kernel32.NewProc("OpenThread")
+	resumeThread   = kernel32.NewProc("ResumeThread")
+)
+
+type processScope struct{ job syscall.Handle }
+type jobBasicLimits struct {
+	ProcessTime, JobTime                 int64
+	Flags                                uint32
+	MinimumWorkingSet, MaximumWorkingSet uintptr
+	ActiveProcesses                      uint32
+	Affinity                             uintptr
+	Priority, Scheduling                 uint32
+}
+type jobLimits struct {
+	Basic                                                      jobBasicLimits
+	IO                                                         [6]uint64
+	ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory uintptr
+}
+type threadEntry struct {
+	Size, Usage, ID, Owner      uint32
+	BasePriority, DeltaPriority int32
+	Flags                       uint32
+}
+
+// 先以挂起态创建，再绑定独占Job；SDK不能抢在归属登记前派生进程。
+func newProcessScope(cmd *exec.Cmd) (*processScope, error) {
+	job, _, _ := createJob.Call(0, 0)
+	if job == 0 {
+		return nil, errors.New("无法创建本次依赖检查的Windows Job")
+	}
+	scope := &processScope{job: syscall.Handle(job)}
+	limits := jobLimits{}
+	limits.Basic.Flags = 0x2000 // KILL_ON_JOB_CLOSE
+	ok, _, _ := setJobInfo.Call(job, 9, uintptr(unsafe.Pointer(&limits)), unsafe.Sizeof(limits))
+	if ok == 0 {
+		scope.close()
+		return nil, errors.New("无法设置本次Windows Job回收边界")
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x4 | 0x200} // CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP
+	return scope, nil
+}
+func (s *processScope) attach(cmd *exec.Cmd) error {
+	handle, err := syscall.OpenProcess(0x100|0x1|0x1000, false, uint32(cmd.Process.Pid))
+	if err != nil {
+		return errors.New("无法核对本次Go检查进程")
+	}
+	defer syscall.CloseHandle(handle)
+	ok, _, _ := assignJob.Call(uintptr(s.job), uintptr(handle))
+	if ok == 0 {
+		return errors.New("无法把本次Go检查绑定Windows Job")
+	}
+	snapshot, _, _ := threadSnapshot.Call(0x4, 0) // TH32CS_SNAPTHREAD
+	if snapshot == ^uintptr(0) {
+		return errors.New("无法定位本次挂起的Go检查线程")
+	}
+	defer syscall.CloseHandle(syscall.Handle(snapshot))
+	entry := threadEntry{Size: uint32(unsafe.Sizeof(threadEntry{}))}
+	ok, _, _ = threadFirst.Call(snapshot, uintptr(unsafe.Pointer(&entry)))
+	resumed := false
+	for ok != 0 {
+		if entry.Owner == uint32(cmd.Process.Pid) {
+			thread, _, _ := openThread.Call(0x2, 0, uintptr(entry.ID)) // THREAD_SUSPEND_RESUME
+			if thread == 0 {
+				return errors.New("无法打开本次Go检查线程")
+			}
+			count, _, _ := resumeThread.Call(thread)
+			syscall.CloseHandle(syscall.Handle(thread))
+			if uint32(count) == 0xffffffff {
+				return errors.New("无法恢复本次Go检查线程")
+			}
+			resumed = true
+		}
+		entry.Size = uint32(unsafe.Sizeof(entry))
+		ok, _, _ = threadNext.Call(snapshot, uintptr(unsafe.Pointer(&entry)))
+	}
+	if !resumed {
+		return errors.New("未找到本次Go检查线程")
+	}
+	return nil
+}
+func (s *processScope) kill(_ *exec.Cmd) error {
+	ok, _, _ := terminateJob.Call(uintptr(s.job), 1)
+	if ok == 0 {
+		return errors.New("本次Windows依赖检查进程树回收失败")
+	}
+	return nil
+}
+func (s *processScope) close() {
+	if s.job != 0 {
+		syscall.CloseHandle(s.job)
+		s.job = 0
+	}
+}
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '依赖版本/process_windows.go'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+Copyright (c) 2014 Tom Harwood
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '地址二维码/LICENSE-go-qrcode.txt'), $text.Replace("`r`n", "`n"), $utf8)
+    [IO.File]::WriteAllBytes((Join-Path $Directory '地址二维码/Logo.png'), [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAABmJLR0QA/wD/AP+gvaeTAAAaNElEQVR4nO2deZwdVZXHv/f1687anZCQjayGbJBRQRYlqGxRURaRPYZEZBTBDUZH0cE/2s+oI6gwAoIsgzijAxhi2IZAJCSAbCEknaVDlk5Ctk5itu6kk053v3fP/PGWrqp3a6/XCdrn8+l+Xafuuefc8ztLVb2qauimbuqmbuqmbuqmbuqmfzhSR9qActDZCyQ9sC+jKjKMzQqjlHCMQE+gGqGvhh5o+iG0ChwWoVkp2rKaFoEWpdlLio0qy8anp6qdR3o95aT3fQBctViOV8IULXwUmIAwVjSjgEoRQEAA699IfjvPt/5tGH9ICRu1YiPCGoS3O1K88eKn1OauXms56H0XANcslo9k4FwlnCnCxwSGOgG1gYgZ/KCB4DG+EXgL4Q2tePXji1hUW6t02R2QML0vAmBanUxWWa5AmCYwIWw2e4HuVSGKfwfTs1sJc7Vm1sB2Xph1pWovp0+SoqM2AK5ZJhPRfE00lwuMjJS5Jl7w0h8nuJq08JwS/mfhcuZxFFeGoysARNTMpZwnipu0cAGC8s3OBEA0BU5SerSwXmkerKzgofmXqj2J+ywmHRUBcO1G6Zlp5isI30KYEBn0qHJJgW7idf59COFRleKuVy9XyxN0Xyw6sgEgombUcTmK20T4QJkP2jwzPsnjCp/xooQnMllufWu6WpeQJyPTEQuAmctlqmhuF+FkiOhch1yX9/t4ejqA36Xgx69NU42xnBmDujwArl0qY7Ip7kM4v+wl2Q3ELtATolUcEuHO3h38ZOGX1eF43g1PXRoAM5bLFWjuB46J5FwTLyaIocb7yMW0a70ovrJ4hloY3cPhqUsC4Np6Gaoz3C/CxRDNWbGca+KVB8RYrQJBEB5s7c13669ULdG8HY7KHgAz6uRSpXhIJJ/1hADdwCsHiGFbhZdcQnat18LMuuvU66EdHpJSZZtZRM1cLregmOUGvpgX3+ksx6f1x3NfAD1Wvuv4gDaU8MLqKV3/8Qgvf/ghuSVpWJxUlgrwrXXSo/kQD4owA0JkiIkXMpsDlWS38V2lJ8haO8c+kOnHt+rLdGk58QDI9/snJfftXLIlOWEQywJ6Anqc44HXsh1cXv8NtSMoDkEp0QCYWSfDgYUC40I7F3dnJdRXvcdH0JOkXb56YJPKcu6Kr6sNfjiEocQCYNoKGZLWLEA4IQlnRSiV5S3JbnOWSY/L+C1acd67NyR3BTGRAJi2Qoaks7wEnBh40SZe2KyJ49yE9ES2K/r6dyhh6qpvqvpg6HhT7ACYsUwGAwsLmV925xItWBKzy2WOxPV4rB9hR0pzXv231SpfgHwoVgBcv1gqD1XwIvDJooFui7DwCmPL3VfDtopE9JRx/eR5eUZjNq1OX3uj2mZGJxjFug7QmuYeDOCLyVli4QfgWR3o5azAoPjpcdvnoie0XTHXj+1HQDiuokOeOuV+6R0Hw8gBMKNObhDhetdFWBbv5yzP8WGcJaV6nE4MDWLUAEpw/ZastwwGhFMOtckjiESu5JEEZy6RM7RigQg9SuwyRT/BFp1USQ6kx218CLmy2OWQs4Nv3e78FOTW1TdX/MwIlg+FDoDrVkt1eysrRRiFw3DTwgq2l925HnJdYlcEPQo4ZzSs3AU7DpSuxx98KejSovXUNd+tXEBICt0C2lv5uRX8UGXRtA8LzzJfcd1OPZbx4K4nkl0B9LjaFUJP30qYPhnmXg3fOwP+1mJfP7YfcWxTNKJgI5BSKvXwxNukOiye6TCDZy6RM7LCDV1akoOA0VV63MYH1HPCQLh8Elw4HnrmPX/P25DVneODlHwQw3jGpCqytwM3EoICt4DPrpMeAw6wVIQTEnOuideVwRVCLqpdaZUr85dNgo8Nt/tUC3zmj7Btf54RAHwpKnfuz+2UlHxuzXcqnycgBa4AA5r5kahO8MNmTaLO9ZBL0i6vjPfTc2xvuGgcTDsRBvcx+/SNrWHAt5V8E/gASmXV/R/6hZy4/HvqoFmrnQIFwLTFcqwobortXBOvzCCGbRVeeoKMP2kwfHEynDsaKnyOsJ5YhRuQFh5BwS98jmpD3wz81Ft7jgK1gC8ull8JfKecIIZtFV5yidvlo6dXGj47Fq46EcYfE8Sj0HQYzn4E2rNWJRg+jf2+c8O8r5lM+vjV/+b/IIpvBbhmsQzTcEPUUhk4O2OCaBxfZj0ja+CS8XDpROjXw8+Tdnp6jT/4Pv3eRU4A+qmKzC3A9/3s8K0AV78jd6P5ZllKstv4rtLjBrqJl/87BZw6FL54Inx8ZPQvU77wOKzZ5QZ+qJLvBL+wfTidSU9Y+SO1xcsOzwpwxRIZRJavBnauiecjl2i/N/CSsqumKpftl0+C4/p6ec2fVv4tafCN/J6ZVPYW4JtetngGQEozA6FH2fu9RS6snkTs8pCbNAAunQCfG9t57u5FW/M3c4/wCJIn6t2BLOn3NiPNMq4VAT1zcq38oL7W/RZz7yUJX4pzcFSuPlycs0x6KhV8chR8YQJ8dJinh2y0YCukU/CJ49zHHM7A3ML9PBbAYvR7VxmB6kxlx5XAw272uAbA1Yvlo5LlQ2UB0WWOqHpC2+UiN6AXXDAWrpoEg0N8ydrcBgt3Qi8F53iAD/BCAxxowwZiwUZKPgOA78K37P4qUQKADP9ckungDawPKEdrv580AK6eBJ8ek8vgMLRoJ7SmIS3w6VH+42fbyn9i/d6yqM41IqDgY+N/2n7Sulur6kz2GAPg+sVS2ZThqqOt34fS4zY+/1mVgvNGw/QTgp+7W6k1C/O2wshj4cBuuHC0v8yWZnhnG0UjrRW8HOAXGCmtvgzcZLLJGABNmjNEqLE5F7OTw4IYGXQTL4Jdw/vC58fBJeOgJuS5e4HWNcGGwzB6EGzdFQx8yB385WyLALCPjJhkOqPhMkRuRilryAEuAaAzTC2qjQuiyxwFua7o9wo4dUjuNO6ckZCKePIuwItboF8/GFID7/0NLhkTTDar4alVZer3/jLDT/hxx8nvwhKnXW7HAFOLc0QEMTboCejpk4apo+HqiTCmn8tKA9KuVnhjD4wamNveFAJ8gFfeE3YeJCT4/kFhKvmm8ZKS8wkSANPflJq2LKdFBtFFzpid5QguYHQ1XDoOLjo+d50+Lr26HVK9YNSA3PamXXDxmHBzzK7niIGf85GcBZTcNlbintYMZytFusv7vY+cX9VIAVOOgysnwGlDnauKRq0Z+Ms2GDWok/feLrh4VLhLwHsOwcsbnYAaAPbaZ+FLCR8P8IuTn3nK9VL5zgOqw2pbSQAoOKno5CAgmngRQYwSXMf0hM+NgcvGw5BYN0jbacUe2Jm1g79pN1wY4RjiyVVCJpvfCJjdrlkfQSa/3Wf/cR2TAdvpYEkAaMUkNCUOL8yX2EGbyxxecta/J/bPZfvUUeHP3b1IS+707thj4FjLvJt2wwUjoumaU28Fwju7S/l0gu8HvNc+gZRkT8YvAESYpLzAwB2UqNls1GMYX6ly5+5XTYDx/Z2Wx6ctLbC8GYYPtPM374Xzh0cDf0kjrN9L+cEPMp+SDzvtswVArUhq2atMLEu/jyonMKwPfH4sXDgW+lU5l5AMvdwIlX1guOOi0Ja98Klh0KMi2ryzV1gXiiFbvYNCSvhEAx9BiRrntM8WAHULGUWK3qaMT6z0BwQd4NTBcPFYOGt49HN3P9rfBgv+BqMHlu7btg/OGQK9IoJ/qANeWKd9s7s0OKKA7x8UojjeaaOzBYxJDHSHXNDS3ycN546EK8bBmBqnucnSst2wR8zgNzbBWYNy9/BHpedWCwfb8huBspSiM+L2e5Mu0Yxx2mgLAJ2iBu2YMwKIUcaPrIZLxsIFY5I5d/eijIbnt+Z6/QBDZdmxH6YMgL4x280TK0zAJAC+33wGmfxmz4nfl+o1t6sDhWF2V2uqi4PjgO4i55xDAWcMhcvGwSmDu+alhQ3N0NAKI4417995AE7rD/17xtOzYS8s2+4Exw18iVDy/eezihe3U22DAJcAgOqu6PfHVMH5o3MZn+S5ux/N3wZ9q2GoS2vZ3QInVcPAmOADzFqe7/1+QJap31uHWfkabbsobm8BQnXBaD8QvTLerWqM7wcXjcl9bx71qDoK7T4Mr+/uvJRroj0tMLlPMgHZkYVnVkkJIMFLvmUjQfAB0Mr2HagtAJSmuhC0SfZ7BUyfADMmQlUXAg/wxg7oqPIGv+kQTOydO91MghZuEPYchGjghyz5BhlX8AXSKWWrb/YKYB3vBbqJ51E1BPjv1TC7AT5+HJw9HE4fkuwVPCe1ZuEvW2HkIOjlMa65FcZUed/EGZaeWG51CEYQw5X8TjkvfkkwuQWMhewVAFqKQRCk9HuAbhrf0gFz34O5G6G6CqYMg8+Mzh0AJnmev7YJ3muzX8c30YE2OC6V7OnmzhZ4bYOj/4MNrHDgxyz5js+MiO2V9LYAyAoHiscAATM+bKsojGluywXCcxtyN2CePSJ3/v/BQdHPBgR4YQsM7A+DfZ6UP9gGg4l2O5gXzVmhyVrBdwDZpf3eNF+KwpUJwFkBhBYncLFADyi38yA8tjr3M6Q3nDUid3fuRI++7aSdrfD2XhhhuKjjpNYOqMnCRJdTwagkwJyVJgDcwA8GsJdMMPA7+RWZVJPVZlsAiHCgHKU/TIXY3pILhEffhbH9cl/+fHZs7kKRG72yHdK9YESAbG7LQM/2XKVJmhZtFjbvdYLqdhtYQPADZX0wGQTSfXvustrsPAbYq+OAjjuwXnJu49fvg4Z9cP/SXDBcMA4uPD737D1ASzvM3wGjA2ZyewYqWuHkIcHGh6XZywqXUfO/LGvB9ukGfrCgCFXysfEOO58Ssl8IyrCWlDsoUft9qArhMsf6Jvj123DX23DaMDj3AzBoYHDwM1ngUO7BznLQgTb4yxrrAkxZamF2Ffg2vtrktNt2IvbcBWqHCPuKAFg+3XheweKV8U6gJaAereHNbfDoKhgQ8Lw9o6GtBU4vE/gAz9ZrDmdwB9+2cOePhe+USQx8QHSD0+6SM3HJ/YdsVxCtfJuNzoDwChaxz+1WNbyCq7HZnlhuJAItzXBmiGf8otDs5Z3GRj7YcwkKqx+8wRcPXYKAfwBoYbURKCewEBvEIEHitq+1A/YdclpvJxHYtzd34amctHaXUL9dW6t/APDt2R2o5AepIq66AKHk8bCSAEjBSieIRtADAuWX8WFbhXWuxman9XZq3Jc7pSw3zarTRRvB+ukFvomf/2UCP2jJLwmKzoAR1DKn7SUBkBUWGMu1Zb6iziggRg0gg55G2xltKQ0fAC/tzF0WLhd1ZHP9n7xNgTK1MNb2aY3yiOB78JVwqEdN75L/MVASAJ98hzqEXSWgh810j2AJ2yrc9PhVAIBBNVB3AHa3+Y+NQvPW6FwrCpPdxkzF5r8SGeNcwcAXAS28Vl9b+o+nSgKgtlZphPmBstkyxhVEl2AJ2ypMerb5VIAC9aqCNYdgb2uw8WFo9jLrPX/BsjtQyXcEhu0nREUozom8bLLf+H2cFl6MXK7BFcSwrcJPT5AKkF8P97wkzPyTZscB//FBaVuz8OZGh6d9AAkEvl92m4LC2XZscwqSSj1nWoMxAFJpnhchG6nfewRL2FbhpqewyH0Hc3fe+tFji4S6zcL6vTD9cc3Gff4yQejPyzRaOxxvAeBI9Xurn/O2bW24o7fxBRHGAHjpIrVNNPMCVQEIBaLr+AABVFyURXC7TxtYtFF4tq7TQY37hWn/m83drxeDtMAc26Vfx6dnpnaOLUe/lyI/v6GYA6XvBgCP18UL/FfBXq8+HKRch20VbsFiWrRXG9i8F+5dkH8Th0VZcyt8+U+avxbKdwR6fYOmsdkEmHUhUAqkfe3GwAgUFGAC38jPpn7ntg7XAKgYyFMi7EgCxLCtwqTHbdGN+8wgHmyDO+Zp2toLBtjnaW2Hr8/RzF0dLQjsB39m27zAt/MNcqagsPGDgY+oRQ1391nqtg7XAFh4jsoI/CEpEOP2e/PizBVAC9wzX9jZVJiQEjkQOjLC957J8thS7eYGIzW1wvzVAe/69QXfNN5rPgvf4XtTwCj0g15r8bwrTwl3i9DmVpKDgphIv3fJhm2GCvDYW7mDPi/wC9tZDT+ep/nVwuBB8PSKLO0Zy3xemRoafKvDnPtL+VLkG+drUT3bHvdai2cA/PVKtVngwVDl2rQP7Bha7XUJriCZJQg7mnMgFmjRBuHZOl0KSlHW7PiH3szy7/OyFO6H8KI/L7U+PuUTZM6ANgWMj20mP3Qmm5d/eGTN7YM8T3x978tNd/Az0RwqKg0BYtL93gk+kgN/Z36Jm/fAvQu0YR4wOt7B/+M7mu8/nSXjUQxWNAqrd3pladFA2xI8s9vLNoOMe7+36WqFitvcV5Ij3wB4dYbaLsJvwoIYqd/bFuG2OMH5mrXGfZI/6MvmD/pKnOE5n9XGZ1dqvvpohoMlF01z9MTSbAzwTeO91+oMCGO/L5lLUHBXw929t5pX0UmB7syXLLeJsCcIiKaACNzvA2RqQad10Vv3wj3zdf6gz7nf3/HO4Htjo+baP3SUfN18OANzV2ZdbQsPvn9gOkp6iR4XvzVVpuV2AlCgAFj0JbVHJPcvY4wgFnQ7A8Fpr8t4Z/SanCWIIVByMk8v0dRtMmWEt+OL9pXYACu2Cdf8voPt+ws74Pn6LPtbneMteowB7WWDiW8xyupPA99tPiXcXn9nv70EoMDP5rw9Q/1R4BkjiM6AcOHF7fdui27tcPDt2WD/yctIyVylNqzfJUz/XYaNe3KM2UtMV/46bfPs96agMNpWCr6ffxzBtKFnr0N3EZBCPZwliq+JsK/EVkdQYPk76X7f+enFd5/PGpiuoFhkGps00x/u4P9WaBZvcl788QLfZJv3Wp022fq961w2XVq0um75L4cG+o9hEOEhnFMeli+J4hGvgzxrhtmCpGC8n7PyAuYsdZEJ6PgwlcfLNisveL/3ts3KF185k23qrnW/qTa+FNqNQj+e+c516vcCvw0KfjG5rNHtFLQuQkDEvd+H76lSDKbY4BdtsKyvxL4wtpXaYO/3oebbUCWttxKSIj2f296HmxD+Guqo32asu+MDl3yT48UsIyVzedkQzPGR+72HDRH6feEzk0oxs/7ewa7/GsaNIgVA/ZWqPSNcLsIWa/YfNf3e4njXSuJig5lvtyFWv3c6y5okvraZdSmRm9fcU/MaESjWQ9n/9Fs5VSkWCPR1gl7MOj9n5QXMWeoiE9Dxf5f93rFPIfeuvbffN4hIsV7RsPIGtVhrzkc4GLXf49XvIzrYmkiRwS8uhmKG2tcVH/xI/d7qH61fqdxV8y/EoNjv6Ki/Ub1GlkuFzm8Ni8aCp+OLF3dK9otjsdgXXhJgBZmwT+IGc7yx34eyrdSGGP2+wF/Tprikflbpnb5hKJGXtKz8hpqn4PMi+ZcPBHD8P3y/9/GPlx9EWCvpzNTN9/WPfXdjYm/pqb9RvYDmcWM2gG1x5izN/wrFp+hEc+UJkKluMiVzhgTfhV9ce5AqYvbDu5XZ9NkNdw/0/aInCCX7Tk7FSX6Z5VryPWS8HG8OpijzuQEfTMbPhgRKPsC76Wz6vHcf6LOdhCixVzONu0tqKpXsBSpMiyjTf8aMlY0mG0JnfQBdiYAvLJHK1PkNd1fb3vARlxJrAWnFGRjBj9LvsTvLUCJL+r1Txm0uDxsilfwS28TGi9vv8/M8elAf/ETS4EOCLSAleooUCooNfLwXF5hP0YmhT/E85ooFvg+/U73HWr3sFrKC3Nrw2/6+d/ZEpcQCQFBTnAso7aVELIOdcomc35uyPoRM8GCKZdsehVy97r7+L1JGSqYF/EkqEE4H8va7HOy5Hvla9jll8nW0MMS+P0ZZdc7naV+Xg/+sksoPry0z+JBQBZi8jQ/qFDXRSj6+ZbU0S/1lQoGfRMm3zRnNNiXsA/nB2vv6P0AXUSIBoFOc2d3vA6zVy27hWVWR/tqae/o00oWUSAAI+oyShRX/7kLw/fglc0a3LZmSD2hZolPcuv6+fs9zBCiZg0DNmUDwRfs43lxJopVVc9Z7yHUZ+LJGwc/WDq35A7Uq3LNpCVLsC0En3CnDBN0YNYNcsz6ETDjwo9tm5cXo9+8J/GTE4OrfL6xVhQfMjhjFrgCa7JlKrOf/XVDyvfaVC3wLv7NCGeYzy2hEXhJJPTBiSN85C2tVpuSFfUeIYgeAEjUF6Drwg+opmTO6bTFKfjPwuGTUrxvur1kFhjc1HmFKIADkzM6MMHz6ON4sm2TJN8gZZBIDH3YrxVydZRYV1fMa7lZlej9ZMhTrGGDEHdKrr2SbEHL/YS8kkGHAVyKrNPJUCrVQtDoZkfNRTMnpLkPJt/B8wM8irFRK5kpWnlw3qObtI3lQF5ZiVYAaMqdqUQbwEyn5GngLxZNKy5Ora3uutaieB9w2uVb6ZjJt56LUJxA5ReAjQL8y9/udwFsKeSuLeiPd8/Biv0ewj2aKVQFO+EX2FlHy8wTBbwMWKNScCt3+dH1t3x3hLBI16Ydt47XSH0HUWAWjRBgFejSihoH0Q/KXv802NCG0ibBfwVZRbETLeyJqY4XSG1NUbHj3P5P7Lv5ooFgVQESmdG7kf4Xv980K5mrNk1qq5jbUqv3RLVKy+j9YC6x1G3F2raT3HG6ubmur6q0qVFVVuq1pX1u/w1vvVGV4jeTRT9ErgIia9MvsToRB+e08H8ensd/vBuYq9KxMTY95Dd8+ug+U/p4pcgWY8Csm5sAPXPI3IDwrqFlrM+nX308HSn/PFDkAlM5OCQD+KkRmqZR6ZvUPq96JYWc3lYmiHwMIjv4PCFmQN0UzK5vOzG64xf8VJd10ZClyAKSQKfnSfgjhJaXUrB5tFU/X1aqA7/DupqOBIgXAiDukl7RnX1Gaf+3oWzG/+yCum7qpm7qpm7qpm7qpm7qpm7qpm7rpfUH/Dy/I2kl1CuOtAAAAAElFTkSuQmCC'))
+    $text = @'
+// Created by Jobs on 2026年12月11日，星期五.
+
+package main
+
+import (
+	"bytes"
+	_ "embed"
+	"encoding/base64"
+	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
+	"strings"
+
+	qrcode "github.com/skip2/go-qrcode"
+)
+
+// Logo.png is the 128 px raster of Web/Public/Logo.svg.
+//
+//go:embed Logo.png
+var entryLogoPNG []byte
+
+func brandedEntryImages(c card) (string, []byte, error) {
+	// The terminal keeps its original medium-correction matrix and dimensions.
+	bitmap := c.Bitmap
+	var badgeSize int
+	if qr, err := qrcode.New(c.URL, qrcode.Highest); err == nil {
+		bitmap = qr.Bitmap()
+		badgeSize = min((len(bitmap)-8)/6, 7)
+	}
+
+	const scale = 8
+	size := len(bitmap)
+	var whiteArea image.Rectangle
+	if badgeSize > 0 {
+		// Reserve a centered, module-aligned white rim around the badge.
+		rimStart := (size-badgeSize)/2 - 1
+		whiteArea = image.Rect(rimStart, rimStart, size-rimStart, size-rimStart)
+	}
+	pixels := image.NewRGBA(image.Rect(0, 0, size*scale, size*scale))
+	draw.Draw(pixels, pixels.Bounds(), image.White, image.Point{}, draw.Src)
+	var svg strings.Builder
+	fmt.Fprintf(&svg, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d" width="%d" height="%d" role="img" aria-label="访问二维码"><rect width="100%%" height="100%%" fill="white"/><path fill="black" shape-rendering="crispEdges" d="`, size, size, size*scale, size*scale)
+	for y, row := range bitmap {
+		for x, dark := range row {
+			if dark && !image.Pt(x, y).In(whiteArea) {
+				fmt.Fprintf(&svg, "M%d %dh1v1h-1z", x, y)
+				module := image.Rect(x*scale, y*scale, (x+1)*scale, (y+1)*scale)
+				draw.Draw(pixels, module, image.Black, image.Point{}, draw.Src)
+			}
+		}
+	}
+	svg.WriteString(`"/>`)
+	if badgeSize > 0 {
+		badgeStart := float64(size-badgeSize) / 2
+		fmt.Fprintf(&svg, `<image data-logo="JobsIM" x="%.1f" y="%.1f" width="%d" height="%d" href="data:image/png;base64,%s"/>`, badgeStart, badgeStart, badgeSize, badgeSize, base64.StdEncoding.EncodeToString(entryLogoPNG))
+		if err := drawEntryLogo(pixels, badgeSize*scale); err != nil {
+			return "", nil, err
+		}
+	}
+	svg.WriteString(`</svg>`)
+	var raster bytes.Buffer
+	if err := png.Encode(&raster, pixels); err != nil {
+		return "", nil, err
+	}
+	return svg.String(), raster.Bytes(), nil
+}
+
+func drawEntryLogo(pixels *image.RGBA, size int) error {
+	logo, err := png.Decode(bytes.NewReader(entryLogoPNG))
+	if err != nil {
+		return err
+	}
+	badge := image.NewRGBA(image.Rect(0, 0, size, size))
+	bounds := logo.Bounds()
+	for y := 0; y < size; y++ {
+		for x := 0; x < size; x++ {
+			badge.Set(x, y, logo.At(bounds.Min.X+x*bounds.Dx()/size, bounds.Min.Y+y*bounds.Dy()/size))
+		}
+	}
+	start := (pixels.Bounds().Dx() - size) / 2
+	draw.Draw(pixels, badge.Bounds().Add(image.Pt(start, start)), badge, image.Point{}, draw.Over)
+	return nil
+}
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '地址二维码/entry_images.go'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+module jobs.local/deployqr
+
+go 1.24.0
+
+require github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '地址二维码/go.mod'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e h1:MRM5ITcdelLK2j1vwZ3Je0FKVCfqOLp5zO6trqMLYs0=
+github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e/go.mod h1:XV66xRDqSt+GTGFMVlhk3ULuV0y9ZmzeVGR4mloJI3M=
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '地址二维码/go.sum'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+// Deployment URL cards are generated locally; addresses never leave this process.
+package main
+
+import (
+	"bytes"
+	"encoding/base32"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"html/template"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	qrcode "github.com/skip2/go-qrcode"
+)
+
+type entries []string
+
+func (e *entries) String() string     { return strings.Join(*e, ",") }
+func (e *entries) Set(s string) error { *e = append(*e, s); return nil }
+
+type card struct {
+	Label, URL, SVG string
+	Image           template.HTML
+	Bitmap          [][]bool
+}
+type page struct {
+	Title, Generated string
+	Cards            []card
+	Expired          bool
+}
+
+const pageHTML = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:;"><title>{{.Title}}</title><style>body{font:16px system-ui,sans-serif;background:#eef2f7;color:#172236;margin:0;padding:24px}main{max-width:940px;margin:auto}h1{font-size:26px}.cards{display:flex;flex-wrap:wrap;gap:24px}.card{background:white;border:1px solid #d5dce5;border-radius:16px;padding:24px;flex:1 1 300px;min-width:0}.qr{background:#fff;max-width:360px;margin:auto}.qr svg{width:100%;height:auto;display:block}a{color:#0759bd;overflow-wrap:anywhere}textarea{width:100%;box-sizing:border-box;min-height:72px;padding:12px;font:14px monospace;margin:16px 0}small{color:#48566b}.notice{border-left:4px solid #c56c00;padding:12px;background:#fff5de}</style><main><h1>{{.Title}}</h1>{{if .Expired}}<p class="notice">此页二维码已失效。请使用当前部署结果中的最新扫码页，或从仍在运行的菜单选择「打开网页二维码」。</p>{{else}}<p class="notice">扫码打开对应入口，再按页面要求登录。二维码只包含下面的访问地址。临时地址仅在本次服务与隧道运行期间有效；重新部署后请使用新码。</p><div class="cards">{{range .Cards}}<section class="card"><h2>{{.Label}}</h2><div class="qr">{{.Image}}</div><textarea readonly aria-label="{{.Label}}完整地址">{{.URL}}</textarea><a href="{{.URL}}" rel="noreferrer">打开{{.Label}}</a> · <a href="{{.SVG}}" download>保存二维码 SVG</a></section>{{end}}</div>{{end}}<p><small>生成时间：{{.Generated}}。地址与二维码生成成功不代表公网验收通过；请用手机实际验证登录、写入与刷新重读。</small></p></main></html>`
+
+// Reject credential-bearing or wildcard addresses before displaying or encoding anything.
+func parseCard(raw string) (card, error) {
+	label, address, ok := strings.Cut(raw, "|")
+	if !ok || strings.TrimSpace(label) == "" || strings.ContainsAny(raw, "\r\n\t\x1b") {
+		return card{}, fmt.Errorf("入口必须为 标题|完整HTTP地址，不能含控制字符")
+	}
+	u, err := url.Parse(address)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.Opaque != "" {
+		return card{}, fmt.Errorf("入口必须为完整HTTP或HTTPS地址")
+	}
+	if u.User != nil {
+		return card{}, fmt.Errorf("入口不能含账户凭据")
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return card{}, fmt.Errorf("入口查询参数无效")
+	}
+	fragment, _ := url.ParseQuery(u.Fragment)
+	for _, fields := range []url.Values{query, fragment} {
+		for key := range fields {
+			switch strings.ToLower(key) {
+			case "token", "access_token", "refresh_token", "password", "passwd", "secret", "api_key", "apikey", "authorization", "credential", "session", "sessionid", "code", "signature", "sig":
+				return card{}, fmt.Errorf("入口不能含认证或签名参数")
+			}
+		}
+	}
+	if u.Hostname() == "0.0.0.0" || u.Hostname() == "::" {
+		return card{}, fmt.Errorf("监听通配地址不能作为访问入口")
+	}
+	qr, err := qrcode.New(address, qrcode.Medium)
+	if err != nil {
+		return card{}, fmt.Errorf("二维码内容过长或无法编码")
+	}
+	return card{Label: label, URL: address, Bitmap: qr.Bitmap()}, nil
+}
+
+// Only owned ordinary output files may be atomically replaced.
+func writeOutput(dir, name string, data []byte) error {
+	destination := filepath.Join(dir, name)
+	if st, err := os.Lstat(destination); err == nil && !st.Mode().IsRegular() {
+		return fmt.Errorf("拒绝替换非普通输出文件")
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".qr-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err = tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), destination)
+}
+
+func terminalCard(out io.Writer, c card, width, height int, ansi, matrixOnly bool) {
+	// A deployment summary already lists all addresses when no terminal matrix can be shown.
+	if matrixOnly && width == 0 {
+		return
+	}
+	if ansi {
+		fmt.Fprintf(out, "\n\x1b[1;31m%s\x1b[0m\n\x1b[32;4m%s\x1b[0m\n", c.Label, c.URL)
+	} else {
+		fmt.Fprintf(out, "\n%s\n%s\n", c.Label, c.URL)
+	}
+	if width == 0 {
+		return
+	}
+	if err := terminalBitmap(out, c.Bitmap, width, height, ansi, terminalCardQR); err != nil {
+		fmt.Fprintf(out, "%s。放大终端后可从运行菜单重新显示。\n", err)
+	}
+}
+
+type terminalQRMode uint8
+
+const (
+	terminalAuthenticatorQR terminalQRMode = iota
+	terminalCardQR
+	terminalInlineQR
+)
+
+// Use background-filled square modules at full size or pack two module rows per character.
+func terminalBitmap(out io.Writer, bitmap [][]bool, width, height int, ansi bool, mode terminalQRMode) error {
+	size := len(bitmap)
+	describe := mode == terminalCardQR
+	inlineEntry := mode == terminalInlineQR
+	compactPadding, fullPadding := 1, 1
+	if mode != terminalAuthenticatorQR {
+		compactPadding, fullPadding = 5, 6
+	}
+	if inlineEntry {
+		compactPadding = 4
+	}
+	columns, rows := size+2, (size+1)/2+compactPadding
+	fullWidth := width >= 2*size+2
+	fullFits := fullWidth && (height == 0 || height >= size+fullPadding)
+	compactFits := width >= columns && (height == 0 || height >= rows)
+	if !compactFits && !(inlineEntry && fullWidth) {
+		return fmt.Errorf("显示二维码至少需要 %d 列 × %d 行", columns, rows)
+	}
+	var rendered strings.Builder
+	if ansi && (fullFits || (inlineEntry && !compactFits && fullWidth)) {
+		if describe {
+			fmt.Fprintln(&rendered, "终端二维码（黑白方格）：")
+		}
+		darkCell, lightCell := "\x1b[40m  ", "\x1b[47m  "
+		if inlineEntry {
+			// Full cells preserve finder geometry across fonts and survive scrollback whitespace trimming.
+			darkCell, lightCell = "\x1b[30;40m██", "\x1b[37;47m██"
+		}
+		for _, row := range bitmap {
+			for _, dark := range row {
+				if dark {
+					rendered.WriteString(darkCell)
+				} else {
+					rendered.WriteString(lightCell)
+				}
+			}
+			rendered.WriteString("\x1b[0m\n")
+		}
+		_, err := io.WriteString(out, rendered.String())
+		return err
+	}
+	cells := [4]string{" ", "▀", "▄", "█"}
+	if ansi {
+		// Use cell backgrounds for solid modules so font line spacing cannot split them.
+		cells = [4]string{"\x1b[47m ", "\x1b[30;47m▀", "\x1b[30;47m▄", "\x1b[40m "}
+		if inlineEntry {
+			// Mix light/dark with the same lower-half glyph edge to avoid gaps on Apple Terminal.
+			cells = [4]string{"\x1b[37;47m█", "\x1b[37;40m▄", "\x1b[30;47m▄", "\x1b[30;40m█"}
+		}
+		if describe {
+			fmt.Fprintln(&rendered, "终端二维码（紧凑黑白方格）：")
+		}
+	} else if describe {
+		fmt.Fprintln(&rendered, "终端二维码（字符显示；颜色由终端主题决定）：")
+	}
+	for y := 0; y < size; y += 2 {
+		for x := range bitmap[y] {
+			pattern := 0
+			if bitmap[y][x] {
+				pattern += 1
+			}
+			if y+1 < size && bitmap[y+1][x] {
+				pattern += 2
+			}
+			rendered.WriteString(cells[pattern])
+		}
+		if ansi {
+			rendered.WriteString("\x1b[0m")
+		}
+		rendered.WriteByte('\n')
+	}
+	_, err := io.WriteString(out, rendered.String())
+	return err
+}
+
+var authenticatorUsername = regexp.MustCompile(`^[A-Za-z0-9_]{3,32}$`)
+
+// Read the checked private deployment receipt from stdin. The URI stays in memory.
+func renderAuthenticatorQR(input io.Reader, out io.Writer, width, height int, ansi bool) error {
+	const maxReceiptBytes = 4096
+	var enrollment struct {
+		Username string `json:"username"`
+		Secret   string `json:"totpSecret"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(input, maxReceiptBytes+1))
+	if err != nil || len(raw) > maxReceiptBytes || json.Unmarshal(raw, &enrollment) != nil || !authenticatorUsername.MatchString(enrollment.Username) {
+		return fmt.Errorf("验证器绑定资料无效")
+	}
+	encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
+	seed, err := encoding.DecodeString(enrollment.Secret)
+	if err != nil || len(seed) != 20 || encoding.EncodeToString(seed) != enrollment.Secret {
+		return fmt.Errorf("验证器绑定密钥无效")
+	}
+	const issuer = "JobsIM"
+	// TOTP defaults to SHA-1, six digits and 30 seconds. Omit default parameters
+	// so the same enrollment fits a smaller matrix in shorter terminal windows.
+	query := url.Values{
+		"secret": {enrollment.Secret},
+		"issuer": {issuer},
+	}
+	address := url.URL{Scheme: "otpauth", Host: "totp", Path: "/" + issuer + ":" + enrollment.Username, RawQuery: query.Encode()}
+	qr, err := qrcode.New(address.String(), qrcode.Medium)
+	if err != nil {
+		return fmt.Errorf("验证器绑定二维码无法编码")
+	}
+	return terminalBitmap(out, qr.Bitmap(), width, height, ansi, terminalAuthenticatorQR)
+}
+
+func run(args []string, input io.Reader, out io.Writer) error {
+	fs := flag.NewFlagSet("deployqr", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var values entries
+	dir := fs.String("output-dir", "", "本次运行独占的输出目录")
+	title := fs.String("title", "部署访问入口", "页面标题")
+	width := fs.Int("terminal-width", 0, "终端列数；0不绘制终端二维码")
+	height := fs.Int("terminal-height", 0, "终端行数；0不限制高度")
+	ansi := fs.Bool("ansi", false, "终端允许黑白ANSI二维码")
+	expire := fs.Bool("expire", false, "将本次页面标记失效")
+	authenticator := fs.Bool("authenticator", false, "从标准输入读取绑定资料，仅绘制终端二维码")
+	terminalEntry := fs.String("terminal-entry", "", "仅绘制指定 HTTPS 入口的黑白方格二维码")
+	matrixOnly := fs.Bool("matrix-only", false, "融入已有部署结果，在终端逐项显示用途、完整地址和二维码")
+	terminalCardFiles := fs.Bool("terminal-card-files", false, "为部署入口分别保存终端二维码，不输出重复标题和地址")
+	fs.Var(&values, "entry", "入口标题|完整URL，可重复")
+	if err := fs.Parse(args); err != nil {
+		return fmt.Errorf("二维码参数无效")
+	}
+	_, noColor := os.LookupEnv("NO_COLOR")
+	showColor := *ansi && !noColor && os.Getenv("TERM") != "dumb"
+	if *terminalEntry != "" {
+		valid := fs.NArg() == 0 && showColor && *width > 0 && *height > 0 && strings.HasPrefix(*terminalEntry, "https://")
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "terminal-entry", "terminal-width", "terminal-height", "ansi":
+			default:
+				valid = false
+			}
+		})
+		if !valid {
+			return fmt.Errorf("访问二维码需要完整 HTTPS 入口和支持颜色的终端尺寸")
+		}
+		entry, err := parseCard("访问入口|" + *terminalEntry)
+		if err != nil {
+			return err
+		}
+		return terminalBitmap(out, entry.Bitmap, *width, *height, showColor, terminalInlineQR)
+	}
+	if *authenticator {
+		valid := fs.NArg() == 0 && *width > 0 && *height >= 0
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "authenticator", "terminal-width", "terminal-height", "ansi":
+			default:
+				valid = false
+			}
+		})
+		if !valid {
+			return fmt.Errorf("验证器二维码只支持终端绘制参数")
+		}
+		return renderAuthenticatorQR(input, out, *width, *height, showColor)
+	}
+	if *dir == "" || fs.NArg() != 0 || *width < 0 || *height < 0 || (!*expire && len(values) == 0) {
+		return fmt.Errorf("需要 --output-dir 和至少一个 --entry")
+	}
+	var cards []card
+	for _, raw := range values {
+		c, err := parseCard(raw)
+		if err != nil {
+			return err
+		}
+		cards = append(cards, c)
+	}
+	// Validate before writing; do not follow a symlink output directory.
+	if st, err := os.Lstat(*dir); err == nil && (!st.IsDir() || st.Mode()&os.ModeSymlink != 0) {
+		return fmt.Errorf("二维码目录不能为符号链接或文件")
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(*dir, 0700); err != nil {
+		return err
+	}
+	for i := range cards {
+		cards[i].SVG = fmt.Sprintf("%02d.svg", i+1)
+		svg, raster, err := brandedEntryImages(cards[i])
+		if err != nil {
+			return err
+		}
+		cards[i].Image = template.HTML(svg)
+		if err := writeOutput(*dir, cards[i].SVG, []byte(svg)); err != nil {
+			return err
+		}
+		if err := writeOutput(*dir, fmt.Sprintf("%02d.png", i+1), raster); err != nil {
+			return err
+		}
+		if *terminalCardFiles {
+			var matrix bytes.Buffer
+			if *width > 0 {
+				if err := terminalBitmap(&matrix, cards[i].Bitmap, *width, *height, showColor, terminalCardQR); err != nil {
+					fmt.Fprintf(&matrix, "%s。放大终端后可从运行菜单重新显示。\n", err)
+				}
+			}
+			if err := writeOutput(*dir, fmt.Sprintf("%02d-terminal.txt", i+1), matrix.Bytes()); err != nil {
+				return err
+			}
+		}
+	}
+	t, err := template.New("page").Parse(pageHTML)
+	if err != nil {
+		return err
+	}
+	var b bytes.Buffer
+	if err := t.Execute(&b, page{Title: *title, Generated: time.Now().Format(time.RFC3339), Cards: cards, Expired: *expire}); err != nil {
+		return err
+	}
+	if err := writeOutput(*dir, "index.html", b.Bytes()); err != nil {
+		return err
+	}
+	if !*expire {
+		// Keep the primary (first) address visible above the prompt when multiple cards scroll.
+		const heading = "━━━━━━━━━━ 部署结果 ━━━━━━━━━━"
+		if !*matrixOnly && !*terminalCardFiles {
+			if showColor {
+				fmt.Fprintf(out, "\n\x1b[1;31m%s\x1b[0m\n", heading)
+			} else {
+				fmt.Fprintln(out, "\n"+heading)
+			}
+		}
+		if !*terminalCardFiles {
+			for i := len(cards) - 1; i >= 0; i-- {
+				terminalCard(out, cards[i], *width, *height, showColor, *matrixOnly)
+			}
+		}
+		abs, _ := filepath.Abs(filepath.Join(*dir, "index.html"))
+		fmt.Fprintf(out, "\n本地二维码备份：\n%s\n", abs)
+	}
+	return nil
+}
+func main() {
+	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "二维码未生成：", err)
+		os.Exit(1)
+	}
+}
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '地址二维码/main.go'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '30s';
+SELECT
+    set_config('jobsim_reset.role', :'reset_role', true),
+    set_config('jobsim_reset.deployment', :'reset_deployment', true),
+    set_config('jobsim_reset.data', :'reset_data_dir', true),
+    set_config('jobsim_reset.windows', :'reset_windows', true),
+    set_config('jobsim_reset.apply', :'reset_apply', true)
+\gset
+
+DO $reset$
+DECLARE
+    target_role text := current_setting('jobsim_reset.role');
+    expected_deployment text := current_setting('jobsim_reset.deployment');
+    expected_data text := current_setting('jobsim_reset.data');
+    actual_data text := current_setting('data_directory');
+    schemas text[];
+    schema_name text;
+    actual_deployment text;
+    owner_schema text;
+    reset_revision bigint;
+    target_oids oid[];
+    qualified_tables text;
+BEGIN
+    IF current_setting('jobsim_reset.windows') = '1' THEN
+        expected_data := lower(replace(expected_data, chr(92), '/'));
+        actual_data := lower(replace(actual_data, chr(92), '/'));
+    END IF;
+    IF actual_data <> expected_data OR
+        target_role NOT IN ('identity', 'directory', 'conversation', 'message', 'media', 'control', 'sync') OR
+        current_database() <> 'jobsim_' || target_role OR
+        NOT EXISTS (
+            SELECT 1 FROM pg_database
+            WHERE datname = current_database() AND pg_get_userbyid(datdba) = current_database()
+        )
+    THEN
+        RAISE EXCEPTION '数据库名称、物理目录或归属不符';
+    END IF;
+
+    schemas := CASE target_role WHEN 'identity' THEN ARRAY['auth', 'governance'] ELSE ARRAY[target_role] END;
+    FOREACH schema_name IN ARRAY schemas LOOP
+        EXECUTE format('SELECT deployment_id FROM %I.instance WHERE singleton', schema_name) INTO STRICT actual_deployment;
+        IF actual_deployment <> expected_deployment THEN
+            RAISE EXCEPTION '域 % 的部署身份不符', schema_name;
+        END IF;
+        IF schema_name IN ('auth', 'directory', 'conversation', 'message', 'sync') THEN
+            owner_schema := schema_name;
+            IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = owner_schema AND c.relkind = 'r'
+                  AND c.relname IN ('sync_clock', 'sync_outbox', 'sync_publication')
+                  AND pg_get_userbyid(c.relowner) = current_database()) <> 3 THEN
+                RAISE EXCEPTION '域 % 的同步表缺失或归属不符', owner_schema;
+            END IF;
+            EXECUTE format('SELECT revision FROM %I.sync_clock WHERE singleton', owner_schema) INTO STRICT reset_revision;
+        END IF;
+    END LOOP;
+
+    -- Preserve migration identity, configuration, and monotonic/recovery metadata.
+    SELECT array_agg(c.oid), string_agg(format('ONLY %I.%I', n.nspname, c.relname), ', ' ORDER BY n.nspname, c.relname)
+    INTO target_oids, qualified_tables
+    FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+    WHERE n.nspname = ANY(schemas)
+      AND c.relkind IN ('r', 'p')
+      AND c.relname NOT IN (
+          'instance', 'capabilities', 'sync_clock', 'sync_publication', 'owner_import',
+          'lifecycle_clock', 'retention_activation', 'identity_reservations',
+          'account_erasure_floors', 'retention_floors', 'draft_floors'
+      );
+    IF target_oids IS NULL OR EXISTS (
+        SELECT 1 FROM pg_class
+        WHERE oid = ANY(target_oids) AND pg_get_userbyid(relowner) <> current_database()
+    ) OR EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE contype = 'f' AND confrelid = ANY(target_oids) AND NOT (conrelid = ANY(target_oids))
+    ) OR EXISTS (
+        SELECT 1 FROM pg_inherits WHERE inhparent = ANY(target_oids) AND NOT (inhrelid = ANY(target_oids))
+    ) THEN
+        RAISE EXCEPTION '业务表缺失、归属不符或存在范围外依赖';
+    END IF;
+
+    IF current_setting('jobsim_reset.apply') = '1' THEN
+        EXECUTE 'TRUNCATE TABLE ' || qualified_tables || ' RESTART IDENTITY RESTRICT';
+        IF owner_schema IS NOT NULL THEN
+            -- Reset can run before the new server has migrated a previous deployment.
+            EXECUTE format('ALTER TABLE %I.sync_clock ADD COLUMN IF NOT EXISTS reset_revision bigint
+                NOT NULL DEFAULT 0 CHECK (reset_revision BETWEEN 0 AND revision)', owner_schema);
+            EXECUTE format('UPDATE %I.sync_clock SET reset_revision = revision WHERE singleton RETURNING revision',
+                           owner_schema) INTO STRICT reset_revision;
+            EXECUTE format('INSERT INTO %I.sync_publication(singleton, revision) VALUES (true, $1)
+                ON CONFLICT (singleton) DO UPDATE SET revision = EXCLUDED.revision', owner_schema) USING reset_revision;
+        END IF;
+    END IF;
+END;
+$reset$;
+COMMIT;
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '数据库数据归零/reset.sql'), $text.Replace("`r`n", "`n"), $utf8)
+    $text = @'
+// Created by Jobs on 2026年12月25日，星期五.
+// 三个手动构建入口共享一份公开资料。真机传输不参与构建就绪判定。
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { createHash, randomBytes, X509Certificate } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+
+const address = '部署地址.json';
+const certificate = '信任证书.crt';
+const marker = '.jobsim-mobile-v1';
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const stat = file => fs.lstatSync(file, { throwIfNoEntry: false });
+const owned = info => !process.getuid || info.uid === process.getuid();
+
+function check(condition, message) {
+    if (!condition) throw new Error(message);
+}
+
+function directory(dir) {
+    const info = stat(dir);
+    check(info?.isDirectory() && owned(info), '请检查目录及归属 ' + dir);
+}
+
+function read(file) {
+    const info = stat(file);
+    check(info?.isFile() && owned(info) && info.size > 0 && info.size <= 65535, '文件无效 ' + file);
+    return fs.readFileSync(file);
+}
+
+function receipt(state) {
+    const { mode, deploymentId, url } = JSON.parse(read(path.join(state, 'frontend-build.json')));
+    check(['online', 'debug'].includes(mode) && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(deploymentId),
+        '构建收据模式或实例身份无效。');
+    check(typeof url === 'string' && /^https:\/\/[a-zA-Z0-9.-]+:[1-9]\d{0,4}$/.test(url) &&
+        new URL(url).hostname, '构建收据缺少有效 HTTPS 地址或端口。');
+    return { mode, deploymentId, url };
+}
+
+// 只重新生成白名单字段，穿透模式保留已验真的局域网 origin。
+function publicFiles(state, build, target) {
+    const connection = JSON.parse(read(path.join(state, 'connection.json')));
+    check(connection.deploymentId === build.deploymentId, '连接描述和构建收据属于不同实例。');
+    const files = new Map();
+    const descriptor = { ...build, name: 'JobsIM', protocolVersion: '1' };
+    if (build.mode === 'debug') {
+        const host = new URL(build.url).hostname;
+        check(target === build.url && target.startsWith('https://' + host + ':') &&
+            /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) &&
+            /^\d+\.\d+\.\d+\.\d+$/.test(host), '本轮局域网地址与构建收据不符。');
+        const tunnel = connection.tlsTrust === 'system' && connection.originCaSha256;
+        check(tunnel ? !connection.originURL || connection.originURL === target : connection.url === target,
+            '局域网地址与连接描述不符。');
+        directory(path.join(state, 'TLS'));
+        const pem = read(path.join(state, 'TLS', 'ca.crt'));
+        const ca = new X509Certificate(pem);
+        const fingerprint = tunnel || connection.caSha256;
+        check(ca.ca && Date.parse(ca.validFrom) <= Date.now() && Date.now() <= Date.parse(ca.validTo) &&
+            ca.toString().trim() === pem.toString().replaceAll('\r\n', '\n').trim() &&
+            ca.fingerprint256 === fingerprint?.toUpperCase(), '须提供有效、指纹匹配的单张公开 CA。');
+        descriptor.caSha256 = ca.fingerprint256;
+        files.set(certificate, pem);
+    } else {
+        check(target === 'online' && new URL(connection.url).origin === new URL(build.url).origin,
+            '正式地址与构建收据不符。');
+        descriptor.tlsTrust = 'system';
+    }
+    files.set(address, Buffer.from(JSON.stringify(descriptor) + '\n'));
+    return files;
+}
+
+function manifest(files) {
+    return JSON.stringify(Object.fromEntries([...files].map(([name, bytes]) => [name, sha(bytes)]))) + '\n';
+}
+
+// 只有完整、未被改动的既有交付目录才允许轮换或撤回。
+function inspect(dir) {
+    directory(dir);
+    const names = fs.readdirSync(dir);
+    const files = new Map();
+    for (const name of [certificate, address]) {
+        if (names.includes(name)) files.set(name, read(path.join(dir, name)));
+    }
+    check(files.has(address) && names.length === files.size + 1 &&
+        read(path.join(dir, marker)).toString() === manifest(files), '移动端资料被改动，已保留原目录 ' + dir);
+    return files;
+}
+
+function withdraw(dir, expected) {
+    check(manifest(inspect(dir)) === manifest(expected), '资料已变化，取消清理。');
+    for (const name of [...expected.keys(), marker]) fs.unlinkSync(path.join(dir, name));
+    fs.rmdirSync(dir);
+}
+
+function publish(dir, files) {
+    const previous = stat(dir) && inspect(dir);
+    if (previous && manifest(previous) === manifest(files)) return;
+    const pending = fs.mkdtempSync(dir + '.new-');
+    const backup = pending + '.previous';
+    try {
+        for (const [name, bytes] of [...files, [marker, manifest(files)]]) {
+            fs.writeFileSync(path.join(pending, name), bytes, { flag: 'wx', mode: 0o600 });
+        }
+        check(manifest(inspect(pending)) === manifest(files), '移动端构建资料回读失败。');
+        if (previous) fs.renameSync(dir, backup);
+        fs.renameSync(pending, dir);
+    } catch (error) {
+        if (stat(backup) && !stat(dir)) fs.renameSync(backup, dir);
+        if (stat(pending)) {
+            for (const name of [...files.keys(), marker]) fs.rmSync(path.join(pending, name), { force: true });
+            fs.rmdirSync(pending);
+        }
+        throw error;
+    }
+    if (previous) withdraw(backup, previous);
+}
+
+function transfer(platform, files) {
+    const android = platform === 'android';
+    const tool = android ? 'adb' : 'hdc';
+    const label = android ? 'Android' : '鸿蒙';
+    const run = (...args) => execFileSync(tool, args, {
+        timeout: 8000, killSignal: 'SIGKILL', windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
+    }).trim();
+    const listing = android ? run('devices') : run('list', 'targets');
+    const targets = listing.split(/\r?\n/).map(line => line.trim().split(/\s+/))
+        .filter(([id, status]) => android ? status === 'device' : !status && id !== 'Empty' && id !== '[Empty]')
+        .map(([id]) => id);
+    if (targets.length !== 1 || !/^[a-z0-9][a-z0-9._:-]*$/i.test(targets[0])) {
+        console.log(label + ' 直传跳过，请仅连接一台已授权设备，或手动导入。');
+        return;
+    }
+    const device = (...args) => run(android ? '-s' : '-t', targets[0], ...args);
+    const parent = android ? '/sdcard/Download' : '/storage/media/100/local/files/Docs';
+    const remote = parent + '/JobsIM-' + randomBytes(6).toString('hex');
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'JobsIM-mobile-'));
+    try {
+        device('shell', 'mkdir', remote);
+        for (const [name, bytes] of files) {
+            const source = path.join(work, name);
+            const copy = path.join(work, 'verified-' + name);
+            fs.writeFileSync(source, bytes, { flag: 'wx', mode: 0o600 });
+            const target = remote + '/' + name;
+            if (android) {
+                device('push', source, target);
+                device('pull', target, copy);
+            } else {
+                device('file', 'send', source, target);
+                device('file', 'recv', target, copy);
+            }
+            check(read(copy).equals(bytes), '设备回读不符。');
+        }
+        console.log(label + ' 已交付并核验 ' + [...files.keys()].reverse().join(' 和 ') + '，目录 ' + remote);
+    } finally {
+        fs.rmSync(work, { recursive: true, force: true });
+    }
+}
+
+function main([action, repo, state, target]) {
+    check(['prepare', 'send', 'clear'].includes(action) && path.isAbsolute(repo) && path.isAbsolute(state),
+        '移动端联调须由本期部署入口调用。');
+    directory(repo);
+    directory(state);
+    const local = path.join(repo, '.jobsim-local');
+    const dir = path.join(local, 'mobile');
+    if (action === 'clear' && !stat(local)) return;
+    const build = receipt(state);
+    if (action === 'prepare') {
+        const files = publicFiles(state, build, target);
+        if (!stat(local)) fs.mkdirSync(local, { mode: 0o700 });
+        directory(local);
+        // MacOS 默认调试实例另有身份引用，避免显式实例覆盖后导致三端指向不同。
+        const ref = path.join(local, 'instance.ref');
+        if (build.mode === 'debug' && stat(ref)) {
+            const [version, key, id, uid, ...extra] = read(ref).toString().trimEnd().split(/\r?\n/);
+            check(version === 'JobsIM-instance-ref-v1' && /^[0-9a-f]{16}$/.test(key) &&
+                id === build.deploymentId && (!process.getuid || uid === String(process.getuid())) && !extra.length,
+                '本期默认调试实例与部署收据不符，保留原有移动端资料。');
+        }
+        publish(dir, files);
+        check(manifest(inspect(dir)) === manifest(files), '未能核实本轮移动端资料。');
+        for (const name of [...files.keys()].reverse()) console.log('移动端构建文件：' + path.join(dir, name));
+        return;
+    }
+    directory(local);
+    if (action === 'clear' && !stat(dir)) return;
+    const files = inspect(dir);
+    const saved = JSON.parse(files.get(address));
+    check(saved.deploymentId === build.deploymentId && saved.url === build.url && saved.mode === build.mode,
+        '移动端资料与本轮部署不匹配，保留原件。');
+    if (action === 'clear') return withdraw(dir, files);
+    check(['all', 'android', 'harmony'].includes(target), '未知设备类型。');
+    const current = publicFiles(state, build, build.mode === 'debug' ? build.url : 'online');
+    check(manifest(files) === manifest(current), '移动端构建资料已变化，取消传送。');
+    for (const platform of target === 'all' ? ['android', 'harmony'] : [target]) {
+        try {
+            transfer(platform, files);
+        } catch (error) {
+            const label = platform === 'android' ? 'Android（ADB）' : '鸿蒙（HDC）';
+            const reason = error.code === 'ENOENT' ? '工具或回读文件不可用' : '未能核验全部文件';
+            console.log(label + ' 直传跳过，' + reason + '。可从本机路径手动导入。');
+        }
+    }
+}
+
+try {
+    main(process.argv.slice(2));
+} catch (error) {
+    console.error('移动端资料处理失败，' + (error instanceof SyntaxError ? '部署文件格式有误。' : error.message));
+    process.exitCode = 2;
+}
+
+'@
+    [IO.File]::WriteAllText((Join-Path $Directory '移动端联调/mobile.mjs'), $text.Replace("`r`n", "`n"), $utf8)
+}
+
 
 # Only main orchestrates actions; check/plan/help do not create locks, secrets, caches or services.
 function Main {
@@ -3728,6 +6384,10 @@ function Main {
     }
     if ($Action -eq 'status') { Show-ReadOnlyPlan; return }
     if(!$IsWindows){throw '真实部署/反部署只支持Windows；当前宿主仅解析/隔离检查。'}
+    if ($null -eq $script:JobsIMAssets) {
+        $script:JobsIMAssets = [IO.Directory]::CreateTempSubdirectory('JobsIM-assets.').FullName
+        Write-EmbeddedAssets $script:JobsIMAssets
+    }
     if($Action -eq 'reset-database'){Reset-BusinessDatabases;return}
     Confirm-Action
     if($Action -in @('run','host-run')){
@@ -3855,5 +6515,8 @@ function Main {
 }
 if($MyInvocation.InvocationName -ne '.'){
     try{Main;if($script:ExitStatus){exit $script:ExitStatus}}catch{Write-Error (Format-JobsExitCode $_.Exception.Message -ToError) -ErrorAction Continue;exit 2}
-    finally{if($Lock){$Lock.Dispose();$script:Lock=$null}}
+    finally {
+        try { if ($Lock) { $Lock.Dispose(); $script:Lock=$null } }
+        finally { if ($JobsIMAssets) { [IO.Directory]::Delete($JobsIMAssets, $true) } }
+    }
 }

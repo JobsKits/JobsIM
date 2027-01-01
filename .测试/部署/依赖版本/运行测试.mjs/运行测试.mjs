@@ -1,0 +1,21 @@
+// Created by Jobs on 2026年11月18日，星期三.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+const here=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const root=path.resolve(here,'../../..');
+import { extractAssets } from '../../内嵌资源.mjs';
+const go=process.env.JOBS_IM_GO;
+if(!go||!fs.existsSync(go))throw Error('Set JOBS_IM_GO to an existing healthy Go executable');
+const work=fs.mkdtempSync(path.join(os.tmpdir(),'JobsIM-DeployVersions-'));
+extractAssets(root,work);
+const moduleRoot=path.join(work,'依赖版本');
+const files=fs.readdirSync(here,{withFileTypes:true}).filter(x=>x.isFile()&&x.name.endsWith('_test.go')).map(x=>x.name).sort();
+if (!files.length) throw Error("Missing Go tests");
+for (const name of files) fs.copyFileSync(path.join(here,name),path.join(moduleRoot,name));
+const r=spawnSync(go,['test','-count=1','-timeout=120s','-v','./...'],{cwd:moduleRoot,env:{...process.env,GOTOOLCHAIN:'local'},stdio:'inherit'});
+if(r.error)throw r.error;
+process.exitCode=r.status??2;
+fs.rmSync(work,{recursive:true,force:true});

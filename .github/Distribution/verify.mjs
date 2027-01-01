@@ -22,7 +22,7 @@ function regression() {
   writeFileSync(file, JSON.stringify({businessURL:url(business), journalURL:url(journal), pgPassFile:''}),
     {flag:'wx', mode:0o600})
   function check(test, count, filter = '') {
-    const result = spawnSync('python3', ['测试/后端/运行测试.py', '--backend-only', '--go', 'go'], {
+    const result = spawnSync('python3', ['.测试/后端/运行测试.py', '--backend-only', '--go', 'go'], {
       cwd:root, encoding:'utf8', maxBuffer:32*1024*1024, stdio:['ignore','pipe','inherit'],
       env:{...process.env, JOBS_IM_MIGRATION_TEST_ENV:file, GOFLAGS:'-mod=readonly -count='+count+' -v'+filter}
     })
@@ -60,7 +60,7 @@ function application() {
 }
 
 async function kits(dir) {
-  const host = join(root, '代码/项目依赖/JobsMobileDB/代码/接入示例/Web/package.json')
+  const host = join(root, '项目代码/项目依赖/JobsMobileDB/.测试/接入验证/Web/package.json')
   const {chromium} = createRequire(host)('playwright-core')
   run(process.execPath, ['--experimental-transform-types','--test','HarmonyOS/ArkTS/tests/ChatSession.test.mjs'], dir)
   const browser = await chromium.launch(process.env.CHROME_BIN ? {executablePath:process.env.CHROME_BIN} : {channel:'chrome'})
@@ -119,7 +119,7 @@ function database(dir) {
   assert.equal(report.passed,true)
   assert.equal(report.initialRows,10000)
   assert.equal(report.rounds,100)
-  const example = join(dir,'../接入示例/Web')
+  const example = join(dir,'../../.测试/接入验证/Web')
   run('npm',['ci','--no-audit','--no-fund'],example)
   run('npm',['run','build'],example)
   run(process.execPath,['--test','Tests/Browser.test.mjs'],example)
@@ -136,7 +136,7 @@ try {
     application()
   } else {
     assert.ok(['JobsIMKits','JobsMobileDB'].includes(part))
-    const dir = join(root,'代码/项目依赖/',part,'代码/项目代码')
+    const dir = join(root,'项目代码/项目依赖/',part,'项目代码')
     if (part === 'JobsIMKits') {
       const receipt = JSON.parse(readFileSync(join(dir,'jobsim-kits.json')))
       assert.equal(receipt.schema,'jobsim-kits-v1')

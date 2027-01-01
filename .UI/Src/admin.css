@@ -1,0 +1,7 @@
+/* 预览页共用外层导航、语言和主题。保留应用里的工作区和响应式侧栏。 */
+#admin-root .admin-entry-header { display: none; }
+#admin-root .admin-workspace { min-height: 100dvh; }
+#admin-root .app.admin-entry { position: static; }
+@media (min-width: 721px) {
+  #admin-root .admin-sidebar { top: 0; height: 100dvh; }
+}

@@ -1,0 +1,170 @@
+{
+  "package": "JobsMobileDBByPub",
+  "hostTests": [
+    "test/JobsMobileDBByPub_test.dart",
+    "Scripts/组件官网.mjs/MobileDB.mjs",
+    "Scripts/组件官网.mjs/Outbox.dart.in"
+  ],
+  "digest": "138c9b300faf4d33d4f4f3d125520a36ee578ee34847781c0cf6de40ad878b1b",
+  "runs": [
+    {
+      "date": "2026-12-28",
+      "environment": "Flutter 3.50.3 · Dart 3.14.3 · macOS 主机测试",
+      "kind": "宿主专项测试",
+      "scope": "账号选择、页码边界和桌面不支持分支，未执行原生数据库读写。",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        "默认示例账号 A，允许独立选择账号 B",
+        "越界页码 -1 在原生调用前拒绝",
+        "越界页码 200 在原生调用前拒绝",
+        "合法边界页码通过参数校验，桌面平台拒绝原生数据库调用"
+      ],
+      "root": "Flutter 基础工程",
+      "command": "flutter test --no-pub --machine --concurrency=2 test/JobsMobileDBByPub_test.dart"
+    },
+    {
+      "date": "2026-12-28",
+      "environment": "Flutter 3.50.3 · Dart 3.14.3 · macOS 主机",
+      "kind": "示例测试",
+      "scope": "以受控回调核对启动只读、重开、重复确认和重试。原生读写另验。",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        "启动只读，写入后先重开，再确认两次",
+        "平台缺失时重试只读，恢复待发队列"
+      ],
+      "root": "组件目录下的 example",
+      "command": "flutter test --no-pub --machine"
+    },
+    {
+      "date": "2026-12-28",
+      "environment": "CPF-Flutter 3.44.9 · Dart 3.12.2 · macOS 主机",
+      "kind": "示例测试",
+      "scope": "同组用例在鸿蒙专版复测，未连接设备。",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "cases": [
+        "启动只读，写入后先重开，再确认两次",
+        "平台缺失时重试只读，恢复待发队列"
+      ],
+      "root": "鸿蒙专版缓存中的 JobsByPubs/JobsMobileDBByPub/example",
+      "command": "flutter --no-version-check test --no-pub --machine"
+    }
+  ],
+  "integration": {
+    "date": "2026-12-28",
+    "environment": "Flutter 3.50.3 · Dart 3.14.3 · iPhone 17 模拟器 · iOS 27.3 · SQLite 3.53.0",
+    "scope": "JobsMobileDB 产品 Flutter 示例完成 7 步原生联验。写入后冷启动、重开数据库均保留 1 条待发。重复确认后仍为 1,001 条消息、待发 0、已发送 1，界面与原生回读一致。未涉及真机或网络投递。",
+    "root": "Flutter 基础工程",
+    "command": "node Scripts/组件官网.mjs/MobileDB.mjs \"$JOBS_MOBILE_DB_ROOT\"",
+    "kind": "integration_test",
+    "passed": true,
+    "failed": 0,
+    "skipped": 0,
+    "host": "JobsMobileDB/代码/接入示例/Flutter",
+    "sourceSha256": "cfcaf519955a35d0b87518d168b8faa2ef1b036748a4438708bcf6c750b88272",
+    "simulatorLibrarySha256": "0c14fd8006de25d7cab7c03161b4d275df22479b84a9defdab8466f6ba26d45c",
+    "metrics": [
+      "消息总数",
+      "待发",
+      "已发送"
+    ],
+    "cases": [
+      {
+        "step": "start",
+        "native": [
+          0,
+          0,
+          0
+        ],
+        "ui": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "step": "seed",
+        "native": [
+          1000,
+          0,
+          0
+        ],
+        "ui": [
+          1000,
+          0,
+          0
+        ]
+      },
+      {
+        "step": "send",
+        "native": [
+          1001,
+          1,
+          0
+        ],
+        "ui": [
+          1001,
+          1,
+          0
+        ]
+      },
+      {
+        "step": "coldLaunch",
+        "native": [
+          1001,
+          1,
+          0
+        ],
+        "ui": [
+          1001,
+          1,
+          0
+        ]
+      },
+      {
+        "step": "reopen",
+        "native": [
+          1001,
+          1,
+          0
+        ],
+        "ui": [
+          1001,
+          1,
+          0
+        ]
+      },
+      {
+        "step": "ack",
+        "native": [
+          1001,
+          0,
+          1
+        ],
+        "ui": [
+          1001,
+          0,
+          1
+        ]
+      },
+      {
+        "step": "ackAgain",
+        "native": [
+          1001,
+          0,
+          1
+        ],
+        "ui": [
+          1001,
+          0,
+          1
+        ]
+      }
+    ]
+  }
+}
